@@ -27,7 +27,7 @@ Everything fits on one screen and the music moves inside it. Nothing to scroll.
 - **Two layouts for each view**, so you can pick:
   - chords: **flow** (the whole sheet glides in a window) or **focus** (the line you're on, one before and three after, plus the current and next chord shapes);
   - tabs: **tape** (notes run past a fixed playhead with their real length and the singer's pitch line above them) or **page** (notation rows that turn like pages).
-- **Stem mixer**: split the recording into vocals, drums, bass, guitar and other (Demucs `htdemucs_6s`, piano folded into other; about 30 s per song on Apple silicon's GPU, a few minutes on CPU, once). Then switch parts off or turn them down while it plays, e.g. no guitar to play it yourself, or drums only. The stems play from one 10-channel Opus file (`/api/audio/<id>/multi`, sample-aligned with the original, so every sync time still holds) through a Web Audio splitter, so they can never drift apart, and slowing down still keeps the pitch. Any mix downloads as m4a or wav (`/api/mix/<id>?levels=vocals:0,guitar:0.5&format=m4a`, linear gains 0–1.5).
+- **Stem mixer**: split the recording into vocals, drums, bass, guitar and other (Demucs `htdemucs_6s`; "other" is the original minus the four named parts, so piano, other and whatever Demucs missed, and all five together are exactly the original; about 30 s per song on Apple silicon's GPU, a few minutes on CPU, once). Then switch parts off or turn them down while it plays, e.g. no guitar to play it yourself, or drums only. The stems play from one 10-channel Opus file (`/api/audio/<id>/multi`, sample-aligned with the original, so every sync time still holds) through a Web Audio splitter, so they can never drift apart, and slowing down still keeps the pitch. Any mix downloads as m4a or wav (`/api/mix/<id>?levels=vocals:0,guitar:0.5&format=m4a`, linear gains 0–1, no boost so nothing clips).
 - Loop 1, 2 or 4 bars; ← → move a bar or chord; click any chord or note to jump there.
 - Learning list, ⌘K palette, one-row-per-song search, transpose, capo tips, simplify, left-handed, dark and light.
 
@@ -46,7 +46,7 @@ Measured on the two learning songs (`scripts/sync.py` reports these with every r
 
 Layouts, measured during 20 s of playback at 1280×800 (First Love): page scroll 0 in all four. Chords: flow moves the eye 96 px up and down and shows 6.5 chords ahead; focus moves it 31 px and shows 4.5, with half the controls on screen. Tabs: tape keeps the eye on one band (25 px) with about 7 notes ahead; page shows about 44 notes ahead but jumps rows (148 px).
 
-The audio tools run in isolated `uv` environments (librosa; Demucs + PyTorch for stems), installed on first use. Stems take a minute or two per song, once. The aligner uses 4-stem `htdemucs` mp3s (`.cache/stems/htdemucs/`); the mixer has its own 6-stem lossless split (`.cache/stems/htdemucs_6s/<id>/*.flac` + `multi.webm`), so the two never invalidate each other.
+The audio tools run in isolated `uv` environments (librosa; Demucs + PyTorch for stems), installed on first use. Stems take a minute or two per song, once. The aligner uses 4-stem `htdemucs` mp3s (`.cache/stems/htdemucs/`); the mixer has its own 6-stem lossless split (`.cache/stems/htdemucs_6s/<id>/*.flac` + `multi.v2.webm`), so the two never invalidate each other.
 
 ## Layout
 

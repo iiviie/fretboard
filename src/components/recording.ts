@@ -244,7 +244,11 @@ function setGains(gr: Graph, g: Levels) {
   gr.gains.forEach((n, ch) => n.gain.setTargetAtTime(g[STEMS[ch >> 1]], t, 0.005));
 }
 
-const isMulti = (a: HTMLMediaElement) => a.src.endsWith('/multi');
+const isMulti = (a: HTMLMediaElement) => /\/multi(\?|$)/.test(a.src);
+
+// Web Audio's own latency, for comparing highlight timing with and without stems (dev only).
+if (import.meta.env.DEV)
+  (window as unknown as { __rec_latency?: () => unknown }).__rec_latency = () => (ctx ? { base: ctx.baseLatency, output: ctx.outputLatency, state: ctx.state } : null);
 
 /**
  * One <audio> element: play, pause, seek, and slow down without changing pitch. When the
@@ -255,7 +259,8 @@ export function useRecording(src: string | null) {
   const stems = useStems(trackId);
   // A stems file this browser couldn't play: fall back to the plain recording for it.
   const [failed, setFailed] = useState<string | null>(null);
-  const multi = trackId ? audioUrl(trackId, 'multi') : null;
+  // Versioned, so a browser never plays a cached stems file from before a format change.
+  const multi = trackId ? `${audioUrl(trackId, 'multi')}?v=${M.STEMS_VERSION}` : null;
   const active = !!trackId && stems.state === 'ready' && failed !== multi;
   const actual = active ? multi : src;
   const [rate, setRateState] = useState(1);
@@ -314,7 +319,8 @@ export function useRecording(src: string | null) {
     const error = () => {
       if (!isMulti(el)) return;
       console.error('Could not play the stems file, using the plain recording', el.error);
-      setFailed(new URL(el.src).pathname);
+      const u = new URL(el.src);
+      setFailed(u.pathname + u.search);
     };
     el.addEventListener('play', on);
     el.addEventListener('pause', on);

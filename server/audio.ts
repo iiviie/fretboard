@@ -4,10 +4,10 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
-import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
+import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
 
 const CACHE = resolve('.cache');
 const AUDIO = join(CACHE, 'audio');
@@ -163,7 +163,8 @@ export function ensureStems(id: string): Promise<string[]> {
 
 const SIX = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 const stemDir = (id: string) => join(STEMS6, id);
-const multiFile = (id: string) => join(stemDir(id), 'multi.webm');
+// Versioned: v1 (multi.webm) had no residual in "other". Rebuilt from the flacs on the next split.
+const multiFile = (id: string) => join(stemDir(id), `multi.v${STEMS_VERSION}.webm`);
 const separated = (id: string) => SIX.every((s) => existsSync(join(stemDir(id), `${s}.flac`))) && existsSync(join(stemDir(id), 'separated.json'));
 const mixerReady = (id: string) => existsSync(multiFile(id)) && separated(id);
 
@@ -259,16 +260,15 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
   progress(0.9);
   const duration = trackInfo(id)?.duration || 300;
   const part = join(dir, 'multi.part.webm');
-  // 10 discrete channels, stem i on channels 2i / 2i+1 (vocals, drums, bass, guitar, other),
-  // other = piano + other. Mapping family 255 codes every channel on its own (no stereo
-  // coupling, no surround downmix), 96 kb/s each. Opus is 48 kHz only.
-  const pairs = MIX_STEMS.map((s, i) => (s === 'other' ? `c${2 * i}=c8+c10|c${2 * i + 1}=c9+c11` : `c${2 * i}=c${2 * SIX.indexOf(s)}|c${2 * i + 1}=c${2 * SIX.indexOf(s) + 1}`));
+  // 10 discrete channels, stem i on channels 2i / 2i+1 (vocals, drums, bass, guitar, other).
+  // Mapping family 255 codes every channel on its own (no stereo coupling, no surround
+  // downmix), 96 kb/s each. Opus is 48 kHz only.
   await run(
     'ffmpeg',
     [
       '-v', 'error', '-y', '-progress', 'pipe:1',
-      ...SIX.flatMap((s) => ['-i', join(dir, `${s}.flac`)]),
-      '-filter_complex', `amerge=inputs=6,pan=10c|${pairs.join('|')},aresample=48000:filter_size=64:phase_shift=10:cutoff=0.97`,
+      ...mixInputs(id),
+      '-filter_complex', `amerge=inputs=5,pan=10c|${[0, 1].map((c) => `c${c}=c${c}|c${2 + c}=c${2 + c}|c${4 + c}=c${4 + c}|c${6 + c}=c${6 + c}|c${8 + c}=${OTHER(c)}`).join('|')},aresample=48000:filter_size=64:phase_shift=10:cutoff=0.97`,
       '-c:a', 'libopus', '-mapping_family', '255', '-b:a', '960k', '-application', 'audio',
       '-f', 'webm', part,
     ],
@@ -282,6 +282,31 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
     },
   );
   renameSync(part, multiFile(id));
+  rmSync(join(dir, 'multi.webm'), { force: true }); // v1
+}
+
+/**
+ * Inputs for building anything from the stems: vocals, drums, bass, guitar (channels 0–7) and
+ * the original recording (8, 9), all 44.1 kHz and sample-aligned (the stems were separated from
+ * this very decode).
+ */
+const mixInputs = (id: string) => [...['vocals', 'drums', 'bass', 'guitar'].flatMap((s) => ['-i', join(stemDir(id), `${s}.flac`)]), '-i', join(AUDIO, `${id}.m4a`)];
+/**
+ * "other" is everything that isn't the four named stems: original − vocals − drums − bass −
+ * guitar, i.e. Demucs' piano + other plus whatever it left out of every stem. So all five at
+ * unity are the original exactly, at the cost of some leakage into "other". `c` is 0 (L) or 1 (R).
+ */
+const OTHER = (c: number) => `c${8 + c}-c${c}-c${2 + c}-c${4 + c}-c${6 + c}`;
+
+const MIX_KEEP = 12;
+/** Keep the most recently used mixes of a track, and none from an older stems version. */
+export function pruneMixes(dir: string) {
+  const files = readdirSync(dir)
+    .filter((f) => !f.includes('.part.'))
+    .map((f) => ({ f, old: !f.startsWith(`v${STEMS_VERSION}-`), at: statSync(join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.at - a.at);
+  const current = files.filter((x) => !x.old);
+  [...files.filter((x) => x.old), ...current.slice(MIX_KEEP)].forEach((x) => rmSync(join(dir, x.f), { force: true }));
 }
 
 /**
@@ -294,21 +319,33 @@ export async function renderMix(id: string, gains: Levels, format: MixFormat): P
   if (!separated(id)) throw new AudioError(409, 'Split the song into parts first');
   if (MIX_STEMS.every((s) => gains[s] === 0)) throw new AudioError(400, 'Every part is off');
   const key = createHash('sha1').update(formatLevels(gains)).digest('hex').slice(0, 12);
-  const file = join(MIXES, id, `${key}.${format}`);
+  const file = join(MIXES, id, `v${STEMS_VERSION}-${key}.${format}`);
   const name = mixFileName(info.title ?? info.source.title, gains, format);
   const type = format === 'wav' ? 'audio/wav' : 'audio/mp4';
-  if (existsSync(file)) return { file, type, name };
+  if (existsSync(file)) {
+    const now = new Date();
+    utimesSync(file, now, now); // most recently used: kept by pruneMixes
+    return { file, type, name };
+  }
   await once('mix:' + file, async () => {
     mkdirSync(join(MIXES, id), { recursive: true });
-    const gainOf = (s: (typeof SIX)[number]) => gains[s === 'piano' ? 'other' : s];
-    const side = (c: 0 | 1) => SIX.map((s, i) => `${gainOf(s)}*c${2 * i + c}`).join('+');
+    // Σ gain·stem with other = original − the four: g_o·original + Σ (g_s − g_o)·stem_s.
+    // All at 1 is the original itself; nothing is above 1, so nothing clips that didn't before.
+    const go = gains.other;
+    const side = (c: number) =>
+      `${go}*c${8 + c}` +
+      (['vocals', 'drums', 'bass', 'guitar'] as const)
+        .map((s, i) => [+(gains[s] - go).toFixed(4), i] as const)
+        .filter(([k]) => k !== 0)
+        .map(([k, i]) => `${k < 0 ? '-' : '+'}${Math.abs(k)}*c${2 * i + c}`)
+        .join('');
     const part = file.replace(/\.(\w+)$/, '.part.$1');
     await run(
       'ffmpeg',
       [
         '-v', 'error', '-y',
-        ...SIX.flatMap((s) => ['-i', join(stemDir(id), `${s}.flac`)]),
-        '-filter_complex', `amerge=inputs=6,pan=stereo|c0=${side(0)}|c1=${side(1)}`,
+        ...mixInputs(id),
+        '-filter_complex', `amerge=inputs=5,pan=stereo|c0=${side(0)}|c1=${side(1)}`,
         ...(format === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart']),
         part,
       ],
@@ -316,6 +353,7 @@ export async function renderMix(id: string, gains: Levels, format: MixFormat): P
       5 * 60_000,
     );
     renameSync(part, file);
+    pruneMixes(join(MIXES, id));
   });
   return { file, type, name };
 }

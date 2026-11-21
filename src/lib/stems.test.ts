@@ -1,5 +1,8 @@
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { demucsProgress } from '../../server/audio';
+import { demucsProgress, pruneMixes } from '../../server/audio';
 import {
   formatLevels,
   fullMix,
@@ -103,9 +106,9 @@ describe('download URL and its parsing', () => {
   it('parses strictly', () => {
     expect(parseLevels('')).toEqual(g({}));
     expect(parseLevels('guitar:0')).toEqual(g({ guitar: 0 }));
-    expect(parseLevels('drums:1.5')).toEqual(g({ drums: 1.5 }));
+    expect(parseLevels('drums:0.5')).toEqual(g({ drums: 0.5 }));
     expect(() => parseLevels('piano:1')).toThrow(/Unknown stem/);
-    expect(() => parseLevels('drums:1.6')).toThrow(/between 0 and 1.5/);
+    expect(() => parseLevels('drums:1.01')).toThrow(/between 0 and 1/);
     expect(() => parseLevels('drums:-1')).toThrow(/Bad level/);
     expect(() => parseLevels('drums:1,drums:0')).toThrow(/twice/);
     expect(() => parseLevels('drums:1e3')).toThrow(/Bad level/);
@@ -142,5 +145,21 @@ describe('Demucs progress', () => {
     expect(demucsProgress(' 17%|███ | 5.85/35.1 [00:04<00:21,  1.33seconds/s]\r 33%|███ | 11.7/35.1 [00:07<00:13')).toBeCloseTo(1 / 3);
     expect(demucsProgress(' 3%|▎ | 1.52M/52.4M [00:00<00:06, 8.72MB/s]')).toBe(null);
     expect(demucsProgress('Separating track x.wav')).toBe(null);
+  });
+});
+
+describe('mix cache', () => {
+  it('keeps the 12 most recently used of this version, and files still being written', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mix-'));
+    const at = (f: string, s: number) => {
+      writeFileSync(join(dir, f), '');
+      utimesSync(join(dir, f), s, s);
+    };
+    for (let i = 0; i < 14; i++) at(`v2-${i}.m4a`, 1000 + i);
+    at('abc.m4a', 5000); // older version, however recent
+    at('v2-x.part.wav', 1);
+    pruneMixes(dir);
+    expect(readdirSync(dir).sort()).toEqual([...Array.from({ length: 12 }, (_, i) => `v2-${i + 2}.m4a`), 'v2-x.part.wav'].sort());
+    rmSync(dir, { recursive: true });
   });
 });

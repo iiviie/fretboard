@@ -29,8 +29,11 @@ export interface StemStatus {
   error?: string;
 }
 
-/** Highest gain the mix API accepts (a little boost is allowed). */
-export const MAX_GAIN = 1.5;
+/** Highest gain the mix API accepts. No boost: unity is the original, and nothing can clip. */
+export const MAX_GAIN = 1;
+
+/** Bumped when the stems file changes meaning (v2: "other" carries Demucs' residual). */
+export const STEMS_VERSION = 2;
 
 export const PRESETS = {
   full: STEMS,
