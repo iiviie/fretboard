@@ -4,7 +4,8 @@
  * preview server (see vite.config.ts), so the browser never loads UG's ads.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { AudioError, audioFile, ensureStems, ensureTrack, serveFile, sync, trackInfo } from './audio';
+import { isTrackId, parseLevels } from '../src/lib/stems';
+import { AudioError, audioFile, ensureStems, ensureTrack, renderMix, serveFile, startStems, stemStatus, sync, trackInfo } from './audio';
 
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -253,6 +254,28 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       const [id, stem] = u.pathname.slice(11).split('/');
       const { file, type } = audioFile(id, stem);
       return serveFile(req, res, file, type);
+    }
+    if (u.pathname.startsWith('/api/stems/')) {
+      // The mixer's stems: GET is the status, POST starts splitting (and returns at once).
+      const id = u.pathname.slice(11);
+      if (!isTrackId(id)) return send(res, 400, { error: 'Bad track' });
+      if (req.method === 'POST') return send(res, 200, startStems(id));
+      if (!trackInfo(id)) return send(res, 404, { error: 'Unknown track' });
+      return send(res, 200, stemStatus(id));
+    }
+    if (u.pathname.startsWith('/api/mix/')) {
+      const id = u.pathname.slice(9);
+      if (!isTrackId(id)) return send(res, 400, { error: 'Bad track' });
+      const format = u.searchParams.get('format') ?? 'm4a';
+      if (format !== 'm4a' && format !== 'wav') return send(res, 400, { error: 'Format must be m4a or wav' });
+      let levels;
+      try {
+        levels = parseLevels(u.searchParams.get('levels') ?? '');
+      } catch (e) {
+        return send(res, 400, { error: (e as Error).message });
+      }
+      const { file, type, name } = await renderMix(id, levels, format);
+      return serveFile(req, res, file, type, name);
     }
     if (u.pathname === '/api/stems' && req.method === 'POST') {
       const id = u.searchParams.get('id') ?? '';

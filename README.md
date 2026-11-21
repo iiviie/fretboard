@@ -27,6 +27,7 @@ Everything fits on one screen and the music moves inside it. Nothing to scroll.
 - **Two layouts for each view**, so you can pick:
   - chords: **flow** (the whole sheet glides in a window) or **focus** (the line you're on, one before and three after, plus the current and next chord shapes);
   - tabs: **tape** (notes run past a fixed playhead with their real length and the singer's pitch line above them) or **page** (notation rows that turn like pages).
+- **Stem mixer**: split the recording into vocals, drums, bass, guitar and other (Demucs `htdemucs_6s`, piano folded into other; about 30 s per song on Apple silicon's GPU, a few minutes on CPU, once). Then switch parts off or turn them down while it plays, e.g. no guitar to play it yourself, or drums only. The stems play from one 10-channel Opus file (`/api/audio/<id>/multi`, sample-aligned with the original, so every sync time still holds) through a Web Audio splitter, so they can never drift apart, and slowing down still keeps the pitch. Any mix downloads as m4a or wav (`/api/mix/<id>?levels=vocals:0,guitar:0.5&format=m4a`, linear gains 0–1.5).
 - Loop 1, 2 or 4 bars; ← → move a bar or chord; click any chord or note to jump there.
 - Learning list, ⌘K palette, one-row-per-song search, transpose, capo tips, simplify, left-handed, dark and light.
 
@@ -45,13 +46,13 @@ Measured on the two learning songs (`scripts/sync.py` reports these with every r
 
 Layouts, measured during 20 s of playback at 1280×800 (First Love): page scroll 0 in all four. Chords: flow moves the eye 96 px up and down and shows 6.5 chords ahead; focus moves it 31 px and shows 4.5, with half the controls on screen. Tabs: tape keeps the eye on one band (25 px) with about 7 notes ahead; page shows about 44 notes ahead but jumps rows (148 px).
 
-The audio tools run in isolated `uv` environments (librosa; Demucs + PyTorch for stems), installed on first use. Stems take a minute or two per song, once.
+The audio tools run in isolated `uv` environments (librosa; Demucs + PyTorch for stems), installed on first use. Stems take a minute or two per song, once. The aligner uses 4-stem `htdemucs` mp3s (`.cache/stems/htdemucs/`); the mixer has its own 6-stem lossless split (`.cache/stems/htdemucs_6s/<id>/*.flac` + `multi.webm`), so the two never invalidate each other.
 
 ## Layout
 
 ```
 server/ug.ts          UG search + tab fetch, flat.io scores, Songsterr parts (Vite middleware)
-server/audio.ts       finds, caches and serves recordings and stems; runs the aligner
+server/audio.ts       finds, caches and serves recordings and stems; runs the aligner; splits and renders mixes
 scripts/sync.py       lines chords and tab notes up with a recording
 src/lib/music.ts      chords, keys, transposition, roman numerals, capo suggestions
 src/lib/voicings.ts   chord shape finder
@@ -62,6 +63,7 @@ src/lib/practice.ts   play-along, text-tab and score playback engines
 src/lib/flat.ts       flat.io score → timed tab
 src/lib/songsterr.ts  Songsterr part → timed tab
 src/lib/track.ts      the recording API and timing helpers (beat ⇄ second, current chord, strum slot)
+src/lib/stems.ts      stem mixer logic: presets, solo, mix names, download URLs, level validation
 src/lib/scoreLayout.ts  breaks a score into lines that fit the screen
 src/data/library.ts   the songs being learned
 src/components/       UI
@@ -70,4 +72,4 @@ src/data/demos.ts     public-domain demo songs (no copyrighted lyrics in this re
 
 ## Ideas next
 
-Use the stems that are already split: mute the vocals or the guitar while you play along. Detect strumming from the guitar stem. Work out chords for songs with no sheet.
+Record yourself over a mix in the browser. Detect strumming from the guitar stem. Work out chords for songs with no sheet.

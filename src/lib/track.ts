@@ -1,6 +1,7 @@
 import { parseChord } from './music';
 import { chordSequence } from './sheet';
 import type { Song } from './song';
+import type { StemStatus } from './stems';
 
 /**
  * The real recording of a song, and the timing that lines the sheet up with it.
@@ -10,8 +11,14 @@ import type { Song } from './song';
 export interface Track {
   id: string;
   duration: number;
+  /** The song as the app asked for it (set by the server on first lookup). */
+  artist?: string;
+  title?: string;
   source: { title: string; uploader: string; url: string };
+  /** The aligner's 4 Demucs stems (not the mixer's). */
   stems: string[];
+  /** The mixer's stems are ready: play `audioUrl(id, 'multi')`. */
+  stemsReady?: boolean;
 }
 
 export interface ChordSync {
@@ -59,13 +66,28 @@ async function json<T>(res: Response): Promise<T> {
   return body as T;
 }
 
+/** What the last track lookup said about each track's stems, so the player can pick its source at once. */
+export const stemsKnownReady = new Map<string, boolean>();
+
 export const findTrack = (artist: string, title: string, signal?: AbortSignal) =>
-  fetch(`/api/track?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, { signal }).then((r) => json<Track>(r));
+  fetch(`/api/track?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, { signal })
+    .then((r) => json<Track>(r))
+    .then((t) => {
+      stemsKnownReady.set(t.id, !!t.stemsReady);
+      return t;
+    });
+
+/** The mixer's stems: status, or start splitting them (returns at once; poll the status). */
+export const stemStatus = (id: string, signal?: AbortSignal) => fetch(`/api/stems/${id}`, { signal }).then((r) => json<StemStatus>(r));
+export const splitStems = (id: string) => fetch(`/api/stems/${id}`, { method: 'POST' }).then((r) => json<StemStatus>(r));
 
 export const syncRequest = <T>(body: object, signal?: AbortSignal) =>
   fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }).then((r) => json<T>(r));
 
 export const audioUrl = (id: string, stem?: string) => `/api/audio/${id}${stem ? `/${stem}` : ''}`;
+
+/** The track id in a plain recording URL from `audioUrl(id)`, or null. */
+export const trackIdOf = (url: string | null) => (url && /^\/api\/audio\/([a-z0-9-]+)$/.exec(url)?.[1]) || null;
 
 /** Index of the last time ≤ t (times in order, nulls skipped), or -1. Lists are a few hundred long. */
 export function indexAt(times: (number | null)[], t: number): number {
