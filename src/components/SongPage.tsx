@@ -743,7 +743,7 @@ function FocusSheet({
   let at = lines.findIndex((l) => activeId !== null && l.ids.includes(activeId));
   if (at < 0) at = 0;
   const from = Math.max(0, at - 1);
-  const windowLines = lines.slice(from, at + 3);
+  const windowLines = lines.slice(from, at + 4);
   const view: Section[] = windowLines.map((l, i) => ({ label: i === at - from || (i === 0 && from === at) ? l.label : '', lines: [l.line] }));
   const label = lines[at]?.label;
   return (

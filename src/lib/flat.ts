@@ -11,6 +11,8 @@ export interface ScoreNote {
   tied: boolean;
   /** A slide starts here and ends on the next note on this string. */
   slide: boolean;
+  /** Muted ("x") note. */
+  dead?: boolean;
 }
 
 export interface ScoreEvent {
@@ -48,6 +50,17 @@ export interface Score {
   tuning: number[];
   measures: ScoreMeasure[];
   totalBeats: number;
+  /** Section names by measure index (Intro, Verse 1…), when the source has them. */
+  sections?: { measure: number; label: string }[];
+  /** Where it came from, for the credit line. */
+  source?: { name: string; url: string };
+  /** Other parts of the same transcription (Songsterr). */
+  tracks?: { index: number; name: string; vocal: boolean }[];
+  part?: number;
+  /** Whether this part is a sung melody (align to the voice) or an instrument. */
+  melody?: 'voice' | 'instrument';
+  /** The notated tempo is the record's real tempo (a full transcription). */
+  tempoIsReal?: boolean;
 }
 
 const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -149,6 +162,8 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
     tuning,
     measures,
     totalBeats: start,
+    source: { name: 'flat.io', url: `https://flat.io/score/${id}` },
+    melody: 'voice',
   };
 }
 

@@ -176,6 +176,30 @@ export async function flatScore(id: string, key?: string): Promise<{ meta: unkno
   });
 }
 
+/** A Songsterr transcription: song metadata plus one part (track) as JSON. Loaded live, never stored. */
+export async function songsterr(id: number, part?: number): Promise<{ meta: unknown; part: unknown; partIndex: number }> {
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Bad song id');
+  return cached(`ss:${id}:${part ?? ''}`, async () => {
+    const meta: any = JSON.parse(await fetchText(`https://www.songsterr.com/api/meta/${id}`));
+    const tracks: any[] = meta.tracks ?? [];
+    const idx = part !== undefined && part >= 0 && part < tracks.length ? part : (meta.popularTrackGuitar ?? meta.defaultTrack ?? 0);
+    const url = `https://dqsljvtekg760.cloudfront.net/${id}/${meta.revisionId}/${meta.image}/${idx}.json`;
+    const res = await fetch(url, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new HttpError(502, `Songsterr part returned ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    // Stored gzipped, sometimes without a Content-Encoding header.
+    const text = buf[0] === 0x1f && buf[1] === 0x8b ? (await import('node:zlib')).gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+    return { meta, part: JSON.parse(text), partIndex: idx };
+  });
+}
+
+export async function songsterrSearch(q: string): Promise<{ id: number; artist: string; title: string }[]> {
+  return cached(`ss-search:${q}`, async () => {
+    const list: any[] = JSON.parse(await fetchText(`https://www.songsterr.com/api/songs?pattern=${encodeURIComponent(q)}&size=10`));
+    return list.filter((s) => s.hasPlayer !== false).map((s) => ({ id: s.songId, artist: s.artist, title: s.title }));
+  });
+}
+
 function body(req: IncomingMessage): Promise<string> {
   return new Promise((ok, fail) => {
     let s = '';
@@ -209,6 +233,15 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
     }
     if (u.pathname === '/api/flat') {
       return send(res, 200, await flatScore(u.searchParams.get('id') ?? '', u.searchParams.get('key') ?? undefined));
+    }
+    if (u.pathname === '/api/songsterr') {
+      const part = u.searchParams.get('part');
+      return send(res, 200, await songsterr(Number(u.searchParams.get('id')), part === null ? undefined : Number(part)));
+    }
+    if (u.pathname === '/api/songsterr/search') {
+      const q = (u.searchParams.get('q') ?? '').trim();
+      if (!q) return send(res, 400, { error: 'Missing q' });
+      return send(res, 200, await songsterrSearch(q));
     }
     if (u.pathname === '/api/track') {
       const artist = (u.searchParams.get('artist') ?? '').trim();

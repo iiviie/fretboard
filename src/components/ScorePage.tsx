@@ -2,6 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo,
 import { learningFor } from '../data/library';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
+import { scoreFromSongsterr } from '../lib/songsterr';
 import { pcName } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
@@ -12,25 +13,32 @@ import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { Player, Tempo } from './SongPage';
 import SongHeader from './SongHeader';
 
-function useScore(id: string, key?: string) {
+export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: 'songsterr'; id: number; part?: number };
+
+function useScore(source: ScoreSource) {
   const [score, setScore] = useState<Score | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const k = JSON.stringify(source);
   useEffect(() => {
     const ctl = new AbortController();
-    fetch(`/api/flat?id=${encodeURIComponent(id)}${key ? `&key=${encodeURIComponent(key)}` : ''}`, { signal: ctl.signal })
+    const url =
+      source.kind === 'flat'
+        ? `/api/flat?id=${encodeURIComponent(source.id)}${source.key ? `&key=${encodeURIComponent(source.key)}` : ''}`
+        : `/api/songsterr?id=${source.id}${source.part !== undefined ? `&part=${source.part}` : ''}`;
+    fetch(url, { signal: ctl.signal })
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok) throw new Error(body.error || `request failed (${r.status})`);
-        setScore(scoreFromFlat(id, body.meta, body.score));
+        setScore(source.kind === 'flat' ? scoreFromFlat(source.id, body.meta, body.score) : scoreFromSongsterr(body.meta, body.part, body.partIndex));
       })
       .catch((e) => !ctl.signal.aborted && setError(e.message));
     return () => ctl.abort();
-  }, [id, key]);
+  }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
   return { score, error };
 }
 
-export default function ScorePage({ id, sharingKey }: { id: string; sharingKey?: string }) {
-  const { score, error } = useScore(id, sharingKey);
+export default function ScorePage({ source }: { source: ScoreSource }) {
+  const { score, error } = useScore(source);
   if (error)
     return (
       <div className="page">
@@ -43,7 +51,8 @@ export default function ScorePage({ id, sharingKey }: { id: string; sharingKey?:
         <p className="note pulse">loading…</p>
       </div>
     );
-  return <ScoreView score={score} href={hrefFor.flat(id, sharingKey)} />;
+  const href = source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part ?? score.part);
+  return <ScoreView score={score} href={href} />;
 }
 
 interface Prefs {
@@ -79,6 +88,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const notesReq = useMemo(
     () => ({
       kind: 'notes',
+      melody: score.melody ?? 'voice',
+      // Only a full transcription's tempo is the record's tempo.
+      bpm: score.tempoIsReal ? score.bpm : undefined,
+      barStarts: score.measures.map((m) => m.start),
       beatsPerBar: score.beatsPerBar,
       notes: sounding.map(({ e }) => ({
         t: e.t,
@@ -98,8 +111,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const clock = useMemo(() => {
     if (!sync) return null;
     const pts = sounding.map(({ e }, k) => ({ beat: e.t, time: sync.times[k] }));
-    sync.bars.forEach((t, b) => pts.push({ beat: b * score.beatsPerBar, time: t }));
-    const end = sync.bars[sync.bars.length - 1] + score.beatsPerBar * sync.secondsPerBeat;
+    sync.bars.forEach((t, b) => score.measures[b] && pts.push({ beat: score.measures[b].start, time: t }));
+    const end = sync.bars[sync.bars.length - 1] + (score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar) * sync.secondsPerBeat;
     pts.push({ beat: score.totalBeats, time: end });
     return beatClock(pts);
   }, [sync, sounding, score]);
@@ -289,6 +302,18 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               </button>
             ))}
           </span>
+          {score.tracks && score.tracks.length > 1 && (
+            <label className="opt select">
+              part
+              <select value={score.part} onChange={(e) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), Number(e.target.value)))}>
+                {score.tracks.map((t) => (
+                  <option key={t.index} value={t.index}>
+                    {partName(t.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <span className="opt step">
             layout
             {(['tape', 'page'] as const).map((l) => (
@@ -312,7 +337,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       </div>
 
       {layout === 'tape' && eventTimes && sync ? (
-        <Tape ref={tape} score={score} events={events} times={eventTimes} bars={sync.bars} contour={sync.contour} current={now?.ev ?? null} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
+        <Tape ref={tape} score={score} events={events} times={eventTimes} bars={sync.bars} contour={score.melody === 'instrument' ? null : sync.contour} current={now?.ev ?? null} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
       ) : (
         <ScoreTab ref={tab} score={score} current={now?.ev ?? null} loop={loop} onSeek={seek} />
       )}
@@ -360,8 +385,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               </div>
             )}
             <div className="pop-row">
-              <a className="opt" href={`https://flat.io/score/${score.id}`} target="_blank" rel="noreferrer">
-                tab {score.arranger ? `by ${score.arranger}` : ''} on flat.io ↗
+              <a className="opt" href={score.source?.url} target="_blank" rel="noreferrer">
+                tab {score.arranger ? `by ${score.arranger}` : ''} on {score.source?.name} ↗
               </a>
               {synced.track && (
                 <a className="opt" href={synced.track.source.url} target="_blank" rel="noreferrer">
@@ -395,8 +420,14 @@ interface TapeHandle {
   moveTo: (time: number | null) => void;
 }
 
-const PX_PER_SEC = 150;
-const T_ROW = 25;
+/** "Chris Isaak | Sanken CU-41 | Lead Vocals" → "lead vocals". */
+function partName(name: string) {
+  const bits = name.split('|').map((s) => s.trim()).filter(Boolean);
+  return (bits.length > 1 ? bits[bits.length - 1] : bits[0] ?? name).toLowerCase();
+}
+
+const PX_PER_SEC = 118;
+const T_ROW = 28;
 
 /**
  * Layout "tape": the tab runs right-to-left past a fixed playhead, every note
@@ -411,7 +442,7 @@ const Tape = memo(
       events: ScoreEvent[];
       times: number[];
       bars: number[];
-      contour: NoteSync['contour'];
+      contour: NoteSync['contour'] | null;
       current: number | null;
       loop: { from: number; to: number } | null;
       onSeek: (e: ScoreEvent) => void;
@@ -427,7 +458,7 @@ const Tape = memo(
       ro.observe(el);
       return () => ro.disconnect();
     }, []);
-    const head = Math.round(Math.min(220, width * 0.24));
+    const head = Math.round(Math.min(180, width * 0.18));
     const strings = score.tuning.length;
     const t0 = Math.max(0, (times[0] ?? 0) - 4);
     const t1 = (bars[bars.length - 1] ?? times[times.length - 1] ?? 0) + 8;
@@ -439,7 +470,7 @@ const Tape = memo(
     const pitches = events.flatMap((e) => e.notes.map((n) => score.tuning[n.string] + n.fret)).sort((a, b) => a - b);
     const lo = (pitches[Math.floor(pitches.length * 0.1)] ?? 50) - 2;
     const hi = Math.max(lo + 12, (pitches[Math.floor(pitches.length * 0.9)] ?? 70) + 2);
-    const LANE = 96;
+    const LANE = contour ? 110 : 24;
     const py = (m: number) => {
       // Fold octaves into the tab's range: the voice may sit an octave away.
       let v = m;
@@ -451,7 +482,7 @@ const Tape = memo(
       let d = '';
       let pen = false;
       let prev: number | null = null;
-      contour.midi.forEach((m, k) => {
+      contour?.midi.forEach((m, k) => {
         const t = k * contour.dt;
         if (t < t0 || t > t1 || m === null) {
           pen = false;
@@ -494,14 +525,22 @@ const Tape = memo(
             {Array.from({ length: strings }, (_, s) => (
               <line key={s} x1={0} x2={total} y1={sy(s)} y2={sy(s)} className="t-line" />
             ))}
-            {bars.map((t, b) => (
-              <g key={b}>
-                <line x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
-                <text x={x(t) + 4} y={sy(strings - 1) - 8} className="t-num">
-                  {b + 1}
-                </text>
-              </g>
-            ))}
+            {bars.map((t, b) => {
+              const section = score.sections?.find((s) => s.measure === b);
+              return (
+                <g key={b}>
+                  <line x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
+                  <text x={x(t) + 4} y={sy(strings - 1) - 8} className="t-num">
+                    {score.measures[b]?.number ?? b + 1}
+                  </text>
+                  {section && (
+                    <text x={x(t) + 4} y={sy(strings - 1) - 22} className="t-section">
+                      {section.label.toLowerCase()}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
             {events.map((e, i) => {
               if (e.rest) return null;
               const t = times[i];
@@ -521,7 +560,7 @@ const Tape = memo(
                         <text x={x(t)} y={sy(n.string) + 4.5} textAnchor="middle" className="fret">
                           {n.tied ? '·' : label}
                         </text>
-                        {!n.tied && <circle cx={x(t)} cy={py(m)} r={on ? 4 : 2.6} className="dot" />}
+                        {!n.tied && contour && <circle cx={x(t)} cy={py(m)} r={on ? 4 : 2.6} className="dot" />}
                       </g>
                     );
                   })}
@@ -537,9 +576,11 @@ const Tape = memo(
               {l}
             </span>
           ))}
-          <span className="lane" style={{ top: 4 }}>
-            voice
-          </span>
+          {contour && (
+            <span className="lane" style={{ top: 4 }}>
+              voice
+            </span>
+          )}
         </div>
         <div className="playhead" style={{ left: head + 36 }} />
       </div>

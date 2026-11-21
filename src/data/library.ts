@@ -23,7 +23,8 @@ export const LEARNING: LibrarySong[] = [
     artist: 'Chris Isaak',
     views: [
       { label: 'chords', href: ug('chris-isaak/wicked-game-chords-11066'), from: 'ultimate guitar' },
-      { label: 'tab', href: ug('chris-isaak/wicked-game-tabs-274609'), from: 'ultimate guitar' },
+      // Songsterr's full transcription: real rhythm for the whole song, so it can follow the record.
+      { label: 'tab', href: hrefFor.songsterr(9797, 4), from: 'songsterr' },
     ],
   },
   {

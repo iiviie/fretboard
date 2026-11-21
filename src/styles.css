@@ -1312,6 +1312,11 @@ a.opt:hover,
   overflow: visible;
 }
 
+.t-section {
+  fill: var(--accent);
+  font: 11px var(--mono);
+}
+
 .contour {
   fill: none;
   stroke: var(--sub);

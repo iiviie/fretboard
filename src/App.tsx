@@ -47,7 +47,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`app ${route.name === 'flat' ? 'wide' : ''}`}>
+    <div className={`app ${route.name === 'flat' || route.name === 'songsterr' ? 'wide' : ''}`}>
       <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
           <span className="brand-dot" aria-hidden="true" />
@@ -69,7 +69,8 @@ export default function App() {
         {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
         {route.name === 'demo' && <SongPage key={route.id} source={{ kind: 'demo', id: route.id }} />}
         {route.name === 'ug' && <SongPage key={route.url} source={{ kind: 'ug', url: route.url }} />}
-        {route.name === 'flat' && <ScorePage key={route.id} id={route.id} sharingKey={route.key} />}
+        {route.name === 'flat' && <ScorePage key={route.id} source={{ kind: 'flat', id: route.id, key: route.key }} />}
+        {route.name === 'songsterr' && <ScorePage key={`${route.id}-${route.part}`} source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
       </main>
       {palette && <Palette onClose={() => setPalette(false)} />}
     </div>

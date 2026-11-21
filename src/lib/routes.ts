@@ -6,7 +6,8 @@ export type Route =
   | { name: 'search'; q: string }
   | { name: 'demo'; id: string }
   | { name: 'ug'; url: string }
-  | { name: 'flat'; id: string; key?: string };
+  | { name: 'flat'; id: string; key?: string }
+  | { name: 'songsterr'; id: number; part?: number };
 
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?');
@@ -15,6 +16,10 @@ export function parseRoute(hash: string): Route {
   if (path.startsWith('/song/')) return { name: 'demo', id: decodeURIComponent(path.slice(6)) };
   if (path === '/tab' && params.get('url')) return { name: 'ug', url: params.get('url')! };
   if (path.startsWith('/score/')) return { name: 'flat', id: path.slice(7), key: params.get('key') ?? undefined };
+  if (path.startsWith('/songsterr/')) {
+    const part = params.get('part');
+    return { name: 'songsterr', id: Number(path.slice(11)), part: part === null ? undefined : Number(part) };
+  }
   return { name: 'home' };
 }
 
@@ -23,6 +28,7 @@ export const hrefFor = {
   demo: (id: string) => `#/song/${encodeURIComponent(id)}`,
   ug: (url: string) => `#/tab?url=${encodeURIComponent(url)}`,
   flat: (id: string, key?: string) => `#/score/${id}${key ? `?key=${key}` : ''}`,
+  songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
 };
 
 /** Search box input → where to go. A pasted UG or flat.io link opens directly. */
@@ -32,5 +38,7 @@ export function destinationFor(input: string): string | null {
   if (isUgUrl(q)) return hrefFor.ug(normalizeUgUrl(q));
   const flat = parseFlatUrl(q);
   if (flat) return hrefFor.flat(flat.id, flat.key);
+  const ss = /songsterr\.com\/.*-s(\d+)(?:t(\d+))?/.exec(q);
+  if (ss) return hrefFor.songsterr(Number(ss[1]), ss[2] ? Number(ss[2]) : undefined);
   return hrefFor.search(q);
 }

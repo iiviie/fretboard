@@ -212,7 +212,8 @@ def align_notes(req):
     onset nearby, so the timing is the performer's, not the notation's.
     """
     mix = load(req['audio'])
-    vocals = stem_or_mix(req, 'vocals')
+    instrument = req.get('melody') == 'instrument'
+    vocals = None if instrument else stem_or_mix(req, 'vocals')
     other = stem_or_mix(req, 'other')
     FR = 0.1  # seconds per audio frame in the warp
 
@@ -239,6 +240,11 @@ def align_notes(req):
         ch = np.pad(ch, ((0, 0), (0, n_a - ch.shape[1])))
     onset_env = librosa.onset.onset_strength(y=acc, sr=SR, hop_length=512)
     acc_onsets = librosa.onset.onset_detect(onset_envelope=onset_env, sr=SR, hop_length=512, units='time')
+    # Onset strength per warp frame (0..1), to lock picked notes to real attacks.
+    of = librosa.util.sync(onset_env[None, :], np.arange(0, len(onset_env), int(round(FR * SR / 512))), aggregate=np.max)[0][:n_a]
+    of = np.pad(of, (0, max(0, n_a - len(of))))
+    of = of / (np.percentile(of, 98) + 1e-9)
+    of = np.clip(of, 0, 1)
 
     notes = req['notes']
     total = max(n['t'] + n['dur'] for n in notes)
@@ -246,11 +252,14 @@ def align_notes(req):
     n_s = int(np.ceil(total / step))
     sm = np.full(n_s, np.nan)  # melody (top) note per grid step
     spc = [set() for _ in range(n_s)]  # all pitch classes sounding
+    attack = np.zeros(n_s)  # 1 where a (non-tied) note starts
     for n in notes:
         if not n['midi']:
             continue
         a, b = int(round(n['t'] / step)), max(int(round(n['t'] / step)) + 1, int(round((n['t'] + n['dur']) / step)))
         sm[a:b] = max(n['midi'])
+        if not n.get('tied') and a < n_s:
+            attack[a] = 1
         for k in range(a, min(b, n_s)):
             spc[k].update(x % 12 for x in n['midi'])
 
@@ -267,15 +276,28 @@ def align_notes(req):
         for r, i in enumerate(idx):
             if spc[i]:
                 co[r] = 1 - ch[list(spc[i])].mean(0)
+        if instrument:
+            # A guitar part: its pitch classes in the instrument stem, plus attacks on real onsets.
+            att = attack[idx][:, None]
+            hit = np.where(att > 0, 1 - of[None, :], 0.0)
+            rest = np.isnan(S)
+            return np.where(rest, 0.35, 0.75 * co + 0.25 * hit)
         # While she sings, the sung pitch decides; in the gaps, the instruments do.
         voiced = ~np.isnan(A)
         quiet_both = np.isnan(S) & ~voiced  # a rest in the tab while nobody sings: cheap
         return np.where(voiced, (1 - W_ACC) * cv + W_ACC * co, np.where(quiet_both, 0.25, UNVOICED + 0.3 * (co - 0.5)))
 
     best = None
-    for spb in (0.5, 0.65, 0.8, 0.95, 1.1):  # seconds per tab beat to try
+    candidates = [0.5, 0.65, 0.8, 0.95, 1.1]
+    if req.get('bpm'):
+        # A transcription usually states the record's real tempo: search close to it.
+        b = 60.0 / float(req['bpm'])
+        candidates = [b * f for f in (0.94, 0.97, 1.0, 1.03, 1.06)]
+    for spb in candidates:  # seconds per tab beat to try
         k = (spb * step) / FR
         idx = np.clip((np.arange(int(n_s * k)) / k).astype(int), 0, n_s - 1)
+        if len(idx) >= n_a - 5:
+            continue  # this tempo makes the tab longer than the recording
         C = costs(idx)
         D, wp = librosa.sequence.dtw(C=C, subseq=True, step_sizes_sigma=np.array([[1, 1], [1, 2], [2, 1]]), weights_mul=np.array([1, 1.3, 1.3]))
         wp = wp[::-1]
@@ -287,6 +309,45 @@ def align_notes(req):
 
     def warp(beat):
         return float(np.interp(beat / step * k, u, wp[first, 1])) * FR
+
+    # A transcription at the record's own steady tempo: lock its beats onto the
+    # recording's beat grid instead of warping freely (only the offset is searched).
+    grid = None
+    if req.get('bpm'):
+        tempo, bframes, _, _ = beat_grid(mix)
+        bt = librosa.frames_to_time(bframes, sr=SR, hop_length=HOP)
+        if len(bt) > 8 and abs(tempo / float(req['bpm']) - 1) < 0.06:
+            nb = int(np.ceil(total))
+            beat_pcs = [set() for _ in range(nb)]
+            for n in notes:
+                if n['midi']:
+                    for bb in range(int(n['t']), min(nb, int(np.ceil(n['t'] + n['dur'])))):
+                        beat_pcs[bb].update(x % 12 for x in n['midi'])
+            fr = lambda t: min(n_a - 1, max(0, int(t / FR)))
+            best_k, best_s = 0, -1.0
+            for k0 in range(-8, max(1, len(bt) - nb // 2)):
+                sc, cnt = 0.0, 0
+                for bb in range(0, nb, 1):
+                    j = k0 + bb
+                    if beat_pcs[bb] and 0 <= j < len(bt) - 1:
+                        seg = ch[:, fr(bt[j]):fr(bt[j + 1]) + 1].mean(1)
+                        sc += seg[list(beat_pcs[bb])].mean() - seg.mean()
+                        cnt += 1
+                if cnt > nb * 0.3 and sc / cnt > best_s:
+                    best_k, best_s = k0, sc / cnt
+            ibi = float(np.median(np.diff(bt)))
+
+            def warp(beat, k0=best_k):  # noqa: F811
+                j = k0 + beat
+                i = int(np.floor(j))
+                if i < 0:
+                    return float(bt[0] + j * ibi)
+                if i >= len(bt) - 1:
+                    return float(bt[-1] + (j - (len(bt) - 1)) * ibi)
+                return float(bt[i] + (j - i) * (bt[i + 1] - bt[i]))
+
+            spb = ibi
+            grid = {'offsetBeats': int(best_k), 'pitchContrast': round(float(best_s), 3)}
 
     # Snap each note to a real onset close to where the warp puts it.
     starts = [s[1] for s in sung]
@@ -315,7 +376,8 @@ def align_notes(req):
             times[i] = max(times[i - 1] + 0.03, warp(notes[i]['t']))
 
     beats_per_bar = int(req.get('beatsPerBar') or 4)
-    bars = [round(warp(b), 3) for b in np.arange(0, total + 1e-6, beats_per_bar)]
+    starts_b = req.get('barStarts') or list(np.arange(0, total + 1e-6, beats_per_bar))
+    bars = [round(warp(b), 3) for b in starts_b]
     # Quality: share of tab notes whose pitch class is what's being sung (when singing).
     hit = tot = 0
     for n, t in zip(notes, times):
@@ -345,10 +407,12 @@ def align_notes(req):
         'secondsPerBeat': spb,
         'quality': {
             'warpCost': round(cost, 3),
+            'beatGrid': grid,
             'snappedToOnset': round(snapped / max(1, len(notes)), 3),
             'sungPitchMatch': round(hit / max(1, tot), 3),
             'notesWhileSinging': tot,
             'onSungNote': round(near / max(1, len(melody)), 3),
+            'onsetWithin60ms': round(float(np.mean([np.min(np.abs(acc_onsets - t)) < 0.06 for n, t in melody])) if len(acc_onsets) and melody else 0, 3),
         },
     }
 
