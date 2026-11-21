@@ -214,6 +214,8 @@ function body(req: IncomingMessage): Promise<string> {
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
+  // Too late for a JSON answer once a file has started streaming: just drop the connection.
+  if (res.headersSent) return void res.destroy();
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.end(JSON.stringify(body));
@@ -248,7 +250,9 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       const artist = (u.searchParams.get('artist') ?? '').trim();
       const title = (u.searchParams.get('title') ?? '').trim();
       if (!artist || !title) return send(res, 400, { error: 'Missing artist or title' });
-      return send(res, 200, await ensureTrack(artist, title));
+      const track = await ensureTrack(artist, title);
+      if (!track) return send(res, 502, { error: 'No recording for this song' });
+      return send(res, 200, track);
     }
     if (u.pathname.startsWith('/api/audio/')) {
       const [id, stem] = u.pathname.slice(11).split('/');

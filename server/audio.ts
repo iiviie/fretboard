@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
+import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
 
 const CACHE = resolve('.cache');
@@ -36,9 +37,23 @@ export function slug(artist: string, title: string) {
   return `${artist} ${title}`
     .toLowerCase()
     .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '') // "Rós" → "ros", not "ro-s"
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 80);
+}
+
+/** Text compared loosely: any script, case, spacing and punctuation ignored ("a / b" = "a b"). */
+const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * A track's id: its slug, or a stable hash of the name when the artist or the title has no
+ * Latin letters or digits (it would slug to nothing: every such song would share an id).
+ */
+export function trackIdFor(artist: string, title: string) {
+  const lost = (x: string) => !slug(x, '') && loose(x) !== '';
+  const s = slug(artist, title);
+  return s && isTrackId(s) && !lost(artist) && !lost(title) ? s : 't-' + createHash('sha1').update(`${loose(artist)}|${loose(title)}`).digest('hex').slice(0, 12);
 }
 
 export interface TrackInfo {
@@ -89,9 +104,12 @@ const REJECT = /remix|cover|slowed|sped|speed|reverb|nightcore|instrumental|kara
 /** Pick the most likely original recording from a SoundCloud search. YouTube blocks yt-dlp here. */
 async function findSource(artist: string, title: string) {
   const out = await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', `scsearch15:${artist} ${title}`], undefined, 120_000);
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const norm = (s: string) => loose(s).replace(/ /g, '');
   const a = norm(artist);
-  const words = title.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  // Short Latin words ("a", "of") say nothing; one CJK character can be a whole word.
+  const words = loose(title)
+    .split(' ')
+    .filter((w) => w.length > 2 || /[^\x00-\x7f]/.test(w));
   const hits = out
     .trim()
     .split('\n')
@@ -102,8 +120,9 @@ async function findSource(artist: string, title: string) {
       const t = (h.title ?? '').toLowerCase();
       let score = words.filter((w) => t.includes(w)).length / Math.max(1, words.length);
       const up = norm(h.uploader ?? '');
-      if (up.includes(a) || a.includes(up)) score += 1;
-      else if (norm(t).includes(a)) score += 0.5;
+      // An empty name on either side matches everything: it must not count.
+      if (a && up && (up.includes(a) || a.includes(up))) score += 1;
+      else if (a && norm(t).includes(a)) score += 0.5;
       return { h, score };
     })
     .sort((x, y) => y.score - x.score);
@@ -130,7 +149,7 @@ export function trackInfo(id: string): TrackInfo | null {
 
 /** Audio for a song: from the cache, or found and downloaded once. */
 export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
-  const id = slug(artist, title);
+  const id = trackIdFor(artist, title);
   const have = trackInfo(id);
   title = title.replace(/\s+/g, ' ').trim(); // the tab page asks with "/" turned into spaces
   if (have && !have.title) {
@@ -143,10 +162,17 @@ export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
   return once('track:' + id, async () => {
     const h = await findSource(artist, title);
     const tmp = join(AUDIO, `${id}.part`);
-    await run('yt-dlp', ['--no-update', '-q', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, h.url ?? h.webpage_url], undefined, 300_000);
-    renameSync(`${tmp}.m4a`, join(AUDIO, `${id}.m4a`));
+    try {
+      await run('yt-dlp', ['--no-update', '-q', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, h.url ?? h.webpage_url], undefined, 300_000);
+      renameSync(`${tmp}.m4a`, join(AUDIO, `${id}.m4a`));
+    } catch (e) {
+      for (const f of readdirSync(AUDIO)) if (f.startsWith(`${id}.part`)) rmSync(join(AUDIO, f), { force: true });
+      throw e;
+    }
     writeFileSync(join(AUDIO, `${id}.json`), JSON.stringify({ duration: h.duration, artist, title, source: { title: h.title, uploader: h.uploader, url: h.webpage_url ?? h.url } }));
-    return trackInfo(id)!;
+    const t = trackInfo(id);
+    if (!t) throw new AudioError(502, 'Couldn’t save the recording');
+    return t;
   });
 }
 
@@ -193,6 +219,7 @@ export function startStems(id: string): StemStatus {
   if (st.state === 'ready' || st.state === 'running') return st;
   const job: Job = { state: 'running', progress: 0 };
   jobs.set(id, job);
+  sweepStale();
   // One split at a time: Demucs takes most of the machine (and the GPU) while it runs.
   g.__fretboardStemQueue = (g.__fretboardStemQueue ?? Promise.resolve())
     .then(() => splitForMixer(id, (p) => (job.progress = Math.max(job.progress, Math.min(0.99, p)))))
@@ -232,55 +259,63 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
     // Decode with ffmpeg ourselves: other decoders' fallbacks can truncate or shift the audio,
     // and every sync time refers to exactly this decode of the m4a.
     const wav = join(TMP, `${id}.wav`);
-    await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
-    progress(0.02);
-    const t0 = Date.now();
-    let device = 'mps';
-    // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
-    // which would turn a whole stem down if it peaks over full scale and break the sum.
-    const demucs = (dev: string) =>
-      run('uv', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
-        env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' },
-        onData: (d) => {
-          const p = demucsProgress(d);
-          if (p !== null) progress(0.02 + 0.88 * p);
-        },
-      });
     try {
-      // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
-      await demucs('mps');
-    } catch (e) {
-      console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
-      device = 'cpu';
-      await demucs('cpu');
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
+      progress(0.02);
+      const t0 = Date.now();
+      let device = 'mps';
+      // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
+      // which would turn a whole stem down if it peaks over full scale and break the sum.
+      const demucs = (dev: string) =>
+        run('uv', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
+          env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' },
+          onData: (d) => {
+            const p = demucsProgress(d);
+            if (p !== null) progress(0.02 + 0.88 * p);
+          },
+        });
+      try {
+        // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
+        await demucs('mps');
+      } catch (e) {
+        console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
+        device = 'cpu';
+        await demucs('cpu');
+      }
+      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, seconds: Math.round((Date.now() - t0) / 1000) }));
+    } finally {
+      rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
     }
-    rmSync(wav, { force: true });
-    writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, seconds: Math.round((Date.now() - t0) / 1000) }));
   }
   progress(0.9);
   const duration = trackInfo(id)?.duration || 300;
   const part = join(dir, 'multi.part.webm');
-  // 10 discrete channels, stem i on channels 2i / 2i+1 (vocals, drums, bass, guitar, other).
-  // Mapping family 255 codes every channel on its own (no stereo coupling, no surround
-  // downmix), 96 kb/s each. Opus is 48 kHz only.
-  await run(
-    'ffmpeg',
-    [
-      '-v', 'error', '-y', '-progress', 'pipe:1',
-      ...mixInputs(id),
-      '-filter_complex', `amerge=inputs=5,pan=10c|${[0, 1].map((c) => `c${c}=c${c}|c${2 + c}=c${2 + c}|c${4 + c}=c${4 + c}|c${6 + c}=c${6 + c}|c${8 + c}=${OTHER(c)}`).join('|')},aresample=48000:filter_size=64:phase_shift=10:cutoff=0.97`,
-      '-c:a', 'libopus', '-mapping_family', '255', '-b:a', '960k', '-application', 'audio',
-      '-f', 'webm', part,
-    ],
-    undefined,
-    10 * 60_000,
-    {
-      onData: (d) => {
-        const m = /out_time_us=(\d+)/.exec(d);
-        if (m) progress(0.9 + 0.1 * Math.min(1, Number(m[1]) / 1e6 / duration));
+  try {
+    // 10 discrete channels, stem i on channels 2i / 2i+1 (vocals, drums, bass, guitar, other).
+    // Mapping family 255 codes every channel on its own (no stereo coupling, no surround
+    // downmix), 96 kb/s each. Opus is 48 kHz only.
+    await run(
+      'ffmpeg',
+      [
+        '-v', 'error', '-y', '-progress', 'pipe:1',
+        ...mixInputs(id),
+        '-filter_complex', `amerge=inputs=5,pan=10c|${[0, 1].map((c) => `c${c}=c${c}|c${2 + c}=c${2 + c}|c${4 + c}=c${4 + c}|c${6 + c}=c${6 + c}|c${8 + c}=${OTHER(c)}`).join('|')},aresample=48000:filter_size=64:phase_shift=10:cutoff=0.97`,
+        '-c:a', 'libopus', '-mapping_family', '255', '-b:a', '960k', '-application', 'audio',
+        '-f', 'webm', part,
+      ],
+      undefined,
+      10 * 60_000,
+      {
+        onData: (d) => {
+          const m = /out_time_us=(\d+)/.exec(d);
+          if (m) progress(0.9 + 0.1 * Math.min(1, Number(m[1]) / 1e6 / duration));
+        },
       },
-    },
-  );
+    );
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw e;
+  }
   renameSync(part, multiFile(id));
   rmSync(join(dir, 'multi.webm'), { force: true }); // v1
 }
@@ -298,6 +333,30 @@ const mixInputs = (id: string) => [...['vocals', 'drums', 'bass', 'guitar'].flat
  */
 const OTHER = (c: number) => `c${8 + c}-c${c}-c${2 + c}-c${4 + c}-c${6 + c}`;
 
+const HOUR = 3600_000;
+/**
+ * Leftovers of jobs that died with the server (a crash, a restart mid-render): partial mixes and
+ * stems files, and decoded wavs, untouched for an hour. The running split's wav is never one.
+ */
+function sweepStale() {
+  const old = (f: string) => Date.now() - statSync(f).mtimeMs > HOUR;
+  const sweep = (dir: string, match: (f: string) => boolean) => {
+    if (!existsSync(dir)) return;
+    for (const f of readdirSync(dir)) {
+      const p = join(dir, f);
+      try {
+        if (match(f) && old(p)) rmSync(p, { force: true });
+      } catch {
+        /* gone already */
+      }
+    }
+  };
+  const running = new Set([...jobs].filter(([, j]) => j.state === 'running').map(([id]) => `${id}.wav`));
+  sweep(TMP, (f) => !running.has(f));
+  for (const d of existsSync(MIXES) ? readdirSync(MIXES) : []) sweep(join(MIXES, d), (f) => f.includes('.part.'));
+  for (const d of existsSync(STEMS6) ? readdirSync(STEMS6) : []) sweep(join(STEMS6, d), (f) => f.includes('.part.'));
+}
+
 const MIX_KEEP = 12;
 /** Keep the most recently used mixes of a track, and none from an older stems version. */
 export function pruneMixes(dir: string) {
@@ -313,7 +372,9 @@ export function pruneMixes(dir: string) {
  * One mix of the stems as a file (cached by its gains). Rendered from the lossless stems, so it
  * lines up with the original sample for sample.
  */
-export async function renderMix(id: string, gains: Levels, format: MixFormat): Promise<{ file: string; type: string; name: string }> {
+export async function renderMix(id: string, raw: Levels, format: MixFormat): Promise<{ file: string; type: string; name: string }> {
+  // The cache key is written with 3 decimals: render exactly those gains, so a key is one mix.
+  const gains = roundGains(raw);
   const info = trackInfo(id);
   if (!info) throw new AudioError(404, 'Unknown track');
   if (!separated(id)) throw new AudioError(409, 'Split the song into parts first');
@@ -329,6 +390,7 @@ export async function renderMix(id: string, gains: Levels, format: MixFormat): P
   }
   await once('mix:' + file, async () => {
     mkdirSync(join(MIXES, id), { recursive: true });
+    sweepStale();
     // Σ gain·stem with other = original − the four: g_o·original + Σ (g_s − g_o)·stem_s.
     // All at 1 is the original itself; nothing is above 1, so nothing clips that didn't before.
     const go = gains.other;
@@ -340,23 +402,31 @@ export async function renderMix(id: string, gains: Levels, format: MixFormat): P
         .map(([k, i]) => `${k < 0 ? '-' : '+'}${Math.abs(k)}*c${2 * i + c}`)
         .join('');
     const part = file.replace(/\.(\w+)$/, '.part.$1');
-    await run(
-      'ffmpeg',
-      [
-        '-v', 'error', '-y',
-        ...mixInputs(id),
-        '-filter_complex', `amerge=inputs=5,pan=stereo|c0=${side(0)}|c1=${side(1)}`,
-        ...(format === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart']),
-        part,
-      ],
-      undefined,
-      5 * 60_000,
-    );
+    try {
+      await run(
+        'ffmpeg',
+        [
+          '-v', 'error', '-y',
+          ...mixInputs(id),
+          '-filter_complex', `amerge=inputs=5,pan=stereo|c0=${side(0)}|c1=${side(1)}`,
+          ...(format === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart']),
+          part,
+        ],
+        undefined,
+        5 * 60_000,
+      );
+    } catch (e) {
+      rmSync(part, { force: true });
+      console.error(`[mix] ${id}:`, e);
+      throw new AudioError(502, 'Couldn’t render this mix');
+    }
     renameSync(part, file);
     pruneMixes(join(MIXES, id));
   });
   return { file, type, name };
 }
+
+export const roundGains = (g: Levels) => Object.fromEntries(MIX_STEMS.map((s) => [s, Math.round(g[s] * 1000) / 1000])) as Levels;
 
 /** Run the aligner (cached by request). */
 export function sync(body: any): Promise<unknown> {
@@ -376,26 +446,53 @@ export function sync(body: any): Promise<unknown> {
   });
 }
 
-/** Stream a file with HTTP Range support so <audio> can seek. */
+/**
+ * A Range header against a file of `size` bytes: the bytes to send, null for the whole file
+ * (no header, or one we may ignore: malformed or multi-range), or 'unsatisfiable' (→ 416).
+ */
+export function parseRange(header: string | undefined, size: number): { start: number; end: number } | null | 'unsatisfiable' {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header ?? '').trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  if (!m[1]) {
+    // Suffix: the last n bytes.
+    const n = Number(m[2]);
+    return n > 0 && size > 0 ? { start: Math.max(0, size - n), end: size - 1 } : 'unsatisfiable';
+  }
+  const start = Number(m[1]);
+  const end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return start >= size || start > end ? 'unsatisfiable' : { start, end };
+}
+
+/** Stream a file with HTTP Range support so <audio> can seek. Everything is checked before any header is set. */
 export function serveFile(req: IncomingMessage, res: ServerResponse, file: string, type: string, download?: string) {
-  if (!existsSync(file)) throw new AudioError(404, 'Not found');
-  const size = statSync(file).size;
-  const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? '');
+  let size: number;
+  try {
+    size = statSync(file).size;
+  } catch {
+    throw new AudioError(404, 'Not found');
+  }
+  const range = parseRange(req.headers.range, size);
+  res.setHeader('Accept-Ranges', 'bytes');
+  if (range === 'unsatisfiable') {
+    res.statusCode = 416;
+    res.setHeader('Content-Range', `bytes */${size}`);
+    return res.end();
+  }
   res.setHeader('Content-Type', type);
   if (download) res.setHeader('Content-Disposition', `attachment; filename="${download.replace(/["\\]/g, '')}"`);
-  res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', 'private, max-age=3600');
+  const { start, end } = range ?? { start: 0, end: size - 1 };
   if (range) {
-    const start = range[1] ? Number(range[1]) : 0;
-    const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
     res.statusCode = 206;
     res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
-    res.setHeader('Content-Length', end - start + 1);
-    createReadStream(file, { start, end }).pipe(res);
-  } else {
-    res.setHeader('Content-Length', size);
-    createReadStream(file).pipe(res);
   }
+  res.setHeader('Content-Length', Math.max(0, end - start + 1));
+  if (req.method === 'HEAD' || size === 0) return res.end();
+  // pipeline closes the file when the client goes away (an <audio> seek aborts its last request)
+  // and turns a read error (file deleted meanwhile) into a dropped response, not a crash.
+  pipeline(createReadStream(file, { start, end }), res, (e) => {
+    if (e && (e as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn('[audio] serve', file, e.message);
+  });
 }
 
 export function audioFile(id: string, stem?: string) {
