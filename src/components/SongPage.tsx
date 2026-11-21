@@ -13,7 +13,7 @@ import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot,
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
-import { scrollBehavior, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import { dockTop, scrollBehavior, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
@@ -233,7 +233,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const chordReq = useMemo(() => (isTabSong || !sequence.length ? null : chordSyncRequest(song)), [isTabSong, sequence, song]);
   const synced = useSyncedTrack<ChordSync>(song.artist, song.title, chordReq);
   const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.sync;
-  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null);
+  // The recording's rows (the mixer) stay put while another version lines up with the same
+  // recording, rather than flipping to the synth's rows and back.
+  const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
   const sync = synced.sync;
   const phase = useMemo(() => (sync ? downbeatPhase(sync.beats, sync.changes, song.beatsPerBar) : 0), [sync, song.beatsPerBar]);
 
@@ -418,11 +421,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const next = activeIdx >= 0 && sequence[activeIdx + 1] ? display(sequence[activeIdx + 1].chord) : null;
 
   /* ---------- keyboard ---------- */
-  const mixing = useRec && rec.stems.state === 'ready';
+  const mixing = useRec && rec.stems.active;
   useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+      if ((e.target as Element | null)?.closest?.('input, select, textarea') || e.metaKey || e.ctrlKey) return;
       if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -463,7 +466,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const sameKind = useMemo(() => (song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : []), [song]);
   const facts = [
     // The key lives in the setup; mention it here only when it's a guess.
-    soundingKey && !song.keyFromSource && `key ${keyName(soundingKey).toLowerCase()} (est.)`,
+    soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
     useRec && sync ? `${Math.round(sync.tempo)} bpm` : `${song.bpm} bpm`,
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
@@ -577,8 +580,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
             render={(k) => (k === 'recording' ? 'record' : 'synth')}
           />
         </Row>
-        {useRec && <Mixer stems={rec.stems} />}
-        {!useRec && (
+        {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
+        {!recRows && (
           <>
             <Row label="guitar" hint="Strums each chord with the pattern shown.">
               <Switch label="Guitar" on={prefs.strum} onChange={(v) => set('strum', v)} />
@@ -618,7 +621,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, beatsPerChord, rails, setupOpen, rec.stems],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, recRows, beatsPerChord, rails, setupOpen, rec.stems],
   );
 
   const strumRow = !isTabSong && pattern && (
@@ -666,6 +669,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
   useWholeRows(grid, `${shown.length}|${rails}|${layout}`);
   const railRef = useRef<HTMLElement>(null);
   useWholeRail(railRef, `${wide}|${setupOpen}`);
+  // One column: the "adjust" panel floats over the song and ends above the player, scrolling inside.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useWholeRail(panelRef, `${wide}|${more}`, dockTop);
 
   return (
     <div className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
@@ -685,7 +691,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
             </button>
           </div>
         )}
-        {!wide && more && setup && <div className="setup-panel">{setup}</div>}
+        {!wide && more && setup && (
+          <div className="setup-panel" ref={panelRef}>
+            {setup}
+          </div>
+        )}
 
         <p className="facts">
           {facts.join(' · ')}

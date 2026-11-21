@@ -8,8 +8,12 @@
   --line: #2c2e33;
   --line-strong: #3d4047;
   --sub: #6e727a;
+  /* Lines and marks drawn in the dim colour (tab bars, rhythm stems, the pitch line). */
+  --sub-mark: #6e727a;
   --text: #d8d6ce;
   --accent: #e7b84f;
+  /* The accent as text: the same amber on dark. */
+  --accent-text: #e7b84f;
   --accent-ink: #1d1e21;
   --accent-soft: rgba(231, 184, 79, 0.13);
   --shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
@@ -22,9 +26,13 @@
   --hover: #ebe8df;
   --line: #e3e0d6;
   --line-strong: #cdc9bd;
-  --sub: #9c988d;
+  /* Dim text at 5:1 on the page (4.6:1 on a hovered row). */
+  --sub: #6b675e;
+  --sub-mark: #9c988d;
   --text: #2b2a27;
   --accent: #b8790f;
+  /* Amber fills stay bright; amber text is darker, 5:1 on the page. */
+  --accent-text: #8f5c00;
   --accent-ink: #ffffff;
   --accent-soft: rgba(184, 121, 15, 0.12);
   --shadow: 0 10px 40px rgba(60, 50, 30, 0.12);
@@ -137,7 +145,7 @@ kbd {
 
 .accent,
 .link.accent {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .page {
@@ -259,7 +267,7 @@ kbd {
 }
 
 .row-main:hover .row-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .row-sub {
@@ -277,7 +285,7 @@ kbd {
 }
 
 .row-views a:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .row-meta {
@@ -428,7 +436,8 @@ kbd {
 .config,
 .facts,
 .views,
-.rail-left,
+.rail-left.folded,
+.rail-left > .setup > *,
 .shape-grid,
 .grid-label {
   transition: opacity 0.4s;
@@ -440,16 +449,23 @@ kbd {
   opacity: 0.2;
 }
 
-.is-playing .rail-left,
+.is-playing .rail-left.folded,
+.is-playing .rail-left > .setup > *,
 .is-playing .shape-grid,
 .is-playing .grid-label {
   opacity: 0.35;
 }
 
+/* The sound group is used while the song plays (mix, parts, speed): it stays readable. */
+.is-playing .rail-left:not(:hover, :has(:focus-visible)) > .setup > .sgroup[aria-label='sound'] {
+  opacity: 0.65;
+}
+
 .is-playing .config:hover,
 .is-playing .views:hover,
-.is-playing .rail-left:hover,
-.is-playing .rail-left:has(:focus-visible),
+.is-playing .rail-left.folded:hover,
+.is-playing .rail-left:hover > .setup > *,
+.is-playing .rail-left:has(:focus-visible) > .setup > *,
 .is-playing .shape-grid:hover {
   opacity: 1;
 }
@@ -483,7 +499,7 @@ kbd {
 }
 
 .shape.on .shape-name {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .diagram {
@@ -496,7 +512,7 @@ kbd {
 }
 
 .dg-nut {
-  fill: var(--sub);
+  fill: var(--sub-mark);
 }
 
 .dg-dot {
@@ -575,7 +591,7 @@ kbd {
 }
 
 .stroke.on b {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ---------- sheet ---------- */
@@ -609,11 +625,14 @@ kbd {
 .line.pair {
   display: flex;
   flex-wrap: wrap;
+  /* Words line up on their text, so a wrapped part without chords sits tight under its line. */
+  align-items: flex-end;
   margin-bottom: 0.35em;
 }
 
 .w {
   display: inline-flex;
+  align-items: flex-end;
 }
 
 .p {
@@ -626,13 +645,19 @@ kbd {
   white-space: pre;
 }
 
+/* Only words carrying a chord keep the chord row's height. */
+.p:not(.has) .c {
+  height: 0;
+  overflow: hidden;
+}
+
 .p .t {
   white-space: pre;
 }
 
 .ch {
   font: 600 calc(14.5px * var(--fs)) / 1.45 var(--mono);
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 3px;
   transition:
     background 0.08s,
@@ -684,7 +709,7 @@ kbd {
 
 .hover-name {
   font: 600 13px var(--mono);
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: -4px;
 }
 
@@ -713,7 +738,7 @@ kbd {
 }
 
 .tab-bar {
-  stroke: var(--sub);
+  stroke: var(--sub-mark);
   opacity: 0.6;
 }
 
@@ -732,7 +757,7 @@ kbd {
 }
 
 .tab-note.on text {
-  fill: var(--accent);
+  fill: var(--accent-text);
   font-weight: 700;
 }
 
@@ -763,7 +788,7 @@ kbd {
 }
 
 .t-bar {
-  stroke: var(--sub);
+  stroke: var(--sub-mark);
   opacity: 0.7;
 }
 
@@ -787,7 +812,7 @@ kbd {
 }
 
 .ev.on .t-fret {
-  fill: var(--accent);
+  fill: var(--accent-text);
   font-weight: 700;
 }
 
@@ -797,7 +822,7 @@ kbd {
 }
 
 .rhythm line {
-  stroke: var(--sub);
+  stroke: var(--sub-mark);
   stroke-width: 1.2;
 }
 
@@ -808,13 +833,13 @@ kbd {
 .rhythm .flag,
 .r-line {
   fill: none;
-  stroke: var(--sub);
+  stroke: var(--sub-mark);
   stroke-width: 1.2;
 }
 
 .rhythm .dot,
 .r-fill {
-  fill: var(--sub);
+  fill: var(--sub-mark);
 }
 
 .ev.on .rhythm line {
@@ -893,7 +918,7 @@ kbd {
 }
 
 .now b.count {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .now .bar-no {
@@ -984,7 +1009,7 @@ kbd {
 }
 
 .yt-head button.on {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .yt-speeds {
@@ -1123,7 +1148,7 @@ kbd {
 }
 
 .shape.cued .shape-name {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .shape.next {
@@ -1240,7 +1265,7 @@ kbd {
 }
 
 .word.sung {
-  fill: var(--accent);
+  fill: var(--accent-text);
   opacity: 1;
 }
 
@@ -1267,13 +1292,13 @@ kbd {
 }
 
 .t-section {
-  fill: var(--accent);
+  fill: var(--accent-text);
   font: 11px var(--mono);
 }
 
 .contour {
   fill: none;
-  stroke: var(--sub);
+  stroke: var(--sub-mark);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1343,6 +1368,21 @@ kbd {
   position: absolute;
   top: 0;
   white-space: nowrap;
+}
+
+/* Chords still to come, a little calmer than the one sounding. */
+.t-chords .ch:not(.active, .cued) {
+  font-weight: 500;
+}
+
+/* The sounding chord held at the lane's left edge (tape): above the names passing under it. */
+.t-chords .ch.pinned {
+  z-index: 1;
+  background: var(--bg);
+}
+
+.t-chords .ch.pinned.active {
+  background: var(--accent);
 }
 
 .playhead {
@@ -1426,7 +1466,7 @@ kbd {
 
 .focus-chord span {
   font: 650 26px var(--mono);
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: -6px;
 }
 
@@ -1650,10 +1690,10 @@ kbd {
 .level {
   display: flex;
   align-items: center;
-  width: 48px;
+  width: 64px;
   height: 22px;
   margin-right: 8px;
-  cursor: pointer;
+  cursor: ew-resize;
   touch-action: none;
   opacity: 0;
   transition: opacity 0.15s;
@@ -1667,9 +1707,34 @@ kbd {
   background: var(--line-strong);
 }
 
+/* A small thumb while you point at the row (or drag): where to grab it. */
+.level .thumb {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.level.off .thumb {
+  background: var(--sub);
+}
+
 .srow:hover .level,
 .level.down,
+.level.dragging,
 .level:focus-visible {
+  opacity: 1;
+}
+
+.srow:hover .level .thumb,
+.level.dragging .thumb,
+.level:focus-visible .thumb {
   opacity: 1;
 }
 
@@ -1680,12 +1745,51 @@ kbd {
 }
 
 /* The part's name solos it: "only" (or "all", to undo) shows while you point at it. */
-.stem-name {
+.srow .stem-name {
   cursor: pointer;
   text-align: left;
 }
 
+.srow.stem-row {
+  position: relative;
+}
+
+/* "mix ›": the mix row's name folds the parts list under it open and shut. */
+.srow .parts-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.parts-toggle svg {
+  color: var(--sub);
+  transition:
+    transform 0.15s,
+    color 0.12s;
+}
+
+.parts-toggle:hover svg {
+  color: var(--text);
+}
+
+.parts-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+/* A row that only says something (the parts can't play here). */
+.srow-note {
+  color: var(--sub);
+  font-size: 12.5px;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
 .stem-name::after {
+  /* Out of the row's layout (placed by the row, where the text would run on): "only" shows in
+     the gap and never pushes the controls. */
+  position: absolute;
+  white-space: pre;
   content: ' ' attr(data-act);
   color: var(--sub);
   opacity: 0;
@@ -1776,6 +1880,18 @@ kbd {
   gap: 4px;
 }
 
+/* A control that needs the row's width (the part picker): it grows leftwards, its right edge stays put. */
+.srow-control.wide {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.setup .srow-control.wide .select {
+  width: 100%;
+  min-width: var(--ctl-w);
+}
+
 .reset {
   font-size: 14px;
   height: var(--ctl);
@@ -1797,7 +1913,7 @@ kbd {
 }
 
 .suggest b {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -1823,17 +1939,39 @@ kbd {
 .setup-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 6px 14px;
   padding: 0 2px;
   font-size: 12px;
 }
 
+/* One column: the setup floats over the song under its "adjust" button, ends above the player
+   (useWholeRail sizes it to whole rows) and scrolls inside, fading where more rows wait. */
+.screen-top {
+  position: relative;
+}
+
 .setup-panel {
+  position: absolute;
+  z-index: 15;
+  left: 0;
+  right: 0;
   margin-top: 12px;
   padding: 12px 12px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--bg-2);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.setup-panel::-webkit-scrollbar {
+  display: none;
+}
+
+.setup-panel.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
 /* ---------- hover hints: one card, one delay, everywhere ---------- */
@@ -1875,7 +2013,7 @@ kbd {
   display: block;
   font: 600 12px var(--mono);
   letter-spacing: 0.02em;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: 4px;
 }
 
@@ -1992,6 +2130,14 @@ kbd {
   --rail-l: 26px;
 }
 
+/* The chords page with the setup folded: the song keeps its width and sits in the middle of the
+   room it gets back, rather than leaving it all empty beside the chord rail. */
+.screen.song.wide.setup-folded:not(.no-chord-rail) .center {
+  width: 100%;
+  max-width: 660px;
+  justify-self: center;
+}
+
 .screen.song .center {
   display: flex;
   flex-direction: column;
@@ -2057,14 +2203,14 @@ kbd {
 }
 
 .nn.now span {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .nn.now .dg-dot {
   fill: var(--accent);
 }
 
-.nn.soon {
+.nn.soon svg {
   opacity: 0.6;
 }
 

@@ -44,6 +44,8 @@ export const PRESETS = {
 } as const satisfies Record<string, readonly Stem[]>;
 export type PresetName = keyof typeof PRESETS;
 export const PRESET_NAMES = Object.keys(PRESETS) as PresetName[];
+/** A select's value is any string (a placeholder's '' included): only a real preset is a mix. */
+export const isPresetName = (s: string): s is PresetName => (PRESET_NAMES as string[]).includes(s);
 
 const each = <T>(f: (s: Stem) => T) => Object.fromEntries(STEMS.map((s) => [s, f(s)])) as Record<Stem, T>;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -109,6 +111,9 @@ export function nameGains(g: Levels): string {
 }
 
 export const mixName = (mix: Mix) => nameGains(gains(mix));
+
+/** Nothing would sound: no file to save (the mix API refuses an all-zero mix). */
+export const isSilent = (mix: Mix) => nameGains(gains(mix)) === 'silent';
 
 /**
  * What the mix select shows: the mix's name when it fits the control, else "custom" (the

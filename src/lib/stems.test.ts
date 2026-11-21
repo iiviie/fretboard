@@ -17,6 +17,8 @@ import {
   mixFileName,
   mixName,
   mixUrl,
+  isPresetName,
+  isSilent,
   nameGains,
   parseLevels,
   presetMix,
@@ -188,5 +190,17 @@ describe('mixer controls', () => {
     expect(selectName('no guitar')).toBe('no guitar');
     expect(selectName('drums only')).toBe('drums only');
     expect(selectName(mixName(toggle(toggle(fullMix(), 'vocals'), 'guitar')))).toBe('custom');
+  });
+  it("only a preset's name picks a mix: the select's placeholder and its 'choose parts…' don't", () => {
+    for (const p of PRESET_NAMES) expect(isPresetName(p)).toBe(true);
+    for (const v of ['', 'custom', 'choose parts…', 'silent', 'toString']) expect(isPresetName(v)).toBe(false);
+  });
+  it('a mix with every part off, or turned all the way down, is silent (nothing to save)', () => {
+    let m = fullMix();
+    for (const s of STEMS) m = toggle(m, s);
+    expect(isSilent(m)).toBe(true);
+    expect(isSilent(setLevel(presetMix('drums only'), 'drums', 0.01))).toBe(true); // gain 1e-4
+    expect(isSilent(presetMix('drums only'))).toBe(false);
+    expect(isSilent(setLevel(fullMix(), 'vocals', 0))).toBe(false);
   });
 });

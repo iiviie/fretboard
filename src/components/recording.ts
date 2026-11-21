@@ -15,17 +15,22 @@
  *                               also the retry after an error. Polls by itself while running.
  *   active: boolean             the player is playing the stems now (state 'ready'); until
  *                               then it plays the plain recording and the mix does nothing
+ *   failed: boolean             split, but this browser can't play the stems file (or build
+ *                               the mixer): the plain recording plays instead
  *   stems: readonly Stem[]      ['vocals','drums','bass','guitar','other'], display order
  *   mix: { levels, on }         per stem: slider position 0..1 and on/off (saved per track)
  *   gains: Levels               what each stem really plays at (0 when off; level² when on)
  *   toggle(stem)                on/off (turning on a stem at level 0 brings it to 1)
  *   setLevel(stem, 0..1)        also switches it on (or off at 0)
+ *   preview(stem, 0..1)         the speakers follow a slider being dragged; nothing is saved
+ *                               or re-rendered until setLevel on release
  *   solo(stem) / isSolo(stem)   only this stem; solo it again for everything back
  *   preset(name), presets       'full' | 'no guitar' | 'no vocals' | 'drums only' | 'backing'
  *   mixName: string             "full", "no guitar", "drums only", "no vocals, no guitar",
  *                               "custom"… for labels
  *   downloadUrl(format = 'm4a') link that downloads the current mix as a file
- *                               ('m4a' | 'wav'), or null until state is 'ready'
+ *                               ('m4a' | 'wav'), or null until state is 'ready' (and for a
+ *                               silent mix, which has no file)
  *
  * Level changes are smoothed over ~15 ms, so switching parts mid-song never clicks. When the
  * split finishes mid-song the player swaps to the stems where it is, at the same speed,
@@ -40,8 +45,13 @@ import { audioUrl, findTrack, splitStems, stemsKnownReady, stemStatus, syncReque
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 
 /** Find a song's recording, then ask the server to line `request` up with it. */
+// Recordings already found this session, so another version or part of the same song knows its
+// recording (and its mixer) straight away instead of starting from nothing.
+const found = new Map<string, Track>();
+
 export function useSyncedTrack<T>(artist: string, title: string, request: object | null, enabled = true) {
-  const [track, setTrack] = useState<Track | null>(null);
+  const foundKey = `${artist}\n${title}`;
+  const [track, setTrack] = useState<Track | null>(() => found.get(foundKey) ?? null);
   const [sync, setSync] = useState<T | null>(null);
   const [status, setStatus] = useState<SyncStatus>(enabled ? 'finding' : 'none');
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +66,7 @@ export function useSyncedTrack<T>(artist: string, title: string, request: object
     setStatus('finding');
     findTrack(artist, title, ctl.signal)
       .then((t) => {
+        found.set(foundKey, t);
         setTrack(t);
         setStatus('syncing');
         return syncRequest<T>({ track: t.id, ...request }, ctl.signal);
@@ -81,11 +92,15 @@ export interface Stems {
   error: string | null;
   split: () => void;
   active: boolean;
+  /** The stems are split but this browser couldn't play them: the plain recording plays instead. */
+  failed: boolean;
   stems: readonly Stem[];
   mix: Mix;
   gains: Levels;
   toggle: (stem: Stem) => void;
   setLevel: (stem: Stem, level: number) => void;
+  /** While a level slider is dragged: the speakers follow at once, nothing is saved or re-rendered. */
+  preview: (stem: Stem, level: number) => void;
   solo: (stem: Stem) => void;
   isSolo: (stem: Stem) => boolean;
   preset: (name: PresetName) => void;
@@ -103,7 +118,7 @@ interface Status {
 const initialStatus = (id: string | null): Status => ({ id, state: id && stemsKnownReady.get(id) ? 'ready' : 'none', progress: id && stemsKnownReady.get(id) ? 1 : 0, error: null });
 
 /** The stem mixer for one track: split status and the mix (see the top of this file). */
-export function useStems(trackId: string | null): Omit<Stems, 'active'> {
+export function useStems(trackId: string | null, live?: { current: ((g: Levels) => void) | null }): Omit<Stems, 'active' | 'failed'> {
   const loadFor = (id: string | null) => ({ id, mix: id ? M.loadMix(id) : M.fullMix() });
   let [status, setStatus] = useState<Status>(() => initialStatus(trackId));
   let [mixState, setMixState] = useState(() => loadFor(trackId));
@@ -162,6 +177,7 @@ export function useStems(trackId: string | null): Omit<Stems, 'active'> {
   const setLevel = useCallback((s: Stem, v: number) => update((m) => M.setLevel(m, s, v)), [update]);
   const solo = useCallback((s: Stem) => update((m) => M.solo(m, s)), [update]);
   const preset = useCallback((p: PresetName) => update(() => M.presetMix(p)), [update]);
+  const preview = useCallback((s: Stem, v: number) => live?.current?.(M.gains(M.setLevel(mixRef.current, s, v))), [live]);
 
   const ready = status.state === 'ready';
   return useMemo(
@@ -175,14 +191,16 @@ export function useStems(trackId: string | null): Omit<Stems, 'active'> {
       gains: M.gains(mix),
       toggle,
       setLevel,
+      preview,
       solo,
       isSolo: (s: Stem) => M.isSolo(mix, s),
       preset,
       presets: M.PRESET_NAMES,
       mixName: M.mixName(mix),
-      downloadUrl: (format: MixFormat = 'm4a') => (ready && trackId ? M.mixUrl(trackId, mix, format) : null),
+      // A silent mix has no file: the server refuses it.
+      downloadUrl: (format: MixFormat = 'm4a') => (ready && trackId && !M.isSilent(mix) ? M.mixUrl(trackId, mix, format) : null),
     }),
-    [status.state, status.progress, status.error, split, mix, toggle, setLevel, solo, preset, ready, trackId],
+    [status.state, status.progress, status.error, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
   );
 }
 
@@ -275,15 +293,22 @@ if (import.meta.env.DEV)
  * One <audio> element: play, pause, seek, and slow down without changing pitch. When the
  * track's stems are split it plays them (through the mixer) instead of the plain recording.
  */
-export function useRecording(src: string | null) {
-  const trackId = trackIdOf(src);
-  const stems = useStems(trackId);
+export function useRecording(src: string | null, stemsTrack: string | null = null) {
+  // `stemsTrack`: the mixer's track while the recording isn't playable yet (still lining up),
+  // so the mixer can show its rows meanwhile instead of flipping to other ones and back.
+  const trackId = trackIdOf(src) ?? stemsTrack;
+  // Mixer changes reach the speakers through here as they're dragged (see `preview`).
+  const live = useRef<((g: Levels) => void) | null>(null);
+  const stems = useStems(trackId, live);
   // A stems file this browser couldn't play: fall back to the plain recording for it.
   const [failed, setFailed] = useState<string | null>(null);
   // Versioned, so a browser never plays a cached stems file from before a format change.
   const multi = trackId ? `${audioUrl(trackId, 'multi')}?v=${M.STEMS_VERSION}` : null;
-  const active = !!trackId && stems.state === 'ready' && failed !== multi;
-  const actual = active ? multi : src;
+  const failedHere = stems.state === 'ready' && !!multi && failed === multi;
+  const active = !!src && !!trackId && stems.state === 'ready' && !failedHere;
+  const actual = !src ? null : active ? multi : src;
+  /** A play that couldn't start on this element (its mixer failed): the next one starts playing. */
+  const playWanted = useRef(false);
   const [rate, setRateState] = useState(1);
   const rateRef = useRef(1);
   /** The element that is mounted now. Set only in the effect, never while rendering (StrictMode renders twice). */
@@ -308,7 +333,13 @@ export function useRecording(src: string | null) {
         attachGraph(a, gainsRef.current);
         audioContext();
       } catch (e) {
-        console.error('Stem mixer unavailable:', e);
+        // Never play the raw 10-channel file (every part at once, in odd channels): fall back to
+        // the plain recording, as when the file itself won't play, and start that instead.
+        console.warn('Stem mixer unavailable, playing the plain recording:', e);
+        playWanted.current = true;
+        const u = new URL(a.src);
+        setFailed(u.pathname + u.search);
+        return;
       }
     } else if (stateRef.current === 'running') audioContext(); // a split is on its way: see split()
     void a.play().catch(() => setPlaying(false));
@@ -328,8 +359,9 @@ export function useRecording(src: string | null) {
     a.preload = 'auto';
     a.preservesPitch = true;
     a.defaultPlaybackRate = a.playbackRate = rateRef.current;
-    // Same song, new source (the split just finished): pick up where it was.
-    carry.current = h && h.track === trackId && h.time > 0 ? { time: h.time, play: h.play } : null;
+    // Same song, new source (the split just finished): pick up where it was, and keep playing
+    // if it was, even from 0:00 (play pressed before the old source had moved).
+    carry.current = h && h.track === trackId && (h.time > 0 || h.play) ? { time: h.time, play: h.play } : null;
     if (carry.current) a.currentTime = carry.current.time;
     elRef.current = a;
     setEl(a);
@@ -360,7 +392,9 @@ export function useRecording(src: string | null) {
     setPlaying(!a.paused);
     return () => {
       const c = carry.current;
-      handoff.current = { track: trackId, time: c ? c.time : a.currentTime, play: c ? c.play : !a.paused };
+      // `!a.paused` is already true while a play() is still starting, so a fresh press counts too.
+      handoff.current = { track: trackId, time: c ? c.time : a.currentTime, play: (c ? c.play : !a.paused) || playWanted.current };
+      playWanted.current = false;
       a.removeEventListener('play', on);
       a.removeEventListener('pause', on);
       a.removeEventListener('ended', on);
@@ -380,6 +414,10 @@ export function useRecording(src: string | null) {
     const gr = el && graphs.get(el);
     if (gr) setGains(gr, stems.gains);
   }, [el, stems.gains]);
+  live.current = (g: Levels) => {
+    const gr = elRef.current && graphs.get(elRef.current);
+    if (gr) setGains(gr, g);
+  };
 
   const pause = useCallback(() => elRef.current?.pause(), []);
   const seek = useCallback((t: number) => {
@@ -396,7 +434,7 @@ export function useRecording(src: string | null) {
   // While a swapped-in element loads its position reads 0: report where it is going instead.
   const now = useCallback(() => carry.current?.time ?? elRef.current?.currentTime ?? 0, []);
 
-  const stemsOut: Stems = useMemo(() => ({ ...stems, active }), [stems, active]);
+  const stemsOut: Stems = useMemo(() => ({ ...stems, active, failed: failedHere }), [stems, active, failedHere]);
   // Console access while developing (e.g. __stems.preset('no guitar')).
   if (import.meta.env.DEV) (window as unknown as { __stems?: Stems }).__stems = stemsOut;
 

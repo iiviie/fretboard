@@ -21,18 +21,31 @@ export function Hint({ title, children, text, side = 'right', block = false }: {
   const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const timer = useRef(0);
-  const show = () => {
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setOpen(true), Date.now() < warmUntil ? 120 : HINT_DELAY);
-  };
   const hide = () => {
     clearTimeout(timer.current);
+    timer.current = 0;
     if (open) warmUntil = Date.now() + 600;
     setOpen(false);
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // A hint inside another one (a row's, say) speaks for its own part: over it, the outer one waits.
+  const show = (e: React.SyntheticEvent) => {
+    const own = (e.target as Element).closest?.('.hint-anchor') === anchor.current;
+    if (!own) return hide();
+    if (open || timer.current) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = 0;
+      setOpen(true);
+    }, Date.now() < warmUntil ? 120 : HINT_DELAY);
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      timer.current = 0;
+    },
+    [],
+  );
   return (
-    <span className={`hint-anchor ${block ? 'block' : ''}`} ref={anchor} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+    <span className={`hint-anchor ${block ? 'block' : ''}`} ref={anchor} onMouseOver={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
       {children}
       {open && anchor.current && createPortal(<HintCard anchor={anchor.current} title={title} text={text} side={side} />, document.body)}
     </span>
@@ -122,11 +135,25 @@ export function Stepper({ value, onDown, onUp, label, canDown = true, canUp = tr
  * A settings row: name on the left, control on the right. Resting on the row
  * for a moment explains what it does, beside the panel.
  */
-export function Row({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+export function Row({
+  label,
+  labelNode,
+  hint,
+  wide = false,
+  children,
+}: {
+  label: string;
+  /** Something richer than the plain name on the left (the mix row's parts toggle). */
+  labelNode?: React.ReactNode;
+  hint?: React.ReactNode;
+  /** The control takes the row's free width (a select with long names), right edge still aligned. */
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
   const row = (
     <div className="srow">
-      <span className="srow-label">{label}</span>
-      <div className="srow-control">{children}</div>
+      {labelNode ?? <span className="srow-label">{label}</span>}
+      <div className={`srow-control ${wide ? 'wide' : ''}`}>{children}</div>
     </div>
   );
   return hint ? (
@@ -155,6 +182,12 @@ export function Group({ label, aside, children }: { label: string; aside?: React
 // hand keyboard focus on to it rather than dropping it to the page.
 let refocusToggle = false;
 
+/** The S key folded the rail with focus inside it: the new toggle takes the focus, not the page. */
+export function refocusRailToggle() {
+  refocusToggle = true;
+  requestAnimationFrame(() => (refocusToggle = false));
+}
+
 /** Folds the setup rail away and back (also the S key). */
 export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -163,8 +196,13 @@ export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => 
     refocusToggle = false;
     button.current?.focus();
   }, []);
+  // Folded, the button sits beside the song's title: its hint goes above it (over the app bar), not on the title.
   return (
-    <Hint title={open ? 'hide setup' : 'show setup'} text={<>{open ? 'Folds the settings away so the song gets the room.' : 'Brings the settings back.'} Shortcut: S.</>} side="right">
+    <Hint
+      title={open ? 'hide setup' : undefined}
+      text={open ? <>Folds the settings away so the song gets the room. Shortcut: S.</> : <>Show setup · S</>}
+      side={open ? 'right' : 'top'}
+    >
       <button
         ref={button}
         className="ghost rail-toggle"

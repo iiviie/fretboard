@@ -2,7 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import { learningFor } from '../data/library';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
-import { scoreFromSongsterr } from '../lib/songsterr';
+import { fitNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
@@ -13,7 +13,7 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
 import { useChordSheet } from './chordSheet';
 import { Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
-import { scrollBehavior, useRails, useSetupRail, useWholeRail } from './layout';
+import { dockTop, scrollBehavior, useRails, useSetupRail, useWholeRail } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
@@ -79,6 +79,8 @@ type TabLayout = 'page' | 'tape';
 
 /** Height kept above the tab for chord names, so the staff never moves when they arrive. */
 const CHORD_LANE = 26;
+/** Extra room between the chord names and the sung pitch line under them. */
+const VOICE_GAP = 10;
 /** About how wide a chord name is (mono, 14.5px), for keeping neighbours apart. */
 const chordWidth = (name: string) => name.length * 8.8 + 6;
 
@@ -122,7 +124,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const synced = useSyncedTrack<NoteSync>(artist, learning?.title.replace(/\//g, ' ') ?? title, notesReq);
   const sync = synced.sync;
   const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!sync;
-  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null);
+  // While another part of the same song lines up, the recording's rows (the mixer) hold.
+  const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
 
   // Beat ⇄ second map through every placed note and bar line.
   const clock = useMemo(() => {
@@ -313,11 +317,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     [now, cueBar, score, playing, useRec, clock, rec, playSynth],
   );
 
-  const mixing = useRec && rec.stems.state === 'ready';
+  const mixing = useRec && rec.stems.active;
   useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+      if ((e.target as Element | null)?.closest?.('input, select, textarea') || e.metaKey || e.ctrlKey) return;
       if (e.code === 'Space') {
         e.preventDefault();
         toggle();
@@ -341,6 +345,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const railRef = useRef<HTMLElement>(null);
   useWholeRail(railRef, `${wide}|${setupOpen}`);
   const [adjust, setAdjust] = useState(false);
+  // One column: the "adjust" panel floats over the tab and ends above the player, scrolling inside.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useWholeRail(panelRef, `${wide}|${adjust}`, dockTop);
   const bar = now?.bar ?? cueBar;
   const status =
     prefs.sound === 'synth'
@@ -359,32 +366,36 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const key = sheetSong?.key ? transposeKey(sheetSong.key, sheetSong.capo) : null;
   const tuning = score.tuning.map((m) => pcName(m)).join(' ');
   const facts = [
-    key && `key ${keyName(key).toLowerCase()}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
+    key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     useRec && sync ? `${Math.round(sheet?.sync.tempo ?? 60 / sync.secondsPerBeat)} bpm` : `${bpm} bpm`,
     score.beatsPerBar !== 4 && `${score.beatsPerBar}/4`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
   ].filter(Boolean);
 
+  const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
+  const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
   const partSelect = score.tracks && score.tracks.length > 1 && (
-    <select className="select" aria-label="Part" value={score.part} onChange={(e) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), Number(e.target.value)))}>
-      {score.tracks.map((t) => (
-        <option key={t.index} value={t.index}>
-          {partName(t.name)}
-        </option>
-      ))}
-    </select>
+    <PartSelect
+      names={parts}
+      values={score.tracks.map((t) => t.index)}
+      value={score.part ?? 0}
+      onChange={(v) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v))}
+    />
   );
   const setup = (
     <div className="setup">
       <Group label="view" aside={wide ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined}>
         {partSelect && (
-          <Row label="part" hint="Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass…">
+          <Row label="part" wide hint={<>Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass… Now: {partNow}.</>}>
             {partSelect}
           </Row>
         )}
         <Row label="layout" hint={<><p><b>Tape</b> · notes slide past a fixed line at the moment they're really played, showing how long each rings.</p><p><b>Page</b> · rows of tab with rhythm, turned like pages.</p></>}>
           <Seg label="Layout" options={['tape', 'page'] as const} value={layout} onChange={setLayout} />
+        </Row>
+        <Row label="loop" hint={<>Repeats a few bars from where you are, so you can practise a hard bit. Click a note first to choose where the loop starts{loopBars ? <> (now bar {cueBar + 1})</> : null}.</>}>
+          <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => setLoopBars(n)} render={(n) => (n ? `${n}` : 'off')} />
         </Row>
         {chordsKnown && (
           <Row label="chords" hint="The song's chord names above the tab, where each chord really changes in the recording, as written on the chord sheet. Click one to jump there.">
@@ -396,20 +407,17 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
           <Seg label="Play" options={['recording', 'synth'] as const} value={useRec || synced.status !== 'none' ? prefs.sound : 'synth'} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
-        {useRec && <Mixer stems={rec.stems} />}
-        {!useRec && (
+        {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
+        {!recRows && (
           <Row label="click" hint="A metronome tick on every beat.">
             <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
           </Row>
         )}
-        <Row label="loop" hint={<>Repeats a few bars from where you are, so you can practise a hard bit. Click a note first to choose where the loop starts{loopBars ? <> (now bar {cueBar + 1})</> : null}.</>}>
-          <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => setLoopBars(n)} render={(n) => (n ? `${n}` : 'off')} />
-        </Row>
       </Group>
       <div className="setup-links">
         <Hint text={<>This tab on {score.source?.name}{score.arranger && <>, transcribed by {score.arranger}</>}.</>} side="right">
           <a className="link" href={score.source?.url} target="_blank" rel="noreferrer">
-            tab on {score.source?.name.toLowerCase()} ↗
+            tab source ↗
           </a>
         </Hint>
         {synced.track && (
@@ -432,7 +440,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
             <span className="summary">
-              {score.part !== undefined && score.tracks && <><b>{partName(score.tracks[score.part]?.name ?? '')}</b> · </>}
+              {partNow && <><b>{partNow}</b> · </>}
               {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
             </span>
             <button className={`pill ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
@@ -440,7 +448,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             </button>
           </div>
         )}
-        {!wide && adjust && <div className="setup-panel">{setup}</div>}
+        {!wide && adjust && (
+          <div className="setup-panel" ref={panelRef}>
+            {setup}
+          </div>
+        )}
         <p className="facts">
           {facts.join(' · ')}
           {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
@@ -520,18 +532,34 @@ interface TapeHandle {
   highlight: (ev: number, line: number, word: number, chord: number, live: boolean) => void;
 }
 
-/** Marks the chord sounding now like the chords page does: filled while playing, underlined while paused. */
+/**
+ * Marks the chord sounding now like the chords page does: filled while playing, underlined while
+ * paused. Every copy of it: on the page layout each row repeats the chord it starts in.
+ */
 function markChord(root: HTMLElement, chord: number, live: boolean) {
   root.querySelectorAll('.ch.active, .ch.cued').forEach((n) => n.classList.remove('active', 'cued'));
-  if (chord >= 0) root.querySelector(`.ch[data-chord="${chord}"]`)?.classList.add(live ? 'active' : 'cued');
+  if (chord >= 0) root.querySelectorAll(`.ch[data-chord="${chord}"]`).forEach((n) => n.classList.add(live ? 'active' : 'cued'));
 }
 
-/** Chord names along a tab, at `x` each; clicking one jumps to where it starts. */
+/**
+ * Chord names along a tab, at `x` each; clicking one jumps to where it starts. Not tab stops
+ * (a song has a hundred; ← → already move through it), and a click doesn't focus them, so
+ * focus can never scroll the tab out from under its playhead.
+ */
 function ChordNames({ placed, marks, onChord }: { placed: { i: number; x: number }[]; marks: ChordMark[]; onChord: (t: number) => void }) {
   return (
     <div className="t-chords">
       {placed.map((p) => (
-        <button key={p.i} type="button" className="ch" data-chord={p.i} style={{ left: p.x }} onClick={() => onChord(marks[p.i].t)}>
+        <button
+          key={p.i}
+          type="button"
+          tabIndex={-1}
+          className="ch"
+          data-chord={p.i}
+          style={{ left: p.x }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onChord(marks[p.i].t)}
+        >
           {marks[p.i].name}
         </button>
       ))}
@@ -539,10 +567,44 @@ function ChordNames({ placed, marks, onChord }: { placed: { i: number; x: number
   );
 }
 
-/** "Chris Isaak | Sanken CU-41 | Lead Vocals" → "lead vocals". */
-function partName(name: string) {
-  const bits = name.split('|').map((s) => s.trim()).filter(Boolean);
-  return (bits.length > 1 ? bits[bits.length - 1] : bits[0] ?? name).toLowerCase();
+/** Where the sounding chord's name stops on the tape once the tab carries it off to the left (px into the view, past its fade). */
+const PIN = 34;
+
+/**
+ * The part picker. It takes the row's free width; a name still too long for it loses its
+ * middle ("acoustic…(right)"), never its end, so two parts never look the same.
+ */
+function PartSelect({ names, values, value, onChange }: { names: string[]; values: number[]; value: number; onChange: (v: number) => void }) {
+  const ref = useRef<HTMLSelectElement>(null);
+  const [fit, setFit] = useState(99);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const c = document.createElement('canvas').getContext('2d');
+      if (!c) return;
+      c.font = `${cs.fontSize} ${cs.fontFamily}`;
+      const ch = c.measureText('mmmmmmmmmm').width / 10 || 7.8;
+      // Room for the text: the box less its padding and the arrow (~20px).
+      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20;
+      setFit(Math.max(6, Math.floor(room / ch)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const shown = useMemo(() => fitNames(names, fit), [names, fit]);
+  return (
+    <select ref={ref} className="select" aria-label={`Part: ${names[values.indexOf(value)] ?? ''}`} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+      {values.map((v, i) => (
+        <option key={v} value={v}>
+          {shown[i]}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 const PX_PER_SEC = 118;
@@ -595,8 +657,8 @@ const Tape = memo(
     const lo = (pitches[Math.floor(pitches.length * 0.1)] ?? 50) - 2;
     const hi = Math.max(lo + 12, (pitches[Math.floor(pitches.length * 0.9)] ?? 70) + 2);
     const LANE = contour ? 110 : 24;
-    // Chord names ride along the top, above the voice.
-    const CH = chordLane ? CHORD_LANE : 0;
+    // Chord names ride along the top in a band of their own, clear of the voice's line below.
+    const CH = chordLane ? CHORD_LANE + (contour ? VOICE_GAP : 0) : 0;
     const py = (m: number) => {
       // Fold octaves into the tab's range: the voice may sit an octave away.
       let v = m;
@@ -631,6 +693,31 @@ const Tape = memo(
       const xs = spread(here.map((p) => ({ x: x(p.at) - 3, w: chordWidth(chords[p.i].name) })));
       return here.map((p, k) => ({ i: p.i, x: xs[k] }));
     }, [chords, t0, t1]); // eslint-disable-line react-hooks/exhaustive-deps
+    const chordX = useMemo(() => new Map(placedChords.map((p) => [p.i, p.x])), [placedChords]);
+
+    // The sounding chord's name stays in sight: once the tab carries it past the lane's left edge
+    // it stops there (like a sticky heading) until the next chord's name pushes it out.
+    const shiftAt = useRef(0);
+    const sounding = useRef(-1);
+    const stuck = useRef<HTMLElement | null>(null);
+    const pin = () => {
+      const root = strip.current;
+      const i = sounding.current;
+      const el = root && i >= 0 ? root.querySelector<HTMLElement>(`.ch[data-chord="${i}"]`) : null;
+      if (stuck.current && stuck.current !== el) {
+        stuck.current.style.transform = '';
+        stuck.current.classList.remove('pinned');
+      }
+      stuck.current = el;
+      const x0 = chordX.get(i);
+      if (!el || x0 === undefined || !chords) return;
+      const left = x0 + shiftAt.current;
+      let off = Math.max(0, PIN - left);
+      const nx = chordX.get(i + 1);
+      if (off && nx !== undefined) off = Math.max(0, Math.min(off, nx + shiftAt.current - 8 - chordWidth(chords[i].name) - left));
+      el.style.transform = off ? `translateX(${off}px)` : '';
+      el.classList.toggle('pinned', off > 0);
+    };
 
     const sy = (s: number) => CH + LANE + 26 + (strings - 1 - s) * T_ROW;
     const WORDS_Y = sy(0) + 40;
@@ -655,8 +742,10 @@ const Tape = memo(
     // The playhead moves when the tape is resized: keep the same moment under it.
     const at = useRef<number | null>(null);
     useLayoutEffect(() => {
-      if (strip.current) strip.current.style.transform = `translateX(${head - x(at.current ?? times[0] ?? 0)}px)`;
-    }, [head]); // eslint-disable-line react-hooks/exhaustive-deps
+      shiftAt.current = head - x(at.current ?? times[0] ?? 0);
+      if (strip.current) strip.current.style.transform = `translateX(${shiftAt.current}px)`;
+      pin();
+    }, [head, chordX]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useImperativeHandle(
       ref,
@@ -665,12 +754,16 @@ const Tape = memo(
           at.current = time;
           if (!strip.current) return;
           const tt = time ?? times[0] ?? 0;
-          strip.current.style.transform = `translateX(${head - x(tt)}px)`;
+          shiftAt.current = head - x(tt);
+          strip.current.style.transform = `translateX(${shiftAt.current}px)`;
+          pin();
         },
         highlight(ev, line, word, chord, live) {
           const root = strip.current;
           if (!root) return;
           markChord(root, chord, live);
+          sounding.current = chord;
+          pin();
           root.querySelectorAll('.tn.on').forEach((n) => n.classList.remove('on'));
           if (ev >= 0) root.querySelector(`.tn[data-ev="${ev}"]`)?.classList.add('on');
           root.querySelectorAll('.word.line, .word.sung').forEach((n) => n.classList.remove('line', 'sung'));
@@ -678,12 +771,13 @@ const Tape = memo(
             root.querySelectorAll<SVGTextElement>(`.word[data-line="${line}"]`).forEach((n) => n.classList.add(Number(n.dataset.word) <= word ? 'sung' : 'line'));
         },
       }),
-      [head, times, t0], // eslint-disable-line react-hooks/exhaustive-deps
+      [head, times, t0, chordX], // eslint-disable-line react-hooks/exhaustive-deps
     );
 
     return (
       <div className="tape" ref={box} style={{ height: H }}>
-        <div className="tape-view">
+        {/* Only the transform moves the tape: anything that scrolls this box (focus, find) is undone. */}
+        <div className="tape-view" onScroll={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollTop = 0)}>
         <div className="tape-strip" ref={strip} style={{ width: total }}>
           <svg width={total} height={H} viewBox={`0 0 ${total} ${H}`}>
             {loop && <rect x={x(loop.from)} y={0} width={x(loop.to) - x(loop.from)} height={H} className="loop-bg" />}

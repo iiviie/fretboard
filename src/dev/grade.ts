@@ -94,9 +94,69 @@ export function grade() {
         }).length
       : 0,
     railsOverlapCentre: centre ? rails.filter((r) => vis(r) && meets(r.getBoundingClientRect(), centre)).length : 0,
+    // The player dock, whole, inside the window (it must never be pushed off by a panel).
+    playerInside: player ? player.top >= 0 && player.bottom <= innerHeight && player.left >= 0 && player.right <= innerWidth : null,
+    playerTop: player ? Math.round(player.top) : null,
+    // Rails or panels whose last row (the setup's links) can't be seen without scrolling them.
+    linksHidden: [...document.querySelectorAll('.setup-links')].filter((l) => {
+      const r = l.getBoundingClientRect();
+      const c = clipBox(l);
+      return r.height > 0 && (r.bottom > c.bottom + 1 || r.top < c.top - 1);
+    }).length,
     controlRightEdges: new Set(controls.map((r) => Math.round(r.right))).size,
     wrappedLabels: labels.filter((l) => l.getClientRects().length > 1 || l.offsetHeight > 22 || l.scrollWidth > l.clientWidth + 1).length,
   };
 }
 
-(window as unknown as { __grade: typeof grade }).__grade = grade;
+/**
+ * window.__contrast(): every visible piece of text with its contrast ratio against what's
+ * behind it (its colour, faded by its own and its ancestors' opacity, over the nearest solid
+ * background), lowest first. WCAG asks 4.5 for small text.
+ */
+export function contrast() {
+  type C = { r: number; g: number; b: number; a: number };
+  const parse = (c: string): C | null => {
+    const m = /rgba?\(([^)]+)\)/.exec(c);
+    if (!m) return null;
+    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  };
+  const lum = ({ r, g, b }: C) => {
+    const f = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const behind = (e: Element | null): C => {
+    for (let n = e; n; n = n.parentElement) {
+      const c = parse(getComputedStyle(n).backgroundColor);
+      if (c && c.a > 0.5) return c;
+    }
+    return parse(getComputedStyle(document.body).backgroundColor)!;
+  };
+  const out: { text: string; cls: string; ratio: number }[] = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.closest('.hint-card, .tn, .ev') || ![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+    let op = 1;
+    let hidden = false;
+    for (let n: Element | null = e; n && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      op *= parseFloat(cs.opacity);
+      if (cs.visibility === 'hidden' || cs.display === 'none') hidden = true;
+    }
+    if (hidden || op < 0.15) continue;
+    const cs = getComputedStyle(e);
+    const fg = parse(e instanceof SVGElement ? cs.fill : cs.color);
+    if (!fg) continue;
+    const bg = behind(e.closest('svg')?.parentElement ?? e);
+    const a = fg.a * op;
+    const seen = { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a), a: 1 };
+    const [l1, l2] = [lum(seen), lum(bg)];
+    const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    out.push({ text: e.textContent!.trim().slice(0, 24), cls: String((e as HTMLElement).className?.toString?.() ?? ''), ratio: Math.round(ratio * 100) / 100 });
+  }
+  return out.sort((a, b) => a.ratio - b.ratio);
+}
+
+(window as unknown as { __grade: typeof grade; __contrast: typeof contrast }).__grade = grade;
+(window as unknown as { __contrast: typeof contrast }).__contrast = contrast;

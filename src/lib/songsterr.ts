@@ -22,6 +22,46 @@ export function songsterrTracks(meta: any): SongsterrTrack[] {
   }));
 }
 
+/** "Chris Isaak | Sanken CU-41 | Lead Vocals" → "lead vocals". */
+export function partName(name: string) {
+  const bits = name.split('|').map((s) => s.trim()).filter(Boolean);
+  return (bits.length > 1 ? bits[bits.length - 1] : bits[0] ?? name).toLowerCase();
+}
+
+/** Every part's short name, never two alike: a repeated name gets its number ("drums", "drums 2"). */
+export function partNames(names: string[]): string[] {
+  const short = names.map(partName);
+  const seen = new Map<string, number>();
+  return short.map((s) => {
+    const n = (seen.get(s) ?? 0) + 1;
+    seen.set(s, n);
+    return n === 1 ? s : `${s} ${n}`;
+  });
+}
+
+/**
+ * Shortens a name to `max` characters by cutting its middle, where names that differ usually
+ * agree ("acoustic guitar (left)" → "acoustic…(left)"), so two parts never read the same.
+ */
+export function middleEllipsis(s: string, max: number): string {
+  if (s.length <= max) return s;
+  if (max < 3) return s.slice(0, Math.max(0, max));
+  const head = Math.ceil((max - 1) / 2);
+  const tail = max - 1 - head;
+  return `${s.slice(0, head).trimEnd()}…${s.slice(s.length - tail).trimStart()}`;
+}
+
+/**
+ * Names fitted to `max` characters, still all different: where cutting the middle makes two
+ * alike, those keep their ends instead, and if that fails too, their full names.
+ */
+export function fitNames(names: string[], max: number): string[] {
+  const clash = (out: string[], i: number) => out.some((o, j) => j !== i && o === out[i] && names[j] !== names[i]);
+  let out = names.map((n) => middleEllipsis(n, max));
+  out = out.map((o, i) => (clash(out, i) && names[i].length > max ? '…' + names[i].slice(names[i].length - max + 1).trimStart() : o));
+  return out.map((o, i) => (clash(out, i) ? names[i] : o));
+}
+
 export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Score {
   const measuresIn: any[] = part?.measures ?? [];
   if (!measuresIn.length) throw new Error('This Songsterr part is empty');

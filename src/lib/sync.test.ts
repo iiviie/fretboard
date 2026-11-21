@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseRoute, destinationFor, hrefFor } from './routes';
-import { scoreFromSongsterr } from './songsterr';
+import { fitNames, middleEllipsis, partName, partNames, scoreFromSongsterr } from './songsterr';
 import { beatClock, downbeatPhase, indexAt, pulseAt, strumSlot } from './track';
 
 describe('songsterr parts', () => {
@@ -103,5 +103,29 @@ describe('timed words', () => {
   it('finds the line and word being sung', () => {
     expect(lyricAt(lines, 12.1)).toEqual({ line: 0, word: 2 });
     expect(lyricAt(lines, 5).line).toBe(-1);
+  });
+});
+
+describe('part names', () => {
+  it('keep the last part of a Songsterr name, lowercased', () => {
+    expect(partName('Singer | Some Mic | Lead Vocals')).toBe('lead vocals');
+    expect(partName('Drums')).toBe('drums');
+  });
+  it('never repeat: a second part with the same name gets its number', () => {
+    expect(partNames(['A | Guitar', 'B | Guitar', 'C | Bass', 'D | Guitar'])).toEqual(['guitar', 'guitar 2', 'bass', 'guitar 3']);
+  });
+  it('lose their middle, not their end, when they must be shortened', () => {
+    expect(middleEllipsis('lead guitar 1', 20)).toBe('lead guitar 1');
+    expect(middleEllipsis('acoustic guitar (left)', 16)).toBe('acoustic…(left)');
+    expect(middleEllipsis('acoustic guitar (right)', 16)).toBe('acoustic…(right)');
+    expect(middleEllipsis('abcdefghij', 5).length).toBe(5);
+  });
+  it('stay distinct after fitting, however short the room', () => {
+    const names = ['lead guitar 1', 'lead guitar 2', 'acoustic guitar (left)', 'acoustic guitar (right)', 'rhythm one guitar', 'rhythm two guitar'];
+    for (const max of [6, 8, 10, 12, 16, 21, 40]) {
+      const out = fitNames(names, max);
+      expect(new Set(out).size).toBe(names.length);
+    }
+    expect(fitNames(names, 40)).toEqual(names);
   });
 });

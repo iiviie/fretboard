@@ -36,7 +36,7 @@ export default function App() {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest('input, textarea, select');
+      const typing = (e.target as Element | null)?.closest?.('input, textarea, select');
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
         setPalette(true);
