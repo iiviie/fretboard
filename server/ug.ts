@@ -1,6 +1,6 @@
 /**
- * Server-side helpers that read public Ultimate Guitar pages and YouTube search
- * results, and return only the data the app needs. Runs inside the Vite dev /
+ * Server-side helpers that read public Ultimate Guitar pages, flat.io scores and
+ * YouTube search results, and return only the data the app needs. Runs inside the Vite dev /
  * preview server (see vite.config.ts), so the browser never loads UG's ads.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -162,6 +162,19 @@ export async function youtube(q: string): Promise<{ videoId: string | null }> {
   });
 }
 
+const FLAT_ID = /^[0-9a-f]{24}$/;
+
+/** A public (or shared, with its sharingKey) flat.io score: metadata plus the score JSON. */
+export async function flatScore(id: string, key?: string): Promise<{ meta: unknown; score: unknown }> {
+  if (!FLAT_ID.test(id)) throw new HttpError(400, 'Not a flat.io score id');
+  const q = key && /^[0-9a-f]{20,200}$/.test(key) ? `?sharingKey=${key}` : '';
+  return cached(`flat:${id}${q}`, async () => {
+    const base = `https://api.flat.io/v2/scores/${id}`;
+    const [meta, score] = await Promise.all([fetchText(base + q), fetchText(`${base}/revisions/last/json${q}`)]);
+    return { meta: JSON.parse(meta), score: JSON.parse(score) };
+  });
+}
+
 function send(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -180,6 +193,9 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
     }
     if (u.pathname === '/api/tab') {
       return send(res, 200, await getTab(u.searchParams.get('url') ?? ''));
+    }
+    if (u.pathname === '/api/flat') {
+      return send(res, 200, await flatScore(u.searchParams.get('id') ?? '', u.searchParams.get('key') ?? undefined));
     }
     if (u.pathname === '/api/youtube') {
       const q = (u.searchParams.get('q') ?? '').trim();

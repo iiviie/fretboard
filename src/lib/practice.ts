@@ -1,4 +1,4 @@
-import { Clock, click, hat, kick, pluck, snare, strum } from './audio';
+import { Clock, audio, click, hat, kick, pluck, snare, strum } from './audio';
 import type { Stroke } from './song';
 import type { ParsedTab } from './tabs';
 
@@ -178,6 +178,143 @@ export class TabPlayer {
       for (const n of ev.notes) {
         const midi = (this.opts.tuning[n.string] ?? 40) + n.fret;
         pluck(midi, time, 0.42, 1.8);
+      }
+    }
+  }
+}
+
+export interface ScorePlayOptions {
+  bpm: number;
+  click: boolean;
+  /** Beats [from, to) to repeat, or null to play to the end. */
+  loop: { from: number; to: number } | null;
+}
+
+interface TimedNote {
+  t: number;
+  dur: number;
+  midi: number[];
+}
+
+/**
+ * Plays a timed score (see lib/flat.ts) note by note with exact rhythm.
+ * position() maps the audio clock back to a beat, so the UI can draw a smooth cursor.
+ */
+export class ScorePlayer {
+  private notes: TimedNote[];
+  private timer = 0;
+  private next = 0;
+  private nextClick = 0;
+  /** Time base segments: beat b0 sounds at audio time t0. A new one starts on loops and tempo changes. */
+  private segs: { t0: number; b0: number; spb: number }[] = [];
+  private ended = false;
+
+  constructor(
+    events: { t: number; dur: number; notes: { string: number; fret: number; tied: boolean }[]; rest: boolean }[],
+    tuning: number[],
+    private total: number,
+    private beatsPerBar: number,
+    public opts: ScorePlayOptions,
+    private onEnd: () => void,
+  ) {
+    this.notes = events
+      .filter((e) => !e.rest)
+      .map((e) => ({ t: e.t, dur: e.dur, midi: e.notes.filter((n) => !n.tied).map((n) => (tuning[n.string] ?? 40) + n.fret) }))
+      .filter((n) => n.midi.length);
+  }
+
+  get playing() {
+    return this.timer !== 0;
+  }
+
+  private get seg() {
+    return this.segs[this.segs.length - 1];
+  }
+
+  private timeOf(beat: number) {
+    return this.seg.t0 + (beat - this.seg.b0) * this.seg.spb;
+  }
+
+  private indexAt(beat: number) {
+    const i = this.notes.findIndex((n) => n.t >= beat - 1e-6);
+    return i < 0 ? this.notes.length : i;
+  }
+
+  start(fromBeat: number, countIn = true) {
+    this.stop();
+    const ctx = audio();
+    const spb = 60 / this.opts.bpm;
+    const lead = countIn ? this.beatsPerBar * spb : 0;
+    const t0 = ctx.currentTime + 0.1 + lead;
+    for (let i = 0; i < (countIn ? this.beatsPerBar : 0); i++) click(t0 - lead + i * spb, i === 0);
+    this.segs = [{ t0, b0: fromBeat, spb }];
+    this.next = this.indexAt(fromBeat);
+    this.nextClick = Math.ceil(fromBeat - 1e-6);
+    this.ended = false;
+    this.timer = window.setInterval(() => this.tick(), 25);
+    this.tick();
+  }
+
+  /** Change tempo without a jump: the current beat stays where it is. */
+  setBpm(bpm: number) {
+    this.opts.bpm = bpm;
+    if (!this.playing) return;
+    const now = audio().currentTime;
+    const b = this.position() ?? this.seg.b0;
+    const t0 = Math.max(now, this.seg.t0);
+    // Notes already queued keep their times; everything after follows the new tempo.
+    this.segs.push({ t0, b0: Math.max(b, this.seg.b0), spb: 60 / bpm });
+  }
+
+  /** Current beat, or null before the count-in ends. */
+  position(): number | null {
+    if (!this.segs.length) return null;
+    const now = audio().currentTime;
+    for (let i = this.segs.length - 1; i >= 0; i--) {
+      const s = this.segs[i];
+      if (now >= s.t0) return s.b0 + (now - s.t0) / s.spb;
+    }
+    return null;
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = 0;
+  }
+
+  private tick() {
+    const ctx = audio();
+    const horizon = ctx.currentTime + 0.15;
+    const end = this.opts.loop ? this.opts.loop.to : this.total;
+    for (;;) {
+      const n = this.notes[this.next];
+      const clickDue = this.opts.click && this.nextClick < end && this.timeOf(this.nextClick) < horizon;
+      const noteDue = n && n.t < end - 1e-6 && this.timeOf(n.t) < horizon;
+      if (clickDue && (!noteDue || this.nextClick <= n.t)) {
+        click(Math.max(ctx.currentTime, this.timeOf(this.nextClick)), this.nextClick % this.beatsPerBar === 0);
+        this.nextClick++;
+        continue;
+      }
+      if (noteDue) {
+        const t = Math.max(ctx.currentTime, this.timeOf(n.t));
+        const ring = Math.min(3, n.dur * this.seg.spb + 0.35);
+        n.midi.forEach((m, k) => pluck(m, t + k * 0.008, 0.42, ring));
+        this.next++;
+        continue;
+      }
+      break;
+    }
+    if (this.timeOf(end) < horizon) {
+      if (this.opts.loop) {
+        const { from } = this.opts.loop;
+        this.segs.push({ t0: this.timeOf(end), b0: from, spb: this.seg.spb });
+        if (this.segs.length > 8) this.segs.splice(0, this.segs.length - 8);
+        this.next = this.indexAt(from);
+        this.nextClick = Math.ceil(from - 1e-6);
+      } else if (!this.ended && ctx.currentTime >= this.timeOf(end)) {
+        this.ended = true;
+        this.stop();
+        this.onEnd();
       }
     }
   }

@@ -1,39 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Home from './components/Home';
+import ScorePage from './components/ScorePage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
-import { Moon, Search, Sun } from './components/Icons';
-import { isUgUrl, normalizeUgUrl } from './lib/api';
-import { load, save } from './lib/storage';
+import { LEARNING } from './data/library';
+import { destinationFor, parseRoute, type Route } from './lib/routes';
+import { getRecent, load, save } from './lib/storage';
 
-export type Route =
-  | { name: 'home' }
-  | { name: 'search'; q: string }
-  | { name: 'demo'; id: string }
-  | { name: 'ug'; url: string };
-
-export function parseRoute(hash: string): Route {
-  const [path, query = ''] = hash.replace(/^#/, '').split('?');
-  const params = new URLSearchParams(query);
-  if (path === '/search') return { name: 'search', q: params.get('q') ?? '' };
-  if (path.startsWith('/song/')) return { name: 'demo', id: decodeURIComponent(path.slice(6)) };
-  if (path === '/tab' && params.get('url')) return { name: 'ug', url: params.get('url')! };
-  return { name: 'home' };
-}
-
-export const hrefFor = {
-  search: (q: string) => `#/search?q=${encodeURIComponent(q)}`,
-  demo: (id: string) => `#/song/${encodeURIComponent(id)}`,
-  ug: (url: string) => `#/tab?url=${encodeURIComponent(url)}`,
-};
-
-/** Search box input → where to go. A pasted UG link opens the tab directly. */
-export function destinationFor(input: string): string | null {
-  const q = input.trim();
-  if (!q) return null;
-  if (isUgUrl(q)) return hrefFor.ug(normalizeUgUrl(q));
-  return hrefFor.search(q);
-}
+export { destinationFor, hrefFor, parseRoute } from './lib/routes';
 
 function useHashRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(location.hash));
@@ -52,8 +26,8 @@ type Theme = 'dark' | 'light';
 
 export default function App() {
   const route = useHashRoute();
-  const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
-  const [q, setQ] = useState(route.name === 'search' ? route.q : '');
+  const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', 'dark'));
+  const [palette, setPalette] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -61,46 +35,114 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (route.name === 'search') setQ(route.q);
-  }, [route]);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const to = destinationFor(q);
-    if (to) location.hash = to;
-  };
+    const on = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement).closest('input, textarea, select');
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        setPalette(true);
+      }
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, []);
 
   return (
-    <div className="app">
-      <header className="topbar">
+    <div className={`app ${route.name === 'flat' ? 'wide' : ''}`}>
+      <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="26" height="26">
-              <rect width="32" height="32" rx="8" fill="var(--accent)" />
-              <path d="M9 7v18M14 7v18M19 7v18M24 7v18" stroke="var(--accent-ink)" strokeWidth="2" />
-              <circle cx="16.5" cy="15" r="3" fill="var(--accent-ink)" />
-            </svg>
-          </span>
-          <span className="brand-name">Fretboard</span>
+          <span className="brand-dot" aria-hidden="true" />
+          fretboard
         </a>
-        {route.name !== 'home' && (
-          <form className="top-search" onSubmit={submit} role="search">
-            <Search size={16} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search songs or paste an Ultimate Guitar link" aria-label="Search songs" />
-          </form>
-        )}
-        <div className="top-actions">
-          <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" title="Toggle theme">
-            {theme === 'dark' ? <Sun /> : <Moon />}
+        <nav className="top-nav">
+          {route.name !== 'home' && (
+            <button className="link" onClick={() => setPalette(true)}>
+              search <kbd>⌘K</kbd>
+            </button>
+          )}
+          <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
+            {theme === 'dark' ? 'light' : 'dark'}
           </button>
-        </div>
+        </nav>
       </header>
-      <main className="main">
+      <main>
         {route.name === 'home' && <Home />}
         {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
         {route.name === 'demo' && <SongPage key={route.id} source={{ kind: 'demo', id: route.id }} />}
         {route.name === 'ug' && <SongPage key={route.url} source={{ kind: 'ug', url: route.url }} />}
+        {route.name === 'flat' && <ScorePage key={route.id} id={route.id} sharingKey={route.key} />}
       </main>
+      {palette && <Palette onClose={() => setPalette(false)} />}
+    </div>
+  );
+}
+
+interface Item {
+  title: string;
+  sub: string;
+  href: string;
+}
+
+/** ⌘K: jump to a song you know, or search for a new one. */
+function Palette({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+
+  const known: Item[] = useMemo(() => {
+    const items: Item[] = [];
+    for (const s of LEARNING) for (const v of s.views) items.push({ title: s.title, sub: `${s.artist} · ${v.label}`, href: v.href });
+    for (const r of getRecent()) if (!items.some((i) => i.href === r.href)) items.push({ title: r.title, sub: `${r.artist} · ${r.type.toLowerCase()}`, href: r.href });
+    return items;
+  }, []);
+
+  const items = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const local = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
+    const go = destinationFor(q);
+    const search: Item[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
+    return [...search, ...local].slice(0, 9);
+  }, [q, known]);
+
+  useEffect(() => input.current?.focus(), []);
+  useEffect(() => setSel(0), [q]);
+
+  const open = (i: Item | undefined) => {
+    if (!i) return;
+    location.hash = i.href;
+    onClose();
+  };
+
+  return (
+    <div className="palette-bg" onMouseDown={onClose}>
+      <div className="palette" role="dialog" aria-label="Search" onMouseDown={(e) => e.stopPropagation()}>
+        <input
+          ref={input}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="search a song, or paste a link"
+          aria-label="Search a song"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onClose();
+            else if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setSel((s) => Math.min(items.length - 1, s + 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setSel((s) => Math.max(0, s - 1));
+            } else if (e.key === 'Enter') open(items[sel]);
+          }}
+        />
+        {items.length > 0 && (
+          <ul className="palette-list" role="listbox">
+            {items.map((i, n) => (
+              <li key={i.href + n} role="option" aria-selected={n === sel} className={n === sel ? 'sel' : ''} onMouseEnter={() => setSel(n)} onClick={() => open(i)}>
+                <span>{i.title}</span>
+                <span className="sub">{i.sub}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

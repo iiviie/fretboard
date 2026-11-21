@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { findVideo } from '../lib/api';
-import { Close } from './Icons';
 
 declare global {
   interface Window {
@@ -72,23 +71,23 @@ export default function YouTube({ query, onClose }: { query: string; onClose: ()
   return (
     <div className="yt" role="region" aria-label="Original recording">
       <div className="yt-head">
-        <span className="yt-title">Original track</span>
+        <span className="yt-title">original recording</span>
         <div className="yt-speeds">
           {SPEEDS.map((s) => (
-            <button key={s} className={`chip tiny ${speed === s ? 'on' : ''}`} onClick={() => changeSpeed(s)} disabled={state !== 'ready'}>
+            <button key={s} className={speed === s ? 'on' : ''} onClick={() => changeSpeed(s)} disabled={state !== 'ready'}>
               {s}×
             </button>
           ))}
         </div>
-        <button className="icon-btn small" onClick={onClose} aria-label="Close video">
-          <Close size={16} />
+        <button onClick={onClose} aria-label="Close video">
+          ×
         </button>
       </div>
       <div className="yt-frame">
         <div ref={host} />
-        {state === 'finding' && <div className="yt-msg">Finding the song…</div>}
-        {state === 'none' && <div className="yt-msg">Couldn’t find a recording.</div>}
-        {state === 'error' && <div className="yt-msg">Video search failed.</div>}
+        {state === 'finding' && <div className="yt-msg">finding the song…</div>}
+        {state === 'none' && <div className="yt-msg">couldn’t find a recording</div>}
+        {state === 'error' && <div className="yt-msg">video search failed</div>}
       </div>
     </div>
   );

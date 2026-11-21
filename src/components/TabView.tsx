@@ -3,7 +3,6 @@ import { audio, pluck } from '../lib/audio';
 import { TabPlayer } from '../lib/practice';
 import { parseTab, splitSystems } from '../lib/tabs';
 import { pcName } from '../lib/music';
-import { Pause, Play } from './Icons';
 
 interface Props {
   lines: string[];
@@ -79,10 +78,10 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
   return (
     <div className={`tab-block ${playing ? 'playing' : ''}`} ref={wrap}>
       <div className="tab-tools">
-        <button className="btn small" onClick={() => onToggle(!playing)} aria-label={playing ? 'Pause tab' : 'Play tab'}>
-          {playing ? <Pause size={14} /> : <Play size={14} />} {playing ? 'Pause' : 'Play'}
+        <button className="link accent" onClick={() => onToggle(!playing)} aria-label={playing ? 'Pause tab' : 'Play tab'}>
+          {playing ? 'pause' : 'play'}
         </button>
-        <span className="muted small-text">Click a note to hear it</span>
+        <span>click a note to hear it</span>
       </div>
       {systems.map((sys, si) => {
         const cols = sys.to - sys.from;
