@@ -60,12 +60,13 @@ export default function ChordDiagram({ name, shape, size = 1, lefty = false, sho
         ) : null,
       )}
       {shape.barre && (
+        // The barre only just covers its outer strings, so it never spills past the grid.
         <rect
-          x={Math.min(xOf(shape.barre.from), xOf(shape.barre.to)) - 5.5 * size}
-          y={yOf(shape.barre.fret) - 5.5 * size}
-          width={Math.abs(xOf(shape.barre.to) - xOf(shape.barre.from)) + 11 * size}
-          height={11 * size}
-          rx={5.5 * size}
+          x={Math.min(xOf(shape.barre.from), xOf(shape.barre.to)) - 3 * size}
+          y={yOf(shape.barre.fret) - 4.5 * size}
+          width={Math.abs(xOf(shape.barre.to) - xOf(shape.barre.from)) + 6 * size}
+          height={9 * size}
+          rx={4.5 * size}
           className="dg-dot"
         />
       )}

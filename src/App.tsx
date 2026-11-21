@@ -5,7 +5,8 @@ import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
 import { destinationFor, parseRoute, type Route } from './lib/routes';
-import { getRecent, load, save } from './lib/storage';
+import { getRecent } from './lib/storage';
+import { useTheme } from './lib/theme';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
 
@@ -22,17 +23,14 @@ function useHashRoute(): Route {
   return route;
 }
 
-type Theme = 'dark' | 'light';
 
 export default function App() {
   const route = useHashRoute();
-  const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', 'dark'));
+  const [theme, setTheme] = useTheme();
+  // On a song, the top bar carries the song itself; search stays on ⌘K and the theme moves into setup.
+  const onSong = route.name === 'ug' || route.name === 'demo' || route.name === 'flat' || route.name === 'songsterr';
   const [palette, setPalette] = useState(false);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    save('theme', theme);
-  }, [theme]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -51,18 +49,22 @@ export default function App() {
       <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
           <span className="brand-dot" aria-hidden="true" />
-          fretboard
+          {!onSong && 'fretboard'}
         </a>
-        <nav className="top-nav">
-          {route.name !== 'home' && (
-            <button className="link" onClick={() => setPalette(true)}>
-              search <kbd>⌘K</kbd>
+        {/* Song pages put their title and controls here (see SongHeader). */}
+        <div className="top-slot" id="top-slot" />
+        {!onSong && (
+          <nav className="top-nav">
+            {route.name !== 'home' && (
+              <button className="link" onClick={() => setPalette(true)}>
+                search <kbd>⌘K</kbd>
+              </button>
+            )}
+            <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
+              {theme === 'dark' ? 'light' : 'dark'}
             </button>
-          )}
-          <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
-            {theme === 'dark' ? 'light' : 'dark'}
-          </button>
-        </nav>
+          </nav>
+        )}
       </header>
       <main>
         {route.name === 'home' && <Home />}

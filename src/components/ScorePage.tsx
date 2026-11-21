@@ -8,6 +8,7 @@ import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { useTheme } from '../lib/theme';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
 import { Group, Inspector, Row, Seg, Switch } from './Controls';
 import { useFrames, useRecording, useSyncedTrack, useTimedLyrics } from './recording';
@@ -292,6 +293,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   const views = learning?.views ?? [];
   const [adjust, setAdjust] = useState(false);
+  const [theme, setTheme] = useTheme();
   const closeSetup = useCallback(() => setAdjust(false), []);
   const bar = now?.bar ?? cueBar;
   const status =
@@ -342,6 +344,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           </Row>
         )}
       </Group>
+      <Group>
+        <Row label="theme">
+          <Seg label="Theme" options={['dark', 'light'] as const} value={theme} onChange={setTheme} />
+        </Row>
+      </Group>
+      <p className="setup-info">
+        {score.measures.length} bars · tuning {score.tuning.map((m) => pcName(m)).join(' ')}
+        {useRec && clock && <> · in the recording {fmt(clock.start)}–{fmt(clock.end)}</>}
+        {!useRec && <> · synth plays the notation’s rhythm</>}
+      </p>
       <div className="setup-links">
         <a className="link" href={score.source?.url} target="_blank" rel="noreferrer" title={score.arranger ? `Tab by ${score.arranger}` : undefined}>
           tab on {score.source?.name.toLowerCase()} ↗
@@ -358,27 +370,13 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   return (
     <div className={`screen song score layout-${layout} ${playing ? 'is-playing' : ''}`}>
       <div className="screen-top">
-        <SongHeader title={title} artist={artist} views={views} current={href} />
-        <div className="meta">
-          <button className="meta-key" data-opens-inspector onClick={() => setAdjust((o) => !o)} title="Part, layout, loop and more">
-            {score.part !== undefined && score.tracks && (
-              <>
-                <b>{partName(score.tracks[score.part]?.name ?? '')}</b> ·{' '}
-              </>
-            )}
-            {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
-          </button>
-          <span className="meta-facts">
-            {' '}
-            · {score.measures.length} bars
-            {useRec && clock && <> · in the recording {fmt(clock.start)}–{fmt(clock.end)}</>}
-            {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
-            {!useRec && !status && <> · synth plays the notation’s rhythm</>}
-          </span>
-          <button className={`setup-btn ${adjust ? 'on' : ''}`} data-opens-inspector onClick={() => setAdjust((o) => !o)} aria-expanded={adjust} title="Setup (,)">
+        <SongHeader title={title} artist={artist} views={views} current={href}>
+          {status && <span className={`head-status ${synced.status === 'none' ? '' : 'pulse'}`}>{status}</span>}
+          {loopBars > 0 && <span className="head-status">loop {loopBars} bar{loopBars > 1 ? 's' : ''}</span>}
+          <button className={`setup-btn ${adjust ? 'on' : ''}`} data-opens-inspector onClick={() => setAdjust((o) => !o)} aria-expanded={adjust} title="Part, layout, loop and more (,)">
             setup
           </button>
-        </div>
+        </SongHeader>
       </div>
 
       {layout === 'page' && lyrics && <Words lines={lyrics} line={now?.line ?? -1} word={now?.word ?? -1} />}
@@ -395,7 +393,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           useRec ? (
             <button className="rate" onClick={() => rec.setRate(RATES[(RATES.indexOf(rec.rate) + 1) % RATES.length])} title="Playback speed (keeps the pitch)">
               {rec.rate === 1 ? '1×' : `${rec.rate}×`}
-              <small> speed</small>
             </button>
           ) : (
             <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />
@@ -415,18 +412,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         }
         options={null}
       >
-        <span className="now">
-          <b className="bar-no">
-            bar {bar + 1}
-            <small> / {score.measures.length}</small>
-          </b>
-          <span className="beats" aria-hidden="true">
-            {Array.from({ length: score.beatsPerBar }, (_, i) => (
-              <i key={i} className={playing && now?.beat === i ? 'on' : ''} />
-            ))}
-          </span>
-          {!playing && <span className="next hint">space · ← →</span>}
-        </span>
+        <b className="bar-no" title={`bar ${bar + 1} of ${score.measures.length} · ← → to move`}>bar {bar + 1}</b>
       </Player>
       <Inspector open={adjust} onClose={closeSetup} title="setup">
         {setup}

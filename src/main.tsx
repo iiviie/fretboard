@@ -8,3 +8,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Layout grader for development (window.__grade); left out of production builds.
+if (import.meta.env.DEV) void import('./dev/grade');
