@@ -408,6 +408,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             display={display}
             shapeFor={shapeFor}
             activeId={activeId}
+            live={playing}
             onChord={onChordClick}
             tuning={song.tuning}
             lefty={prefs.lefty}

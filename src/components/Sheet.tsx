@@ -9,6 +9,8 @@ interface Props {
   display: (chord: string) => string;
   shapeFor: (displayed: string) => Shape | undefined;
   activeId: number | null;
+  /** True while playing; otherwise activeId is just where playback will start. */
+  live: boolean;
   onChord: (c: ChordAt, displayed: string) => void;
   tuning: number[];
   lefty: boolean;
@@ -29,7 +31,7 @@ function Sheet(props: Props) {
     return (
       <button
         type="button"
-        className={`ch ${extra} ${activeId === c.id ? 'active' : ''}`}
+        className={`ch ${extra} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
         data-chord-id={c.id}
         onClick={() => onChord(c, name)}
         onMouseEnter={(e) => {
