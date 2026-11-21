@@ -1,0 +1,186 @@
+/**
+ * Server-side helpers that read public Ultimate Guitar pages and YouTube search
+ * results, and return only the data the app needs. Runs inside the Vite dev /
+ * preview server (see vite.config.ts), so the browser never loads UG's ads.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+const UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+
+const cache = new Map<string, { at: number; value: unknown }>();
+const TTL = 1000 * 60 * 30;
+
+async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.value as T;
+  const value = await fn();
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+async function fetchText(url: string): Promise<string> {
+  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' } });
+  if (!res.ok) throw new HttpError(res.status === 404 ? 404 : 502, `Upstream returned ${res.status}`);
+  return res.text();
+}
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** UG embeds its whole page state as JSON in <div class="js-store" data-content="...">. */
+export function extractStore(html: string): any {
+  const m = html.match(/class="js-store"\s+data-content="([^"]*)"/);
+  if (!m) throw new HttpError(502, 'Could not find tab data on the page');
+  return JSON.parse(decodeEntities(m[1]));
+}
+
+export interface SearchHit {
+  id: number;
+  song: string;
+  artist: string;
+  type: string;
+  rating: number;
+  votes: number;
+  version: number;
+  key: string;
+  url: string;
+}
+
+const PLAYABLE_TYPES = new Set(['Chords', 'Tabs', 'Bass Tabs', 'Ukulele Chords']);
+
+export async function search(q: string, page = 1): Promise<{ results: SearchHit[]; pages: number }> {
+  const url = `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(q)}&page=${page}`;
+  return cached(url, async () => {
+    const store = extractStore(await fetchText(url));
+    const data = store?.store?.page?.data ?? {};
+    const results: SearchHit[] = (data.results ?? [])
+      // "Official"/"Pro" entries are paywalled app links, not readable tabs.
+      .filter((r: any) => r && PLAYABLE_TYPES.has(r.type) && typeof r.tab_url === 'string' && r.tab_url.includes('tabs.ultimate-guitar.com/tab/'))
+      .map((r: any) => ({
+        id: r.id,
+        song: r.song_name,
+        artist: r.artist_name,
+        type: r.type,
+        rating: Number(r.rating) || 0,
+        votes: Number(r.votes) || 0,
+        version: Number(r.version) || 1,
+        key: r.tonality_name || '',
+        url: r.tab_url,
+      }));
+    return { results, pages: Number(data.pagination?.total) || 1 };
+  });
+}
+
+export interface RawTab {
+  url: string;
+  song: string;
+  artist: string;
+  type: string;
+  rating: number;
+  votes: number;
+  key: string;
+  capo: number;
+  tuning: string;
+  difficulty: string;
+  content: string;
+  applicature: Record<string, any[]>;
+  strummings: any[];
+  versions: { url: string; version: number; rating: number; votes: number; type: string }[];
+}
+
+export function isUgTabUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && u.hostname === 'tabs.ultimate-guitar.com' && u.pathname.startsWith('/tab/');
+  } catch {
+    return false;
+  }
+}
+
+export async function getTab(url: string): Promise<RawTab> {
+  if (!isUgTabUrl(url)) throw new HttpError(400, 'Only tabs.ultimate-guitar.com/tab/... links are supported');
+  return cached(url, async () => {
+    const store = extractStore(await fetchText(url));
+    const data = store?.store?.page?.data ?? {};
+    const tab = data.tab ?? {};
+    const view = data.tab_view ?? {};
+    const content = view.wiki_tab?.content;
+    if (typeof content !== 'string') throw new HttpError(422, 'This tab has no readable text (it may be a Pro/Official tab)');
+    return {
+      url,
+      song: tab.song_name ?? '',
+      artist: tab.artist_name ?? '',
+      type: tab.type_name ?? tab.type ?? '',
+      rating: Number(tab.rating) || 0,
+      votes: Number(tab.votes) || 0,
+      key: view.meta?.tonality || tab.tonality_name || '',
+      capo: Number(view.meta?.capo) || 0,
+      tuning: view.meta?.tuning?.value || 'E A D G B E',
+      difficulty: view.ug_difficulty || tab.difficulty || '',
+      content,
+      applicature: view.applicature ?? {},
+      strummings: Array.isArray(view.strummings) ? view.strummings : [],
+      versions: (view.versions ?? [])
+        .filter((v: any) => typeof v.tab_url === 'string' && isUgTabUrl(v.tab_url))
+        .map((v: any) => ({ url: v.tab_url, version: v.version, rating: Number(v.rating) || 0, votes: Number(v.votes) || 0, type: v.type })),
+    };
+  });
+}
+
+/** First video id from a YouTube search results page (no API key needed). */
+export async function youtube(q: string): Promise<{ videoId: string | null }> {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+  return cached(url, async () => {
+    const html = await fetchText(url);
+    const m = html.match(/"videoId":"([\w-]{11})"/);
+    return { videoId: m ? m[1] : null };
+  });
+}
+
+function send(res: ServerResponse, status: number, body: unknown) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(body));
+}
+
+/** Connect-style middleware mounted at /api. */
+export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, next: () => void) {
+  if (!req.url?.startsWith('/api/')) return next();
+  const u = new URL(req.url, 'http://local');
+  try {
+    if (u.pathname === '/api/search') {
+      const q = (u.searchParams.get('q') ?? '').trim();
+      if (!q) return send(res, 400, { error: 'Missing q' });
+      return send(res, 200, await search(q, Number(u.searchParams.get('page')) || 1));
+    }
+    if (u.pathname === '/api/tab') {
+      return send(res, 200, await getTab(u.searchParams.get('url') ?? ''));
+    }
+    if (u.pathname === '/api/youtube') {
+      const q = (u.searchParams.get('q') ?? '').trim();
+      if (!q) return send(res, 400, { error: 'Missing q' });
+      return send(res, 200, await youtube(q));
+    }
+    return send(res, 404, { error: 'Not found' });
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 502;
+    return send(res, status, { error: e instanceof Error ? e.message : 'Request failed' });
+  }
+}

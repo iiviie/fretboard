@@ -1,0 +1,168 @@
+import { detectKey, parseKey, parseTuning, type Key } from './music';
+import { parseSheet, uniqueChords, type Section } from './sheet';
+import { shapeFromUG, type Shape } from './voicings';
+
+/** One strum slot: Down, Up, muted down/up ("chuck"), or a rest. */
+export type Stroke = 'D' | 'U' | 'd' | 'u' | '-';
+
+export interface StrumPattern {
+  name: string;
+  /** 8 = eighth-note slots, 16 = sixteenth-note slots. */
+  division: number;
+  strokes: Stroke[];
+  bpm?: number;
+  triplet?: boolean;
+}
+
+export interface Song {
+  id: string;
+  title: string;
+  artist: string;
+  type: string;
+  key: Key | null;
+  keyFromSource: boolean;
+  capo: number;
+  tuningName: string;
+  tuning: number[];
+  bpm: number;
+  beatsPerBar: number;
+  difficulty: string;
+  rating: number;
+  votes: number;
+  sections: Section[];
+  shapes: Record<string, Shape>;
+  strumming: StrumPattern[];
+  source: { kind: 'demo' } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string }[] };
+  /** For demo songs we can't play a recording of; true for public-domain tunes. */
+  demo?: boolean;
+}
+
+/** UG encodes strum slots as numbers: 1 down, 101 up, 2/102 muted, 202 (and others) rest. */
+export function strokeFromUG(n: number): Stroke {
+  if (n === 1) return 'D';
+  if (n === 101) return 'U';
+  if (n === 2) return 'd';
+  if (n === 102) return 'u';
+  return '-';
+}
+
+export function patternFromString(name: string, pattern: string, division = 8, bpm?: number): StrumPattern {
+  return { name, division, bpm, strokes: pattern.replace(/\s/g, '').split('') as Stroke[] };
+}
+
+export const COMMON_PATTERNS: StrumPattern[] = [
+  patternFromString('Folk / pop (D DU UDU)', 'D-DU-UDU'),
+  patternFromString('All downs (beginner)', 'D-D-D-D-'),
+  patternFromString('Eighths', 'DUDUDUDU'),
+  patternFromString('Rock (D D DU D DU)', 'D-D-DUDU'),
+  patternFromString('Reggae chop', '-d-d-d-d'),
+  patternFromString('Waltz 3/4 (D DU DU)', 'D-DUDU'),
+];
+
+export interface RawTab {
+  url: string;
+  song: string;
+  artist: string;
+  type: string;
+  rating: number;
+  votes: number;
+  key: string;
+  capo: number;
+  tuning: string;
+  difficulty: string;
+  content: string;
+  applicature: Record<string, any[]>;
+  strummings: any[];
+  versions: { url: string; version: number; rating: number; votes: number; type: string }[];
+}
+
+export function songFromUG(raw: RawTab): Song {
+  const sections = parseSheet(raw.content);
+  const tuning = parseTuning(raw.tuning);
+  const shapes: Record<string, Shape> = {};
+  for (const [name, list] of Object.entries(raw.applicature ?? {})) {
+    const s = Array.isArray(list) ? shapeFromUG(list[0], tuning.length) : null;
+    if (s) shapes[name] = s;
+  }
+  const strumming: StrumPattern[] = (raw.strummings ?? [])
+    .filter((s: any) => Array.isArray(s.measures) && s.measures.length)
+    .map((s: any) => ({
+      name: s.part || 'Pattern',
+      division: Number(s.denuminator) || 8,
+      bpm: Number(s.bpm) || undefined,
+      triplet: !!s.is_triplet,
+      strokes: s.measures.map((m: any) => strokeFromUG(Number(m.measure))),
+    }));
+  const parsedKey = parseKey(raw.key);
+  const key = parsedKey ?? detectKey(uniqueChordsInOrder(sections));
+  const bpm = strumming.find((s) => s.bpm)?.bpm ?? 90;
+  const triple = strumming[0] && strumming[0].strokes.length % 3 === 0 && strumming[0].strokes.length % 4 !== 0;
+  return {
+    id: raw.url,
+    title: raw.song,
+    artist: raw.artist,
+    type: raw.type || 'Chords',
+    key,
+    keyFromSource: !!parsedKey,
+    capo: raw.capo || 0,
+    tuningName: raw.tuning || 'E A D G B E',
+    tuning,
+    bpm,
+    beatsPerBar: triple ? 3 : 4,
+    difficulty: raw.difficulty,
+    rating: raw.rating,
+    votes: raw.votes,
+    sections,
+    shapes,
+    strumming,
+    source: { kind: 'ug', url: raw.url, versions: raw.versions ?? [] },
+  };
+}
+
+function uniqueChordsInOrder(sections: Section[]): string[] {
+  // Use the whole sequence (not just unique) so frequent chords weigh more.
+  const out: string[] = [];
+  for (const s of sections)
+    for (const l of s.lines) if (l.kind === 'pair' || l.kind === 'chords') l.chords.forEach((c) => out.push(c.chord));
+  return out.length ? out : uniqueChords(sections);
+}
+
+export interface DemoInput {
+  id: string;
+  title: string;
+  artist: string;
+  type: 'Chords' | 'Tab';
+  key?: string;
+  capo?: number;
+  bpm: number;
+  beatsPerBar?: number;
+  difficulty: string;
+  text: string;
+  strumming?: StrumPattern[];
+}
+
+export function songFromDemo(d: DemoInput): Song {
+  const sections = parseSheet(d.text);
+  const parsedKey = parseKey(d.key);
+  return {
+    id: d.id,
+    title: d.title,
+    artist: d.artist,
+    type: d.type,
+    key: parsedKey ?? detectKey(uniqueChordsInOrder(sections)),
+    keyFromSource: !!parsedKey,
+    capo: d.capo ?? 0,
+    tuningName: 'E A D G B E',
+    tuning: parseTuning(undefined),
+    bpm: d.bpm,
+    beatsPerBar: d.beatsPerBar ?? 4,
+    difficulty: d.difficulty,
+    rating: 0,
+    votes: 0,
+    sections,
+    shapes: {},
+    strumming: d.strumming ?? [],
+    source: { kind: 'demo' },
+    demo: true,
+  };
+}
