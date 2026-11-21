@@ -291,3 +291,13 @@ export function parseTuning(value: string | undefined): number[] {
 export function midiToFreq(m: number): number {
   return 440 * Math.pow(2, (m - 69) / 12);
 }
+
+/** Drop extensions so beginners see plain majors and minors: "Cmaj7" → "C", "F#m7b5" → "F#dim". */
+export function simplifyChord(symbol: string): string {
+  const c = parseChord(symbol);
+  if (!c) return symbol;
+  const m = /^([A-G][#b]?)/.exec(symbol.trim())!;
+  const dim = c.intervals.includes(3) && c.intervals.includes(6) && !c.intervals.includes(7);
+  if (c.intervals.length === 2 && c.intervals[1] === 7) return m[1] + '5';
+  return m[1] + (dim ? 'dim' : c.minor ? 'm' : '');
+}

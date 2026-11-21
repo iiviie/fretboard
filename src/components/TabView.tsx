@@ -1,0 +1,150 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { audio, pluck } from '../lib/audio';
+import { TabPlayer } from '../lib/practice';
+import { parseTab, splitSystems } from '../lib/tabs';
+import { pcName } from '../lib/music';
+import { Pause, Play } from './Icons';
+
+interface Props {
+  lines: string[];
+  tuning: number[];
+  bpm: number;
+  playing: boolean;
+  onToggle: (on: boolean) => void;
+  onEnd: () => void;
+}
+
+const COL = 11; // px per tab column
+const ROW = 17; // px between strings
+const PAD_L = 30;
+
+/** ASCII tab drawn as a proper staff, playable with a moving cursor. */
+export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }: Props) {
+  const tab = useMemo(() => parseTab(lines), [lines]);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(700);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const player = useRef<TabPlayer | null>(null);
+  const endRef = useRef(onEnd);
+  endRef.current = onEnd;
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const labels = tab.labels.map((l, i) => l || pcName(tuning[i] ?? 40));
+  const strings = tab.rows.length;
+  const tunings = strings === tuning.length ? tuning : tuning.slice(-strings);
+
+  useEffect(() => {
+    if (!playing) {
+      player.current?.stop();
+      return;
+    }
+    const p = new TabPlayer(
+      tab,
+      { bpm, colsPerBeat: 4, tuning: tunings, loop: false, click: false },
+      (c) => setCursor(c),
+      () => {
+        setCursor(null);
+        endRef.current();
+      },
+    );
+    player.current = p;
+    p.start(cursor && cursor < tab.width - 1 ? cursor : 0);
+    return () => p.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, tab]);
+
+  useEffect(() => {
+    if (player.current) player.current.opts.bpm = bpm;
+  }, [bpm]);
+
+  const maxCols = Math.max(16, Math.floor((width - PAD_L - 8) / COL));
+  const systems = splitSystems(tab, maxCols);
+
+  const audition = (col: number) => {
+    audio();
+    const ev = tab.events.reduce((best, e) => (Math.abs(e.col - col) < Math.abs(best.col - col) ? e : best), tab.events[0]);
+    if (!ev) return;
+    setCursor(ev.col);
+    const t = audio().currentTime + 0.02;
+    ev.notes.forEach((n) => pluck((tunings[n.string] ?? 40) + n.fret, t, 0.45, 1.6));
+  };
+
+  return (
+    <div className={`tab-block ${playing ? 'playing' : ''}`} ref={wrap}>
+      <div className="tab-tools">
+        <button className="btn small" onClick={() => onToggle(!playing)} aria-label={playing ? 'Pause tab' : 'Play tab'}>
+          {playing ? <Pause size={14} /> : <Play size={14} />} {playing ? 'Pause' : 'Play'}
+        </button>
+        <span className="muted small-text">Click a note to hear it</span>
+      </div>
+      {systems.map((sys, si) => {
+        const cols = sys.to - sys.from;
+        const w = PAD_L + cols * COL + 8;
+        const h = ROW * (strings - 1) + 28;
+        const y = (s: number) => 14 + ROW * (strings - 1 - s);
+        const x = (c: number) => PAD_L + (c - sys.from) * COL + COL / 2;
+        const events = tab.events.filter((e) => e.col >= sys.from && e.col < sys.to);
+        const cursorHere = cursor !== null && cursor >= sys.from && cursor < sys.to;
+        return (
+          <svg
+            key={si}
+            className="tab-svg"
+            width={w}
+            height={h}
+            viewBox={`0 0 ${w} ${h}`}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              const col = Math.floor((e.clientX - r.left - PAD_L) / COL) + sys.from;
+              audition(col);
+            }}
+            role="img"
+            aria-label="Guitar tablature"
+          >
+            {labels.map((l, s) => (
+              <text key={'l' + s} x={10} y={y(s) + 4} className="tab-label" textAnchor="middle">
+                {l}
+              </text>
+            ))}
+            {Array.from({ length: strings }, (_, s) => (
+              <line key={'s' + s} x1={PAD_L - 6} x2={w - 6} y1={y(s)} y2={y(s)} className="tab-line" />
+            ))}
+            <line x1={PAD_L - 6} x2={PAD_L - 6} y1={y(strings - 1)} y2={y(0)} className="tab-bar" />
+            {tab.bars
+              .filter((b) => b >= sys.from && b < sys.to)
+              .map((b) => (
+                <line key={'b' + b} x1={x(b)} x2={x(b)} y1={y(strings - 1)} y2={y(0)} className="tab-bar" />
+              ))}
+            {cursorHere && <rect x={x(cursor!) - COL * 0.7} y={4} width={COL * 1.4} height={h - 8} rx={4} className="tab-cursor" />}
+            {events.map((e) =>
+              e.notes.map((n) => {
+                const label = String(n.fret);
+                const on = cursor === e.col;
+                const nw = label.length > 1 ? 17 : 12;
+                return (
+                  <g key={`${e.col}-${n.string}`} className={on ? 'tab-note on' : 'tab-note'}>
+                    <rect x={x(e.col) - nw / 2 + (label.length > 1 ? COL / 2 : 0)} y={y(n.string) - 7.5} width={nw} height={15} rx={4} />
+                    <text x={x(e.col) + (label.length > 1 ? COL / 2 : 0)} y={y(n.string) + 4} textAnchor="middle">
+                      {label}
+                    </text>
+                    {n.tech && (
+                      <text x={x(e.col) + (label.length > 1 ? COL * 1.5 : COL) + 2} y={y(n.string) - 6} className="tab-tech" textAnchor="middle">
+                        {n.tech}
+                      </text>
+                    )}
+                  </g>
+                );
+              }),
+            )}
+          </svg>
+        );
+      })}
+    </div>
+  );
+}
