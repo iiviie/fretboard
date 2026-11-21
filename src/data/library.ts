@@ -40,3 +40,10 @@ export const LEARNING: LibrarySong[] = [
 export function learningFor(href: string): LibrarySong | undefined {
   return LEARNING.find((s) => s.views.some((v) => v.href === href));
 }
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The learning-list entry for a song, whichever version of it is open. */
+export function learningBySong(artist: string, title: string): LibrarySong | undefined {
+  return LEARNING.find((s) => norm(s.artist) === norm(artist) && norm(s.title) === norm(title));
+}

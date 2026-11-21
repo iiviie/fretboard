@@ -6,13 +6,13 @@ import { scoreFromSongsterr } from '../lib/songsterr';
 import { pcName } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
-import { layoutScore, xOfBeat, type Row } from '../lib/scoreLayout';
+import { layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
-import { Seg } from './Controls';
+import { Group, Row, Seg, Switch } from './Controls';
 import { useFrames, useRecording, useSyncedTrack, useTimedLyrics } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
-import { Player, Tempo } from './SongPage';
+import { LoadingBar, Player, ScreenSkeleton, Tempo, useWide } from './SongPage';
 import SongHeader from './SongHeader';
 
 export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: 'songsterr'; id: number; part?: number };
@@ -20,9 +20,12 @@ export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: '
 function useScore(source: ScoreSource) {
   const [score, setScore] = useState<Score | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const k = JSON.stringify(source);
   useEffect(() => {
     const ctl = new AbortController();
+    setLoading(true);
+    setError(null);
     const url =
       source.kind === 'flat'
         ? `/api/flat?id=${encodeURIComponent(source.id)}${source.key ? `&key=${encodeURIComponent(source.key)}` : ''}`
@@ -33,28 +36,29 @@ function useScore(source: ScoreSource) {
         if (!r.ok) throw new Error(body.error || `request failed (${r.status})`);
         setScore(source.kind === 'flat' ? scoreFromFlat(source.id, body.meta, body.score) : scoreFromSongsterr(body.meta, body.part, body.partIndex));
       })
-      .catch((e) => !ctl.signal.aborted && setError(e.message));
+      .catch((e) => !ctl.signal.aborted && setError(e.message))
+      .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { score, error };
+  return { score, error, loading };
 }
 
 export default function ScorePage({ source }: { source: ScoreSource }) {
-  const { score, error } = useScore(source);
+  const { score, error, loading } = useScore(source);
   if (error)
     return (
       <div className="page">
         <p className="note">couldn’t open this score: {error}</p>
       </div>
     );
-  if (!score)
-    return (
-      <div className="page">
-        <p className="note pulse">loading…</p>
-      </div>
-    );
+  if (!score) return <ScreenSkeleton rails={false} />;
   const href = source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part ?? score.part);
-  return <ScoreView score={score} href={href} />;
+  return (
+    <>
+      <LoadingBar on={loading} />
+      <ScoreView key={score.id} score={score} href={href} />
+    </>
+  );
 }
 
 interface Prefs {
@@ -282,6 +286,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   }, [toggle, toBar, stopSynth, rec]);
 
   const views = learning?.views ?? [];
+  const wide = useWide();
+  const [adjust, setAdjust] = useState(false);
   const bar = now?.bar ?? cueBar;
   const status =
     prefs.sound === 'synth'
@@ -295,32 +301,73 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             : null;
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+  const partSelect = score.tracks && score.tracks.length > 1 && (
+    <select className="select" aria-label="Part" value={score.part} onChange={(e) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), Number(e.target.value)))}>
+      {score.tracks.map((t) => (
+        <option key={t.index} value={t.index}>
+          {partName(t.name)}
+        </option>
+      ))}
+    </select>
+  );
+  const setup = (
+    <div className="setup">
+      <Group>
+        {partSelect && (
+          <Row label="part" hint="Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass…">
+            {partSelect}
+          </Row>
+        )}
+        <Row label="layout" hint={<><p><b>Tape</b> · notes slide past a fixed line at the moment they're really played, showing how long each rings.</p><p><b>Page</b> · rows of tab with rhythm, turned like pages.</p></>}>
+          <Seg label="Layout" options={['tape', 'page'] as const} value={layout} onChange={setLayout} />
+        </Row>
+      </Group>
+      <Group>
+        <Row label="loop" hint={<>Repeats a few bars from where you are, so you can practise a hard bit. Click a note first to choose where the loop starts.</>}>
+          <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => setLoopBars(n)} render={(n) => (n ? `${n}` : 'off')} title={(n) => (n ? `${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop')} />
+        </Row>
+      </Group>
+      <Group>
+        <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
+          <Seg label="Play" options={['recording', 'synth'] as const} value={useRec || synced.status !== 'none' ? prefs.sound : 'synth'} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
+        </Row>
+        {!useRec && (
+          <Row label="click" hint="A metronome tick on every beat.">
+            <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
+          </Row>
+        )}
+      </Group>
+      <div className="setup-links">
+        <a className="link" href={score.source?.url} target="_blank" rel="noreferrer" title={score.arranger ? `Tab by ${score.arranger}` : undefined}>
+          tab on {score.source?.name.toLowerCase()} ↗
+        </a>
+        {synced.track && (
+          <a className="link" href={synced.track.source.url} target="_blank" rel="noreferrer" title={synced.track.source.title}>
+            recording ↗
+          </a>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className={`screen song score layout-${layout} ${playing ? 'is-playing' : ''}`}>
+    <div className={`screen song score layout-${layout} ${wide ? 'wide' : ''} ${playing ? 'is-playing' : ''}`}>
+      {wide && <aside className="rail rail-left">{setup}</aside>}
+      <div className="center">
       <div className="screen-top">
         <SongHeader title={title} artist={artist} views={views} current={href} />
-        <div className="config" role="toolbar" aria-label="Tab settings">
-          <span className="inline-field">
-            <span className="field-label">loop</span>
-            <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => setLoopBars(n)} render={(n) => (n ? `${n} bar${n > 1 ? 's' : ''}` : 'off')} title={(n) => (n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop')} />
-          </span>
-          {score.tracks && score.tracks.length > 1 && (
-            <label className="inline-field">
-              <span className="field-label">part</span>
-              <select className="select" value={score.part} onChange={(e) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), Number(e.target.value)))}>
-                {score.tracks.map((t) => (
-                  <option key={t.index} value={t.index}>
-                    {partName(t.name)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <span className="inline-field">
-            <span className="field-label">layout</span>
-            <Seg label="Layout" options={['tape', 'page'] as const} value={layout} onChange={setLayout} />
-          </span>
-        </div>
+        {!wide && (
+          <div className="config" role="toolbar" aria-label="Tab settings">
+            <span className="summary">
+              {score.part !== undefined && score.tracks && <><b>{partName(score.tracks[score.part]?.name ?? '')}</b> · </>}
+              {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+            </span>
+            <button className={`pill ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
+              {adjust ? 'done' : 'adjust'}
+            </button>
+          </div>
+        )}
+        {!wide && adjust && <div className="setup-panel">{setup}</div>}
         <p className="facts">
           {score.measures.length} bars · tuning {score.tuning.map((m) => pcName(m)).join(' ')}
           {useRec && clock && (
@@ -366,35 +413,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               }
             : undefined
         }
-        options={
-          <>
-            <div className="pop-row">
-              <span className="label">play</span>
-              {(['recording', 'synth'] as const).map((k) => (
-                <button key={k} className={`opt ${prefs.sound === k ? 'on' : ''}`} onClick={() => set('sound', k)} disabled={k === 'recording' && synced.status === 'none'}>
-                  {k === 'recording' ? 'the recording' : 'synth (notation)'}
-                </button>
-              ))}
-            </div>
-            {!useRec && (
-              <div className="pop-row">
-                <button className={`opt ${prefs.click ? 'on' : ''}`} onClick={() => set('click', !prefs.click)} aria-pressed={prefs.click}>
-                  click
-                </button>
-              </div>
-            )}
-            <div className="pop-row">
-              <a className="opt" href={score.source?.url} target="_blank" rel="noreferrer">
-                tab {score.arranger ? `by ${score.arranger}` : ''} on {score.source?.name} ↗
-              </a>
-              {synced.track && (
-                <a className="opt" href={synced.track.source.url} target="_blank" rel="noreferrer">
-                  recording ↗
-                </a>
-              )}
-            </div>
-          </>
-        }
+        options={null}
       >
         <span className="now">
           <b className="bar-no">
@@ -409,6 +428,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           {!playing && <span className="next hint">space · ← →</span>}
         </span>
       </Player>
+      </div>
     </div>
   );
 }
@@ -711,7 +731,7 @@ function RowSvg({
   loop,
   onSeek,
 }: {
-  row: Row;
+  row: TabRow;
   width: number;
   height: number;
   y: (s: number) => number;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { learningFor, type View } from '../data/library';
+import { learningBySong, learningFor, type View } from '../data/library';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
 import { audio, strum } from '../lib/audio';
@@ -12,7 +12,7 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
-import { Field, Seg, Stepper, Toggle } from './Controls';
+import { Group, Hint, Row, Seg, Stepper, Switch } from './Controls';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -56,27 +56,55 @@ const DEFAULT_PREFS: Prefs = {
 /** A/B: the whole sheet moving in a window ("flow"), or only the lines around the current one ("focus"). */
 export type Layout = 'flow' | 'focus';
 
+/** Loads a song. While the next one loads, the current one stays on screen (no flash). */
 function useSong(source: Source) {
   const [song, setSong] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
+    setError(null);
     if (source.kind === 'demo') {
       const s = demoById(source.id);
       if (s) setSong(s);
       else setError('that song is not in the library');
+      setLoading(false);
       return;
     }
     const ctl = new AbortController();
+    setLoading(true);
     fetchTab(source.url, ctl.signal)
       .then((raw) => setSong(songFromUG(raw)))
-      .catch((e) => !ctl.signal.aborted && setError(e.message));
+      .catch((e) => !ctl.signal.aborted && setError(e.message))
+      .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
   }, [source.kind === 'demo' ? source.id : source.url]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { song, error };
+  return { song, error, loading };
+}
+
+/** The shape of a song page before it has loaded, so nothing jumps when it arrives. */
+export function ScreenSkeleton({ rails }: { rails: boolean }) {
+  const wide = useWide();
+  return (
+    <div className={`screen song ${wide && rails ? 'wide' : ''}`} aria-busy="true">
+      {wide && rails && <aside className="rail rail-left" />}
+      <div className="center">
+        <div className="sk sk-title" />
+        <div className="sk sk-sub" />
+        <div className="sk sk-line" />
+        <div className="sk sk-line short" />
+        <div className="sk sk-line" />
+      </div>
+      {wide && rails && <aside className="rail rail-right" />}
+    </div>
+  );
+}
+
+export function LoadingBar({ on }: { on: boolean }) {
+  return <div className={`loading-bar ${on ? 'on' : ''}`} aria-hidden="true" />;
 }
 
 export default function SongPage({ source }: { source: Source }) {
-  const { song, error } = useSong(source);
+  const { song, error, loading } = useSong(source);
   const href = source.kind === 'demo' ? hrefFor.demo(source.id) : hrefFor.ug(source.url);
   if (error)
     return (
@@ -87,19 +115,20 @@ export default function SongPage({ source }: { source: Source }) {
         </a>
       </div>
     );
-  if (!song)
-    return (
-      <div className="page">
-        <p className="note pulse">loading…</p>
-      </div>
-    );
-  return <SongView song={song} href={href} />;
+  if (!song) return <ScreenSkeleton rails />;
+  return (
+    <>
+      <LoadingBar on={loading} />
+      <SongView key={song.id} song={song} href={song.source.kind === 'ug' ? hrefFor.ug(song.source.url) : href} />
+    </>
+  );
 }
 
 /** chords / tab / bass… : the hand-picked links for songs being learned, else the best UG version of each kind. */
 function viewsFor(song: Song, href: string): View[] {
-  const learning = learningFor(href);
-  if (learning) return learning.views;
+  const learning = learningFor(href) ?? learningBySong(song.artist, song.title);
+  // Another version of a song being learned: keep its links, but point this view here.
+  if (learning) return learning.views.map((v) => (v.label === viewLabel(song.type) ? { ...v, href } : v));
   if (song.source.kind !== 'ug') return [];
   const best = new Map<string, { url: string; s: number }>();
   for (const v of song.source.versions) {
@@ -197,7 +226,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   const views = useMemo(() => viewsFor(song, href), [song, href]);
   // Songs on the learning list keep the name they have there, on every view.
-  const title = learningFor(href)?.title ?? song.title;
+  const title = (learningFor(href) ?? learningBySong(song.artist, song.title))?.title ?? song.title;
   useEffect(
     () => pushRecent({ href, title, artist: song.artist, type: viewLabel(song.type), key: song.key ? keyName(song.key) : undefined }),
     [href, song, title],
@@ -456,66 +485,81 @@ function SongView({ song, href }: { song: Song; href: string }) {
             : null;
 
   const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
+  const originalKey = song.key ? keyName(transposeKey(song.key, song.capo)) : null;
   const setup = isTabSong ? null : (
     <div className="setup">
-      <Field label="key" hint={prefs.transpose === 0 ? 'as recorded' : useRec ? `${prefs.transpose > 0 ? '+' : ''}${prefs.transpose} · the recording stays in ${song.key ? keyName(song.key) : 'its key'}` : `${prefs.transpose > 0 ? '+' : ''}${prefs.transpose} from the original`}>
-        <Stepper label="key" value={keyLabel} onDown={() => set('transpose', prefs.transpose - 1)} onUp={() => set('transpose', prefs.transpose + 1)} />
-      </Field>
-      <Field
-        label="capo"
-        hint={capo ? `clip it on fret ${capo}, then play the shapes shown` : 'no capo: play the shapes as shown'}
-      >
-        <Seg
-          label="Capo fret"
-          options={[0, 1, 2, 3, 4, 5, 6, 7] as const}
-          value={Math.min(7, capo) as 0}
-          onChange={(c) => set('capo', c)}
-          render={(c) => (c === 0 ? 'none' : c)}
-          mark={(c) => tip?.capo === c}
-          title={(c) => (tip?.capo === c ? 'Easier: more open chords' : undefined)}
-        />
-      </Field>
+      <Group>
+        <Row
+          label="key"
+          hint={
+            <>
+              Moves every chord up or down, so the song sits better for your voice.
+              {originalKey && <> The recording always plays in {originalKey}, so play along with it at the original key.</>}
+            </>
+          }
+        >
+          {prefs.transpose !== 0 && (
+            <button className="reset" onClick={() => set('transpose', 0)} title={`Back to ${originalKey ?? 'the original key'}`} aria-label="Reset key">
+              ↺
+            </button>
+          )}
+          <Stepper label="key" value={keyLabel} onDown={() => set('transpose', prefs.transpose - 1)} onUp={() => set('transpose', prefs.transpose + 1)} />
+        </Row>
+        <Row
+          label="capo"
+          hint="A capo is a clamp across the strings at one fret. Tell it which fret yours is on and the chord shapes change to match, while the song still sounds the same."
+        >
+          <Stepper label="capo" value={capo ? `fret ${capo}` : 'none'} canDown={capo > 0} canUp={capo < 9} onDown={() => set('capo', Math.max(0, capo - 1))} onUp={() => set('capo', Math.min(9, capo + 1))} />
+        </Row>
+      </Group>
+
       {tip && (
-        <div className="easier">
-          <span className="tip-label">easier</span> capo {tip.capo} → {tip.shapes.slice(0, 5).join(' ')}
-          <button className="pill accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
-            use this
+        <Hint title={`Capo on fret ${tip.capo}`} text={<>With the capo there, you play {tip.shapes.join(', ')}: mostly open chords, no barres. It sounds exactly the same.</>}>
+          <button className="suggest" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+            <span>
+              <b>easier</b> with capo {tip.capo}
+            </span>
+            <span className="suggest-go">use</span>
           </button>
-        </div>
+        </Hint>
       )}
-      <Field label="chords">
-        <div className="row-of">
-          <Toggle on={prefs.simplify} onClick={() => set('simplify', !prefs.simplify)} title="Plain major and minor chords only">
-            simplify
-          </Toggle>
-          <Toggle on={prefs.lefty} onClick={() => set('lefty', !prefs.lefty)}>
-            left-handed
-          </Toggle>
-        </div>
-      </Field>
-      <Field label="layout">
-        <Seg label="Layout" options={['flow', 'focus'] as const} value={layout} onChange={setLayout} />
-      </Field>
-      <Field label="text">
-        <Seg label="Text size" options={[0.9, 1, 1.2, 1.4] as const} value={([0.9, 1, 1.2, 1.4] as const).reduce((a, b) => (Math.abs(b - prefs.font) < Math.abs(a - prefs.font) ? b : a))} onChange={(f) => set('font', f)} render={(f) => (f === 0.9 ? 's' : f === 1 ? 'm' : f === 1.2 ? 'l' : 'xl')} />
-      </Field>
-      {sameKind.length > 1 && (
-        <Field label="version">
-          <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))}>
-            {sameKind.map((v) => (
-              <option key={v.url} value={v.url}>
-                {v.version} · ★{v.rating.toFixed(1)} ({v.votes})
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <div className="setup-links">
-        {(prefs.transpose !== 0 || prefs.capo !== null) && (
-          <button className="link" onClick={() => setPrefs((p) => ({ ...p, transpose: 0, capo: null }))}>
-            reset key
-          </button>
+
+      <Group>
+        <Row label="simplify" hint="Turns fancy chords into plain major or minor ones (Cmaj7 → C, Asus4 → A). Easier to play, a little less colour.">
+          <Switch label="Simplify chords" on={prefs.simplify} onChange={(v) => set('simplify', v)} />
+        </Row>
+        <Row label="left-handed" hint="Mirrors the chord diagrams, for playing with the neck to your right.">
+          <Switch label="Left-handed diagrams" on={prefs.lefty} onChange={(v) => set('lefty', v)} />
+        </Row>
+      </Group>
+
+      <Group>
+        <Row label="layout" hint={<><p><b>Flow</b> · the whole sheet glides along with the song.</p><p><b>Focus</b> · just the line you're on, larger, with the next chord ready.</p></>}>
+          <Seg label="Layout" options={['flow', 'focus'] as const} value={layout} onChange={setLayout} />
+        </Row>
+        <Row label="text" hint="Size of the lyrics and chords.">
+          <Seg
+            label="Text size"
+            options={[0.9, 1, 1.2] as const}
+            value={([0.9, 1, 1.2] as const).reduce((a, b) => (Math.abs(b - prefs.font) < Math.abs(a - prefs.font) ? b : a))}
+            onChange={(f) => set('font', f)}
+            render={(f) => <span style={{ fontSize: f === 0.9 ? 11 : f === 1 ? 13 : 15 }}>A</span>}
+          />
+        </Row>
+        {sameKind.length > 1 && (
+          <Row label="version" hint="Other people's transcriptions of this song, best rated first. They can differ in chords, key and detail.">
+            <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))} aria-label="Version">
+              {sameKind.map((v, i) => (
+                <option key={v.url} value={v.url}>
+                  {i + 1} · ★ {v.rating.toFixed(1)}
+                </option>
+              ))}
+            </select>
+          </Row>
         )}
+      </Group>
+
+      <div className="setup-links">
         {song.source.kind === 'ug' && (
           <a className="link" href={song.source.url} target="_blank" rel="noreferrer">
             tab source ↗
@@ -575,7 +619,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               {prefs.simplify && ' · simplified'}
             </span>
             <button className={`pill ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
-              {more ? 'done' : 'change'}
+              {more ? 'done' : 'adjust'}
             </button>
           </div>
         )}
@@ -586,12 +630,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
           {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
         </p>
         {!wide && tip && !more && (
-          <p className="tip">
-            <span className="tip-label">easier</span> capo {tip.capo} → {tip.shapes.slice(0, 5).join(' ')}
-            <button className="pill accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
-              use this
-            </button>
-          </p>
+          <button className="suggest inline" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+            <span>
+              <b>easier</b> with capo {tip.capo}: {tip.shapes.slice(0, 5).join(' ')}
+            </span>
+            <span className="suggest-go">use</span>
+          </button>
         )}
 
         {!wide && shown.length > 0 && !isTabSong && (

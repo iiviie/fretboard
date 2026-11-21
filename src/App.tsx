@@ -67,10 +67,10 @@ export default function App() {
       <main>
         {route.name === 'home' && <Home />}
         {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
-        {route.name === 'demo' && <SongPage key={route.id} source={{ kind: 'demo', id: route.id }} />}
-        {route.name === 'ug' && <SongPage key={route.url} source={{ kind: 'ug', url: route.url }} />}
-        {route.name === 'flat' && <ScorePage key={route.id} source={{ kind: 'flat', id: route.id, key: route.key }} />}
-        {route.name === 'songsterr' && <ScorePage key={`${route.id}-${route.part}`} source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
+        {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
+        {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
+        {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
+        {route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
       </main>
       {palette && <Palette onClose={() => setPalette(false)} />}
     </div>
