@@ -569,6 +569,37 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
       </Group>
 
+      <Group>
+        <Row label="play" hint={<><p><b>Record</b> · the real song, with the chords following it.</p><p><b>Synth</b> · a built-in guitar and drums at a steady tempo you choose.</p></>}>
+          <Seg
+            label="Play"
+            options={['recording', 'synth'] as const}
+            value={synced.status === 'none' ? 'synth' : prefs.sound}
+            onChange={(k) => set('sound', k)}
+            render={(k) => (k === 'recording' ? 'record' : 'synth')}
+          />
+        </Row>
+        {!useRec && (
+          <>
+            <Row label="guitar" hint="Strums each chord with the pattern shown.">
+              <Switch label="Guitar" on={prefs.strum} onChange={(v) => set('strum', v)} />
+            </Row>
+            <Row label="drums" hint="A simple beat underneath.">
+              <Switch label="Drums" on={prefs.drums} onChange={(v) => set('drums', v)} />
+            </Row>
+            <Row label="click" hint="A metronome tick on every beat.">
+              <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
+            </Row>
+            <Row label="beats each" hint="How long each chord lasts, in beats.">
+              <Seg label="Beats per chord" options={[1, 2, 4, 8] as const} value={beatsPerChord as 4} onChange={(n) => set('beatsPerChord', n)} />
+            </Row>
+            <Row label="loop song" hint="Start again from the top when the song ends.">
+              <Switch label="Loop song" on={prefs.loop} onChange={(v) => set('loop', v)} />
+            </Row>
+          </>
+        )}
+      </Group>
+
       <div className="setup-links">
         {song.source.kind === 'ug' && (
           <a className="link" href={song.source.url} target="_blank" rel="noreferrer">
@@ -584,7 +615,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, originalKey],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, beatsPerChord],
   );
 
   const strumRow = !isTabSong && pattern && (
@@ -708,52 +739,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               }
             : undefined
         }
-        options={
-          isTabSong ? null : (
-            <>
-              <div className="pop-row">
-                <span className="label">play</span>
-                {(['recording', 'synth'] as const).map((k) => (
-                  <button
-                    key={k}
-                    className={`opt ${prefs.sound === k ? 'on' : ''}`}
-                    onClick={() => set('sound', k)}
-                    disabled={k === 'recording' && synced.status === 'none'}
-                    title={k === 'recording' ? 'The real song, with the chords following it' : 'A built-in guitar and drums at a steady tempo'}
-                  >
-                    {k === 'recording' ? 'the recording' : 'synth band'}
-                  </button>
-                ))}
-              </div>
-              {!useRec && (
-                <>
-                  <div className="pop-row">
-                    <span className="label">sound</span>
-                    {(['strum', 'drums', 'click'] as const).map((k) => (
-                      <button key={k} className={`opt ${prefs[k] ? 'on' : ''}`} onClick={() => set(k, !prefs[k])} aria-pressed={prefs[k]}>
-                        {k === 'strum' ? 'guitar' : k}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pop-row">
-                    <span className="label">each chord</span>
-                    {[1, 2, 4, 8].map((n) => (
-                      <button key={n} className={`opt ${beatsPerChord === n ? 'on' : ''}`} onClick={() => set('beatsPerChord', n)}>
-                        {n}
-                      </button>
-                    ))}
-                    <span className="label">beats</span>
-                  </div>
-                  <div className="pop-row">
-                    <button className={`opt ${prefs.loop ? 'on' : ''}`} onClick={() => set('loop', !prefs.loop)} aria-pressed={prefs.loop}>
-                      loop song
-                    </button>
-                  </div>
-                </>
-              )}
-            </>
-          )
-        }
+        options={null}
       >
         {isTabSong ? (
           <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
