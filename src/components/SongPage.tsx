@@ -141,17 +141,18 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const sequence = useMemo(() => chordSequence(song.sections), [song]);
   const shown = useMemo(() => [...new Set(sequence.map((c) => display(c.chord)))], [sequence, display]);
   const tabCount = useMemo(() => song.sections.reduce((n, s) => n + s.lines.filter((l) => l.kind === 'tab').length, 0), [song]);
-  const isTabSong = sequence.length === 0 && tabCount > 0;
+  // A tab page is about the tab: chords mentioned in it are only labels.
+  const isTabSong = tabCount > 0 && (sequence.length === 0 || viewLabel(song.type) === 'tab');
 
   /* A capo tip, only when it makes the song clearly easier. */
   const tip = useMemo(() => {
-    if (!sequence.length) return null;
+    if (!sequence.length || isTabSong) return null;
     const opts = capoSuggestions(sequence.map((c) => transposeChord(c.chord, prefs.transpose + song.capo, false)));
     const now = opts.find((o) => o.capo === capo);
     const best = opts[0];
     if (!now || best.capo === capo || best.easy - now.easy < 0.25) return null;
     return best;
-  }, [sequence, prefs.transpose, song.capo, capo]);
+  }, [sequence, prefs.transpose, song.capo, capo, isTabSong]);
 
   const patterns: StrumPattern[] = useMemo(() => {
     const common = song.beatsPerBar === 3 ? COMMON_PATTERNS.filter((p) => p.strokes.length === 6) : COMMON_PATTERNS.filter((p) => p.strokes.length % 4 === 0);
@@ -162,9 +163,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const beatsPerChord = prefs.beatsPerChord ?? song.beatsPerBar;
 
   const views = useMemo(() => viewsFor(song, href), [song, href]);
+  // Songs on the learning list keep the name they have there, on every view.
+  const title = learningFor(href)?.title ?? song.title;
   useEffect(
-    () => pushRecent({ href, title: song.title, artist: song.artist, type: viewLabel(song.type), key: song.key ? keyName(song.key) : undefined }),
-    [href, song],
+    () => pushRecent({ href, title, artist: song.artist, type: viewLabel(song.type), key: song.key ? keyName(song.key) : undefined }),
+    [href, song, title],
   );
 
   /* ---------- play-along ---------- */
@@ -317,7 +320,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   return (
     <div className={`page song ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
-      <SongHeader title={song.title} artist={song.artist} views={views} current={href} />
+      <SongHeader title={title} artist={song.artist} views={views} current={href} />
 
       <div className="config" role="toolbar" aria-label="Song settings">
         {!isTabSong && (
@@ -379,7 +382,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         </p>
       )}
 
-      {shown.length > 0 && (
+      {shown.length > 0 && !isTabSong && (
         <div className="shapes" aria-label="Chord shapes">
           {shown.map((c) => (
             <button

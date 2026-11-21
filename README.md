@@ -19,29 +19,33 @@ npm run preview # serve the build (the API works here too)
 
 ## What works
 
-- **Search**: results grouped by song, with the best version first (rating weighted by votes) and filters for Chords, Tabs, Bass and Ukulele. You can also paste an Ultimate Guitar link into the search box.
-- **Chord sheets**: each chord sits on its syllable and wraps with the words on small screens. Hover a chord for its diagram; click it to hear it.
-- **Transpose and capo**: correct sharp/flat spelling for the new key. Chord diagrams are recalculated for any chord, using a voicing search plus hand-checked open shapes.
-- **Simplify** (plain majors and minors), **left-handed** diagrams, text size and auto-scroll. Settings are remembered per song.
-- **Play-along**: steps through the song's chords at any BPM with a count-in, a strummed guitar using the song's own strum pattern (from UG when it has one), drums and a click, plus a mixer. The current chord lights up and the page follows it.
-- **Strumming panel**: the pattern with counts (1 & 2 &…), highlighted in time.
-- **Theory panel**: key (from the tab, or worked out from the chords), scale, chords in the key with roman numerals, the song as numbers, and **capo suggestions** that turn barre chords into open shapes.
-- **Tablature**: ASCII tabs are drawn as a real staff that re-flows to the screen width. Press Play for a moving cursor, or click a note to hear it.
-- **Original track**: plays the recording from YouTube in a mini player, slowed to 0.5× or 0.75× if you want.
-- Saved songs, recently played, dark and light themes.
+The look is deliberately quiet: one accent colour, small mono controls, and the song in the middle.
 
-Shortcuts: `Space` play/pause, `[` / `]` transpose, `S` auto-scroll.
+- **Learning list** on the home page: Wicked Game (Chris Isaak) and First Love / Late Spring (Mitski), each with a chords view and a tab view.
+- **⌘K / `/`** opens a palette from anywhere: jump to a song you know, search a new one, or paste an Ultimate Guitar or flat.io link.
+- **Search**: one row per song, with links to the best-rated chords, tab, bass and ukulele versions.
+- **Chord pages**: chords sit on their syllables. One line of settings (transpose, capo, simplify, text size) fades out while you play. A tip appears when a capo would turn barre chords into open shapes. Chord shapes and the song's strumming pattern sit above the sheet.
+- **Play-along**: Space plays the chords with a strummed guitar, plus a click or drums, from any chord you click. The current chord lights up and the page follows it.
+- **Rhythm tabs from flat.io**: notes are drawn with their real rhythm (stems, beams, slides, ties). A cursor follows the music. Click any note to hear it and start there. Loop 1, 2 or 4 bars and slow down to 50% or 75%. ← → moves a bar.
+- **Text tabs from Ultimate Guitar** are drawn as a staff and play with a cursor.
+- **Original recording** in a small YouTube player (in the player's ⋯ menu).
+- Dark and light themes. Settings are remembered per song.
+
+Shortcuts: `Space` play/pause, `[` / `]` transpose, `←` / `→` bar (tabs), `Esc` stop, `⌘K` search.
 
 ## Layout
 
 ```
-server/ug.ts          UG search + tab fetch, YouTube lookup (Vite middleware)
+server/ug.ts          UG search + tab fetch, flat.io scores, YouTube lookup (Vite middleware)
 src/lib/music.ts      chords, keys, transposition, roman numerals, capo suggestions
 src/lib/voicings.ts   chord shape finder
 src/lib/sheet.ts      parser for UG markup and plain chords-over-lyrics text
 src/lib/tabs.ts       ASCII tab parser
 src/lib/audio.ts      Karplus–Strong guitar, drums, click, look-ahead clock
-src/lib/practice.ts   play-along and tab playback engines
+src/lib/practice.ts   play-along, text-tab and score playback engines
+src/lib/flat.ts       flat.io score → timed tab
+src/lib/scoreLayout.ts  breaks a score into lines that fit the screen
+src/data/library.ts   the songs being learned
 src/components/       UI
 src/data/demos.ts     public-domain demo songs (no copyrighted lyrics in this repo)
 ```

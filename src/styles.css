@@ -701,7 +701,8 @@ a.opt:hover,
 }
 
 .ch.cued {
-  box-shadow: 0 0 0 1.5px var(--accent);
+  border-radius: 0;
+  box-shadow: 0 2px 0 var(--accent);
 }
 
 .chord-row {
@@ -1164,6 +1165,10 @@ a.opt:hover,
 
   .tempo small {
     display: none;
+  }
+
+  .t-fret {
+    font-size: 11.5px;
   }
 
   .yt {

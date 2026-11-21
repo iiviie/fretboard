@@ -48,7 +48,6 @@ export default function ScorePage({ id, sharingKey }: { id: string; sharingKey?:
 interface Prefs {
   bpm: number | null;
   click: boolean;
-  loopBars: number;
 }
 
 const SPEEDS = [0.5, 0.75, 1];
@@ -57,10 +56,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const learning = learningFor(href);
   const title = learning?.title ?? score.title.replace(/\s+tabs?$/i, '');
   const artist = learning?.artist ?? score.artist;
-  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs('flat:' + score.id, { bpm: null, click: false, loopBars: 0 }));
+  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs('flat:' + score.id, { bpm: null, click: false }));
   useEffect(() => saveSongPrefs('flat:' + score.id, prefs), [score.id, prefs]);
   useEffect(() => pushRecent({ href, title, artist, type: 'tab' }), [href, title, artist]);
   const bpm = prefs.bpm ?? score.bpm;
+  // Looping is for the moment, so it isn't remembered.
+  const [loopBars, setLoopBars] = useState(0);
 
   const [cue, setCue] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -72,11 +73,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const events = useMemo(() => score.measures.flatMap((m) => m.events), [score]);
   const cueBar = Math.max(0, score.measures.findIndex((m) => cue >= m.start && cue < m.start + m.beats));
   const loop = useMemo(() => {
-    if (!prefs.loopBars) return null;
+    if (!loopBars) return null;
     const from = score.measures[cueBar].start;
-    const last = score.measures[Math.min(score.measures.length - 1, cueBar + prefs.loopBars - 1)];
+    const last = score.measures[Math.min(score.measures.length - 1, cueBar + loopBars - 1)];
     return { from, to: last.start + last.beats };
-  }, [prefs.loopBars, cueBar, score]);
+  }, [loopBars, cueBar, score]);
 
   const stop = useCallback(() => {
     player.current?.stop();
@@ -211,7 +212,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <span className="opt step">
           loop
           {[0, 1, 2, 4].map((n) => (
-            <button key={n} className={prefs.loopBars === n ? 'on' : ''} onClick={() => set('loopBars', n)} title={n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop'}>
+            <button key={n} className={loopBars === n ? 'on' : ''} onClick={() => setLoopBars(n)} title={n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop'}>
               {n ? `${n} bar${n > 1 ? 's' : ''}` : 'off'}
             </button>
           ))}

@@ -18,19 +18,29 @@ export interface Row {
   to: number;
 }
 
-const BEAT = 46; // natural px per quarter note
-const PAD = 14; // space after a bar line
 
 /** Natural width of each event: proportional to its length, but never so tight that frets collide. */
-function eventWidth(e: ScoreEvent) {
-  const digits = Math.max(1, ...e.notes.map((n) => String(n.fret).length));
-  return Math.max(18 + digits * 6, e.dur * BEAT);
+function eventWidth(e: ScoreEvent, d: Density) {
+  const digits = Math.max(1, ...e.notes.map((n) => String(n.fret).length + (n.tied ? 2 : 0)));
+  return Math.max(d.gap + digits * d.char, e.dur * d.beat);
 }
+
+interface Density {
+  beat: number; // px per quarter note
+  gap: number;
+  char: number;
+  pad: number; // space after a bar line
+}
+
+// Roomy on a desktop; on a phone tight enough that two bars share a line.
+const WIDE: Density = { beat: 46, gap: 14, char: 7, pad: 14 };
+const NARROW: Density = { beat: 22, gap: 8, char: 6.2, pad: 8 };
 
 /** Break the score into rows that fit `width`, then stretch each full row to the edge. */
 export function layoutScore(score: Score, width: number, left: number): Row[] {
   const avail = Math.max(200, width - left - 2);
-  const natural = score.measures.map((m) => PAD + m.events.reduce((s, e) => s + eventWidth(e), 0) + 6);
+  const d = width < 600 ? NARROW : WIDE;
+  const natural = score.measures.map((m) => d.pad + m.events.reduce((s, e) => s + eventWidth(e, d), 0) + 6);
   const rows: Row[] = [];
   let cur: number[] = [];
   let used = 0;
@@ -42,10 +52,10 @@ export function layoutScore(score: Score, width: number, left: number): Row[] {
     const measures = cur.map((i) => {
       const m = score.measures[i];
       const w = natural[i] * k;
-      let ex = x + PAD * k;
+      let ex = x + d.pad * k;
       const events = m.events.map((e) => {
         const p = { e, x: ex + 6 };
-        ex += eventWidth(e) * k;
+        ex += eventWidth(e, d) * k;
         return p;
       });
       const pm = { m, x, w, events };

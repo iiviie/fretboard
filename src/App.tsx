@@ -100,7 +100,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     const local = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
     const go = destinationFor(q);
     const search: Item[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
-    return [...search, ...local].slice(0, 9);
+    // What you already know comes first; a fresh search is always last.
+    return [...local.slice(0, 8), ...search];
   }, [q, known]);
 
   useEffect(() => input.current?.focus(), []);
