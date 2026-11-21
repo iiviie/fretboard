@@ -11,6 +11,9 @@ import {
   isSolo,
   isTrackId,
   levelToGain,
+  mixKey,
+  nudgeLevel,
+  selectName,
   mixFileName,
   mixName,
   mixUrl,
@@ -161,5 +164,29 @@ describe('mix cache', () => {
     pruneMixes(dir);
     expect(readdirSync(dir).sort()).toEqual([...Array.from({ length: 12 }, (_, i) => `v2-${i + 2}.m4a`), 'v2-x.part.wav'].sort());
     rmSync(dir, { recursive: true });
+  });
+});
+
+describe('mixer controls', () => {
+  it('number keys: 1–5 are the stems in display order, 0 is full, anything else is not ours', () => {
+    expect(['1', '2', '3', '4', '5'].map(mixKey)).toEqual([...STEMS]);
+    expect(mixKey('0')).toBe('full');
+    for (const k of ['6', '9', 'a', ' ', '10', 'ArrowLeft']) expect(mixKey(k)).toBe(null);
+  });
+  it('slider keys move in clean steps and stop at the ends', () => {
+    expect(nudgeLevel(0.5, 'ArrowRight')).toBe(0.55);
+    expect(nudgeLevel(0.5, 'ArrowDown')).toBe(0.45);
+    expect(nudgeLevel(0.15, 'ArrowLeft')).toBe(0.1); // no 0.09999…
+    expect(nudgeLevel(0.9, 'PageUp')).toBe(1);
+    expect(nudgeLevel(0.1, 'PageDown')).toBe(0);
+    expect(nudgeLevel(0.4, 'Home')).toBe(0);
+    expect(nudgeLevel(0.4, 'End')).toBe(1);
+    expect(nudgeLevel(0.4, 'Enter')).toBe(null);
+    expect(nudgeLevel(0.4, ' ')).toBe(null);
+  });
+  it('the select shows short names and "custom" for ones that would be cut off', () => {
+    expect(selectName('no guitar')).toBe('no guitar');
+    expect(selectName('drums only')).toBe('drums only');
+    expect(selectName(mixName(toggle(toggle(fullMix(), 'vocals'), 'guitar')))).toBe('custom');
   });
 });

@@ -25,8 +25,18 @@ export function useRails(): Rails {
   return rails;
 }
 
-/** The setup rail can be folded away (and back with S); remembered across songs. */
-export function useSetupRail(): [boolean, () => void] {
+/** Letter and number keys belong to a text field, or to a dialog such as the ⌘K palette, not to the page's shortcuts. */
+export const typing = (t: EventTarget | null) =>
+  !!(t as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable]') || !!document.querySelector('[role="dialog"]');
+
+/** Smooth scrolling, unless the reader asked for less motion. */
+export const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+/**
+ * The setup rail can be folded away (and back with S); remembered across songs.
+ * `shown`: a rail is on screen now, so S has something to fold.
+ */
+export function useSetupRail(shown = true): [boolean, () => void] {
   const [open, setOpen] = useState(() => load<boolean>('setupRail', true));
   const toggle = useCallback(
     () =>
@@ -37,16 +47,48 @@ export function useSetupRail(): [boolean, () => void] {
     [],
   );
   useEffect(() => {
+    if (!shown) return;
     const on = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 's' || e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.target as HTMLElement).closest('input, select, textarea, [contenteditable]')) return;
+      // e.key can be missing (Chrome's autofill sends keydowns without one).
+      if (e.key?.toLowerCase() !== 's' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       e.preventDefault();
       toggle();
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [toggle]);
+  }, [toggle, shown]);
   return [open, toggle];
+}
+
+/**
+ * The setup rail, when its rows don't all fit (a song with every row and the mixer on a short
+ * window): end it on a row boundary, so it scrolls rather than leaving a row half cut, and so
+ * its bottom fade only falls on a row's empty margin.
+ */
+export function useWholeRail(ref: RefObject<HTMLElement>, key: unknown) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // The fade is 16px: end the rail 8px past the row, so it fades over padding, never over text.
+    const SLACK = 8;
+    const fit = () => {
+      el.style.height = '';
+      if (el.scrollHeight <= el.clientHeight + 1) return;
+      const top = el.getBoundingClientRect().top - el.scrollTop;
+      const room = el.clientHeight - SLACK;
+      let cut = 0;
+      for (const r of el.querySelectorAll('.sgroup-head, .sgroup-box > *, .setup-links')) {
+        const b = r.getBoundingClientRect().bottom - top;
+        if (b <= room && b > cut) cut = b;
+      }
+      if (cut) el.style.height = `${Math.ceil(cut + SLACK)}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    if (el.parentElement) ro.observe(el.parentElement);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [ref, key]);
 }
 
 /**

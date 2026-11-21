@@ -110,6 +110,26 @@ export function nameGains(g: Levels): string {
 
 export const mixName = (mix: Mix) => nameGains(gains(mix));
 
+/**
+ * What the mix select shows: the mix's name when it fits the control, else "custom" (the
+ * dock and the hint carry the long names, like "no vocals, no guitar").
+ */
+export const selectName = (name: string, fits = 10) => (name.length <= fits ? name : 'custom');
+
+/** Number keys: 1–5 switch a stem in display order, 0 brings the full mix back. */
+export function mixKey(key: string): Stem | 'full' | null {
+  if (key === '0') return 'full';
+  const n = /^[1-9]$/.test(key) ? Number(key) : 0;
+  return STEMS[n - 1] ?? null;
+}
+
+/** A level slider's keyboard: arrows move 5%, page keys 25%, Home / End the ends. Null: not ours. */
+export function nudgeLevel(level: number, key: string): number | null {
+  const step = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05, PageUp: 0.25, PageDown: -0.25 }[key];
+  if (step !== undefined) return clamp(Math.round((level + step) * 100) / 100, 0, 1);
+  return key === 'Home' ? 0 : key === 'End' ? 1 : null;
+}
+
 /** Gains as the API writes them: every stem, in channel order, 3 decimals. */
 export const formatLevels = (g: Levels) => STEMS.map((s) => `${s}:${+g[s].toFixed(3)}`).join(',');
 

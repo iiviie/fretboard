@@ -151,11 +151,31 @@ export function Group({ label, aside, children }: { label: string; aside?: React
   );
 }
 
+// The open and folded rails are different trees, so the toggle is a new button after a click:
+// hand keyboard focus on to it rather than dropping it to the page.
+let refocusToggle = false;
+
 /** Folds the setup rail away and back (also the S key). */
 export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!refocusToggle) return;
+    refocusToggle = false;
+    button.current?.focus();
+  }, []);
   return (
     <Hint title={open ? 'hide setup' : 'show setup'} text={<>{open ? 'Folds the settings away so the song gets the room.' : 'Brings the settings back.'} Shortcut: S.</>} side="right">
-      <button className="ghost rail-toggle" onClick={onToggle} aria-label={open ? 'Hide setup' : 'Show setup'} aria-expanded={open}>
+      <button
+        ref={button}
+        className="ghost rail-toggle"
+        onClick={() => {
+          refocusToggle = document.activeElement === button.current;
+          onToggle();
+          requestAnimationFrame(() => (refocusToggle = false));
+        }}
+        aria-label={open ? 'Hide setup' : 'Show setup'}
+        aria-expanded={open}
+      >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
           <line x1="6" x2="6" y1="3" y2="13" stroke="currentColor" strokeWidth="1.3" />

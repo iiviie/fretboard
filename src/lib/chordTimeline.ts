@@ -4,6 +4,7 @@
  * to put the names along a tab without them running into each other.
  */
 import { lyricTimeline, type LyricLine } from './lyrics';
+import { prefersFlats, transposeChord, transposeKey, type Key } from './music';
 import { chordSequence, type Section } from './sheet';
 import { indexAt } from './track';
 
@@ -28,6 +29,17 @@ export function chordTimeline(names: string[], changes: (number | null)[]): Chor
     out.push({ t, name });
   });
   return out;
+}
+
+/**
+ * A sheet's chord names as they sound. A tab is at real pitch, but a sheet written for a capo
+ * names the shapes: "capo 3: G C D" sounds B♭ E♭ F. Spelled for the sounding key, as the
+ * chords page spells for the key it shows.
+ */
+export function soundingNames(names: string[], capo: number, key: Key | null): string[] {
+  if (!capo) return names;
+  const flats = prefersFlats(key ? transposeKey(key, capo) : null);
+  return names.map((n) => transposeChord(n, capo, flats));
 }
 
 /** Index of the chord sounding at second `t`, or -1 before the first. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chordAt, chordTimeline, marksInRange, sheetLyrics, spread } from './chordTimeline';
+import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread } from './chordTimeline';
+import { parseKey } from './music';
 import { beatClock } from './track';
 import type { Section } from './sheet';
 
@@ -71,5 +72,15 @@ describe('chord timeline for a tab', () => {
     expect(lines[0].words.map((w) => w.text)).toEqual(['one', 'two', 'three']);
     expect(lines[0].words[0].t).toBeCloseTo(5);
     expect(lines[0].words[2].t).toBeGreaterThanOrEqual(9 - 1e-9);
+  });
+});
+
+describe('sheet chords on a tab', () => {
+  it('undo the sheet\'s capo, spelled for the sounding key', () => {
+    // "capo 3: G C D" in G sounds in B♭: B♭ E♭ F, not A# D# F.
+    expect(soundingNames(['G', 'C', 'D7', 'Em/B'], 3, parseKey('G'))).toEqual(['Bb', 'Eb', 'F7', 'Gm/D']);
+    // Capo 2 in G sounds in A: sharps.
+    expect(soundingNames(['G', 'C', 'Em'], 2, parseKey('G'))).toEqual(['A', 'D', 'F#m']);
+    expect(soundingNames(['Am', 'F'], 0, parseKey('Am'))).toEqual(['Am', 'F']);
   });
 });

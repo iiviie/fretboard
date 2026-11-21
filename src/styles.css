@@ -1604,6 +1604,108 @@ kbd {
   transform: translateX(14px);
 }
 
+/* ---------- stem mixer: setup rows, plus a track drawn like the progress bar's ---------- */
+
+.track {
+  position: relative;
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.track b {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.seg.split {
+  position: relative;
+}
+
+.seg.split button {
+  white-space: nowrap;
+}
+
+.seg.split button:disabled {
+  cursor: default;
+}
+
+.seg.split .track {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 3px;
+  height: 2px;
+}
+
+.seg.split .track b {
+  transition: transform 0.9s linear;
+}
+
+/* A part's level: out of sight until you point at its row, kept in sight while it's turned down. */
+.level {
+  display: flex;
+  align-items: center;
+  width: 48px;
+  height: 22px;
+  margin-right: 8px;
+  cursor: pointer;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.level .track {
+  flex: 1;
+}
+
+.level.off .track b {
+  background: var(--line-strong);
+}
+
+.srow:hover .level,
+.level.down,
+.level:focus-visible {
+  opacity: 1;
+}
+
+.level:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* The part's name solos it: "only" (or "all", to undo) shows while you point at it. */
+.stem-name {
+  cursor: pointer;
+  text-align: left;
+}
+
+.stem-name::after {
+  content: ' ' attr(data-act);
+  color: var(--sub);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.stem-name:hover::after,
+.stem-name:focus-visible::after {
+  opacity: 1;
+}
+
+.mix-tag {
+  white-space: nowrap;
+}
+
+/* "save mix ↓" on the sound group's title line, in the setup links' size. */
+.sgroup-head .link {
+  font-size: 12px;
+}
+
 .summary {
   color: var(--sub);
 }
@@ -2123,5 +2225,17 @@ kbd {
     left: 10px;
     width: auto;
     bottom: 76px;
+  }
+}
+
+/* Less motion when asked for: fades, pulses and glides become instant (JS scrolling checks too). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

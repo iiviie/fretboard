@@ -3,7 +3,7 @@ import { learningFor } from '../data/library';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
 import { scoreFromSongsterr } from '../lib/songsterr';
-import { chordAt, chordTimeline, marksInRange, sheetLyrics, spread, type ChordMark } from '../lib/chordTimeline';
+import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
@@ -13,7 +13,8 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
 import { useChordSheet } from './chordSheet';
 import { Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
-import { useRails, useSetupRail } from './layout';
+import { scrollBehavior, useRails, useSetupRail, useWholeRail } from './layout';
+import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
 import { LoadingBar, Player, Rate, ScreenSkeleton, Tempo, screenClass } from './SongPage';
@@ -143,11 +144,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const chordsHref = learning?.views.find((v) => v.label === 'chords')?.href;
   const sheet = useChordSheet(synced.track?.id ?? null, artist, learning?.title ?? title, chordsHref);
   const lyrics = useMemo(() => (sheet ? sheetLyrics(sheet.song.sections, sheet.sync.changes) : null), [sheet]);
-  // The plain sheet chords, as written (no capo or transposing): the tab is at real pitch.
-  const marks = useMemo(
-    () => (sheet ? chordTimeline(chordSequence(sheet.song.sections).map((c) => c.chord), sheet.sync.changes) : null),
-    [sheet],
-  );
+  // The sheet's chords at sounding pitch (its capo undone, no transposing): the tab is at real pitch.
+  const marks = useMemo(() => {
+    if (!sheet) return null;
+    const { sections, capo, key } = sheet.song;
+    return chordTimeline(soundingNames(chordSequence(sections).map((c) => c.chord), capo, key), sheet.sync.changes);
+  }, [sheet]);
   const chords = prefs.chords && marks?.length && clock ? marks : null;
   // Room for the names is kept from the start whenever they're expected, so the staff stays put.
   const chordsKnown = !!chordsHref || !!marks?.length;
@@ -311,6 +313,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     [now, cueBar, score, playing, useRec, clock, rec, playSynth],
   );
 
+  const mixing = useRec && rec.stems.state === 'ready';
+  useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, select, textarea') || e.metaKey || e.ctrlKey) return;
@@ -333,7 +337,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const views = learning?.views ?? [];
   const rails = useRails();
   const wide = rails !== 'none';
-  const [setupOpen, toggleSetup] = useSetupRail();
+  const [setupOpen, toggleSetup] = useSetupRail(wide);
+  const railRef = useRef<HTMLElement>(null);
+  useWholeRail(railRef, `${wide}|${setupOpen}`);
   const [adjust, setAdjust] = useState(false);
   const bar = now?.bar ?? cueBar;
   const status =
@@ -386,11 +392,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           </Row>
         )}
       </Group>
-      <Group label="sound">
+      <Group label="sound" aside={useRec && <MixLink stems={rec.stems} />}>
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
           <Seg label="Play" options={['recording', 'synth'] as const} value={useRec || synced.status !== 'none' ? prefs.sound : 'synth'} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
-        {/* MIXER ROWS: the stem mixer (vocals / drums / bass / guitar / other switches) goes here, one Row each. */}
+        {useRec && <Mixer stems={rec.stems} />}
         {!useRec && (
           <Row label="click" hint="A metronome tick on every beat.">
             <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
@@ -419,7 +425,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   return (
     <div className={`screen song score layout-${layout} ${screenClass(rails, setupOpen, false)} ${playing ? 'is-playing' : ''}`}>
-      {wide && (setupOpen ? <aside className="rail rail-left">{setup}</aside> : <aside className="rail rail-left folded"><RailToggle open={false} onToggle={toggleSetup} /></aside>)}
+      {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded"><RailToggle open={false} onToggle={toggleSetup} /></aside>)}
       <div className="center">
       <div className="screen-top">
         <SongHeader title={title} artist={artist} views={views} current={href} />
@@ -466,7 +472,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       <Player
         playing={playing}
         onToggle={toggle}
-        tempo={useRec ? <Rate rate={rec.rate} onRate={rec.setRate} /> : <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />}
+        tempo={
+          useRec ? (
+            <>
+              <MixTag stems={rec.stems} />
+              <Rate rate={rec.rate} onRate={rec.setRate} />
+            </>
+          ) : (
+            <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />
+          )
+        }
         progress={
           useRec && clock
             ? {
@@ -479,7 +494,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               }
             : undefined
         }
-        keys="Space plays or pauses. ← → move a bar. Esc goes back to the start."
+        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start.${mixing ? MIX_KEYS : ''}`}
       >
         <span className="now">
           <b className="bar-no">
@@ -839,7 +854,7 @@ const ScoreTab = memo(
         // Page turn inside the tab window: the playing row sits near the top, the next one under it.
         const row = cursors.current[rowHit]?.parentElement;
         const box = wrap.current;
-        if (row && box) box.scrollTo({ top: Math.max(0, row.offsetTop - 12), behavior: 'smooth' });
+        if (row && box) box.scrollTo({ top: Math.max(0, row.offsetTop - 12), behavior: scrollBehavior() });
       }
     };
     useLayoutEffect(() => {

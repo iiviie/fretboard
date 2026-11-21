@@ -13,7 +13,8 @@ import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot,
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
-import { useRails, useSetupRail, useWholeRows, type Rails } from './layout';
+import { scrollBehavior, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -90,7 +91,7 @@ export function screenClass(rails: Rails, setupOpen: boolean, chordRail: boolean
 /** The shape of a song page before it has loaded, so nothing jumps when it arrives. */
 export function ScreenSkeleton({ chordRail }: { chordRail: boolean }) {
   const rails = useRails();
-  const [setupOpen] = useSetupRail();
+  const [setupOpen] = useSetupRail(false);
   return (
     <div className={`screen song ${screenClass(rails, setupOpen, chordRail)}`} aria-busy="true">
       {rails !== 'none' && <aside className="rail rail-left" />}
@@ -417,6 +418,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const next = activeIdx >= 0 && sequence[activeIdx + 1] ? display(sequence[activeIdx + 1].chord) : null;
 
   /* ---------- keyboard ---------- */
+  const mixing = useRec && rec.stems.state === 'ready';
+  useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, select, textarea') || e.metaKey || e.ctrlKey) return;
@@ -447,7 +450,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const rails = useRails();
   // A UG "tab" page has no setup or chord rail: it keeps the one column.
   const wide = rails !== 'none' && !isTabSong;
-  const [setupOpen, toggleSetup] = useSetupRail();
+  const [setupOpen, toggleSetup] = useSetupRail(wide);
   const active = playing || playingTab !== null;
   const shapesRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -455,7 +458,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     const el = row?.querySelector('.shape.on, .shape.cued') as HTMLElement | null;
     if (!row || !el) return;
     if (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth - 40)
-      row.scrollTo({ left: el.offsetLeft - 8, behavior: 'smooth' });
+      row.scrollTo({ left: el.offsetLeft - 8, behavior: scrollBehavior() });
   }, [current, active]);
   const sameKind = useMemo(() => (song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : []), [song]);
   const facts = [
@@ -564,7 +567,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
       </Group>
 
-      <Group label="sound">
+      <Group label="sound" aside={useRec && <MixLink stems={rec.stems} />}>
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the chords following it.</p><p><b>Synth</b> · a built-in guitar and drums at a steady tempo you choose.</p></>}>
           <Seg
             label="Play"
@@ -574,7 +577,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             render={(k) => (k === 'recording' ? 'record' : 'synth')}
           />
         </Row>
-        {/* MIXER ROWS: the stem mixer (vocals / drums / bass / guitar / other switches) goes here, one Row each. */}
+        {useRec && <Mixer stems={rec.stems} />}
         {!useRec && (
           <>
             <Row label="guitar" hint="Strums each chord with the pattern shown.">
@@ -615,7 +618,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, beatsPerChord, rails, setupOpen],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, beatsPerChord, rails, setupOpen, rec.stems],
   );
 
   const strumRow = !isTabSong && pattern && (
@@ -661,10 +664,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const shapeGrid = useMemo(() => shown.map((c) => shapeButton(c, 0.55)), [shown, current, next, active, shapeFor, prefs.lefty, wide]);
   const grid = useRef<HTMLDivElement>(null);
   useWholeRows(grid, `${shown.length}|${rails}|${layout}`);
+  const railRef = useRef<HTMLElement>(null);
+  useWholeRail(railRef, `${wide}|${setupOpen}`);
 
   return (
     <div className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
-      {wide && (setupOpen ? <aside className="rail rail-left">{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
+      {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
       <div className="center">
       <div className="screen-top">
         <SongHeader title={title} artist={song.artist} views={views} current={href} />
@@ -729,7 +734,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
         onToggle={togglePlay}
         tempo={
           useRec ? (
-            <Rate rate={rec.rate} onRate={rec.setRate} />
+            <>
+              <MixTag stems={rec.stems} />
+              <Rate rate={rec.rate} onRate={rec.setRate} />
+            </>
           ) : (
             <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
           )
@@ -746,7 +754,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               }
             : undefined
         }
-        keys={isTabSong ? 'Space plays or pauses the tab.' : 'Space plays or pauses. ← → move a chord. Esc goes back to the start.'}
+        keys={isTabSong ? 'Space plays or pauses the tab.' : `Space plays or pauses. ← → move a chord. Esc goes back to the start.${mixing ? MIX_KEYS : ''}`}
       >
         {isTabSong ? (
           <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
@@ -801,7 +809,7 @@ function SheetWindow({ activeId, follow, children }: { activeId: number | null; 
     const target = el.querySelector(`[data-chord-id="${activeId}"]`)?.closest('.line, .chord-row') as HTMLElement | null;
     if (!target) return;
     const top = target.offsetTop - el.clientHeight * 0.3;
-    el.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    el.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() });
   }, [activeId, follow]);
   return (
     <div

@@ -32,15 +32,10 @@
  * still playing if it was.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchTab, searchTabs } from '../lib/api';
-import { lyricTimeline, type LyricLine } from '../lib/lyrics';
-import { parseRoute } from '../lib/routes';
-import { chordSequence } from '../lib/sheet';
-import { songFromUG } from '../lib/song';
+import { audio } from '../lib/audio';
 import * as M from '../lib/stems';
 import { STEMS, type Levels, type Mix, type MixFormat, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { audioUrl, chordSyncRequest, findTrack, splitStems, stemsKnownReady, stemStatus, syncRequest, trackIdOf, type ChordSync, type Track } from '../lib/track';
-import { groupHits } from './SearchPage';
+import { audioUrl, findTrack, splitStems, stemsKnownReady, stemStatus, syncRequest, trackIdOf, type Track } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 
@@ -193,12 +188,12 @@ export function useStems(trackId: string | null): Omit<Stems, 'active'> {
 
 /* ---------- Web Audio: the 10-channel stems file → one stereo mix ---------- */
 
-// One context for the page (browsers cap how many there can be). Made inside a play gesture.
+// The page's one context, shared with the synth (browsers cap how many there can be; both
+// want 'interactive' latency). The mix goes straight to the speakers, past the synth's
+// compressor. Made, or resumed, inside a play gesture.
 let ctx: AudioContext | null = null;
 function audioContext() {
-  ctx ??= new AudioContext();
-  if (ctx.state === 'suspended') void ctx.resume();
-  return ctx;
+  return (ctx = audio());
 }
 
 interface Graph {
@@ -234,6 +229,7 @@ function attachGraph(a: HTMLMediaElement, g: Levels): Graph {
   );
   merge.connect(c.destination);
   gr = { nodes: [src, split, merge, ...gains], gains };
+  if (import.meta.env.DEV) gr.nodes.push(...levelTap(c, merge));
   graphs.set(a, gr);
   return gr;
 }
@@ -242,6 +238,31 @@ function setGains(gr: Graph, g: Levels) {
   const t = ctx?.currentTime ?? 0;
   // Time constant 5 ms: ~95% of the way in 15 ms. Fast enough to feel instant, slow enough not to click.
   gr.gains.forEach((n, ch) => n.gain.setTargetAtTime(g[STEMS[ch >> 1]], t, 0.005));
+}
+
+/**
+ * Dev only: what reaches the speakers, so the mix can be checked without listening.
+ * window.__rec_level() is the RMS of the last ~100 ms, both channels, in dBFS.
+ */
+function levelTap(c: AudioContext, merge: AudioNode): AudioNode[] {
+  const split = new ChannelSplitterNode(c, { numberOfOutputs: 2 });
+  const sides = [0, 1].map((ch) => {
+    const a = new AnalyserNode(c, { fftSize: 8192 });
+    split.connect(a, ch);
+    return a;
+  });
+  merge.connect(split);
+  const n = Math.min(8192, Math.round(c.sampleRate * 0.1));
+  const buf = new Float32Array(8192);
+  (window as unknown as { __rec_level?: () => number }).__rec_level = () => {
+    let sum = 0;
+    for (const a of sides) {
+      a.getFloatTimeDomainData(buf);
+      for (let i = buf.length - n; i < buf.length; i++) sum += buf[i] * buf[i];
+    }
+    return 10 * Math.log10(sum / (2 * n) || 1e-12);
+  };
+  return [split, ...sides];
 }
 
 const isMulti = (a: HTMLMediaElement) => /\/multi(\?|$)/.test(a.src);
@@ -265,29 +286,15 @@ export function useRecording(src: string | null) {
   const actual = active ? multi : src;
   const [rate, setRateState] = useState(1);
   const rateRef = useRef(1);
+  /** The element that is mounted now. Set only in the effect, never while rendering (StrictMode renders twice). */
   const elRef = useRef<HTMLAudioElement | null>(null);
-  const elTrack = useRef<string | null>(null);
+  const [el, setEl] = useState<HTMLAudioElement | null>(null);
+  /** What the element being replaced was doing, for the next one of the same track. */
+  const handoff = useRef<{ track: string | null; time: number; play: boolean } | null>(null);
   /** Where a swapped-in element should start, and whether it should play, until it has loaded. */
   const carry = useRef<{ time: number; play: boolean } | null>(null);
-
-  const el = useMemo(() => {
-    if (!actual) return null;
-    const prev = elRef.current;
-    const a = new Audio(actual);
-    a.preload = 'auto';
-    a.preservesPitch = true;
-    a.defaultPlaybackRate = a.playbackRate = rateRef.current;
-    // Same song, new source (the split just finished): pick up where it was.
-    carry.current = prev && elTrack.current === trackId && prev.currentTime > 0 ? { time: prev.currentTime, play: !prev.paused } : null;
-    if (carry.current) a.currentTime = carry.current.time;
-    elTrack.current = trackId;
-    // For checking playback from the browser console while developing.
-    if (import.meta.env.DEV) (window as unknown as { __rec?: HTMLAudioElement }).__rec = a;
-    return a;
-  }, [actual]); // eslint-disable-line react-hooks/exhaustive-deps
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
-  elRef.current = el;
   const gainsRef = useRef(stems.gains);
   gainsRef.current = stems.gains;
   const stateRef = useRef(stems.state);
@@ -307,40 +314,66 @@ export function useRecording(src: string | null) {
     void a.play().catch(() => setPlaying(false));
   }, []);
 
+  // One element per source, made and torn down here, so nothing plays or downloads unseen.
   useEffect(() => {
-    if (!el) return;
-    const on = () => setPlaying(!el.paused);
+    const h = handoff.current;
+    handoff.current = null;
+    if (!actual) {
+      elRef.current = null;
+      setEl(null);
+      setPlaying(false);
+      return;
+    }
+    const a = new Audio(actual);
+    a.preload = 'auto';
+    a.preservesPitch = true;
+    a.defaultPlaybackRate = a.playbackRate = rateRef.current;
+    // Same song, new source (the split just finished): pick up where it was.
+    carry.current = h && h.track === trackId && h.time > 0 ? { time: h.time, play: h.play } : null;
+    if (carry.current) a.currentTime = carry.current.time;
+    elRef.current = a;
+    setEl(a);
+    // For checking playback from the browser console while developing.
+    if (import.meta.env.DEV) (window as unknown as { __rec?: HTMLAudioElement }).__rec = a;
+
+    const on = () => setPlaying(!a.paused);
     const meta = () => {
-      setDuration(el.duration || 0);
+      setDuration(a.duration || 0);
       const c = carry.current;
-      if (c && Math.abs(el.currentTime - c.time) > 0.05) el.currentTime = c.time;
+      if (c && Math.abs(a.currentTime - c.time) > 0.05) a.currentTime = c.time;
     };
     const loaded = () => (carry.current = null);
     const error = () => {
-      if (!isMulti(el)) return;
-      console.error('Could not play the stems file, using the plain recording', el.error);
-      const u = new URL(el.src);
+      if (!isMulti(a)) return;
+      console.error('Could not play the stems file, using the plain recording', a.error);
+      const u = new URL(a.src);
       setFailed(u.pathname + u.search);
     };
-    el.addEventListener('play', on);
-    el.addEventListener('pause', on);
-    el.addEventListener('ended', on);
-    el.addEventListener('loadedmetadata', meta);
-    el.addEventListener('canplay', loaded);
-    el.addEventListener('error', error);
+    a.addEventListener('play', on);
+    a.addEventListener('pause', on);
+    a.addEventListener('ended', on);
+    a.addEventListener('loadedmetadata', meta);
+    a.addEventListener('canplay', loaded);
+    a.addEventListener('error', error);
     if (carry.current?.play) play();
+    // The old element's 'pause' never arrives (its listeners are gone): take the state from this one.
+    setPlaying(!a.paused);
     return () => {
-      el.pause();
-      el.removeEventListener('play', on);
-      el.removeEventListener('pause', on);
-      el.removeEventListener('ended', on);
-      el.removeEventListener('loadedmetadata', meta);
-      el.removeEventListener('canplay', loaded);
-      el.removeEventListener('error', error);
-      graphs.get(el)?.nodes.forEach((n) => n.disconnect());
-      el.src = '';
+      const c = carry.current;
+      handoff.current = { track: trackId, time: c ? c.time : a.currentTime, play: c ? c.play : !a.paused };
+      a.removeEventListener('play', on);
+      a.removeEventListener('pause', on);
+      a.removeEventListener('ended', on);
+      a.removeEventListener('loadedmetadata', meta);
+      a.removeEventListener('canplay', loaded);
+      a.removeEventListener('error', error);
+      a.pause();
+      graphs.get(a)?.nodes.forEach((n) => n.disconnect());
+      a.removeAttribute('src');
+      a.load(); // drops the download
+      if (elRef.current === a) elRef.current = null;
     };
-  }, [el, play]);
+  }, [actual]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mix changes reach the speakers right away (smoothed).
   useEffect(() => {
@@ -388,41 +421,4 @@ export function useFrames(on: boolean, frame: () => void) {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [on]);
-}
-
-/**
- * The song's words with times, for pages that have no lyrics of their own (tabs):
- * borrow the chord sheet's lyrics and the times its chords were found at.
- */
-export function useTimedLyrics(trackId: string | null, artist: string, title: string, chordsHref?: string) {
-  const [lines, setLines] = useState<LyricLine[] | null>(null);
-  useEffect(() => {
-    if (!trackId) return;
-    const ctl = new AbortController();
-    (async () => {
-      let url: string | undefined;
-      const r = chordsHref ? parseRoute(chordsHref) : null;
-      if (r?.name === 'ug') url = r.url;
-      if (!url) {
-        const { results } = await searchTabs(`${artist} ${title}`, 1, ctl.signal);
-        const g = groupHits(results).find((x) => x.artist.toLowerCase() === artist.toLowerCase()) ?? groupHits(results)[0];
-        url = g?.views.find((v) => v.label === 'chords')?.hit.url;
-      }
-      if (!url) return;
-      const song = songFromUG(await fetchTab(url, ctl.signal));
-      const sync = await syncRequest<ChordSync>({ track: trackId, ...chordSyncRequest(song) }, ctl.signal);
-      const seq = chordSequence(song.sections);
-      // A chord id's time: its first appearance in playing order.
-      const byId = new Map<number, number>();
-      seq.forEach((c, i) => {
-        const t = sync.changes[i];
-        if (t !== null && !byId.has(c.id)) byId.set(c.id, t);
-      });
-      setLines(lyricTimeline(song.sections, (id) => byId.get(id) ?? null));
-    })().catch(() => {
-      /* no words is fine */
-    });
-    return () => ctl.abort();
-  }, [trackId, artist, title, chordsHref]);
-  return lines;
 }
