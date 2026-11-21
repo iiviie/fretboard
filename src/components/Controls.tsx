@@ -15,7 +15,9 @@ let warmUntil = 0;
  * Explains what something does, after a pause, so it never gets in the way of
  * people who already know. Also shows on keyboard focus.
  */
-export function Hint({ title, children, text, side = 'right', block = false }: { title?: string; text: React.ReactNode; children: React.ReactNode; side?: 'right' | 'top'; block?: boolean }) {
+type Side = 'right' | 'left' | 'top' | 'bottom';
+
+export function Hint({ title, children, text, side = 'right', block = false }: { title?: string; text: React.ReactNode; children: React.ReactNode; side?: Side; block?: boolean }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const timer = useRef(0);
@@ -37,20 +39,21 @@ export function Hint({ title, children, text, side = 'right', block = false }: {
   );
 }
 
-function HintCard({ anchor, title, text, side }: { anchor: HTMLElement; title?: string; text: React.ReactNode; side: 'right' | 'top' }) {
+function HintCard({ anchor, title, text, side }: { anchor: HTMLElement; title?: string; text: React.ReactNode; side: Side }) {
   const card = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
-    // Beside the whole panel the anchor sits in (the settings rail), not on top of its controls.
-    const panel = anchor.closest('.rail, .setup-panel, .pop') as HTMLElement | null;
+    // Beside the whole panel the anchor sits in (a rail), not on top of its neighbours.
+    const panel = anchor.closest('.rail, .setup-panel') as HTMLElement | null;
     const r = anchor.getBoundingClientRect();
     const p = panel?.getBoundingClientRect();
-    const a = p && side === 'right' ? { ...r.toJSON(), right: p.right, left: r.left, top: r.top, bottom: r.bottom, width: r.width, height: r.height } : r;
+    const a = { left: p && side === 'left' ? p.left : r.left, right: p && side === 'right' ? p.right : r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
     const c = card.current!.getBoundingClientRect();
-    let left = side === 'right' ? a.right + 14 : a.left + a.width / 2 - c.width / 2;
-    let top = side === 'right' ? a.top + a.height / 2 - c.height / 2 : a.top - c.height - 10;
-    if (left + c.width > innerWidth - 12) {
-      left = Math.max(12, a.left + a.width / 2 - c.width / 2);
+    const across = side === 'right' || side === 'left';
+    let left = side === 'right' ? a.right + 14 : side === 'left' ? a.left - 14 - c.width : r.left + r.width / 2 - c.width / 2;
+    let top = across ? a.top + a.height / 2 - c.height / 2 : side === 'top' ? a.top - c.height - 10 : a.bottom + 10;
+    if (across && (left + c.width > innerWidth - 12 || left < 12)) {
+      left = r.left + r.width / 2 - c.width / 2;
       top = a.bottom + 10;
     }
     left = Math.max(12, Math.min(left, innerWidth - c.width - 12));
@@ -73,19 +76,17 @@ export function Seg<T extends string | number>({
   onChange,
   label,
   render,
-  title,
 }: {
   options: readonly T[];
   value: T;
   onChange: (v: T) => void;
   label?: string;
   render?: (v: T) => React.ReactNode;
-  title?: (v: T) => string | undefined;
 }) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} onClick={() => onChange(o)} title={title?.(o)}>
+        <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} onClick={() => onChange(o)}>
           {render ? render(o) : String(o)}
         </button>
       ))}
@@ -137,6 +138,30 @@ export function Row({ label, hint, children }: { label: string; hint?: React.Rea
   );
 }
 
-export function Group({ children }: { children: React.ReactNode }) {
-  return <div className="sgroup">{children}</div>;
+/** A titled box of rows. `aside` sits at the right of the title (the rail's fold button). */
+export function Group({ label, aside, children }: { label: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="sgroup" aria-label={label}>
+      <div className="sgroup-head">
+        <span className="label">{label}</span>
+        {aside}
+      </div>
+      <div className="sgroup-box">{children}</div>
+    </section>
+  );
+}
+
+/** Folds the setup rail away and back (also the S key). */
+export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Hint title={open ? 'hide setup' : 'show setup'} text={<>{open ? 'Folds the settings away so the song gets the room.' : 'Brings the settings back.'} Shortcut: S.</>} side="right">
+      <button className="ghost rail-toggle" onClick={onToggle} aria-label={open ? 'Hide setup' : 'Show setup'} aria-expanded={open}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <line x1="6" x2="6" y1="3" y2="13" stroke="currentColor" strokeWidth="1.3" />
+          {open ? <path d="M10.5 6.2 8.7 8l1.8 1.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /> : <path d="M9 6.2 10.8 8 9 9.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />}
+        </svg>
+      </button>
+    </Hint>
+  );
 }

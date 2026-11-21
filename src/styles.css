@@ -68,13 +68,13 @@ button {
   cursor: pointer;
 }
 
+/* One focus ring everywhere. It follows each control's own corners. */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
   outline: 1.5px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 3px;
+  outline-offset: 2px;
 }
 
 ::selection {
@@ -151,10 +151,18 @@ kbd {
   max-width: 1048px;
 }
 
-.label {
+/* Every small mono label (section names, rail headings, lanes) looks the same. */
+.label,
+.sec-label,
+.strum-name,
+.focus-label,
+.tape-labels span {
   font: 400 12px var(--mono);
   color: var(--sub);
   letter-spacing: 0.02em;
+}
+
+.label {
   margin: 0 0 10px;
 }
 
@@ -410,98 +418,39 @@ kbd {
   color: var(--sub);
 }
 
-.config.sub {
-  margin-top: 10px;
-}
-
-.opt {
-  color: var(--sub);
-  transition: color 0.15s;
-  white-space: nowrap;
-}
-
-button.opt:hover,
-a.opt:hover,
-.opt button:hover {
-  color: var(--text);
-}
-
-.opt.on,
-.opt button.on {
-  color: var(--accent);
-}
-
-.opt.step {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.opt.step button {
-  color: var(--sub);
-  padding: 0 5px;
-}
-
-.opt.step button:first-of-type {
-  margin-left: 6px;
-}
-
-.opt .val {
-  color: var(--text);
-  min-width: 2ch;
-  text-align: center;
-}
-
-.opt.select select {
-  margin-left: 8px;
-  background: none;
-  border: 0;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
 .facts {
   margin: 10px 0 0;
   font-size: 13px;
   color: var(--sub);
 }
 
-.facts .quote {
-  font-style: italic;
-}
-
-.tip {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--sub);
-}
-
-.tip-label {
-  color: var(--accent);
-  margin-right: 8px;
-}
-
-.tip .link {
-  margin-left: 12px;
-}
-
+/* While the song plays, everything that isn't the song steps back; pointing at it brings it forward. */
 .config,
 .facts,
-.tip,
-.views {
+.views,
+.rail-left,
+.shape-grid,
+.grid-label {
   transition: opacity 0.4s;
 }
 
 .is-playing .config,
 .is-playing .facts,
-.is-playing .tip,
 .is-playing .views {
   opacity: 0.2;
 }
 
+.is-playing .rail-left,
+.is-playing .shape-grid,
+.is-playing .grid-label {
+  opacity: 0.35;
+}
+
 .is-playing .config:hover,
-.is-playing .views:hover {
+.is-playing .views:hover,
+.is-playing .rail-left:hover,
+.is-playing .rail-left:has(:focus-visible),
+.is-playing .shape-grid:hover {
   opacity: 1;
 }
 
@@ -524,7 +473,7 @@ a.opt:hover,
 }
 
 .shape:hover {
-  background: var(--bg-2);
+  background: var(--hover);
 }
 
 .shape-name {
@@ -576,15 +525,23 @@ a.opt:hover,
 /* strumming */
 
 .strum {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 10px 0 36px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 6px 10px;
 }
 
 .strum .label {
   margin: 0;
+}
+
+.strum .strum-name {
+  justify-self: end;
+}
+
+.strum .strum-row {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 
 .strum-row {
@@ -621,11 +578,6 @@ a.opt:hover,
   color: var(--accent);
 }
 
-.strum-name {
-  font-size: 12px;
-  color: var(--sub);
-}
-
 /* ---------- sheet ---------- */
 
 .sheet {
@@ -637,8 +589,6 @@ a.opt:hover,
 }
 
 .sec-label {
-  font: 12px var(--mono);
-  color: var(--sub);
   text-transform: lowercase;
   margin-bottom: 0.5em;
 }
@@ -797,10 +747,6 @@ a.opt:hover,
 
 /* ---------- score tab (flat.io) ---------- */
 
-.score-tab {
-  margin-top: 36px;
-}
-
 .score-row {
   position: relative;
   margin-bottom: 6px;
@@ -891,17 +837,6 @@ a.opt:hover,
   will-change: transform;
 }
 
-.source {
-  margin-top: 28px;
-  font-size: 12px;
-  color: var(--sub);
-}
-
-.source a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 /* ---------- player ---------- */
 
 .player {
@@ -976,6 +911,21 @@ a.opt:hover,
   color: var(--sub);
 }
 
+/* Small text buttons (tempo − +, speed, ↺, the rail fold): one hover. */
+.ghost {
+  color: var(--sub);
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+
+.ghost:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
 .beats {
   display: inline-flex;
   gap: 5px;
@@ -997,54 +947,6 @@ a.opt:hover,
   align-items: center;
   gap: 2px;
   white-space: nowrap;
-}
-
-.tempo button,
-.more {
-  color: var(--sub);
-  padding: 2px 6px;
-  border-radius: 5px;
-}
-
-.tempo button:hover,
-.more:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-
-.more {
-  font-size: 18px;
-  line-height: 1;
-}
-
-.more.on {
-  color: var(--accent);
-}
-
-.pop {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  display: grid;
-  gap: 12px;
-  min-width: 270px;
-  padding: 14px 16px;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-  animation: fade 0.12s ease-out;
-}
-
-.pop-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.pop-row .label {
-  margin: 0;
 }
 
 /* ---------- original recording ---------- */
@@ -1177,6 +1079,17 @@ a.opt:hover,
   margin: 4px 0 6px;
 }
 
+/* One column: the strum sits on one line under the chord shapes. */
+.screen-top .strum {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.screen-top .strum .strum-name {
+  order: 1;
+}
+
 .sheet-window {
   flex: 1;
   min-height: 0;
@@ -1198,13 +1111,15 @@ a.opt:hover,
   display: none;
 }
 
+/* The player docks under the song, as wide as its column, so its edges line up with the title and the sheet. */
 .screen .player {
   position: relative;
   left: auto;
   bottom: auto;
   transform: none;
   flex: none;
-  margin: 8px auto 16px;
+  width: 100%;
+  margin: 8px 0 16px;
 }
 
 .shape.cued .shape-name {
@@ -1255,21 +1170,11 @@ a.opt:hover,
 
 .rate {
   color: var(--text);
-  padding: 2px 6px;
-  border-radius: 5px;
   white-space: nowrap;
 }
 
 .rate small {
   color: var(--sub);
-  font-size: 12px;
-}
-
-.rate:hover {
-  background: var(--hover);
-}
-
-.next.hint {
   font-size: 12px;
 }
 
@@ -1280,7 +1185,7 @@ a.opt:hover,
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  margin-top: 14px;
+  margin-top: 18px;
   position: relative;
 }
 
@@ -1319,12 +1224,6 @@ a.opt:hover,
   overflow: visible;
 }
 
-.inline-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .word {
   fill: var(--sub);
   font: 14px var(--sans);
@@ -1346,7 +1245,7 @@ a.opt:hover,
 }
 
 .words {
-  margin: 12px 0 2px;
+  margin: 18px 0 2px;
   min-height: 62px;
 }
 
@@ -1428,8 +1327,22 @@ a.opt:hover,
 .tape-labels span {
   position: absolute;
   left: 4px;
-  font: 11px var(--mono);
-  color: var(--sub);
+  font-size: 11px;
+}
+
+/* The song's chords along the tab: the chords page's own chord style, at the moment each one starts. */
+.t-chords {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  height: 22px;
+  animation: fade 0.3s ease-out;
+}
+
+.t-chords .ch {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
 }
 
 .playhead {
@@ -1488,8 +1401,6 @@ a.opt:hover,
 }
 
 .focus-label {
-  font-size: 12px;
-  color: var(--sub);
   margin-bottom: 10px;
 }
 
@@ -1536,11 +1447,24 @@ a.opt:hover,
   display: none;
 }
 
-/* ---------- controls: labels are plain text, anything clickable is a pill ---------- */
+/* ---------- controls: one height, one border, one way of looking pressable ---------- */
+
+:root {
+  --ctl: 28px;
+  /* Steppers, segments and selects in the setup share one width, so their edges line up row to row. */
+  --ctl-w: 124px;
+}
+
+.seg,
+.stepper,
+.select,
+.pill {
+  height: var(--ctl);
+}
 
 .seg {
   display: inline-flex;
-  flex-wrap: wrap;
+  align-items: stretch;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   padding: 2px;
@@ -1548,8 +1472,11 @@ a.opt:hover,
 }
 
 .seg button {
-  position: relative;
-  padding: 3px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 0 6px;
   border-radius: 6px;
   color: var(--sub);
   font-size: 12.5px;
@@ -1566,7 +1493,6 @@ a.opt:hover,
   background: var(--hover);
   color: var(--text);
 }
-
 
 .pill {
   display: inline-flex;
@@ -1592,17 +1518,6 @@ a.opt:hover,
   border-color: var(--sub);
 }
 
-
-
-.pill.accent {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.pill.accent:hover {
-  background: var(--accent-soft);
-}
-
 .stepper {
   display: inline-flex;
   align-items: center;
@@ -1611,102 +1526,19 @@ a.opt:hover,
 }
 
 .stepper button {
-  padding: 3px 10px;
+  align-self: stretch;
+  padding: 0 10px;
   color: var(--sub);
   font-size: 15px;
-  line-height: 1.2;
+  line-height: 1;
+  transition:
+    color 0.12s,
+    background 0.12s;
 }
 
 .stepper button:hover {
   color: var(--text);
   background: var(--hover);
-}
-
-.stepper span {
-  min-width: 4ch;
-  text-align: center;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.select {
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 3px 6px;
-  font: 13px var(--mono);
-  max-width: 100%;
-}
-
-
-
-
-.row-of {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-
-
-.setup-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 6px;
-  font-size: 12px;
-}
-
-.summary {
-  color: var(--sub);
-}
-
-.summary b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.setup-panel {
-  margin-top: 12px;
-  padding: 14px 14px 2px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-}
-
-.tip .pill {
-  margin-left: 10px;
-}
-
-/* ---------- settings: grouped rows, one control height ---------- */
-
-:root {
-  --ctl: 28px;
-}
-
-.seg,
-.stepper,
-.select,
-.pill {
-  height: var(--ctl);
-}
-
-.seg {
-  flex-wrap: nowrap;
-  align-items: stretch;
-}
-
-.seg button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-}
-
-.stepper span {
-  min-width: 6ch;
-  font-size: 13px;
 }
 
 .stepper button:disabled {
@@ -1721,6 +1553,25 @@ a.opt:hover,
 
 .stepper button:last-child {
   border-radius: 0 7px 7px 0;
+}
+
+.stepper span {
+  min-width: 6ch;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0 8px;
+  font: 13px var(--mono);
+  max-width: 100%;
+  cursor: pointer;
 }
 
 .switch {
@@ -1753,24 +1604,52 @@ a.opt:hover,
   transform: translateX(14px);
 }
 
-.reset {
+.summary {
   color: var(--sub);
-  font-size: 14px;
-  width: 24px;
-  height: var(--ctl);
-  border-radius: 6px;
 }
 
-.reset:hover {
+.summary b {
   color: var(--text);
-  background: var(--hover);
+  font-weight: 600;
+}
+
+/* ---------- setup: titled groups of rows, name left, control right ---------- */
+
+.setup .seg,
+.setup .stepper,
+.setup .select {
+  width: var(--ctl-w);
+}
+
+.setup .seg button,
+.setup .stepper span {
+  flex: 1;
 }
 
 .sgroup {
+  margin-bottom: 16px;
+}
+
+.sgroup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  margin: 0 0 6px 2px;
+}
+
+.sgroup-head .label {
+  margin: 0;
+}
+
+.sgroup-box {
   border: 1px solid var(--line);
-  border-radius: 12px;
-  margin-bottom: 14px;
+  border-radius: 10px;
   overflow: hidden;
+}
+
+.sgroup-box > * + * {
+  border-top: 1px solid var(--line);
 }
 
 .srow {
@@ -1778,23 +1657,15 @@ a.opt:hover,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
-  padding: 0 8px 0 14px;
-}
-
-.srow + .srow {
-  border-top: 1px solid var(--line);
+  min-height: 40px;
+  padding: 0 6px 0 12px;
 }
 
 .srow-label {
   font-size: 13px;
   color: var(--text);
+  white-space: nowrap;
   cursor: default;
-  border-radius: 4px;
-}
-
-.srow-label:focus-visible {
-  outline-offset: 2px;
 }
 
 .srow-control {
@@ -1803,9 +1674,9 @@ a.opt:hover,
   gap: 4px;
 }
 
-.select {
-  padding: 0 8px;
-  cursor: pointer;
+.reset {
+  font-size: 14px;
+  height: var(--ctl);
 }
 
 .suggest {
@@ -1814,9 +1685,8 @@ a.opt:hover,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: -4px 0 14px;
-  padding: 10px 10px 10px 14px;
-  border-radius: 12px;
+  min-height: 40px;
+  padding: 6px 6px 6px 12px;
   background: var(--accent-soft);
   color: var(--text);
   font-size: 12.5px;
@@ -1830,7 +1700,7 @@ a.opt:hover,
 }
 
 .suggest:hover {
-  filter: brightness(1.15);
+  filter: brightness(1.12);
 }
 
 .suggest-go {
@@ -1845,30 +1715,34 @@ a.opt:hover,
 .suggest.inline {
   width: auto;
   margin: 10px 0 0;
-  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
 }
 
 .setup-links {
   display: flex;
-  gap: 18px;
-  padding: 2px 14px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 0 2px;
   font-size: 12px;
 }
+
+.setup-panel {
+  margin-top: 12px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+
+/* ---------- hover hints: one card, one delay, everywhere ---------- */
 
 .hint-anchor {
   display: inline-flex;
   min-width: 0;
 }
 
-.hint-anchor.block,
-.setup .hint-anchor:has(.suggest) {
+.hint-anchor.block {
   display: block;
-}
-
-.sgroup > .hint-anchor + .hint-anchor .srow,
-.sgroup > .hint-anchor + .srow,
-.sgroup > .srow + .hint-anchor .srow {
-  border-top: 1px solid var(--line);
 }
 
 .hint-card {
@@ -1898,6 +1772,7 @@ a.opt:hover,
 .hint-card > b {
   display: block;
   font: 600 12px var(--mono);
+  letter-spacing: 0.02em;
   color: var(--accent);
   margin-bottom: 4px;
 }
@@ -1988,12 +1863,31 @@ a.opt:hover,
 .screen.song.wide {
   max-width: 1320px;
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr) 260px;
-  gap: 48px;
+  grid-template-columns: var(--rail-l) minmax(0, 1fr) var(--rail-r);
+  gap: var(--rail-gap);
 }
 
-.screen.song.score.wide {
-  grid-template-columns: 270px minmax(0, 1fr);
+.screen.wide.rails-full {
+  --rail-l: 264px;
+  --rail-r: 260px;
+  --rail-gap: 48px;
+}
+
+/* About 900-1180px wide: the same three columns, narrower rails and gaps. */
+.screen.wide.rails-compact {
+  --rail-l: 228px;
+  --rail-r: 196px;
+  --rail-gap: 28px;
+  --ctl-w: 112px;
+}
+
+.screen.wide.no-chord-rail {
+  grid-template-columns: var(--rail-l) minmax(0, 1fr);
+}
+
+/* The setup folded away: a slim column with the button that brings it back. */
+.screen.wide.setup-folded {
+  --rail-l: 26px;
 }
 
 .screen.song .center {
@@ -2004,65 +1898,49 @@ a.opt:hover,
   min-width: 0;
 }
 
-.screen.song:not(.wide) .center {
-  height: 100%;
-}
-
 .rail {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  padding: 8px 0 24px;
-  transition: opacity 0.4s;
+  overscroll-behavior: contain;
+  padding: 0 0 16px;
 }
 
 .rail::-webkit-scrollbar {
   display: none;
 }
 
+/* A long setup (the synth's rows) scrolls inside the rail and fades out at the bottom edge. */
 .rail-left {
-  padding-top: 26px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
-.is-playing .rail-left {
-  opacity: 0.35;
+.rail-left.folded {
+  overflow: visible;
+  mask-image: none;
 }
 
-.is-playing .rail-left:hover {
-  opacity: 1;
+.rail-toggle {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
 }
 
 .rail-right {
-  padding-top: 70px;
-}
-
-.rail-right .strum {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 8px 10px;
-  margin: 22px 0 26px;
-}
-
-.rail-right .strum .strum-row {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.rail-right .strum .strum-name {
-  justify-self: end;
-}
-
-.rail-right .label {
-  margin-bottom: 6px;
-}
-
-.now-next {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  min-height: 230px;
+  overflow: hidden;
+}
+
+/* The chord now and the one after it, side by side, in a block that never changes size. */
+.now-next {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
 }
 
 .nn {
@@ -2094,10 +1972,49 @@ a.opt:hover,
   margin-bottom: -2px;
 }
 
+.nn.soon.empty {
+  visibility: hidden;
+}
+
+.rail-right .strum {
+  flex: none;
+  margin: 18px 0 0;
+}
+
+.rail-right .strum-row {
+  justify-self: stretch;
+  justify-content: space-between;
+}
+
+.grid-label {
+  flex: none;
+  margin: 22px 0 4px;
+}
+
+/* All the chords: whole rows only (useWholeRows), the rest scroll under a soft fade. */
 .shape-grid {
+  flex: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.shape-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.rails-compact .shape-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.shape-grid.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+.shape-grid .hint-anchor {
+  justify-content: center;
 }
 
 .shape-grid .shape-name {
@@ -2167,8 +2084,7 @@ a.opt:hover,
     margin-top: 10px;
   }
 
-  .screen .facts,
-  .screen .tip {
+  .screen .facts {
     font-size: 12px;
   }
 
