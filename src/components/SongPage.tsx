@@ -9,11 +9,10 @@ import { hrefFor } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { useTheme } from '../lib/theme';
 import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
-import { Group, Hint, Inspector, Row, Seg, Stepper, Switch } from './Controls';
+import { Group, Hint, Inspector, Row, Seg, Stepper, Switch, PhoneThemeRow } from './Controls';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -444,7 +443,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, [togglePlay, prefs.transpose, set, stopSynth, rec, jumpTo, activeIdx, isTabSong]);
 
   const [setupOpen, setSetupOpen] = useState(false);
-  const [theme, setTheme] = useTheme();
   const closeSetup = useCallback(() => setSetupOpen(false), []);
 
   const active = playing || playingTab !== null;
@@ -584,12 +582,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
       </Group>
 
-      <Group>
-        <Row label="theme">
-          <Seg label="Theme" options={['dark', 'light'] as const} value={theme} onChange={setTheme} />
-        </Row>
-      </Group>
-
+      <PhoneThemeRow />
       <p className="setup-info">{facts.join(' · ')}</p>
       <div className="setup-links">
         {song.source.kind === 'ug' && (
@@ -606,7 +599,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, beatsPerChord, theme, facts.join()],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, beatsPerChord, facts.join()],
   );
 
   // The strumming pattern: arrows only; what they mean waits in a hint.

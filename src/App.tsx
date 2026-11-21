@@ -27,8 +27,6 @@ function useHashRoute(): Route {
 export default function App() {
   const route = useHashRoute();
   const [theme, setTheme] = useTheme();
-  // On a song, the top bar carries the song itself; search stays on ⌘K and the theme moves into setup.
-  const onSong = route.name === 'ug' || route.name === 'demo' || route.name === 'flat' || route.name === 'songsterr';
   const [palette, setPalette] = useState(false);
 
 
@@ -40,8 +38,14 @@ export default function App() {
         setPalette(true);
       }
     };
+    // The song switcher's "find another song" opens the same search.
+    const open = () => setPalette(true);
     addEventListener('keydown', on);
-    return () => removeEventListener('keydown', on);
+    addEventListener('open-palette', open);
+    return () => {
+      removeEventListener('keydown', on);
+      removeEventListener('open-palette', open);
+    };
   }, []);
 
   return (
@@ -49,22 +53,20 @@ export default function App() {
       <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
           <span className="brand-dot" aria-hidden="true" />
-          {!onSong && 'fretboard'}
+          <span className="brand-name">fretboard</span>
         </a>
-        {/* Song pages put their title and controls here (see SongHeader). */}
+        {/* Song pages put their name, views and setup here (see SongHeader). */}
         <div className="top-slot" id="top-slot" />
-        {!onSong && (
-          <nav className="top-nav">
-            {route.name !== 'home' && (
-              <button className="link" onClick={() => setPalette(true)}>
-                search <kbd>⌘K</kbd>
-              </button>
-            )}
-            <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
-              {theme === 'dark' ? 'light' : 'dark'}
+        <nav className="top-nav">
+          {route.name !== 'home' && (
+            <button className="link search-link" onClick={() => setPalette(true)} title="Search for a song, or paste a link">
+              search <kbd>⌘K</kbd>
             </button>
-          </nav>
-        )}
+          )}
+          <button className="link theme-link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+            {theme === 'dark' ? 'light' : 'dark'}
+          </button>
+        </nav>
       </header>
       <main>
         {route.name === 'home' && <Home />}
@@ -94,7 +96,11 @@ function Palette({ onClose }: { onClose: () => void }) {
   const known: Item[] = useMemo(() => {
     const items: Item[] = [];
     for (const s of LEARNING) for (const v of s.views) items.push({ title: s.title, sub: `${s.artist} · ${v.label}`, href: v.href });
-    for (const r of getRecent()) if (!items.some((i) => i.href === r.href)) items.push({ title: r.title, sub: `${r.artist} · ${r.type.toLowerCase()}`, href: r.href });
+    // Recents saved under an older link for the same song and view would repeat it.
+    for (const r of getRecent()) {
+      const sub = `${r.artist} · ${r.type.toLowerCase()}`;
+      if (!items.some((i) => i.href === r.href || (i.title === r.title && i.sub === sub))) items.push({ title: r.title, sub, href: r.href });
+    }
     return items;
   }, []);
 

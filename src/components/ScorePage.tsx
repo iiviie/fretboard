@@ -8,9 +8,8 @@ import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { useTheme } from '../lib/theme';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
-import { Group, Inspector, Row, Seg, Switch } from './Controls';
+import { Group, Inspector, Row, Seg, Switch, PhoneThemeRow } from './Controls';
 import { useFrames, useRecording, useSyncedTrack, useTimedLyrics } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
 import { LoadingBar, Player, ScreenSkeleton, Tempo } from './SongPage';
@@ -293,7 +292,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   const views = learning?.views ?? [];
   const [adjust, setAdjust] = useState(false);
-  const [theme, setTheme] = useTheme();
   const closeSetup = useCallback(() => setAdjust(false), []);
   const bar = now?.bar ?? cueBar;
   const status =
@@ -344,11 +342,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           </Row>
         )}
       </Group>
-      <Group>
-        <Row label="theme">
-          <Seg label="Theme" options={['dark', 'light'] as const} value={theme} onChange={setTheme} />
-        </Row>
-      </Group>
+      <PhoneThemeRow />
       <p className="setup-info">
         {score.measures.length} bars · tuning {score.tuning.map((m) => pcName(m)).join(' ')}
         {useRec && clock && <> · in the recording {fmt(clock.start)}–{fmt(clock.end)}</>}

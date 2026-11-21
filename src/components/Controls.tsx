@@ -4,6 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTheme } from '../lib/theme';
 
 /* ---------- hover hints ---------- */
 
@@ -177,5 +178,19 @@ export function Inspector({ open, onClose, title, children }: { open: boolean; o
       </div>
       <div className="inspector-body">{children}</div>
     </aside>
+  );
+}
+
+/** Phones have no room for the theme switch in the top bar, so it lives in setup there. */
+export function PhoneThemeRow() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <div className="phone-only">
+      <Group>
+        <Row label="theme">
+          <Seg label="Theme" options={['dark', 'light'] as const} value={theme} onChange={setTheme} />
+        </Row>
+      </Group>
+    </div>
   );
 }
