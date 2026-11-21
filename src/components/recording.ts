@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { findTrack, syncRequest, type Track } from '../lib/track';
+import { fetchTab, searchTabs } from '../lib/api';
+import { lyricTimeline, type LyricLine } from '../lib/lyrics';
+import { parseRoute } from '../lib/routes';
+import { chordSequence } from '../lib/sheet';
+import { songFromUG } from '../lib/song';
+import { chordSyncRequest, findTrack, syncRequest, type ChordSync, type Track } from '../lib/track';
+import { groupHits } from './SearchPage';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 
@@ -104,4 +110,41 @@ export function useFrames(on: boolean, frame: () => void) {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [on]);
+}
+
+/**
+ * The song's words with times, for pages that have no lyrics of their own (tabs):
+ * borrow the chord sheet's lyrics and the times its chords were found at.
+ */
+export function useTimedLyrics(trackId: string | null, artist: string, title: string, chordsHref?: string) {
+  const [lines, setLines] = useState<LyricLine[] | null>(null);
+  useEffect(() => {
+    if (!trackId) return;
+    const ctl = new AbortController();
+    (async () => {
+      let url: string | undefined;
+      const r = chordsHref ? parseRoute(chordsHref) : null;
+      if (r?.name === 'ug') url = r.url;
+      if (!url) {
+        const { results } = await searchTabs(`${artist} ${title}`, 1, ctl.signal);
+        const g = groupHits(results).find((x) => x.artist.toLowerCase() === artist.toLowerCase()) ?? groupHits(results)[0];
+        url = g?.views.find((v) => v.label === 'chords')?.hit.url;
+      }
+      if (!url) return;
+      const song = songFromUG(await fetchTab(url, ctl.signal));
+      const sync = await syncRequest<ChordSync>({ track: trackId, ...chordSyncRequest(song) }, ctl.signal);
+      const seq = chordSequence(song.sections);
+      // A chord id's time: its first appearance in playing order.
+      const byId = new Map<number, number>();
+      seq.forEach((c, i) => {
+        const t = sync.changes[i];
+        if (t !== null && !byId.has(c.id)) byId.set(c.id, t);
+      });
+      setLines(lyricTimeline(song.sections, (id) => byId.get(id) ?? null));
+    })().catch(() => {
+      /* no words is fine */
+    });
+    return () => ctl.abort();
+  }, [trackId, artist, title, chordsHref]);
+  return lines;
 }

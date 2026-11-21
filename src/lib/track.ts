@@ -1,3 +1,7 @@
+import { parseChord } from './music';
+import { chordSequence } from './sheet';
+import type { Song } from './song';
+
 /**
  * The real recording of a song, and the timing that lines the sheet up with it.
  * Times are in seconds of the recording.
@@ -108,4 +112,16 @@ export function strumSlot(p: Pulse, division: number, patternLength: number): nu
   if (p.beat < 0) return -1;
   const perBeat = Math.max(1, division / 4);
   return (p.beat * perBeat + Math.floor(p.frac * perBeat)) % Math.max(1, patternLength);
+}
+
+/** What the aligner needs to line a chord sheet up: each chord's pitch classes, in playing order. */
+export function chordSyncRequest(song: Song) {
+  return {
+    kind: 'chords',
+    beatsPerBar: song.beatsPerBar,
+    chords: chordSequence(song.sections).map((c) => {
+      const p = parseChord(c.chord);
+      return p ? { pcs: p.intervals.map((i) => (p.root + i) % 12), bass: p.bass ?? p.root } : { pcs: [], bass: null };
+    }),
+  };
 }

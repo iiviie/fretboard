@@ -3,15 +3,16 @@ import { learningFor, type View } from '../data/library';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
 import { audio, strum } from '../lib/audio';
-import { capoSuggestions, keyName, parseChord, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
+import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
 import { PlayAlong } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
+import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
+import { Field, Seg, Stepper, Toggle } from './Controls';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -114,6 +115,18 @@ function viewsFor(song: Song, href: string): View[] {
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
 const RATES = [1, 0.75, 0.5];
 
+/** Wide enough for the setup rail on the left and the chord rail on the right. */
+export function useWide(min = 1180) {
+  const [wide, setWide] = useState(() => matchMedia(`(min-width: ${min}px)`).matches);
+  useEffect(() => {
+    const mq = matchMedia(`(min-width: ${min}px)`);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [min]);
+  return wide;
+}
+
 export function useLayout(): [Layout, (l: Layout) => void] {
   const [layout, setLayout] = useState<Layout>(() => load<Layout>('layout', 'flow'));
   return [
@@ -191,17 +204,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   );
 
   /* ---------- the real recording, lined up with the chords ---------- */
-  const chordReq = useMemo(() => {
-    if (isTabSong || !sequence.length) return null;
-    return {
-      kind: 'chords',
-      beatsPerBar: song.beatsPerBar,
-      chords: sequence.map((c) => {
-        const p = parseChord(c.chord);
-        return p ? { pcs: p.intervals.map((i) => (p.root + i) % 12), bass: p.bass ?? p.root } : { pcs: [], bass: null };
-      }),
-    };
-  }, [isTabSong, sequence, song.beatsPerBar]);
+  const chordReq = useMemo(() => (isTabSong || !sequence.length ? null : chordSyncRequest(song)), [isTabSong, sequence, song]);
   const synced = useSyncedTrack<ChordSync>(song.artist, song.title, chordReq);
   const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.sync;
   const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null);
@@ -407,6 +410,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, [togglePlay, prefs.transpose, set, stopSynth, rec, jumpTo, activeIdx, isTabSong]);
 
   const [more, setMore] = useState(false);
+  const wide = useWide();
   const active = playing || playingTab !== null;
   const shapesRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -418,7 +422,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, [current, active]);
   const sameKind = song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : [];
   const facts = [
-    soundingKey && `key ${keyName(soundingKey).toLowerCase()}${song.keyFromSource ? '' : ' (est.)'}`,
+    // The key lives in the setup; mention it here only when it's a guess.
+    soundingKey && !song.keyFromSource && `key ${keyName(soundingKey).toLowerCase()} (est.)`,
     useRec && sync ? `${Math.round(sync.tempo)} bpm` : `${song.bpm} bpm`,
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
@@ -450,124 +455,155 @@ function SongView({ song, href }: { song: Song; href: string }) {
             ? 'no recording found · playing a synth band'
             : null;
 
+  const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
+  const setup = isTabSong ? null : (
+    <div className="setup">
+      <Field label="key" hint={prefs.transpose === 0 ? 'as recorded' : useRec ? `${prefs.transpose > 0 ? '+' : ''}${prefs.transpose} · the recording stays in ${song.key ? keyName(song.key) : 'its key'}` : `${prefs.transpose > 0 ? '+' : ''}${prefs.transpose} from the original`}>
+        <Stepper label="key" value={keyLabel} onDown={() => set('transpose', prefs.transpose - 1)} onUp={() => set('transpose', prefs.transpose + 1)} />
+      </Field>
+      <Field
+        label="capo"
+        hint={capo ? `clip it on fret ${capo}, then play the shapes shown` : 'no capo: play the shapes as shown'}
+      >
+        <Seg
+          label="Capo fret"
+          options={[0, 1, 2, 3, 4, 5, 6, 7] as const}
+          value={Math.min(7, capo) as 0}
+          onChange={(c) => set('capo', c)}
+          render={(c) => (c === 0 ? 'none' : c)}
+          mark={(c) => tip?.capo === c}
+          title={(c) => (tip?.capo === c ? 'Easier: more open chords' : undefined)}
+        />
+      </Field>
+      {tip && (
+        <div className="easier">
+          <span className="tip-label">easier</span> capo {tip.capo} → {tip.shapes.slice(0, 5).join(' ')}
+          <button className="pill accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+            use this
+          </button>
+        </div>
+      )}
+      <Field label="chords">
+        <div className="row-of">
+          <Toggle on={prefs.simplify} onClick={() => set('simplify', !prefs.simplify)} title="Plain major and minor chords only">
+            simplify
+          </Toggle>
+          <Toggle on={prefs.lefty} onClick={() => set('lefty', !prefs.lefty)}>
+            left-handed
+          </Toggle>
+        </div>
+      </Field>
+      <Field label="layout">
+        <Seg label="Layout" options={['flow', 'focus'] as const} value={layout} onChange={setLayout} />
+      </Field>
+      <Field label="text">
+        <Seg label="Text size" options={[0.9, 1, 1.2, 1.4] as const} value={([0.9, 1, 1.2, 1.4] as const).reduce((a, b) => (Math.abs(b - prefs.font) < Math.abs(a - prefs.font) ? b : a))} onChange={(f) => set('font', f)} render={(f) => (f === 0.9 ? 's' : f === 1 ? 'm' : f === 1.2 ? 'l' : 'xl')} />
+      </Field>
+      {sameKind.length > 1 && (
+        <Field label="version">
+          <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))}>
+            {sameKind.map((v) => (
+              <option key={v.url} value={v.url}>
+                {v.version} · ★{v.rating.toFixed(1)} ({v.votes})
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <div className="setup-links">
+        {(prefs.transpose !== 0 || prefs.capo !== null) && (
+          <button className="link" onClick={() => setPrefs((p) => ({ ...p, transpose: 0, capo: null }))}>
+            reset key
+          </button>
+        )}
+        {song.source.kind === 'ug' && (
+          <a className="link" href={song.source.url} target="_blank" rel="noreferrer">
+            tab source ↗
+          </a>
+        )}
+        {synced.track && (
+          <a className="link" href={synced.track.source.url} target="_blank" rel="noreferrer" title={synced.track.source.title}>
+            recording ↗
+          </a>
+        )}
+      </div>
+    </div>
+  );
+
+  const strumRow = !isTabSong && pattern && (
+    <div className="strum" title="Click to try another strumming pattern">
+      <span className="label">strum</span>
+      <button className="strum-row" onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
+        {pattern.strokes.map((s, i) => (
+          <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
+            <b>{ARROW[s]}</b>
+            <i>{countLabel(i, pattern.division)}</i>
+          </span>
+        ))}
+      </button>
+      <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
+    </div>
+  );
+
+  const shapeButton = (c: string, size: number) => (
+    <button
+      key={c}
+      className={`shape ${current === c ? (active ? 'on' : 'cued') : ''} ${next === c && active && c !== current ? 'next' : ''}`}
+      onClick={() => playChord(c)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setVariant((v) => ({ ...v, [c]: (v[c] ?? 0) + 1 }));
+      }}
+      title="Click to hear it · right-click for another shape"
+    >
+      <span className="shape-name">{c}</span>
+      <ChordDiagram name={c} shape={shapeFor(c)} size={size} lefty={prefs.lefty} showFingers={false} />
+    </button>
+  );
+
   return (
-    <div className={`screen song layout-${layout} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
+    <div className={`screen song layout-${layout} ${wide ? 'wide' : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
+      {wide && setup && <aside className="rail rail-left">{setup}</aside>}
+      <div className="center">
       <div className="screen-top">
         <SongHeader title={title} artist={song.artist} views={views} current={href} />
 
-        <div className="config" role="toolbar" aria-label="Song settings">
-          {!isTabSong && (
-            <>
-              <Step label="transpose" value={prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)} onDown={() => set('transpose', prefs.transpose - 1)} onUp={() => set('transpose', prefs.transpose + 1)} />
-              <Step label="capo" value={String(capo)} onDown={() => set('capo', Math.max(0, capo - 1))} onUp={() => set('capo', Math.min(9, capo + 1))} />
-              <button className={`opt ${prefs.simplify ? 'on' : ''}`} onClick={() => set('simplify', !prefs.simplify)} aria-pressed={prefs.simplify} title="Plain major and minor chords only">
-                simplify
-              </button>
-            </>
-          )}
-          <span className="opt step">
-            layout
-            {(['flow', 'focus'] as const).map((l) => (
-              <button key={l} className={layout === l ? 'on' : ''} onClick={() => setLayout(l)}>
-                {l}
-              </button>
-            ))}
-          </span>
-          <button className={`opt ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
-            more
-          </button>
-        </div>
-        {more && (
-          <div className="config sub">
-            <Step label="text" value="" onDown={() => set('font', Math.max(0.8, +(prefs.font - 0.1).toFixed(1)))} onUp={() => set('font', Math.min(1.6, +(prefs.font + 0.1).toFixed(1)))} />
-            {!isTabSong && (
-              <button className={`opt ${prefs.lefty ? 'on' : ''}`} onClick={() => set('lefty', !prefs.lefty)} aria-pressed={prefs.lefty}>
-                left-handed
-              </button>
-            )}
-            {sameKind.length > 1 && (
-              <label className="opt select">
-                version
-                <select value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))}>
-                  {sameKind.map((v) => (
-                    <option key={v.url} value={v.url}>
-                      {v.version} · ★{v.rating.toFixed(1)} ({v.votes})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {(prefs.transpose !== 0 || prefs.capo !== null) && (
-              <button className="opt" onClick={() => setPrefs((p) => ({ ...p, transpose: 0, capo: null }))}>
-                reset key
-              </button>
-            )}
-            {song.source.kind === 'ug' && (
-              <a className="opt" href={song.source.url} target="_blank" rel="noreferrer">
-                tab source ↗
-              </a>
-            )}
-            {synced.track && (
-              <a className="opt" href={synced.track.source.url} target="_blank" rel="noreferrer" title={synced.track.source.title}>
-                recording ↗
-              </a>
-            )}
+        {!wide && setup && (
+          <div className="config" role="toolbar" aria-label="Song settings">
+            <span className="summary">
+              key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
+              {prefs.simplify && ' · simplified'}
+            </span>
+            <button className={`pill ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
+              {more ? 'done' : 'change'}
+            </button>
           </div>
         )}
+        {!wide && more && setup && <div className="setup-panel">{setup}</div>}
 
         <p className="facts">
           {facts.join(' · ')}
-          {capo > 0 && <span className="capo-note"> · capo {capo}</span>}
           {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
-          {useRec && prefs.transpose !== 0 && <span> · the recording stays in {song.key ? keyName(song.key).toLowerCase() : 'its key'}</span>}
         </p>
-        {tip && (
+        {!wide && tip && !more && (
           <p className="tip">
-            <span className="tip-label">easier</span> capo {tip.capo} and play {tip.shapes.slice(0, 5).join(' ')}
-            <button className="link accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+            <span className="tip-label">easier</span> capo {tip.capo} → {tip.shapes.slice(0, 5).join(' ')}
+            <button className="pill accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
               use this
             </button>
           </p>
         )}
 
-        {shown.length > 0 && !isTabSong && (
+        {!wide && shown.length > 0 && !isTabSong && (
           <div className="shapes" aria-label="Chord shapes" ref={shapesRow}>
-            {shown.map((c) => (
-              <button
-                key={c}
-                className={`shape ${current === c ? (active ? 'on' : 'cued') : ''} ${next === c && active && c !== current ? 'next' : ''}`}
-                onClick={() => playChord(c)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setVariant((v) => ({ ...v, [c]: (v[c] ?? 0) + 1 }));
-                }}
-                title="Click to hear it · right-click for another shape"
-              >
-                <span className="shape-name">{c}</span>
-                <ChordDiagram name={c} shape={shapeFor(c)} size={0.78} lefty={prefs.lefty} showFingers={false} />
-              </button>
-            ))}
+            {shown.map((c) => shapeButton(c, 0.78))}
           </div>
         )}
-
-        {!isTabSong && pattern && (
-          <div className="strum" title="Click to try another strumming pattern">
-            <span className="label">strum</span>
-            <button className="strum-row" onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
-              {pattern.strokes.map((s, i) => (
-                <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
-                  <b>{ARROW[s]}</b>
-                  <i>{countLabel(i, pattern.division)}</i>
-                </span>
-              ))}
-            </button>
-            <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
-          </div>
-        )}
+        {!wide && strumRow}
       </div>
 
       {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={current} next={next} />
+        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} />
       ) : (
         <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
           <Sheet
@@ -677,6 +713,28 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </span>
         )}
       </Player>
+      </div>
+      {wide && !isTabSong && (
+        <aside className="rail rail-right">
+          <div className="now-next" aria-label="Now and next">
+            {current ? (
+              <div className={`nn now ${active ? 'live' : ''}`}>
+                <span>{current}</span>
+                <ChordDiagram name={current} shape={shapeFor(current)} size={1.25} lefty={prefs.lefty} />
+              </div>
+            ) : null}
+            {next && next !== current && (
+              <div className="nn soon">
+                <span>then {next}</span>
+                <ChordDiagram name={next} shape={shapeFor(next)} size={0.8} lefty={prefs.lefty} showFingers={false} />
+              </div>
+            )}
+          </div>
+          {strumRow}
+          <div className="label">all chords</div>
+          <div className="shape-grid">{shown.map((c) => shapeButton(c, 0.55))}</div>
+        </aside>
+      )}
     </div>
   );
 }
@@ -788,21 +846,6 @@ function countLabel(i: number, division: number) {
   const perBeat = Math.max(1, division / 4);
   if (i % perBeat === 0) return String(Math.floor(i / perBeat) + 1);
   return perBeat === 4 ? ['', 'e', '&', 'a'][i % 4] : '&';
-}
-
-function Step({ label, value, onDown, onUp }: { label: string; value: string; onDown: () => void; onUp: () => void }) {
-  return (
-    <span className="opt step">
-      {label}
-      <button onClick={onDown} aria-label={`${label} down`}>
-        −
-      </button>
-      {value && <span className="val">{value}</span>}
-      <button onClick={onUp} aria-label={`${label} up`}>
-        +
-      </button>
-    </span>
-  );
 }
 
 export function Tempo({ bpm, onBpm, label = 'bpm' }: { bpm: number; onBpm: (b: number) => void; label?: string }) {

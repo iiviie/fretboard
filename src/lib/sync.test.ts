@@ -79,3 +79,29 @@ describe('following a recording', () => {
     expect(strumSlot(p, 8, 8)).toBe(3);
   });
 });
+
+import { lyricAt, lyricTimeline } from './lyrics';
+import { parseSheet } from './sheet';
+
+describe('timed words', () => {
+  // Chords over words: "[C]row row [G]row your boat"
+  const sections = parseSheet('[Verse]\nC       G\nrow row row your boat\nAm      F\ngently down the stream\njust a plain line');
+  const ids = sections.flatMap((s) => s.lines.flatMap((l) => (l.kind === 'pair' ? l.chords.map((c) => c.id) : [])));
+  const times = new Map(ids.map((id, i) => [id, 10 + i * 2]));
+  const lines = lyricTimeline(sections, (id) => times.get(id) ?? null);
+
+  it('times every word from the chords around it', () => {
+    expect(lines.map((l) => l.words.map((w) => w.text).join(' '))).toEqual(['row row row your boat', 'gently down the stream', 'just a plain line']);
+    expect(lines[0].start).toBe(10);
+    expect(lines[0].words[2].t).toBeCloseTo(12); // "row" under G
+    expect(lines[1].start).toBe(14);
+    // A line with no chords sits after the one before it.
+    expect(lines[2].start).toBeGreaterThan(lines[1].start);
+    for (const l of lines) for (let i = 1; i < l.words.length; i++) expect(l.words[i].t).toBeGreaterThan(l.words[i - 1].t);
+  });
+
+  it('finds the line and word being sung', () => {
+    expect(lyricAt(lines, 12.1)).toEqual({ line: 0, word: 2 });
+    expect(lyricAt(lines, 5).line).toBe(-1);
+  });
+});

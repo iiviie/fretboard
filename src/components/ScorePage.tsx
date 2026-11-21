@@ -9,7 +9,9 @@ import { hrefFor } from '../lib/routes';
 import { layoutScore, xOfBeat, type Row } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
-import { useFrames, useRecording, useSyncedTrack } from './recording';
+import { Seg } from './Controls';
+import { useFrames, useRecording, useSyncedTrack, useTimedLyrics } from './recording';
+import { lyricAt, type LyricLine } from '../lib/lyrics';
 import { Player, Tempo } from './SongPage';
 import SongHeader from './SongHeader';
 
@@ -121,7 +123,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   const [cue, setCue] = useState(0);
   const [synthPlaying, setSynthPlaying] = useState(false);
-  const [now, setNow] = useState<{ bar: number; beat: number; ev: number } | null>(null);
+  const [now, setNow] = useState<{ bar: number; beat: number; ev: number; line: number; word: number } | null>(null);
+  const lyrics = useTimedLyrics(synced.track?.id ?? null, artist, learning?.title ?? title, learning?.views.find((v) => v.label === 'chords')?.href);
   const tab = useRef<TabHandle>(null);
   const tape = useRef<TapeHandle>(null);
   const player = useRef<ScorePlayer | null>(null);
@@ -141,20 +144,23 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const last = useRef('');
   const show = useCallback(
     (pos: number | null, time?: number) => {
+      const t = time ?? (pos !== null && clock ? clock.toTime(pos) : null);
       tab.current?.moveCursor(pos);
-      tape.current?.moveTo(time ?? (pos !== null && clock ? clock.toTime(pos) : null));
+      tape.current?.moveTo(t);
       if (pos === null) return;
       const bar = barOf(pos);
       const beat = Math.floor(pos - score.measures[bar].start);
       let ev = -1;
       for (let i = 0; i < events.length && events[i].t <= pos + 1e-6; i++) if (!events[i].rest && pos < events[i].t + events[i].dur) ev = i;
-      const key = `${bar}|${beat}|${ev}`;
+      // The words being sung now, in either mode: the synth's beat maps to the record's time too.
+      const { line, word } = lyrics && t !== null ? lyricAt(lyrics, t) : { line: -1, word: -1 };
+      const key = `${bar}|${beat}|${ev}|${line}|${word}`;
       if (key !== last.current) {
         last.current = key;
-        setNow({ bar, beat, ev });
+        setNow({ bar, beat, ev, line, word });
       }
     },
-    [clock, barOf, score, events],
+    [clock, barOf, score, events, lyrics],
   );
 
   /* recording */
@@ -294,18 +300,14 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       <div className="screen-top">
         <SongHeader title={title} artist={artist} views={views} current={href} />
         <div className="config" role="toolbar" aria-label="Tab settings">
-          <span className="opt step">
-            loop
-            {[0, 1, 2, 4].map((n) => (
-              <button key={n} className={loopBars === n ? 'on' : ''} onClick={() => setLoopBars(n)} title={n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop'}>
-                {n ? `${n} bar${n > 1 ? 's' : ''}` : 'off'}
-              </button>
-            ))}
+          <span className="inline-field">
+            <span className="field-label">loop</span>
+            <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => setLoopBars(n)} render={(n) => (n ? `${n} bar${n > 1 ? 's' : ''}` : 'off')} title={(n) => (n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop')} />
           </span>
           {score.tracks && score.tracks.length > 1 && (
-            <label className="opt select">
-              part
-              <select value={score.part} onChange={(e) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), Number(e.target.value)))}>
+            <label className="inline-field">
+              <span className="field-label">part</span>
+              <select className="select" value={score.part} onChange={(e) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), Number(e.target.value)))}>
                 {score.tracks.map((t) => (
                   <option key={t.index} value={t.index}>
                     {partName(t.name)}
@@ -314,13 +316,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               </select>
             </label>
           )}
-          <span className="opt step">
-            layout
-            {(['tape', 'page'] as const).map((l) => (
-              <button key={l} className={layout === l ? 'on' : ''} onClick={() => setLayout(l)}>
-                {l}
-              </button>
-            ))}
+          <span className="inline-field">
+            <span className="field-label">layout</span>
+            <Seg label="Layout" options={['tape', 'page'] as const} value={layout} onChange={setLayout} />
           </span>
         </div>
         <p className="facts">
@@ -336,8 +334,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         </p>
       </div>
 
+      {layout === 'page' && lyrics && <Words lines={lyrics} line={now?.line ?? -1} word={now?.word ?? -1} />}
       {layout === 'tape' && eventTimes && sync ? (
-        <Tape ref={tape} score={score} events={events} times={eventTimes} bars={sync.bars} contour={score.melody === 'instrument' ? null : sync.contour} current={now?.ev ?? null} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
+        <Tape ref={tape} lyrics={lyrics} lyricNow={now ? { line: now.line, word: now.word } : null} score={score} events={events} times={eventTimes} bars={sync.bars} contour={score.melody === 'instrument' ? null : sync.contour} current={now?.ev ?? null} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
       ) : (
         <ScoreTab ref={tab} score={score} current={now?.ev ?? null} loop={loop} onSeek={seek} />
       )}
@@ -443,11 +442,13 @@ const Tape = memo(
       times: number[];
       bars: number[];
       contour: NoteSync['contour'] | null;
+      lyrics: LyricLine[] | null;
+      lyricNow: { line: number; word: number } | null;
       current: number | null;
       loop: { from: number; to: number } | null;
       onSeek: (e: ScoreEvent) => void;
     }
-  >(function Tape({ score, events, times, bars, contour, current, loop, onSeek }, ref) {
+  >(function Tape({ score, events, times, bars, contour, lyrics, lyricNow, current, loop, onSeek }, ref) {
     const strip = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(900);
@@ -500,7 +501,23 @@ const Tape = memo(
     }, [contour, t0, t1]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const sy = (s: number) => LANE + 26 + (strings - 1 - s) * T_ROW;
-    const H = sy(0) + 26;
+    const WORDS_Y = sy(0) + 40;
+    const H = lyrics ? WORDS_Y + 22 : sy(0) + 26;
+    // Words under the strings, at the moment they're sung; nudged apart so they never overlap.
+    const placedWords = useMemo(() => {
+      if (!lyrics) return [];
+      const out: { x: number; text: string; line: number; word: number; first: boolean }[] = [];
+      let right = -Infinity;
+      lyrics.forEach((l, li) =>
+        l.words.forEach((w, wi) => {
+          if (w.t < t0 || w.t > t1) return;
+          const wx = Math.max(x(w.t), right + (wi === 0 ? 18 : 7));
+          out.push({ x: wx, text: w.text, line: li, word: wi, first: wi === 0 });
+          right = wx + w.text.length * 8.2;
+        }),
+      );
+      return out;
+    }, [lyrics, t0, t1]); // eslint-disable-line react-hooks/exhaustive-deps
     const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m).toLowerCase() : pcName(m)));
 
     useImperativeHandle(
@@ -567,6 +584,16 @@ const Tape = memo(
                 </g>
               );
             })}
+            {placedWords.map((w, i) => (
+              <text
+                key={i}
+                x={w.x}
+                y={WORDS_Y}
+                className={`word ${lyricNow && w.line === lyricNow.line ? (w.word <= lyricNow.word ? 'sung' : 'line') : ''} ${w.first ? 'first' : ''}`}
+              >
+                {w.text}
+              </text>
+            ))}
           </svg>
         </div>
         </div>
@@ -579,6 +606,11 @@ const Tape = memo(
           {contour && (
             <span className="lane" style={{ top: 4 }}>
               voice
+            </span>
+          )}
+          {lyrics && (
+            <span className="lane" style={{ top: WORDS_Y - 12 }}>
+              words
             </span>
           )}
         </div>
@@ -789,5 +821,29 @@ function Rhythm({ e, x, next, top }: { e: ScoreEvent; x: number; next?: { e: Sco
         <circle key={k} cx={x + 4 + k * 3.5} cy={bottom - 1} r={1.3} className="dot" />
       ))}
     </g>
+  );
+}
+
+/** Page layout: the line being sung, karaoke-style, and the next one. */
+function Words({ lines, line, word }: { lines: LyricLine[]; line: number; word: number }) {
+  // Before the first line (or in a gap), show what's coming.
+  const nowIdx = line >= 0 ? line : -1;
+  const cur = nowIdx >= 0 ? lines[nowIdx] : null;
+  const next = lines[nowIdx + 1];
+  return (
+    <div className="words" aria-live="polite">
+      <p className="words-now">
+        {cur ? (
+          cur.words.map((w, i) => (
+            <span key={i} className={i <= word ? 'sung' : ''}>
+              {w.text}{' '}
+            </span>
+          ))
+        ) : (
+          <span className="muted-line">…</span>
+        )}
+      </p>
+      {next && <p className="words-next">{next.words.map((w) => w.text).join(' ')}</p>}
+    </div>
   );
 }
