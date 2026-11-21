@@ -6,10 +6,11 @@ import { pcName } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { layoutScore, xOfBeat, type Row } from '../lib/scoreLayout';
-import { pushRecent, saveSongPrefs, songPrefs } from '../lib/storage';
+import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { audioUrl, beatClock, type NoteSync } from '../lib/track';
+import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { Player, Tempo } from './SongPage';
 import SongHeader from './SongHeader';
-import YouTube from './YouTube';
 
 function useScore(id: string, key?: string) {
   const [score, setScore] = useState<Score | null>(null);
@@ -48,30 +49,74 @@ export default function ScorePage({ id, sharingKey }: { id: string; sharingKey?:
 interface Prefs {
   bpm: number | null;
   click: boolean;
+  sound: 'recording' | 'synth';
 }
 
-const SPEEDS = [0.5, 0.75, 1];
+/** A/B for tabs: rows that turn like pages, or a tape that runs past a fixed playhead. */
+type TabLayout = 'page' | 'tape';
+const RATES = [1, 0.75, 0.5];
 
 function ScoreView({ score, href }: { score: Score; href: string }) {
   const learning = learningFor(href);
   const title = learning?.title ?? score.title.replace(/\s+tabs?$/i, '');
   const artist = learning?.artist ?? score.artist;
-  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs('flat:' + score.id, { bpm: null, click: false }));
+  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs('flat:' + score.id, { bpm: null, click: false, sound: 'recording' }));
   useEffect(() => saveSongPrefs('flat:' + score.id, prefs), [score.id, prefs]);
   useEffect(() => pushRecent({ href, title, artist, type: 'tab' }), [href, title, artist]);
+  const [layout, setLayoutState] = useState<TabLayout>(() => load<TabLayout>('tabLayout', 'tape'));
+  const setLayout = (l: TabLayout) => {
+    save('tabLayout', l);
+    setLayoutState(l);
+  };
+  const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v }));
   const bpm = prefs.bpm ?? score.bpm;
-  // Looping is for the moment, so it isn't remembered.
   const [loopBars, setLoopBars] = useState(0);
 
-  const [cue, setCue] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [now, setNow] = useState<{ bar: number; beat: number; ev: number } | null>(null);
-  const [showVideo, setShowVideo] = useState(false);
-  const tab = useRef<TabHandle>(null);
-  const player = useRef<ScorePlayer | null>(null);
-
   const events = useMemo(() => score.measures.flatMap((m) => m.events), [score]);
-  const cueBar = Math.max(0, score.measures.findIndex((m) => cue >= m.start && cue < m.start + m.beats));
+  const sounding = useMemo(() => events.map((e, i) => ({ e, i })).filter((x) => !x.e.rest), [events]);
+
+  /* ---------- the recording, with every tab note placed where it's really played ---------- */
+  const notesReq = useMemo(
+    () => ({
+      kind: 'notes',
+      beatsPerBar: score.beatsPerBar,
+      notes: sounding.map(({ e }) => ({
+        t: e.t,
+        dur: e.dur,
+        midi: e.notes.map((n) => score.tuning[n.string] + n.fret),
+        tied: e.notes.every((n) => n.tied),
+      })),
+    }),
+    [sounding, score],
+  );
+  const synced = useSyncedTrack<NoteSync>(artist, learning?.title.replace(/\//g, ' ') ?? title, notesReq);
+  const sync = synced.sync;
+  const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!sync;
+  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null);
+
+  // Beat ⇄ second map through every placed note and bar line.
+  const clock = useMemo(() => {
+    if (!sync) return null;
+    const pts = sounding.map(({ e }, k) => ({ beat: e.t, time: sync.times[k] }));
+    sync.bars.forEach((t, b) => pts.push({ beat: b * score.beatsPerBar, time: t }));
+    const end = sync.bars[sync.bars.length - 1] + score.beatsPerBar * sync.secondsPerBeat;
+    pts.push({ beat: score.totalBeats, time: end });
+    return beatClock(pts);
+  }, [sync, sounding, score]);
+  // Real start time of every event (rests included), for the tape.
+  const eventTimes = useMemo(() => (clock ? events.map((e) => clock.toTime(e.t)) : null), [clock, events]);
+
+  const [cue, setCue] = useState(0);
+  const [synthPlaying, setSynthPlaying] = useState(false);
+  const [now, setNow] = useState<{ bar: number; beat: number; ev: number } | null>(null);
+  const tab = useRef<TabHandle>(null);
+  const tape = useRef<TapeHandle>(null);
+  const player = useRef<ScorePlayer | null>(null);
+  const progress = useRef<HTMLDivElement>(null);
+  const playing = useRec ? rec.playing : synthPlaying;
+
+  const barOf = useCallback((beat: number) => Math.max(0, score.measures.findIndex((m) => beat >= m.start && beat < m.start + m.beats)), [score]);
+  const cueBar = barOf(cue);
   const loop = useMemo(() => {
     if (!loopBars) return null;
     const from = score.measures[cueBar].start;
@@ -79,27 +124,57 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     return { from, to: last.start + last.beats };
   }, [loopBars, cueBar, score]);
 
-  const stop = useCallback(() => {
-    player.current?.stop();
-    setPlaying(false);
-  }, []);
+  /** Show a beat position everywhere: cursor, tape, bar counter, highlighted note. */
+  const last = useRef('');
+  const show = useCallback(
+    (pos: number | null, time?: number) => {
+      tab.current?.moveCursor(pos);
+      tape.current?.moveTo(time ?? (pos !== null && clock ? clock.toTime(pos) : null));
+      if (pos === null) return;
+      const bar = barOf(pos);
+      const beat = Math.floor(pos - score.measures[bar].start);
+      let ev = -1;
+      for (let i = 0; i < events.length && events[i].t <= pos + 1e-6; i++) if (!events[i].rest && pos < events[i].t + events[i].dur) ev = i;
+      const key = `${bar}|${beat}|${ev}`;
+      if (key !== last.current) {
+        last.current = key;
+        setNow({ bar, beat, ev });
+      }
+    },
+    [clock, barOf, score, events],
+  );
 
-  const play = useCallback(
+  /* recording */
+  useFrames(useRec && rec.playing, () => {
+    if (!clock) return;
+    const t = rec.now();
+    if (loop && t >= clock.toTime(loop.to)) {
+      rec.seek(clock.toTime(loop.from) - 0.05);
+      return;
+    }
+    if (progress.current && rec.duration) progress.current.style.transform = `scaleX(${t / rec.duration})`;
+    show(t < clock.start - 0.2 ? null : clock.toBeat(t), t);
+  });
+
+  /* synth (the notation's own rhythm) */
+  const stopSynth = useCallback(() => {
+    player.current?.stop();
+    setSynthPlaying(false);
+  }, []);
+  const playSynth = useCallback(
     (from: number) => {
       player.current?.stop();
       const p = new ScorePlayer(events, score.tuning, score.totalBeats, score.beatsPerBar, { bpm, click: prefs.click, loop }, () => {
-        setPlaying(false);
+        setSynthPlaying(false);
         setNow(null);
-        tab.current?.moveCursor(null);
+        show(null);
       });
       player.current = p;
       p.start(from);
-      setPlaying(true);
+      setSynthPlaying(true);
     },
-    [events, score, bpm, prefs.click, loop],
+    [events, score, bpm, prefs.click, loop, show],
   );
-
-  // Live option changes while playing.
   useEffect(() => {
     const p = player.current;
     if (!p) return;
@@ -110,67 +185,62 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     player.current?.setBpm(bpm);
   }, [bpm]);
   useEffect(() => () => player.current?.stop(), []);
-
-  // Follow the audio clock: move the cursor every frame, re-render only when the note changes.
+  useFrames(!useRec && synthPlaying, () => show(player.current?.position() ?? null));
   useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    let last = '';
-    const frame = () => {
-      const pos = player.current?.position() ?? null;
-      tab.current?.moveCursor(pos);
-      if (pos !== null) {
-        const bar = Math.max(0, score.measures.findIndex((m) => pos >= m.start && pos < m.start + m.beats));
-        const beat = Math.floor(pos - score.measures[bar].start);
-        let ev = -1;
-        for (let i = 0; i < events.length && events[i].t <= pos + 1e-6; i++) if (!events[i].rest && pos < events[i].t + events[i].dur) ev = i;
-        const key = `${bar}|${beat}|${ev}`;
-        if (key !== last) {
-          last = key;
-          setNow({ bar, beat, ev });
-        }
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, score, events]);
+    stopSynth();
+    rec.pause();
+  }, [useRec]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = useCallback(
+    (beat: number) => {
+      if (useRec && clock) {
+        // A second of the song first, so you hear where you are.
+        rec.seek(Math.max(0, clock.toTime(beat) - 1));
+        rec.play();
+      } else playSynth(beat);
+    },
+    [useRec, clock, rec, playSynth],
+  );
 
   const toggle = useCallback(() => {
     if (playing) {
-      const pos = player.current?.position();
-      stop();
-      if (pos != null) setCue(score.measures[Math.max(0, score.measures.findIndex((m) => pos >= m.start && pos < m.start + m.beats))].start);
-    } else play(cue);
-  }, [playing, stop, play, cue, score]);
+      if (useRec) rec.pause();
+      else stopSynth();
+      if (now) setCue(score.measures[now.bar].start);
+    } else start(cue);
+  }, [playing, useRec, rec, stopSynth, now, score, start, cue]);
 
   const seek = useCallback(
     (e: ScoreEvent) => {
       setCue(e.t);
-      if (playing) play(e.t);
-      else {
-        tab.current?.moveCursor(e.t);
-        setNow(null);
-        audio();
-        const t = audio().currentTime + 0.02;
-        e.notes.filter((n) => !n.tied).forEach((n) => pluck((score.tuning[n.string] ?? 40) + n.fret, t, 0.45, 1.4));
+      if (playing) {
+        if (useRec && clock) rec.seek(clock.toTime(e.t) - 0.05);
+        else playSynth(e.t);
+        return;
       }
+      show(e.t);
+      audio();
+      const t = audio().currentTime + 0.02;
+      e.notes.filter((n) => !n.tied).forEach((n) => pluck((score.tuning[n.string] ?? 40) + n.fret, t, 0.45, 1.4));
     },
-    [playing, play, score.tuning],
+    [playing, useRec, clock, rec, playSynth, show, score.tuning],
   );
 
   useEffect(() => {
-    if (!playing) tab.current?.moveCursor(cue);
-  }, [cue, playing]);
+    if (!playing) show(cue);
+  }, [cue, playing, layout, clock]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toBar = useCallback(
     (d: number) => {
-      const i = Math.max(0, Math.min(score.measures.length - 1, cueBar + d));
-      const start = score.measures[i].start;
-      setCue(start);
-      if (playing) play(start);
+      const i = Math.max(0, Math.min(score.measures.length - 1, (now?.bar ?? cueBar) + d));
+      const b = score.measures[i].start;
+      setCue(b);
+      if (playing) {
+        if (useRec && clock) rec.seek(clock.toTime(b) - 0.05);
+        else playSynth(b);
+      }
     },
-    [cueBar, score, playing, play],
+    [now, cueBar, score, playing, useRec, clock, rec, playSynth],
   );
 
   useEffect(() => {
@@ -182,66 +252,126 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       } else if (e.key === 'ArrowRight') toBar(1);
       else if (e.key === 'ArrowLeft') toBar(-1);
       else if (e.key === 'Escape') {
-        stop();
+        stopSynth();
+        rec.pause();
         setCue(0);
         setNow(null);
       }
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [toggle, toBar, stop]);
+  }, [toggle, toBar, stopSynth, rec]);
 
-  const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v }));
   const views = learning?.views ?? [];
   const bar = now?.bar ?? cueBar;
-  const speed = bpm / score.bpm;
+  const status =
+    prefs.sound === 'synth'
+      ? null
+      : synced.status === 'finding'
+        ? 'finding the recording…'
+        : synced.status === 'syncing'
+          ? 'placing every note on the recording (about a minute the first time)…'
+          : synced.status === 'none'
+            ? 'no recording found · synth plays the notation'
+            : null;
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
   return (
-    <div className={`page song score ${playing ? 'is-playing' : ''}`}>
-      <SongHeader title={title} artist={artist} views={views} current={href} />
-
-      <div className="config" role="toolbar" aria-label="Score settings">
-        <span className="opt step">
-          speed
-          {SPEEDS.map((s) => (
-            <button key={s} className={Math.abs(speed - s) < 0.01 ? 'on' : ''} onClick={() => set('bpm', s === 1 ? null : Math.round(score.bpm * s))}>
-              {s * 100}%
-            </button>
-          ))}
-        </span>
-        <span className="opt step">
-          loop
-          {[0, 1, 2, 4].map((n) => (
-            <button key={n} className={loopBars === n ? 'on' : ''} onClick={() => setLoopBars(n)} title={n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop'}>
-              {n ? `${n} bar${n > 1 ? 's' : ''}` : 'off'}
-            </button>
-          ))}
-        </span>
-        <button className={`opt ${prefs.click ? 'on' : ''}`} onClick={() => set('click', !prefs.click)} aria-pressed={prefs.click}>
-          click
-        </button>
+    <div className={`screen song score layout-${layout} ${playing ? 'is-playing' : ''}`}>
+      <div className="screen-top">
+        <SongHeader title={title} artist={artist} views={views} current={href} />
+        <div className="config" role="toolbar" aria-label="Tab settings">
+          <span className="opt step">
+            loop
+            {[0, 1, 2, 4].map((n) => (
+              <button key={n} className={loopBars === n ? 'on' : ''} onClick={() => setLoopBars(n)} title={n ? `Repeat ${n} bar${n > 1 ? 's' : ''} from bar ${cueBar + 1}` : 'No loop'}>
+                {n ? `${n} bar${n > 1 ? 's' : ''}` : 'off'}
+              </button>
+            ))}
+          </span>
+          <span className="opt step">
+            layout
+            {(['tape', 'page'] as const).map((l) => (
+              <button key={l} className={layout === l ? 'on' : ''} onClick={() => setLayout(l)}>
+                {l}
+              </button>
+            ))}
+          </span>
+        </div>
+        <p className="facts">
+          {score.measures.length} bars · tuning {score.tuning.map((m) => pcName(m)).join(' ')}
+          {useRec && clock && (
+            <span>
+              {' '}
+              · in the recording {fmt(clock.start)}–{fmt(clock.end)}
+            </span>
+          )}
+          {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
+          {!useRec && !status && <span> · synth plays the notation’s rhythm</span>}
+        </p>
       </div>
 
-      <p className="facts">
-        {score.bpm} bpm · {score.beatsPerBar}/{score.beatType} · {score.measures.length} bars · tuning {score.tuning.map((m) => pcName(m)).join(' ')}
-        {score.subtitle && <span className="quote"> · “{score.subtitle.replace(/^\(|\)$/g, '').replace(/\s*:\)\s*$/, '')}”</span>}
-      </p>
-      <p className="tip">
-        <span className="tip-label">how</span> click any note to hear it and start there · ← → move a bar · pick a loop to repeat a hard bit
-      </p>
+      {layout === 'tape' && eventTimes && sync ? (
+        <Tape ref={tape} score={score} events={events} times={eventTimes} bars={sync.bars} contour={sync.contour} current={now?.ev ?? null} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
+      ) : (
+        <ScoreTab ref={tab} score={score} current={now?.ev ?? null} loop={loop} onSeek={seek} />
+      )}
 
-      <ScoreTab ref={tab} score={score} current={now?.ev ?? null} loop={loop} onSeek={seek} />
-
-      <p className="source">
-        tab {score.arranger ? `by ${score.arranger} ` : ''}on{' '}
-        <a href={`https://flat.io/score/${score.id}`} target="_blank" rel="noreferrer">
-          flat.io ↗
-        </a>
-      </p>
-
-      {showVideo && <YouTube query={`${artist} ${title} official audio`} onClose={() => setShowVideo(false)} />}
-
-      <Player playing={playing} onToggle={toggle} tempo={<Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />} options={null}>
+      <Player
+        playing={playing}
+        onToggle={toggle}
+        tempo={
+          useRec ? (
+            <button className="rate" onClick={() => rec.setRate(RATES[(RATES.indexOf(rec.rate) + 1) % RATES.length])} title="Playback speed (keeps the pitch)">
+              {rec.rate === 1 ? '1×' : `${rec.rate}×`}
+              <small> speed</small>
+            </button>
+          ) : (
+            <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />
+          )
+        }
+        progress={
+          useRec && clock
+            ? {
+                bar: progress,
+                marks: [clock.start, clock.end].map((t) => ({ at: t / (rec.duration || 1), label: t === clock.start ? 'tab starts' : 'tab ends' })),
+                onSeek: (f) => {
+                  rec.seek(f * rec.duration);
+                  if (!rec.playing) show(clock.toBeat(f * rec.duration), f * rec.duration);
+                },
+              }
+            : undefined
+        }
+        options={
+          <>
+            <div className="pop-row">
+              <span className="label">play</span>
+              {(['recording', 'synth'] as const).map((k) => (
+                <button key={k} className={`opt ${prefs.sound === k ? 'on' : ''}`} onClick={() => set('sound', k)} disabled={k === 'recording' && synced.status === 'none'}>
+                  {k === 'recording' ? 'the recording' : 'synth (notation)'}
+                </button>
+              ))}
+            </div>
+            {!useRec && (
+              <div className="pop-row">
+                <button className={`opt ${prefs.click ? 'on' : ''}`} onClick={() => set('click', !prefs.click)} aria-pressed={prefs.click}>
+                  click
+                </button>
+              </div>
+            )}
+            <div className="pop-row">
+              <a className="opt" href={`https://flat.io/score/${score.id}`} target="_blank" rel="noreferrer">
+                tab {score.arranger ? `by ${score.arranger}` : ''} on flat.io ↗
+              </a>
+              {synced.track && (
+                <a className="opt" href={synced.track.source.url} target="_blank" rel="noreferrer">
+                  recording ↗
+                </a>
+              )}
+            </div>
+          </>
+        }
+      >
         <span className="now">
           <b className="bar-no">
             bar {bar + 1}
@@ -252,12 +382,170 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               <i key={i} className={playing && now?.beat === i ? 'on' : ''} />
             ))}
           </span>
-          {!playing && <span className="next">space to play</span>}
+          {!playing && <span className="next hint">space · ← →</span>}
         </span>
       </Player>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+
+interface TapeHandle {
+  moveTo: (time: number | null) => void;
+}
+
+const PX_PER_SEC = 150;
+const T_ROW = 25;
+
+/**
+ * Layout "tape": the tab runs right-to-left past a fixed playhead, every note
+ * where it really sounds in the recording, held for as long as it really rings.
+ * Above it, the sung pitch line, so the phrasing is visible.
+ */
+const Tape = memo(
+  forwardRef<
+    TapeHandle,
+    {
+      score: Score;
+      events: ScoreEvent[];
+      times: number[];
+      bars: number[];
+      contour: NoteSync['contour'];
+      current: number | null;
+      loop: { from: number; to: number } | null;
+      onSeek: (e: ScoreEvent) => void;
+    }
+  >(function Tape({ score, events, times, bars, contour, current, loop, onSeek }, ref) {
+    const strip = useRef<HTMLDivElement>(null);
+    const box = useRef<HTMLDivElement>(null);
+    const [width, setWidth] = useState(900);
+    useEffect(() => {
+      const el = box.current;
+      if (!el) return;
+      const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, []);
+    const head = Math.round(Math.min(220, width * 0.24));
+    const strings = score.tuning.length;
+    const t0 = Math.max(0, (times[0] ?? 0) - 4);
+    const t1 = (bars[bars.length - 1] ?? times[times.length - 1] ?? 0) + 8;
+    const x = (t: number) => (t - t0) * PX_PER_SEC;
+    const total = x(t1);
+
+    // Pitch lane: the sung line between the lowest and highest tab notes.
+    // Scale to where most notes sit (10th-90th percentile), so the shape of the phrase shows.
+    const pitches = events.flatMap((e) => e.notes.map((n) => score.tuning[n.string] + n.fret)).sort((a, b) => a - b);
+    const lo = (pitches[Math.floor(pitches.length * 0.1)] ?? 50) - 2;
+    const hi = Math.max(lo + 12, (pitches[Math.floor(pitches.length * 0.9)] ?? 70) + 2);
+    const LANE = 96;
+    const py = (m: number) => {
+      // Fold octaves into the tab's range: the voice may sit an octave away.
+      let v = m;
+      while (v < lo) v += 12;
+      while (v > hi) v -= 12;
+      return 6 + (1 - (v - lo) / (hi - lo)) * (LANE - 12);
+    };
+    const path = useMemo(() => {
+      let d = '';
+      let pen = false;
+      let prev: number | null = null;
+      contour.midi.forEach((m, k) => {
+        const t = k * contour.dt;
+        if (t < t0 || t > t1 || m === null) {
+          pen = false;
+          prev = null;
+          return;
+        }
+        const yy = py(m);
+        // Don't draw a line across an octave fold.
+        if (prev !== null && Math.abs(yy - prev) > LANE * 0.45) pen = false;
+        d += `${pen ? 'L' : 'M'}${x(t).toFixed(1)} ${yy.toFixed(1)}`;
+        pen = true;
+        prev = yy;
+      });
+      return d;
+    }, [contour, t0, t1]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const sy = (s: number) => LANE + 26 + (strings - 1 - s) * T_ROW;
+    const H = sy(0) + 26;
+    const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m).toLowerCase() : pcName(m)));
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        moveTo(time) {
+          if (!strip.current) return;
+          const tt = time ?? times[0] ?? 0;
+          strip.current.style.transform = `translateX(${head - x(tt)}px)`;
+        },
+      }),
+      [head, times, t0], // eslint-disable-line react-hooks/exhaustive-deps
+    );
+
+    return (
+      <div className="tape" ref={box} style={{ height: H }}>
+        <div className="tape-view">
+        <div className="tape-strip" ref={strip} style={{ width: total }}>
+          <svg width={total} height={H} viewBox={`0 0 ${total} ${H}`}>
+            {loop && <rect x={x(loop.from)} y={0} width={x(loop.to) - x(loop.from)} height={H} className="loop-bg" />}
+            <path d={path} className="contour" />
+            {Array.from({ length: strings }, (_, s) => (
+              <line key={s} x1={0} x2={total} y1={sy(s)} y2={sy(s)} className="t-line" />
+            ))}
+            {bars.map((t, b) => (
+              <g key={b}>
+                <line x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
+                <text x={x(t) + 4} y={sy(strings - 1) - 8} className="t-num">
+                  {b + 1}
+                </text>
+              </g>
+            ))}
+            {events.map((e, i) => {
+              if (e.rest) return null;
+              const t = times[i];
+              const nextT = times.slice(i + 1).find((_, k) => !events[i + 1 + k].rest) ?? t + 1;
+              const ring = Math.max(0.12, Math.min(nextT, t + e.dur * 1.6) - t);
+              const on = current === i;
+              return (
+                <g key={i} className={`tn ${on ? 'on' : ''}`} onClick={() => onSeek(e)}>
+                  {e.notes.map((n) => {
+                    const label = String(n.fret);
+                    const w = label.length * 7.6 + 8;
+                    const m = score.tuning[n.string] + n.fret;
+                    return (
+                      <g key={n.string} className={n.tied ? 'tied' : ''}>
+                        <rect x={x(t)} y={sy(n.string) - 2} width={x(t + ring) - x(t)} height={4} rx={2} className="ring" />
+                        <rect x={x(t) - w / 2} y={sy(n.string) - 9} width={w} height={18} rx={5} className="head" />
+                        <text x={x(t)} y={sy(n.string) + 4.5} textAnchor="middle" className="fret">
+                          {n.tied ? '·' : label}
+                        </text>
+                        {!n.tied && <circle cx={x(t)} cy={py(m)} r={on ? 4 : 2.6} className="dot" />}
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+        </div>
+        <div className="tape-labels">
+          {labels.map((l, s) => (
+            <span key={s} style={{ top: sy(s) - 8 }}>
+              {l}
+            </span>
+          ))}
+          <span className="lane" style={{ top: 4 }}>
+            voice
+          </span>
+        </div>
+        <div className="playhead" style={{ left: head + 36 }} />
+      </div>
+    );
+  }),
+);
 
 /* ------------------------------------------------------------------ */
 
@@ -315,11 +603,10 @@ const ScoreTab = memo(
           });
           if (rowHit >= 0 && rowHit !== lastRow.current) {
             lastRow.current = rowHit;
-            const el = cursors.current[rowHit]?.parentElement;
-            if (el) {
-              const r = el.getBoundingClientRect();
-              if (r.top < 90 || r.bottom > innerHeight - 110) scrollTo({ top: scrollY + r.top - innerHeight * 0.3, behavior: 'smooth' });
-            }
+            // Page turn inside the tab window: the playing row sits near the top, the next one under it.
+            const row = cursors.current[rowHit]?.parentElement;
+            const box = wrap.current;
+            if (row && box) box.scrollTo({ top: Math.max(0, row.offsetTop - 12), behavior: 'smooth' });
           }
         },
       }),

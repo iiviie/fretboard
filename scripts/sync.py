@@ -166,10 +166,199 @@ def align_chords(req):
     }
 
 
+# ---------------------------------------------------------------- notes
+
+def stem_or_mix(req, name):
+    return load(req[name]) if req.get(name) else None
+
+
+def pitch_track(y):
+    """Sung pitch every 10 ms (MIDI float, nan when unvoiced)."""
+    hop = 256
+    f0, voiced, _ = librosa.pyin(y, fmin=librosa.note_to_hz('C3'), fmax=librosa.note_to_hz('C6'), sr=SR, hop_length=hop, frame_length=2048)
+    m = librosa.hz_to_midi(f0)
+    m[~voiced] = np.nan
+    return m, hop / SR
+
+
+def sung_notes(m, dt):
+    """Stable runs of one pitch (>= 80 ms): [midi, start, end]."""
+    out = []
+    cur = None
+    for i, x in enumerate(m):
+        r = None if np.isnan(x) else int(round(x))
+        if cur is not None and r == cur[0]:
+            cur[2] = (i + 1) * dt
+            continue
+        if cur is not None and cur[0] is not None and cur[2] - cur[1] >= 0.08:
+            out.append(cur)
+        cur = [r, i * dt, (i + 1) * dt]
+    if cur is not None and cur[0] is not None and cur[2] - cur[1] >= 0.08:
+        out.append(cur)
+    return out
+
+
+import os
+W_ACC = float(os.environ.get('W_ACC', 0.1))  # tuned on First Love: see README
+UNVOICED = float(os.environ.get('UNVOICED', 0.45))
+SLACK = float(os.environ.get('SLACK', 0.5))
+
+
+def align_notes(req):
+    """
+    Line tab notes up with the recording. The melody is matched against the sung
+    pitch (vocal stem), the rest against the instruments' pitch content, with a
+    time warp that keeps the tempo smooth. Each note is then snapped to the real
+    onset nearby, so the timing is the performer's, not the notation's.
+    """
+    mix = load(req['audio'])
+    vocals = stem_or_mix(req, 'vocals')
+    other = stem_or_mix(req, 'other')
+    FR = 0.1  # seconds per audio frame in the warp
+
+    # Audio features per 100 ms frame.
+    n_a = int(len(mix) / SR / FR)
+    if vocals is not None:
+        m, dt = pitch_track(vocals)
+        am = np.full(n_a, np.nan)
+        for k in range(n_a):
+            # Frames by exact time: pitch frames are 11.6 ms, warp frames 100 ms.
+            seg = m[int(k * FR / dt):int((k + 1) * FR / dt)]
+            voiced = seg[~np.isnan(seg)]
+            if len(seg) and len(voiced) >= len(seg) * 0.5:
+                am[k] = np.median(voiced)
+        sung = sung_notes(m, dt)
+    else:
+        am = np.full(n_a, np.nan)
+        sung = []
+    acc = other if other is not None else mix
+    hop = int(SR * FR)
+    ch = librosa.feature.chroma_cqt(y=acc, sr=SR, hop_length=hop, bins_per_octave=36)[:, :n_a]
+    ch = ch / (ch.max(0, keepdims=True) + 1e-9)
+    if ch.shape[1] < n_a:
+        ch = np.pad(ch, ((0, 0), (0, n_a - ch.shape[1])))
+    onset_env = librosa.onset.onset_strength(y=acc, sr=SR, hop_length=512)
+    acc_onsets = librosa.onset.onset_detect(onset_envelope=onset_env, sr=SR, hop_length=512, units='time')
+
+    notes = req['notes']
+    total = max(n['t'] + n['dur'] for n in notes)
+    step = 0.125
+    n_s = int(np.ceil(total / step))
+    sm = np.full(n_s, np.nan)  # melody (top) note per grid step
+    spc = [set() for _ in range(n_s)]  # all pitch classes sounding
+    for n in notes:
+        if not n['midi']:
+            continue
+        a, b = int(round(n['t'] / step)), max(int(round(n['t'] / step)) + 1, int(round((n['t'] + n['dur']) / step)))
+        sm[a:b] = max(n['midi'])
+        for k in range(a, min(b, n_s)):
+            spc[k].update(x % 12 for x in n['midi'])
+
+    def costs(idx):
+        S = sm[idx][:, None]
+        A = am[None, :]
+        d = np.abs(((A - S) + 6) % 12 - 6)
+        cv = np.clip(d - SLACK, 0, 3 - SLACK) / (3 - SLACK)  # a little slack: low singing drifts flat
+        cv = np.where(np.isnan(A) & np.isnan(S), 0.25, cv)
+
+        cv = np.where(~np.isnan(A) & np.isnan(S), 0.6, cv)
+        # Accompaniment: how present the tab's pitch classes are.
+        co = np.full((len(idx), n_a), 0.5)
+        for r, i in enumerate(idx):
+            if spc[i]:
+                co[r] = 1 - ch[list(spc[i])].mean(0)
+        # While she sings, the sung pitch decides; in the gaps, the instruments do.
+        voiced = ~np.isnan(A)
+        quiet_both = np.isnan(S) & ~voiced  # a rest in the tab while nobody sings: cheap
+        return np.where(voiced, (1 - W_ACC) * cv + W_ACC * co, np.where(quiet_both, 0.25, UNVOICED + 0.3 * (co - 0.5)))
+
+    best = None
+    for spb in (0.5, 0.65, 0.8, 0.95, 1.1):  # seconds per tab beat to try
+        k = (spb * step) / FR
+        idx = np.clip((np.arange(int(n_s * k)) / k).astype(int), 0, n_s - 1)
+        C = costs(idx)
+        D, wp = librosa.sequence.dtw(C=C, subseq=True, step_sizes_sigma=np.array([[1, 1], [1, 2], [2, 1]]), weights_mul=np.array([1, 1.3, 1.3]))
+        wp = wp[::-1]
+        cost = float(D[-1, wp[-1, 1]] / len(idx))
+        if best is None or cost < best[0]:
+            best = (cost, spb, k, wp, idx, C)
+    cost, spb, k, wp, idx, C = best
+    u, first = np.unique(wp[:, 0], return_index=True)
+
+    def warp(beat):
+        return float(np.interp(beat / step * k, u, wp[first, 1])) * FR
+
+    # Snap each note to a real onset close to where the warp puts it.
+    starts = [s[1] for s in sung]
+    times, snapped = [], 0
+    for n in notes:
+        t = warp(n['t'])
+        best_t, best_d = t, 0.18
+        if n['midi'] and not n.get('tied'):
+            pcs = {x % 12 for x in n['midi']}
+            top = max(n['midi'])
+            for (mm, a, b) in sung:
+                if abs(a - t) < best_d and min(abs(((mm - top) + 6) % 12 - 6), 12) <= 1:
+                    best_t, best_d = a, abs(a - t)
+            if best_t == t:
+                j = np.searchsorted(acc_onsets, t)
+                for c in acc_onsets[max(0, j - 1):j + 1]:
+                    if abs(c - t) < 0.12:
+                        best_t = float(c)
+            del pcs
+        if best_t != t:
+            snapped += 1
+        times.append(best_t)
+    # Keep order (a snap can't jump past a neighbour).
+    for i in range(1, len(times)):
+        if times[i] < times[i - 1] + 0.03:
+            times[i] = max(times[i - 1] + 0.03, warp(notes[i]['t']))
+
+    beats_per_bar = int(req.get('beatsPerBar') or 4)
+    bars = [round(warp(b), 3) for b in np.arange(0, total + 1e-6, beats_per_bar)]
+    # Quality: share of tab notes whose pitch class is what's being sung (when singing).
+    hit = tot = 0
+    for n, t in zip(notes, times):
+        if not n['midi'] or n.get('tied'):
+            continue
+        f = int(t / FR)
+        if 0 <= f < n_a and not np.isnan(am[f]):
+            tot += 1
+            hit += abs(((am[f] - max(n['midi'])) + 6) % 12 - 6) <= 1
+    near = 0
+    melody = [(n, t) for n, t in zip(notes, times) if n['midi'] and not n.get('tied')]
+    for n, t in melody:
+        top = max(n['midi'])
+        near += any(abs(a - t) < 0.25 and abs(((mm - top) + 6) % 12 - 6) <= 1 for (mm, a, b) in sung)
+    # The sung pitch line, every 50 ms, so the page can draw the real phrasing.
+    contour = []
+    if vocals is not None:
+        step_c = 0.05
+        for k in range(int(len(m) * dt / step_c)):
+            seg = m[int(k * step_c / dt):int((k + 1) * step_c / dt)]
+            v = seg[~np.isnan(seg)]
+            contour.append(round(float(np.median(v)), 1) if len(v) >= max(1, len(seg) // 2) else None)
+    return {
+        'times': [round(t, 3) for t in times],
+        'bars': bars,
+        'contour': {'dt': 0.05, 'midi': contour},
+        'secondsPerBeat': spb,
+        'quality': {
+            'warpCost': round(cost, 3),
+            'snappedToOnset': round(snapped / max(1, len(notes)), 3),
+            'sungPitchMatch': round(hit / max(1, tot), 3),
+            'notesWhileSinging': tot,
+            'onSungNote': round(near / max(1, len(melody)), 3),
+        },
+    }
+
+
 if __name__ == '__main__':
     req = json.load(sys.stdin)
     if req['kind'] == 'chords':
         out = align_chords(req)
+    elif req['kind'] == 'notes':
+        out = align_notes(req)
     else:
         raise SystemExit('unknown kind')
     json.dump(out, sys.stdout)

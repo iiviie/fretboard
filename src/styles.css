@@ -1266,6 +1266,123 @@ a.opt:hover,
   font-size: 12px;
 }
 
+/* tabs on one screen: rows turn like pages, or a tape runs past a playhead */
+
+.screen .score-tab {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  margin-top: 14px;
+  position: relative;
+}
+
+.screen .score-tab::-webkit-scrollbar {
+  display: none;
+}
+
+.screen .score-tab::after {
+  content: '';
+  display: block;
+  height: 50vh;
+}
+
+.tape {
+  position: relative;
+  flex: none;
+  margin: auto 0;
+}
+
+.tape-view {
+  position: absolute;
+  inset: 0 0 0 36px;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 calc(100% - 60px), transparent 100%);
+}
+
+.tape-strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.tape svg {
+  display: block;
+  overflow: visible;
+}
+
+.contour {
+  fill: none;
+  stroke: var(--sub);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+
+.tn {
+  cursor: pointer;
+}
+
+.tn .ring {
+  fill: var(--line-strong);
+}
+
+.tn .head {
+  fill: var(--bg);
+  stroke: var(--line-strong);
+}
+
+.tn .fret {
+  fill: var(--text);
+  font: 600 12.5px var(--mono);
+}
+
+.tn .dot {
+  fill: var(--text);
+}
+
+.tn .tied .head {
+  stroke-dasharray: 2 2;
+}
+
+.tn.on .ring,
+.tn.on .head,
+.tn.on .dot {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.tn.on .fret {
+  fill: var(--accent-ink);
+}
+
+.tape-labels {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44px;
+  pointer-events: none;
+}
+
+.tape-labels span {
+  position: absolute;
+  left: 4px;
+  font: 11px var(--mono);
+  color: var(--sub);
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+  pointer-events: none;
+}
+
 /* layout B: focus */
 
 .focus {

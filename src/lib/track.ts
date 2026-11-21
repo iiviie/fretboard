@@ -19,11 +19,34 @@ export interface ChordSync {
 }
 
 export interface NoteSync {
-  /** Start time of each score event, in order. */
+  /** Start time of each note sent, in order. */
   times: number[];
   /** Start time of every bar. */
   bars: number[];
+  /** The sung pitch (MIDI, null when silent) every `dt` seconds. */
+  contour: { dt: number; midi: (number | null)[] };
+  secondsPerBeat: number;
   quality: Record<string, number>;
+}
+
+/** Piecewise-linear map between score beats and recording seconds, through known points. */
+export function beatClock(points: { beat: number; time: number }[]) {
+  const p = [...points].sort((a, b) => a.beat - b.beat).filter((x, i, a) => i === 0 || (x.beat > a[i - 1].beat && x.time > a[i - 1].time));
+  const lerp = (xs: number[], ys: number[], x: number) => {
+    if (xs.length < 2) return ys[0] ?? 0;
+    let i = 1;
+    while (i < xs.length - 1 && xs[i] < x) i++;
+    const [x0, x1, y0, y1] = [xs[i - 1], xs[i], ys[i - 1], ys[i]];
+    return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0 || 1);
+  };
+  const beats = p.map((x) => x.beat);
+  const times = p.map((x) => x.time);
+  return {
+    toTime: (beat: number) => lerp(beats, times, beat),
+    toBeat: (time: number) => lerp(times, beats, time),
+    start: times[0] ?? 0,
+    end: times[times.length - 1] ?? 0,
+  };
 }
 
 async function json<T>(res: Response): Promise<T> {
