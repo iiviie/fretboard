@@ -5,8 +5,7 @@ import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
 import { destinationFor, parseRoute, type Route } from './lib/routes';
-import { getRecent } from './lib/storage';
-import { useTheme } from './lib/theme';
+import { getRecent, load, save } from './lib/storage';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
 
@@ -23,12 +22,17 @@ function useHashRoute(): Route {
   return route;
 }
 
+type Theme = 'dark' | 'light';
 
 export default function App() {
   const route = useHashRoute();
-  const [theme, setTheme] = useTheme();
+  const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', 'dark'));
   const [palette, setPalette] = useState(false);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    save('theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -38,14 +42,8 @@ export default function App() {
         setPalette(true);
       }
     };
-    // The song switcher's "find another song" opens the same search.
-    const open = () => setPalette(true);
     addEventListener('keydown', on);
-    addEventListener('open-palette', open);
-    return () => {
-      removeEventListener('keydown', on);
-      removeEventListener('open-palette', open);
-    };
+    return () => removeEventListener('keydown', on);
   }, []);
 
   return (
@@ -53,17 +51,15 @@ export default function App() {
       <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
           <span className="brand-dot" aria-hidden="true" />
-          <span className="brand-name">fretboard</span>
+          fretboard
         </a>
-        {/* Song pages put their name, views and setup here (see SongHeader). */}
-        <div className="top-slot" id="top-slot" />
         <nav className="top-nav">
           {route.name !== 'home' && (
-            <button className="link search-link" onClick={() => setPalette(true)} title="Search for a song, or paste a link">
+            <button className="link" onClick={() => setPalette(true)}>
               search <kbd>⌘K</kbd>
             </button>
           )}
-          <button className="link theme-link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
+          <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
             {theme === 'dark' ? 'light' : 'dark'}
           </button>
         </nav>
