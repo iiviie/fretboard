@@ -166,9 +166,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
     () =>
       sequence.map((c) => {
         const s = shapeFor(display(c.chord));
-        return { notes: s ? shapeNotes(s, song.tuning) : [] };
+        return { notes: s ? shapeNotes(s, song.tuning).map((m) => m + capo) : [] };
       }),
-    [sequence, shapeFor, display, song.tuning],
+    [sequence, shapeFor, display, song.tuning, capo],
   );
 
   const opts = {
@@ -254,14 +254,14 @@ function SongView({ song, href }: { song: Song; href: string }) {
       setStartIdx(Math.max(0, idx));
       setPlayIdx(null);
       const s = shapeFor(name);
-      if (s) strum(shapeNotes(s, song.tuning), audio().currentTime + 0.02, 'D', 0.34);
+      if (s) strum(shapeNotes(s, song.tuning).map((m) => m + capo), audio().currentTime + 0.02, 'D', 0.34);
     },
-    [sequence, playing, start, shapeFor, song.tuning],
+    [sequence, playing, start, shapeFor, song.tuning, capo],
   );
 
   const playChordName = (name: string) => {
     const s = shapeFor(name);
-    if (s) strum(shapeNotes(s, song.tuning), audio().currentTime + 0.02, 'D', 0.34);
+    if (s) strum(shapeNotes(s, song.tuning).map((m) => m + capo), audio().currentTime + 0.02, 'D', 0.34);
   };
 
   const activeSeq = playIdx !== null ? sequence[playIdx] : !playing ? sequence[startIdx] : undefined;
@@ -426,7 +426,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
         <aside className="side">
           <div className="side-tabs" role="tablist">
-            {(['chords', 'strum', 'theory'] as const).map((p) => (
+            {(isTabSong ? (['theory'] as const) : (['chords', 'strum', 'theory'] as const)).map((p) => (
               <button key={p} role="tab" aria-selected={panel === p} className={panel === p ? 'on' : ''} onClick={() => setPanel(p)}>
                 {p === 'chords' ? 'Chords' : p === 'strum' ? 'Strumming' : 'Theory'}
               </button>

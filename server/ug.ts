@@ -137,11 +137,19 @@ export async function getTab(url: string): Promise<RawTab> {
       content,
       applicature: view.applicature ?? {},
       strummings: Array.isArray(view.strummings) ? view.strummings : [],
-      versions: (view.versions ?? [])
-        .filter((v: any) => typeof v.tab_url === 'string' && isUgTabUrl(v.tab_url))
-        .map((v: any) => ({ url: v.tab_url, version: v.version, rating: Number(v.rating) || 0, votes: Number(v.votes) || 0, type: v.type })),
+      versions: versionsOf(url, tab, view.versions),
     };
   });
+}
+
+/** Readable versions of the same song (the current one included, paywalled ones left out). */
+function versionsOf(url: string, tab: any, list: any[] | undefined) {
+  const all = (list ?? [])
+    .filter((v: any) => typeof v.tab_url === 'string' && isUgTabUrl(v.tab_url) && PLAYABLE_TYPES.has(v.type))
+    .map((v: any) => ({ url: v.tab_url as string, version: Number(v.version) || 1, rating: Number(v.rating) || 0, votes: Number(v.votes) || 0, type: v.type as string }));
+  if (!all.some((v) => v.url === url))
+    all.push({ url, version: Number(tab.version) || 1, rating: Number(tab.rating) || 0, votes: Number(tab.votes) || 0, type: tab.type ?? 'Chords' });
+  return all.sort((a, b) => a.type.localeCompare(b.type) || a.version - b.version);
 }
 
 /** First video id from a YouTube search results page (no API key needed). */

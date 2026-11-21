@@ -1157,7 +1157,6 @@ h4 {
   padding: 8px 0 6px;
   border-radius: 8px;
   background: var(--surface-2);
-  transition: background 0.08s, transform 0.08s;
 }
 
 .slot .arrow {
@@ -1188,6 +1187,7 @@ h4 {
 }
 
 .slot.on .arrow,
+.slot.on:not(.down):not(.rest) .arrow,
 .slot.on .count {
   color: var(--accent-ink);
 }

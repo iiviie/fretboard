@@ -150,6 +150,8 @@ export function TheoryPanel({
         ))}
       </div>
 
+      {chords.length > 0 && (
+        <>
       <h4>This song as numbers</h4>
       <div className="numerals">
         {chords.map((c) => (
@@ -173,6 +175,8 @@ export function TheoryPanel({
       <p className="muted small-text">
         Right now {easyNow} of {chords.length} chords are open shapes. A capo keeps the song in the same key and changes only the shapes you play.
       </p>
+        </>
+      )}
     </div>
   );
 }

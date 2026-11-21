@@ -247,3 +247,12 @@ describe('songs', () => {
     expect(song.strumming[0].strokes.join('')).toBe('DDU-UDU-');
   });
 });
+
+describe('tab merging', () => {
+  it('joins tab lines that continue across blank lines', () => {
+    const s = parseSheet('e|--0--|\nB|--1--|\n\ne|--3--|\nB|--1--|\nSome words');
+    const tabs = s[0].lines.filter((l) => l.kind === 'tab');
+    expect(tabs.length).toBe(1);
+    if (tabs[0].kind === 'tab') expect(tabs[0].lines).toEqual(['e|--0--|--3--|', 'B|--1--|--1--|']);
+  });
+});

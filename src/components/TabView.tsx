@@ -14,7 +14,7 @@ interface Props {
   onEnd: () => void;
 }
 
-const COL = 11; // px per tab column
+const COL = 9.5; // px per tab column
 const ROW = 17; // px between strings
 const PAD_L = 30;
 
@@ -86,10 +86,13 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
       </div>
       {systems.map((sys, si) => {
         const cols = sys.to - sys.from;
-        const w = PAD_L + cols * COL + 8;
+        // Justify full lines to the box width; leave a short last line at natural spacing.
+        const fill = (width - PAD_L - 8) / cols;
+        const cw = si < systems.length - 1 || fill < COL * 1.25 ? Math.min(COL * 1.8, Math.max(COL, fill)) : COL;
+        const w = PAD_L + cols * cw + 8;
         const h = ROW * (strings - 1) + 28;
         const y = (s: number) => 14 + ROW * (strings - 1 - s);
-        const x = (c: number) => PAD_L + (c - sys.from) * COL + COL / 2;
+        const x = (c: number) => PAD_L + (c - sys.from) * cw + cw / 2;
         const events = tab.events.filter((e) => e.col >= sys.from && e.col < sys.to);
         const cursorHere = cursor !== null && cursor >= sys.from && cursor < sys.to;
         return (
@@ -101,7 +104,7 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
             viewBox={`0 0 ${w} ${h}`}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
-              const col = Math.floor((e.clientX - r.left - PAD_L) / COL) + sys.from;
+              const col = Math.floor(((e.clientX - r.left) * (w / r.width) - PAD_L) / cw) + sys.from;
               audition(col);
             }}
             role="img"
@@ -121,7 +124,7 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
               .map((b) => (
                 <line key={'b' + b} x1={x(b)} x2={x(b)} y1={y(strings - 1)} y2={y(0)} className="tab-bar" />
               ))}
-            {cursorHere && <rect x={x(cursor!) - COL * 0.7} y={4} width={COL * 1.4} height={h - 8} rx={4} className="tab-cursor" />}
+            {cursorHere && <rect x={x(cursor!) - cw * 0.7} y={4} width={cw * 1.4} height={h - 8} rx={4} className="tab-cursor" />}
             {events.map((e) =>
               e.notes.map((n) => {
                 const label = String(n.fret);
@@ -129,12 +132,12 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
                 const nw = label.length > 1 ? 17 : 12;
                 return (
                   <g key={`${e.col}-${n.string}`} className={on ? 'tab-note on' : 'tab-note'}>
-                    <rect x={x(e.col) - nw / 2 + (label.length > 1 ? COL / 2 : 0)} y={y(n.string) - 7.5} width={nw} height={15} rx={4} />
-                    <text x={x(e.col) + (label.length > 1 ? COL / 2 : 0)} y={y(n.string) + 4} textAnchor="middle">
+                    <rect x={x(e.col) - nw / 2 + (label.length > 1 ? cw / 2 : 0)} y={y(n.string) - 7.5} width={nw} height={15} rx={4} />
+                    <text x={x(e.col) + (label.length > 1 ? cw / 2 : 0)} y={y(n.string) + 4} textAnchor="middle">
                       {label}
                     </text>
                     {n.tech && (
-                      <text x={x(e.col) + (label.length > 1 ? COL * 1.5 : COL) + 2} y={y(n.string) - 6} className="tab-tech" textAnchor="middle">
+                      <text x={x(e.col) + (label.length > 1 ? cw * 1.5 : cw) + 2} y={y(n.string) - 6} className="tab-tech" textAnchor="middle">
                         {n.tech}
                       </text>
                     )}

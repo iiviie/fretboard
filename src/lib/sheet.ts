@@ -107,7 +107,16 @@ export function parseSheet(input: string): Section[] {
       const block = [line];
       while (i + 1 < raw.length && isTabLine(raw[i + 1].replace(/\s+$/, ''))) block.push(raw[++i].replace(/\s+$/, ''));
       if (block.length >= 2) {
-        cur().lines.push({ kind: 'tab', lines: block });
+        // A tab that just carries on from the previous one (only blank lines between)
+        // is the same riff: join them so it can re-flow to any screen width.
+        const lines = cur().lines;
+        let k = lines.length - 1;
+        while (k >= 0 && lines[k].kind === 'blank') k--;
+        const prev = lines[k];
+        if (prev && prev.kind === 'tab' && prev.lines.length === block.length) {
+          lines.length = k + 1;
+          prev.lines = prev.lines.map((l, j) => l.replace(/\s+$/, '') + block[j].replace(/^\s*([A-Ga-g][#b]?)?\s*[|:]?/, ''));
+        } else lines.push({ kind: 'tab', lines: block });
         continue;
       }
       i -= block.length - 1;
