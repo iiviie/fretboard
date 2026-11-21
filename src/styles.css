@@ -1112,6 +1112,245 @@ a.opt:hover,
   font-size: 12px;
 }
 
+/* ---------- one screen: the song fits the window, the music moves inside it ---------- */
+
+.app:has(.screen) {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app:has(.screen) .top {
+  width: 100%;
+  flex: none;
+}
+
+.app:has(.screen) main {
+  flex: 1;
+  min-height: 0;
+}
+
+.screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 22px 24px 0;
+}
+
+.screen.score {
+  max-width: 1048px;
+}
+
+.screen-top {
+  flex: none;
+}
+
+.screen .config {
+  margin-top: 16px;
+}
+
+.screen .shapes {
+  margin: 14px 0 2px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.screen .shapes::-webkit-scrollbar {
+  display: none;
+}
+
+.screen .shape {
+  flex: none;
+}
+
+.screen .strum {
+  margin: 4px 0 6px;
+}
+
+.sheet-window {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  position: relative;
+  padding-top: 18px;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 56px), transparent 100%);
+}
+
+.sheet-window::after {
+  content: '';
+  display: block;
+  height: 45vh;
+}
+
+.sheet-window::-webkit-scrollbar {
+  display: none;
+}
+
+.screen .player {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  flex: none;
+  margin: 8px auto 16px;
+}
+
+.shape.cued .shape-name {
+  color: var(--accent);
+}
+
+.shape.next {
+  background: var(--bg-2);
+}
+
+.progress {
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  right: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  cursor: pointer;
+  overflow: visible;
+}
+
+.progress::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.progress-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.progress i {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 7px;
+  background: var(--sub);
+  opacity: 0.7;
+}
+
+.rate {
+  color: var(--text);
+  padding: 2px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.rate small {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.rate:hover {
+  background: var(--hover);
+}
+
+.next.hint {
+  font-size: 12px;
+}
+
+/* layout B: focus */
+
+.focus {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 32px;
+}
+
+.focus-lines {
+  animation: rise 0.35s ease-out;
+}
+
+.focus-lines .sheet {
+  font-size: calc(23px * var(--fs));
+}
+
+.focus-lines .ch {
+  font-size: calc(17px * var(--fs));
+}
+
+.focus-lines .sec {
+  margin-bottom: 0.55em;
+  transition: opacity 0.3s;
+}
+
+.focus-lines .sec.past {
+  opacity: 0.28;
+}
+
+.focus-lines .sec.soon {
+  opacity: 0.5;
+}
+
+.focus-label {
+  font-size: 12px;
+  color: var(--sub);
+  margin-bottom: 10px;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(14px);
+    opacity: 0.4;
+  }
+}
+
+.focus-chords {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.focus-chord {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.focus-chord span {
+  font: 650 26px var(--mono);
+  color: var(--accent);
+  margin-bottom: -6px;
+}
+
+.focus-chord.soon span {
+  font-size: 15px;
+  color: var(--sub);
+}
+
+.focus-chord.now .dg-dot {
+  fill: var(--accent);
+}
+
+.focus-chord.soon {
+  opacity: 0.7;
+}
+
+.layout-focus .shapes {
+  display: none;
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 640px) {
@@ -1157,6 +1396,45 @@ a.opt:hover,
     bottom: 10px;
     width: calc(100% - 20px);
     gap: 10px;
+  }
+
+  .screen {
+    padding: 14px 16px 0;
+  }
+
+  .screen .player {
+    width: 100%;
+    margin: 6px 0 10px;
+  }
+
+  .screen .shapes {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-top: 10px;
+  }
+
+  .screen .facts,
+  .screen .tip {
+    font-size: 12px;
+  }
+
+  .focus {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 10px;
+  }
+
+  .focus-chords {
+    flex-direction: row;
+    order: -1;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  .focus-lines .sheet {
+    font-size: calc(19px * var(--fs));
   }
 
   .now .next {

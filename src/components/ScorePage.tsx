@@ -7,7 +7,7 @@ import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { layoutScore, xOfBeat, type Row } from '../lib/scoreLayout';
 import { pushRecent, saveSongPrefs, songPrefs } from '../lib/storage';
-import { Player } from './SongPage';
+import { Player, Tempo } from './SongPage';
 import SongHeader from './SongHeader';
 import YouTube from './YouTube';
 
@@ -241,7 +241,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
       {showVideo && <YouTube query={`${artist} ${title} official audio`} onClose={() => setShowVideo(false)} />}
 
-      <Player playing={playing} onToggle={toggle} bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} video={showVideo} onVideo={() => setShowVideo(!showVideo)} options={null}>
+      <Player playing={playing} onToggle={toggle} tempo={<Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />} options={null}>
         <span className="now">
           <b className="bar-no">
             bar {bar + 1}

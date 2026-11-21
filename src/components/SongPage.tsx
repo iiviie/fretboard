@@ -3,18 +3,19 @@ import { learningFor, type View } from '../data/library';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
 import { audio, strum } from '../lib/audio';
-import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
+import { capoSuggestions, keyName, parseChord, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
 import { PlayAlong } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
-import { chordSequence, type ChordAt } from '../lib/sheet';
+import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
-import { pushRecent, saveSongPrefs, songPrefs } from '../lib/storage';
+import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
+import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
 import SongHeader from './SongHeader';
-import YouTube from './YouTube';
 
 type Source = { kind: 'demo'; id: string } | { kind: 'ug'; url: string };
 
@@ -31,6 +32,8 @@ interface Prefs {
   drums: boolean;
   click: boolean;
   loop: boolean;
+  /** What plays: the real recording (when found) or the built-in synth band. */
+  sound: 'recording' | 'synth';
 }
 
 const DEFAULT_PREFS: Prefs = {
@@ -46,7 +49,11 @@ const DEFAULT_PREFS: Prefs = {
   drums: false,
   click: true,
   loop: false,
+  sound: 'recording',
 };
+
+/** A/B: the whole sheet moving in a window ("flow"), or only the lines around the current one ("focus"). */
+export type Layout = 'flow' | 'focus';
 
 function useSong(source: Source) {
   const [song, setSong] = useState<Song | null>(null);
@@ -105,11 +112,24 @@ function viewsFor(song: Song, href: string): View[] {
 }
 
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
+const RATES = [1, 0.75, 0.5];
+
+export function useLayout(): [Layout, (l: Layout) => void] {
+  const [layout, setLayout] = useState<Layout>(() => load<Layout>('layout', 'flow'));
+  return [
+    layout,
+    (l) => {
+      save('layout', l);
+      setLayout(l);
+    },
+  ];
+}
 
 function SongView({ song, href }: { song: Song; href: string }) {
   const [prefs, setPrefs] = useState<Prefs>(() => songPrefs(song.id, DEFAULT_PREFS));
   const set = useCallback(<K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v })), []);
   useEffect(() => saveSongPrefs(song.id, prefs), [song.id, prefs]);
+  const [layout, setLayout] = useLayout();
 
   const capo = prefs.capo ?? song.capo;
   const shift = prefs.transpose + (song.capo - capo);
@@ -170,8 +190,26 @@ function SongView({ song, href }: { song: Song; href: string }) {
     [href, song, title],
   );
 
-  /* ---------- play-along ---------- */
-  const [playing, setPlaying] = useState(false);
+  /* ---------- the real recording, lined up with the chords ---------- */
+  const chordReq = useMemo(() => {
+    if (isTabSong || !sequence.length) return null;
+    return {
+      kind: 'chords',
+      beatsPerBar: song.beatsPerBar,
+      chords: sequence.map((c) => {
+        const p = parseChord(c.chord);
+        return p ? { pcs: p.intervals.map((i) => (p.root + i) % 12), bass: p.bass ?? p.root } : { pcs: [], bass: null };
+      }),
+    };
+  }, [isTabSong, sequence, song.beatsPerBar]);
+  const synced = useSyncedTrack<ChordSync>(song.artist, song.title, chordReq);
+  const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.sync;
+  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null);
+  const sync = synced.sync;
+  const phase = useMemo(() => (sync ? downbeatPhase(sync.beats, sync.changes, song.beatsPerBar) : 0), [sync, song.beatsPerBar]);
+
+  /* ---------- what is playing now (from the recording or the synth) ---------- */
+  const [synthPlaying, setSynthPlaying] = useState(false);
   const [playIdx, setPlayIdx] = useState<number | null>(null);
   const [startIdx, setStartIdx] = useState(0);
   const [slot, setSlot] = useState<number | null>(null);
@@ -179,6 +217,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const [counting, setCounting] = useState(false);
   const engine = useRef<PlayAlong | null>(null);
   const seqNotes = useRef<{ notes: number[] }[]>([]);
+  const progress = useRef<HTMLDivElement>(null);
+  const playing = useRec ? rec.playing : synthPlaying;
 
   seqNotes.current = useMemo(
     () =>
@@ -203,21 +243,18 @@ function SongView({ song, href }: { song: Song; href: string }) {
   };
   if (engine.current) Object.assign(engine.current.opts, opts);
 
-  const stop = useCallback(() => {
+  const stopSynth = useCallback(() => {
     engine.current?.stop();
-    setPlaying(false);
+    setSynthPlaying(false);
     setSlot(null);
     setBeat(null);
     setCounting(false);
   }, []);
 
-  const [playingTab, setPlayingTab] = useState<number | null>(null);
-
-  const start = useCallback(
+  const startSynth = useCallback(
     (from: number) => {
       audio();
       engine.current?.stop();
-      setPlayingTab(null);
       const e = new PlayAlong(() => seqNotes.current, { ...opts }, {
         onChord: (i) => {
           setCounting(i < 0);
@@ -228,29 +265,74 @@ function SongView({ song, href }: { song: Song; href: string }) {
           setBeat(b);
         },
         onEnd: () => {
-          stop();
+          stopSynth();
           setPlayIdx(null);
         },
       });
       engine.current = e;
       e.start(from);
-      setPlaying(true);
+      setSynthPlaying(true);
     },
     // opts is rebuilt every render; the engine reads live opts via Object.assign above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stop, song],
+    [stopSynth, song],
   );
-
   useEffect(() => () => engine.current?.stop(), []);
+  // Switching sound source stops whatever was playing.
+  useEffect(() => {
+    stopSynth();
+    rec.pause();
+  }, [useRec]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Follow the recording: chord, beat and strum slot, re-rendering only when one changes.
+  const last = useRef('');
+  const followRecording = useCallback(() => {
+    if (!sync) return;
+    const t = rec.now();
+    const idx = indexAt(sync.changes, t);
+    const p = pulseAt(sync.beats, phase, song.beatsPerBar, t);
+    const sl = pattern ? strumSlot(p, pattern.division, pattern.strokes.length) : -1;
+    const key = `${idx}|${p.beat}|${sl}`;
+    if (key !== last.current) {
+      last.current = key;
+      setPlayIdx(idx >= 0 ? idx : null);
+      setBeat(p.beat >= 0 ? p.beat : null);
+      setSlot(sl >= 0 ? sl : null);
+    }
+    if (progress.current && rec.duration) progress.current.style.transform = `scaleX(${t / rec.duration})`;
+  }, [sync, rec, phase, song.beatsPerBar, pattern]);
+  useFrames(useRec && rec.playing, followRecording);
+
+  const [playingTab, setPlayingTab] = useState<number | null>(null);
+
+  const changeAt = (i: number) => {
+    const c = sync?.changes;
+    if (!c) return null;
+    for (let j = i; j < c.length; j++) if (c[j] !== null) return c[j];
+    return null;
+  };
 
   const togglePlay = useCallback(() => {
     if (isTabSong) {
       setPlayingTab((t) => (t === null ? 0 : null));
       return;
     }
-    if (playing) stop();
-    else start(playIdx ?? startIdx);
-  }, [isTabSong, playing, stop, start, playIdx, startIdx]);
+    if (useRec) {
+      if (rec.playing) {
+        rec.pause();
+        if (playIdx !== null) setStartIdx(playIdx);
+      } else {
+        // Start a beat before the cued chord so you hear it coming.
+        const at = changeAt(startIdx);
+        const t = rec.now();
+        if (at !== null && (startIdx !== (playIdx ?? -1) || t < at - 4 || t > at + 30)) rec.seek(Math.max(0, at - (sync ? 60 / sync.tempo : 0.5)));
+        rec.play();
+      }
+      return;
+    }
+    if (synthPlaying) stopSynth();
+    else startSynth(playIdx ?? startIdx);
+  }, [isTabSong, useRec, rec, playIdx, startIdx, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playChord = useCallback(
     (name: string) => {
@@ -260,31 +342,42 @@ function SongView({ song, href }: { song: Song; href: string }) {
     [shapeFor, song.tuning, capo],
   );
 
+  const jumpTo = useCallback(
+    (idx: number) => {
+      idx = Math.max(0, Math.min(sequence.length - 1, idx));
+      if (useRec) {
+        const at = changeAt(idx);
+        setStartIdx(idx);
+        if (at !== null) {
+          rec.seek(Math.max(0, at - 0.05));
+          if (!rec.playing) {
+            setPlayIdx(idx);
+            followRecording();
+          }
+        }
+        return;
+      }
+      if (synthPlaying) return startSynth(idx);
+      setStartIdx(idx);
+      setPlayIdx(null);
+    },
+    [sequence.length, useRec, rec, synthPlaying, startSynth, followRecording], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const onChordClick = useCallback(
     (c: ChordAt, name: string) => {
       const idx = Math.max(0, sequence.findIndex((s) => s.id === c.id));
-      if (playing) return start(idx);
-      setStartIdx(idx);
-      setPlayIdx(null);
-      playChord(name);
+      jumpTo(idx);
+      if (!playing) playChord(name);
     },
-    [sequence, playing, start, playChord],
+    [sequence, jumpTo, playing, playChord],
   );
 
-  const activeSeq = playIdx !== null ? sequence[playIdx] : !playing ? sequence[startIdx] : undefined;
+  const activeSeq = playIdx !== null && (playing || useRec) ? sequence[playIdx] : !playing ? sequence[startIdx] : undefined;
+  const activeIdx = activeSeq ? sequence.indexOf(activeSeq) : -1;
   const activeId = activeSeq?.id ?? null;
   const current = activeSeq ? display(activeSeq.chord) : null;
-  const next = playIdx !== null && sequence[playIdx + 1] ? display(sequence[playIdx + 1].chord) : null;
-
-  /* Keep the playing chord in view. */
-  useEffect(() => {
-    if (!playing || activeId === null) return;
-    const el = document.querySelector(`[data-chord-id="${activeId}"]`);
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const h = window.innerHeight;
-    if (r.top < h * 0.2 || r.bottom > h * 0.6) window.scrollTo({ top: window.scrollY + r.top - h * 0.33, behavior: 'smooth' });
-  }, [activeId, playing]);
+  const next = activeIdx >= 0 && sequence[activeIdx + 1] ? display(sequence[activeIdx + 1].chord) : null;
 
   /* ---------- keyboard ---------- */
   useEffect(() => {
@@ -295,182 +388,276 @@ function SongView({ song, href }: { song: Song; href: string }) {
         togglePlay();
       } else if (e.key === ']') set('transpose', prefs.transpose + 1);
       else if (e.key === '[') set('transpose', prefs.transpose - 1);
-      else if (e.key === 'Escape') {
-        stop();
+      else if (e.key === 'ArrowRight' && !isTabSong) {
+        e.preventDefault();
+        jumpTo(activeIdx + 1);
+      } else if (e.key === 'ArrowLeft' && !isTabSong) {
+        e.preventDefault();
+        jumpTo(activeIdx - 1);
+      } else if (e.key === 'Escape') {
+        stopSynth();
+        rec.pause();
+        rec.seek(0);
         setPlayIdx(null);
         setStartIdx(0);
       }
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [togglePlay, prefs.transpose, set, stop]);
+  }, [togglePlay, prefs.transpose, set, stopSynth, rec, jumpTo, activeIdx, isTabSong]);
 
-  const [showVideo, setShowVideo] = useState(false);
   const [more, setMore] = useState(false);
   const active = playing || playingTab !== null;
-
+  const shapesRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = shapesRow.current;
+    const el = row?.querySelector('.shape.on, .shape.cued') as HTMLElement | null;
+    if (!row || !el) return;
+    if (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth - 40)
+      row.scrollTo({ left: el.offsetLeft - 8, behavior: 'smooth' });
+  }, [current, active]);
   const sameKind = song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : [];
   const facts = [
     soundingKey && `key ${keyName(soundingKey).toLowerCase()}${song.keyFromSource ? '' : ' (est.)'}`,
-    `${song.bpm} bpm`,
+    useRec && sync ? `${Math.round(sync.tempo)} bpm` : `${song.bpm} bpm`,
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
     song.difficulty && song.difficulty.toLowerCase(),
   ].filter(Boolean);
 
+  // Section starts on the progress bar.
+  const marks = useMemo(() => {
+    if (!sync || !rec.duration) return [];
+    const out: { at: number; label: string }[] = [];
+    let i = 0;
+    for (const s of song.sections) {
+      const ids = new Set(s.lines.flatMap((l) => (l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [])));
+      while (i < sequence.length && !ids.has(sequence[i].id)) i++;
+      const at = i < sequence.length ? changeAt(i) : null;
+      if (at !== null && s.label) out.push({ at: at / rec.duration, label: s.label.toLowerCase() });
+    }
+    return out;
+  }, [sync, rec.duration, song.sections, sequence]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const status =
+    isTabSong || prefs.sound === 'synth'
+      ? null
+      : synced.status === 'finding'
+        ? 'finding the recording…'
+        : synced.status === 'syncing'
+          ? 'lining the chords up with the recording…'
+          : synced.status === 'none'
+            ? 'no recording found · playing a synth band'
+            : null;
+
   return (
-    <div className={`page song ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
-      <SongHeader title={title} artist={song.artist} views={views} current={href} />
+    <div className={`screen song layout-${layout} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
+      <div className="screen-top">
+        <SongHeader title={title} artist={song.artist} views={views} current={href} />
 
-      <div className="config" role="toolbar" aria-label="Song settings">
-        {!isTabSong && (
-          <>
-            <Step label="transpose" value={prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)} onDown={() => set('transpose', prefs.transpose - 1)} onUp={() => set('transpose', prefs.transpose + 1)} />
-            <Step label="capo" value={String(capo)} onDown={() => set('capo', Math.max(0, capo - 1))} onUp={() => set('capo', Math.min(9, capo + 1))} />
-            <button className={`opt ${prefs.simplify ? 'on' : ''}`} onClick={() => set('simplify', !prefs.simplify)} aria-pressed={prefs.simplify} title="Plain major and minor chords only">
-              simplify
-            </button>
-          </>
-        )}
-        <Step label="text" value="" onDown={() => set('font', Math.max(0.8, +(prefs.font - 0.1).toFixed(1)))} onUp={() => set('font', Math.min(1.6, +(prefs.font + 0.1).toFixed(1)))} />
-        <button className={`opt ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
-          more
-        </button>
-      </div>
-      {more && (
-        <div className="config sub">
+        <div className="config" role="toolbar" aria-label="Song settings">
           {!isTabSong && (
-            <button className={`opt ${prefs.lefty ? 'on' : ''}`} onClick={() => set('lefty', !prefs.lefty)} aria-pressed={prefs.lefty}>
-              left-handed
-            </button>
+            <>
+              <Step label="transpose" value={prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)} onDown={() => set('transpose', prefs.transpose - 1)} onUp={() => set('transpose', prefs.transpose + 1)} />
+              <Step label="capo" value={String(capo)} onDown={() => set('capo', Math.max(0, capo - 1))} onUp={() => set('capo', Math.min(9, capo + 1))} />
+              <button className={`opt ${prefs.simplify ? 'on' : ''}`} onClick={() => set('simplify', !prefs.simplify)} aria-pressed={prefs.simplify} title="Plain major and minor chords only">
+                simplify
+              </button>
+            </>
           )}
-          {sameKind.length > 1 && (
-            <label className="opt select">
-              version
-              <select value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))}>
-                {sameKind.map((v) => (
-                  <option key={v.url} value={v.url}>
-                    {v.version} · ★{v.rating.toFixed(1)} ({v.votes})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {(prefs.transpose !== 0 || prefs.capo !== null) && (
-            <button className="opt" onClick={() => setPrefs((p) => ({ ...p, transpose: 0, capo: null }))}>
-              reset key
-            </button>
-          )}
-          {song.source.kind === 'ug' && (
-            <a className="opt" href={song.source.url} target="_blank" rel="noreferrer">
-              source ↗
-            </a>
-          )}
-        </div>
-      )}
-
-      <p className="facts">
-        {facts.join(' · ')}
-        {capo > 0 && <span className="capo-note"> · capo {capo}</span>}
-      </p>
-      {tip && (
-        <p className="tip">
-          <span className="tip-label">easier</span> capo {tip.capo} and play {tip.shapes.slice(0, 5).join(' ')}
-          <button className="link accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
-            use this
-          </button>
-        </p>
-      )}
-
-      {shown.length > 0 && !isTabSong && (
-        <div className="shapes" aria-label="Chord shapes">
-          {shown.map((c) => (
-            <button
-              key={c}
-              className={`shape ${current === c && active ? 'on' : ''}`}
-              onClick={() => playChord(c)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setVariant((v) => ({ ...v, [c]: (v[c] ?? 0) + 1 }));
-              }}
-              title="Click to hear it · right-click for another shape"
-            >
-              <span className="shape-name">{c}</span>
-              <ChordDiagram name={c} shape={shapeFor(c)} size={0.85} lefty={prefs.lefty} showFingers={false} />
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!isTabSong && pattern && (
-        <div className="strum" title="Click to try another strumming pattern">
-          <span className="label">strum</span>
-          <button className="strum-row" onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
-            {pattern.strokes.map((s, i) => (
-              <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
-                <b>{ARROW[s]}</b>
-                <i>{countLabel(i, pattern.division)}</i>
-              </span>
+          <span className="opt step">
+            layout
+            {(['flow', 'focus'] as const).map((l) => (
+              <button key={l} className={layout === l ? 'on' : ''} onClick={() => setLayout(l)}>
+                {l}
+              </button>
             ))}
+          </span>
+          <button className={`opt ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
+            more
           </button>
-          <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
         </div>
+        {more && (
+          <div className="config sub">
+            <Step label="text" value="" onDown={() => set('font', Math.max(0.8, +(prefs.font - 0.1).toFixed(1)))} onUp={() => set('font', Math.min(1.6, +(prefs.font + 0.1).toFixed(1)))} />
+            {!isTabSong && (
+              <button className={`opt ${prefs.lefty ? 'on' : ''}`} onClick={() => set('lefty', !prefs.lefty)} aria-pressed={prefs.lefty}>
+                left-handed
+              </button>
+            )}
+            {sameKind.length > 1 && (
+              <label className="opt select">
+                version
+                <select value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))}>
+                  {sameKind.map((v) => (
+                    <option key={v.url} value={v.url}>
+                      {v.version} · ★{v.rating.toFixed(1)} ({v.votes})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {(prefs.transpose !== 0 || prefs.capo !== null) && (
+              <button className="opt" onClick={() => setPrefs((p) => ({ ...p, transpose: 0, capo: null }))}>
+                reset key
+              </button>
+            )}
+            {song.source.kind === 'ug' && (
+              <a className="opt" href={song.source.url} target="_blank" rel="noreferrer">
+                tab source ↗
+              </a>
+            )}
+            {synced.track && (
+              <a className="opt" href={synced.track.source.url} target="_blank" rel="noreferrer" title={synced.track.source.title}>
+                recording ↗
+              </a>
+            )}
+          </div>
+        )}
+
+        <p className="facts">
+          {facts.join(' · ')}
+          {capo > 0 && <span className="capo-note"> · capo {capo}</span>}
+          {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
+          {useRec && prefs.transpose !== 0 && <span> · the recording stays in {song.key ? keyName(song.key).toLowerCase() : 'its key'}</span>}
+        </p>
+        {tip && (
+          <p className="tip">
+            <span className="tip-label">easier</span> capo {tip.capo} and play {tip.shapes.slice(0, 5).join(' ')}
+            <button className="link accent" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+              use this
+            </button>
+          </p>
+        )}
+
+        {shown.length > 0 && !isTabSong && (
+          <div className="shapes" aria-label="Chord shapes" ref={shapesRow}>
+            {shown.map((c) => (
+              <button
+                key={c}
+                className={`shape ${current === c ? (active ? 'on' : 'cued') : ''} ${next === c && active && c !== current ? 'next' : ''}`}
+                onClick={() => playChord(c)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setVariant((v) => ({ ...v, [c]: (v[c] ?? 0) + 1 }));
+                }}
+                title="Click to hear it · right-click for another shape"
+              >
+                <span className="shape-name">{c}</span>
+                <ChordDiagram name={c} shape={shapeFor(c)} size={0.78} lefty={prefs.lefty} showFingers={false} />
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!isTabSong && pattern && (
+          <div className="strum" title="Click to try another strumming pattern">
+            <span className="label">strum</span>
+            <button className="strum-row" onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
+              {pattern.strokes.map((s, i) => (
+                <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
+                  <b>{ARROW[s]}</b>
+                  <i>{countLabel(i, pattern.division)}</i>
+                </span>
+              ))}
+            </button>
+            <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
+          </div>
+        )}
+      </div>
+
+      {layout === 'focus' && !isTabSong ? (
+        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={current} next={next} />
+      ) : (
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
+          <Sheet
+            sections={song.sections}
+            display={display}
+            shapeFor={shapeFor}
+            activeId={activeId}
+            live={playing}
+            onChord={onChordClick}
+            tuning={song.tuning}
+            lefty={prefs.lefty}
+            tabBpm={bpm}
+            playingTab={playingTab}
+            onTabPlay={(i) => {
+              if (i !== null) stopSynth();
+              setPlayingTab(i);
+            }}
+            onTabEnd={(i) => setPlayingTab(isTabSong && i + 1 < tabCount ? i + 1 : null)}
+          />
+        </SheetWindow>
       )}
-
-      <article className="sheet-wrap">
-        <Sheet
-          sections={song.sections}
-          display={display}
-          shapeFor={shapeFor}
-          activeId={activeId}
-          live={playing}
-          onChord={onChordClick}
-          tuning={song.tuning}
-          lefty={prefs.lefty}
-          tabBpm={bpm}
-          playingTab={playingTab}
-          onTabPlay={(i) => {
-            if (i !== null) stop();
-            setPlayingTab(i);
-          }}
-          onTabEnd={(i) => setPlayingTab(isTabSong && i + 1 < tabCount ? i + 1 : null)}
-        />
-      </article>
-
-      {showVideo && <YouTube query={`${song.artist} ${song.title} official audio`} onClose={() => setShowVideo(false)} />}
 
       <Player
         playing={active}
         onToggle={togglePlay}
-        bpm={bpm}
-        onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))}
-        video={showVideo}
-        onVideo={() => setShowVideo(!showVideo)}
+        tempo={
+          useRec ? (
+            <button className="rate" onClick={() => rec.setRate(RATES[(RATES.indexOf(rec.rate) + 1) % RATES.length])} title="Playback speed (keeps the pitch)">
+              {rec.rate === 1 ? '1×' : `${rec.rate}×`}
+              <small> speed</small>
+            </button>
+          ) : (
+            <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+          )
+        }
+        progress={
+          useRec
+            ? {
+                bar: progress,
+                marks,
+                onSeek: (f) => {
+                  rec.seek(f * rec.duration);
+                  if (!rec.playing) followRecording();
+                },
+              }
+            : undefined
+        }
         options={
           isTabSong ? null : (
             <>
               <div className="pop-row">
-                <span className="label">sound</span>
-                {(['strum', 'drums', 'click'] as const).map((k) => (
-                  <button key={k} className={`opt ${prefs[k] ? 'on' : ''}`} onClick={() => set(k, !prefs[k])} aria-pressed={prefs[k]}>
-                    {k === 'strum' ? 'guitar' : k}
+                <span className="label">play</span>
+                {(['recording', 'synth'] as const).map((k) => (
+                  <button
+                    key={k}
+                    className={`opt ${prefs.sound === k ? 'on' : ''}`}
+                    onClick={() => set('sound', k)}
+                    disabled={k === 'recording' && synced.status === 'none'}
+                    title={k === 'recording' ? 'The real song, with the chords following it' : 'A built-in guitar and drums at a steady tempo'}
+                  >
+                    {k === 'recording' ? 'the recording' : 'synth band'}
                   </button>
                 ))}
               </div>
-              <div className="pop-row">
-                <span className="label">each chord</span>
-                {[1, 2, 4, 8].map((n) => (
-                  <button key={n} className={`opt ${beatsPerChord === n ? 'on' : ''}`} onClick={() => set('beatsPerChord', n)}>
-                    {n}
-                  </button>
-                ))}
-                <span className="label">beats</span>
-              </div>
-              <div className="pop-row">
-                <button className={`opt ${prefs.loop ? 'on' : ''}`} onClick={() => set('loop', !prefs.loop)} aria-pressed={prefs.loop}>
-                  loop song
-                </button>
-              </div>
+              {!useRec && (
+                <>
+                  <div className="pop-row">
+                    <span className="label">sound</span>
+                    {(['strum', 'drums', 'click'] as const).map((k) => (
+                      <button key={k} className={`opt ${prefs[k] ? 'on' : ''}`} onClick={() => set(k, !prefs[k])} aria-pressed={prefs[k]}>
+                        {k === 'strum' ? 'guitar' : k}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pop-row">
+                    <span className="label">each chord</span>
+                    {[1, 2, 4, 8].map((n) => (
+                      <button key={n} className={`opt ${beatsPerChord === n ? 'on' : ''}`} onClick={() => set('beatsPerChord', n)}>
+                        {n}
+                      </button>
+                    ))}
+                    <span className="label">beats</span>
+                  </div>
+                  <div className="pop-row">
+                    <button className={`opt ${prefs.loop ? 'on' : ''}`} onClick={() => set('loop', !prefs.loop)} aria-pressed={prefs.loop}>
+                      loop song
+                    </button>
+                  </div>
+                </>
+              )}
             </>
           )
         }
@@ -481,15 +668,118 @@ function SongView({ song, href }: { song: Song; href: string }) {
           <span className="now">
             <b className={counting ? 'count' : ''}>{counting ? (beat ?? 0) + 1 : current ?? '–'}</b>
             {next && !counting && <span className="next">→ {next}</span>}
-            {!playing && !counting && <span className="next">space to play</span>}
             <span className="beats" aria-hidden="true">
               {Array.from({ length: song.beatsPerBar }, (_, i) => (
-                <i key={i} className={beat === i ? 'on' : ''} />
+                <i key={i} className={playing && beat === i ? 'on' : ''} />
               ))}
             </span>
+            {!playing && !counting && <span className="next hint">space</span>}
           </span>
         )}
       </Player>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+/** Layout A: the whole sheet in a window that glides to keep the current line in place. */
+function SheetWindow({ activeId, follow, children }: { activeId: number | null; follow: boolean; children: React.ReactNode }) {
+  const win = useRef<HTMLDivElement>(null);
+  const userAt = useRef(0);
+  useEffect(() => {
+    const el = win.current;
+    if (!el || !follow || activeId === null || Date.now() - userAt.current < 3500) return;
+    const target = el.querySelector(`[data-chord-id="${activeId}"]`)?.closest('.line, .chord-row') as HTMLElement | null;
+    if (!target) return;
+    const top = target.offsetTop - el.clientHeight * 0.3;
+    el.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, [activeId, follow]);
+  return (
+    <div
+      className="sheet-window"
+      ref={win}
+      onWheel={() => (userAt.current = Date.now())}
+      onTouchMove={() => (userAt.current = Date.now())}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Layout B: only the line being played, one before and two after, large; plus the chord to play now and next. */
+function FocusSheet({
+  sections,
+  activeId,
+  display,
+  shapeFor,
+  live,
+  onChord,
+  lefty,
+  tuning,
+  current,
+  next,
+}: {
+  sections: Section[];
+  activeId: number | null;
+  display: (c: string) => string;
+  shapeFor: (c: string) => Shape | undefined;
+  live: boolean;
+  onChord: (c: ChordAt, name: string) => void;
+  lefty: boolean;
+  tuning: number[];
+  current: string | null;
+  next: string | null;
+}) {
+  const lines = useMemo(() => {
+    const out: { label: string; line: Line; ids: number[] }[] = [];
+    for (const s of sections)
+      for (const l of s.lines) {
+        if (l.kind === 'blank' || l.kind === 'tab') continue;
+        out.push({ label: s.label ?? '', line: l, ids: l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [] });
+      }
+    return out;
+  }, [sections]);
+  let at = lines.findIndex((l) => activeId !== null && l.ids.includes(activeId));
+  if (at < 0) at = 0;
+  const from = Math.max(0, at - 1);
+  const windowLines = lines.slice(from, at + 3);
+  const view: Section[] = windowLines.map((l, i) => ({ label: i === at - from || (i === 0 && from === at) ? l.label : '', lines: [l.line] }));
+  const label = lines[at]?.label;
+  return (
+    <div className="focus">
+      <div className="focus-lines" key={from}>
+        {label && <div className="focus-label">{label.toLowerCase()}</div>}
+        <Sheet
+          sections={view.map((v) => ({ ...v, label: '' }))}
+          display={display}
+          shapeFor={shapeFor}
+          activeId={activeId}
+          live={live}
+          onChord={onChord}
+          tuning={tuning}
+          lefty={lefty}
+          tabBpm={0}
+          playingTab={null}
+          onTabPlay={() => {}}
+          onTabEnd={() => {}}
+          rowClass={(i) => (i + from === at ? 'now' : i + from < at ? 'past' : 'soon')}
+        />
+      </div>
+      <div className="focus-chords" aria-label="Now and next">
+        {current && (
+          <div className="focus-chord now">
+            <span>{current}</span>
+            <ChordDiagram name={current} shape={shapeFor(current)} size={1.35} lefty={lefty} />
+          </div>
+        )}
+        {next && next !== current && (
+          <div className="focus-chord soon">
+            <span>{next}</span>
+            <ChordDiagram name={next} shape={shapeFor(next)} size={0.95} lefty={lefty} showFingers={false} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -515,39 +805,56 @@ function Step({ label, value, onDown, onUp }: { label: string; value: string; on
   );
 }
 
-/** The slim bar at the bottom: play, what's sounding now, tempo, and a few options behind "⋯". */
+export function Tempo({ bpm, onBpm, label = 'bpm' }: { bpm: number; onBpm: (b: number) => void; label?: string }) {
+  return (
+    <span className="tempo">
+      <button onClick={() => onBpm(bpm - 5)} aria-label="Slower">
+        −
+      </button>
+      <span>
+        {bpm}
+        <small> {label}</small>
+      </span>
+      <button onClick={() => onBpm(bpm + 5)} aria-label="Faster">
+        +
+      </button>
+    </span>
+  );
+}
+
+/** The slim bar at the bottom: play, what's sounding now, tempo or speed, a progress line, and options behind "⋯". */
 export function Player({
   playing,
   onToggle,
-  bpm,
-  onBpm,
-  bpmLabel = 'bpm',
-  video,
-  onVideo,
+  tempo,
+  progress,
   options,
   children,
 }: {
   playing: boolean;
   onToggle: () => void;
-  bpm: number;
-  onBpm: (bpm: number) => void;
-  bpmLabel?: string;
-  video: boolean;
-  onVideo: () => void;
+  tempo: React.ReactNode;
+  progress?: { bar: React.RefObject<HTMLDivElement>; marks: { at: number; label: string }[]; onSeek: (fraction: number) => void };
   options: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="player" role="region" aria-label="Player">
-      {open && (
-        <div className="pop">
-          {options}
-          <div className="pop-row">
-            <button className={`opt ${video ? 'on' : ''}`} onClick={onVideo} aria-pressed={video}>
-              original recording
-            </button>
-          </div>
+      {open && options && <div className="pop">{options}</div>}
+      {progress && (
+        <div
+          className="progress"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            progress.onSeek((e.clientX - r.left) / r.width);
+          }}
+          title="Click to jump"
+        >
+          <div className="progress-fill" ref={progress.bar} />
+          {progress.marks.map((m, i) => (
+            <i key={i} style={{ left: `${m.at * 100}%` }} title={m.label} />
+          ))}
         </div>
       )}
       <button className="play" onClick={onToggle} aria-label={playing ? 'Pause' : 'Play'} title="space">
@@ -563,21 +870,12 @@ export function Player({
         )}
       </button>
       <div className="player-now">{children}</div>
-      <span className="tempo">
-        <button onClick={() => onBpm(bpm - 5)} aria-label="Slower">
-          −
+      {tempo}
+      {options && (
+        <button className={`more ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-label="Player options" aria-expanded={open}>
+          ⋯
         </button>
-        <span>
-          {bpm}
-          <small> {bpmLabel}</small>
-        </span>
-        <button onClick={() => onBpm(bpm + 5)} aria-label="Faster">
-          +
-        </button>
-      </span>
-      <button className={`more ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-label="Player options" aria-expanded={open}>
-        ⋯
-      </button>
+      )}
     </div>
   );
 }

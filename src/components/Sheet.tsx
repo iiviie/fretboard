@@ -18,6 +18,8 @@ interface Props {
   playingTab: number | null;
   onTabPlay: (index: number | null) => void;
   onTabEnd: (index: number) => void;
+  /** Extra class per section (the focus layout marks past / now / soon). */
+  rowClass?: (index: number) => string;
 }
 
 /** The song itself: sections, chords sitting on the right syllables, and tabs. */
@@ -48,7 +50,7 @@ function Sheet(props: Props) {
   return (
     <div className="sheet">
       {sections.map((s, si) => (
-        <section key={si} className="sec">
+        <section key={si} className={`sec ${props.rowClass?.(si) ?? ''}`}>
           {s.label && <div className="sec-label">{s.label}</div>}
           {s.lines.map((l, li) => {
             if (l.kind === 'blank') return <div key={li} className="gap" />;
