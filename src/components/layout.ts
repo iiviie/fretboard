@@ -133,6 +133,52 @@ export function useWholeRail(ref: RefObject<HTMLElement>, key: unknown, bottom?:
   }, [ref, key]);
 }
 
+/**
+ * A floating panel (one-column "adjust") closes with Esc or a click / tap outside it, and hands
+ * focus back to the button that opened it. Its Esc comes first: the page's own Esc (back to the
+ * start) only runs when no panel is open.
+ */
+export function useDismiss(open: boolean, close: () => void, panel: RefObject<HTMLElement>, button: RefObject<HTMLElement>) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const done = (later = false) => {
+      closeRef.current();
+      const focus = () => button.current?.focus({ preventScroll: true });
+      if (!later) return focus();
+      // A press moves focus to what was pressed once the press is over: hand it back after that.
+      const up = () => {
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', up, true);
+        setTimeout(focus, 0);
+      };
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', up, true);
+    };
+    const key = (e: KeyboardEvent) => {
+      // A dialog over everything (the ⌘K palette) takes its own Esc.
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      done();
+    };
+    const down = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      // The button toggles the panel by itself; hint cards float outside it but belong to it.
+      if (!t || panel.current?.contains(t) || button.current?.contains(t) || (t as Element).closest?.('.hint-card') || document.querySelector('[role="dialog"]')) return;
+      done(true);
+    };
+    // Capture: before the page's Esc handler (bubbling on window) and before anything else reacts.
+    addEventListener('keydown', key, true);
+    document.addEventListener('pointerdown', down, true);
+    return () => {
+      removeEventListener('keydown', key, true);
+      document.removeEventListener('pointerdown', down, true);
+    };
+  }, [open, panel, button]);
+}
+
 /** Where a floating panel has to end: a little above the player docked under the song. */
 export function dockTop(): number | null {
   const p = document.querySelector('.screen .player');
@@ -156,7 +202,10 @@ export function useWholeRows(ref: RefObject<HTMLElement>, key: unknown) {
       const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
       const row = first.offsetHeight + gap;
       const bottom = parent.getBoundingClientRect().bottom - parseFloat(getComputedStyle(parent).paddingBottom);
-      const rows = Math.max(1, Math.floor((bottom - el.getBoundingClientRect().top + gap) / row));
+      const room = bottom - el.getBoundingClientRect().top;
+      // Everything fits (rows can be fractional pixels tall): leave it be.
+      if (el.scrollHeight <= room + 1) return more();
+      const rows = Math.max(1, Math.floor((room + gap) / row));
       if (el.scrollHeight > rows * row - gap + 1) el.style.height = `${rows * row - gap}px`;
       more();
     };

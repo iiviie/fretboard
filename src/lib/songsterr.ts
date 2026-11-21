@@ -39,27 +39,67 @@ export function partNames(names: string[]): string[] {
   });
 }
 
-/**
- * Shortens a name to `max` characters by cutting its middle, where names that differ usually
- * agree ("acoustic guitar (left)" → "acoustic…(left)"), so two parts never read the same.
- */
-export function middleEllipsis(s: string, max: number): string {
-  if (s.length <= max) return s;
-  if (max < 3) return s.slice(0, Math.max(0, max));
-  const head = Math.ceil((max - 1) / 2);
-  const tail = max - 1 - head;
-  return `${s.slice(0, head).trimEnd()}…${s.slice(s.length - tail).trimStart()}`;
-}
+/** What a closed select shows of `s` in `fit` characters (CSS `text-overflow: ellipsis`): its start, then "…". */
+export const endCut = (s: string, fit: number) => (s.length <= fit ? s : `${s.slice(0, Math.max(0, fit - 1))}…`);
+
+/** Short forms of the words part names share ("acoustic guitar" → "ac. gtr"). */
+const SHORT: Record<string, string> = {
+  acoustic: 'ac.',
+  electric: 'el.',
+  guitar: 'gtr',
+  guitars: 'gtrs',
+  vocals: 'vox',
+  vocal: 'vox',
+  backing: 'bkg',
+  rhythm: 'rhy.',
+  keyboard: 'keys',
+  keyboards: 'keys',
+  percussion: 'perc.',
+  distortion: 'dist.',
+};
+const shorten = (w: string) => SHORT[w] ?? (w.length > 4 && /^[a-z]+$/.test(w) ? `${w.slice(0, 3)}.` : w);
 
 /**
- * Names fitted to `max` characters, still all different: where cutting the middle makes two
- * alike, those keep their ends instead, and if that fails too, their full names.
+ * What the closed part picker shows for each part, given room for `fit` characters: the name
+ * itself (cut at its end when too long), unless that cut makes two parts read the same. Then the
+ * words those names start with in common are shortened ("acoustic guitar (left)" → "ac. gtr
+ * (left)"), and if even that isn't enough, left out ("…(left)"). The open list always shows the
+ * full names.
  */
-export function fitNames(names: string[], max: number): string[] {
-  const clash = (out: string[], i: number) => out.some((o, j) => j !== i && o === out[i] && names[j] !== names[i]);
-  let out = names.map((n) => middleEllipsis(n, max));
-  out = out.map((o, i) => (clash(out, i) && names[i].length > max ? '…' + names[i].slice(names[i].length - max + 1).trimStart() : o));
-  return out.map((o, i) => (clash(out, i) ? names[i] : o));
+export function closedNames(names: string[], fit: number): string[] {
+  const shown = (out: string[]) => out.map((o) => endCut(o, fit));
+  const clashing = (out: string[]) => {
+    const s = shown(out);
+    return names.map((n, i) => s.some((x, j) => j !== i && names[j] !== n && x === s[i]));
+  };
+  // How many words name i starts with in common with the names it is mistaken for.
+  const shared = (i: number, others: number[]) => {
+    const w = names[i].split(' ');
+    let k = 0;
+    for (const j of others) {
+      const v = names[j].split(' ');
+      let n = 0;
+      while (n < w.length - 1 && n < v.length && w[n] === v[n]) n++;
+      k = Math.max(k, n);
+    }
+    return k;
+  };
+  const step = (out: string[], fix: (i: number, k: number) => string) => {
+    const c = clashing(out);
+    const s = shown(out);
+    return out.map((o, i) => (c[i] ? fix(i, shared(i, names.map((_, j) => j).filter((j) => j !== i && s[j] === s[i]))) : o));
+  };
+  let out = [...names];
+  out = step(out, (i, k) => {
+    const w = names[i].split(' ');
+    return [...w.slice(0, k).map(shorten), ...w.slice(k)].join(' ');
+  });
+  out = step(out, (i, k) => (k ? `…${names[i].split(' ').slice(k).join(' ')}` : out[i]));
+  // Very little room: the end of the name, which is where parts of one instrument differ.
+  out = step(out, (i) => `…${names[i].slice(-Math.max(1, fit - 1)).trimStart()}`);
+  // Nothing tells them apart in the room there is: their full names (the hint and the open list say which).
+  const c = clashing(out);
+  return out.map((o, i) => (c[i] ? names[i] : o));
 }
 
 export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Score {

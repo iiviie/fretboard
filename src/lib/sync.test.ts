@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseRoute, destinationFor, hrefFor } from './routes';
-import { fitNames, middleEllipsis, partName, partNames, scoreFromSongsterr } from './songsterr';
+import { barAt, barName, barTimes, barTotal } from './scoreLayout';
+import { closedNames, endCut, partName, partNames, scoreFromSongsterr } from './songsterr';
 import { beatClock, downbeatPhase, indexAt, pulseAt, strumSlot } from './track';
 
 describe('songsterr parts', () => {
@@ -114,18 +115,53 @@ describe('part names', () => {
   it('never repeat: a second part with the same name gets its number', () => {
     expect(partNames(['A | Guitar', 'B | Guitar', 'C | Bass', 'D | Guitar'])).toEqual(['guitar', 'guitar 2', 'bass', 'guitar 3']);
   });
-  it('lose their middle, not their end, when they must be shortened', () => {
-    expect(middleEllipsis('lead guitar 1', 20)).toBe('lead guitar 1');
-    expect(middleEllipsis('acoustic guitar (left)', 16)).toBe('acoustic…(left)');
-    expect(middleEllipsis('acoustic guitar (right)', 16)).toBe('acoustic…(right)');
-    expect(middleEllipsis('abcdefghij', 5).length).toBe(5);
+  // Wicked Game's parts on Songsterr, as partNames gives them.
+  const wicked = ['lead vocals', 'backing vocals', 'acoustic guitar (left)', 'acoustic guitar (right)', 'lead guitar 1', 'lead guitar 2', 'fender precision bass', 'synth pad', 'drums'];
+  it('show whole when they fit, cut only at the end otherwise', () => {
+    expect(endCut('lead guitar 1', 20)).toBe('lead guitar 1');
+    expect(endCut('fender precision bass', 16)).toBe('fender precisio…');
+    expect(closedNames(wicked, 30)).toEqual(wicked);
+    // 20 characters: "acoustic guitar (le…" and "(ri…" still differ, so nothing changes.
+    expect(closedNames(wicked, 20)).toEqual(wicked);
   });
-  it('stay distinct after fitting, however short the room', () => {
-    const names = ['lead guitar 1', 'lead guitar 2', 'acoustic guitar (left)', 'acoustic guitar (right)', 'rhythm one guitar', 'rhythm two guitar'];
-    for (const max of [6, 8, 10, 12, 16, 21, 40]) {
-      const out = fitNames(names, max);
-      expect(new Set(out).size).toBe(names.length);
+  it('shorten the words two parts share when the end cut would make them alike', () => {
+    const out = closedNames(wicked, 16);
+    expect(out.slice(2, 4)).toEqual(['ac. gtr (left)', 'ac. gtr (right)']);
+    expect(out.filter((_, i) => i !== 2 && i !== 3)).toEqual(wicked.filter((_, i) => i !== 2 && i !== 3));
+    expect(closedNames(wicked, 8).slice(2, 6)).toEqual(['…(left)', '…(right)', '…1', '…2']);
+  });
+  it('never read the same when closed, however short the room', () => {
+    const names = [...wicked, 'rhythm one guitar', 'rhythm two guitar', 'guitar', 'guitar 2'];
+    for (let fit = 4; fit <= 40; fit++) {
+      const seen = closedNames(names, fit).map((n) => endCut(n, fit));
+      expect(new Set(seen).size, `fit ${fit}: ${seen.join(' | ')}`).toBe(names.length);
     }
-    expect(fitNames(names, 40)).toEqual(names);
+  });
+});
+
+describe('bar numbers', () => {
+  const meta = { songId: 1, tracks: [{ name: 'Guitar' }] };
+  const bar = (n: number) => ({ voices: [{ beats: [{ type: 4, duration: [n, 4], notes: [{ fret: 0, string: 0 }] }] }] });
+  it('count a pickup as bar 0, so the tab and the player name the same bar', () => {
+    const s = scoreFromSongsterr(meta, { anacrusis: true, measures: [bar(1), bar(4), bar(4)] }, 0);
+    expect(s.measures.map((_, i) => barName(s, i))).toEqual(['0', '1', '2']);
+    expect(barTotal(s)).toBe(2);
+    const t = scoreFromSongsterr(meta, { measures: [bar(4), bar(4)] }, 0);
+    expect([barName(t, 0), barName(t, 1), barTotal(t)]).toEqual(['1', '2', 2]);
+  });
+  it('find the bar a beat is in, holding the first and last bars past either end', () => {
+    const s = scoreFromSongsterr(meta, { anacrusis: true, measures: [bar(1), bar(4), bar(4)] }, 0);
+    expect([-2, 0, 0.99, 1, 4.5, 5, 8.99, 9, 40].map((b) => barAt(s, b))).toEqual([0, 0, 0, 1, 1, 2, 2, 2, 2]);
+  });
+  it('put bar lines where the playhead map puts each bar’s first beat', () => {
+    const s = scoreFromSongsterr(meta, { anacrusis: true, measures: [bar(1), bar(4), bar(4)] }, 0);
+    // A note point and a bar point on the same beat disagree: the clock keeps the first, so must the tape.
+    const clock = beatClock([
+      { beat: 0, time: 10 },
+      { beat: 1, time: 10.9 },
+      { beat: 1, time: 11 },
+      { beat: 9, time: 19 },
+    ]);
+    expect(barTimes(s, clock.toTime)).toEqual([10, 10.9, clock.toTime(5)]);
   });
 });

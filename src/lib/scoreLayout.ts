@@ -18,6 +18,29 @@ export interface Row {
   to: number;
 }
 
+/**
+ * Bar `i`'s name, the same one printed over it on the tab (tape and page) and said by the
+ * player: the score's own number, so a pickup is bar 0 and the first full bar is bar 1.
+ */
+export const barName = (score: Pick<Score, 'measures'>, i: number) => score.measures[i]?.number ?? String(i + 1);
+
+/** How many bars "bar n / total" counts: the last bar's number (a pickup isn't counted), else every bar. */
+export function barTotal(score: Pick<Score, 'measures'>) {
+  const n = Number(score.measures[score.measures.length - 1]?.number);
+  return Number.isInteger(n) && n > 0 ? n : score.measures.length;
+}
+
+/** The bar (index) holding `beat`: the first bar before the tab starts, the last one after it ends. */
+export function barAt(score: Pick<Score, 'measures'>, beat: number) {
+  const ms = score.measures;
+  let i = 0;
+  while (i < ms.length - 1 && beat >= ms[i + 1].start) i++;
+  return i;
+}
+
+/** Where each bar starts in the recording: on the same beat ⇄ second map as the playhead and the notes. */
+export const barTimes = (score: Pick<Score, 'measures'>, toTime: (beat: number) => number) => score.measures.map((m) => toTime(m.start));
+
 
 /** Natural width of each event: proportional to its length, but never so tight that frets collide. */
 function eventWidth(e: ScoreEvent, d: Density) {

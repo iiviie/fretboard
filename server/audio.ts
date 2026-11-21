@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
+import { isPageUrl } from '../src/lib/track';
 
 const CACHE = resolve('.cache');
 const AUDIO = join(CACHE, 'audio');
@@ -163,18 +164,73 @@ export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
   return once('track:' + id, async () => {
     const h = await findSource(artist, title);
     const tmp = join(AUDIO, `${id}.part`);
+    let printed = '';
     try {
-      await run('yt-dlp', ['--no-update', '-q', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, h.url ?? h.webpage_url], undefined, 300_000);
+      // Also print the track's own page: search results only carry its API address.
+      printed = await run(
+        'yt-dlp',
+        ['--no-update', '-q', '--no-simulate', '--print', 'after_move:webpage_url', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, h.url ?? h.webpage_url],
+        undefined,
+        300_000,
+      );
       renameSync(`${tmp}.m4a`, join(AUDIO, `${id}.m4a`));
     } catch (e) {
       for (const f of readdirSync(AUDIO)) if (f.startsWith(`${id}.part`)) rmSync(join(AUDIO, f), { force: true });
       throw e;
     }
-    writeFileSync(join(AUDIO, `${id}.json`), JSON.stringify({ duration: h.duration, artist, title, source: { title: h.title, uploader: h.uploader, url: h.webpage_url ?? h.url } }));
+    const url = pageUrl(printed, h.webpage_url, h.url);
+    writeFileSync(join(AUDIO, `${id}.json`), JSON.stringify({ duration: h.duration, artist, title, source: { title: h.title, uploader: h.uploader, url } }));
     const t = trackInfo(id);
     if (!t) throw new AudioError(502, 'Couldn’t save the recording');
     return t;
   });
+}
+
+/**
+ * The recording's page, for its "recording ↗" link: the first candidate (lines of yt-dlp output,
+ * or fields of a search result) a person can open. Falls back to the last one given.
+ */
+export function pageUrl(...candidates: (string | null | undefined)[]): string {
+  const all = candidates.flatMap((c) => (c ?? '').split('\n')).map((s) => s.trim()).filter(Boolean);
+  return all.find(isPageUrl) ?? all[all.length - 1] ?? '';
+}
+
+/**
+ * Recordings saved before their page was known link to `api.soundcloud.com/tracks/…`, which a
+ * browser can't show: look each one's page up once (in the background) and store it. One that
+ * can't be resolved stays as it is; the app hides its link.
+ */
+async function repairSourceUrls() {
+  let files: string[] = [];
+  try {
+    files = readdirSync(AUDIO).filter((f) => f.endsWith('.json'));
+  } catch {
+    return;
+  }
+  for (const f of files) {
+    const path = join(AUDIO, f);
+    try {
+      const meta = JSON.parse(readFileSync(path, 'utf8'));
+      const old = meta?.source?.url;
+      if (typeof old !== 'string' || isPageUrl(old)) continue;
+      const url = pageUrl(await run('yt-dlp', ['--no-update', '--print', 'webpage_url', old], undefined, 60_000));
+      if (!isPageUrl(url)) continue;
+      // Read again: the file may have changed while yt-dlp ran. Only the url changes.
+      const now = JSON.parse(readFileSync(path, 'utf8'));
+      if (now?.source?.url !== old) continue;
+      writeFileSync(path, JSON.stringify({ ...now, source: { ...now.source, url } }));
+      console.log(`[audio] ${f}: recording page ${url}`);
+    } catch (e) {
+      console.warn(`[audio] ${f}: couldn’t find the recording’s page:`, humanError(e));
+    }
+  }
+}
+// Once per server (Vite re-imports this module when a server file changes).
+const gr = globalThis as { __fretboardRepairedUrls?: boolean };
+if (!gr.__fretboardRepairedUrls && !process.env.VITEST) {
+  gr.__fretboardRepairedUrls = true;
+  // unref: never what keeps a process (a build that loads this config) alive.
+  setTimeout(() => void repairSourceUrls(), 2000).unref?.();
 }
 
 /** Split into vocals / drums / bass / other with Demucs (a minute or two the first time). */

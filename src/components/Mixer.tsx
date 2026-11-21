@@ -50,6 +50,7 @@ const CHOOSE = 'choose parts…';
  */
 export function Mixer({ stems, waiting = false }: { stems: Stems; waiting?: boolean }) {
   const open = usePartsOpen();
+  if (!stems.known) return <MixPending />;
   if (stems.state !== 'ready') return <SplitRow stems={stems} />;
   if (stems.failed && !waiting) return <FailedRow />;
   const name = stems.mixName;
@@ -92,6 +93,24 @@ export function Mixer({ stems, waiting = false }: { stems: Stems; waiting?: bool
       </Row>
       {open && stems.stems.map((s, i) => <StemRow key={s} stems={stems} stem={s} n={i + 1} />)}
     </>
+  );
+}
+
+/**
+ * The mix row's place, held from the first paint while the recording (or whether it is split)
+ * is still being looked up, so the rows and links under it never move when it arrives.
+ */
+export function MixPending() {
+  // Wrapped like a real row (whose hint wraps it), so the group's divider adds the same 1px.
+  return (
+    <div aria-busy="true">
+      <div className="srow pending">
+        <span className="srow-label">mix</span>
+        <div className="srow-control">
+          <span className="ctl-pending" aria-hidden="true" />
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -9,12 +9,12 @@ import { hrefFor } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
+import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, isPageUrl, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
-import { dockTop, scrollBehavior, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
-import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
+import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -236,6 +236,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // The recording's rows (the mixer) stay put while another version lines up with the same
   // recording, rather than flipping to the synth's rows and back.
   const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  // Not known yet whether there is a recording: the mixer's row is the likely one, keep its place.
+  const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
   const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
   const sync = synced.sync;
   const phase = useMemo(() => (sync ? downbeatPhase(sync.beats, sync.changes, song.beatsPerBar) : 0), [sync, song.beatsPerBar]);
@@ -464,9 +466,14 @@ function SongView({ song, href }: { song: Song; href: string }) {
       row.scrollTo({ left: el.offsetLeft - 8, behavior: scrollBehavior() });
   }, [current, active]);
   const sameKind = useMemo(() => (song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : []), [song]);
+  const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
+  // With the setup folded away, its key and capo are said here instead (as the one column says them).
+  const folded = wide && !setupOpen;
   const facts = [
-    // The key lives in the setup; mention it here only when it's a guess.
-    soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
+    folded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
+    folded && `capo ${capo || 'none'}`,
+    // Otherwise the key lives in the setup; mention it here only when it's a guess.
+    !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
     useRec && sync ? `${Math.round(sync.tempo)} bpm` : `${song.bpm} bpm`,
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
@@ -498,7 +505,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
             ? 'no recording found · playing a synth band'
             : null;
 
-  const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo)) : null;
   const toggle = rails !== 'none' ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined;
   const setup = useMemo(() => isTabSong ? null : (
@@ -581,7 +587,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
           />
         </Row>
         {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
-        {!recRows && (
+        {/* Still looking for the recording: hold the mix row's place, so nothing below moves. */}
+        {!recRows && recPending && <MixPending />}
+        {!recRows && !recPending && (
           <>
             <Row label="guitar" hint="Strums each chord with the pattern shown.">
               <Switch label="Guitar" on={prefs.strum} onChange={(v) => set('strum', v)} />
@@ -610,7 +618,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             </a>
           </Hint>
         )}
-        {synced.track && (
+        {synced.track && isPageUrl(synced.track.source.url) && (
           <Hint text={<>The recording that plays: {synced.track.source.title}{synced.track.source.uploader && <> · {synced.track.source.uploader}</>}</>} side="right">
             <a className="link" href={synced.track.source.url} target="_blank" rel="noreferrer">
               recording ↗
@@ -672,6 +680,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // One column: the "adjust" panel floats over the song and ends above the player, scrolling inside.
   const panelRef = useRef<HTMLDivElement>(null);
   useWholeRail(panelRef, `${wide}|${more}`, dockTop);
+  // Esc or a click outside closes it, and focus goes back to "adjust".
+  const adjustRef = useRef<HTMLButtonElement>(null);
+  useDismiss(!wide && more, () => setMore(false), panelRef, adjustRef);
 
   return (
     <div className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
@@ -686,7 +697,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
               {prefs.simplify && ' · simplified'}
             </span>
-            <button className={`pill ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
+            <button ref={adjustRef} className={`pill ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
               {more ? 'done' : 'adjust'}
             </button>
           </div>

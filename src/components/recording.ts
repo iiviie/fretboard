@@ -9,6 +9,7 @@
  * so use the one on `rec` rather than calling it again). Shape (`Stems`):
  *
  *   state: 'none' | 'running' | 'ready' | 'error'   server-side split of this recording
+ *   known: boolean              state came from the server (until then 'none' is only a guess)
  *   progress: number            0..1 while running (Demucs, then encoding), 1 when ready
  *   error: string | null        human-readable, when state is 'error'
  *   split(): void               start splitting (~30 s on Apple silicon, minutes on CPU);
@@ -88,6 +89,8 @@ export function useSyncedTrack<T>(artist: string, title: string, request: object
 
 export interface Stems {
   state: StemState;
+  /** `state` is what the server said, not just the guess made before asking. */
+  known: boolean;
   progress: number;
   error: string | null;
   split: () => void;
@@ -114,8 +117,13 @@ interface Status {
   state: StemState;
   progress: number;
   error: string | null;
+  /** The server has said (or the track lookup told us) what state the split is in. */
+  known: boolean;
 }
-const initialStatus = (id: string | null): Status => ({ id, state: id && stemsKnownReady.get(id) ? 'ready' : 'none', progress: id && stemsKnownReady.get(id) ? 1 : 0, error: null });
+const initialStatus = (id: string | null): Status => {
+  const ready = !!id && !!stemsKnownReady.get(id);
+  return { id, state: ready ? 'ready' : 'none', progress: ready ? 1 : 0, error: null, known: ready };
+};
 
 /** The stem mixer for one track: split status and the mix (see the top of this file). */
 export function useStems(trackId: string | null, live?: { current: ((g: Levels) => void) | null }): Omit<Stems, 'active' | 'failed'> {
@@ -133,7 +141,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
   const apply = useCallback(
     (st: { state: StemState; progress: number; error?: string }) => {
       if (st.state === 'ready') stemsKnownReady.set(trackId!, true);
-      setStatus({ id: trackId, state: st.state, progress: st.progress, error: st.error ?? null });
+      setStatus({ id: trackId, state: st.state, progress: st.progress, error: st.error ?? null, known: true });
     },
     [trackId],
   );
@@ -143,7 +151,9 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
   useEffect(() => {
     if (!trackId || (status.state === 'ready' && !running)) return;
     const ctl = new AbortController();
-    const ask = () => stemStatus(trackId, ctl.signal).then(apply, () => {});
+    // A failed ask still settles the question (as "not split"), so the mix row's placeholder goes.
+    const ask = () =>
+      stemStatus(trackId, ctl.signal).then(apply, () => !ctl.signal.aborted && setStatus((s) => (s.id === trackId && !s.known ? { ...s, known: true } : s)));
     if (!running) {
       void ask();
       return () => ctl.abort();
@@ -159,8 +169,8 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
     if (!trackId) return;
     // Called from a click: open the audio context now, so the swap to stems can keep playing.
     audioContext();
-    setStatus({ id: trackId, state: 'running', progress: 0, error: null });
-    splitStems(trackId).then(apply, (e: Error) => setStatus({ id: trackId, state: 'error', progress: 0, error: e.message }));
+    setStatus({ id: trackId, state: 'running', progress: 0, error: null, known: true });
+    splitStems(trackId).then(apply, (e: Error) => setStatus({ id: trackId, state: 'error', progress: 0, error: e.message, known: true }));
   }, [trackId, apply]);
 
   const update = useCallback(
@@ -183,6 +193,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
   return useMemo(
     () => ({
       state: status.state,
+      known: status.known,
       progress: status.progress,
       error: status.error,
       split,
@@ -200,7 +211,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
       // A silent mix has no file: the server refuses it.
       downloadUrl: (format: MixFormat = 'm4a') => (ready && trackId && !M.isSilent(mix) ? M.mixUrl(trackId, mix, format) : null),
     }),
-    [status.state, status.progress, status.error, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
+    [status.state, status.known, status.progress, status.error, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
   );
 }
 

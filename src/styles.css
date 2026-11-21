@@ -240,6 +240,60 @@ kbd {
   margin-bottom: 52px;
 }
 
+/* Home is one screen too: the window's height, and the recent list gives way (scrolling inside
+   it, useWholeRows) before the page would scroll. */
+.app:has(.page.home) {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app:has(.page.home) .top {
+  width: 100%;
+  flex: none;
+}
+
+/* A window too short even for that (a phone on its side) still reaches everything. */
+.app:has(.page.home) main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.page.home {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 16px;
+}
+
+.page.home > * {
+  flex: none;
+}
+
+.page.home > .list.recent {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.recent-rows {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.recent-rows::-webkit-scrollbar {
+  display: none;
+}
+
+.recent-rows.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
 .row {
   display: flex;
   align-items: baseline;
@@ -1364,10 +1418,15 @@ kbd {
   animation: fade 0.3s ease-out;
 }
 
+/* A little room either side of the name (the text stays where it was): the sounding chord's
+   chip (.ch.active, filled, as on the chords page) or underline (.ch.cued) is never a sliver,
+   even for a one-letter chord. */
 .t-chords .ch {
   position: absolute;
   top: 0;
   white-space: nowrap;
+  padding: 0 3px;
+  margin-left: -3px;
 }
 
 /* Chords still to come, a little calmer than the one sounding. */
@@ -1750,8 +1809,27 @@ kbd {
   text-align: left;
 }
 
+/* The parts under "mix": a denser tier, names set in a little, so they read as the mix's own. */
 .srow.stem-row {
   position: relative;
+  min-height: 31px;
+}
+
+.srow.stem-row .stem-name {
+  padding-left: 10px;
+}
+
+/* The mix row's place while the recording is looked up: an empty, quiet control. */
+.srow.pending .srow-label {
+  color: var(--sub);
+}
+
+.ctl-pending {
+  display: block;
+  width: var(--ctl-w);
+  height: var(--ctl);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 /* "mix ›": the mix row's name folds the parts list under it open and shut. */
@@ -1887,9 +1965,46 @@ kbd {
   justify-content: flex-end;
 }
 
-.setup .srow-control.wide .select {
+/* The part picker: as wide as its names need, up to ~200px, right edge with the others. */
+.setup .srow-control.wide .select-wrap {
   width: 100%;
+  max-width: 200px;
   min-width: var(--ctl-w);
+}
+
+/* A select whose closed text is a face laid over it (the part picker): the list keeps full names. */
+.select-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.setup .select-wrap .select {
+  width: 100%;
+}
+
+.select-wrap .select {
+  -webkit-text-fill-color: transparent;
+}
+
+.select-wrap option {
+  -webkit-text-fill-color: initial;
+}
+
+.select-face {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Where the select's own text would start (border, padding, Chrome's inset) and its arrow begins. */
+  left: 13px;
+  right: 22px;
+  font: 13px var(--mono);
+  line-height: var(--ctl);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .reset {

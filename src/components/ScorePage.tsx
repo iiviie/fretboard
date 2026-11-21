@@ -2,19 +2,19 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import { learningFor } from '../data/library';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
-import { fitNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
+import { closedNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { chordSequence } from '../lib/sheet';
-import { layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
+import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { audioUrl, beatClock, type NoteSync } from '../lib/track';
+import { audioUrl, beatClock, isPageUrl, type NoteSync } from '../lib/track';
 import { useChordSheet } from './chordSheet';
 import { Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
-import { dockTop, scrollBehavior, useRails, useSetupRail, useWholeRail } from './layout';
-import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
+import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
+import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
 import { LoadingBar, Player, Rate, ScreenSkeleton, Tempo, screenClass } from './SongPage';
@@ -81,8 +81,8 @@ type TabLayout = 'page' | 'tape';
 const CHORD_LANE = 26;
 /** Extra room between the chord names and the sung pitch line under them. */
 const VOICE_GAP = 10;
-/** About how wide a chord name is (mono, 14.5px), for keeping neighbours apart. */
-const chordWidth = (name: string) => name.length * 8.8 + 6;
+/** About how wide a chord name is (mono, 14.5px, with its chip's 3px either side), for keeping neighbours apart. */
+const chordWidth = (name: string) => name.length * 8.8 + 12;
 
 function ScoreView({ score, href }: { score: Score; href: string }) {
   const learning = learningFor(href);
@@ -126,6 +126,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!sync;
   // While another part of the same song lines up, the recording's rows (the mixer) hold.
   const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  // Still looking for the recording: the mixer's row keeps its place meanwhile.
+  const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
   const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
 
   // Beat ⇄ second map through every placed note and bar line.
@@ -139,6 +141,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   }, [sync, sounding, score]);
   // Real start time of every event (rests included), for the tape.
   const eventTimes = useMemo(() => (clock ? events.map((e) => clock.toTime(e.t)) : null), [clock, events]);
+  // And of every bar line, on the same map: the bar the playhead is in is the bar the player names.
+  const barStarts = useMemo(() => (clock ? barTimes(score, clock.toTime) : null), [clock, score]);
 
   const [cue, setCue] = useState(0);
   const [synthPlaying, setSynthPlaying] = useState(false);
@@ -166,7 +170,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const live = useRef(false);
   live.current = playing;
 
-  const barOf = useCallback((beat: number) => Math.max(0, score.measures.findIndex((m) => beat >= m.start && beat < m.start + m.beats)), [score]);
+  // Past the tab's last note the last bar is still the bar (not the first): the tape still shows it.
+  const barOf = useCallback((beat: number) => barAt(score, beat), [score]);
   const cueBar = barOf(cue);
   const loop = useMemo(() => {
     if (!loopBars) return null;
@@ -348,6 +353,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // One column: the "adjust" panel floats over the tab and ends above the player, scrolling inside.
   const panelRef = useRef<HTMLDivElement>(null);
   useWholeRail(panelRef, `${wide}|${adjust}`, dockTop);
+  // Esc or a click outside closes it, and focus goes back to "adjust".
+  const adjustRef = useRef<HTMLButtonElement>(null);
+  useDismiss(!wide && adjust, () => setAdjust(false), panelRef, adjustRef);
   const bar = now?.bar ?? cueBar;
   const status =
     prefs.sound === 'synth'
@@ -394,7 +402,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <Row label="layout" hint={<><p><b>Tape</b> · notes slide past a fixed line at the moment they're really played, showing how long each rings.</p><p><b>Page</b> · rows of tab with rhythm, turned like pages.</p></>}>
           <Seg label="Layout" options={['tape', 'page'] as const} value={layout} onChange={setLayout} />
         </Row>
-        <Row label="loop" hint={<>Repeats a few bars from where you are, so you can practise a hard bit. Click a note first to choose where the loop starts{loopBars ? <> (now bar {cueBar + 1})</> : null}.</>}>
+        <Row label="loop" hint={<>Repeats a few bars from where you are, so you can practise a hard bit. Click a note first to choose where the loop starts{loopBars ? <> (now bar {barName(score, cueBar)})</> : null}.</>}>
           <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => setLoopBars(n)} render={(n) => (n ? `${n}` : 'off')} />
         </Row>
         {chordsKnown && (
@@ -408,7 +416,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           <Seg label="Play" options={['recording', 'synth'] as const} value={useRec || synced.status !== 'none' ? prefs.sound : 'synth'} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
         {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
-        {!recRows && (
+        {!recRows && recPending && <MixPending />}
+        {!recRows && !recPending && (
           <Row label="click" hint="A metronome tick on every beat.">
             <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
           </Row>
@@ -416,11 +425,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       </Group>
       <div className="setup-links">
         <Hint text={<>This tab on {score.source?.name}{score.arranger && <>, transcribed by {score.arranger}</>}.</>} side="right">
+          {/* Named for where it lives ("songsterr ↗", "flat.io ↗"): short enough to keep the links on one line. */}
           <a className="link" href={score.source?.url} target="_blank" rel="noreferrer">
-            tab source ↗
+            {score.source?.name.toLowerCase() ?? 'tab source'} ↗
           </a>
         </Hint>
-        {synced.track && (
+        {synced.track && isPageUrl(synced.track.source.url) && (
           <Hint text={<>The recording that plays: {synced.track.source.title}{synced.track.source.uploader && <> · {synced.track.source.uploader}</>}</>} side="right">
             <a className="link" href={synced.track.source.url} target="_blank" rel="noreferrer">
               recording ↗
@@ -443,7 +453,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               {partNow && <><b>{partNow}</b> · </>}
               {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
             </span>
-            <button className={`pill ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
+            <button ref={adjustRef} className={`pill ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
               {adjust ? 'done' : 'adjust'}
             </button>
           </div>
@@ -461,14 +471,14 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       </div>
 
       {layout === 'page' && (lyrics || chordsKnown) && <Words lines={lyrics ?? []} line={now?.line ?? -1} word={now?.word ?? -1} />}
-      {layout === 'tape' && eventTimes && sync ? (
+      {layout === 'tape' && eventTimes && barStarts && sync ? (
         <Tape
           ref={tape}
           lyrics={lyrics}
           score={score}
           events={events}
           times={eventTimes}
-          bars={sync.bars}
+          bars={barStarts}
           contour={score.melody === 'instrument' ? null : sync.contour}
           onSeek={seek}
           loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null}
@@ -510,8 +520,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       >
         <span className="now">
           <b className="bar-no">
-            bar {bar + 1}
-            <small> / {score.measures.length}</small>
+            bar {barName(score, bar)}
+            <small> / {barTotal(score)}</small>
           </b>
           <span className="beats" aria-hidden="true">
             {Array.from({ length: score.beatsPerBar }, (_, i) => (
@@ -568,17 +578,19 @@ function ChordNames({ placed, marks, onChord }: { placed: { i: number; x: number
 }
 
 /** Where the sounding chord's name stops on the tape once the tab carries it off to the left (px into the view, past its fade). */
-const PIN = 34;
+const PIN = 37;
 
 /**
- * The part picker. It takes the row's free width; a name still too long for it loses its
- * middle ("acoustic…(right)"), never its end, so two parts never look the same.
+ * The part picker: the open list shows every part's full name. Closed, the name is cut at its
+ * end (CSS ellipsis) in a control no wider than ~200px; where that cut would make two parts read
+ * the same, the words they share are shortened instead ("ac. gtr (left)"). The closed text is a
+ * face laid over the select (whose own text is hidden), so the list can keep the full names.
  */
 function PartSelect({ names, values, value, onChange }: { names: string[]; values: number[]; value: number; onChange: (v: number) => void }) {
-  const ref = useRef<HTMLSelectElement>(null);
+  const face = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState(99);
   useLayoutEffect(() => {
-    const el = ref.current;
+    const el = face.current;
     if (!el) return;
     const measure = () => {
       const cs = getComputedStyle(el);
@@ -586,24 +598,28 @@ function PartSelect({ names, values, value, onChange }: { names: string[]; value
       if (!c) return;
       c.font = `${cs.fontSize} ${cs.fontFamily}`;
       const ch = c.measureText('mmmmmmmmmm').width / 10 || 7.8;
-      // Room for the text: the box less its padding and the arrow (~20px).
-      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20;
-      setFit(Math.max(6, Math.floor(room / ch)));
+      setFit(Math.max(4, Math.floor(el.clientWidth / ch + 0.01)));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const shown = useMemo(() => fitNames(names, fit), [names, fit]);
+  const closed = useMemo(() => closedNames(names, fit), [names, fit]);
+  const i = values.indexOf(value);
   return (
-    <select ref={ref} className="select" aria-label={`Part: ${names[values.indexOf(value)] ?? ''}`} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-      {values.map((v, i) => (
-        <option key={v} value={v}>
-          {shown[i]}
-        </option>
-      ))}
-    </select>
+    <span className="select-wrap">
+      <select className="select" aria-label={`Part: ${names[i] ?? ''}`} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {values.map((v, k) => (
+          <option key={v} value={v}>
+            {names[k]}
+          </option>
+        ))}
+      </select>
+      <span className="select-face" ref={face} aria-hidden="true">
+        {closed[i] ?? ''}
+      </span>
+    </span>
   );
 }
 
@@ -791,7 +807,7 @@ const Tape = memo(
                 <g key={b}>
                   <line x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
                   <text x={x(t) + 4} y={sy(strings - 1) - 8} className="t-num">
-                    {score.measures[b]?.number ?? b + 1}
+                    {barName(score, b)}
                   </text>
                   {section && (
                     <text x={x(t) + 4} y={sy(strings - 1) - 22} className="t-section">

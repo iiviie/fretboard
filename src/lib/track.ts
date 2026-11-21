@@ -86,6 +86,19 @@ export const syncRequest = <T>(body: object, signal?: AbortSignal) =>
 
 export const audioUrl = (id: string, stem?: string) => `/api/audio/${id}${stem ? `/${stem}` : ''}`;
 
+/**
+ * A link a person can open: http(s), and not an API address (SoundCloud search results only
+ * carry `api.soundcloud.com/tracks/…`, which shows nothing in a browser).
+ */
+export function isPageUrl(url: string | null | undefined): url is string {
+  try {
+    const u = new URL(url ?? '');
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname !== 'api.soundcloud.com';
+  } catch {
+    return false;
+  }
+}
+
 /** The track id in a plain recording URL from `audioUrl(id)`, or null. */
 export const trackIdOf = (url: string | null) => (url && /^\/api\/audio\/([a-z0-9-]+)$/.exec(url)?.[1]) || null;
 

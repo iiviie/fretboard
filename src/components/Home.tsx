@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor } from '../lib/routes';
 import { getRecent } from '../lib/storage';
@@ -9,6 +10,8 @@ export default function Home() {
   const recent = getRecent()
     .filter((r) => !learningHrefs.has(r.href))
     .slice(0, 5);
+  const rows = useRef<HTMLDivElement>(null);
+  useWholeRows(rows, recent.map((r) => r.href).join());
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -43,19 +46,22 @@ export default function Home() {
       </section>
 
       {recent.length > 0 && (
-        <section className="list">
+        <section className="list recent">
           <h2 className="label">recent</h2>
-          {recent.map((r) => (
-            <div key={r.href} className="row">
-              <a className="row-main" href={r.href}>
-                <span className="row-title">{r.title}</span>
-                <span className="row-sub">{r.artist}</span>
-              </a>
-              <span className="row-views">
-                <a href={r.href}>{r.type.toLowerCase()}</a>
-              </span>
-            </div>
-          ))}
+          {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
+          <div className="recent-rows" ref={rows}>
+            {recent.map((r) => (
+              <div key={r.href} className="row">
+                <a className="row-main" href={r.href}>
+                  <span className="row-title">{r.title}</span>
+                  <span className="row-sub">{r.artist}</span>
+                </a>
+                <span className="row-views">
+                  <a href={r.href}>{r.type.toLowerCase()}</a>
+                </span>
+              </div>
+            ))}
+          </div>
         </section>
       )}
 

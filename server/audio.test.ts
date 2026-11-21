@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isTrackId } from '../src/lib/stems';
-import { parseRange, pruneMixes, roundGains, slug, sweepStale, trackIdFor } from './audio';
+import { isPageUrl } from '../src/lib/track';
+import { pageUrl, parseRange, pruneMixes, roundGains, slug, sweepStale, trackIdFor } from './audio';
 
 describe('parseRange', () => {
   const size = 1000;
@@ -63,6 +64,24 @@ describe('track ids', () => {
     expect(trackIdFor('宇多田ヒカル!', '初恋')).toBe(jp);
     expect(trackIdFor('Кино', 'Группа крови')).not.toBe(jp);
     expect(trackIdFor('', '')).toMatch(/^t-/);
+  });
+});
+
+describe('recording page links', () => {
+  it('prefer the page a person can open over the API address', () => {
+    // What yt-dlp prints for the chosen entry, then the search result's own fields.
+    expect(pageUrl('https://soundcloud.com/someone/a-song\n', undefined, 'https://api.soundcloud.com/tracks/123')).toBe('https://soundcloud.com/someone/a-song');
+    expect(pageUrl('', 'https://soundcloud.com/someone/b', 'https://api.soundcloud.com/tracks/1')).toBe('https://soundcloud.com/someone/b');
+    expect(pageUrl('WARNING: something\nhttps://soundcloud.com/x/y')).toBe('https://soundcloud.com/x/y');
+  });
+  it('keep the API address when nothing better is known (the app then hides the link)', () => {
+    expect(pageUrl('', undefined, 'https://api.soundcloud.com/tracks/123')).toBe('https://api.soundcloud.com/tracks/123');
+    expect(pageUrl(undefined, null)).toBe('');
+    expect(isPageUrl('https://api.soundcloud.com/tracks/123')).toBe(false);
+    expect(isPageUrl('https://soundcloud.com/a/b')).toBe(true);
+    expect(isPageUrl('javascript:alert(1)')).toBe(false);
+    expect(isPageUrl('')).toBe(false);
+    expect(isPageUrl(undefined)).toBe(false);
   });
 });
 
