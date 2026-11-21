@@ -46,6 +46,8 @@ export function useRecording(src: string | null) {
     const a = new Audio(src);
     a.preload = 'auto';
     a.preservesPitch = true;
+    // For checking playback from the browser console while developing.
+    if (import.meta.env.DEV) (window as unknown as { __rec?: HTMLAudioElement }).__rec = a;
     return a;
   }, [src]);
   const [playing, setPlaying] = useState(false);
