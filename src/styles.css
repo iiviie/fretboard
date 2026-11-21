@@ -1450,9 +1450,10 @@ a.opt:hover,
   min-height: 0;
   display: grid;
   grid-template-columns: 1fr auto;
-  align-items: start;
+  /* Centred like a page of text; if it doesn't fit, start at the top so the current line stays visible. */
+  align-items: safe center;
   gap: 32px;
-  padding-top: 4vh;
+  padding: 2vh 0 6vh;
   overflow: hidden;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent 100%);
 }

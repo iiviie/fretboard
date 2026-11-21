@@ -161,6 +161,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       const key = `${bar}|${beat}|${ev}|${line}|${word}`;
       if (key !== last.current) {
         last.current = key;
+        // Highlights go straight to the DOM: re-rendering hundreds of notes per beat is wasted work.
+        tab.current?.highlight(ev);
+        tape.current?.highlight(ev, line, word);
         setNow({ bar, beat, ev, line, word });
       }
     },
@@ -251,6 +254,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   useEffect(() => {
     if (!playing) show(cue);
+    else last.current = '';
   }, [cue, playing, layout, clock]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toBar = useCallback(
@@ -383,9 +387,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
       {layout === 'page' && lyrics && <Words lines={lyrics} line={now?.line ?? -1} word={now?.word ?? -1} />}
       {layout === 'tape' && eventTimes && sync ? (
-        <Tape ref={tape} lyrics={lyrics} lyricNow={now ? { line: now.line, word: now.word } : null} score={score} events={events} times={eventTimes} bars={sync.bars} contour={score.melody === 'instrument' ? null : sync.contour} current={now?.ev ?? null} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
+        <Tape ref={tape} lyrics={lyrics} score={score} events={events} times={eventTimes} bars={sync.bars} contour={score.melody === 'instrument' ? null : sync.contour} onSeek={seek} loop={loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null} />
       ) : (
-        <ScoreTab ref={tab} score={score} current={now?.ev ?? null} loop={loop} onSeek={seek} />
+        <ScoreTab ref={tab} score={score} loop={loop} onSeek={seek} />
       )}
 
       <Player
@@ -437,6 +441,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
 interface TapeHandle {
   moveTo: (time: number | null) => void;
+  highlight: (ev: number, line: number, word: number) => void;
 }
 
 /** "Chris Isaak | Sanken CU-41 | Lead Vocals" → "lead vocals". */
@@ -463,12 +468,10 @@ const Tape = memo(
       bars: number[];
       contour: NoteSync['contour'] | null;
       lyrics: LyricLine[] | null;
-      lyricNow: { line: number; word: number } | null;
-      current: number | null;
       loop: { from: number; to: number } | null;
       onSeek: (e: ScoreEvent) => void;
     }
-  >(function Tape({ score, events, times, bars, contour, lyrics, lyricNow, current, loop, onSeek }, ref) {
+  >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek }, ref) {
     const strip = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(900);
@@ -548,6 +551,15 @@ const Tape = memo(
           const tt = time ?? times[0] ?? 0;
           strip.current.style.transform = `translateX(${head - x(tt)}px)`;
         },
+        highlight(ev, line, word) {
+          const root = strip.current;
+          if (!root) return;
+          root.querySelectorAll('.tn.on').forEach((n) => n.classList.remove('on'));
+          if (ev >= 0) root.querySelector(`.tn[data-ev="${ev}"]`)?.classList.add('on');
+          root.querySelectorAll('.word.line, .word.sung').forEach((n) => n.classList.remove('line', 'sung'));
+          if (line >= 0)
+            root.querySelectorAll<SVGTextElement>(`.word[data-line="${line}"]`).forEach((n) => n.classList.add(Number(n.dataset.word) <= word ? 'sung' : 'line'));
+        },
       }),
       [head, times, t0], // eslint-disable-line react-hooks/exhaustive-deps
     );
@@ -583,9 +595,8 @@ const Tape = memo(
               const t = times[i];
               const nextT = times.slice(i + 1).find((_, k) => !events[i + 1 + k].rest) ?? t + 1;
               const ring = Math.max(0.12, Math.min(nextT, t + e.dur * 1.6) - t);
-              const on = current === i;
               return (
-                <g key={i} className={`tn ${on ? 'on' : ''}`} onClick={() => onSeek(e)}>
+                <g key={i} className="tn" data-ev={i} onClick={() => onSeek(e)}>
                   {e.notes.map((n) => {
                     const label = String(n.fret);
                     const w = label.length * 7.6 + 8;
@@ -597,7 +608,7 @@ const Tape = memo(
                         <text x={x(t)} y={sy(n.string) + 4.5} textAnchor="middle" className="fret">
                           {n.tied ? '·' : label}
                         </text>
-                        {!n.tied && contour && <circle cx={x(t)} cy={py(m)} r={on ? 4 : 2.6} className="dot" />}
+                        {!n.tied && contour && <circle cx={x(t)} cy={py(m)} r={3} className="dot" />}
                       </g>
                     );
                   })}
@@ -609,7 +620,9 @@ const Tape = memo(
                 key={i}
                 x={w.x}
                 y={WORDS_Y}
-                className={`word ${lyricNow && w.line === lyricNow.line ? (w.word <= lyricNow.word ? 'sung' : 'line') : ''} ${w.first ? 'first' : ''}`}
+                data-line={w.line}
+                data-word={w.word}
+                className={`word ${w.first ? 'first' : ''}`}
               >
                 {w.text}
               </text>
@@ -644,6 +657,7 @@ const Tape = memo(
 
 interface TabHandle {
   moveCursor: (beat: number | null) => void;
+  highlight: (ev: number) => void;
 }
 
 const LEFT = 26;
@@ -652,8 +666,8 @@ const ROW = 14;
 const STEM = 20;
 
 const ScoreTab = memo(
-  forwardRef<TabHandle, { score: Score; current: number | null; loop: { from: number; to: number } | null; onSeek: (e: ScoreEvent) => void }>(function ScoreTab(
-    { score, current, loop, onSeek },
+  forwardRef<TabHandle, { score: Score; loop: { from: number; to: number } | null; onSeek: (e: ScoreEvent) => void }>(function ScoreTab(
+    { score, loop, onSeek },
     ref,
   ) {
     const wrap = useRef<HTMLDivElement>(null);
@@ -671,7 +685,7 @@ const ScoreTab = memo(
 
     const rows = useMemo(() => layoutScore(score, width, LEFT), [score, width]);
     const events = useMemo(() => score.measures.flatMap((m) => m.events), [score]);
-    const currentEvent = current !== null ? events[current] : null;
+    const indexOf = useMemo(() => new Map(events.map((e, i) => [e, i])), [events]);
     const strings = score.tuning.length;
     const y = (s: number) => TOP + 8 + (strings - 1 - s) * ROW;
     const staffBottom = y(0);
@@ -681,6 +695,12 @@ const ScoreTab = memo(
     useImperativeHandle(
       ref,
       () => ({
+        highlight(ev) {
+          const root = wrap.current;
+          if (!root) return;
+          root.querySelectorAll('.ev.on').forEach((n) => n.classList.remove('on'));
+          if (ev >= 0) root.querySelectorAll(`.ev[data-ev="${ev}"]`).forEach((n) => n.classList.add('on'));
+        },
         moveCursor(beat) {
           let rowHit = -1;
           rows.forEach((row, i) => {
@@ -710,7 +730,7 @@ const ScoreTab = memo(
       <div className="score-tab" ref={wrap}>
         {rows.map((row, ri) => (
           <div key={ri} className="score-row">
-            <RowSvg row={row} width={width} height={height} y={y} labels={labels} strings={strings} staffBottom={staffBottom} current={currentEvent} loop={loop} onSeek={onSeek} />
+            <RowSvg row={row} width={width} height={height} y={y} labels={labels} strings={strings} staffBottom={staffBottom} indexOf={indexOf} loop={loop} onSeek={onSeek} />
             <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: TOP - 2, height: staffBottom - TOP + 12 }} />
           </div>
         ))}
@@ -727,7 +747,7 @@ function RowSvg({
   labels,
   strings,
   staffBottom,
-  current,
+  indexOf,
   loop,
   onSeek,
 }: {
@@ -738,7 +758,7 @@ function RowSvg({
   labels: string[];
   strings: number;
   staffBottom: number;
-  current: ScoreEvent | null;
+  indexOf: Map<ScoreEvent, number>;
   loop: { from: number; to: number } | null;
   onSeek: (e: ScoreEvent) => void;
 }) {
@@ -792,9 +812,8 @@ function RowSvg({
       )}
 
       {placed.map((p, i) => {
-        const on = current === p.e;
         return (
-          <g key={'e' + i} className={on ? 'ev on' : 'ev'}>
+          <g key={'e' + i} className="ev" data-ev={indexOf.get(p.e)}>
             {p.e.notes.map((n) => {
               const label = n.tied ? `(${n.fret})` : String(n.fret);
               const w = label.length * 7.2 + 3;

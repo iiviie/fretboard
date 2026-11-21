@@ -93,7 +93,8 @@ export function useRecording(src: string | null) {
   }, []);
   const now = useCallback(() => elRef.current?.currentTime ?? 0, []);
 
-  return { ready: !!el, playing, duration, rate, play, pause, seek, setRate, now };
+  // One stable object per state, so callbacks that depend on it don't change every render.
+  return useMemo(() => ({ ready: !!el, playing, duration, rate, play, pause, seek, setRate, now }), [el, playing, duration, rate, play, pause, seek, setRate, now]);
 }
 
 /** Calls `frame` every animation frame while `on` is true. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { learningBySong, learningFor, type View } from '../data/library';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
@@ -141,6 +141,7 @@ function viewsFor(song: Song, href: string): View[] {
     .map((label) => ({ label, href: hrefFor.ug(best.get(label)!.url), from: 'ultimate guitar' }));
 }
 
+const noop = () => {};
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
 const RATES = [1, 0.75, 0.5];
 
@@ -336,6 +337,15 @@ function SongView({ song, href }: { song: Song; href: string }) {
   useFrames(useRec && rec.playing, followRecording);
 
   const [playingTab, setPlayingTab] = useState<number | null>(null);
+  // Stable callbacks so the (memoised) sheet only re-renders when the chord changes.
+  const onTabPlay = useCallback(
+    (i: number | null) => {
+      if (i !== null) stopSynth();
+      setPlayingTab(i);
+    },
+    [stopSynth],
+  );
+  const onTabEnd = useCallback((i: number) => setPlayingTab(isTabSong && i + 1 < tabCount ? i + 1 : null), [isTabSong, tabCount]);
 
   const changeAt = (i: number) => {
     const c = sync?.changes;
@@ -449,7 +459,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     if (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth - 40)
       row.scrollTo({ left: el.offsetLeft - 8, behavior: 'smooth' });
   }, [current, active]);
-  const sameKind = song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : [];
+  const sameKind = useMemo(() => (song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : []), [song]);
   const facts = [
     // The key lives in the setup; mention it here only when it's a guess.
     soundingKey && !song.keyFromSource && `key ${keyName(soundingKey).toLowerCase()} (est.)`,
@@ -486,7 +496,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo)) : null;
-  const setup = isTabSong ? null : (
+  const setup = useMemo(() => isTabSong ? null : (
     <div className="setup">
       <Group>
         <Row
@@ -572,6 +582,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
       </div>
     </div>
+  ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, originalKey],
   );
 
   const strumRow = !isTabSong && pattern && (
@@ -604,6 +617,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
       <ChordDiagram name={c} shape={shapeFor(c)} size={size} lefty={prefs.lefty} showFingers={false} />
     </button>
   );
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shapeGrid = useMemo(() => shown.map((c) => shapeButton(c, 0.55)), [shown, current, next, active, shapeFor, prefs.lefty]);
 
   return (
     <div className={`screen song layout-${layout} ${wide ? 'wide' : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
@@ -661,11 +677,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
             lefty={prefs.lefty}
             tabBpm={bpm}
             playingTab={playingTab}
-            onTabPlay={(i) => {
-              if (i !== null) stopSynth();
-              setPlayingTab(i);
-            }}
-            onTabEnd={(i) => setPlayingTab(isTabSong && i + 1 < tabCount ? i + 1 : null)}
+            onTabPlay={onTabPlay}
+            onTabEnd={onTabEnd}
           />
         </SheetWindow>
       )}
@@ -776,7 +789,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </div>
           {strumRow}
           <div className="label">all chords</div>
-          <div className="shape-grid">{shown.map((c) => shapeButton(c, 0.55))}</div>
+          <div className="shape-grid">{shapeGrid}</div>
         </aside>
       )}
     </div>
@@ -809,8 +822,8 @@ function SheetWindow({ activeId, follow, children }: { activeId: number | null; 
   );
 }
 
-/** Layout B: only the line being played, one before and two after, large; plus the chord to play now and next. */
-function FocusSheet({
+/** Layout B: only the line being played, one before and three after, large; plus the chord to play now and next. */
+const FocusSheet = memo(function FocusSheet({
   sections,
   activeId,
   display,
@@ -845,15 +858,16 @@ function FocusSheet({
   let at = lines.findIndex((l) => activeId !== null && l.ids.includes(activeId));
   if (at < 0) at = 0;
   const from = Math.max(0, at - 1);
-  const windowLines = lines.slice(from, at + 4);
-  const view: Section[] = windowLines.map((l, i) => ({ label: i === at - from || (i === 0 && from === at) ? l.label : '', lines: [l.line] }));
+  // Only rebuild the window (and re-render the sheet) when the line changes, not every beat.
+  const view: Section[] = useMemo(() => lines.slice(from, at + 4).map((l) => ({ label: '', lines: [l.line] })), [lines, from, at]);
+  const rowClass = useCallback((i: number) => (i + from === at ? 'now' : i + from < at ? 'past' : 'soon'), [from, at]);
   const label = lines[at]?.label;
   return (
     <div className="focus">
       <div className="focus-lines" key={from}>
         {label && <div className="focus-label">{label.toLowerCase()}</div>}
         <Sheet
-          sections={view.map((v) => ({ ...v, label: '' }))}
+          sections={view}
           display={display}
           shapeFor={shapeFor}
           activeId={activeId}
@@ -863,9 +877,9 @@ function FocusSheet({
           lefty={lefty}
           tabBpm={0}
           playingTab={null}
-          onTabPlay={() => {}}
-          onTabEnd={() => {}}
-          rowClass={(i) => (i + from === at ? 'now' : i + from < at ? 'past' : 'soon')}
+          onTabPlay={noop}
+          onTabEnd={noop}
+          rowClass={rowClass}
         />
       </div>
       <div className="focus-chords" aria-label="Now and next">
@@ -884,7 +898,7 @@ function FocusSheet({
       </div>
     </div>
   );
-}
+});
 
 function countLabel(i: number, division: number) {
   const perBeat = Math.max(1, division / 4);
