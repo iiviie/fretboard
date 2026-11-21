@@ -250,9 +250,7 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       const artist = (u.searchParams.get('artist') ?? '').trim();
       const title = (u.searchParams.get('title') ?? '').trim();
       if (!artist || !title) return send(res, 400, { error: 'Missing artist or title' });
-      const track = await ensureTrack(artist, title);
-      if (!track) return send(res, 502, { error: 'No recording for this song' });
-      return send(res, 200, track);
+      return send(res, 200, await ensureTrack(artist, title));
     }
     if (u.pathname.startsWith('/api/audio/')) {
       const [id, stem] = u.pathname.slice(11).split('/');

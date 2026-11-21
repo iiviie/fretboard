@@ -47,13 +47,14 @@ export function slug(artist: string, title: string) {
 const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /**
- * A track's id: its slug, or a stable hash of the name when the artist or the title has no
- * Latin letters or digits (it would slug to nothing: every such song would share an id).
+ * A track's id: its slug, or a stable hash of the name when the slug would drop letters or
+ * digits (any non-Latin script: "愛 Love" and "恋 Love" must not share "love"). Latin letters,
+ * accented or not, keep the slug, so existing ids never change.
  */
 export function trackIdFor(artist: string, title: string) {
-  const lost = (x: string) => !slug(x, '') && loose(x) !== '';
+  const lossy = (x: string) => /[^\p{Script=Latin}0-9]/u.test(x.normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ''));
   const s = slug(artist, title);
-  return s && isTrackId(s) && !lost(artist) && !lost(title) ? s : 't-' + createHash('sha1').update(`${loose(artist)}|${loose(title)}`).digest('hex').slice(0, 12);
+  return s && isTrackId(s) && !lossy(artist) && !lossy(title) ? s : 't-' + createHash('sha1').update(`${loose(artist)}|${loose(title)}`).digest('hex').slice(0, 12);
 }
 
 export interface TrackInfo {
@@ -217,20 +218,23 @@ export function startStems(id: string): StemStatus {
   if (!trackInfo(id)) throw new AudioError(404, 'Unknown track');
   const st = stemStatus(id);
   if (st.state === 'ready' || st.state === 'running') return st;
-  const job: Job = { state: 'running', progress: 0 };
-  jobs.set(id, job);
   sweepStale();
-  // One split at a time: Demucs takes most of the machine (and the GPU) while it runs.
-  g.__fretboardStemQueue = (g.__fretboardStemQueue ?? Promise.resolve())
-    .then(() => splitForMixer(id, (p) => (job.progress = Math.max(job.progress, Math.min(0.99, p)))))
-    .then(
-      () => jobs.delete(id),
-      (e) => {
-        job.state = 'error';
-        job.error = humanError(e);
-        console.error(`[stems] ${id}:`, e);
-      },
-    );
+  const job: Job = { state: 'running', progress: 0 };
+  const fail = (e: unknown) => {
+    job.state = 'error';
+    job.error = humanError(e);
+    console.error(`[stems] ${id}:`, e);
+  };
+  jobs.set(id, job);
+  // Nothing may leave a job 'running' that isn't: the client would poll it forever.
+  try {
+    // One split at a time: Demucs takes most of the machine (and the GPU) while it runs.
+    g.__fretboardStemQueue = (g.__fretboardStemQueue ?? Promise.resolve())
+      .then(() => splitForMixer(id, (p) => (job.progress = Math.max(job.progress, Math.min(0.99, p)))))
+      .then(() => jobs.delete(id), fail);
+  } catch (e) {
+    fail(e);
+  }
   return stemStatus(id);
 }
 
@@ -337,35 +341,65 @@ const HOUR = 3600_000;
 /**
  * Leftovers of jobs that died with the server (a crash, a restart mid-render): partial mixes and
  * stems files, and decoded wavs, untouched for an hour. The running split's wav is never one.
+ * Housekeeping only: it never throws (stray files like .DS_Store, races with other jobs).
  */
-function sweepStale() {
-  const old = (f: string) => Date.now() - statSync(f).mtimeMs > HOUR;
+export function sweepStale(dirs = { tmp: TMP, mix: MIXES, stems: STEMS6 }) {
+  const files = (dir: string) => {
+    try {
+      return readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  };
+  const subdirs = (dir: string) => files(dir).filter((e) => e.isDirectory()).map((e) => join(dir, e.name));
   const sweep = (dir: string, match: (f: string) => boolean) => {
-    if (!existsSync(dir)) return;
-    for (const f of readdirSync(dir)) {
-      const p = join(dir, f);
+    for (const e of files(dir)) {
+      if (!e.isFile() || !match(e.name)) continue;
+      const p = join(dir, e.name);
       try {
-        if (match(f) && old(p)) rmSync(p, { force: true });
+        if (Date.now() - statSync(p).mtimeMs > HOUR) rmSync(p, { force: true });
       } catch {
         /* gone already */
       }
     }
   };
-  const running = new Set([...jobs].filter(([, j]) => j.state === 'running').map(([id]) => `${id}.wav`));
-  sweep(TMP, (f) => !running.has(f));
-  for (const d of existsSync(MIXES) ? readdirSync(MIXES) : []) sweep(join(MIXES, d), (f) => f.includes('.part.'));
-  for (const d of existsSync(STEMS6) ? readdirSync(STEMS6) : []) sweep(join(STEMS6, d), (f) => f.includes('.part.'));
+  try {
+    const running = new Set([...jobs].filter(([, j]) => j.state === 'running').map(([id]) => `${id}.wav`));
+    sweep(dirs.tmp, (f) => !running.has(f));
+    for (const d of [...subdirs(dirs.mix), ...subdirs(dirs.stems)]) sweep(d, (f) => f.includes('.part.'));
+  } catch (e) {
+    console.warn('[cache] sweep failed', e);
+  }
 }
 
 const MIX_KEEP = 12;
 /** Keep the most recently used mixes of a track, and none from an older stems version. */
 export function pruneMixes(dir: string) {
-  const files = readdirSync(dir)
-    .filter((f) => !f.includes('.part.'))
-    .map((f) => ({ f, old: !f.startsWith(`v${STEMS_VERSION}-`), at: statSync(join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.at - a.at);
-  const current = files.filter((x) => !x.old);
-  [...files.filter((x) => x.old), ...current.slice(MIX_KEEP)].forEach((x) => rmSync(join(dir, x.f), { force: true }));
+  // Never fails a request: two renders of a track can prune at once and delete under each other.
+  const at = (f: string) => {
+    try {
+      return statSync(join(dir, f)).mtimeMs;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    const files = readdirSync(dir)
+      .filter((f) => !f.includes('.part.'))
+      .map((f) => ({ f, old: !f.startsWith(`v${STEMS_VERSION}-`), at: at(f) }))
+      .filter((x): x is { f: string; old: boolean; at: number } => x.at !== null)
+      .sort((a, b) => b.at - a.at);
+    const current = files.filter((x) => !x.old);
+    for (const x of [...files.filter((x) => x.old), ...current.slice(MIX_KEEP)]) {
+      try {
+        rmSync(join(dir, x.f), { force: true });
+      } catch {
+        /* already gone, or not a file */
+      }
+    }
+  } catch (e) {
+    console.warn('[cache] prune failed', e);
+  }
 }
 
 /**
@@ -451,7 +485,7 @@ export function sync(body: any): Promise<unknown> {
  * (no header, or one we may ignore: malformed or multi-range), or 'unsatisfiable' (→ 416).
  */
 export function parseRange(header: string | undefined, size: number): { start: number; end: number } | null | 'unsatisfiable' {
-  const m = /^bytes=(\d*)-(\d*)$/.exec((header ?? '').trim());
+  const m = /^bytes=(\d*)-(\d*)$/i.exec((header ?? '').trim()); // the unit is case-insensitive (RFC 9110)
   if (!m || (!m[1] && !m[2])) return null;
   if (!m[1]) {
     // Suffix: the last n bytes.
