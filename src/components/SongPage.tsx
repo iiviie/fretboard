@@ -12,7 +12,7 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
-import { Group, Hint, Row, Seg, Stepper, Switch } from './Controls';
+import { Group, Hint, Inspector, Row, Seg, Stepper, Switch } from './Controls';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -82,19 +82,15 @@ function useSong(source: Source) {
 }
 
 /** The shape of a song page before it has loaded, so nothing jumps when it arrives. */
-export function ScreenSkeleton({ rails }: { rails: boolean }) {
-  const wide = useWide();
+export function ScreenSkeleton({ wide = false }: { wide?: boolean }) {
+  const two = useWide(1000);
   return (
-    <div className={`screen song ${wide && rails ? 'wide' : ''}`} aria-busy="true">
-      {wide && rails && <aside className="rail rail-left" />}
-      <div className="center">
-        <div className="sk sk-title" />
-        <div className="sk sk-sub" />
-        <div className="sk sk-line" />
-        <div className="sk sk-line short" />
-        <div className="sk sk-line" />
-      </div>
-      {wide && rails && <aside className="rail rail-right" />}
+    <div className={`screen song ${wide ? 'score' : ''} ${two && !wide ? 'two' : ''}`} aria-busy="true">
+      <div className="sk sk-title" />
+      <div className="sk sk-sub" />
+      <div className="sk sk-line" />
+      <div className="sk sk-line short" />
+      <div className="sk sk-line" />
     </div>
   );
 }
@@ -115,7 +111,7 @@ export default function SongPage({ source }: { source: Source }) {
         </a>
       </div>
     );
-  if (!song) return <ScreenSkeleton rails />;
+  if (!song) return <ScreenSkeleton />;
   return (
     <>
       <LoadingBar on={loading} />
@@ -145,7 +141,7 @@ const noop = () => {};
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
 const RATES = [1, 0.75, 0.5];
 
-/** Wide enough for the setup rail on the left and the chord rail on the right. */
+/** True when the window is at least `min` px wide (for side-by-side layouts). */
 export function useWide(min = 1180) {
   const [wide, setWide] = useState(() => matchMedia(`(min-width: ${min}px)`).matches);
   useEffect(() => {
@@ -430,6 +426,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         togglePlay();
       } else if (e.key === ']') set('transpose', prefs.transpose + 1);
       else if (e.key === '[') set('transpose', prefs.transpose - 1);
+      else if (e.key === ',') setSetupOpen((o) => !o);
       else if (e.key === 'ArrowRight' && !isTabSong) {
         e.preventDefault();
         jumpTo(activeIdx + 1);
@@ -448,8 +445,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
     return () => removeEventListener('keydown', on);
   }, [togglePlay, prefs.transpose, set, stopSynth, rec, jumpTo, activeIdx, isTabSong]);
 
-  const [more, setMore] = useState(false);
-  const wide = useWide();
+  const [setupOpen, setSetupOpen] = useState(false);
+  const closeSetup = useCallback(() => setSetupOpen(false), []);
+  // Lyrics with the now-column beside them, when there's room.
+  const twoCol = useWide(1000);
   const active = playing || playingTab !== null;
   const shapesRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -522,17 +521,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
           <Stepper label="capo" value={capo ? `fret ${capo}` : 'none'} canDown={capo > 0} canUp={capo < 9} onDown={() => set('capo', Math.max(0, capo - 1))} onUp={() => set('capo', Math.min(9, capo + 1))} />
         </Row>
       </Group>
-
-      {tip && (
-        <Hint title={`Capo on fret ${tip.capo}`} text={<>With the capo there, you play {tip.shapes.join(', ')}: mostly open chords, no barres. It sounds exactly the same.</>}>
-          <button className="suggest" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
-            <span>
-              <b>easier</b> with capo {tip.capo}
-            </span>
-            <span className="suggest-go">use</span>
-          </button>
-        </Hint>
-      )}
 
       <Group>
         <Row label="simplify" hint="Turns fancy chords into plain major or minor ones (Cmaj7 → C, Asus4 → A). Easier to play, a little less colour.">
@@ -652,67 +640,91 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shapeGrid = useMemo(() => shown.map((c) => shapeButton(c, 0.55)), [shown, current, next, active, shapeFor, prefs.lefty]);
 
-  return (
-    <div className={`screen song layout-${layout} ${wide ? 'wide' : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
-      {wide && setup && <aside className="rail rail-left">{setup}</aside>}
-      <div className="center">
-      <div className="screen-top">
-        <SongHeader title={title} artist={song.artist} views={views} current={href} />
-
-        {!wide && setup && (
-          <div className="config" role="toolbar" aria-label="Song settings">
-            <span className="summary">
-              key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
-              {prefs.simplify && ' · simplified'}
-            </span>
-            <button className={`pill ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
-              {more ? 'done' : 'adjust'}
-            </button>
-          </div>
-        )}
-        {!wide && more && setup && <div className="setup-panel">{setup}</div>}
-
-        <p className="facts">
-          {facts.join(' · ')}
-          {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
-        </p>
-        {!wide && tip && !more && (
-          <button className="suggest inline" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
-            <span>
-              <b>easier</b> with capo {tip.capo}: {tip.shapes.slice(0, 5).join(' ')}
-            </span>
-            <span className="suggest-go">use</span>
+  const nowColumn = (
+    <div className="now-col" aria-label="Now and next">
+      <div className="now-next">
+        {current && (
+          <button className={`nn now ${active ? 'live' : ''}`} onClick={() => playChord(current)} title="Click to hear it">
+            <span>{current}</span>
+            <ChordDiagram name={current} shape={shapeFor(current)} size={1.2} lefty={prefs.lefty} />
           </button>
         )}
+        {next && next !== current && (
+          <button className="nn soon" onClick={() => playChord(next)} title="Click to hear it">
+            <span>then {next}</span>
+            <ChordDiagram name={next} shape={shapeFor(next)} size={0.72} lefty={prefs.lefty} showFingers={false} />
+          </button>
+        )}
+      </div>
+      {strumRow}
+      {/* The whole set is for before you start; while playing it would only compete. */}
+      <div className={`overview ${active ? 'away' : ''}`} aria-hidden={active}>
+        <div className="label">chords in this song</div>
+        <div className="shape-grid">{shapeGrid}</div>
+      </div>
+    </div>
+  );
 
-        {!wide && shown.length > 0 && !isTabSong && (
+  return (
+    <div className={`screen song layout-${layout} ${twoCol ? 'two' : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
+      <div className="screen-top">
+        <SongHeader title={title} artist={song.artist} views={views} current={href} />
+        <div className="meta">
+          {setup && (
+            <button className="meta-key" data-opens-inspector onClick={() => setSetupOpen((o) => !o)} title="Key, capo and more">
+              key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
+              {prefs.simplify && <> · simplified</>}
+            </button>
+          )}
+          <span className="meta-facts">
+            {setup && ' · '}
+            {facts.join(' · ')}
+            {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
+          </span>
+          {tip && (
+            <Hint title={`Capo on fret ${tip.capo}`} text={<>With the capo there you play {tip.shapes.join(', ')}: mostly open chords, no barres. It sounds exactly the same.</>}>
+              <button className="chip-suggest" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+                easier with capo {tip.capo}
+              </button>
+            </Hint>
+          )}
+          {setup && (
+            <button className={`setup-btn ${setupOpen ? 'on' : ''}`} data-opens-inspector onClick={() => setSetupOpen((o) => !o)} aria-expanded={setupOpen} title="Setup (,)">
+              setup
+            </button>
+          )}
+        </div>
+        {!twoCol && shown.length > 0 && !isTabSong && (
           <div className="shapes" aria-label="Chord shapes" ref={shapesRow}>
             {shown.map((c) => shapeButton(c, 0.78))}
           </div>
         )}
-        {!wide && strumRow}
+        {!twoCol && strumRow}
       </div>
 
-      {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} />
-      ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
-          <Sheet
-            sections={song.sections}
-            display={display}
-            shapeFor={shapeFor}
-            activeId={activeId}
-            live={playing}
-            onChord={onChordClick}
-            tuning={song.tuning}
-            lefty={prefs.lefty}
-            tabBpm={bpm}
-            playingTab={playingTab}
-            onTabPlay={onTabPlay}
-            onTabEnd={onTabEnd}
-          />
-        </SheetWindow>
-      )}
+      <div className="body">
+        {layout === 'focus' && !isTabSong ? (
+          <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={twoCol ? null : current} next={twoCol ? null : next} />
+        ) : (
+          <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
+            <Sheet
+              sections={song.sections}
+              display={display}
+              shapeFor={shapeFor}
+              activeId={activeId}
+              live={playing}
+              onChord={onChordClick}
+              tuning={song.tuning}
+              lefty={prefs.lefty}
+              tabBpm={bpm}
+              playingTab={playingTab}
+              onTabPlay={onTabPlay}
+              onTabEnd={onTabEnd}
+            />
+          </SheetWindow>
+        )}
+        {twoCol && !isTabSong && nowColumn}
+      </div>
 
       <Player
         playing={active}
@@ -756,27 +768,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </span>
         )}
       </Player>
-      </div>
-      {wide && !isTabSong && (
-        <aside className="rail rail-right">
-          <div className="now-next" aria-label="Now and next">
-            {current ? (
-              <div className={`nn now ${active ? 'live' : ''}`}>
-                <span>{current}</span>
-                <ChordDiagram name={current} shape={shapeFor(current)} size={1.25} lefty={prefs.lefty} />
-              </div>
-            ) : null}
-            {next && next !== current && (
-              <div className="nn soon">
-                <span>then {next}</span>
-                <ChordDiagram name={next} shape={shapeFor(next)} size={0.8} lefty={prefs.lefty} showFingers={false} />
-              </div>
-            )}
-          </div>
-          {strumRow}
-          <div className="label">all chords</div>
-          <div className="shape-grid">{shapeGrid}</div>
-        </aside>
+
+      {setup && (
+        <Inspector open={setupOpen} onClose={closeSetup} title="setup">
+          {setup}
+        </Inspector>
       )}
     </div>
   );

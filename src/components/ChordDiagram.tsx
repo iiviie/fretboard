@@ -16,7 +16,8 @@ export default function ChordDiagram({ name, shape, size = 1, lefty = false, sho
   const frets = 5;
   const left = 20 * size;
   const top = 20 * size;
-  const width = left + sx * (strings - 1) + 12 * size;
+  // Same margin on both sides (the left one holds the fret number), so the grid sits centred under its name.
+  const width = left * 2 + sx * (strings - 1);
   const height = top + fy * frets + 8 * size;
 
   if (!shape) {

@@ -41,13 +41,15 @@ function HintCard({ anchor, title, text, side }: { anchor: HTMLElement; title?: 
   const card = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
-    // Beside the whole panel the anchor sits in (the settings rail), not on top of its controls.
-    const panel = anchor.closest('.rail, .setup-panel, .pop') as HTMLElement | null;
+    // Beside the whole panel the anchor sits in, not on top of its controls.
+    const panel = anchor.closest('.inspector, .pop') as HTMLElement | null;
     const r = anchor.getBoundingClientRect();
     const p = panel?.getBoundingClientRect();
     const a = p && side === 'right' ? { ...r.toJSON(), right: p.right, left: r.left, top: r.top, bottom: r.bottom, width: r.width, height: r.height } : r;
     const c = card.current!.getBoundingClientRect();
     let left = side === 'right' ? a.right + 14 : a.left + a.width / 2 - c.width / 2;
+    // A panel on the right edge: explain to its left instead.
+    if (side === 'right' && p && left + c.width > innerWidth - 12 && p.left - c.width - 14 > 12) left = p.left - c.width - 14;
     let top = side === 'right' ? a.top + a.height / 2 - c.height / 2 : a.top - c.height - 10;
     if (left + c.width > innerWidth - 12) {
       left = Math.max(12, a.left + a.width / 2 - c.width / 2);
@@ -93,13 +95,9 @@ export function Seg<T extends string | number>({
   );
 }
 
-/** An on/off switch. */
+/** On/off, written out: "off on", the chosen one lit. */
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
-  return (
-    <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}>
-      <i />
-    </button>
-  );
+  return <Seg label={label} options={['off', 'on'] as const} value={on ? 'on' : 'off'} onChange={(v) => onChange(v === 'on')} />;
 }
 
 /** ‹ value › — for stepping through keys or capo frets. */
@@ -139,4 +137,45 @@ export function Row({ label, hint, children }: { label: string; hint?: React.Rea
 
 export function Group({ children }: { children: React.ReactNode }) {
   return <div className="sgroup">{children}</div>;
+}
+
+/**
+ * Settings that are only needed now and then: a panel that slides over from
+ * the right and leaves the page where it was. Esc, ×, or a click outside closes it.
+ */
+export function Inspector({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Closed: out of the tab order and away from screen readers.
+    if (panel.current) panel.current.inert = !open;
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    const down = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (panel.current && !panel.current.contains(t) && !t.closest('[data-opens-inspector]')) onClose();
+    };
+    addEventListener('keydown', key, true);
+    addEventListener('mousedown', down);
+    panel.current?.querySelector<HTMLElement>('button, select, [tabindex]')?.focus({ preventScroll: true });
+    return () => {
+      removeEventListener('keydown', key, true);
+      removeEventListener('mousedown', down);
+    };
+  }, [open, onClose]);
+  return (
+    <aside ref={panel} className={`inspector ${open ? 'open' : ''}`} aria-label={title} aria-hidden={!open}>
+      <div className="inspector-head">
+        <span>{title}</span>
+        <button className="reset" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </div>
+      <div className="inspector-body">{children}</div>
+    </aside>
+  );
 }

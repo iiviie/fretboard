@@ -9,10 +9,10 @@ import { hrefFor } from '../lib/routes';
 import { layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
-import { Group, Row, Seg, Switch } from './Controls';
+import { Group, Inspector, Row, Seg, Switch } from './Controls';
 import { useFrames, useRecording, useSyncedTrack, useTimedLyrics } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
-import { LoadingBar, Player, ScreenSkeleton, Tempo, useWide } from './SongPage';
+import { LoadingBar, Player, ScreenSkeleton, Tempo } from './SongPage';
 import SongHeader from './SongHeader';
 
 export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: 'songsterr'; id: number; part?: number };
@@ -51,7 +51,7 @@ export default function ScorePage({ source }: { source: ScoreSource }) {
         <p className="note">couldn’t open this score: {error}</p>
       </div>
     );
-  if (!score) return <ScreenSkeleton rails={false} />;
+  if (!score) return <ScreenSkeleton wide />;
   const href = source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part ?? score.part);
   return (
     <>
@@ -276,7 +276,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       if (e.code === 'Space') {
         e.preventDefault();
         toggle();
-      } else if (e.key === 'ArrowRight') toBar(1);
+      } else if (e.key === ',') setAdjust((o) => !o);
+      else if (e.key === 'ArrowRight') toBar(1);
       else if (e.key === 'ArrowLeft') toBar(-1);
       else if (e.key === 'Escape') {
         stopSynth();
@@ -290,8 +291,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   }, [toggle, toBar, stopSynth, rec]);
 
   const views = learning?.views ?? [];
-  const wide = useWide();
   const [adjust, setAdjust] = useState(false);
+  const closeSetup = useCallback(() => setAdjust(false), []);
   const bar = now?.bar ?? cueBar;
   const status =
     prefs.sound === 'synth'
@@ -355,34 +356,29 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   );
 
   return (
-    <div className={`screen song score layout-${layout} ${wide ? 'wide' : ''} ${playing ? 'is-playing' : ''}`}>
-      {wide && <aside className="rail rail-left">{setup}</aside>}
-      <div className="center">
+    <div className={`screen song score layout-${layout} ${playing ? 'is-playing' : ''}`}>
       <div className="screen-top">
         <SongHeader title={title} artist={artist} views={views} current={href} />
-        {!wide && (
-          <div className="config" role="toolbar" aria-label="Tab settings">
-            <span className="summary">
-              {score.part !== undefined && score.tracks && <><b>{partName(score.tracks[score.part]?.name ?? '')}</b> · </>}
-              {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
-            </span>
-            <button className={`pill ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
-              {adjust ? 'done' : 'adjust'}
-            </button>
-          </div>
-        )}
-        {!wide && adjust && <div className="setup-panel">{setup}</div>}
-        <p className="facts">
-          {score.measures.length} bars · tuning {score.tuning.map((m) => pcName(m)).join(' ')}
-          {useRec && clock && (
-            <span>
-              {' '}
-              · in the recording {fmt(clock.start)}–{fmt(clock.end)}
-            </span>
-          )}
-          {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
-          {!useRec && !status && <span> · synth plays the notation’s rhythm</span>}
-        </p>
+        <div className="meta">
+          <button className="meta-key" data-opens-inspector onClick={() => setAdjust((o) => !o)} title="Part, layout, loop and more">
+            {score.part !== undefined && score.tracks && (
+              <>
+                <b>{partName(score.tracks[score.part]?.name ?? '')}</b> ·{' '}
+              </>
+            )}
+            {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+          </button>
+          <span className="meta-facts">
+            {' '}
+            · {score.measures.length} bars
+            {useRec && clock && <> · in the recording {fmt(clock.start)}–{fmt(clock.end)}</>}
+            {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
+            {!useRec && !status && <> · synth plays the notation’s rhythm</>}
+          </span>
+          <button className={`setup-btn ${adjust ? 'on' : ''}`} data-opens-inspector onClick={() => setAdjust((o) => !o)} aria-expanded={adjust} title="Setup (,)">
+            setup
+          </button>
+        </div>
       </div>
 
       {layout === 'page' && lyrics && <Words lines={lyrics} line={now?.line ?? -1} word={now?.word ?? -1} />}
@@ -432,7 +428,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           {!playing && <span className="next hint">space · ← →</span>}
         </span>
       </Player>
-      </div>
+      <Inspector open={adjust} onClose={closeSetup} title="setup">
+        {setup}
+      </Inspector>
     </div>
   );
 }
