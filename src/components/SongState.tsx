@@ -86,7 +86,7 @@ export function RecordingLine({
           <>
             The recording that plays: {track.source.title}
             {track.source.uploader && <> · {track.source.uploader}</>}.
-            {shown.recordingNote?.includes('uploaded by') && <> Someone else’s upload: it lines up with the sheet, but nothing proves it is the original recording rather than a faithful cover. Follow the link to hear whose it is.</>}
+            {/(^| · )(uploaded )?by /.test(shown.recordingNote ?? '') && <> Someone else’s upload: it lines up with the sheet, but nothing proves it is the original recording rather than a faithful cover. Follow the link to hear whose it is.</>}
             {shown.recordingNote?.includes('another cut') && <> Another cut of the song than the main release.</>}
             {shown.recordingNote?.includes('a little off pitch') && <> It sits a little off concert pitch.</>}
             {shown.recordingNote?.includes('unverified') && <> {shown.recordingWhy ?? 'No known length of the song was found to check it against.'}</>}
@@ -95,16 +95,24 @@ export function RecordingLine({
         side="right"
       >
         <a className="link" href={track.source.url} target="_blank" rel="noreferrer">
-          recording ↗{shown.recordingNote && <span className="dim-note"> · {shown.recordingNote}</span>}
+          recording ↗
         </a>
       </Hint>
     ) : null;
+  // Each of its notes is a word group of its own: the line may break between them, never inside one.
+  const notes = link && shown.recordingNote ? shown.recordingNote.split(' · ').map((n) => <span key={n} className="dim-note rec-note">{n}</span>) : null;
+  const linkAndNotes = link ? (
+    <>
+      {link}
+      {notes}
+    </>
+  ) : null;
   // A version that plays the song's recording can still be checked: both, side by side.
-  if (link && shown.offer !== 'check') return link;
+  if (link && shown.offer !== 'check') return linkAndNotes;
   if (link)
     return (
       <>
-        {link}
+        {linkAndNotes}
         <Hint text={<>Measures this version against the song’s recording (it’s already here, so this takes under a minute{queued ? `, ${queued}` : ''}); it becomes the song’s sheet only if it lines up better than the one it has.</>} side="right">
           <button className="link text-btn" onClick={() => onLineUp(links, [view])}>
             check this one

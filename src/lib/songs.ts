@@ -98,7 +98,13 @@ export interface Play {
 export function provenanceWords(p: Play['provenance']): string | null {
   if (!p) return null;
   // A long name is cut (the hint and the link say whose): the line never wraps.
-  if (p.kind === 'third-party') return p.uploader ? `uploaded by ${p.uploader.length > 16 ? `${p.uploader.slice(0, 15).trimEnd()}…` : p.uploader}` : 'someone else’s upload';
+  // The setup's column holds about 28 characters: "uploaded by" up to a 16-letter name, then "by <name>" (whole up to 26).
+  if (p.kind === 'third-party') {
+    const n = p.uploader;
+    if (!n) return 'someone else’s upload';
+    if (n.length <= 16) return `uploaded by ${n}`;
+    return `by ${n.length > 26 ? `${n.slice(0, 25).trimEnd()}…` : n}`;
+  }
   if (p.kind === 'requester') return p.file ? 'your file' : 'your link';
   return null;
 }

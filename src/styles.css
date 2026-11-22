@@ -3437,3 +3437,9 @@ button.step-val:hover {
   width: 52px;
   text-align: right;
 }
+
+/* "uploaded by …", "another cut": dim, each kept whole on its line. */
+.rec-note {
+  white-space: nowrap;
+  font-size: 12px;
+}

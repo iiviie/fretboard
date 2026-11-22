@@ -163,7 +163,8 @@ describe('whose upload the recording is', () => {
   it('says so for someone else’s upload and for yours; nothing for the artist’s or label’s', async () => {
     const { provenanceWords } = await import('./songs');
     expect(provenanceWords({ kind: 'third-party', uploader: 'someone', file: false })).toBe('uploaded by someone');
-    expect(provenanceWords({ kind: 'third-party', uploader: 'a very long uploader name indeed', file: false })).toBe('uploaded by a very long upl…');
+    expect(provenanceWords({ kind: 'third-party', uploader: 'Double Double Whammy', file: false })).toBe('by Double Double Whammy');
+    expect(provenanceWords({ kind: 'third-party', uploader: 'a very long uploader name indeed', file: false })).toBe('by a very long uploader name…');
     expect(provenanceWords({ kind: 'requester', uploader: '', file: true })).toBe('your file');
     expect(provenanceWords({ kind: 'requester', uploader: '', file: false })).toBe('your link');
     expect(provenanceWords({ kind: 'artist', uploader: 'The Band', file: false })).toBeNull();
