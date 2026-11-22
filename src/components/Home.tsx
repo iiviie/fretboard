@@ -97,7 +97,8 @@ export default function Home() {
   const songs = filterSongs(orderSongs(all, opened), q);
   const jobs = filterSongs((cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId)), q);
   // Recent songs that aren't in the list above (another version of one of them is: it's there).
-  const recent = getRecent()
+  // Until the catalog is known, which recents are catalog songs isn't: show none rather than flash them.
+  const recent = (cat || offline ? getRecent() : [])
     .filter((r) => !known.has(r.href) && !named.has(`${loose(r.artist)}|${loose(r.title)}`))
     .slice(0, 5);
   const list = useRef<HTMLDivElement>(null);
