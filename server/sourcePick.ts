@@ -12,7 +12,7 @@
  *    song (reference.ts) first, then score, then closeness. A hit that matches no version goes to
  *    the back, not out (it may be an unlisted cut).
  */
-import { matchVersion, type KnownVersion } from './pipeline/reference';
+import { matchVersion, primaryVersions, type KnownVersion } from './pipeline/reference';
 import { THRESHOLDS } from './pipeline/thresholds';
 
 /** Small capitals NFKC leaves alone ("ꜱʟᴏᴡᴇᴅ"), mapped to plain letters. */
@@ -143,8 +143,8 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
 }
 
 export interface RankedHit extends ScoredHit {
-  /** The known version its listed length matches (within the recording tolerance), or null. */
-  versionMatch: { source: string; kind: string; durationSec: number; off: number } | null;
+  /** The known version its listed length matches (within the recording tolerance), or null; primary: the song's main version. */
+  versionMatch: { source: string; kind: string; durationSec: number; off: number; primary?: boolean } | null;
   /** Position in the download order (1 = first), or null when it won't be tried. */
   rank: number | null;
   /** Listed length vs the nearest known version (fraction), or null when either is unknown. */
@@ -165,8 +165,12 @@ export function rankCandidates(scored: ScoredHit[], versions: KnownVersion[], un
     if (d === null || !versions.length) return null;
     return versions.map((v) => d / v.durationSec - 1).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
   };
+  const primary = primaryVersions(versions);
   const withMatch = scored.map((h, i) => {
-    const m = h.durationSec === null ? null : matchVersion(h.durationSec, versions);
+    // A length that matches the primary version beats one that only matches a secondary one
+    // (a radio edit among 20 MusicBrainz lengths matches almost anything).
+    const mp = h.durationSec === null ? null : matchVersion(h.durationSec, primary);
+    const m = mp ?? (h.durationSec === null ? null : matchVersion(h.durationSec, versions));
     const off = nearestOff(h.durationSec);
     const song = !h.rejected && h.score >= MIN_SCORE;
     const tooFar = song && off !== null && Math.abs(off) > unlistedCutMax;
@@ -175,13 +179,14 @@ export function rankCandidates(scored: ScoredHit[], versions: KnownVersion[], un
       i,
       eligible: song && !tooFar,
       skipped: tooFar ? `listed length ${h.durationSec} s is ${off! >= 0 ? '+' : ''}${Math.round(off! * 1000) / 10}% from the nearest known version: it can't be the song or an unlisted cut` : undefined,
-      versionMatch: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off } : null,
+      versionMatch: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off, primary: !!mp } : null,
       off,
     };
   });
+  const tier = (x: { versionMatch: { primary?: boolean } | null }) => (!x.versionMatch ? 0 : x.versionMatch.primary ? 2 : 1);
   const near = (x: { off: number | null }) => (x.off === null ? Infinity : Math.abs(x.off));
   const order = withMatch.sort(
-    (x, y) => Number(y.eligible) - Number(x.eligible) || Number(!!y.versionMatch) - Number(!!x.versionMatch) || y.h.score - x.h.score || near(x) - near(y) || x.i - y.i,
+    (x, y) => Number(y.eligible) - Number(x.eligible) || tier(y) - tier(x) || y.h.score - x.h.score || near(x) - near(y) || x.i - y.i,
   );
   let n = 0;
   return order.map((x) => ({

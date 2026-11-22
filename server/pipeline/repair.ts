@@ -88,7 +88,15 @@ async function repairChordsChoice(recipe: Recipe, log: Log): Promise<Report> {
   const scan = chordsM(r).scan;
   if (scan && c.shiftSource !== 'requester') {
     const sheet = c.shiftSource === 'scan' ? c.capo + c.tuningOffsetSemitones : c.soundingShift;
-    const d = shiftDecision(sheet, scan);
+    let d = shiftDecision(sheet, scan);
+    // A recording in another key than the sheet declares is evidence against the recording first
+    // (another performance): the scan may override the sheet only when something independent
+    // vouches for the recording's key (the requester supplied it; a second upload; another sheet version).
+    const vouch = recipe.recording?.origin === 'requester' ? 'the requester supplied the recording' : recipe.recording?.keyCheck?.vouchedBy;
+    if (d.source === 'scan' && !vouch) {
+      note(notes, `the scan prefers ${signed(asSigned(mod12(scan.bestShift)))} over the sheet's ${signed(sheet)} (margin ${round(scan.margin)}), but nothing independent vouches for this recording's key: the sheet's shift is kept`);
+      d = { shift: sheet, source: 'sheet', why: 'no voucher for the recording\'s key' };
+    }
     if (d.source === 'scan' && d.shift !== c.soundingShift) {
       log(`  shift: ${d.why}`);
       Object.assign(c, { soundingShift: d.shift, shiftSource: 'scan' });

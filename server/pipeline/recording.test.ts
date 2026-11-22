@@ -76,9 +76,14 @@ describe('ranking before download', () => {
 const probe = (durationSec: number, tuning = 0.02): RecProbe => ({ durationSec, tuningOffsetSemitones: tuning, rmsDb: -12, peak: 0.9, clipFraction: 0, silentFraction: 0, longestInnerSilenceSec: 0 });
 
 describe('judging a downloaded candidate', () => {
-  it('passes a known length in tune, and nothing else outright', () => {
+  it('passes a known length, and nothing else outright', () => {
     expect(judgeProbe(probe(201), 'x', [V(200)]).passes).toBe(true);
-    expect(judgeProbe(probe(201, 0.19), 'x', [V(200)])).toMatchObject({ passes: false, inTune: false });
+    // Off concert pitch with a matching length: the recording's own pitch, not a doctored copy.
+    const off = judgeProbe(probe(201, 0.19), 'x', [V(200)]);
+    expect(off).toMatchObject({ passes: true, inTune: false });
+    expect(off.why).toMatch(/off concert pitch/);
+    // Off pitch with no length match still marks a sped-up copy (it can't be an unlisted cut).
+    expect(judgeProbe(probe(193, 0.19), 'x', [V(200)])).toMatchObject({ passes: false, couldBeUnlistedCut: false });
     const cut = judgeProbe(probe(193), 'x', [V(200)]);
     expect(cut).toMatchObject({ passes: false, couldBeUnlistedCut: true, nearestOff: -0.035 });
     expect(judgeProbe(probe(150), 'x', [V(200)]).couldBeUnlistedCut).toBe(false);
@@ -140,7 +145,7 @@ describe('choosing the recording', () => {
     expect(c.message).toMatch(/--audio/);
   });
   it('takes an unlisted cut only when its content passes, the best evidence first', async () => {
-    const m = { u2: probe(193), u5: probe(207), u1: probe(150), u3: probe(201, 0.3) };
+    const m = { u2: probe(193), u5: probe(207), u1: probe(150), u3: probe(150) };
     const none = await chooseRecording(ranked, [V(200)], deps(m, {}).deps);
     expect(none.chosen).toBeNull();
     const one = await chooseRecording(ranked, [V(200)], deps(m, { u5: ['tab passes every gate'] }).deps);
@@ -175,5 +180,37 @@ describe('verdicts without a recording, or with the requester\'s', () => {
     expect(b.message).toMatch(/requester supplied/);
     const chords = st([check('scan best', 0, true, '', '')]);
     expect(overallOf({ reference: st([]), recording: b, chords, tab: skipped('x'), stems: skipped('x') }).chords).toBe('synced');
+  });
+});
+
+describe('the primary version and the key check', () => {
+  it('ranks a match to the version most sources agree on above a secondary one', async () => {
+    const { primaryVersions } = await import('./reference');
+    const versions = [V(420, 'songsterr'), V(414.5, 'youtube'), V(413.3, 'musicbrainz'), V(255.7, 'musicbrainz'), V(560, 'musicbrainz')];
+    expect(primaryVersions(versions).map((v) => v.durationSec).sort()).toEqual([413.3, 414.5, 420]);
+    const r = rankCandidates(scoreCandidates([{ title: 'Made Up Song', uploader: 'fan1', duration: 257.7, url: 'edit' }, { title: 'Made Up Song', uploader: 'fan2', duration: 412.3, url: 'album' }], A, T), versions);
+    expect(r.map((h) => [h.url, h.versionMatch?.primary])).toEqual([['album', true], ['edit', false]]);
+    expect(judgeProbe(probe(257.7), 'x', versions).why).toMatch(/secondary version/);
+  });
+  const ranked = rankCandidates(scoreCandidates([{ title: 'Made Up Song', uploader: 'fan1', duration: 200, url: 'u1' }, { title: 'Made Up Song', uploader: 'fan2', duration: 201, url: 'u2' }, { title: 'Made Up Song', uploader: 'fan3', duration: 199, url: 'u3' }], A, T), [V(200)]);
+  const deps = (keys: Record<string, number>, vouch?: number) => ({
+    fetch: async (h: { url: string }) => ({ file: h.url, sha256: h.url }),
+    probe: async () => probe(200),
+    keyCheck: async (h: { url: string }) => ({ sheetShift: 6, scanShift: keys[h.url], margin: 0.1 }),
+    sheetVouch: async (shift: number) => (shift === vouch ? 'another version' : null),
+  });
+  it('passes over a recording in another key than the sheet, for one in the sheet\'s key', async () => {
+    const c = await chooseRecording(ranked, [V(200)], deps({ u1: 2, u2: 6, u3: 6 }));
+    expect(c.chosen?.hit.url).toBe('u2');
+    expect(c.candidates.find((x) => x.url === 'u1')?.decision).toMatch(/probably another performance/);
+  });
+  it('takes another key only when something independent vouches for it, else none', async () => {
+    const none = await chooseRecording(ranked.slice(0, 1), [V(200)], deps({ u1: 2 }));
+    expect(none.chosen).toBeNull();
+    expect(none.message).toMatch(/different key from the song's chord sheet/);
+    const two = await chooseRecording(ranked, [V(200)], deps({ u1: 2, u2: 2, u3: 9 }));
+    expect(two.chosen?.keyCheck?.vouchedBy).toMatch(/2 different uploads/);
+    const sheet = await chooseRecording(ranked.slice(0, 1), [V(200)], deps({ u1: 2 }, 2));
+    expect(sheet.chosen?.keyCheck?.vouchedBy).toMatch(/another version of the sheet/);
   });
 });

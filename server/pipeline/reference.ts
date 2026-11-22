@@ -237,6 +237,32 @@ export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOL
   return out;
 }
 
+/**
+ * The song's primary version: the group of known versions within `tol` of each other that the most
+ * independent sources agree on (Songsterr's tempo map, YouTube, MusicBrainz); ties go to the group
+ * with the tab's own length, then an official YouTube upload, then the most uploads / recordings.
+ * Everything else (a radio edit, a compilation cut, a live take) is a secondary version.
+ */
+export function primaryVersions(versions: KnownVersion[], tol: number = THRESHOLDS.recording.versionTolerance): KnownVersion[] {
+  const sorted = [...versions].sort((a, b) => a.durationSec - b.durationSec);
+  let best: KnownVersion[] = [];
+  const score = (g: KnownVersion[]) => [
+    new Set(g.map((v) => v.source)).size,
+    Number(g.some((v) => v.source === 'songsterr')),
+    Number(g.some((v) => v.source === 'youtube' && /official/.test(v.kind))),
+    g.reduce((a, v) => a + v.count, 0),
+  ];
+  const better = (a: number[], b: number[]) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+  };
+  for (const v of sorted) {
+    const g = sorted.filter((x) => x.durationSec >= v.durationSec && x.durationSec <= v.durationSec * (1 + tol));
+    if (!best.length || better(score(g), score(best))) best = g;
+  }
+  return best;
+}
+
 /** The known version closest to `durationSec`, if within `tol`; with how far off it is. */
 export function matchVersion(durationSec: number, versions: KnownVersion[], tol: number = THRESHOLDS.recording.versionTolerance): { version: KnownVersion; off: number } | null {
   const scored = versions.map((v) => ({ version: v, off: (durationSec - v.durationSec) / v.durationSec })).sort((a, b) => Math.abs(a.off) - Math.abs(b.off));

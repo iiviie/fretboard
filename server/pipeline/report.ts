@@ -24,9 +24,11 @@ export interface Gate {
    * requester supplied this recording: it is used as they asked, labelled unverified), 'sheet' (the
    * sheet's capo / tuning note disagrees with the recording; the scan's shift is used), 'cut' (the
    * recording is another cut than the transcription's own, so its span may differ), 'approx' (the
-   * part's own onset gate is blind; independent drum and pitch checks place it: timing approximate).
+   * part's own onset gate is blind; independent drum and pitch checks place it: timing approximate),
+   * 'edit' (the recording matches a secondary version only: a shorter or other edit), 'pitch' (it
+   * sits off concert pitch while its length matches a known version: its own pitch).
    */
-  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet' | 'cut' | 'approx';
+  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet' | 'cut' | 'approx' | 'edit' | 'pitch';
 }
 
 export interface StageReport {
@@ -50,7 +52,7 @@ export interface Overall {
   chords: SyncVerdict;
   tab: SyncVerdict;
   /** ok-unlisted-cut: no source lists this length, but it is in tune and the chords or tab confirm it. */
-  recording: 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail' | 'none';
+  recording: 'ok' | 'ok-unlisted-cut' | 'ok-other-cut' | 'unverified' | 'fail' | 'none';
   /** ok also when the only doubt is how cleanly Demucs separated (the mixer's full mix stays exact). */
   stems: 'ok' | 'none';
   /** Stages that passed on their own but are unusable because the recording failed: redo the recording, not them. */

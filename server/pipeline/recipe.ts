@@ -46,6 +46,8 @@ export interface RecordingCandidate {
   probe?: CandidateProbe;
   /** What happened to it: chosen, failed its probe (why), not tried (why). */
   decision?: string;
+  /** Its key (chord scan) against the sheet's declared shift. */
+  keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string };
 }
 
 export interface CandidateProbe {
@@ -53,7 +55,7 @@ export interface CandidateProbe {
   durationSec: number;
   tuningOffsetSemitones: number;
   /** The known version the measured length matches, or null; and how far the nearest is. */
-  matchedVersion: { source: string; kind: string; durationSec: number; off: number } | null;
+  matchedVersion: { source: string; kind: string; durationSec: number; off: number; primary?: boolean } | null;
   nearestOff: number | null;
   /** Matches a known version and is in tune (and sane): taken outright. */
   passes: boolean;
@@ -78,6 +80,12 @@ export interface RecipeRecording {
   origin?: 'search' | 'requester' | 'cache';
   /** A requester's local file: its name and the sha256 of the file as given (the path is not kept). */
   requesterFile?: { name: string; sha256: string };
+  /**
+   * The recording's key (chord scan) against the sheet's declared shift. `vouchedBy`: what
+   * independent evidence lets a key that differs from the sheet's stand (the requester; a second
+   * upload in that key; another version of the sheet). Without it the scan never overrides the sheet.
+   */
+  keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string };
 }
 
 /** No recording qualified: what was found, and what the requester can supply. */
@@ -188,7 +196,8 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   additionalProperties: extra,
 });
 
-const VERSION_MATCH = nullable(obj({ source: str, kind: str, durationSec: num, off: num }));
+const VERSION_MATCH = nullable(obj({ source: str, kind: str, durationSec: num, off: num, primary: { type: 'boolean' } }, ['source', 'kind', 'durationSec', 'off']));
+const KEY_CHECK = obj({ sheetShift: int, scanShift: int, margin: num, vouchedBy: str }, ['sheetShift', 'scanShift', 'margin']);
 const CANDIDATE = obj(
   {
     title: str,
@@ -205,6 +214,7 @@ const CANDIDATE = obj(
       ['sha256', 'durationSec', 'tuningOffsetSemitones', 'matchedVersion', 'nearestOff', 'passes'],
     ),
     decision: str,
+    keyCheck: KEY_CHECK,
   },
   ['title', 'uploader', 'url', 'durationSec', 'score', 'chosen'],
 );
@@ -247,6 +257,7 @@ export const RECIPE_SCHEMA: Schema = {
         chosenBecause: str,
         candidatesConsidered: { type: 'array', items: CANDIDATE },
         apiUrl: str,
+        keyCheck: KEY_CHECK,
         origin: { enum: ['search', 'requester', 'cache'] },
         requesterFile: obj({ name: str, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       }, ['url', 'title', 'uploader', 'durationSec', 'sha256', 'chosenBecause', 'candidatesConsidered']),

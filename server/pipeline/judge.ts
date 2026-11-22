@@ -58,7 +58,8 @@ export function tabGates(m: TabMeasures, t = THRESHOLDS.tab): { gates: Gate[]; f
 
 /* ---------------- recording ---------------- */
 
-export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail';
+/** ok-other-cut: matches only a secondary known version (a shorter or other edit), never plain ok. */
+export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'ok-other-cut' | 'unverified' | 'fail';
 
 /** Every hard gate of a stage measured and passed (soft ones may warn). */
 export const contentPasses = (s: StageReport | undefined) => !!s && s.status !== 'skipped' && s.gates.length > 0 && s.gates.every((g) => g.severity === 'soft' || g.ok === true);
@@ -100,6 +101,7 @@ export function finalizeRecording(rec: StageReport, chords: StageReport | undefi
     verdict = 'unverified';
   } else if (rec.status === 'fail') verdict = 'fail';
   else if (rec.measurements.clearedBy && (rec.measurements.clearedBy as string[]).length) verdict = 'ok-unlisted-cut';
+  else if (length && length.caveat === 'edit') verdict = 'ok-other-cut';
   else if (length && length.ok === null) verdict = 'unverified';
   else verdict = 'ok';
   rec.measurements.verdict = verdict;

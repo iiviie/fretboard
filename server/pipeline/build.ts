@@ -13,7 +13,7 @@ import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, startS
 import { flatScore, getTab, songsterr } from '../ug';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
-import { knownVersions, matchVersion, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
+import { knownVersions, matchVersion, primaryVersions, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
 import { AUDIO, probe, PROBES, run, runSync, sha256, sha256File, since, STEMS4, STEMS6 } from './run';
 
 const readJson = (f: string): unknown => {
@@ -127,7 +127,12 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
   ctx.audioSha = await sha256File(ctx.audio);
   const { result: p, cached } = await probe<RecProbe>(ctx.id, { kind: 'recording', audio: ctx.audio }, ctx.audioSha);
   ctx.durationSec = p.durationSec;
-  const m = matchVersion(p.durationSec, ctx.versions);
+  // The primary version first (the one most sources agree on); a secondary one (a radio edit, a
+  // compilation cut) only when the recording matches no primary length.
+  const primary = primaryVersions(ctx.versions);
+  const mp = matchVersion(p.durationSec, primary);
+  const m = mp ?? matchVersion(p.durationSec, ctx.versions);
+  const secondary = !!m && !mp;
   ctx.matched = m;
   const nSources = new Set(ctx.versions.map((v) => v.source)).size;
   const nearest = [...ctx.versions].sort((a, b) => Math.abs(p.durationSec - a.durationSec) - Math.abs(p.durationSec - b.durationSec))[0];
@@ -136,7 +141,19 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
   // recording far from the only version known is still judged wrong (with the tuning gate beside it).
   const lengthGate = !ctx.versions.length
     ? check('matches a known version', null, null, `within ${T.recording.versionTolerance * 100}% of one`, 'Unverified: no independent length is known for this song.', 'soft')
-    : m
+    : m && secondary
+      ? {
+          ...check(
+            'matches a known version',
+            `${describe(m.version, m.off)}: a secondary version (a shorter or other edit), not the ${Math.round(primary[0]?.durationSec ?? 0)} s the sources agree on`,
+            false,
+            `within ${T.recording.versionTolerance * 100}% of the primary version`,
+            'A recording that only matches a secondary length (one of many MusicBrainz lengths: a radio edit, a compilation cut) is weaker evidence than one matching the version the sources agree on.',
+            'soft',
+          ),
+          caveat: 'edit' as const,
+        }
+      : m
       ? check('matches a known version', describe(m.version, m.off), nSources >= 2 ? true : null, `within ${T.recording.versionTolerance * 100}% of one`, nSources >= 2 ? 'A sped-up copy, a remix or an edit matches no known cut of the song.' : 'Single reference: only one source knows this song\'s length.', 'soft')
       : check(
           'matches a known version',
@@ -148,7 +165,14 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
   const gates: Gate[] = [
     drift(check('same file as recipe', ctx.audioSha.slice(0, 12), ctx.audioSha === rec.sha256, `sha256 ${rec.sha256.slice(0, 12)}…`, 'Every measurement and sync time refers to one exact file.', 'soft')),
     lengthGate,
-    gate('tuning offset |semitones|', Math.abs(p.tuningOffsetSemitones), '<', T.recording.tuningMaxAbs, 'A sped-up or pitch-shifted copy sits between semitones.'),
+    // Matched to a known version, a tuning offset is the recording's own pitch (a soft warning);
+    // with no length match it still marks a sped-up or pitch-shifted copy.
+    m
+      ? (() => {
+          const g = gate('tuning offset |semitones|', Math.abs(p.tuningOffsetSemitones), '<', T.recording.tuningMaxAbs, 'The length matches a known version, so an offset is the recording\'s own pitch (it sits off concert pitch), not a doctored copy; the chroma is computed at the measured tuning.', 'soft');
+          return g.ok === false ? { ...g, caveat: 'pitch' as const } : g;
+        })()
+      : gate('tuning offset |semitones|', Math.abs(p.tuningOffsetSemitones), '<', T.recording.tuningMaxAbs, 'With no length match, a recording between semitones is a sped-up or pitch-shifted copy.'),
     gate('loudness (dBFS RMS)', p.rmsDb, '>=', T.recording.minRmsDb, 'Silence or a broken download.'),
     gate('clipped samples', p.clipFraction, '<=', T.recording.maxClipFraction, 'A broken or badly made file.', 'soft'),
     gate('longest gap inside (s)', p.longestInnerSilenceSec, '<=', T.recording.maxSilentRunSec, 'A download with a hole in it.'),
@@ -159,7 +183,8 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
     status,
     measurements: {
       ...p,
-      matchedVersion: m ? { ...m.version, off: m.off } : null,
+      matchedVersion: m ? { ...m.version, off: m.off, primary: !secondary } : null,
+      primaryVersions: primary.map((v) => ({ source: v.source, durationSec: v.durationSec })),
       nearestVersion: nearest ? { ...nearest, off: round((p.durationSec - nearest.durationSec) / nearest.durationSec) } : null,
       sha256: ctx.audioSha, fileBytes: statSync(ctx.audio).size, cached },
     gates,

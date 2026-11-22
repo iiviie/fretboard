@@ -145,6 +145,7 @@ async function resolveRecording(
   checkContent: ChooseDeps['content'],
   log: (s: string) => void,
   linkName?: string,
+  keyDeps: Pick<ChooseDeps, 'keyCheck' | 'sheetVouch'> = {},
 ): Promise<{ recording: RecipeRecording | null; none?: RecordingNone }> {
   const song = { artist, title };
   if (link) {
@@ -153,6 +154,7 @@ async function resolveRecording(
     const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
     const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, why, ...pr } = p;
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
+    const kc = keyDeps.keyCheck ? await keyDeps.keyCheck({ url: got.url, title: got.title, uploader: got.uploader } as never, got.file, got.sha256).catch(() => null) : null;
     return {
       recording: {
         url: got.url,
@@ -163,6 +165,7 @@ async function resolveRecording(
         chosenBecause: `the requester supplied it; probe: ${why}${p.passes ? '' : ' (used as asked, judged by the build and labelled unverified if it fails)'}`,
         candidatesConsidered: [{ title: got.title, uploader: got.uploader, url: got.url, durationSec: got.durationSec, score: 0, chosen: true, rank: null, probe: pr, decision: 'chosen: the requester supplied it' }],
         origin: 'requester',
+        ...(kc ? { keyCheck: { ...kc, vouchedBy: 'the requester supplied this recording' } } : {}),
         ...(got.requesterFile ? { requesterFile: got.requesterFile } : {}),
       },
     };
@@ -175,7 +178,7 @@ async function resolveRecording(
     log(`SoundCloud search failed: ${(e as Error).message}`);
     return { recording: null, none: { message: `The search for a recording failed (${(e as Error).message.slice(0, 160)}); nothing was chosen. Run resolve again, or supply a recording with --audio.`, candidatesConsidered: [] } };
   }
-  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, log }, undefined, song);
+  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, ...keyDeps, log }, undefined, song);
   if (!c.chosen) return { recording: null, none: { message: c.message!, candidatesConsidered: c.candidates } };
   const h = c.chosen.hit;
   await installTrack(id, c.chosen.file, { duration: h.durationSec ?? c.chosen.probe.durationSec, ...song, source: { title: h.title, uploader: h.uploader, url: h.url } });
@@ -373,7 +376,33 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     const r = await buildSong(prov, (l) => log0(`    ${l}`), { audio: file, only: ['reference', 'recording', 'chords', 'tab'], onStage: opts.onStage });
     return (r.stages.recording.measurements.clearedBy as string[] | undefined) ?? [];
   };
-  const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, recLog, opts.audioName);
+  // The key check: the chord scan on a candidate file against the sheet's declared shift (capo +
+  // tuning, never a scan shift an earlier recording produced).
+  const keyCheck: ChooseDeps['keyCheck'] = async (h, file, sha) => {
+    if (!base.chords) return null;
+    const sheetShift = base.chords.capo + base.chords.tuningOffsetSemitones;
+    const prov: Recipe = {
+      ...base,
+      chords: { ...base.chords, soundingShift: sheetShift, shiftSource: 'sheet' },
+      recording: { url: h.url, title: h.title, uploader: h.uploader, durationSec: h.durationSec ?? 0, sha256: sha, chosenBecause: 'candidate', candidatesConsidered: [], origin: 'search' },
+    };
+    const r = await buildSong(prov, (l) => log0(`    ${l}`), { audio: file, only: ['reference', 'recording', 'chords'], onStage: opts.onStage });
+    const scan = r.stages.chords.measurements.scan as { bestShift: number; margin: number } | undefined;
+    return scan ? { sheetShift, scanShift: scan.bestShift > 6 ? scan.bestShift - 12 : scan.bestShift, margin: scan.margin } : null;
+  };
+  // Another version of the sheet declaring the key the recording is in vouches for it.
+  const sheetVouch: ChooseDeps['sheetVouch'] = async (shift) => {
+    if (!base.chords) return null;
+    const raw = await getTab(base.chords.url);
+    for (const v of raw.versions.filter((x) => x.url !== base.chords!.url && /chord/i.test(x.type)).slice(0, 6)) {
+      const o = await getTab(v.url).catch(() => null);
+      if (!o) continue;
+      const d = declaredShift({ capo: o.capo, tuning: o.tuning }, o.content);
+      if ((((d.soundingShift - shift) % 12) + 12) % 12 === 0) return `${v.url} (capo ${d.capo})`;
+    }
+    return null;
+  };
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, recLog, opts.audioName, { keyCheck, sheetVouch });
   base.recording = r.recording;
   if (r.none) base.recordingNone = r.none;
   return base;

@@ -16,7 +16,7 @@ import { downloadTrack, run, searchSoundCloud } from '../audio';
 import { rankCandidates, scoreCandidates, type RankedHit } from '../sourcePick';
 import type { CandidateProbe, RecipeRecording, RecordingCandidate, RecordingNone } from './recipe';
 import { round } from './report';
-import { knownVersions, matchVersion, type KnownVersion } from './reference';
+import { knownVersions, matchVersion, primaryVersions, type KnownVersion } from './reference';
 import { probe, PROBES, sha256File } from './run';
 import { THRESHOLDS } from './thresholds';
 
@@ -37,23 +37,30 @@ export interface RecProbe {
 /* ---------------- pure judgement ---------------- */
 
 /** A probed file against the known versions: does it pass outright, could it be an unlisted cut. */
-export function judgeProbe(p: RecProbe, sha: string, versions: KnownVersion[], t = THRESHOLDS.recording): CandidateProbe & { inTune: boolean; sane: boolean; couldBeUnlistedCut: boolean; why: string } {
-  const m = matchVersion(p.durationSec, versions, t.versionTolerance);
+export function judgeProbe(p: RecProbe, sha: string, versions: KnownVersion[], t = THRESHOLDS.recording): CandidateProbe & { inTune: boolean; sane: boolean; couldBeUnlistedCut: boolean; secondary: boolean; why: string } {
+  // A match to the primary version first; a secondary one (a radio edit) only if no primary fits.
+  const primary = primaryVersions(versions, t.versionTolerance);
+  const mp = matchVersion(p.durationSec, primary, t.versionTolerance);
+  const m = mp ?? matchVersion(p.durationSec, versions, t.versionTolerance);
+  const secondary = !!m && !mp;
   const offs = versions.map((v) => (p.durationSec - v.durationSec) / v.durationSec).sort((a, b) => Math.abs(a) - Math.abs(b));
   const nearestOff = offs.length ? round(offs[0]) : null;
   const inTune = Math.abs(p.tuningOffsetSemitones) < t.tuningMaxAbs;
   const sane = p.rmsDb >= t.minRmsDb && p.longestInnerSilenceSec <= t.maxSilentRunSec;
-  // With no known version at all there is nothing to check the length against: the first sane,
-  // in-tune candidate is taken and the build calls the recording 'unverified'.
-  const passes = (!!m || !versions.length) && inTune && sane;
+  // Matched within the tolerance of a known version, a tuning offset is the recording's own pitch,
+  // not evidence of a doctored copy: inside that window the known versions differ by 1–2% among
+  // themselves, which is ±0.2–0.3 semitone of speed, so length can't tell an off-pitch original
+  // (Buckley's Hallelujah, 0.14) from a slightly sped-up copy; speed changes we have seen are 5%+
+  // and fail the length match. Unmatched (no known version, or an unlisted cut) it still counts.
+  const passes = sane && (!!m || (!versions.length && inTune));
   const couldBeUnlistedCut = !m && inTune && sane && nearestOff !== null && Math.abs(nearestOff) <= t.unlistedCutMax;
   const pct = (x: number) => `${x >= 0 ? '+' : ''}${round(x * 100, 1)}%`;
   const why = !sane
     ? `broken file (${p.rmsDb} dBFS, ${p.longestInnerSilenceSec} s gap)`
-    : !inTune
-      ? `out of tune by ${round(p.tuningOffsetSemitones, 2)} semitone (a sped-up or pitch-shifted copy)`
-      : m
-        ? `${round(p.durationSec, 1)} s matches the ${m.version.source} ${m.version.kind} ${m.version.durationSec} s (${pct(m.off)}), in tune (${round(p.tuningOffsetSemitones, 2)})`
+    : m
+      ? `${round(p.durationSec, 1)} s matches the ${secondary ? 'secondary version (a shorter or other edit): ' : ''}${m.version.source} ${m.version.kind} ${m.version.durationSec} s (${pct(m.off)}), ${inTune ? `in tune (${round(p.tuningOffsetSemitones, 2)})` : `sits off concert pitch by ${round(p.tuningOffsetSemitones, 2)} semitone (its own pitch: the length matches)`}`
+      : !inTune
+        ? `out of tune by ${round(p.tuningOffsetSemitones, 2)} semitone with no length match (a sped-up or pitch-shifted copy)`
         : nearestOff === null
           ? 'no known version of the song to check its length against'
           : `${round(p.durationSec, 1)} s matches no known version (nearest ${pct(nearestOff)})`;
@@ -61,12 +68,13 @@ export function judgeProbe(p: RecProbe, sha: string, versions: KnownVersion[], t
     sha256: sha,
     durationSec: round(p.durationSec, 3),
     tuningOffsetSemitones: round(p.tuningOffsetSemitones, 3),
-    matchedVersion: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off } : null,
+    matchedVersion: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off, primary: !secondary } : null,
     nearestOff,
     passes,
     inTune,
     sane,
     couldBeUnlistedCut,
+    secondary,
     why,
   };
 }
@@ -80,11 +88,29 @@ export interface ChooseDeps {
    * (judge.ts' clearedBy). Absent: unlisted cuts can't be taken (the app's findSource).
    */
   content?(h: RankedHit, file: string, sha256: string): Promise<string[]>;
+  /**
+   * The key the chord scan finds on this file against the shift the sheet declares (capo + tuning).
+   * Absent or null: no sheet to compare with.
+   */
+  keyCheck?(h: RankedHit, file: string, sha256: string): Promise<KeyCheck | null>;
+  /** Another version of the sheet that declares this shift, if any (it then vouches for the key). */
+  sheetVouch?(shift: number): Promise<string | null>;
   log?(s: string): void;
 }
 
+export interface KeyCheck {
+  sheetShift: number;
+  scanShift: number;
+  margin: number;
+  vouchedBy?: string;
+}
+
+/** The recording's key disagrees with the sheet's clearly: probably another performance. */
+export const keyDisagrees = (k: KeyCheck, minMargin = THRESHOLDS.chords.scanOverrideMargin) =>
+  ((k.scanShift - k.sheetShift) % 12 + 12) % 12 !== 0 && k.margin >= minMargin;
+
 export interface Choice {
-  chosen: { hit: RankedHit; file: string; probe: CandidateProbe; because: string } | null;
+  chosen: { hit: RankedHit; file: string; probe: CandidateProbe; because: string; keyCheck?: KeyCheck } | null;
   candidates: RecordingCandidate[];
   /** When nothing was chosen: what was found and what a requester can do. */
   message?: string;
@@ -110,6 +136,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
   const log = deps.log ?? (() => {});
   const cands = ranked.map(toCandidate);
   const tried: { i: number; file: string; j: ReturnType<typeof judgeProbe> }[] = [];
+  const keySuspects: { i: number; file: string; j: ReturnType<typeof judgeProbe>; kc: KeyCheck }[] = [];
   let attempts = 0;
   let chosen: Choice['chosen'] = null;
   for (let i = 0; i < ranked.length; i++) {
@@ -139,14 +166,48 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       continue;
     }
     const j = judgeProbe(p, got.sha256, versions);
-    const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, why: _d, ...pr } = j;
+    const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, secondary: _s, why: _d, ...pr } = j;
     c.probe = pr;
     tried.push({ i, file: got.file, j });
-    if (j.passes) {
+    if (!j.passes) {
+      c.decision = `probe failed: ${j.why}`;
+      continue;
+    }
+    // The key against the sheet's: a clear disagreement means another performance (a cover in
+    // another key), unless something independent vouches for it (below).
+    const kc = deps.keyCheck ? await deps.keyCheck(h, got.file, got.sha256).catch(() => null) : null;
+    if (kc) c.keyCheck = kc;
+    if (kc && keyDisagrees(kc)) {
+      c.decision = `key: the recording fits ${signedShift(kc.scanShift)} best (margin ${round(kc.margin)}), the sheet declares ${signedShift(kc.sheetShift)}: probably another performance`;
+      keySuspects.push({ i, file: got.file, j, kc });
+      continue;
+    }
+    c.chosen = true;
+    c.decision = `chosen: ${j.why}${kc ? `; its key agrees with the sheet (${signedShift(kc.scanShift)})` : ''}`;
+    chosen = { hit: h, file: got.file, probe: pr, because: `rank ${h.rank} of ${ranked.filter((x) => x.rank !== null).length} SoundCloud candidates${h.versionMatch ? ` (its listed length matched ${h.versionMatch.primary ? 'the primary' : 'a secondary'} known version)` : ''}; probe: ${j.why}`, ...(kc ? { keyCheck: kc } : {}) };
+  }
+  if (!chosen && keySuspects.length) {
+    // Only recordings in another key than the sheet's: taken only if something independent vouches
+    // for that key: a second, different upload with the same key, or another version of the sheet.
+    const byShift = new Map<number, typeof keySuspects>();
+    for (const k of keySuspects) byShift.set(((k.kc.scanShift % 12) + 12) % 12, [...(byShift.get(((k.kc.scanShift % 12) + 12) % 12) ?? []), k]);
+    let pick: { k: (typeof keySuspects)[number]; why: string } | null = null;
+    for (const [shift, list] of byShift) {
+      const uploaders = new Set(list.map((k) => ranked[k.i].uploader.toLowerCase()));
+      if (uploaders.size >= 2) pick ??= { k: list[0], why: `${uploaders.size} different uploads are in this key` };
+      if (!pick && deps.sheetVouch) {
+        const v = await deps.sheetVouch(shift).catch(() => null);
+        if (v) pick = { k: list[0], why: `another version of the sheet declares it (${v})` };
+      }
+    }
+    if (pick) {
+      const c = cands[pick.k.i];
+      const kc = { ...pick.k.kc, vouchedBy: pick.why };
+      c.keyCheck = kc;
       c.chosen = true;
-      c.decision = `chosen: ${j.why}`;
-      chosen = { hit: h, file: got.file, probe: pr, because: `rank ${h.rank} of ${ranked.filter((x) => x.rank !== null).length} SoundCloud candidates${h.versionMatch ? ' (its listed length matched a known version)' : ''}; probe: ${j.why}` };
-    } else c.decision = `probe failed: ${j.why}`;
+      c.decision = `chosen: ${pick.k.j.why}; its key differs from the sheet's, but ${pick.why}`;
+      chosen = { hit: ranked[pick.k.i], file: pick.k.file, probe: c.probe!, because: `rank ${ranked[pick.k.i].rank}; probe: ${pick.k.j.why}; key ${signedShift(kc.scanShift)} instead of the sheet's ${signedShift(kc.sheetShift)}, vouched for: ${pick.why}`, keyCheck: kc };
+    }
   }
   if (!chosen && deps.content) {
     // No outright pass: an unlisted cut whose chords or tab pass every hard gate, the best of them.
@@ -175,8 +236,25 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       chosen = { hit: ranked[best.i], file: best.file, probe: c.probe!, because: `no candidate matched a known version; rank ${ranked[best.i].rank} is an unlisted cut (${best.j.why}) cleared by ${best.ev.join(' and ')}` };
     }
   }
-  return { chosen, candidates: cands, ...(chosen ? {} : { message: noneMessage(cands, versions, song) }) };
+  const keyOnly = !chosen && keySuspects.length > 0;
+  return {
+    chosen,
+    candidates: cands,
+    ...(chosen
+      ? {}
+      : {
+          message: keyOnly
+            ? `The only recordings found are in a different key from the song's chord sheet (${keySuspects.map((k) => `"${ranked[k.i].title}" by ${ranked[k.i].uploader}: ${signedShift(k.kc.scanShift)} vs the sheet's ${signedShift(k.kc.sheetShift)}`).join('; ')}): probably other performances. Add a link or a file: \`npm run song -- resolve "${song?.artist ?? '<artist>'}" "${song?.title ?? '<title>'}" --audio <audio file or link>\`.`
+            : noneMessage(cands, versions, song),
+        }),
+  };
 }
+
+const signedShift = (n: number) => {
+  const m = ((n % 12) + 12) % 12;
+  const s = m > 6 ? m - 12 : m;
+  return s > 0 ? `+${s}` : String(s);
+};
 
 /** What was found, plainly, and what the requester can supply. */
 export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[], song = { artist: '<artist>', title: '<title>' }): string {
@@ -276,6 +354,7 @@ export function recipeRecording(c: Choice, h: RankedHit, origin: 'search'): Reci
     sha256: c.chosen!.probe.sha256,
     chosenBecause: c.chosen!.because,
     candidatesConsidered: c.candidates,
+    ...(c.chosen!.keyCheck ? { keyCheck: c.chosen!.keyCheck } : {}),
     origin,
   };
 }

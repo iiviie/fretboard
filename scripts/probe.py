@@ -115,7 +115,8 @@ def chordscan(req):
     best, second = order[0], order[1]
 
     fps = SR / HOP
-    C = np.abs(librosa.cqt(yh, sr=SR, hop_length=HOP, fmin=librosa.note_to_hz('C1'), n_bins=36, bins_per_octave=12))
+    # At the recording's own tuning (an off-pitch original stays in its bins; chroma_cqt estimates it too).
+    C = np.abs(librosa.cqt(yh, sr=SR, hop_length=HOP, fmin=librosa.note_to_hz('C1'), n_bins=36, bins_per_octave=12, tuning=float(librosa.estimate_tuning(y=yh, sr=SR))))
     bass_pc = np.zeros((12, C.shape[1]))
     for i in range(36):
         bass_pc[i % 12] += C[i]
