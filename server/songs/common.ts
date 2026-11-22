@@ -39,7 +39,7 @@ export function uploadFile(token: string): { file: string; name: string } | null
 /** Plain words for an error the pipeline threw (no paths, no stack). */
 export function plainError(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e)).replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…').replace(/\s+/g, ' ').trim();
-  if (/\$\.pipeline: this code builds pipeline/.test(m)) return "this song's checks are from another version of the pipeline · it follows again once they're rebuilt";
+  if (/older version of the pipeline and can't be read/.test(m)) return 'this song was made by an older version of the pipeline · request it again';
   if (/pinned recording .* can't be downloaded any more|recording was a file the requester supplied/.test(m)) return 'this song’s recording can no longer be fetched · add one';
   if (/YouTube refused/.test(m)) return "YouTube's audio can't be fetched here · paste a SoundCloud link or drop an audio file";
   if (/Couldn't download/.test(m)) return `that recording couldn't be downloaded · ${m.replace(/^Couldn't download \S+: /, '').slice(0, 120)}`;

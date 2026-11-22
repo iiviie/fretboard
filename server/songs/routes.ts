@@ -117,6 +117,12 @@ export interface Play {
   recording: string;
   /** The recording sits a little off concert pitch (its tuning gate didn't pass). */
   offPitch?: boolean;
+  /** Whose upload the recording is. */
+  provenance?: import('./catalog').Provenance;
+  /** Chords view: semitones the sheet is shown moved by, to match the recording. */
+  displayTranspose?: number;
+  /** An unverified recording: why, in words (a requester's that looks like another song says so). */
+  recordingWhy?: string;
 }
 
 /** What play() reads from the world; tests hand it their own. */
@@ -153,7 +159,13 @@ export async function play(song: Song, view: 'chords' | 'tab', part: number | un
   const d = detailOf(recipe, report);
   const verdict = d.verdicts[view];
   const why = d.reasons[view];
-  const base = { recording: d.verdicts.recording, ...(d.offPitch ? { offPitch: true } : {}) };
+  const base = {
+    recording: d.verdicts.recording,
+    ...(d.offPitch ? { offPitch: true } : {}),
+    ...(d.provenance ? { provenance: d.provenance } : {}),
+    ...(view === 'chords' && d.displayTranspose ? { displayTranspose: d.displayTranspose } : {}),
+    ...(d.verdicts.recording === 'unverified' ? { recordingWhy: d.reasons.recording } : {}),
+  };
   if (!recipe.recording) return { ...base, track: null, sync: null, follow: 'none', why: d.reasons.recording };
   const all = deps.jobs();
   // A rebuild here disagreed with the committed result: nothing follows until that's resolved.
@@ -172,8 +184,9 @@ export async function play(song: Song, view: 'chords' | 'tab', part: number | un
   // Another part of the tab: placed on the pinned part's grid, following as the tab does.
   const other = view === 'tab' && part !== undefined && recipe.tab && part !== recipe.tab.partIndex ? part : null;
   if (!report || !usable(verdict)) return track ? { ...base, track, sync: null, follow: 'none', why } : ask();
-  // Checks made by another version of the pipeline may not hold under this one's rules: not followed until rebuilt.
-  if (report.pipeline !== PIPELINE) return { ...base, track, sync: null, follow: 'none', why: 'this song’s checks are from another version of the pipeline · it follows again once they’re rebuilt' };
+  // Checks made by another version of the pipeline may not hold under this one's rules: rebuilt
+  // under this one first (a build job; it writes the result only if no verdict is worse).
+  if (report.pipeline !== PIPELINE) return ask();
   if (disagrees) return { ...base, track, sync: null, follow: 'none', why: disagrees };
   if (!track) return ask();
   const g = view === 'chords' ? await deps.chords(recipe) : await deps.tab(recipe);

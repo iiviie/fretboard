@@ -176,7 +176,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const [layout, setLayout] = useLayout();
 
   const capo = prefs.capo ?? song.capo;
-  const shift = prefs.transpose + (song.capo - capo);
+  // A sheet written in other shapes than the recording's key is shown moved to match it (the
+  // pipeline's chords.displayTranspose); the reader's own transposing ([ ]) is on top of that.
+  const [baseShift, setBaseShift] = useState(0);
+  const shift = baseShift + prefs.transpose + (song.capo - capo);
   const bpm = prefs.bpm ?? song.bpm;
   const shapeKey = song.key ? transposeKey(song.key, shift) : null;
   const soundingKey = shapeKey ? transposeKey(shapeKey, capo) : null;
@@ -232,6 +235,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // Only the catalog's checked sheet follows the recording, with the alignment its build measured.
   const synced = useSongSync<ChordSync>(song.source.kind === 'ug' ? { kind: 'ug', url: song.source.url } : { kind: 'other' }, 'chords', song.artist, song.title, undefined, !isTabSong && sequence.length > 0 && song.source.kind === 'ug');
   const shownState = synced.shown;
+  const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
+  useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   const views = useMemo(() => viewsFor(song, href, synced.entry), [song, href, synced.entry]);
   // A catalog song keeps its name there, on every view.
   const title = synced.entry?.title ?? song.title;
@@ -643,6 +648,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
     useRec && sync ? `${Math.round(sync.tempo)} bpm` : `${song.bpm} bpm`,
     useRec && sync && shownState.meta,
+    baseShift !== 0 && 'transposed to match the recording',
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
     song.difficulty && song.difficulty.toLowerCase(),

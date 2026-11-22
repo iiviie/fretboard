@@ -79,7 +79,19 @@ export function RecordingLine({
 }) {
   const waitWords = useWait();
   const link = shown.plays && track && isPageUrl(track.source.url) ? (
-      <Hint text={<>The recording that plays: {track.source.title}{track.source.uploader && <> · {track.source.uploader}</>}{shown.recordingNote === 'another cut' && <>. No source lists this cut of the song; it was taken because the chords or the tab line up with it.</>}{shown.recordingNote === 'unverified' && <>. No known length of the song was found to check it against.</>}</>} side="right">
+      <Hint
+        text={
+          <>
+            The recording that plays: {track.source.title}
+            {track.source.uploader && <> · {track.source.uploader}</>}.
+            {shown.recordingNote?.includes('uploaded by') && <> Someone else’s upload: it lines up with the sheet, but nothing proves it is the original recording rather than a faithful cover. Follow the link to hear whose it is.</>}
+            {shown.recordingNote?.includes('another cut') && <> Another cut of the song than the main release.</>}
+            {shown.recordingNote?.includes('a little off pitch') && <> It sits a little off concert pitch.</>}
+            {shown.recordingNote?.includes('unverified') && <> {shown.recordingWhy ?? 'No known length of the song was found to check it against.'}</>}
+          </>
+        }
+        side="right"
+      >
         <a className="link" href={track.source.url} target="_blank" rel="noreferrer">
           recording ↗{shown.recordingNote && <span className="dim-note"> · {shown.recordingNote}</span>}
         </a>

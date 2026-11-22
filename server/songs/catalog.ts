@@ -65,6 +65,21 @@ export interface SongDetail extends CatalogEntry {
   fixes: Fix[];
   /** The recording sits a little off concert pitch. */
   offPitch: boolean;
+  /** Whose upload the recording is (absent in reports from before it was recorded). */
+  provenance: Provenance | null;
+  /** Semitones the sheet is shown moved by, to match the recording (0: as written). */
+  displayTranspose: number;
+}
+
+export type Provenance = { kind: 'artist' | 'label' | 'requester' | 'third-party'; uploader: string; file: boolean };
+
+/** Whose upload the recording is: the recipe's recording.provenance (or the report's echo), with the uploader's name. */
+export function provenanceOf(rec: Recipe, rep: Report | null): Provenance | null {
+  const r = rec.recording as (Recipe['recording'] & { provenance?: Provenance['kind'] }) | null;
+  if (!r) return null;
+  const echo = (rep?.stages.recording.measurements as { provenance?: Provenance['kind'] } | undefined)?.provenance;
+  const kind = r.provenance ?? echo ?? (r.origin === 'requester' ? 'requester' : null);
+  return kind ? { kind, uploader: r.uploader, file: !!r.requesterFile } : null;
 }
 
 export const usable = (v: SyncVerdict) => v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx';
@@ -158,6 +173,8 @@ function recordingReason(rec: Recipe, rep: Report | null): string {
   if (v === 'ok-other-cut') return sentence(`${len}, another cut of the song (it matches ${matchPhrase(m.matchedVersion?.kind)}, not the main release), ${pitch}`);
   if (v === 'ok-unlisted-cut')
     return sentence(`${len}, a cut no source lists (${Math.round(Math.abs((m.nearestVersion?.off ?? 0) * 100))}% from the nearest), taken because the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'} line${(m.clearedBy ?? []).length > 1 ? '' : 's'} up with it`);
+  // A requester's recording that matches neither the song's length nor its key: the pipeline says it looks like another song.
+  if (v === 'unverified' && /different song|another song/i.test(rep.stages.recording.message)) return rep.stages.recording.message;
   if (v === 'unverified')
     return rec.recording.origin === 'requester'
       ? sentence(`${len}, the recording you gave; it couldn't be checked against a known length of the song`)
@@ -249,6 +266,8 @@ export function detailOf(rec: Recipe, rep: Report | null): SongDetail {
     },
     fixes: fixesOf(rec, e.verdicts),
     offPitch: offPitch(rep),
+    provenance: provenanceOf(rec, rep),
+    displayTranspose: Number((rec.chords as { displayTranspose?: number } | null)?.displayTranspose) || 0,
   };
 }
 
@@ -405,4 +424,18 @@ export function keepsOld(prev: Song, next: { recipe: Recipe; report: Report }): 
     return `${shortPart(nt.partName)} lines up too · the song keeps ${shortPart(pt.partName)} as its checked tab`;
   if (prev.recipe.chords && next.recipe.chords && usable(was.chords) && prev.recipe.chords.url !== next.recipe.chords.url) return 'that sheet lines up too · the song keeps its checked sheet';
   return null;
+}
+
+/* ---------------- a rebuild under a newer pipeline ---------------- */
+
+const SYNC_RANK: Record<SyncVerdict, number> = { synced: 3, 'synced-approx': 2, 'synced-beats-unreliable': 2, unsynced: 1, none: 0 };
+const REC_RANK: Record<RecordingVerdict, number> = { ok: 3, 'ok-other-cut': 2, 'ok-unlisted-cut': 2, unverified: 1, fail: 0, none: 0 };
+
+/** Which verdicts a newer result has that are worse than the older one's ("chords synced → unsynced"); empty: none worse. */
+export function worseVerdicts(was: Verdicts, now: Verdicts): string[] {
+  const out: string[] = [];
+  for (const k of ['chords', 'tab'] as const) if (SYNC_RANK[now[k]] < SYNC_RANK[was[k]]) out.push(`${k} ${was[k]} → ${now[k]}`);
+  if (REC_RANK[now.recording] < REC_RANK[was.recording]) out.push(`recording ${was.recording} → ${now.recording}`);
+  if (was.stems === 'ok' && now.stems !== 'ok') out.push('stems ok → none');
+  return out;
 }

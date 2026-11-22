@@ -89,6 +89,18 @@ export interface Play {
   preparing?: JobView;
   recording: RecordingVerdict;
   offPitch?: boolean;
+  provenance?: { kind: 'artist' | 'label' | 'requester' | 'third-party'; uploader: string; file: boolean };
+  displayTranspose?: number;
+  recordingWhy?: string;
+}
+
+/** Whose upload the recording is, in a few dim words; nothing for the artist's or label's own. */
+export function provenanceWords(p: Play['provenance']): string | null {
+  if (!p) return null;
+  // A long name is cut (the hint and the link say whose): the line never wraps.
+  if (p.kind === 'third-party') return p.uploader ? `uploaded by ${p.uploader.length > 16 ? `${p.uploader.slice(0, 15).trimEnd()}…` : p.uploader}` : 'someone else’s upload';
+  if (p.kind === 'requester') return p.file ? 'your file' : 'your link';
+  return null;
 }
 
 /* ---------------- requests to the server ---------------- */
@@ -216,6 +228,8 @@ export interface Shown {
   pending: boolean;
   /** Beside "recording ↗" in the setup. */
   recordingNote: string | null;
+  /** An unverified recording's reason, for its hint. */
+  recordingWhy?: string | null;
   /** What the setup's recording line offers. */
   offer: 'line-up' | 'check' | 'add-recording' | 'another-sheet' | null;
 }
@@ -245,7 +259,7 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
       return { ...NOTHING, status: requestWords(s.job), pending: true };
     case 'checked': {
       const p = s.play;
-      const notes = [p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter(Boolean);
+      const notes = [provenanceWords(p.provenance), p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter(Boolean);
       const recordingNote = notes.length ? notes.join(' · ') : null;
       if (p.preparing) return { ...NOTHING, status: p.preparing.state === 'queued' && p.preparing.position > 0 ? `waiting to line it up · ${p.preparing.position} ahead` : p.preparing.text, pending: true, recordingNote };
       if (!p.track) {
@@ -259,12 +273,12 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
             ? 'not lined up with this recording · try another version'
             : 'not lined up with this recording · the tab won’t follow it';
         const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · the tab won’t follow';
-        return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
+        return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, recordingWhy: p.recordingWhy ?? null, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
       }
       const meta = p.follow === 'beats-unreliable' ? 'beats unchecked' : p.follow === 'approx' ? 'timing approximate' : null;
       // A request for this song being worked on: a quiet word, and the page goes on following.
       const status = s.request ? requestWords(s.request) : null;
-      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote };
+      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote, recordingWhy: p.recordingWhy ?? null };
     }
   }
 }

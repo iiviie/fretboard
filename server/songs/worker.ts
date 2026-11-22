@@ -9,10 +9,10 @@
 import '../pipeline/quiet';
 import { CACHE } from '../audio';
 import { discardSong, requestSongScratch } from '../pipeline/scratch';
-import { rebuildSong, SONGS } from '../pipeline/song';
+import { rebuildSong, SONGS, writeSong } from '../pipeline/song';
 import { promoteLocked } from './promote';
 import type { RefreshPart } from '../pipeline/resolve';
-import { detailOf, keepsOld, readSong, stageLines, verdictsOf } from './catalog';
+import { detailOf, keepsOld, readSong, stageLines, verdictsOf, worseVerdicts } from './catalog';
 import { plainError, uploadFile } from './common';
 import { activate, failJob, finish, jobsDir, JobStore, progressText, STAGES, type Job, type StageName } from './jobs';
 
@@ -74,15 +74,23 @@ async function main(jobId: string) {
     save(activate(job, 'reference', job.kind === 'build' ? 'downloading the recording' : 'looking up the song’s known lengths'));
     if (job.kind === 'build') {
       // A catalog song's recipe built again (an empty cache); data/songs is never written.
-      const { recipe, previous, report } = await rebuildSong(id, logLine, onStage);
-      // A committed report from another pipeline version is due a rebuild by the pipeline itself:
-      // its numbers aren't comparable, so this one isn't followed until that lands.
-      if (previous && previous.pipeline !== report.pipeline) {
-        save(failJob(job, Date.now(), `this song's checks are from an older version of the pipeline · it follows again once they're rebuilt`));
-        return;
-      }
+      const { recipe, previous, report, migratedFrom } = await rebuildSong(id, logLine, onStage);
       const was = previous ? verdictsOf(recipe, previous) : null;
       const now = verdictsOf(recipe, report);
+      if (migratedFrom !== undefined || (previous && previous.pipeline !== report.pipeline)) {
+        // Checked under an older pipeline: this version's rules decide now. The new result is kept
+        // when no verdict is worse; otherwise the song keeps its old files and says so.
+        const worse = was ? worseVerdicts(was, now) : [];
+        if (worse.length) {
+          logLine(`rebuilt under this pipeline, worse: ${worse.join(', ')}; not written`);
+          save(failJob(job, Date.now(), `checked again under this version of the pipeline it lines up less well (${worse.join(', ')}) · request the song again`));
+          return;
+        }
+        writeSong(recipe, report);
+        logLine(`rebuilt under pipeline ${report.pipeline}${migratedFrom !== undefined ? ` (recipe migrated from ${migratedFrom})` : ''}; written`);
+        save(finish(job, Date.now(), now, stageLines(recipe, report), detailOf(recipe, report).fixes));
+        return;
+      }
       const differ = was ? (['chords', 'tab', 'recording', 'stems'] as const).filter((k) => was[k] !== now[k]) : [];
       if (differ.length) {
         // Like verify: a different result is named, never accepted silently.

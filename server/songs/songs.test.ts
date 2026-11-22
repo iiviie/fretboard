@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { detailOf, entryOf, fixesOf, foundLine, keepsOld, listNote, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
+import { detailOf, entryOf, fixesOf, foundLine, keepsOld, listNote, worseVerdicts, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
 import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, withPumpLock, workerState, type Job } from './jobs';
 import { judgeProbe, UPLOAD } from './upload';
@@ -378,5 +378,15 @@ describe('a request for a song already in the catalog', () => {
   it('never switches a checked part or sheet that lines up for another that also does', () => {
     expect(keepsOld(song(), song({}, { tab: { ...recipe().tab!, partIndex: 0, partName: 'Vocals' } }))).toBe('vocals lines up too · the song keeps lead guitar as its checked tab');
     expect(keepsOld(song(), song({}, { chords: { ...recipe().chords!, url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-2' } }))).toMatch(/keeps its checked sheet/);
+  });
+});
+
+describe('a rebuild under a newer pipeline', () => {
+  const v = (o: Partial<Verdicts> = {}): Verdicts => ({ chords: 'synced', tab: 'synced', recording: 'ok', stems: 'ok', ...o });
+  it('is kept when no verdict is worse, named when one is', () => {
+    expect(worseVerdicts(v({ tab: 'unsynced' }), v())).toEqual([]);
+    expect(worseVerdicts(v(), v({ tab: 'synced-approx' }))).toEqual(['tab synced → synced-approx']);
+    expect(worseVerdicts(v(), v({ recording: 'ok-other-cut' }))).toEqual(['recording ok → ok-other-cut']);
+    expect(worseVerdicts(v({ chords: 'synced-approx' }), v({ chords: 'synced-beats-unreliable' }))).toEqual([]);
   });
 });
