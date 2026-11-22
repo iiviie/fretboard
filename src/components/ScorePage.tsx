@@ -93,6 +93,19 @@ const VOICE_GAP = 10;
 /** About how wide a chord name is (mono, 14.5px, with its chip's 3px either side), for keeping neighbours apart. */
 const chordWidth = (name: string) => name.length * 8.8 + 12;
 
+/** The window is short (under 760 px tall): the tab page tightens its words panel. */
+function useShortWindow() {
+  const q = '(max-height: 760px)';
+  const [short, setShort] = useState(() => matchMedia(q).matches);
+  useEffect(() => {
+    const m = matchMedia(q);
+    const on = () => setShort(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return short;
+}
+
 /** Where the page was when its part was switched, by Songsterr song id: the next part starts there. */
 const partHandoff = new Map<string, { beat: number; playing: boolean }>();
 
@@ -644,6 +657,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const views = entry?.views ?? [];
   const rails = useRails();
   const wide = rails !== 'none';
+  // Under the tape, the words panel shows two lines to come; in a short window (with the sung
+  // pitch lane, the tape is taller) one, so the tape, the words and the player never overlap.
+  const tapeAfter = useShortWindow() && score.melody !== 'instrument' ? 1 : 2;
   const [setupOpen, toggleSetup] = useSetupRail(wide);
   const railRef = useRef<HTMLElement>(null);
   useWholeRail(railRef, `${wide}|${setupOpen}`);
@@ -874,13 +890,14 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           end={timed ? rec.duration : 0}
           span={tapeSpan}
           onJump={seekTime}
+          compact={tapeAfter === 1}
         />
         {lyricsOn ? (
-          <LyricsView lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} after={2} onSeek={seekTime} />
+          <LyricsView lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} after={tapeAfter} onSeek={seekTime} />
         ) : (
           // Switched off, the words keep their place empty: the staff doesn't move when they come and go.
           lyricsKnown && (
-            <div className="lyrics-view after-2 lv-off" aria-hidden="true">
+            <div className={`lyrics-view after-${tapeAfter} lv-off`} aria-hidden="true">
               <div className="lv-section" />
               <div className="lv-window" />
             </div>
@@ -1055,8 +1072,10 @@ const Tape = memo(
       span: { from: number; to: number } | null;
       /** Go to a moment (the note's "tab starts at 0:49"). */
       onJump: (t: number) => void;
+      /** A short window: the sung pitch lane is lower, so the tape and the words fit above the player. */
+      compact?: boolean;
     }
-  >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump }, ref) {
+  >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false }, ref) {
     const strip = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(900);
@@ -1081,7 +1100,7 @@ const Tape = memo(
     const pitches = events.flatMap((e) => e.notes.map((n) => score.tuning[n.string] + n.fret)).sort((a, b) => a - b);
     const lo = (pitches[Math.floor(pitches.length * 0.1)] ?? 50) - 2;
     const hi = Math.max(lo + 12, (pitches[Math.floor(pitches.length * 0.9)] ?? 70) + 2);
-    const LANE = contour ? 110 : 24;
+    const LANE = contour ? (compact ? 64 : 110) : 24;
     // Chord names ride along the top in a band of their own, clear of the voice's line below.
     const CH = chordLane ? CHORD_LANE + (contour ? VOICE_GAP : 0) : 0;
     const py = (m: number) => {

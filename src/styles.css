@@ -3410,7 +3410,7 @@ button.step-val:hover {
 @media (max-height: 760px) {
   .stage .lyrics-view {
     --lv-lh: 22px;
-    margin-top: 16px;
+    margin-top: 10px;
   }
 }
 
