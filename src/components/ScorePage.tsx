@@ -13,7 +13,7 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
 import { songDetail, type SongDetail } from '../lib/songs';
-import { RecordingLine, StatusNote } from './SongState';
+import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
@@ -114,6 +114,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const title = entry?.title ?? ownTitle;
   const artist = entry?.artist ?? score.artist;
   const shownState = synced.shown;
+  // An audio file dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes).
+  const dragging = useDropFile(!!synced.entry, synced.addRecording);
   const [detail, setDetail] = useState<SongDetail | null>(null);
   useEffect(() => {
     if (!entry) return setDetail(null);
@@ -858,9 +860,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           </div>
         )}
         <p className="facts">
-          {facts.join(' · ')}
-          {statusShown && <StatusNote shown={statusShown} />}
-          {!recOn && !statusShown && <span> · synth plays the tab in time</span>}
+          {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
+          {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.join(' · ')}
+          {!dragging && statusShown && <StatusNote shown={statusShown} />}
+          {!dragging && !recOn && !statusShown && <span> · synth plays the tab in time</span>}
         </p>
       </div>
 

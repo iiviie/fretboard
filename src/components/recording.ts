@@ -41,7 +41,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
 import * as M from '../lib/stems';
 import { STEMS, type Levels, type Mix, type MixFormat, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, requestSong, shownFor, songDetail, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
+import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { audioUrl, splitStems, stemsKnownReady, stemStatus, trackIdOf } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
@@ -82,6 +82,11 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       if (!alive()) return;
       // A new song's request that couldn't be finished is this page's news; for a catalog song, the page goes on as it was.
       if (j.state === 'failed' && j.kind === 'request' && failIsError) return setState({ kind: 'error', message: j.error ?? 'couldn’t be lined up' });
+      // For a catalog song, why a request changed nothing is said once, in the status slot.
+      if (j.kind === 'request' && !failIsError) {
+        const kept = (j.notes ?? []).find((n) => /the song keeps/.test(n));
+        setOutcome(j.state === 'failed' ? `couldn’t use it · ${j.error ?? 'the request failed'}` : kept ? `checked · ${kept}` : j.stages.recording.state === 'failed' ? `couldn’t use that recording · ${j.stages.recording.line}` : null);
+      }
       // A check that measured this part or sheet but kept it out of the song says what it found.
       if (j.kind === 'request' && j.notes?.length) checkedNote.set(`${artist}|${title}|${JSON.stringify(source)}`, j.notes[j.notes.length - 1]);
       await loadCatalog(true);
@@ -122,6 +127,35 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
     return () => ctl.abort();
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * A recording given for this catalog song (an audio file dropped on its page): uploaded, then the
+   * same request the form makes (the song, refresh recording, the upload). The status slot follows
+   * the request; when it ends the page follows by itself, or `outcome` says why not.
+   */
+  const [outcome, setOutcome] = useState<string | null>(null);
+  // Said once: what a request came to stays a while, then the line goes back to its facts.
+  useEffect(() => {
+    if (!outcome || /^sending/.test(outcome)) return;
+    const t = setTimeout(() => setOutcome(null), 15_000);
+    return () => clearTimeout(t);
+  }, [outcome]);
+  const addRecording = useCallback(
+    (file: File) => {
+      const e = match?.entry;
+      if (!e) return;
+      setOutcome('sending the file…');
+      uploadAudio(file, (f) => setOutcome(`sending the file · ${Math.round(f * 100)}%`))
+        .then((u) => requestSong({ artist: e.artist, title: e.title, audioUpload: u.upload, refresh: ['recording'] }))
+        .then((r) => {
+          setOutcome(null);
+          if (r.job) rememberJob(r.job);
+          return loadCatalog(true).then(() => setNonce((n) => n + 1));
+        })
+        .catch((err: Error) => setOutcome(err.message));
+    },
+    [match],
+  );
+
   const lineUp = useCallback(
     (links: { chordsUrl?: string; tabUrl?: string }, refresh?: string[]) => {
       setState({ kind: 'loading' });
@@ -142,7 +176,9 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   if (track) stemsKnownReady.set(track.id, !!track.stemsReady);
   const sync = (shown.follows ? (play?.sync as T) : null) ?? null;
   const status: SyncStatus = shown.plays && track ? 'ready' : shown.pending ? 'finding' : 'none';
-  return { track, sync, status, state, shown, entry: match?.entry ?? null, pinned: !!match?.pinned, lineUp, error: state.kind === 'error' ? state.message : null };
+  // What a request for this song came to (or a file on its way): the status slot says it while nothing else is said.
+  const shownWithOutcome = outcome && !shown.status ? { ...shown, status: outcome, statusHint: outcome, statusShort: outcome.split(' · ')[0], pending: /^sending/.test(outcome) } : shown;
+  return { track, sync, status, state, shown: shownWithOutcome, entry: match?.entry ?? null, pinned: !!match?.pinned, lineUp, addRecording, error: state.kind === 'error' ? state.message : null };
 }
 
 export interface Stems {

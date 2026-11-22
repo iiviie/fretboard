@@ -138,7 +138,7 @@ export function RecordingLine({
     );
   if (shown.offer === 'add-recording')
     return (
-      <Hint text={<>No recording of this song could be used{shown.statusHint ? <>: {shown.statusHint}</> : '.'} Give one (a SoundCloud link or an audio file) and it is lined up and checked.</>} side="right">
+      <Hint text={<>No recording of this song could be used{shown.statusHint ? <>: {shown.statusHint}</> : '.'} Give one (a SoundCloud link or an audio file) and it is lined up and checked, or drop an audio file on this page.</>} side="right">
         <a className="link" href={requestHref({ artist, title, refresh: ['recording'], focus: 'audio' })}>
           no recording · add one
         </a>
@@ -169,3 +169,57 @@ export function useWait(): string {
   }, []);
   return waitFor(ahead);
 }
+
+/**
+ * An audio file dragged over a song's page: `dragging` while one is over it (the page says, in its
+ * status slot, what dropping does); dropped, `onFile` gets it. Only files: dragged text or links
+ * are left to the browser. Off when `enabled` is false.
+ */
+export function useDropFile(enabled: boolean, onFile: (f: File) => void): boolean {
+  const [dragging, setDragging] = useState(false);
+  const cb = useRef(onFile);
+  cb.current = onFile;
+  useEffect(() => {
+    if (!enabled) return setDragging(false);
+    let depth = 0;
+    const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    const enter = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      depth++;
+      setDragging(true);
+    };
+    const over = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const leave = (e: DragEvent) => {
+      if (!files(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      const f = e.dataTransfer?.files?.[0];
+      if (f) cb.current(f);
+    };
+    addEventListener('dragenter', enter);
+    addEventListener('dragover', over);
+    addEventListener('dragleave', leave);
+    addEventListener('drop', drop);
+    return () => {
+      removeEventListener('dragenter', enter);
+      removeEventListener('dragover', over);
+      removeEventListener('dragleave', leave);
+      removeEventListener('drop', drop);
+    };
+  }, [enabled]);
+  return dragging;
+}
+
+/** What the status slot says while an audio file is dragged over a song's page. */
+export const DROP_WORDS = 'drop to use this as the song’s recording';

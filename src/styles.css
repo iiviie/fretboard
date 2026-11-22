@@ -3443,3 +3443,12 @@ button.step-val:hover {
   white-space: nowrap;
   font-size: 12px;
 }
+
+/* An audio file dragged over a song's page: one line, in the facts' place, lit. */
+.drop-note {
+  color: var(--text-hi);
+}
+
+.is-playing .facts:has(.drop-note) {
+  opacity: 1;
+}

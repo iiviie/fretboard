@@ -269,6 +269,8 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
       const recordingNote = notes.length ? notes.join(' · ') : null;
       if (p.preparing) return { ...NOTHING, status: p.preparing.state === 'queued' && p.preparing.position > 0 ? `waiting to line it up · ${p.preparing.position} ahead` : p.preparing.text, pending: true, recordingNote };
       if (!p.track) {
+        // A recording being added (a file dropped here): the request's words; the synth plays meanwhile.
+        if (s.request) return { ...NOTHING, status: requestWords(s.request), pending: true, statusHint: 'Lining the song up with the recording you gave; the page follows it by itself when that works.' };
         if (p.recording === 'none' || p.recording === 'fail') return { ...NOTHING, statusHint: p.why, offer: 'add-recording' };
         return { ...NOTHING, status: p.why ?? 'the recording isn’t here', statusHint: p.why };
       }

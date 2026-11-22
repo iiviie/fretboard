@@ -22,7 +22,7 @@ import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRa
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSongSync } from './recording';
-import { RecordingLine, StatusNote } from './SongState';
+import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { score, viewLabel } from '../lib/ugSearch';
 import Sheet from './Sheet';
 import SongHeader from './SongHeader';
@@ -203,6 +203,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // Only the catalog's checked sheet follows the recording, with the alignment its build measured.
   const synced = useSongSync<ChordSync>(song.source.kind === 'ug' ? { kind: 'ug', url: song.source.url } : { kind: 'other' }, 'chords', song.artist, song.title, undefined, !isTabSong && sequence.length > 0 && song.source.kind === 'ug');
   const shownState = synced.shown;
+  // An audio file dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes).
+  const dragging = useDropFile(!!synced.entry, synced.addRecording);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   const views = useMemo(() => viewsFor(song, href, synced.entry), [song, href, synced.entry]);
@@ -300,7 +302,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
       });
       engine.current = e;
       // A count-in only when it's switched on (and the start asks for one: never after a scrub).
-      e.start(from, countIn && countInRef.current);
+      const counted = countIn && countInRef.current;
+      // Without one, the chord it starts on is the chord now (no "–" before the first beat lands).
+      if (!counted) setPlayIdx(from);
+      e.start(from, counted);
       setSynthPlaying(true);
     },
     // opts is rebuilt every render; the engine reads live opts via Object.assign above.
@@ -910,8 +915,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
 
         <p className="facts">
-          {facts.join(' · ')}
-          {statusShown && <StatusNote shown={statusShown} />}
+          {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
+          {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.join(' · ')}
+          {!dragging && statusShown && <StatusNote shown={statusShown} />}
         </p>
         {!wide && tip && !more && (
           <div className="suggest inline">
