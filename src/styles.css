@@ -3392,8 +3392,8 @@ button.step-val:hover {
 }
 
 .req-queue {
-  margin-top: 36px;
-  max-height: 36vh;
+  margin-top: 8px;
+  max-height: calc(100dvh - 240px);
   overflow-y: auto;
   scrollbar-width: none;
 }

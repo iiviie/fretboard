@@ -208,7 +208,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
   const needs = new Set((job?.fixes ?? []).map((f) => f.needs));
   const failed = job?.state === 'failed';
   // After a request: the form stays for what would fix it (or a retry), with only those fields lit.
-  const showForm = !job || failed || needs.size > 0;
+  // The queue view is just the queue (with a way to the form).
+  const showForm = (!job && !params.queue) || failed || needs.size > 0;
   const lit = (f: Field) => !job || failed || (f === 'audioUrl' && needs.has('audio')) || (f === 'chordsUrl' && needs.has('chords')) || (f === 'tabUrl' && needs.has('tab'));
 
   const field = (f: Field) => {
@@ -260,7 +261,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
   return (
     <div className="page request">
-      <h1 className="label">{job ? 'request' : 'request a song'}</h1>
+      <h1 className="label">{job ? 'request' : params.queue ? 'requests' : 'request a song'}</h1>
 
       {job && (
         <section className="req-job" aria-live="polite">
@@ -323,6 +324,13 @@ export default function RequestPage({ params }: { params: Record<string, string>
       )}
       {jobError && <p className="note">{jobError}</p>}
       {!job && params.queue && <Queue />}
+      {!job && params.queue && (
+        <p className="list-foot">
+          <a className="link" href={hrefFor.request()}>
+            request a song
+          </a>
+        </p>
+      )}
 
       {showForm && (
         <form className="req-form" onSubmit={send} noValidate>
@@ -406,7 +414,7 @@ function Queue() {
   const list = [...jobs].sort((a, b) => order[a.state] - order[b.state] || a.position - b.position || a.createdAt - b.createdAt);
   return (
     <section className="list req-queue" aria-label="Requests">
-      <h2 className="label">{list.length ? 'requests' : 'no requests waiting'}</h2>
+      {!list.length && <p className="note">no requests waiting</p>}
       {list.map((j) => (
         <div key={j.id} className="row">
           <a className="row-main" href={hrefFor.request({ job: j.id })}>
