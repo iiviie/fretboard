@@ -5,7 +5,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
-import { songsApi } from './songs/routes';
+import { refuse, songsApi } from './songs/routes';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
 
 const UA =
@@ -245,7 +245,12 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       // The mixer's stems: GET is the status, POST starts splitting (and returns at once).
       const id = u.pathname.slice(11);
       if (!isTrackId(id)) return send(res, 400, { error: 'Bad track' });
-      if (req.method === 'POST') return send(res, 200, startStems(id));
+      if (req.method === 'POST') {
+        // Starts a split: only from this app.
+        const no = refuse(req, null);
+        if (no) return send(res, no.status, { error: no.error });
+        return send(res, 200, startStems(id));
+      }
       if (!trackInfo(id)) return send(res, 404, { error: 'Unknown track' });
       return send(res, 200, stemStatus(id));
     }
@@ -264,6 +269,8 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       return serveFile(req, res, file, type, name);
     }
     if (u.pathname === '/api/stems' && req.method === 'POST') {
+      const no = refuse(req, null);
+      if (no) return send(res, no.status, { error: no.error });
       const id = u.searchParams.get('id') ?? '';
       if (!trackInfo(id)) return send(res, 404, { error: 'Unknown track' });
       return send(res, 200, { stems: await ensureStems(id) });
