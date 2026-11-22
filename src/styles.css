@@ -3019,8 +3019,8 @@ button.step-val:hover {
 .songs .row {
   display: grid;
   /* Fixed widths after the title: the words column starts at the same x on every row. */
-  grid-template-columns: minmax(0, 1fr) 22ch 104px;
-  column-gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 20ch 96px 52px;
+  column-gap: 16px;
 }
 
 .row-note {
@@ -3411,4 +3411,28 @@ button.step-val:hover {
     --lv-lh: 22px;
     margin-top: 16px;
   }
+}
+
+/* "remove" on a song's row: there only while pointing at the row (or focused), asking once. */
+.row-remove {
+  font-size: 12px;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.row:hover .row-remove,
+.row-remove:focus-visible,
+.row-remove.asking {
+  opacity: 1;
+}
+
+.row-remove.asking {
+  color: var(--text-hi);
+}
+
+/* Its room is kept (invisible until pointed at), so nothing moves when it appears. */
+.row-remove {
+  width: 52px;
+  text-align: right;
 }

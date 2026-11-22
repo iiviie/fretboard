@@ -10,6 +10,7 @@ import { UPLOADS } from './common';
 import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, sweepScratch, waiting, type Job } from './jobs';
 import { join } from 'node:path';
 import { promoting } from './promote';
+import { removeSong } from './remove';
 import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
 import type { NoteSync } from '../../src/lib/track';
 import { receiveUpload, UploadError } from './upload';
@@ -301,6 +302,15 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
     }
 
     const sm = /^\/api\/songs\/([a-z0-9-]{1,100})(\/play)?$/.exec(p);
+    if (sm && !sm[2] && req.method === 'DELETE') {
+      const no = refuse(req, null);
+      if (no) return send(res, no.status, { error: no.error }), true;
+      if (!readSong(SONGS, sm[1])) return send(res, 404, { error: 'that song isn’t in your songs' }), true;
+      // Nothing may be working on it: a request, a build, or its result being moved into place.
+      if (pendingFor(store.list(), sm[1]) || promoting(sm[1])) return send(res, 409, { error: 'it’s being worked on · remove it when that ends' }), true;
+      removeSong(sm[1]);
+      return send(res, 200, { ok: true }), true;
+    }
     if (sm && req.method === 'GET') {
       const song = readSong(SONGS, sm[1]);
       if (!song) return send(res, 404, { error: 'that song isn’t in the catalog' }), true;

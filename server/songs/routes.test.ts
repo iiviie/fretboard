@@ -200,3 +200,30 @@ describe('filling the cache for a song', () => {
     expect(R.prepareWith(rebuilt, [failed], start)).toMatchObject({ job: { kind: 'build' } });
   });
 });
+
+describe('removing a song', () => {
+  it('refuses another origin, an unknown song', async () => {
+    expect((await call('DELETE', '/api/songs/chris-isaak-wicked-game', undefined, { origin: 'https://evil.example' })).status).toBe(403);
+    expect((await call('DELETE', '/api/songs/no-such-made-up-song')).status).toBe(404);
+  });
+  it('takes its recipe, report and every cache entry, and nothing of another song', async () => {
+    const { mkdirSync, writeFileSync, existsSync } = await import('node:fs');
+    const root = mkdtempSync(join(tmpdir(), 'remove-'));
+    const cache = join(root, 'cache');
+    const songs = join(root, 'songs');
+    const files = (id: string) => [
+      join(songs, `${id}.recipe.json`), join(songs, `${id}.report.json`), join(cache, 'audio', `${id}.m4a`), join(cache, 'audio', `${id}.json`),
+      join(cache, 'stems', 'htdemucs', id, 'vocals.mp3'), join(cache, 'stems', 'htdemucs_6s', id, 'multi.v2.webm'), join(cache, 'mix', id, 'v2-x.m4a'),
+      join(cache, 'pipeline', id, 'p.json'), join(cache, 'sync', `${id}-chords-abc.json`), join(cache, 'sync', `${id}-notes-def.json`),
+    ];
+    for (const f of [...files('made-up-a'), ...files('made-up-ab')]) {
+      mkdirSync(join(f, '..'), { recursive: true });
+      writeFileSync(f, 'x');
+    }
+    const { removeSong } = await import('./remove');
+    removeSong('made-up-a', { cache, songs });
+    expect(files('made-up-a').filter(existsSync)).toEqual([]);
+    expect(files('made-up-ab').every(existsSync)).toBe(true);
+    rmSync(root, { recursive: true, force: true });
+  });
+});

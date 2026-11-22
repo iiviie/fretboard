@@ -111,6 +111,8 @@ export function loadCatalog(fresh = false) {
 export const songDetail = (id: string, signal?: AbortSignal) => fetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
 export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal) =>
   fetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}`, { signal }).then((r) => json<Play>(r));
+/** Take a song out of your songs (its files and everything cached for it). */
+export const removeSongById = (id: string) => fetch(`/api/songs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
 /** Take a finished request off the list. */
 export const dismissJob = (id: string) => fetch(`/api/songs/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
 export const jobStatus = (id: string, signal?: AbortSignal) => fetch(`/api/songs/jobs/${id}`, { signal }).then((r) => json<JobView>(r));

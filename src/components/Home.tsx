@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
-import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, type CatalogEntry, type JobView } from '../lib/songs';
+import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
 import { getRecent } from '../lib/storage';
 import { Hint } from './Controls';
 
@@ -89,6 +89,28 @@ function typed(q: string): Record<string, string> {
   if (!q.trim()) return {};
   const { artist, title } = splitQuery(q);
   return artist ? { artist, title } : { title };
+}
+
+/** "remove" on a song's row (on hover), asking once in place: "remove · sure?". */
+function Remove({ id, title, onDone }: { id: string; title: string; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!asking) return;
+    const t = setTimeout(() => setAsking(false), 4000);
+    return () => clearTimeout(t);
+  }, [asking]);
+  const go = () => {
+    if (!asking) return setAsking(true);
+    removeSongById(id).then(onDone, (e) => (setErr(e.message), setAsking(false)));
+  };
+  return (
+    <Hint text={err ?? (asking ? 'Remove: click again to take it out of your songs, with everything kept for it.' : 'Take it out of your songs (it asks once).')} side="bottom">
+      <button className={`text-btn row-remove ${asking ? 'asking' : ''}`} onClick={go} onBlur={() => setAsking(false)} aria-label={asking ? `Sure: remove ${title}` : `Remove ${title}`}>
+        {asking ? 'sure?' : 'remove'}
+      </button>
+    </Hint>
+  );
 }
 
 /** A request's row: where it is, a way to it, and (finished) a way to dismiss it. */
@@ -197,6 +219,7 @@ export default function Home() {
                   </a>
                 ))}
               </span>
+              {!s.job && cat ? <Remove id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (
