@@ -1,0 +1,779 @@
+{
+  "pipeline": 5,
+  "requested": {
+    "artist": "Jeff Buckley",
+    "title": "Hallelujah"
+  },
+  "canonical": {
+    "artist": "Jeff Buckley",
+    "title": "Hallelujah",
+    "id": "jeff-buckley-hallelujah"
+  },
+  "reference": {
+    "durationSec": 416.9,
+    "bpm": 95,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 380120 \"Hallelujah\" tempo map (part 1, revision 1150681, 1 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s380120",
+        "durationSec": 419.7,
+        "bpm": 95
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Jeff Buckley Hallelujah\": 3 upload(s) of the song agree (of 10 results)",
+        "durationSec": 414,
+        "values": [
+          414,
+          415,
+          413
+        ],
+        "items": [
+          {
+            "durationSec": 414,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=36_i2jf8p_I"
+          },
+          {
+            "durationSec": 415,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=vIw0ewEsNHs"
+          },
+          {
+            "durationSec": 392,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=3vq7bvOpf14"
+          },
+          {
+            "durationSec": 413,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=wyGME9nDPGo"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 23 recording(s) of this title by this artist on official releases, live ones left out (of 59 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Hallelujah%22%20AND%20artist%3A%22Jeff%20Buckley%22&fmt=json&limit=100",
+        "durationSec": 255.7,
+        "values": [
+          256,
+          410.3,
+          414,
+          555,
+          256,
+          430,
+          255.7,
+          255.5,
+          414.4,
+          255.2,
+          429.7,
+          413.3,
+          522,
+          522.8,
+          565.5,
+          574,
+          572.4,
+          256.3,
+          413,
+          411.5,
+          253,
+          413.3,
+          395.2
+        ],
+        "items": [
+          {
+            "durationSec": 256,
+            "kind": "recording",
+            "label": "Het beste uit 20 jaar top 2000"
+          },
+          {
+            "durationSec": 410.3,
+            "kind": "recording",
+            "label": "Pier 1 Imports: Two A.M."
+          },
+          {
+            "durationSec": 414,
+            "kind": "recording",
+            "label": "O Holy Night: Christmas Religious Songs 2023"
+          },
+          {
+            "durationSec": 555,
+            "kind": "recording",
+            "label": "Live at Sin-é"
+          },
+          {
+            "durationSec": 256,
+            "kind": "recording",
+            "label": "Donna Top 5000"
+          },
+          {
+            "durationSec": 430,
+            "kind": "recording",
+            "label": "In Transition"
+          },
+          {
+            "durationSec": 255.7,
+            "kind": "recording (radio edit)",
+            "label": "NOW Live Forever: The Anthems"
+          },
+          {
+            "durationSec": 255.5,
+            "kind": "recording",
+            "label": "Kulthits: Internationale ohrwürmer"
+          },
+          {
+            "durationSec": 414.4,
+            "kind": "recording",
+            "label": "Jours de Pluie - Les Plus Grandes Chansons Mélancoliques"
+          },
+          {
+            "durationSec": 255.2,
+            "kind": "recording (part of a “Ministry of Sound: Legends” DJ‐mix)",
+            "label": "Ministry of Sound: Legends"
+          },
+          {
+            "durationSec": 429.7,
+            "kind": "recording",
+            "label": "You and I (Expanded Edition)"
+          },
+          {
+            "durationSec": 413.3,
+            "kind": "recording",
+            "label": "So Real: Songs From Jeff Buckley"
+          },
+          {
+            "durationSec": 522,
+            "kind": "recording",
+            "label": "The Grace EP"
+          },
+          {
+            "durationSec": 522.8,
+            "kind": "recording",
+            "label": "Original Album Classics"
+          },
+          {
+            "durationSec": 565.5,
+            "kind": "recording",
+            "label": "Original Album Classics"
+          },
+          {
+            "durationSec": 574,
+            "kind": "recording",
+            "label": "Everybody Here Wants You"
+          },
+          {
+            "durationSec": 572.4,
+            "kind": "recording",
+            "label": "Everybody Here Wants You"
+          },
+          {
+            "durationSec": 256.3,
+            "kind": "recording",
+            "label": "Acoustic Rewind"
+          },
+          {
+            "durationSec": 413,
+            "kind": "recording",
+            "label": "Grace"
+          },
+          {
+            "durationSec": 411.5,
+            "kind": "recording",
+            "label": "50 Great Songs"
+          },
+          {
+            "durationSec": 253,
+            "kind": "recording",
+            "label": "Video Hits: The Greatest Covers"
+          },
+          {
+            "durationSec": 413.3,
+            "kind": "recording",
+            "label": "Grace"
+          },
+          {
+            "durationSec": 395.2,
+            "kind": "recording",
+            "label": "Jeff Buckley: It’s Never Over"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://www.youtube.com/watch?v=01bTOqDPmxE",
+    "title": "Hallelujah",
+    "uploader": "Jeff Buckley Music",
+    "durationSec": 430,
+    "sha256": "bbb669eab1d7d4d2d69b145f896c7ff83e9ba92cef198ffd9503b832cf1271fb",
+    "chosenBecause": "rank 1 of 10 SoundCloud candidates (its listed length matched a secondary known version); probe: 429.7 s matches the secondary version (a shorter or other edit): musicbrainz recording 429.9 s (+0%), sits off concert pitch by 0.48 semitone (its own pitch: the length matches)",
+    "candidatesConsidered": [
+      {
+        "title": "Hallelujah",
+        "uploader": "Jeff Buckley Music",
+        "url": "https://www.youtube.com/watch?v=01bTOqDPmxE",
+        "durationSec": 430,
+        "score": 2,
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 429.9,
+          "off": 0,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCK5ogJnijds9TBP8lcKo6iA",
+        "source": "youtube",
+        "probe": {
+          "sha256": "bbb669eab1d7d4d2d69b145f896c7ff83e9ba92cef198ffd9503b832cf1271fb",
+          "durationSec": 429.709,
+          "tuningOffsetSemitones": 0.48,
+          "matchedVersion": {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 429.9,
+            "off": 0,
+            "primary": false
+          },
+          "nearestOff": 0,
+          "passes": true
+        },
+        "keyCheck": {
+          "sheetShift": 1,
+          "scanShift": 0,
+          "margin": 0.045,
+          "sheetUrl": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-198052"
+        },
+        "decision": "chosen: 429.7 s matches the secondary version (a shorter or other edit): musicbrainz recording 429.9 s (+0%), sits off concert pitch by 0.48 semitone (its own pitch: the length matches); its key is inconclusive (the scan fits 0 best, by 0.045, under 0.05; the sheet declares +1)"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (Christmas Songs - Fireplace Video)",
+        "uploader": "Christmas Music",
+        "url": "https://www.youtube.com/watch?v=36_i2jf8p_I",
+        "durationSec": 414,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 2,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "upload",
+          "durationSec": 414,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UC3P7EBUPC-sRums1T21jpbg",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Hallelujah - Jeff Buckley",
+        "uploader": "harisego",
+        "url": "https://www.youtube.com/watch?v=wyGME9nDPGo",
+        "durationSec": 413,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 3,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 413.3,
+          "off": -0.001,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCQ66z_au9-ufIbybuqexxKw",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Jeff Buckley - \"Hallelujah\"",
+        "uploader": "daniellekat05",
+        "url": "https://www.youtube.com/watch?v=vIw0ewEsNHs",
+        "durationSec": 415,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 4,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "upload",
+          "durationSec": 414,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCnH_8GoLMwQN46m82-mMUFg",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Hallelujah - Jeff Buckley",
+        "uploader": "Mistsir",
+        "url": "https://soundcloud.com/mistsir/hallelujah-jeff-buckley",
+        "durationSec": 412.284,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 5,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 413.3,
+          "off": -0.002,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "mistsir",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (Original Studio Version)",
+        "uploader": "AVATAR Kalki Presents THE MUSE VERSE MegaChannel Work in Progress",
+        "url": "https://www.youtube.com/watch?v=WIF4_Sm-rgQ",
+        "durationSec": 417,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 6,
+        "versionMatch": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 419.7,
+          "off": -0.006,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCnHE-S9fYCZobPBA6nhwHdw",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Hallelujah - Jeff Buckley",
+        "uploader": "John Ward",
+        "url": "https://soundcloud.com/jwardmusic/hallelujah-jeff-buckley",
+        "durationSec": 257.673,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 7,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (radio edit)",
+          "durationSec": 255.9,
+          "off": 0.007,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "jwardmusic",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (with Lyrics)",
+        "uploader": "Justin Murphy",
+        "url": "https://www.youtube.com/watch?v=3vq7bvOpf14",
+        "durationSec": 392,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 8,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 395.2,
+          "off": -0.008,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCgccg6jyy6Gd08h3vCv3Sag",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (Very Rare Version)",
+        "uploader": "94Guybrush",
+        "url": "https://www.youtube.com/watch?v=dV8nFLwQffk",
+        "durationSec": 488,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 9,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCVYTzR6tG25-uhEUfpOOBYQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah",
+        "uploader": "MojoPen",
+        "url": "https://soundcloud.com/mojopen/jeff-buckley-hallelujah",
+        "durationSec": 463.85,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 10,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "mojopen",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Hallelujah (Live at Bearsville Studios, New York - 1993)",
+        "uploader": "Jeff Buckley Music",
+        "url": "https://www.youtube.com/watch?v=WFxF1HLv6Cc",
+        "durationSec": 396,
+        "score": 2,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 395.2,
+          "off": 0.002,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCK5ogJnijds9TBP8lcKo6iA",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (Official Video - Live at Bearsville)",
+        "uploader": "Jeff Buckley Music",
+        "url": "https://www.youtube.com/watch?v=y8AWFf7EAc4",
+        "durationSec": 394,
+        "score": 2,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 395.2,
+          "off": -0.003,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCK5ogJnijds9TBP8lcKo6iA",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Hallelujah (Jeff Buckley)",
+        "uploader": "billions-and-billions",
+        "url": "https://soundcloud.com/billions-and-billions/hallelujah-jeff-buckley",
+        "durationSec": 258.684,
+        "score": 1.5,
+        "rejected": "another performer: \"billions-and-billions\" credits the artist in brackets",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (radio edit)",
+          "durationSec": 255.9,
+          "off": 0.011,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "billions-and-billions",
+        "decision": "not tried: another performer: \"billions-and-billions\" credits the artist in brackets"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (Live) | Live in Chicago | Front Row Music",
+        "uploader": "Front Row Music",
+        "url": "https://www.youtube.com/watch?v=BNwUCLbbUZo",
+        "durationSec": 513,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 522.4,
+          "off": -0.018,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCLR3FbvzVM-5rN2sWaT2qZQ",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Hallelujah (live)",
+        "uploader": "Jeff Buckley",
+        "url": "https://soundcloud.com/jeffbuckley-sc/hallelujah-live",
+        "durationSec": 30,
+        "score": 2,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "artist",
+        "uploaderSlug": "jeffbuckley-sc",
+        "decision": "not tried: short"
+      },
+      {
+        "title": "Hallelujah - Leonard Cohen Jeff Buckley (Acoustic Cover)",
+        "uploader": "Acoustic Covers",
+        "url": "https://soundcloud.com/acoustic_covers/hallelujah-leonard-cohen-jeff-buckley-acoustic-cover",
+        "durationSec": 266.965,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "acoustic_covers",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "Hallelujah (Jeff Buckley Ver. 커버)",
+        "uploader": "Leed",
+        "url": "https://soundcloud.com/leed_music/hallelujah-jeff-buckley-ver",
+        "durationSec": 377.561,
+        "score": 1.5,
+        "rejected": "another performer: \"Leed\" credits the artist in brackets",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "leed_music",
+        "decision": "not tried: another performer: \"Leed\" credits the artist in brackets"
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah",
+        "uploader": "Batuhan Sarılar",
+        "url": "https://soundcloud.com/batuhansarilar/jeff-buckley-hallelujah",
+        "durationSec": 269.093,
+        "score": 1.5,
+        "rejected": "cover (tags): \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "batuhansarilar",
+        "decision": "not tried: cover (tags): \"cover\""
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah (piano)",
+        "uploader": "Remy Zeller",
+        "url": "https://soundcloud.com/remyzeller/jeff-buckley-hallelujah-piano",
+        "durationSec": 242.046,
+        "score": 1.5,
+        "rejected": "cover (tags): \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "remyzeller",
+        "decision": "not tried: cover (tags): \"cover\""
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah Slowed",
+        "uploader": "static chapel",
+        "url": "https://soundcloud.com/staticchapel/jeff-buckley-hallelujah-slowed",
+        "durationSec": 465.966,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "staticchapel",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah",
+        "uploader": "Tiago",
+        "url": "https://soundcloud.com/tgrilo/jeff-buckley-hallelujah",
+        "durationSec": 358.171,
+        "score": 1.5,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "tgrilo",
+        "decision": "not tried: listed length 358.171 s is -9.4% from the nearest known version: it can't be the song or an unlisted cut"
+      },
+      {
+        "title": "Nightcore ~ Hallelujah (Jeff Buckley)",
+        "uploader": "murinachoo",
+        "url": "https://soundcloud.com/murinachoo/nightcore-hallelujah-jeff-buckley-1",
+        "durationSec": 284.441,
+        "score": 1.5,
+        "rejected": "speed: \"nightcore\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "murinachoo",
+        "decision": "not tried: speed: \"nightcore\""
+      },
+      {
+        "title": "Hallelujah - Jeff Buckley (Cover by Flame)",
+        "uploader": "Flame",
+        "url": "https://soundcloud.com/itsaflame/hallelujah-jeff-buckley-cover-by-flame",
+        "durationSec": 156.154,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "itsaflame",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "Jeff Buckley - Hallelujah",
+        "uploader": "The Dawn Patrol",
+        "url": "https://soundcloud.com/the-dawn-patrol/jeff-buckley-hallelujah",
+        "durationSec": 132.121,
+        "score": 1.5,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "the-dawn-patrol",
+        "decision": "not tried: listed length 132.121 s is -48.4% from the nearest known version: it can't be the song or an unlisted cut"
+      },
+      {
+        "title": "Hallelujah Cover",
+        "uploader": "TheDooo",
+        "url": "https://soundcloud.com/thedooo/hallelujah-cover",
+        "durationSec": 217.019,
+        "score": 1,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "thedooo",
+        "decision": "not tried: cover: \"cover\""
+      }
+    ],
+    "keyCheck": {
+      "sheetShift": 1,
+      "scanShift": 0,
+      "margin": 0.045,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-198052"
+    },
+    "provenance": "artist",
+    "uploaderSlug": "UCbchKSYoDnilVrYQYsKPhxg",
+    "origin": "search",
+    "youtube": {
+      "videoId": "01bTOqDPmxE",
+      "channel": "Jeff Buckley Music",
+      "channelId": "UCbchKSYoDnilVrYQYsKPhxg",
+      "channelIsVerified": true,
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 142
+      },
+      "sourceSha256": "c3e69024e3e548f598ce7e663cfcb5f0386a0784472c14a449533afa854a3081",
+      "channelProvenance": "artist",
+      "channelKind": "channel"
+    },
+    "sources": {
+      "youtube": "ok",
+      "soundcloud": "ok",
+      "albumQuery": "Jeff Buckley Hallelujah Grace"
+    }
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-198052",
+    "version": 2,
+    "type": "Chords",
+    "rating": 4.877,
+    "votes": 58320,
+    "contentSha256": "24073083eabd6df678f89cb7fde5697027ab270ebec53f80d716a276729de88b",
+    "chosenBecause": "the version the app opens: UG search \"Jeff Buckley Hallelujah\", group \"jeff buckley|hallelujah\", best of 7 chords version(s) by rating × votes (score 23.242)",
+    "capo": 1,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 1,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG capo field: 1",
+      "sheet header capo: 0",
+      "disagreement: UG capo 1 vs header 0 (UG field used)"
+    ],
+    "chroma": "harmonic",
+    "repairs": [
+      "the scan prefers 0 over the sheet's +1 (margin 0.105), but nothing independent vouches for this recording's key: the sheet's shift is kept"
+    ],
+    "versionsTried": [
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-198052",
+        "version": 2,
+        "rating": 4.877,
+        "votes": 58320,
+        "outcome": "chords unsynced"
+      },
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-27336",
+        "version": 1,
+        "rating": 4.84881,
+        "votes": 6139,
+        "outcome": "chords unsynced"
+      },
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-328812",
+        "version": 3,
+        "rating": 4.8546,
+        "votes": 5928,
+        "outcome": "chords unsynced"
+      }
+    ]
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "380120",
+    "revision": "1150681",
+    "partIndex": 1,
+    "partName": "Jeff Buckley | Guitar",
+    "parts": [
+      {
+        "index": 0,
+        "name": "Jeff Buckley | Vocals",
+        "instrument": "Cello",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Jeff Buckley | Guitar",
+        "instrument": "Electric Guitar (jazz)",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s380120t1",
+    "chosenBecause": "Songsterr search \"Jeff Buckley Hallelujah\": \"Jeff Buckley – Hallelujah (Leonard Cohen)\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.252), 1/2: unsynced, 2: unsynced (0.215); the notated tempo is kept"
+    ]
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "numba": "0.68.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+    "demucsDevice": "mps",
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T16:48:54.312Z"
+}
