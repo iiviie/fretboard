@@ -116,10 +116,16 @@ export const mixName = (mix: Mix) => nameGains(gains(mix));
 export const isSilent = (mix: Mix) => nameGains(gains(mix)) === 'silent';
 
 /**
- * What the mix select shows: the mix's name when it fits the control, else "custom" (the
- * dock and the hint carry the long names, like "no vocals, no guitar").
+ * The mix's name where room is short (the setup's mix row, the player beside the speed: both say
+ * the same): its name when it fits, else how many parts are off ("2 parts off"); "custom" for
+ * levels in between. The hints carry the full name ("no vocals, no guitar").
  */
-export const selectName = (name: string, fits = 10) => (name.length <= fits ? name : 'custom');
+export function shortMixName(mix: Mix, fits = 11): string {
+  const name = mixName(mix);
+  if (name.length <= fits || name === 'custom') return name;
+  const off = STEMS.filter((s) => gains(mix)[s] <= EPS).length;
+  return `${off} part${off === 1 ? '' : 's'} off`;
+}
 
 /** Number keys: 1–5 switch a stem in display order, 0 brings the full mix back. */
 export function mixKey(key: string): Stem | 'full' | null {

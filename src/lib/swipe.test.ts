@@ -55,18 +55,27 @@ describe('swipe gestures', () => {
     expect(back.steps).toBe(-fwd.steps);
   });
 
-  it('moves a few notes on a flick, not thirty (rate limit + momentum)', () => {
+  it('a fast flick travels 4-6 notes, not thirty (speed counts, then rate limit + momentum)', () => {
     const r = run(flick(70));
     const total = flick(70).reduce((s, [dx]) => s + dx, 0);
     expect(total / TUNING.stepPx).toBeGreaterThan(15); // undamped, that would be many notes
-    expect(r.steps).toBeGreaterThanOrEqual(2);
+    expect(r.steps).toBeGreaterThanOrEqual(4);
     expect(r.steps).toBeLessThanOrEqual(6);
   });
 
+  it('speed matters: a gentle flick moves less than a fast one, a big fast one a little more', () => {
+    const gentle = run(flick(30)).steps;
+    const fast = run(flick(70)).steps;
+    const huge = run(flick(100)).steps;
+    expect(gentle).toBeLessThan(fast);
+    expect(huge).toBeGreaterThanOrEqual(fast);
+    expect(huge).toBeLessThanOrEqual(8);
+  });
+
   it('never steps faster than minStepMs, and banks nothing while held back', () => {
-    // Huge deltas every 16 ms for 200 ms: two steps at most (t=0 and t>=120).
+    // Huge deltas every 16 ms for 200 ms: one step per minStepMs at most.
     const r = run(repeat(13, () => [400, 0]));
-    expect(r.steps).toBeLessThanOrEqual(2);
+    expect(r.steps).toBeLessThanOrEqual(Math.ceil(200 / TUNING.minStepMs));
     // And the moment it stops, nothing is left over to fire.
     const tr = r.tracker;
     expect(tr.push(1, 0, 1000 + 13 * 16 + 130).steps).toBe(0);
@@ -109,9 +118,9 @@ describe('swipe gestures', () => {
     const spin = new SwipeTracker();
     let fast = 0;
     for (let i = 0; i < 10; i++) fast += spin.push(notch().dx, notch().dy, 5000 + i * 40).steps;
-    // 10 notches in 400 ms: the rate limit keeps it to a handful.
+    // 10 notches in 400 ms: quick, so each counts for more, but the rate limit keeps it to a handful.
     expect(fast).toBeGreaterThanOrEqual(3);
-    expect(fast).toBeLessThanOrEqual(4);
+    expect(fast).toBeLessThanOrEqual(6);
   });
 
   it('one huge delta is one step, not many', () => {

@@ -5,7 +5,7 @@
  * row, and the part's name solos it.
  */
 import { useEffect, useRef, useState } from 'react';
-import { isPresetName, mixKey, nudgeLevel, selectName, type PresetName, type Stem } from '../lib/stems';
+import { isPresetName, mixKey, nudgeLevel, shortMixName, type PresetName, type Stem } from '../lib/stems';
 import { forget } from '../lib/storage';
 import { Hint, Row, Stepper, Switch } from './Controls';
 import { typing } from './layout';
@@ -49,13 +49,13 @@ export function Mixer({ stems, waiting = false }: { stems: Stems; waiting?: bool
           <>
             Which parts of the recording play. ‹ › step through ready-made mixes (full, no guitar, no vocals, drums only, backing); click the name for the full
             recording again. Or switch the parts below yourself: keys 1–5, 0 for all.
-            {at < 0 && <> Now: {name}.</>}
+            {at < 0 && <> Now: {name}{shortMixName(stems.mix) !== name && <> (“{shortMixName(stems.mix)}” here and beside the speed)</>}.</>}
           </>
         }
       >
         <Stepper
           label="mix"
-          value={selectName(name, 12)}
+          value={shortMixName(stems.mix)}
           width={10}
           onDown={() => step(-1)}
           onUp={() => step(1)}
@@ -278,9 +278,9 @@ export function MixLink({ stems }: { stems: Stems }) {
 export function MixTag({ stems }: { stems: Stems }) {
   if (!stems.active || stems.mixName === 'full') return null;
   return (
-    <Hint title="mix" text={<>Not the whole recording: the mixer (setup, under sound) has parts off or down. Click to hear everything again. Key: 0.</>} side="top">
+    <Hint title={`mix: ${stems.mixName}`} text={<>Not the whole recording: the mixer (setup, under sound) has parts off or down. Click to hear everything again. Key: 0.</>} side="top">
       <button className="text-btn mix-tag" onClick={() => stems.preset('full')} aria-label={`Mix: ${stems.mixName}. Click for the full recording`}>
-        {stems.mixName}
+        {shortMixName(stems.mix)}
       </button>
     </Hint>
   );

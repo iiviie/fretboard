@@ -99,10 +99,13 @@ export function SwipeRow({ mode, onChange, unit }: { mode: SwipeMode; onChange: 
         <>
           <p>A sideways swipe over the song or the player (two fingers on a trackpad, or shift + scroll) moves through it, like dragging the tape.</p>
           <p>
-            <b>Notes</b> · a {unit} at a time{unit === 'note' ? ' (or a bar, where there are no single notes)' : ''}.
+            <b>Notes</b> · a {unit} at a time{unit === 'note' ? ' (or a bar, where there are no single notes)' : ''}; a quick flick goes a few.
           </p>
           <p>
             <b>Seconds</b> · scrubs through the recording, further the faster you swipe.
+          </p>
+          <p>
+            <b>Off</b> · sideways swipes are left to the browser (back and forward).
           </p>
         </>
       }

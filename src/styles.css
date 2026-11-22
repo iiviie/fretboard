@@ -11,6 +11,8 @@
   --sub: #8a8e96;
   /* Lines and marks drawn in the dim colour (tab bars, rhythm stems, the pitch line). */
   --sub-mark: #6e727a;
+  /* A switch that's off: its outline, 3:1 against the page (quiet, but plainly a control). */
+  --switch-off: #74787f;
   --text: #d8d6ce;
   /* A chosen word among dim ones (flow · focus): 3:1 against the dim colour, not just a shade off. */
   --text-hi: #fbfaf6;
@@ -36,6 +38,7 @@
   /* Dim text at 5:1 on the page (4.6:1 on a hovered row). */
   --sub: #6b675e;
   --sub-mark: #9c988d;
+  --switch-off: #8a867b;
   --text: #2b2a27;
   --text-hi: #1a1917;
   --accent: #b8790f;
@@ -694,17 +697,29 @@ kbd {
   color: var(--text);
 }
 
-/* The words go there too: under the pointer a word (or a line without chords) comes up a shade.
-   No box, nothing moves. */
+/* The words go there too: under the pointer the whole line comes up a shade and the word under
+   it is underlined (a line without chords: all of it), with a pointer. No box, nothing moves. */
 .sheet.goes .p .t,
 .sheet.goes .line.lyric {
   cursor: pointer;
   transition: color 0.12s;
 }
 
-.sheet.goes .w:hover .t,
+.sheet.goes .p .tl,
+.sheet.goes .line.lyric {
+  text-decoration: underline transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.sheet.goes .line.pair:hover .t,
 .sheet.goes .line.lyric:hover {
   color: var(--text-hi);
+}
+
+.sheet.goes .w:hover .tl,
+.sheet.goes .line.lyric:hover {
+  text-decoration-color: var(--sub);
 }
 
 .line {
@@ -1459,7 +1474,9 @@ kbd {
   /* Room at the sides (taken back by the margin) so a chord's chip or focus ring at a line's start is never cut. */
   margin: 0 -10px;
   padding: 18px 10px 0;
-  mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 56px), transparent 100%);
+  /* A short fade at the top: the window's top rests between lines (see snapTop), so it only
+     softens the first line's chords a little, never shows half a line. */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 56px), transparent 100%);
 }
 
 .sheet-window::after {
@@ -2000,7 +2017,8 @@ kbd {
   text-align: center;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text);
+  /* A value shown is a chosen one: the same brightness as a chosen word. */
+  color: var(--text-hi);
   white-space: nowrap;
 }
 
@@ -2031,7 +2049,7 @@ button.step-val:hover {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-hi);
   font: 600 12.5px var(--mono);
   text-align: right;
   text-align-last: right;
@@ -2077,7 +2095,7 @@ button.step-val:hover {
   font: 600 12.5px var(--mono);
   line-height: 28px;
   text-align: right;
-  color: var(--text);
+  color: var(--text-hi);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2111,7 +2129,8 @@ button.step-val:hover {
   width: 24px;
   height: 12px;
   border-radius: 6px;
-  background: var(--line-strong);
+  /* Off: a hollow track with an outline at 3:1, the dot dim inside it. On: filled amber. */
+  box-shadow: inset 0 0 0 1.5px var(--switch-off);
   transition:
     background 0.18s,
     box-shadow 0.12s;
@@ -2136,6 +2155,7 @@ button.step-val:hover {
 
 .switch.on::before {
   background: var(--accent);
+  box-shadow: none;
 }
 
 .switch.on i {
@@ -2148,6 +2168,13 @@ button.step-val:hover {
 }
 
 .switch:focus-visible::before {
+  box-shadow:
+    inset 0 0 0 1.5px var(--switch-off),
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--accent);
+}
+
+.switch.on:focus-visible::before {
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 3.5px var(--accent);
@@ -2263,6 +2290,9 @@ button.step-val:hover {
 /* The part's name solos it: "only" (or "all", to undo) shows while you point at it. */
 .srow .stem-name {
   height: 28px;
+  /* Room either side, so a focus ring sits clear of the word (inside the rail's side room). */
+  padding: 0 5px;
+  margin-left: -5px;
   cursor: pointer;
   text-align: left;
   border-radius: 4px;
@@ -2314,7 +2344,7 @@ button.step-val:hover {
 }
 
 .sgroup {
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
 .sgroup-head {
@@ -2324,9 +2354,12 @@ button.step-val:hover {
   height: 26px;
 }
 
+/* The rail's hierarchy, in shade and spacing only: a group's title small, dim and spaced out;
+   a row's name in the text colour; a choice dim until chosen, chosen ones (and values shown)
+   brightest. */
 .sgroup-title {
-  font: 500 11px var(--mono);
-  letter-spacing: 0.08em;
+  font: 500 10.5px var(--mono);
+  letter-spacing: 0.18em;
   color: var(--sub);
 }
 
@@ -2340,7 +2373,7 @@ button.step-val:hover {
 
 .srow-label {
   font-size: 12.5px;
-  color: var(--sub);
+  color: var(--text);
   white-space: nowrap;
   cursor: default;
   transition: color 0.12s;
@@ -2348,7 +2381,7 @@ button.step-val:hover {
 
 /* The row you point at: its name comes up to full strength. */
 .srow:hover .srow-label {
-  color: var(--text);
+  color: var(--text-hi);
 }
 
 .srow-control {

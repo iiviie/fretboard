@@ -13,7 +13,7 @@ import {
   levelToGain,
   mixKey,
   nudgeLevel,
-  selectName,
+  shortMixName,
   mixFileName,
   mixName,
   mixUrl,
@@ -186,10 +186,12 @@ describe('mixer controls', () => {
     expect(nudgeLevel(0.4, 'Enter')).toBe(null);
     expect(nudgeLevel(0.4, ' ')).toBe(null);
   });
-  it('the select shows short names and "custom" for ones that would be cut off', () => {
-    expect(selectName('no guitar')).toBe('no guitar');
-    expect(selectName('drums only')).toBe('drums only');
-    expect(selectName(mixName(toggle(toggle(fullMix(), 'vocals'), 'guitar')))).toBe('custom');
+  it('the short name is the name when it fits, else how many parts are off (the same in the setup and the player)', () => {
+    expect(shortMixName(presetMix('no guitar'))).toBe('no guitar');
+    expect(shortMixName(presetMix('drums only'))).toBe('drums only');
+    expect(shortMixName(toggle(toggle(fullMix(), 'vocals'), 'guitar'))).toBe('2 parts off');
+    expect(shortMixName(toggle(toggle(toggle(fullMix(), 'vocals'), 'guitar'), 'bass'))).toBe('3 parts off');
+    expect(shortMixName(setLevel(fullMix(), 'vocals', 0.4))).toBe('custom');
   });
   it("only a preset's name picks a mix: the select's placeholder and its 'choose parts…' don't", () => {
     for (const p of PRESET_NAMES) expect(isPresetName(p)).toBe(true);

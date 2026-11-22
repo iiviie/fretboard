@@ -980,22 +980,84 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
 /* ------------------------------------------------------------------ */
 
+/**
+ * Where the window's top may rest: on the top edge of a line (a heading, a gap, a line of words
+ * or chords, or a wrapped row of one), never through one, so no line sits half cut under the
+ * top fade. The edge nearest `want` that keeps the cued line (its top at `lineTop`) between 8%
+ * and 65% of the window; `want` itself if there's none.
+ */
+function snapTop(win: HTMLElement, want: number, lineTop: number) {
+  const edges: number[] = [];
+  for (const n of win.querySelectorAll<HTMLElement>('.sec-label, .line, .gap, .tab-block')) {
+    edges.push(n.offsetTop);
+    if (!n.classList.contains('pair')) continue;
+    // A long line wraps: each row of words (bottom-aligned, give or take a pixel of rounding)
+    // starts where its tallest word does.
+    const rows: { bottom: number; top: number }[] = [];
+    for (const w of n.querySelectorAll<HTMLElement>(':scope > .w')) {
+      const bottom = w.offsetTop + w.offsetHeight;
+      const row = rows.find((r) => Math.abs(r.bottom - bottom) <= 3);
+      if (row) row.top = Math.min(row.top, w.offsetTop);
+      else rows.push({ bottom, top: w.offsetTop });
+    }
+    edges.push(...rows.map((r) => r.top));
+  }
+  const h = win.clientHeight;
+  let best: number | null = null;
+  for (const e of edges) {
+    const at = lineTop - e;
+    if (at < h * 0.08 || at > h * 0.65) continue;
+    if (best === null || Math.abs(e - want) < Math.abs(best - want)) best = e;
+  }
+  return Math.max(0, best ?? want);
+}
+
 /** Layout A: the whole sheet in a window that glides to keep the current line in place. */
 function SheetWindow({ activeId, follow, children }: { activeId: number | null; follow: boolean; children: React.ReactNode }) {
   const win = useRef<HTMLDivElement>(null);
   const userAt = useRef(0);
+  const pointerAt = useRef(0);
+  const live = useRef({ activeId, follow });
+  live.current = { activeId, follow };
+  /** Bring the cued line about a third of the way down, its top edge on a line's edge. */
+  const place = useCallback((smooth: boolean) => {
+    const el = win.current;
+    const { activeId: id, follow: on } = live.current;
+    if (!el || !on || id === null) return;
+    const target = el.querySelector(`[data-chord-id="${id}"]`)?.closest('.line, .chord-row') as HTMLElement | null;
+    if (!target) return;
+    // Just clicked (a word, a chord): if its line is already comfortably in view, leave the sheet
+    // where it is, so the line stays under the pointer for the next click.
+    if (smooth && performance.now() - pointerAt.current < 1200) {
+      const top = target.offsetTop - el.scrollTop;
+      if (top >= el.clientHeight * 0.12 && top + target.offsetHeight <= el.clientHeight * 0.8) return;
+    }
+    el.scrollTo({ top: snapTop(el, target.offsetTop - el.clientHeight * 0.3, target.offsetTop), behavior: smooth ? scrollBehavior() : 'auto' });
+  }, []);
+  useEffect(() => {
+    if (Date.now() - userAt.current < 3500) return;
+    place(true);
+  }, [activeId, follow, place]);
+  // A new window size (or rails folding) puts the cued line back in place at once.
   useEffect(() => {
     const el = win.current;
-    if (!el || !follow || activeId === null || Date.now() - userAt.current < 3500) return;
-    const target = el.querySelector(`[data-chord-id="${activeId}"]`)?.closest('.line, .chord-row') as HTMLElement | null;
-    if (!target) return;
-    const top = target.offsetTop - el.clientHeight * 0.3;
-    el.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() });
-  }, [activeId, follow]);
+    if (!el) return;
+    let w = el.clientWidth;
+    let h = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === w && el.clientHeight === h) return;
+      w = el.clientWidth;
+      h = el.clientHeight;
+      place(false);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [place]);
   return (
     <div
       className="sheet-window"
       ref={win}
+      onPointerDown={() => (pointerAt.current = performance.now())}
       // Reading ahead holds the glide for a moment; a sideways swipe (taken by useSwipe) moves the song instead, so it follows.
       onWheel={(e) => {
         if (!e.defaultPrevented) userAt.current = Date.now();

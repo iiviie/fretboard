@@ -10,9 +10,10 @@
  * Feel:
  * - A gesture is a run of wheel events less than `gestureGapMs` apart. Its axis is decided by
  *   its first event: mostly vertical gestures are left alone (the page scrolls as before).
- * - Notes: deltaX adds up and every `stepPx` is one step, but never two steps closer than
- *   `minStepMs`, and a step held back by that is not banked: a flick moves a few notes, not
- *   thirty. Trackpads keep sending ever smaller deltas after the fingers lift ("momentum"):
+ * - Notes: deltaX adds up and every `stepPx` is one step (a slow drag is exact), quicker
+ *   movement counting for more (up to `flickGain` times, from `slowPx` to `fastPx` per 16 ms),
+ *   so a fast flick travels 4–6 notes; never two steps closer than `minStepMs`, and a step held
+ *   back by that is not banked: a flick moves a few notes, not thirty. Trackpads keep sending ever smaller deltas after the fingers lift ("momentum"):
  *   once deltas only shrink for a few events in a row they count for `momentumNotes` of
  *   their size, so the fling's tail adds a note or two rather than ten.
  * - Seconds: deltaX × `secondsPerPx`, scaled by speed (slow drags get fine control, quick
@@ -27,6 +28,14 @@ export interface SwipeTuning {
   stepPx: number;
   /** Fewest milliseconds between two steps. Larger: flicks move fewer notes. */
   minStepMs: number;
+  /**
+   * Speed counts: below `slowPx` sideways pixels per 16 ms a swipe moves a note per `stepPx`
+   * (1:1); from there up to `fastPx` each pixel counts for more, up to `flickGain` times, so a
+   * quick flick travels several notes and a slow drag stays exact.
+   */
+  slowPx: number;
+  fastPx: number;
+  flickGain: number;
   /** A pause longer than this ends a gesture. */
   gestureGapMs: number;
   /** Seconds per pixel at a moderate speed. Larger: scrubbing goes further. */
@@ -43,7 +52,10 @@ export interface SwipeTuning {
 
 export const TUNING: SwipeTuning = {
   stepPx: 60,
-  minStepMs: 120,
+  minStepMs: 60,
+  slowPx: 12,
+  fastPx: 45,
+  flickGain: 2.6,
   gestureGapMs: 180,
   secondsPerPx: 0.014,
   momentumRun: 3,
@@ -85,6 +97,7 @@ export interface SwipeOut {
 const NONE: SwipeOut = { horizontal: false, steps: 0, seconds: 0 };
 
 export class SwipeTracker {
+  readonly tuning: SwipeTuning;
   private lastAt = -Infinity;
   private axis: 'x' | 'y' | null = null;
   private acc = 0;
@@ -92,12 +105,15 @@ export class SwipeTracker {
   private prev = 0;
   private shrinking = 0;
 
-  constructor(readonly tuning: SwipeTuning = TUNING) {}
+  constructor(tuning: SwipeTuning = TUNING) {
+    this.tuning = tuning;
+  }
 
   /** One wheel event, in pixels (see wheelPixels), at `now` milliseconds. */
   push(dx: number, dy: number, now: number): SwipeOut {
     const t = this.tuning;
-    if (now - this.lastAt > t.gestureGapMs) this.reset();
+    const gap = now - this.lastAt;
+    if (gap > t.gestureGapMs) this.reset();
     this.lastAt = now;
     if (this.axis === null) {
       if (!dx && !dy) return NONE;
@@ -121,7 +137,11 @@ export class SwipeTracker {
     const gain = Math.min(1.6, 0.45 + v / 25);
     const seconds = dx * t.secondsPerPx * gain * (momentum ? t.momentumSeconds : 1);
 
-    this.acc += dx * (momentum ? t.momentumNotes : 1);
+    // Speed in pixels per 16 ms (the first event of a gesture: its own size).
+    const speed = this.axis !== null && gap <= t.gestureGapMs ? (v * 16) / Math.max(8, gap) : v;
+    const fast = Math.min(1, Math.max(0, (speed - t.slowPx) / (t.fastPx - t.slowPx)));
+    const gainNotes = 1 + fast * (t.flickGain - 1);
+    this.acc += dx * gainNotes * (momentum ? t.momentumNotes : 1);
     let steps = 0;
     if (Math.abs(this.acc) >= t.stepPx) {
       const dir = Math.sign(this.acc);

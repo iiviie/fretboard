@@ -30,6 +30,19 @@ interface Props {
   onSection?: (section: Section) => void;
 }
 
+/** A piece of words with its letters in their own span (the hover underline skips the spaces around them). */
+function letters(text: string) {
+  const m = /^(\s*)(.*?)(\s*)$/s.exec(text)!;
+  if (!m[2]) return text || ' ';
+  return (
+    <>
+      {m[1]}
+      <span className="tl">{m[2]}</span>
+      {m[3]}
+    </>
+  );
+}
+
 /** The song itself: sections, chords sitting on the right syllables, and tabs. */
 function Sheet(props: Props) {
   const { sections, display, activeId, onChord } = props;
@@ -123,7 +136,7 @@ function Sheet(props: Props) {
                         <span key={pi} className={`p ${p.chord ? 'has' : ''}`}>
                           <span className="c">{p.chord ? chordBtn(p.chord) : ' '}</span>
                           <span className="t" onClick={onLyric && p.text.trim() ? (e) => click.isClick(e) && onLyric(g, l) : undefined}>
-                            {p.text || ' '}
+                            {onLyric ? letters(p.text) : p.text || ' '}
                           </span>
                         </span>
                       );
