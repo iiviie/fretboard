@@ -1,0 +1,180 @@
+/**
+ * The core promise, tested: a page follows only the alignment the build gated. And the request
+ * routes' guards: join vs 409, 413, 403 on another origin or content type, dismissing.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Recipe } from '../pipeline/recipe';
+import type { Report } from '../pipeline/report';
+import type { Song } from './catalog';
+import type { Job } from './jobs';
+
+const dir = mkdtempSync(join(tmpdir(), 'songs-routes-'));
+process.env.FRETBOARD_JOBS = dir;
+// Imported after FRETBOARD_JOBS is set: the routes' job store lives in the temporary folder.
+let R: typeof import('./routes');
+let J: typeof import('./jobs');
+let PIPELINE: number;
+beforeAll(async () => {
+  R = await import('./routes');
+  J = await import('./jobs');
+  PIPELINE = (await import('../pipeline/recipe')).PIPELINE;
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/* ---------------- play() ---------------- */
+
+const recipe = (): Recipe =>
+  ({
+    pipeline: 4,
+    requested: { artist: 'Some Band', title: 'A Song' },
+    canonical: { artist: 'Some Band', title: 'A Song', id: 'some-band-a-song' },
+    reference: { durationSec: 200, bpm: 120, sources: [] },
+    recording: { url: 'https://soundcloud.com/x/a-song', title: 'A Song', uploader: 'x', durationSec: 200, sha256: 'a'.repeat(64), chosenBecause: '', candidatesConsidered: [] },
+    chords: { url: 'https://tabs.ultimate-guitar.com/tab/x/a-song-chords-1', version: 1, type: 'Chords', rating: 5, votes: 1, contentSha256: 'b'.repeat(64), chosenBecause: '', capo: 0, tuning: '', tuningOffsetSemitones: 0, soundingShift: 0, shiftSource: 'sheet', shiftEvidence: [] },
+    tab: { source: 'songsterr', id: '1', partIndex: 2, partName: 'Lead Guitar', melody: 'instrument', tempoScale: 1, alignerStems: 'htdemucs', url: '', chosenBecause: '', parts: [{ index: 0, name: 'Vocals', instrument: '', vocal: true }, { index: 2, name: 'Lead Guitar', instrument: '', vocal: false }] },
+    tools: {},
+    requesterLinks: {},
+    resolvedAt: '2026-01-01',
+  }) as unknown as Recipe;
+
+const stage = (measurements: object = {}) => ({ status: 'pass', gates: [], measurements, message: '', seconds: 0 });
+const report = (o: Partial<Report['overall']> = {}, pipeline?: number): Report =>
+  ({
+    pipeline: pipeline ?? PIPELINE,
+    id: 'some-band-a-song',
+    overall: { chords: 'synced', tab: 'synced', recording: 'ok', stems: 'ok', blocked: [], caveats: {}, ...o },
+    stages: { reference: stage(), recording: stage({ durationSec: 200 }), chords: stage({ changeTimes: [0.5, 2, 4] }), tab: stage({ barTimes: [0.1, 2.1] }), stems: stage() },
+  }) as unknown as Report;
+
+const track = { id: 'some-band-a-song', duration: 200, source: { title: '', uploader: '', url: '' }, stems: [], stemsReady: true };
+const deps = (o: Partial<import('./routes').PlayDeps> = {}): import('./routes').PlayDeps => ({
+  jobs: () => [],
+  track: async () => track,
+  chords: async () => ({ ok: true, sync: { tempo: 120, beats: [], changes: [0.5, 2, 4], quality: {} } as never }),
+  tab: async () => ({ ok: true, sync: { times: [], bars: [0.1, 2.1], contour: { dt: 0.05, midi: [] }, secondsPerBeat: 0.5, quality: {} } }),
+  grid: async (_r, pinned) => ({ ok: true, sync: { ...pinned, placement: 'grid' } as never }),
+  prepare: () => ({ job: { id: 'j', kind: 'build', state: 'queued', text: 'waiting' } as never }),
+  ...o,
+});
+const song = (rep: Report | null = report()): Song => ({ recipe: recipe(), report: rep });
+
+describe('play: a page follows only what was gated', () => {
+  it('follows the gated alignment when its times are the report’s', async () => {
+    const p = await R.play(song(), 'chords', undefined, deps());
+    expect(p).toMatchObject({ follow: 'synced', why: null });
+    expect(p.sync).toBeTruthy();
+  });
+  it('refuses to follow when the times differ from the report’s by anything', async () => {
+    const p = await R.play(song(), 'chords', undefined, deps({ chords: async () => ({ ok: true, sync: { tempo: 120, beats: [], changes: [0.5, 2, 4.001], quality: {} } as never }) }));
+    expect(p).toMatchObject({ follow: 'none', sync: null, why: /isn’t the one that was checked/ });
+  });
+  it('does not follow a report made by another version of the pipeline', async () => {
+    const p = await R.play(song(report({}, PIPELINE - 1)), 'tab', undefined, deps());
+    expect(p).toMatchObject({ follow: 'none', sync: null, why: /another version of the pipeline/ });
+    expect(p.track).toBeTruthy();
+  });
+  it('answers at once while the cache is filled (a build job), never blocking', async () => {
+    const p = await R.play(song(), 'chords', undefined, deps({ chords: async () => ({ ok: false, missing: 'the chords alignment' }) }));
+    expect(p).toMatchObject({ follow: 'none', sync: null, preparing: { id: 'j' } });
+  });
+  it('an unsynced view plays the recording and follows nothing, without asking the cache', async () => {
+    let asked = false;
+    const p = await R.play(song(report({ tab: 'unsynced' })), 'tab', undefined, deps({ tab: async () => ((asked = true), { ok: false, missing: '' }) }));
+    expect(p).toMatchObject({ follow: 'none', sync: null });
+    expect(p.track).toBeTruthy();
+    expect(asked).toBe(false);
+  });
+  it('another part follows on the tab’s grid, as the tab does; a part that doesn’t fit the bars says so', async () => {
+    expect(await R.play(song(), 'tab', 0, deps())).toMatchObject({ follow: 'synced', sync: { placement: 'grid' } });
+    const bad = await R.play(song(), 'tab', 0, deps({ grid: async () => ({ ok: false, why: 'this part doesn’t match the tab’s bars' }) }));
+    expect(bad).toMatchObject({ follow: 'none', sync: null, why: 'this part doesn’t match the tab’s bars' });
+  });
+  it('a grid-placed part must keep the tab’s bar times too', async () => {
+    const p = await R.play(song(), 'tab', 0, deps({ grid: async (_r, pinned) => ({ ok: true, sync: { ...pinned, bars: [0.1, 2.2], placement: 'grid' } as never }) }));
+    expect(p).toMatchObject({ follow: 'none', sync: null });
+  });
+  it('a song with no recording is synth only', async () => {
+    const s = song(report({ recording: 'none', chords: 'unsynced' }));
+    s.recipe.recording = null;
+    expect(await R.play(s, 'chords', undefined, deps())).toMatchObject({ track: null, follow: 'none' });
+  });
+  it('a rebuild here that disagreed stops it following', async () => {
+    const failed = { ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'failed', endedAt: 2, error: 'checked again here, the result differs (chords synced → unsynced)' } as Job;
+    expect(await R.play(song(), 'chords', undefined, deps({ jobs: () => [failed] }))).toMatchObject({ follow: 'none', why: /result differs/ });
+  });
+});
+
+describe('which part a page may ask for', () => {
+  it('a part the tab lists, as a whole number; anything else is refused', () => {
+    expect(R.partCheck(song(), 'tab', null)).toEqual({ ok: true, part: undefined });
+    expect(R.partCheck(song(), 'tab', '0')).toEqual({ ok: true, part: 0 });
+    expect(R.partCheck(song(), 'tab', '99')).toMatchObject({ ok: false, status: 404, error: 'this tab has no such part' });
+    expect(R.partCheck(song(), 'tab', '-1')).toMatchObject({ ok: false, status: 400 });
+    expect(R.partCheck(song(), 'tab', '1.5')).toMatchObject({ ok: false, status: 400 });
+    expect(R.partCheck(song(), 'chords', '0')).toMatchObject({ ok: false, status: 400 });
+  });
+});
+
+/* ---------------- the routes ---------------- */
+
+function req(method: string, path: string, body?: string | Buffer, headers: Record<string, string> = {}): IncomingMessage {
+  const r = Readable.from(body === undefined ? [] : [Buffer.from(body)]) as unknown as IncomingMessage;
+  Object.assign(r, { method, url: path, headers: { host: 'localhost:5175', ...headers } });
+  return r;
+}
+async function call(method: string, path: string, body?: string | Buffer, headers: Record<string, string> = {}) {
+  let out: { status: number; body: any } | null = null;
+  const handled = await R.songsApi(req(method, path, body, headers), {} as ServerResponse, new URL(path, 'http://local'), (_res, status, b) => void (out = { status, body: b }));
+  expect(handled).toBe(true);
+  return out!;
+}
+const json = { 'content-type': 'application/json' };
+
+describe('the request routes', () => {
+  it('refuse another origin, and bodies of the wrong type', async () => {
+    expect((await call('POST', '/api/songs', '{}', { ...json, origin: 'https://evil.example' })).status).toBe(403);
+    expect((await call('POST', '/api/songs', '{}', { 'content-type': 'text/plain' })).status).toBe(403);
+    expect((await call('POST', '/api/songs/uploads', 'x', { 'content-type': 'application/octet-stream' })).status).toBe(403);
+    expect((await call('DELETE', '/api/songs/jobs/0000000000000000', undefined, { origin: 'https://evil.example' })).status).toBe(403);
+  });
+  it('take the same origin', async () => {
+    const r = await call('POST', '/api/songs', JSON.stringify({ artist: '', title: '' }), { ...json, origin: 'http://localhost:5175' });
+    expect(r.status).toBe(400);
+  });
+  it('answer 413 to an oversized body', async () => {
+    expect((await call('POST', '/api/songs', JSON.stringify({ artist: 'x'.repeat(30_000), title: 'y' }), json)).status).toBe(413);
+  });
+  it('keep a name split across chunks whole', async () => {
+    const body = Buffer.from(JSON.stringify({ artist: 'चार दीवारी', title: 'इस तरह', chordsUrl: 'nope' }));
+    const split = Readable.from([body.subarray(0, 15), body.subarray(15)]) as unknown as IncomingMessage;
+    Object.assign(split, { method: 'POST', url: '/api/songs', headers: { host: 'localhost:5175', ...json } });
+    let out: any = null;
+    await R.songsApi(split, {} as ServerResponse, new URL('/api/songs', 'http://local'), (_r, s, b) => void (out = { s, b }));
+    // Decoded whole: the names pass, only the link is wrong.
+    expect(out.s).toBe(400);
+    expect(out.b.errors).toEqual([{ field: 'chordsUrl', error: expect.stringMatching(/https/) }]);
+  });
+  it('report every bad field at once', async () => {
+    const r = await call('POST', '/api/songs', JSON.stringify({ artist: '', title: 'x', tabUrl: 'https://example.com/x', audioUrl: 'https://soundcloud.com/someone/sets/an-album' }), json);
+    expect(r.status).toBe(400);
+    expect(r.body.errors.map((e: { field: string }) => e.field)).toEqual(['artist', 'tabUrl', 'audioUrl']);
+    expect(r.body.errors[2].error).toMatch(/not a set/);
+  });
+  it('join the same request, and refuse a different one while one runs', async () => {
+    const body = { artist: 'Made Up Band', title: 'Made Up Song', chordsUrl: 'https://tabs.ultimate-guitar.com/tab/made-up/made-up-song-chords-1' };
+    const first = await call('POST', '/api/songs', JSON.stringify(body), json);
+    expect(first.status).toBe(202);
+    const again = await call('POST', '/api/songs', JSON.stringify(body), json);
+    expect(again).toMatchObject({ status: 202, body: { joined: true, job: { id: first.body.job.id } } });
+    const other = await call('POST', '/api/songs', JSON.stringify({ ...body, chordsUrl: 'https://tabs.ultimate-guitar.com/tab/made-up/made-up-song-chords-2' }), json);
+    expect(other).toMatchObject({ status: 409, body: { error: /already running/ } });
+    // A queued request can't be dismissed; an unknown one isn't there.
+    expect((await call('DELETE', `/api/songs/jobs/${first.body.job.id}`)).status).toBe(409);
+    expect((await call('DELETE', '/api/songs/jobs/ffffffffffffffff')).status).toBe(404);
+  });
+});

@@ -68,66 +68,88 @@ export function linkKind(v: string): LinkKind {
   return 'other';
 }
 
+/** A SoundCloud link to one track: soundcloud.com/<user>/<track> or an on.soundcloud.com short link; never a set or a page. */
+export function soundcloudTrack(u: URL): string | null {
+  const parts = u.pathname.split('/').filter(Boolean);
+  if (host(u) === 'on.soundcloud.com') return parts.length === 1 ? null : 'a link to one track, not a page';
+  if (parts.includes('sets')) return 'a link to one track, not a set';
+  if (parts.length !== 2 || ['discover', 'search', 'you', 'charts', 'stations', 'tags', 'pages'].includes(parts[0])) return 'a link to one track (soundcloud.com/artist/track), not a page';
+  return null;
+}
+
 function link(v: unknown, field: string): Checked<string | undefined> {
   if (v === undefined || v === null || v === '') return { ok: true, value: undefined };
   if (typeof v !== 'string') return bad(field, 'not a link');
   const s = v.trim();
   if (s.length > LIMITS.link) return bad(field, `that link is longer than ${LIMITS.link} characters`);
-  if (!url(s)) return bad(field, 'not a link (it should start with https://)');
+  const u = url(s);
+  if (!u) return bad(field, 'not a link (it should start with https://)');
+  if (u.protocol !== 'https:') return bad(field, 'use the https:// link');
+  if (u.port) return bad(field, 'a plain link, without a port number');
+  if (u.username || u.password) return bad(field, 'a plain link, without a name or password in it');
   return { ok: true, value: s };
 }
 
-/** The request body → a checked request, or the first field that's wrong and why, in plain words. */
-export function validateRequest(body: unknown): Checked<SongRequest> {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return bad('body', 'expected a JSON object');
+export type Validated = { ok: true; value: SongRequest } | { ok: false; field: string; error: string; errors: { field: string; error: string }[] };
+
+/** The request body → a checked request, or every field that's wrong and why, in plain words (the first one also as field / error). */
+export function validateRequest(body: unknown): Validated {
+  const errors: { field: string; error: string }[] = [];
+  const fail = (): Validated => ({ ok: false, field: errors[0].field, error: errors[0].error, errors });
+  const add = (x: Invalid) => errors.push({ field: x.field, error: x.error });
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return add(bad('body', 'expected a JSON object')), fail();
   const b = body as Record<string, unknown>;
   const known = ['artist', 'title', 'chordsUrl', 'tabUrl', 'audioUrl', 'audioUpload', 'refresh'];
-  const extra = Object.keys(b).find((k) => !known.includes(k));
-  if (extra) return bad(extra, `unknown field "${extra.slice(0, 40)}"`);
+  for (const k of Object.keys(b)) if (!known.includes(k)) add(bad(k.slice(0, 40), `unknown field "${k.slice(0, 40)}"`));
   const artist = cleanName(b.artist, 'artist');
-  if (!artist.ok) return artist;
+  if (!artist.ok) add(artist);
   const title = cleanName(b.title, 'title');
-  if (!title.ok) return title;
-  const out: SongRequest = { artist: artist.value, title: title.value, refresh: [] };
+  if (!title.ok) add(title);
+  const out: SongRequest = { artist: artist.ok ? artist.value : '', title: title.ok ? title.value : '', refresh: [] };
 
   const chords = link(b.chordsUrl, 'chordsUrl');
-  if (!chords.ok) return chords;
-  if (chords.value) {
-    if (linkKind(chords.value) !== 'ug') return bad('chordsUrl', 'chords come from Ultimate Guitar: a tabs.ultimate-guitar.com/tab/… link');
-    out.chordsUrl = normalizeUgUrl(chords.value);
+  if (!chords.ok) add(chords);
+  else if (chords.value) {
+    if (linkKind(chords.value) !== 'ug') add(bad('chordsUrl', 'chords come from Ultimate Guitar: a tabs.ultimate-guitar.com/tab/… link'));
+    else out.chordsUrl = normalizeUgUrl(chords.value);
   }
 
   const tab = link(b.tabUrl, 'tabUrl');
-  if (!tab.ok) return tab;
-  if (tab.value) {
+  if (!tab.ok) add(tab);
+  else if (tab.value) {
     const k = linkKind(tab.value);
-    if (k !== 'songsterr' && k !== 'flat') return bad('tabUrl', 'a tab comes from Songsterr or flat.io: a songsterr.com/a/wsa/…-s<number> or flat.io/score/… link');
-    out.tabUrl = tab.value;
+    if (k !== 'songsterr' && k !== 'flat') add(bad('tabUrl', 'a tab comes from Songsterr or flat.io: a songsterr.com/a/wsa/…-s<number> or flat.io/score/… link'));
+    else out.tabUrl = tab.value;
   }
 
   const audio = link(b.audioUrl, 'audioUrl');
-  if (!audio.ok) return audio;
-  if (audio.value) {
+  if (!audio.ok) add(audio);
+  else if (audio.value) {
     const k = linkKind(audio.value);
+    const sc = k === 'soundcloud' ? soundcloudTrack(new URL(audio.value)) : null;
     if (k === 'youtube') out.youtubeUrl = audio.value;
+    else if (k === 'soundcloud' && sc) add(bad('audioUrl', sc));
     else if (k === 'soundcloud') out.audioUrl = audio.value;
-    else return bad('audioUrl', 'a recording link must be on SoundCloud (or drop an audio file instead)');
+    else add(bad('audioUrl', 'a recording link must be on SoundCloud (or drop an audio file instead)'));
   }
 
   if (b.audioUpload !== undefined && b.audioUpload !== null && b.audioUpload !== '') {
-    if (typeof b.audioUpload !== 'string' || !/^[0-9a-f]{64}$/.test(b.audioUpload)) return bad('audioUpload', 'that upload is not one this server made');
-    if (out.audioUrl) return bad('audioUpload', 'give either a recording link or a file, not both');
-    out.audioUpload = b.audioUpload;
+    if (typeof b.audioUpload !== 'string' || !/^[0-9a-f]{64}$/.test(b.audioUpload)) add(bad('audioUpload', 'that upload is not one this server made'));
+    else if (out.audioUrl) add(bad('audioUpload', 'give either a recording link or a file, not both'));
+    else out.audioUpload = b.audioUpload;
   }
 
   if (b.refresh !== undefined) {
-    if (!Array.isArray(b.refresh) || b.refresh.length > REFRESHABLE.length) return bad('refresh', `refresh is a list of ${REFRESHABLE.join(', ')}`);
-    for (const r of b.refresh) {
-      if (!REFRESHABLE.includes(r as Refreshable)) return bad('refresh', `refresh is a list of ${REFRESHABLE.join(', ')}`);
-      if (!out.refresh.includes(r as Refreshable)) out.refresh.push(r as Refreshable);
-    }
+    if (!Array.isArray(b.refresh) || b.refresh.length > REFRESHABLE.length || b.refresh.some((r) => !REFRESHABLE.includes(r as Refreshable)))
+      add(bad('refresh', `refresh is a list of ${REFRESHABLE.join(', ')}`));
+    else for (const r of b.refresh) if (!out.refresh.includes(r as Refreshable)) out.refresh.push(r as Refreshable);
   }
-  return { ok: true, value: out };
+  return errors.length ? fail() : { ok: true, value: out };
+}
+
+/** The same request, written one way: two requests that are this alike are one request. */
+export function requestKey(r: Omit<SongRequest, 'artist' | 'title'>): string {
+  return JSON.stringify([r.chordsUrl ?? '', r.tabUrl ?? '', r.audioUrl ?? '', r.youtubeUrl ?? '', r.audioUpload ?? '', [...r.refresh].sort()]);
 }
 
 /** Whether a request asks for anything beyond "this song": a new link, a file, or a part to choose again. */

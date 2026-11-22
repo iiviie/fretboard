@@ -11,7 +11,8 @@ import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QU
 import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
 import type { NoteSync } from '../../src/lib/track';
 import { receiveUpload, UploadError } from './upload';
-import { asksForChange, validateRequest } from './validate';
+import { asksForChange, requestKey, validateRequest } from './validate';
+import { PIPELINE } from '../pipeline/recipe';
 
 const store = new JobStore(jobsDir(CACHE));
 
@@ -36,6 +37,7 @@ if (!process.env.VITEST) {
   g.__fretboardJobPump.unref?.();
 }
 const kick = () => {
+  if (process.env.VITEST) return;
   try {
     pump(store, spawnWorker(store));
   } catch (e) {
@@ -97,39 +99,70 @@ export interface Play {
   /** The song's cache is being filled: follow this job, then ask again. */
   preparing?: ReturnType<typeof jobView>;
   recording: string;
+  /** The recording sits a little off concert pitch (its tuning gate didn't pass). */
+  offPitch?: boolean;
 }
 
-async function play(song: Song, view: 'chords' | 'tab', part: number | undefined): Promise<Play> {
+/** What play() reads from the world; tests hand it their own. */
+export interface PlayDeps {
+  jobs: () => Job[];
+  track: (recipe: Song['recipe']) => Promise<TrackInfo | null>;
+  chords: typeof gatedChords;
+  tab: typeof gatedTab;
+  grid: typeof partOnGrid;
+  prepare: (song: Song, all: Job[]) => { job: ReturnType<typeof jobView> } | { why: string };
+}
+
+const realDeps: PlayDeps = {
+  jobs: () => store.list(),
+  track: pinnedTrackReady,
+  chords: gatedChords,
+  tab: gatedTab,
+  grid: partOnGrid,
+  prepare: (song, all) => {
+    const p = prepare(song, all);
+    return 'job' in p ? { job: jobView(p.job, store.list()) } : p;
+  },
+};
+
+/**
+ * What a page plays and follows for a catalog song's view. It follows only the alignment the build
+ * gated: the build's own request from the cache, with exactly the report's change / bar times.
+ * `part`: another part of the tab, placed on the pinned part's grid (validated by the caller).
+ */
+export async function play(song: Song, view: 'chords' | 'tab', part: number | undefined, deps: PlayDeps = realDeps): Promise<Play> {
   const { recipe, report } = song;
   const d = detailOf(recipe, report);
   const verdict = d.verdicts[view];
   const why = d.reasons[view];
-  const base = { recording: d.verdicts.recording };
+  const base = { recording: d.verdicts.recording, ...(d.offPitch ? { offPitch: true } : {}) };
   if (!recipe.recording) return { ...base, track: null, sync: null, follow: 'none', why: d.reasons.recording };
-  const all = store.list();
+  const all = deps.jobs();
   // A rebuild here disagreed with the committed result: nothing follows until that's resolved.
   const lastBuild = latestBySong(all, 'build').get(recipe.canonical.id);
   const disagrees = lastBuild?.state === 'failed' && /result differs/.test(lastBuild.error ?? '') ? lastBuild.error! : null;
-  const track = await pinnedTrackReady(recipe);
+  const track = await deps.track(recipe);
   const ask = (): Play => {
-    const p = prepare(song, all);
-    return 'job' in p ? { ...base, track, sync: null, follow: 'none', why: null, preparing: jobView(p.job, store.list()) } : { ...base, track, sync: null, follow: 'none', why: p.why };
+    const p = deps.prepare(song, all);
+    return 'job' in p ? { ...base, track, sync: null, follow: 'none', why: null, preparing: p.job } : { ...base, track, sync: null, follow: 'none', why: p.why };
   };
   // Another part of the tab: placed on the pinned part's grid, following as the tab does.
   const other = view === 'tab' && part !== undefined && recipe.tab && part !== recipe.tab.partIndex ? part : null;
-  if (!usable(verdict)) return track ? { ...base, track, sync: null, follow: 'none', why } : ask();
+  if (!report || !usable(verdict)) return track ? { ...base, track, sync: null, follow: 'none', why } : ask();
+  // Checks made by another version of the pipeline may not hold under this one's rules: not followed until rebuilt.
+  if (report.pipeline !== PIPELINE) return { ...base, track, sync: null, follow: 'none', why: 'this song’s checks are from another version of the pipeline · it follows again once they’re rebuilt' };
   if (disagrees) return { ...base, track, sync: null, follow: 'none', why: disagrees };
   if (!track) return ask();
-  const g = view === 'chords' ? await gatedChords(recipe) : await gatedTab(recipe);
+  const g = view === 'chords' ? await deps.chords(recipe) : await deps.tab(recipe);
   if (!g.ok) return ask();
   let sync: unknown = g.sync;
   if (other !== null) {
-    const placed = await partOnGrid(recipe, g.sync as NoteSync, other);
+    const placed = await deps.grid(recipe, g.sync as NoteSync, other);
     if (!placed.ok) return { ...base, track, sync: null, follow: 'none', why: placed.why };
     sync = placed.sync;
   }
   // Exactly what the gates judged: the same change / bar times the report holds (a grid-placed part shares the tab's bars).
-  const m = report!.stages[view].measurements;
+  const m = report.stages[view].measurements;
   const ok = view === 'chords' ? same((sync as { changes: unknown }).changes, m.changeTimes) : same((sync as { bars: unknown }).bars, m.barTimes);
   if (!ok) return { ...base, track, sync: null, follow: 'none', why: 'the alignment here isn’t the one that was checked · build the song again' };
   return { ...base, track, sync, follow: followOf(verdict), why: verdict === 'synced' ? null : why };
@@ -139,19 +172,48 @@ async function play(song: Song, view: 'chords' | 'tab', part: number | undefined
 
 type Send = (res: ServerResponse, status: number, body: unknown) => void;
 
-function body(req: IncomingMessage, max = 20_000): Promise<string> {
+export const MAX_JSON = 20_000;
+
+/** A JSON body as text (bytes joined before decoding: a name split across chunks stays whole); 413 past `max`, the rest drained. */
+function body(req: IncomingMessage, max = MAX_JSON): Promise<string> {
   return new Promise((ok, fail) => {
-    let s = '';
-    req.on('data', (d) => {
-      s += d;
-      if (s.length > max) {
-        fail(new UploadError(413, 'request too large'));
-        req.destroy();
+    const chunks: Buffer[] = [];
+    let n = 0;
+    let over = false;
+    req.on('data', (d: Buffer) => {
+      if (over) return;
+      n += d.length;
+      if (n > max) {
+        over = true;
+        chunks.length = 0;
+        return fail(new UploadError(413, 'that request is too large'));
       }
+      chunks.push(d);
     });
-    req.on('end', () => ok(s));
+    req.on('end', () => !over && ok(Buffer.concat(chunks).toString('utf8')));
     req.on('error', fail);
   });
+}
+
+/**
+ * A state-changing request may come only from this app: when the browser says where it comes from
+ * (Origin), that must be this server; and a body must be of the type the route takes. Null: fine.
+ */
+export function refuse(req: IncomingMessage, type: 'json' | 'audio' | null): { status: number; error: string } | null {
+  const origin = req.headers.origin;
+  if (origin) {
+    let o: URL | null = null;
+    try {
+      o = new URL(origin);
+    } catch {
+      o = null;
+    }
+    if (!o || o.host !== req.headers.host) return { status: 403, error: 'requests come from this app only' };
+  }
+  const ct = String(req.headers['content-type'] ?? '').toLowerCase();
+  if (type === 'json' && !/^application\/json\b/.test(ct)) return { status: 403, error: 'send JSON (Content-Type: application/json)' };
+  if (type === 'audio' && !/^audio\//.test(ct)) return { status: 403, error: 'send the audio file itself (Content-Type: audio/…)' };
+  return null;
 }
 
 /** Handles /api/songs…; false when the path isn't one of these. */
@@ -162,28 +224,37 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
     if (p === '/api/songs' && req.method === 'GET') return send(res, 200, catalog()), true;
 
     if (p === '/api/songs/uploads' && req.method === 'POST') {
+      const no = refuse(req, 'audio');
+      if (no) return req.resume(), send(res, no.status, { error: no.error }), true;
       const name = u.searchParams.get('name') ?? undefined;
       return send(res, 200, await receiveUpload(req, name)), true;
     }
 
     if (p === '/api/songs' && req.method === 'POST') {
+      const no = refuse(req, 'json');
+      if (no) return req.resume(), send(res, no.status, { error: no.error }), true;
       let parsed: unknown;
       try {
         parsed = JSON.parse(await body(req));
-      } catch {
-        return send(res, 400, { error: 'expected a JSON body', field: 'body' }), true;
+      } catch (e) {
+        if (e instanceof UploadError) return req.resume(), send(res, e.status, { error: e.message }), true;
+        return send(res, 400, { error: 'expected a JSON body', field: 'body', errors: [{ field: 'body', error: 'expected a JSON body' }] }), true;
       }
       const v = validateRequest(parsed);
-      if (!v.ok) return send(res, 400, { error: v.error, field: v.field }), true;
+      if (!v.ok) return send(res, 400, { error: v.error, field: v.field, errors: v.errors }), true;
       const r = v.value;
       const id = trackIdFor(r.artist, r.title);
       const existing = readSong(SONGS, id);
       const all = store.list();
       if (existing && !asksForChange(r) && !r.youtubeUrl) return send(res, 200, { song: id, existing: true }), true;
-      const pending = pendingFor(all, id, 'request');
-      if (pending) return send(res, 202, { job: jobView(pending, all), joined: true }), true;
-      if (waiting(all) >= QUEUE_CAP) return send(res, 429, { error: `${QUEUE_CAP} songs are already waiting · try again in a few minutes` }), true;
       const { artist, title, ...request } = r;
+      const pending = pendingFor(all, id, 'request');
+      // The same request again joins it; a different one waits until it ends (its links are never dropped silently).
+      if (pending) {
+        if (pending.request && requestKey(pending.request) === requestKey(request)) return send(res, 202, { job: jobView(pending, all), joined: true }), true;
+        return send(res, 409, { error: 'a request for this song is already running · try again when it ends', job: pending.id }), true;
+      }
+      if (waiting(all) >= QUEUE_CAP) return send(res, 429, { error: `${QUEUE_CAP} songs are already waiting · try again in a few minutes` }), true;
       // An existing song keeps the names its recipe was made with (the same id either way).
       const names = existing ? { artist: existing.recipe.requested.artist, title: existing.recipe.requested.title } : { artist, title };
       const job = newJob('request', { id, ...names }, request, Date.now());
@@ -194,6 +265,10 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
 
     const jm = /^\/api\/songs\/jobs\/([^/]+)$/.exec(p);
     if (jm && req.method === 'DELETE') {
+      const no = refuse(req, null);
+      if (no) return send(res, no.status, { error: no.error }), true;
+      const j = store.read(jm[1]);
+      if (!j) return send(res, 404, { error: 'no such request' }), true;
       if (!store.remove(jm[1])) return send(res, 409, { error: 'only a finished request can be dismissed' }), true;
       return send(res, 200, { ok: true }), true;
     }
@@ -212,13 +287,24 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       if (view !== 'chords' && view !== 'tab') return send(res, 400, { error: 'view is chords or tab' }), true;
       if (view === 'chords' ? !song.recipe.chords : !song.recipe.tab) return send(res, 404, { error: `this song has no ${view === 'chords' ? 'chord sheet' : 'tab'}` }), true;
       const partQ = u.searchParams.get('part');
-      const part = partQ === null || partQ === '' ? undefined : Number(partQ);
-      if (part !== undefined && (!Number.isInteger(part) || part < 0 || part > 99)) return send(res, 400, { error: 'part is a number' }), true;
-      return send(res, 200, await play(song, view, part)), true;
+      const pv = partCheck(song, view, partQ);
+      if (!pv.ok) return send(res, pv.status, { error: pv.error }), true;
+      return send(res, 200, await play(song, view, pv.part)), true;
     }
     return send(res, 404, { error: 'Not found' }), true;
   } catch (e) {
     const status = e instanceof UploadError ? e.status : 502;
     return send(res, status, { error: e instanceof Error ? e.message.replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…') : 'Request failed' }), true;
   }
+}
+
+/** `part` as asked: none, or a part the recipe's tab lists (the pinned one for a tab without a list). */
+export function partCheck(song: Song, view: 'chords' | 'tab', q: string | null): { ok: true; part: number | undefined } | { ok: false; status: number; error: string } {
+  if (q === null || q === '') return { ok: true, part: undefined };
+  if (view !== 'tab') return { ok: false, status: 400, error: 'part is for the tab' };
+  if (!/^\d{1,3}$/.test(q)) return { ok: false, status: 400, error: 'part is a whole number, 0 or more' };
+  const n = Number(q);
+  const t = song.recipe.tab!;
+  const known = t.parts ? t.parts.some((x) => x.index === n) : n === t.partIndex;
+  return known ? { ok: true, part: n } : { ok: false, status: 404, error: 'this tab has no such part' };
 }

@@ -11,7 +11,7 @@ import type { Gate, Report } from '../pipeline/report';
 
 /** chords / tab verdicts. `synced-approx` is the pipeline's newest ("timing approximate"). */
 export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'synced-approx' | 'unsynced' | 'none';
-export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail' | 'none';
+export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'ok-other-cut' | 'unverified' | 'fail' | 'none';
 export interface Verdicts {
   chords: SyncVerdict;
   tab: SyncVerdict;
@@ -63,6 +63,8 @@ export interface SongDetail extends CatalogEntry {
     tab: { source: 'songsterr' | 'flat'; id: string; partIndex: number; partName: string; url: string; tempoScale: number; why: string; parts: PartInfo[] } | null;
   };
   fixes: Fix[];
+  /** The recording sits a little off concert pitch. */
+  offPitch: boolean;
 }
 
 export const usable = (v: SyncVerdict) => v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx';
@@ -139,14 +141,21 @@ export function plainNone(message: string | undefined): string {
     .trim();
 }
 
+/** The recording's tuning gate didn't pass (a soft failure: usable, but a little off concert pitch). */
+export function offPitch(rep: Report | null): boolean {
+  return !!rep?.stages.recording.gates.some((g) => /^tuning/.test(g.name) && g.ok === false);
+}
+
 function recordingReason(rec: Recipe, rep: Report | null): string {
   if (!rec.recording) return plainNone(rec.recordingNone?.message);
   if (!rep) return 'The recording is chosen but not checked yet.';
   const v = rep.overall.recording as RecordingVerdict;
   const m = rep.stages.recording.measurements as { durationSec?: number; matchedVersion?: { kind: string } | null; nearestVersion?: { off: number } | null; clearedBy?: string[] };
   const len = m.durationSec ? mmss(m.durationSec) : rec.recording.durationSec ? mmss(rec.recording.durationSec) : '';
+  const pitch = offPitch(rep) ? 'sits a little off concert pitch' : 'in tune';
   if (v === 'fail') return sentence(`this recording looks wrong for the song: ${gateReason(rep.stages.recording.gates, 'it failed its checks')}`);
-  if (v === 'ok') return sentence(`${len}, matches ${matchPhrase(m.matchedVersion?.kind)}, in tune`);
+  if (v === 'ok') return sentence(`${len}, matches ${matchPhrase(m.matchedVersion?.kind)}, ${pitch}`);
+  if (v === 'ok-other-cut') return sentence(`${len}, another cut of the song (it matches ${matchPhrase(m.matchedVersion?.kind)}, not the main release), ${pitch}`);
   if (v === 'ok-unlisted-cut')
     return sentence(`${len}, a cut no source lists (${Math.round(Math.abs((m.nearestVersion?.off ?? 0) * 100))}% from the nearest), taken because the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'} line${(m.clearedBy ?? []).length > 1 ? '' : 's'} up with it`);
   if (v === 'unverified')
@@ -239,6 +248,7 @@ export function detailOf(rec: Recipe, rep: Report | null): SongDetail {
       tab: t ? { source: t.source, id: t.id, partIndex: t.partIndex, partName: t.partName, url: t.url, tempoScale: t.tempoScale, why: t.chosenBecause, parts } : null,
     },
     fixes: fixesOf(rec, e.verdicts),
+    offPitch: offPitch(rep),
   };
 }
 
@@ -305,30 +315,31 @@ const KIND_WORD: [RegExp, string][] = [
 ];
 const kindWord = (k: string) => KIND_WORD.find(([r]) => r.test(k))?.[1] ?? k;
 
-/** "found · 4:26 video, 4:32 release": the lengths the song is known at, the recording's first. */
+/** "found · 4:26": the length the song is known at (the one the recording matched, else the first). */
 export function foundLine(versions: { source: string; kind: string; durationSec: number }[], matched?: { kind: string; durationSec?: number } | null): string {
   if (!versions.length) return 'no known length found';
-  const seen = new Set<string>();
-  const items: string[] = [];
   const isMatch = (v: { kind: string; durationSec: number }) => !!matched && v.kind === matched.kind && (matched.durationSec === undefined || v.durationSec === matched.durationSec);
-  const sorted = [...versions].sort((a, b) => Number(isMatch(b)) - Number(isMatch(a)));
-  for (const v of sorted) {
-    const t = mmss(v.durationSec);
-    if (seen.has(t)) continue;
-    seen.add(t);
-    items.push(`${t} ${kindWord(v.kind)}`);
-    if (items.length === 3) break;
-  }
-  const more = new Set(versions.map((v) => mmss(v.durationSec))).size - items.length;
-  return `found · ${items.join(', ')}${more > 0 ? ` +${more}` : ''}`;
+  const main = versions.find(isMatch) ?? versions[0];
+  return `found · ${mmss(main.durationSec)}`;
 }
 
+/** Every known length with where it comes from, for the hint. */
+export function foundHint(versions: { source: string; kind: string; durationSec: number }[]): string {
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const v of versions) {
+    const t = `${mmss(v.durationSec)} ${kindWord(v.kind)} (${v.source})`;
+    if (seen.has(t)) continue;
+    seen.add(t);
+    items.push(t);
+  }
+  return `The song's known lengths: ${items.join(', ')}. A recording has to match one of them.`;
+}
 
 /** The one-line result of each stage, for the request page (short: they never wrap). */
 export function stageLines(rec: Recipe, rep: Report): StageLines {
   const v = verdictsOf(rec, rep);
   const versions = (rep.stages.reference.measurements.knownVersions as { source: string }[] | undefined) ?? [];
-  const sources = [...new Set(versions.map((x) => x.source))];
   const m = rep.stages.recording.measurements as { durationSec?: number; matchedVersion?: { kind: string } | null; clearedBy?: string[] };
   const len = m.durationSec ? mmss(m.durationSec) : rec.recording ? mmss(rec.recording.durationSec) : '';
   const recording =
@@ -337,7 +348,9 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
       : v.recording === 'fail'
         ? { state: 'failed' as const, line: `${len} · looks wrong for the song` }
         : v.recording === 'ok'
-          ? { state: 'done' as const, line: `${len} · matches ${matchPhrase(m.matchedVersion?.kind)}`, ...(m.matchedVersion ? { hint: `It matches the length of: ${m.matchedVersion.kind}.` } : {}) }
+          ? { state: 'done' as const, line: `${len} · matches ${matchPhrase(m.matchedVersion?.kind)}${offPitch(rep) ? ' · a little off pitch' : ''}`, ...(m.matchedVersion ? { hint: `It matches the length of: ${m.matchedVersion.kind}.` } : {}) }
+          : v.recording === 'ok-other-cut'
+            ? { state: 'done' as const, line: `${len} · another cut of the song${offPitch(rep) ? ' · a little off pitch' : ''}`, ...(m.matchedVersion ? { hint: `It matches the length of: ${m.matchedVersion.kind} (not the main release).` } : {}) }
           : v.recording === 'ok-unlisted-cut'
             ? { state: 'done' as const, line: `${len} · a cut no source lists, confirmed by the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'}` }
             : { state: 'done' as const, line: `${len} · unverified${rec.recording?.origin === 'requester' ? ' (yours)' : ''}` };
@@ -356,10 +369,10 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
     reference: {
       state: 'done',
       line: foundLine(versions as { source: string; kind: string; durationSec: number }[], m.matchedVersion as { kind: string; durationSec?: number } | null),
-      ...(versions.length ? { hint: `The song's known lengths, from ${sources.join(', ')}: a recording has to match one of them.` } : {}),
+      ...(versions.length ? { hint: foundHint(versions as { source: string; kind: string; durationSec: number }[]) } : {}),
     },
     recording,
-    stems: v.stems === 'ok' ? { state: 'done', line: 'split into five parts' } : { state: 'skipped', line: 'nothing to split' },
+    stems: v.stems === 'ok' ? { state: 'done', line: 'vocals, drums, bass, guitar, other', hint: 'The recording split into five parts for the mixer: turn any of them down or off while it plays.' } : { state: 'skipped', line: 'no recording to split' },
     chords: sync('chords'),
     tab: sync('tab'),
   };
@@ -367,7 +380,7 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
 
 /* ---------------- a request for a song already in the catalog ---------------- */
 
-const recordingOk = (v: RecordingVerdict) => v === 'ok' || v === 'ok-unlisted-cut' || v === 'unverified';
+const recordingOk = (v: RecordingVerdict) => v === 'ok' || v === 'ok-unlisted-cut' || v === 'ok-other-cut' || v === 'unverified';
 
 /**
  * Whether a request's result may replace the song's committed one. Null: it may. Otherwise why

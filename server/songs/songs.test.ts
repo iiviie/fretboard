@@ -300,18 +300,19 @@ describe('distilling a song for the app', () => {
 
   it('writes the request page’s five short lines', () => {
     const l = stageLines(recipe(), report({ tab: 'unsynced' }));
-    expect(l.reference.line).toBe('found · 3:27 audio, 3:26 release');
-    expect(l.reference.hint).toMatch(/musicbrainz, youtube/);
+    expect(l.reference.line).toBe('found · 3:27');
+    expect(l.reference.hint).toMatch(/3:26 release \(musicbrainz\), 3:27 audio \(youtube\)/);
     expect(l.recording).toMatchObject({ state: 'done', line: '3:26 · matches the official audio' });
     expect(l.chords.line).toBe('follows the recording');
     expect(l.tab).toEqual({ state: 'failed', line: 'lead guitar · not lined up with this recording' });
-    expect(l.stems.line).toBe('split into five parts');
+    expect(l.stems.line).toBe('vocals, drums, bass, guitar, other');
     for (const x of Object.values(l)) expect(x.line.length).toBeLessThan(60);
   });
 
   it('names the lengths found in a musician’s words, the recording’s own first, at most three', () => {
     const v = (kind: string, durationSec: number) => ({ source: 'x', kind, durationSec });
-    expect(foundLine([v('recording', 290.4), v('official video', 266), v('tab tempo map', 292.5), v('upload / lyric upload', 284.5), v('recording', 288)], { kind: 'official video', durationSec: 266 })).toBe('found · 4:26 video, 4:50 release, 4:53 tab +2');
+    expect(foundLine([v('recording', 290.4), v('official video', 266), v('tab tempo map', 292.5)], { kind: 'official video', durationSec: 266 })).toBe('found · 4:26');
+    expect(foundLine([v('recording', 290.4), v('official video', 266)], null)).toBe('found · 4:50');
     expect(foundLine([], null)).toBe('no known length found');
   });
 
