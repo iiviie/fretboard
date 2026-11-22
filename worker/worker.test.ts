@@ -8,6 +8,7 @@ import { isRunner, refuseOrigin, sameSecret } from './guard';
 import { readJson, withFields } from './http';
 import { catalogJobs, claim, GAVE_UP, LEASE_MS, type JobRow } from './jobs';
 import { stemStatusOf } from './media';
+import { proxied } from './proxy';
 import { keyTrack, MEDIA_KEY } from './runner';
 import { idClaims, locationPath, safeReturn } from './session';
 import { playKey } from './songs';
@@ -129,6 +130,29 @@ describe('JSON bodies', () => {
     await expect(readJson(post(endless, { 'content-length': '5' }), 4000)).rejects.toMatchObject({ status: 413 });
     expect(cancelled).toBe(true);
     expect(pulled).toBeLessThan(10);
+  });
+});
+
+describe('upstream cache keys', () => {
+  const key = (path: string) => {
+    const p = proxied(new URL(`https://app.example${path}`));
+    return p && !(p instanceof Response) ? p.key : p instanceof Response ? p.status : null;
+  };
+  it('are the same for trivially different asks', () => {
+    const tab = key('/api/tab?url=' + encodeURIComponent('https://tabs.ultimate-guitar.com/tab/a/b-chords-1'));
+    expect(key('/api/tab?url=' + encodeURIComponent('http://www.ultimate-guitar.com/tab/a/b-chords-1?utm=x#top'))).toBe(tab);
+    expect(key('/api/search?q=creep&page=1')).toBe(key('/api/search?q=creep'));
+    expect(key('/api/search?q=creep&page=999')).toBe(key('/api/search?q=creep&page=50'));
+    expect(key('/api/search?q=creep&page=-3')).toBe(key('/api/search?q=creep&page=1'));
+    expect(key('/api/search?q=creep&page=2.7')).toBe(key('/api/search?q=creep&page=2'));
+    expect(key('/api/songsterr?id=5&part=')).toBe(key('/api/songsterr?id=5'));
+    expect(key('/api/songsterr?id=5&part=03')).toBe(key('/api/songsterr?id=5&part=3'));
+  });
+  it('refuse a songsterr part that isn’t 0–63', () => {
+    expect(key('/api/songsterr?id=5&part=64')).toBe(400);
+    expect(key('/api/songsterr?id=5&part=1e1')).toBe(400);
+    expect(key('/api/songsterr?id=5&part=-1')).toBe(400);
+    expect(typeof key('/api/songsterr?id=5&part=63')).toBe('string');
   });
 });
 

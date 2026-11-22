@@ -137,7 +137,9 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
 - `GET /api/audio/:track[/multi]` → 302 to the media URL (compatibility; any query is ignored).
 - `/api/search`, `/api/tab`, `/api/flat`, `/api/songsterr`, `/api/songsterr/search`, `/api/youtube`
   → the same upstream reads as `server/ug.ts`, shared from `server/sources.ts`, cached with the Cache API
-  (search, YouTube and Songsterr search 1 h; tab, flat, songsterr 24 h; `X-Cache: hit|miss`). Flat
+  (search, YouTube and Songsterr search 1 h; tab, flat, songsterr 24 h; `X-Cache: hit|miss`). Keys
+  are normalised so trivial variations share one entry: `/api/tab`'s `url` through `normalizeUgUrl`
+  (src/lib/ugUrl.ts), search `page` clamped to 1–50, Songsterr `part` 0–63 or absent (400 otherwise). Flat
   scores and Songsterr parts are passed through as text, never parsed. Only HttpError messages are
   shown; anything else is `Request failed`.
 - `/api/mix/*` → 410 `{ error: 'mixes are made in your browser now' }`. Unknown `/api/*` → 404 JSON.

@@ -5,6 +5,7 @@
  * written out again: the free plan gives a request 10 ms of CPU.
  */
 import { flatScoreText, getTab, HttpError, search, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { isUgUrl, normalizeUgUrl } from '../src/lib/ugUrl';
 import { error, jsonText } from './http';
 
 // One isolate serves many requests: the Cache API keeps answers instead of the isolate's memory.
@@ -29,7 +30,8 @@ export function proxied(u: URL): Proxied | Response | null {
   switch (u.pathname) {
     case '/api/search': {
       if (!q) return error(400, 'Missing q');
-      const page = Number(u.searchParams.get('page')) || 1;
+      // Pages 1–50 (anything else is the nearest), so a stray value can't make a new cache key.
+      const page = Math.min(50, Math.max(1, Math.trunc(Number(u.searchParams.get('page'))) || 1));
       return { key: `search?${qs({ q, page })}`, ttl: HOUR, load: async () => JSON.stringify(await search(q, page)) };
     }
     case '/api/youtube':
@@ -39,7 +41,9 @@ export function proxied(u: URL): Proxied | Response | null {
       if (!q) return error(400, 'Missing q');
       return { key: `songsterr-search?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(await songsterrSearch(q)) };
     case '/api/tab': {
-      const url = u.searchParams.get('url') ?? '';
+      // One key per tab, however the link was written (www., http:, a query or a hash).
+      const raw = u.searchParams.get('url') ?? '';
+      const url = isUgUrl(raw) ? normalizeUgUrl(raw) : raw;
       return { key: `tab?${qs({ url })}`, ttl: DAY, load: async () => JSON.stringify(await getTab(url)) };
     }
     case '/api/flat': {
@@ -57,7 +61,10 @@ export function proxied(u: URL): Proxied | Response | null {
     case '/api/songsterr': {
       const id = Number(u.searchParams.get('id'));
       const p = u.searchParams.get('part');
-      const part = p === null ? undefined : Number(p);
+      // A part is a small whole number (0–63), or not given.
+      if (p !== null && p !== '' && !/^\d{1,2}$/.test(p)) return error(400, 'part is a whole number from 0 to 63');
+      const part = p === null || p === '' ? undefined : Number(p);
+      if (part !== undefined && part > 63) return error(400, 'part is a whole number from 0 to 63');
       return {
         key: `songsterr?${qs({ id, part })}`,
         ttl: DAY,
