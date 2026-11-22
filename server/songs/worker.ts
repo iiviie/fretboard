@@ -22,24 +22,38 @@ export function forward(job: Job, stage: StageName, line: string): Job {
   const to = STAGES.indexOf(stage);
   const reachedStems = at >= STAGES.indexOf('stems');
   const may = to > at && (to <= STAGES.indexOf('stems') || reachedStems);
-  const text = progressText(line);
+  const text = progressText(line) ?? (may ? STAGE_TEXT[stage] : null);
   const j = may ? activate(job, stage) : job;
   return text ? { ...j, text } : j;
 }
+
+/** What a stage is doing, until a log line says more. */
+const STAGE_TEXT: Record<StageName, string> = {
+  reference: 'looking up the song’s known lengths',
+  recording: 'looking for a recording on SoundCloud',
+  stems: 'splitting the recording into parts (a minute or two)',
+  chords: 'lining the chords up',
+  tab: 'lining the tab up',
+};
 
 async function main(jobId: string) {
   const store = new JobStore(jobsDir(CACHE));
   let job = store.read(jobId);
   if (!job) throw new Error(`no job ${jobId}`);
   let lastWrite = 0;
+  let trailing: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    if (trailing) clearTimeout(trailing);
+    trailing = null;
+    store.write(job!);
+    lastWrite = Date.now();
+  };
   const save = (j: Job, force = true) => {
     const changedStage = STAGES.some((s) => j.stages[s].state !== job!.stages[s].state);
     job = j;
-    // Progress text alone is written at most ~3 times a second; anything else at once.
-    if (force || changedStage || Date.now() - lastWrite > 300) {
-      store.write(j);
-      lastWrite = Date.now();
-    }
+    // Progress text alone is written at most ~3 times a second (the last one always lands); anything else at once.
+    if (force || changedStage || Date.now() - lastWrite > 300) flush();
+    else trailing ??= setTimeout(flush, 300);
   };
   save({ ...job, state: 'running', pid: process.pid, startedAt: job.startedAt ?? Date.now() });
   const id = job.songId;
