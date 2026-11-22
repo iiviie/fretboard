@@ -279,48 +279,6 @@ export async function installTrack(id: string, file: string, meta: { duration: n
   return t;
 }
 
-/** A committed recipe's recording for this track (data/songs/<id>.recipe.json), if there is a recipe. */
-function recipePin(id: string): { recording: { url: string; sha256: string; title: string; uploader: string; durationSec: number } | null; message?: string } | null {
-  const f = resolve('data/songs', `${id}.recipe.json`);
-  if (!existsSync(f)) return null;
-  try {
-    const r = JSON.parse(readFileSync(f, 'utf8'));
-    return { recording: r.recording ?? null, message: r.recordingNone?.message };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Audio for a song. A song with a recipe (data/songs) plays the recipe's recording, or none when
- * the recipe found none; otherwise the cached one; otherwise the song pipeline's own choice
- * (server/pipeline/recording.ts: same filter, ranking and probe), downloaded once.
- */
-export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
-  const id = trackIdFor(artist, title);
-  const pin = recipePin(id);
-  if (pin) {
-    const rec = pin.recording;
-    if (!rec) return Promise.reject(new AudioError(404, pin.message ?? 'No recording of this song was found'));
-    return once('track:' + id, () => ensurePinnedTrack(id, rec, { artist, title }));
-  }
-  const have = trackInfo(id);
-  title = title.replace(/\s+/g, ' ').trim(); // the tab page asks with "/" turned into spaces
-  if (have && !have.title) {
-    // Remember the song's real name (download file names use it); older entries lack it.
-    const meta = join(AUDIO, `${id}.json`);
-    writeFileSync(meta, JSON.stringify({ ...JSON.parse(readFileSync(meta, 'utf8')), artist, title }));
-    return Promise.resolve({ ...have, artist, title });
-  }
-  if (have) return Promise.resolve(have);
-  return once('track:' + id, async () => {
-    const { findRecording } = await import('./pipeline/recording');
-    const c = await findRecording(id, artist, title);
-    if (!c) throw new AudioError(404, 'Couldn’t find a full recording of this song');
-    return installTrack(id, c.file, { duration: c.durationSec, artist, title, source: { title: c.title, uploader: c.uploader, url: c.url } });
-  });
-}
-
 /**
  * A recipe's recording as the track: kept when the cache already holds it (the same file, or the
  * same link re-encoded, which a build reports as drift); otherwise downloaded from its pinned link
@@ -769,17 +727,6 @@ export function appAlignerStems(id: string): AlignerStems {
   const out: AlignerStems = {};
   for (const s of ['vocals', 'other', 'bass'] as const) if (existsSync(join(STEMS, id, `${s}.mp3`))) out[s] = join(STEMS, id, `${s}.mp3`);
   return out;
-}
-
-/** Run the aligner (cached by request). */
-export async function sync(body: any): Promise<unknown> {
-  const id = String(body.track ?? '');
-  if (!trackInfo(id)) throw new AudioError(404, 'Unknown track');
-  // Chords read their pitch from the harmonic stems once the song is split (as the song pipeline does).
-  if (body.kind === 'chords' && mixerReady(id) && !body.chroma) body = { ...body, chroma: await ensureHarmonic(id) };
-  // A tab part is aligned on the 4-stem split, made first if it isn't there (the song pipeline's rule).
-  if (body.kind === 'notes') await ensureStems(id);
-  return (await syncWithStems(body, body.kind === 'notes' ? appAlignerStems(id) : {})).result;
 }
 
 /**

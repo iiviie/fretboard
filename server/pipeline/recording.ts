@@ -16,7 +16,7 @@ import { downloadTrack, run, searchSoundCloud } from '../audio';
 import { rankCandidates, scoreCandidates, type RankedHit } from '../sourcePick';
 import type { CandidateProbe, RecipeRecording, RecordingCandidate, RecordingNone } from './recipe';
 import { round } from './report';
-import { knownVersions, matchVersion, primaryVersions, type KnownVersion } from './reference';
+import { matchVersion, primaryVersions, type KnownVersion } from './reference';
 import { probe, PROBES, sha256File } from './run';
 import { THRESHOLDS } from './thresholds';
 
@@ -359,17 +359,3 @@ export function recipeRecording(c: Choice, h: RankedHit, origin: 'search'): Reci
   };
 }
 export type { RecordingNone };
-
-/**
- * The app's findSource for a song without a recipe: the same reference, filter, ranking and probe
- * as resolve, without the content check (an unlisted cut needs the chords or tab measured, which
- * only resolve does). Null when nothing qualifies outright.
- */
-export async function findRecording(id: string, artist: string, title: string): Promise<{ file: string; url: string; title: string; uploader: string; durationSec: number | null } | null> {
-  const { referenceSources } = await import('./resolve');
-  const versions = knownVersions(await referenceSources(artist, title));
-  const c = await chooseRecording(await rankedSearch(artist, title, versions), versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id) });
-  if (!c.chosen) return null;
-  const h = c.chosen.hit;
-  return { file: c.chosen.file, url: h.url, title: h.title, uploader: h.uploader, durationSec: h.durationSec };
-}
