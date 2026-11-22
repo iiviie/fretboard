@@ -183,6 +183,7 @@ Milestone 1 → milestone 2 (chords, tab, recording):
 | The Man Who Sold the World | synced, synced, ok-unlisted-cut | synced, synced, ok-unlisted-cut | – (tab now on the 4-stem split: 0.809) |
 | Never Too Late | unsynced, unsynced, fail | unsynced, unsynced, ok | the right recording (poisxn, 206.0 s); its chords and tab still fail their gates |
 | Iss Tarah | unsynced, none, fail | unsynced, none, none | the remix is no longer used; no qualifying recording |
+| Do I Wanna Know (added through the app) | – | synced, unsynced, ok | lead tab onset 0.328; placement checks: kick/snare not confirmed (z 1.2) |
 
 Run `npm run song -- report` for every number.
 
@@ -259,7 +260,7 @@ Not enabled: on Aerials one chord in three lands more than half a beat from the 
 ### Limitations
 
 - **Never Too Late** stays unsynced: a dense distorted mix, where the low-band drum onsets are flat (the kick bleeds into bass and guitar) and power chords blur pitch (its tab beats its own fifth-transposed copy by only 0.049), so neither the chords nor the tab can be confirmed. The recording itself is right.
-- **`synced-approx` has been earned by none of the six songs.** It was calibrated on three songs that didn't need it. Its first out-of-sample run, frozen rule, nothing adjusted afterwards: Alvvays – Archie, Marry Me (not committed as a song), whose lead-guitar tab fails onsetWithin60ms at 0.24 with the grid locked and placement 7–195.3 of 196.6 s, came out `synced-approx`: drum ratio 2.12, pitch margin 0.071 vs its null p99 0.011 (23 feasible shifts), kick/snare z 7.88. That is one song; nobody has listened to check it.
+- **`synced-approx` has been earned by none of the six songs.** It was calibrated on three songs that didn't need it. Its first out-of-sample run, frozen rule, nothing adjusted afterwards: Alvvays – Archie, Marry Me (not committed as a song), whose lead-guitar tab fails onsetWithin60ms at 0.24 with the grid locked and placement 7–195.3 of 196.6 s, came out `synced-approx`: drum ratio 2.12, pitch margin 0.071 vs its null p99 0.011 (23 feasible shifts), kick/snare z 7.88. That is one song; nobody has listened to check it. The second out-of-sample run, Arctic Monkeys – Do I Wanna Know (requested through the app's job runner; lead-guitar tab at onsetWithin60ms 0.328, grid locked, span 0.3% off), stays `unsynced`: drum ratio 3.77 and pitch margin 0.138 vs its null p99 0.041 pass, but kick/snare z is 1.22 at +1 beat and 1.62 at −1 (its kicks fall on most eighths, 0.81–0.85 at every shift, and its 68 snare notes fit −1 beat slightly better than the placement: 0.56 vs 0.49), so the beat offset is not confirmed.
 - All thresholds were set on these six songs (see `thresholds.ts`).
 
 ### What the recording gates do NOT prove
