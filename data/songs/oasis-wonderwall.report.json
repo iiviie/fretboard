@@ -1,0 +1,1038 @@
+{
+  "pipeline": 5,
+  "id": "oasis-wonderwall",
+  "artist": "Oasis",
+  "title": "Wonderwall",
+  "builtAt": "2026-11-22T16:41:42.256Z",
+  "recipeHash": "99317aa4bd6157d1",
+  "stages": {
+    "reference": {
+      "status": "pass",
+      "measurements": {
+        "knownVersions": [
+          {
+            "source": "songsterr",
+            "kind": "tab tempo map",
+            "durationSec": 255,
+            "count": 1,
+            "labels": [
+              "songsterr 2 \"Wonderwall\" tempo map (part 3, revision 10099409, 1 tempo markers)"
+            ]
+          },
+          {
+            "source": "youtube",
+            "kind": "lyric upload",
+            "durationSec": 259,
+            "count": 3,
+            "labels": [
+              "https://www.youtube.com/watch?v=8LaTzWMbShY",
+              "https://www.youtube.com/watch?v=F9k7X8Or3bI",
+              "https://www.youtube.com/watch?v=2AwgAisWCAU"
+            ]
+          },
+          {
+            "source": "youtube",
+            "kind": "official video",
+            "durationSec": 279,
+            "count": 2,
+            "labels": [
+              "https://www.youtube.com/watch?v=bx1Bh8ZvH84",
+              "https://www.youtube.com/watch?v=6hzrDeceEKc"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 92,
+            "count": 1,
+            "labels": [
+              "Neuro Music Sessions"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 230.3,
+            "count": 1,
+            "labels": [
+              "Later, Volume 1: Brit Beat"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 246,
+            "count": 2,
+            "labels": [
+              "Hit Connection 96/1",
+              "Knebworth 1996"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 258,
+            "count": 5,
+            "labels": [
+              "Triple M’s 30 Years of Rock",
+              "All the Hits 90 Forever",
+              "The Train Kept a Rollin’… 30 Years of Rock"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 261.9,
+            "count": 1,
+            "labels": [
+              "Time Flies… 1994–2009"
+            ]
+          }
+        ],
+        "summaryDurationSec": 256.5,
+        "summaryAgreement": "agree",
+        "bpm": 88,
+        "sources": [
+          {
+            "source": "songsterr",
+            "durationSec": 255,
+            "bpm": 88
+          },
+          {
+            "source": "youtube",
+            "durationSec": 279,
+            "bpm": null
+          },
+          {
+            "source": "musicbrainz",
+            "durationSec": 258,
+            "bpm": null
+          }
+        ]
+      },
+      "gates": [
+        {
+          "name": "independent sources",
+          "value": "3 (songsterr, youtube, musicbrainz)",
+          "threshold": "≥ 2 sources with a known version",
+          "ok": true,
+          "severity": "soft",
+          "why": "One source alone can be wrong, and with none a wrong recording (sped up, a remix) cannot be told from the right one."
+        }
+      ],
+      "message": "Known versions of the song: 255 s (songsterr tab tempo map), 259 s (youtube lyric upload), 279 s (youtube official video), 92 s (musicbrainz recording), 230 s (musicbrainz recording), 246 s (musicbrainz recording), 258 s (musicbrainz recording), 262 s (musicbrainz recording).",
+      "seconds": 0
+    },
+    "recording": {
+      "status": "pass",
+      "measurements": {
+        "durationSec": 258.773,
+        "tuningOffsetSemitones": 0.06,
+        "rmsDb": -7.24,
+        "peak": 1.6157,
+        "clipFraction": 0.025433,
+        "silentFraction": 0.0019,
+        "longestInnerSilenceSec": 0.1,
+        "provenance": "artist",
+        "uploader": "Oasis",
+        "uploaderSlug": "UCmMUZbaYdNH0bEd1PAlAqsA",
+        "youtube": {
+          "videoId": "rj5wZqReXQE",
+          "channel": "Oasis",
+          "channelProvenance": "artist",
+          "channelKind": "channel",
+          "format": "251"
+        },
+        "matchedVersion": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "count": 3,
+          "labels": [
+            "https://www.youtube.com/watch?v=8LaTzWMbShY",
+            "https://www.youtube.com/watch?v=F9k7X8Or3bI",
+            "https://www.youtube.com/watch?v=2AwgAisWCAU"
+          ],
+          "off": -0.001,
+          "primary": true
+        },
+        "primaryVersions": [
+          {
+            "source": "musicbrainz",
+            "durationSec": 258
+          },
+          {
+            "source": "youtube",
+            "durationSec": 259
+          },
+          {
+            "source": "musicbrainz",
+            "durationSec": 261.9
+          }
+        ],
+        "nearestVersion": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "count": 3,
+          "labels": [
+            "https://www.youtube.com/watch?v=8LaTzWMbShY",
+            "https://www.youtube.com/watch?v=F9k7X8Or3bI",
+            "https://www.youtube.com/watch?v=2AwgAisWCAU"
+          ],
+          "off": -0.001
+        },
+        "sha256": "28336d6aa3d0ce4073573423a9c222f25aa04e80dfbb697754a1766b710908b8",
+        "fileBytes": 8503991,
+        "cached": true,
+        "sources": {
+          "youtube": "ok",
+          "soundcloud": "ok"
+        },
+        "verdict": "ok"
+      },
+      "gates": [
+        {
+          "name": "same file as recipe",
+          "value": "28336d6aa3d0",
+          "threshold": "sha256 28336d6aa3d0…",
+          "ok": true,
+          "severity": "soft",
+          "why": "Every measurement and sync time refers to one exact file.",
+          "caveat": "drift"
+        },
+        {
+          "name": "matches a known version",
+          "value": "258.8 s ≈ 259 s youtube lyric upload (-0.1%)",
+          "threshold": "within 2% of one",
+          "ok": true,
+          "severity": "soft",
+          "why": "A sped-up copy, a remix or an edit matches no known cut of the song."
+        },
+        {
+          "name": "tuning offset |semitones|",
+          "value": 0.06,
+          "threshold": "< 0.12",
+          "ok": true,
+          "severity": "soft",
+          "why": "The length matches a known version, so an offset is the recording's own pitch (it sits off concert pitch), not a doctored copy; the chroma is computed at the measured tuning."
+        },
+        {
+          "name": "loudness (dBFS RMS)",
+          "value": -7.24,
+          "threshold": "≥ -35",
+          "ok": true,
+          "severity": "hard",
+          "why": "Silence or a broken download."
+        },
+        {
+          "name": "clipped samples",
+          "value": 0.025,
+          "threshold": "≤ 0.05",
+          "ok": true,
+          "severity": "soft",
+          "why": "A broken or badly made file."
+        },
+        {
+          "name": "longest gap inside (s)",
+          "value": 0.1,
+          "threshold": "≤ 10",
+          "ok": true,
+          "severity": "hard",
+          "why": "A download with a hole in it."
+        }
+      ],
+      "message": "The recording is the lyric upload cut (259 s) and sits in tune.",
+      "seconds": 0
+    },
+    "stems": {
+      "status": "pass",
+      "measurements": {
+        "present": [
+          "vocals",
+          "drums",
+          "bass",
+          "guitar",
+          "piano",
+          "other"
+        ],
+        "origSamples": 11411904,
+        "stemSampleRates": [
+          44100
+        ],
+        "stemSamples": {
+          "vocals": 11411904,
+          "drums": 11411904,
+          "bass": 11411904,
+          "guitar": 11411904,
+          "piano": 11411904,
+          "other": 11411904
+        },
+        "residualDb": -23.13,
+        "lagSamples": 0,
+        "rmsShare": {
+          "vocals": 0.451,
+          "drums": 0.276,
+          "bass": 0.552,
+          "guitar": 0.427,
+          "piano": 0.076,
+          "other": 0.142
+        },
+        "multiChannels": 10,
+        "separated": {
+          "model": "htdemucs_6s",
+          "device": "mps",
+          "shifts": 2,
+          "seed": 0,
+          "seconds": 46
+        },
+        "splitThisBuild": false,
+        "cached": true,
+        "aligner4": [
+          "vocals",
+          "drums",
+          "bass",
+          "other"
+        ],
+        "aligner4Separated": {
+          "model": "htdemucs",
+          "device": "mps",
+          "shifts": 2,
+          "seed": 0,
+          "seconds": 109
+        },
+        "stemSha256": {
+          "htdemucs_6s/vocals.flac": "35baa2ffd30f3def992d59845d4f99dea6ee4aa37566576899d0ec51eddd4314",
+          "htdemucs_6s/drums.flac": "1634373440708433a5aefd481e2a97e7f02633c97a7e1c8d73b64bfd9b142a33",
+          "htdemucs_6s/bass.flac": "30542fc5ec22b77e61f01815bb2a03eaa2fbbffcac66d312502ccd8fa6e9f955",
+          "htdemucs_6s/guitar.flac": "ba121f4b12c11f705ccb6ee677bd312770c284b91089fff5765f851c8756f70f",
+          "htdemucs_6s/piano.flac": "c02f514cbd88bf0e848a8dae3d9fff9f13f737b48ebf7652d703d86d157c1179",
+          "htdemucs_6s/other.flac": "88a3f496b4afaebbfa264b7711c5285fdae2750aa39aef19074cdaba744925e0",
+          "htdemucs_6s/harmonic.flac": "5e385b7f882e4026d890b53fe1c782c0e915cbd1e8b993231d98af9431a74480",
+          "htdemucs/vocals.mp3": "6a8175c7e4b48a10c139ee07ded2052442a3cbedfd084d768530af63ed127aa7",
+          "htdemucs/drums.mp3": "19ad5e1e6125c089cc4418e478788f20f17a56bb42acc5b61e910c5d45c8d5d8",
+          "htdemucs/bass.mp3": "9678b3167d6feea22e19b071ed1633535efcdad5cbb035039f97f0e7289fac85",
+          "htdemucs/other.mp3": "478ed7fa5890fc381ef16650995c08ca7e945c9a5bbb958776c475ab9cdd145f"
+        }
+      },
+      "gates": [
+        {
+          "name": "stems present",
+          "value": "6/6 flac, multi 10ch",
+          "threshold": "6 Demucs stems + 10-channel mixer file",
+          "ok": true,
+          "severity": "hard",
+          "why": "The mixer plays five parts (vocals, drums, bass, guitar, other = original − those four) from one file."
+        },
+        {
+          "name": "same length as original",
+          "value": 11411904,
+          "threshold": "== original sample count",
+          "ok": true,
+          "severity": "hard",
+          "why": "Stems must line up with the recording sample for sample."
+        },
+        {
+          "name": "lag (samples)",
+          "value": 0,
+          "threshold": "== 0",
+          "ok": true,
+          "severity": "hard",
+          "why": "An offset would put every synced time off by it."
+        },
+        {
+          "name": "residual of the sum (dB)",
+          "value": -23.13,
+          "threshold": "≤ -15 (warn ≤ -8)",
+          "ok": true,
+          "severity": "soft",
+          "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
+        },
+        {
+          "name": "aligner's 4-stem split",
+          "value": "4/4 (vocals, drums, bass, other)",
+          "threshold": "vocals, drums, bass, other",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
+        }
+      ],
+      "message": "The stems are split and add back up to the recording.",
+      "seconds": 0
+    },
+    "chords": {
+      "status": "pass",
+      "measurements": {
+        "declaredShift": 2,
+        "displayTranspose": 0,
+        "chordCount": 169,
+        "uniqueChords": 6,
+        "unparsedChords": 0,
+        "atDeclaredShift": {
+          "fit": 0.762,
+          "evenlySpread": 0.598,
+          "bestPossible": 0.77,
+          "skipped": 0,
+          "fitOverEven": 0.164,
+          "tempo": 86.13,
+          "cached": true
+        },
+        "atShiftZero": {
+          "fit": 0.53,
+          "evenlySpread": 0.455,
+          "bestPossible": 0.636,
+          "skipped": 0,
+          "fitOverEven": 0.075,
+          "cached": true
+        },
+        "scan": {
+          "fits": [
+            0.53,
+            0.355,
+            0.762,
+            0.407,
+            0.5,
+            0.509,
+            0.424,
+            0.615,
+            0.35,
+            0.542,
+            0.457,
+            0.503
+          ],
+          "bestShift": 2,
+          "secondShift": 7,
+          "margin": 0.147,
+          "cached": true
+        },
+        "scanVsAlignerAtDeclared": 0,
+        "spots": {
+          "0": {
+            "rank1": 40,
+            "bassMatch": 33,
+            "visibleChange": 71,
+            "n": 167
+          },
+          "2": {
+            "rank1": 143,
+            "bassMatch": 144,
+            "visibleChange": 151,
+            "n": 167
+          }
+        },
+        "tempo": {
+          "aligner": 86.13,
+          "reference": 88,
+          "ratio": 0.979,
+          "nearest": "1",
+          "beatBpm": 88
+        },
+        "chroma": "harmonic",
+        "changeTimes": [
+          0.255,
+          1.695,
+          3.019,
+          4.389,
+          5.759,
+          7.152,
+          8.522,
+          9.915,
+          11.262,
+          12.678,
+          14.025,
+          15.395,
+          16.765,
+          18.181,
+          19.551,
+          20.921,
+          22.291,
+          23.684,
+          25.031,
+          26.448,
+          27.794,
+          29.187,
+          30.557,
+          31.951,
+          33.321,
+          34.714,
+          36.107,
+          37.454,
+          38.824,
+          40.217,
+          41.564,
+          42.957,
+          45.72,
+          47.113,
+          48.506,
+          49.876,
+          51.246,
+          52.616,
+          53.986,
+          55.356,
+          56.75,
+          58.143,
+          59.536,
+          60.883,
+          62.276,
+          63.646,
+          65.039,
+          66.386,
+          67.779,
+          69.149,
+          71.889,
+          73.282,
+          74.675,
+          77.415,
+          78.809,
+          80.179,
+          80.875,
+          81.572,
+          82.268,
+          82.965,
+          88.445,
+          89.838,
+          91.254,
+          92.601,
+          93.971,
+          95.341,
+          96.711,
+          98.104,
+          99.474,
+          100.891,
+          102.261,
+          103.607,
+          104.977,
+          106.371,
+          107.764,
+          110.527,
+          113.313,
+          116.007,
+          117.423,
+          118.817,
+          120.186,
+          121.556,
+          122.95,
+          124.32,
+          125.69,
+          127.06,
+          128.476,
+          129.846,
+          131.216,
+          132.609,
+          133.979,
+          135.349,
+          136.719,
+          138.112,
+          139.505,
+          142.222,
+          143.615,
+          144.985,
+          147.725,
+          149.119,
+          150.489,
+          151.185,
+          151.882,
+          153.298,
+          154.691,
+          158.778,
+          160.171,
+          161.541,
+          162.911,
+          164.281,
+          165.674,
+          167.068,
+          168.438,
+          169.831,
+          171.201,
+          172.547,
+          173.917,
+          175.311,
+          176.704,
+          178.074,
+          179.444,
+          180.814,
+          182.207,
+          183.577,
+          184.924,
+          186.34,
+          187.733,
+          189.103,
+          190.473,
+          191.866,
+          193.236,
+          194.606,
+          195.976,
+          197.37,
+          198.763,
+          200.156,
+          201.503,
+          202.85,
+          204.243,
+          205.636,
+          207.006,
+          208.376,
+          209.769,
+          211.162,
+          212.532,
+          213.902,
+          215.295,
+          216.665,
+          218.035,
+          219.405,
+          220.799,
+          222.192,
+          223.539,
+          224.932,
+          226.302,
+          227.695,
+          229.088,
+          230.481,
+          231.851,
+          233.221,
+          234.591,
+          235.961,
+          237.331,
+          238.701,
+          240.094,
+          241.464,
+          242.834,
+          244.204,
+          245.574
+        ],
+        "beatCount": 372
+      },
+      "gates": [
+        {
+          "name": "sheet unchanged",
+          "value": "080f5b11916f",
+          "threshold": "sha256 080f5b11916f…",
+          "ok": true,
+          "severity": "soft",
+          "why": "The sheet on UG was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "scan best = declared shift",
+          "value": "+2 vs +2",
+          "threshold": "== (mod 12)",
+          "ok": true,
+          "severity": "hard",
+          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
+        },
+        {
+          "name": "scan margin",
+          "value": 0.147,
+          "threshold": "≥ 0.03 (warn ≥ 0.02)",
+          "ok": true,
+          "severity": "soft",
+          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
+        },
+        {
+          "name": "fit − evenlySpread",
+          "value": 0.164,
+          "threshold": "≥ 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
+        },
+        {
+          "name": "spot checks: chord ranked first (share)",
+          "value": 0.856,
+          "threshold": "≥ 0.4",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after each change (167 checked), the sheet's chord should be the best match among the song's chords."
+        },
+        {
+          "name": "spot checks: bass right (share)",
+          "value": 0.862,
+          "threshold": "≥ 0.5",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after each change (167 checked), the loudest low note should be the chord's bass."
+        },
+        {
+          "name": "tempo vs reference",
+          "value": "86.1/88 ≈ 1",
+          "threshold": "≈ 1 (±4%)",
+          "ok": true,
+          "severity": "hard",
+          "why": "The beat grid the chords sit on must run at the song's tempo: on a grid at 2/3, 4/3 or 1/2 of it the chord times move by about half a beat to a beat, and no other chord gate notices."
+        },
+        {
+          "name": "pitch read from the harmonic stems",
+          "value": "yes",
+          "threshold": "harmonic stems",
+          "ok": true,
+          "severity": "soft",
+          "why": "The gates were calibrated on the harmonic stems (mix − drums − vocals); on the full mix the same chords score lower."
+        }
+      ],
+      "message": "The chords line up with the recording at +2 semitones (capo / tuning).",
+      "seconds": 0
+    },
+    "tab": {
+      "status": "fail",
+      "measurements": {
+        "notes": 1024,
+        "bars": 94,
+        "notatedBpm": 88,
+        "alignerBpm": 88,
+        "tempoMap": 0,
+        "tempoScale": 1,
+        "tempoIsReal": true,
+        "melody": "instrument",
+        "instrument": "Acoustic Guitar (steel)",
+        "revision": "10099409",
+        "ownLengthSec": 255,
+        "otherCut": false,
+        "quality": {
+          "warpCost": 0.291,
+          "beatGrid": {
+            "offsetBeats": 4,
+            "pitchContrast": 0.038
+          },
+          "snappedToOnset": 0.176,
+          "sungPitchMatch": 0,
+          "notesWhileSinging": 0,
+          "onSungNote": 0,
+          "onsetWithin60ms": 0.236
+        },
+        "secondsPerBeat": 0.6966,
+        "firstBarSec": 3.02,
+        "endSec": 260.78,
+        "spanSec": 257.8,
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": true,
+        "barTimes": [
+          3.019,
+          5.759,
+          8.522,
+          11.262,
+          14.025,
+          16.765,
+          19.551,
+          22.291,
+          25.031,
+          27.794,
+          30.557,
+          33.321,
+          36.107,
+          38.824,
+          41.564,
+          44.35,
+          47.113,
+          49.876,
+          52.616,
+          55.356,
+          58.143,
+          60.883,
+          63.646,
+          66.386,
+          69.149,
+          71.889,
+          74.675,
+          77.415,
+          80.179,
+          82.965,
+          85.705,
+          88.445,
+          91.254,
+          93.971,
+          96.711,
+          99.474,
+          102.261,
+          104.977,
+          107.764,
+          110.527,
+          111.92,
+          114.683,
+          117.423,
+          120.186,
+          122.95,
+          125.69,
+          128.476,
+          131.216,
+          133.979,
+          136.719,
+          139.505,
+          142.222,
+          144.985,
+          147.725,
+          150.489,
+          153.298,
+          156.038,
+          158.778,
+          161.541,
+          164.281,
+          167.068,
+          169.831,
+          172.547,
+          175.311,
+          178.074,
+          180.814,
+          183.577,
+          186.34,
+          189.103,
+          191.866,
+          194.606,
+          197.37,
+          200.156,
+          202.85,
+          205.636,
+          208.376,
+          211.162,
+          213.902,
+          216.665,
+          219.405,
+          222.192,
+          224.932,
+          227.695,
+          230.481,
+          233.221,
+          235.961,
+          238.701,
+          241.464,
+          244.204,
+          246.967,
+          249.731,
+          252.563,
+          255.28,
+          257.997
+        ],
+        "placementChecks": "the tab doesn't fit inside the recording: there is no placement to check",
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 446,
+            "stemOnsets": 323,
+            "within60ms": 0.204,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 22,
+            "stemOnsets": 323,
+            "within60ms": 0.3182,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 234,
+            "stemOnsets": 307,
+            "within60ms": 0.2778,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 1024,
+            "stemOnsets": 307,
+            "within60ms": 0.2348,
+            "stem": "other",
+            "pinned": true,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 823,
+            "stemOnsets": 307,
+            "within60ms": 0.1312,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 5,
+            "notes": 227,
+            "stemOnsets": 307,
+            "within60ms": 0.2731,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 6,
+            "notes": 612,
+            "stemOnsets": 533,
+            "within60ms": 0.6601,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 7,
+            "notes": 2,
+            "stemOnsets": 307,
+            "within60ms": 0,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 8,
+            "notes": 48,
+            "stemOnsets": 307,
+            "within60ms": 0.0625,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 9,
+            "notes": 84,
+            "stemOnsets": 307,
+            "within60ms": 0.0119,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 10,
+            "notes": 143,
+            "stemOnsets": 307,
+            "within60ms": 0.1399,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 11,
+            "notes": 894,
+            "stemOnsets": 887,
+            "within60ms": 0.8356,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 12,
+            "notes": 880,
+            "stemOnsets": 887,
+            "within60ms": 0.7216,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 13,
+            "notes": 650,
+            "stemOnsets": 887,
+            "within60ms": 0.7354,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          }
+        ]
+      },
+      "gates": [
+        {
+          "name": "same revision as recipe",
+          "value": "10099409",
+          "threshold": "10099409",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "beat grid locked",
+          "value": "offset 4",
+          "threshold": "locked",
+          "ok": true,
+          "severity": "hard",
+          "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
+        },
+        {
+          "name": "onsetWithin60ms",
+          "value": 0.236,
+          "threshold": "≥ 0.7",
+          "ok": false,
+          "severity": "hard",
+          "why": "Notes must start where the instrument stem has an attack."
+        },
+        {
+          "name": "tab inside the recording",
+          "value": "3–260.8 of 258.8 s",
+          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+          "ok": false,
+          "severity": "hard",
+          "why": "A tab that runs off either end of the recording is placed wrong."
+        },
+        {
+          "name": "span vs tab's own length",
+          "value": 0.011,
+          "threshold": "≤ 0.1",
+          "ok": true,
+          "severity": "soft",
+          "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        }
+      ],
+      "message": "The tab doesn't line up with this recording (onsetWithin60ms, tab inside the recording).",
+      "seconds": 0
+    }
+  },
+  "overall": {
+    "chords": "synced",
+    "tab": "unsynced",
+    "recording": "ok",
+    "stems": "ok",
+    "blocked": [],
+    "caveats": {}
+  },
+  "tools": {
+    "recipe": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "numba": "0.68.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+      "demucsDevice": "mps",
+      "demucsShifts": 2,
+      "demucsSeed": 0,
+      "audioEnvLock": "93b290532178",
+      "demucsEnvLock": "b93e7172a4c3"
+    },
+    "actual": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "numba": "0.68.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+      "demucsDevice": "mps",
+      "demucsShifts": 2,
+      "demucsSeed": 0,
+      "audioEnvLock": "93b290532178",
+      "demucsEnvLock": "b93e7172a4c3"
+    },
+    "mismatches": [],
+    "nondeterminism": [
+      "Demucs averages 2 time-shifted passes with its random generators seeded (scripts/demucs_seeded.py), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).",
+      "Recordings are downloaded again only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have another sha256 (checked against the recipe; verify says so).",
+      "Songsterr and flat.io serve only their latest revision, and UG sheets can be edited: the build checks the revision and the content hash against the recipe but cannot fetch an older one.",
+      "ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording and encodes the 4-stem mp3s and a requester file.",
+      "The Python environments are pinned exactly (Python 3.11.17, scripts/requirements-*.txt), but compiled wheels can still differ between CPU architectures."
+    ]
+  }
+}

@@ -1,0 +1,803 @@
+{
+  "pipeline": 5,
+  "requested": {
+    "artist": "Oasis",
+    "title": "Wonderwall"
+  },
+  "canonical": {
+    "artist": "Oasis",
+    "title": "Wonderwall",
+    "id": "oasis-wonderwall"
+  },
+  "reference": {
+    "durationSec": 256.5,
+    "bpm": 88,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 2 \"Wonderwall\" tempo map (part 3, revision 10099409, 1 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s2",
+        "durationSec": 255,
+        "bpm": 88
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Oasis Wonderwall\": 2 \"official\" upload(s) of the song agree (of 10 results)",
+        "durationSec": 279,
+        "values": [
+          280,
+          278
+        ],
+        "items": [
+          {
+            "durationSec": 280,
+            "kind": "official video",
+            "label": "https://www.youtube.com/watch?v=6hzrDeceEKc"
+          },
+          {
+            "durationSec": 259,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=8LaTzWMbShY"
+          },
+          {
+            "durationSec": 278,
+            "kind": "official video",
+            "label": "https://www.youtube.com/watch?v=bx1Bh8ZvH84"
+          },
+          {
+            "durationSec": 259,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=F9k7X8Or3bI"
+          },
+          {
+            "durationSec": 259,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=2AwgAisWCAU"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 11 recording(s) of this title by this artist on official releases, live ones left out (of 100 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Wonderwall%22%20AND%20artist%3A%22Oasis%22&fmt=json&limit=100",
+        "durationSec": 258,
+        "values": [
+          258,
+          261,
+          261.9,
+          248,
+          258,
+          92,
+          230.3,
+          258,
+          244,
+          91.6,
+          256.4
+        ],
+        "items": [
+          {
+            "durationSec": 258,
+            "kind": "recording",
+            "label": "All the Hits 90 Forever"
+          },
+          {
+            "durationSec": 261,
+            "kind": "recording",
+            "label": "105 Millennium Compilation"
+          },
+          {
+            "durationSec": 261.9,
+            "kind": "recording",
+            "label": "Time Flies… 1994–2009"
+          },
+          {
+            "durationSec": 248,
+            "kind": "recording",
+            "label": "Knebworth 1996"
+          },
+          {
+            "durationSec": 258,
+            "kind": "recording",
+            "label": "The Train Kept a Rollin’… 30 Years of Rock"
+          },
+          {
+            "durationSec": 92,
+            "kind": "recording",
+            "label": "Neuro Music Sessions"
+          },
+          {
+            "durationSec": 230.3,
+            "kind": "recording",
+            "label": "Later, Volume 1: Brit Beat"
+          },
+          {
+            "durationSec": 258,
+            "kind": "recording",
+            "label": "Rockgarden, Vol. 5"
+          },
+          {
+            "durationSec": 244,
+            "kind": "recording",
+            "label": "Hit Connection 96/1"
+          },
+          {
+            "durationSec": 91.6,
+            "kind": "recording (part of “Summertime: The Mixtape, 4” DJ-mix)",
+            "label": "Summertime: The Mixtape, Volume 4"
+          },
+          {
+            "durationSec": 256.4,
+            "kind": "recording",
+            "label": "Triple M’s 30 Years of Rock"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://www.youtube.com/watch?v=rj5wZqReXQE",
+    "title": "Wonderwall (Remastered)",
+    "uploader": "Oasis",
+    "durationSec": 259,
+    "sha256": "28336d6aa3d0ce4073573423a9c222f25aa04e80dfbb697754a1766b710908b8",
+    "chosenBecause": "rank 1 of 8 SoundCloud candidates (its listed length matched the primary known version); probe: 258.8 s matches the youtube lyric upload 259 s (-0.1%), in tune (0.06)",
+    "candidatesConsidered": [
+      {
+        "title": "Wonderwall (Remastered)",
+        "uploader": "Oasis",
+        "url": "https://www.youtube.com/watch?v=rj5wZqReXQE",
+        "durationSec": 259,
+        "score": 2,
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCUDVBtnOQi4c7E8jebpjc9Q",
+        "source": "youtube",
+        "probe": {
+          "sha256": "28336d6aa3d0ce4073573423a9c222f25aa04e80dfbb697754a1766b710908b8",
+          "durationSec": 258.773,
+          "tuningOffsetSemitones": 0.06,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "lyric upload",
+            "durationSec": 259,
+            "off": -0.001,
+            "primary": true
+          },
+          "nearestOff": -0.001,
+          "passes": true
+        },
+        "keyCheck": {
+          "sheetShift": 2,
+          "scanShift": 2,
+          "margin": 0.116,
+          "sheetUrl": "https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-39144"
+        },
+        "decision": "chosen: 258.8 s matches the youtube lyric upload 259 s (-0.1%), in tune (0.06); its key agrees with the sheet (+2)"
+      },
+      {
+        "title": "Wonderwall (Remastered)",
+        "uploader": "Oasis",
+        "url": "https://www.youtube.com/watch?v=FVdjZYfDuLE",
+        "durationSec": 259,
+        "score": 2,
+        "chosen": false,
+        "rank": 2,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCUDVBtnOQi4c7E8jebpjc9Q",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Wonderwall",
+        "uploader": "Oasis",
+        "url": "https://www.youtube.com/watch?v=hpSrLjc5SMs",
+        "durationSec": 259,
+        "score": 2,
+        "chosen": false,
+        "rank": 3,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCUDVBtnOQi4c7E8jebpjc9Q",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Oasis - Wonderwall (Official Video)",
+        "uploader": "Oasis",
+        "url": "https://www.youtube.com/watch?v=6hzrDeceEKc",
+        "durationSec": 280,
+        "score": 2,
+        "chosen": false,
+        "rank": 4,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official video",
+          "durationSec": 279,
+          "off": 0.004,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCUDVBtnOQi4c7E8jebpjc9Q",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Oasis - Wonderwall (Official Video)",
+        "uploader": "Oasis",
+        "url": "https://www.youtube.com/watch?v=bx1Bh8ZvH84",
+        "durationSec": 278,
+        "score": 2,
+        "chosen": false,
+        "rank": 5,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official video",
+          "durationSec": 279,
+          "off": -0.004,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCUDVBtnOQi4c7E8jebpjc9Q",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Oasis - Wonderwall (Lyrics)",
+        "uploader": "Young Pilgrim Music",
+        "url": "https://www.youtube.com/watch?v=8LaTzWMbShY",
+        "durationSec": 259,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 6,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCWpKIOIbbLSro1rSyAcGPsw",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Oasis - Wonderwall (Lyrics)",
+        "uploader": "LyricLandia",
+        "url": "https://www.youtube.com/watch?v=2AwgAisWCAU",
+        "durationSec": 259,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 7,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UC-sdzXO9ZjbmApNhwKrU6WA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Oasis - Wonderwall (Lyrics)",
+        "uploader": "MAYELEVRSE",
+        "url": "https://www.youtube.com/watch?v=F9k7X8Or3bI",
+        "durationSec": 259,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 8,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UC314nkKTxtK23-JgMCJaZXA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Wonderwall (Unplugged)",
+        "uploader": "Oasis",
+        "url": "https://www.youtube.com/watch?v=Hj0aJ1R2UAw",
+        "durationSec": 252,
+        "score": 2,
+        "rejected": "live: \"unplugged\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 255,
+          "off": -0.012,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCUDVBtnOQi4c7E8jebpjc9Q",
+        "source": "youtube",
+        "decision": "not tried: live: \"unplugged\""
+      },
+      {
+        "title": "Oasis - Wonderwall (Rock Metal Cover)",
+        "uploader": "badchopsuey",
+        "url": "https://soundcloud.com/badchopsuey/oasis-wonderwall-rock-metal-cover",
+        "durationSec": 258.934,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload",
+          "durationSec": 259,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "badchopsuey",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "Oasis 'Wonderwall' Live in Dublin 16th August 2025 PRO ish SHOT in 4K",
+        "uploader": "WE ARE ROBOT",
+        "url": "https://www.youtube.com/watch?v=ajHr7fEmfms",
+        "durationSec": 257,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 258,
+          "off": -0.004,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCYedbGSCFDmjkiaWX_WQgSg",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Wonderwall",
+        "uploader": "The Best of Oasis",
+        "url": "https://soundcloud.com/oasis-garage-band-cover/wonderwall",
+        "durationSec": 248.312,
+        "score": 2,
+        "rejected": "cover (account): \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 246,
+          "off": 0.009,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "oasis-garage-band-cover",
+        "decision": "not tried: cover (account): \"cover\""
+      },
+      {
+        "title": "Oasis - Wonderwall (FBSJ Edit)",
+        "uploader": "FBSJ",
+        "url": "https://soundcloud.com/fbsj/oasis-wonderwall-fbsj-edit",
+        "durationSec": 252.233,
+        "score": 1.5,
+        "rejected": "remix: \"edit\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 255,
+          "off": -0.011,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "fbsj",
+        "decision": "not tried: remix: \"edit\""
+      },
+      {
+        "title": "12. Oasis - Wonderwall (Live)",
+        "uploader": "changhee333",
+        "url": "https://soundcloud.com/changhee333/12-oasis-wonderwall-live",
+        "durationSec": 249.259,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 246,
+          "off": 0.013,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "changhee333",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Wonderwall (Live from Dublin, 16 August '25)",
+        "uploader": "Oasis",
+        "url": "https://soundcloud.com/oasisofficial/wonderwall-live-from-dublin-16",
+        "durationSec": 30,
+        "score": 2,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "artist",
+        "uploaderSlug": "oasisofficial",
+        "decision": "not tried: short"
+      },
+      {
+        "title": "Oasis - Wonderwall (LIVE 25)",
+        "uploader": "Vavo Oasis",
+        "url": "https://www.youtube.com/watch?v=4Fe-LlU6Xz0",
+        "durationSec": 237,
+        "score": 2,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCpu3LLI5pVJ3JXRyXhU4hyw",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "OASIS - WONDERWALL (FITCH & HEXL REMIX)",
+        "uploader": "Fitch",
+        "url": "https://soundcloud.com/fitchdj/wonderwallremix",
+        "durationSec": 271.928,
+        "score": 1.5,
+        "rejected": "remix: \"remix\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "fitchdj",
+        "decision": "not tried: remix: \"remix\""
+      },
+      {
+        "title": "Oasis - Wonderwall (Best Ever Live Version) HQ",
+        "uploader": "OkayThen",
+        "url": "https://www.youtube.com/watch?v=jBZUq-_e7SM",
+        "durationSec": 288,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCWa-z-EGjZRpTIZIMZu7EHw",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Wonderwall - Oasis (Acoustic Cover)",
+        "uploader": "Acoustic Covers",
+        "url": "https://soundcloud.com/acoustic_covers/wonderwall-oasis-acoustic-cover",
+        "durationSec": 220.572,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "acoustic_covers",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "Oasis - Wonderwall (Matt Carr Cover)",
+        "uploader": "Whole-Z",
+        "url": "https://soundcloud.com/whole-z/wonderwall-matt-carr-cover-prod-whole-z",
+        "durationSec": 214.877,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "whole-z",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "Lil peep x oasis - Wonderwall yesterday",
+        "uploader": "Raul Mengual",
+        "url": "https://soundcloud.com/raulito7/lil-peep-x-oasis-wonderwall",
+        "durationSec": 210.725,
+        "score": 1.5,
+        "rejected": "mashup: \"x\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "raulito7",
+        "decision": "not tried: mashup: \"x\""
+      },
+      {
+        "title": "Liam Gallagher [OASIS] - Wonderwall (live 2017)",
+        "uploader": "LX_playlist",
+        "url": "https://soundcloud.com/user-682160003/liam-gallagher-wonderwall-live-2017",
+        "durationSec": 194.907,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-682160003",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Oasis  - Wonderwall (funkjoy Remix)",
+        "uploader": "funkjoy",
+        "url": "https://soundcloud.com/djfunkjoy/oasis-wonderwall-funkjoy-remix",
+        "durationSec": 194.8,
+        "score": 1.5,
+        "rejected": "remix: \"remix\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "djfunkjoy",
+        "decision": "not tried: remix: \"remix\""
+      },
+      {
+        "title": "ROSÉ 로제 | Toxic till the end (Wonderwall (Original Song by Oasis) remix ver.)",
+        "uploader": "☆〜（ゝ。∂）",
+        "url": "https://soundcloud.com/n2mb2z9clxkq/rose-toxic-till-the-end-oasis",
+        "durationSec": 182.299,
+        "score": 1.5,
+        "rejected": "remix: \"remix\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "n2mb2z9clxkq",
+        "decision": "not tried: remix: \"remix\""
+      },
+      {
+        "title": "Oasis - Wonderwall (Sava & Razz Remix)",
+        "uploader": "traparms.com",
+        "url": "https://soundcloud.com/traparmsmusic/oasis-wonderwall-sava-razz-remix",
+        "durationSec": 171.566,
+        "score": 1.5,
+        "rejected": "remix: \"remix\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "traparmsmusic",
+        "decision": "not tried: remix: \"remix\""
+      },
+      {
+        "title": "Oasis - Wonderwall (Noetika Remix) FREE DL + Proj File",
+        "uploader": "Noetika",
+        "url": "https://soundcloud.com/noetika/oasis-wonderwall-noetika-remix-free-dl",
+        "durationSec": 380.736,
+        "score": 1.5,
+        "rejected": "remix: \"remix\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "noetika",
+        "decision": "not tried: remix: \"remix\""
+      },
+      {
+        "title": "THE SCRIPT The Man Who Can't Be Moved ▶ RADIOHEAD High And Dry ▶ OASIS Wonderwall",
+        "uploader": "Adwelig",
+        "url": "https://soundcloud.com/adwelig/the-script-the-man-who-cant-be-moved-radiohead-high-and-dry-oasis-wonderwall",
+        "durationSec": 746.415,
+        "score": 1.5,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "adwelig",
+        "decision": "not tried: listed length 746.415 s is +167.5% from the nearest known version: it can't be the song or an unlisted cut"
+      }
+    ],
+    "keyCheck": {
+      "sheetShift": 2,
+      "scanShift": 2,
+      "margin": 0.116,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-39144"
+    },
+    "provenance": "artist",
+    "uploaderSlug": "UCmMUZbaYdNH0bEd1PAlAqsA",
+    "origin": "search",
+    "youtube": {
+      "videoId": "rj5wZqReXQE",
+      "channel": "Oasis",
+      "channelId": "UCmMUZbaYdNH0bEd1PAlAqsA",
+      "channelIsVerified": true,
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 139.4
+      },
+      "sourceSha256": "5e79099810aa6eb30a90732f419ef0b48a73c43c87861df6789c412f516978d6",
+      "channelProvenance": "artist",
+      "channelKind": "channel"
+    },
+    "sources": {
+      "youtube": "ok",
+      "soundcloud": "ok"
+    }
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-39144",
+    "version": 3,
+    "type": "Chords",
+    "rating": 4.847,
+    "votes": 12663,
+    "contentSha256": "080f5b11916fda87049b3dbd9154757bac8b61a8eebc5dd1d919483d45c73410",
+    "chosenBecause": "the version the app opens: UG search \"Oasis Wonderwall\", group \"oasis|wonderwall\", best of 13 chords version(s) by rating × votes (score 19.88)",
+    "capo": 2,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 2,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG capo field: 2"
+    ],
+    "chroma": "harmonic",
+    "repairs": [
+      "beat grid re-tracked near 88 bpm: tempo 117.45 → 86.13 (≈ 1), no chord gate worse"
+    ],
+    "beatBpm": 88
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "2",
+    "revision": "10099409",
+    "partIndex": 3,
+    "partName": "Noel Gallagher | Takamine FP460SC | Rhythm Guitar",
+    "parts": [
+      {
+        "index": 0,
+        "name": "Liam Gallagher | Lead Vocals",
+        "instrument": "Baritone Sax",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Liam Gallagher | Backing Vocals",
+        "instrument": "Baritone Sax",
+        "vocal": true
+      },
+      {
+        "index": 2,
+        "name": "Noel Gallagher | Takamine FP460SC | Lead Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "Noel Gallagher | Takamine FP460SC | Rhythm Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "Noel Gallagher | Takamine FP460SC | Rhythm Guitar 2",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "Noel Gallagher | Fender Stratocaster | Lead Guitar",
+        "instrument": "Electric Guitar (clean)",
+        "vocal": false
+      },
+      {
+        "index": 6,
+        "name": "Noel Gallagher | Bass ",
+        "instrument": "Electric Bass (pick)",
+        "vocal": false
+      },
+      {
+        "index": 7,
+        "name": "",
+        "instrument": "Bird Tweet",
+        "vocal": false
+      },
+      {
+        "index": 8,
+        "name": "Noel Gallagher | Steinway | Piano",
+        "instrument": "Acoustic Grand Piano",
+        "vocal": false
+      },
+      {
+        "index": 9,
+        "name": "Owen Morris | Kurzweil | Keyboard",
+        "instrument": "Synth Strings 1",
+        "vocal": false
+      },
+      {
+        "index": 10,
+        "name": "Paul \"Bonehead\" Arthurs | Mellotron M400 | Keyboard",
+        "instrument": "Cello",
+        "vocal": false
+      },
+      {
+        "index": 11,
+        "name": "Alan White | Ludwig Super Classic | Drums",
+        "instrument": "Drums",
+        "vocal": false
+      },
+      {
+        "index": 12,
+        "name": "Alan White | Shaker",
+        "instrument": "Drums",
+        "vocal": false
+      },
+      {
+        "index": 13,
+        "name": "Liam Gallagher | Tambourine",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s2t3",
+    "chosenBecause": "Songsterr search \"Oasis Wonderwall\": \"Oasis – Wonderwall\" (same artist and title), its default guitar part (part 3: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.348), 1/2: unsynced, 2: unsynced (0.219); the notated tempo is kept"
+    ]
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "numba": "0.68.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+    "demucsDevice": "mps",
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T16:36:53.757Z"
+}
