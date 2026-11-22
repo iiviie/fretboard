@@ -6,6 +6,7 @@
  * back to (#/request?job=<id>).
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { catalogPoll, jobPoll, poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
 import { jobStatus, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
@@ -69,20 +70,27 @@ function useJob(id: string | null) {
     setError(null);
     if (!id) return;
     let stop = false;
-    let timer = 0;
-    const get = () =>
-      jobStatus(id)
-        .then((j) => {
-          if (stop) return;
-          setJob(j);
-          if (j.state === 'queued' || j.state === 'running') timer = window.setTimeout(get, 1500);
-          else void loadCatalog(true);
-        })
-        .catch((e) => !stop && setError(e.message));
-    get();
+    // Not while the page is hidden; slower while nothing changes, a queued job every 15 s at most (src/lib/poll.ts).
+    const end = poll(
+      () =>
+        jobStatus(id).then(
+          (j) => {
+            if (stop) return null;
+            setJob(j);
+            if (j.state === 'queued' || j.state === 'running') return jobPoll(j);
+            void loadCatalog(true);
+            return null;
+          },
+          (e) => {
+            if (!stop) setError(e.message);
+            return null;
+          },
+        ),
+      1500,
+    );
     return () => {
       stop = true;
-      clearTimeout(timer);
+      end();
     };
   }, [id]);
   return { job, error };
@@ -424,20 +432,21 @@ function Queue() {
   const [jobs, setJobs] = useState<JobView[] | null>(null);
   useEffect(() => {
     let stop = false;
-    let t = 0;
-    const get = () =>
-      loadCatalog(true).then(
-        (c) => {
-          if (stop) return;
-          setJobs(c.jobs);
-          if (c.jobs.some((j) => j.state === 'queued' || j.state === 'running')) t = window.setTimeout(get, 3000);
-        },
-        () => {},
-      );
-    get();
+    const end = poll(
+      () =>
+        loadCatalog(true).then(
+          (c) => {
+            if (stop) return null;
+            setJobs(c.jobs);
+            return catalogPoll(c.jobs, c.jobs);
+          },
+          () => null,
+        ),
+      3000,
+    );
     return () => {
       stop = true;
-      clearTimeout(t);
+      end();
     };
   }, []);
   if (!jobs) return null;

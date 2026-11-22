@@ -39,6 +39,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
+import { Backoff, jobPoll, pause, poll } from '../lib/poll';
 import * as M from '../lib/stems';
 import { renderMixWav, saveFile } from '../lib/mixdown';
 import { STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
@@ -69,14 +70,16 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
 
   useEffect(() => {
     const ctl = new AbortController();
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const alive = () => !ctl.signal.aborted;
     /** Follow a job until it ends; then look again from the start. */
     const follow = async (job: JobView, as: (j: JobView) => PageState, failIsError = false) => {
       let j = job;
+      // Not while the page is hidden; slower while nothing changes, a queued job every 15 s at most (src/lib/poll.ts).
+      const backoff = new Backoff(2000);
       while (alive() && (j.state === 'queued' || j.state === 'running')) {
         setState(as(j));
-        await wait(2000);
+        const next = jobPoll(j)!;
+        await pause(backoff.next(next.answer, next.atLeast), ctl.signal);
         if (!alive()) return;
         j = await jobStatus(j.id, ctl.signal);
       }
@@ -247,21 +250,36 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
     [trackId],
   );
 
-  // Ask once per track (a split may be running from another tab), then every second while it runs.
+  // Ask once per track (a split may be running from another tab), then every second while it runs (slower while it doesn't move).
   const running = status.state === 'running';
   useEffect(() => {
     if (!trackId || (status.state === 'ready' && !running)) return;
     const ctl = new AbortController();
     // A failed ask still settles the question (as "not split"), so the mix row's placeholder goes.
-    const ask = () =>
-      stemStatus(trackId, ctl.signal).then(apply, () => !ctl.signal.aborted && setStatus((s) => (s.id === trackId && !s.known ? { ...s, known: true } : s)));
+    const settle = () => setStatus((s) => (s.id === trackId && !s.known ? { ...s, known: true } : s));
+    const ask = () => stemStatus(trackId, ctl.signal).then(apply, () => !ctl.signal.aborted && settle());
     if (!running) {
       void ask();
       return () => ctl.abort();
     }
-    const timer = setInterval(ask, 1000);
+    // Not while the page is hidden; slower while the progress stays the same (src/lib/poll.ts).
+    const end = poll(
+      async () => {
+        try {
+          const st = await stemStatus(trackId, ctl.signal);
+          apply(st);
+          return { answer: JSON.stringify(st) };
+        } catch {
+          if (ctl.signal.aborted) return null;
+          settle();
+          return { answer: 'failed' };
+        }
+      },
+      1000,
+      { now: false },
+    );
     return () => {
-      clearInterval(timer);
+      end();
       ctl.abort();
     };
   }, [trackId, running]); // eslint-disable-line react-hooks/exhaustive-deps

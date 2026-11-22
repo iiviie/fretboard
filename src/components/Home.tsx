@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
+import { catalogPoll, poll } from '../lib/poll';
 import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe } from '../lib/session';
 import { getRecent } from '../lib/storage';
@@ -14,20 +15,26 @@ function useCatalog() {
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let stop = false;
-    let timer = 0;
-    const get = (fresh: boolean) =>
-      loadCatalog(fresh)
-        .then((c) => {
-          if (stop) return;
-          setCat(c);
-          setOffline(false);
-          if (c.jobs.some((j) => j.state === 'queued' || j.state === 'running')) timer = window.setTimeout(() => get(true), 3000);
-        })
-        .catch(() => !stop && setOffline(true));
-    get(true);
+    // Not while the page is hidden; slower while nothing changes (src/lib/poll.ts).
+    const end = poll(
+      () =>
+        loadCatalog(true).then(
+          (c) => {
+            if (stop) return null;
+            setCat(c);
+            setOffline(false);
+            return catalogPoll(c.jobs, c);
+          },
+          () => {
+            if (!stop) setOffline(true);
+            return null;
+          },
+        ),
+      3000,
+    );
     return () => {
       stop = true;
-      clearTimeout(timer);
+      end();
     };
   }, [nonce]);
   return { cat, offline, reload: () => setNonce((n) => n + 1) };
