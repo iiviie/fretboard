@@ -162,9 +162,11 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
   claimed a 4th time is failed instead (`it was tried three times and couldn’t finish · ask for it
   again`) and the next is claimed. `request` is the full request (`audioUpload` the 64-hex token);
   ids are 16 hex.
-- `POST /api/runner/jobs/:id/progress` `{ view }` → stores the view, renews the lease → `{ ok, leaseUntil }`.
-- `POST /api/runner/jobs/:id/finish` `{ state: done|failed, view }`.
-  Both answer 409 when the job isn't running. The Worker writes the row's id, kind, songId, state,
+- `POST /api/runner/jobs/:id/progress` `{ view, attempts }` → stores the view, renews the lease → `{ ok, leaseUntil }`.
+- `POST /api/runner/jobs/:id/finish` `{ state: done|failed, view, attempts }`.
+  `attempts` is the claim's (as `claim` answered it): only the current claim may report, so a runner
+  whose lease ran out and whose job was claimed again can't renew or finish it. Both UPDATEs carry
+  `AND attempts = ?`; 400 without `attempts`, 409 when the job isn't running or was claimed again. The Worker writes the row's id, kind, songId, state,
   createdAt, startedAt (and endedAt on finish) over the view and drops `request` / `pid`.
   A stems job's view carries `progress` and, on failure, `error`.
 - `GET /api/runner/uploads/:token` → the file (`x-upload-name` header, URI-encoded); `DELETE` removes

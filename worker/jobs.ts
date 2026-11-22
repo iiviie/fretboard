@@ -148,11 +148,11 @@ export function failedView(r: JobRow, now: number, error: string): string {
   return JSON.stringify({ ...v, state: 'failed', endedAt: now, error });
 }
 
-/** Ends a job (done or failed) with this view. False when it wasn't running. */
-export async function endJob(db: D1Database, id: string, state: 'done' | 'failed', view: string, now: number): Promise<boolean> {
+/** Ends a job (done or failed) with this view, for the claim that made `attempts`. False when it wasn't running under that claim. */
+export async function endJob(db: D1Database, id: string, state: 'done' | 'failed', view: string, now: number, attempts: number): Promise<boolean> {
   const r = await db
-    .prepare(`UPDATE jobs SET state = ?2, ended_at = ?3, lease_until = NULL, view = ?4 WHERE id = ?1 AND state = 'running' RETURNING id`)
-    .bind(id, state, now, view)
+    .prepare(`UPDATE jobs SET state = ?2, ended_at = ?3, lease_until = NULL, view = ?4 WHERE id = ?1 AND state = 'running' AND attempts = ?5 RETURNING id`)
+    .bind(id, state, now, view, attempts)
     .first();
   return !!r;
 }
@@ -166,7 +166,7 @@ export async function claim(db: D1Database, now = Date.now()): Promise<JobRow | 
     const row = await claimOne(db, now);
     if (!row) return null;
     if (row.attempts <= MAX_ATTEMPTS) return row;
-    await endJob(db, row.id, 'failed', failedView(row, now, GAVE_UP), now);
+    await endJob(db, row.id, 'failed', failedView(row, now, GAVE_UP), now, row.attempts);
   }
   return null;
 }

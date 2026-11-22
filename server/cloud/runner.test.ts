@@ -98,7 +98,7 @@ describe('a request claimed again after a restart', () => {
     const { client, calls } = fakeClient();
     await R.processJob(client, claimed({ request: { refresh: [], audioUpload: 'f'.repeat(64) } }), quiet);
     const fin = calls.find((c) => c.fn === 'finish')!;
-    expect(fin.args[0]).toBe('0123456789abcdef');
+    expect(fin.args[0]).toMatchObject({ id: '0123456789abcdef', attempts: 2 });
     expect(fin.args[1]).toBe('failed');
     expect(fin.args[2]).toMatchObject({ state: 'failed', error: 'a linked page doesn’t exist (404)' });
     expect(fin.args[2]).not.toHaveProperty('pid');
@@ -121,9 +121,10 @@ describe('a request claimed again after a restart', () => {
     await R.processJob(client, claimed(), quiet);
     const progress = calls.filter((c) => c.fn === 'progress');
     expect(progress.length).toBeGreaterThanOrEqual(1);
+    expect(progress[0].args[0]).toMatchObject({ id: '0123456789abcdef', attempts: 2 });
     expect(progress[0].args[1]).toMatchObject({ id: '0123456789abcdef', state: 'running', text: 'lining the chords up' });
     expect(progress[0].args[1]).not.toHaveProperty('pid');
-    expect(calls.at(-1)).toMatchObject({ fn: 'finish', args: ['0123456789abcdef', 'failed', { state: 'failed' }] });
+    expect(calls.at(-1)).toMatchObject({ fn: 'finish', args: [{ id: '0123456789abcdef', attempts: 2 }, 'failed', { state: 'failed' }] });
   }, 10_000);
 
   it('a 4xx on progress: the job is left alone (another runner has it), never finished', async () => {

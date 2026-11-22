@@ -72,6 +72,9 @@ export interface ClaimedJob {
   attempts: number;
 }
 
+/** Which claim of a job this is: progress and finish name it (the Worker refuses an older claim's). */
+export type JobClaim = Pick<ClaimedJob, 'id' | 'attempts'>;
+
 export interface CloudState {
   songs: { id: string; updatedAt: number }[];
   tracks: { id: string; audioKey: string | null; multiKey: string | null }[];
@@ -176,13 +179,13 @@ export class RunnerClient {
     return j.job ?? null;
   }
 
-  /** The job's view as it stands; renews the lease. */
-  async progress(id: string, view: unknown): Promise<void> {
-    await drain(await this.json('POST', `/api/runner/jobs/${encodeURIComponent(id)}/progress`, { view }));
+  /** The job's view as it stands; renews the lease. Only for this claim (its `attempts`): 409 once it was claimed again. */
+  async progress(job: JobClaim, view: unknown): Promise<void> {
+    await drain(await this.json('POST', `/api/runner/jobs/${encodeURIComponent(job.id)}/progress`, { view, attempts: job.attempts }));
   }
 
-  async finish(id: string, state: 'done' | 'failed', view: unknown): Promise<void> {
-    await drain(await this.json('POST', `/api/runner/jobs/${encodeURIComponent(id)}/finish`, { state, view }));
+  async finish(job: JobClaim, state: 'done' | 'failed', view: unknown): Promise<void> {
+    await drain(await this.json('POST', `/api/runner/jobs/${encodeURIComponent(job.id)}/finish`, { state, view, attempts: job.attempts }));
   }
 
   /** An upload's bytes, written to `file`; its name as the person gave it, and its size. */

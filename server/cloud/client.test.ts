@@ -60,18 +60,21 @@ describe('RunnerClient', () => {
 
   it('never retries a 4xx, and says the Worker’s words', async () => {
     const { client, calls } = fake([json({ error: 'no such job' }, 404)]);
-    const e = await client.progress('j1', { state: 'running' }).catch((x) => x);
+    const e = await client.progress({ id: 'j1', attempts: 2 }, { state: 'running' }).catch((x) => x);
     expect(e).toBeInstanceOf(RunnerApiError);
     expect(e.status).toBe(404);
     expect(e.message).toMatch(/no such job/);
     expect(calls.length).toBe(1);
-    expect(JSON.parse(calls[0].body!)).toEqual({ view: { state: 'running' } });
+    expect(calls[0].url).toBe('https://api.test/api/runner/jobs/j1/progress');
+    // The claim it reports for: the Worker refuses another claim's.
+    expect(JSON.parse(calls[0].body!)).toEqual({ view: { state: 'running' }, attempts: 2 });
   });
 
   it('gives up after its attempts', async () => {
     const { client, calls } = fake([new Response('', { status: 500 }), new Response('', { status: 502 }), new Response('', { status: 500 }), new Response('', { status: 500 })]);
-    await expect(client.finish('j1', 'done', {})).rejects.toThrow(/after 4 tries/);
+    await expect(client.finish({ id: 'j1', attempts: 3 }, 'done', {})).rejects.toThrow(/after 4 tries/);
     expect(calls.length).toBe(4);
+    expect(JSON.parse(calls[0].body!)).toEqual({ state: 'done', view: {}, attempts: 3 });
   });
 
   it('a missing token is said plainly, before any call', async () => {

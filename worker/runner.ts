@@ -61,18 +61,22 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     const row = await jobRow(env.DB, jm[1]);
     if (!row) return error(404, 'no such job');
     if (row.state !== 'running') return error(409, `that job is ${row.state}, not running`);
-    const body = (await readJson(req, VIEW_MAX)) as { view?: unknown; state?: unknown } | null;
+    const body = (await readJson(req, VIEW_MAX)) as { view?: unknown; state?: unknown; attempts?: unknown } | null;
+    // Only the current claim may report: `attempts` as the claim gave it.
+    const attempts = body?.attempts;
+    if (typeof attempts !== 'number' || !Number.isInteger(attempts)) return error(400, 'attempts (the claim’s) is needed');
+    if (attempts !== row.attempts) return error(409, 'that job was claimed again since');
     if (jm[2] === 'progress') {
       const view = runnerView(row, body?.view, 'running', now);
-      const ok = await env.DB.prepare(`UPDATE jobs SET view = ?2, lease_until = ?3 WHERE id = ?1 AND state = 'running' RETURNING id`)
-        .bind(row.id, view, now + LEASE_MS)
+      const ok = await env.DB.prepare(`UPDATE jobs SET view = ?2, lease_until = ?3 WHERE id = ?1 AND state = 'running' AND attempts = ?4 RETURNING id`)
+        .bind(row.id, view, now + LEASE_MS, attempts)
         .first();
-      return ok ? json({ ok: true, leaseUntil: now + LEASE_MS }) : error(409, 'that job is no longer running');
+      return ok ? json({ ok: true, leaseUntil: now + LEASE_MS }) : error(409, 'that job is no longer this claim’s');
     }
     const state = body?.state;
     if (state !== 'done' && state !== 'failed') return error(400, 'state is done or failed');
-    const ok = await endJob(env.DB, row.id, state, runnerView(row, body?.view, state, now), now);
-    return ok ? json({ ok: true }) : error(409, 'that job is no longer running');
+    const ok = await endJob(env.DB, row.id, state, runnerView(row, body?.view, state, now), now, attempts);
+    return ok ? json({ ok: true }) : error(409, 'that job is no longer this claim’s');
   }
 
   const um = /^\/api\/runner\/uploads\/([0-9a-f]{64})$/.exec(path);

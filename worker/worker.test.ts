@@ -344,9 +344,15 @@ describe('the Worker’s routes', () => {
     const claimed = await call(env, 'POST', '/api/runner/claim', { runner: true });
     expect(claimed.body.job).toMatchObject({ id: req.body.job.id, target: 'a-b', artist: 'A', title: 'B', request: { chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1' } });
     const view = { ...claimed.body.job.view, notes: ['the song keeps its chords: this sheet lined up worse'] };
-    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view } })).status).toBe(200);
-    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/finish`, { runner: true, body: { state: 'done', view } })).status).toBe(200);
-    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view } })).status).toBe(409);
+    const attempts = claimed.body.job.attempts;
+    expect(attempts).toBe(1);
+    // Only the current claim may report: without its attempts, or with another claim's, it is refused.
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view } })).status).toBe(400);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view, attempts: 0 } })).status).toBe(409);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/finish`, { runner: true, body: { state: 'done', view, attempts: 2 } })).status).toBe(409);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view, attempts } })).status).toBe(200);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/finish`, { runner: true, body: { state: 'done', view, attempts } })).status).toBe(200);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view, attempts } })).status).toBe(409);
     const d2 = await call(env, 'GET', '/api/songs/a-b', { sid: 's' });
     expect(d2.body.checks).toEqual([{ chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1', tabUrl: null, note: 'the song keeps its chords: this sheet lined up worse', at: expect.any(Number) }]);
     const jv = await call(env, 'GET', `/api/songs/jobs/${req.body.job.id}`, { sid: 's' });
