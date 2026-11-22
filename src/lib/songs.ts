@@ -180,7 +180,7 @@ export type PageState =
   /** A catalog song's checked sheet / part, with what /play said. */
   | { kind: 'checked'; play: Play }
   /** A catalog song, but another sheet version or tab part than the one checked. */
-  | { kind: 'unchecked'; entry: CatalogEntry }
+  | { kind: 'unchecked'; entry: CatalogEntry; checked?: string }
   /** Not in the catalog: the sheet and the synth, and an offer to line it up. */
   | { kind: 'new' }
   /** A request to line this song up is running. */
@@ -223,6 +223,8 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
     case 'new':
       return { ...NOTHING, offer: 'line-up' };
     case 'unchecked':
+      // Checked on request, and kept out of the song (keepsOld): say what the check found.
+      if (s.checked) return { ...NOTHING, status: s.checked, statusShort: s.checked.split(' · ')[0], statusHint: s.checked, offer: null };
       return { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: `The checked ${view === 'chords' ? 'sheet' : 'part'} is the one the song's list links to; this one hasn't been lined up and checked.`, offer: 'check' };
     case 'requesting':
       return { ...NOTHING, status: s.job.state === 'queued' && s.job.position > 0 ? `waiting · ${s.job.position} song${s.job.position > 1 ? 's' : ''} ahead` : s.job.text, pending: true };

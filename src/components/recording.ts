@@ -57,6 +57,9 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
  *   s.entry / s.pinned               the catalog song, and whether this is its checked view
  *   s.lineUp(links, refresh?)        request it (the exact sheet / tab looked at); progress in s.shown
  */
+/** What a check of an unchecked part or sheet found, this session, by page. */
+const checkedNote = new Map<string, string>();
+
 export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true) {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const [match, setMatch] = useState<{ entry: CatalogEntry; pinned: boolean } | null>(null);
@@ -78,6 +81,8 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       }
       if (!alive()) return;
       if (j.state === 'failed' && j.kind === 'request') return setState({ kind: 'error', message: j.error ?? 'couldn’t be lined up' });
+      // A check that measured this part or sheet but kept it out of the song says what it found.
+      if (j.kind === 'request' && j.notes?.length) checkedNote.set(`${artist}|${title}|${JSON.stringify(source)}`, j.notes[j.notes.length - 1]);
       await loadCatalog(true);
       setNonce((n) => n + 1);
     };
@@ -97,7 +102,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       const job = running ?? (mine ? await jobStatus(mine.id, ctl.signal).catch(() => null) : null);
       if (job && job.kind === 'request' && (job.state === 'queued' || job.state === 'running')) return follow(job, (j) => ({ kind: 'requesting', job: j }));
       if (!m) return setState({ kind: 'new' });
-      if (!m.pinned) return setState({ kind: 'unchecked', entry: m.entry });
+      if (!m.pinned) return setState({ kind: 'unchecked', entry: m.entry, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) });
       const play = await playFor(m.entry.id, view, part, ctl.signal);
       if (!alive()) return;
       if (play.preparing) return follow(play.preparing, (j) => ({ kind: 'checked', play: { ...play, preparing: j } }));
