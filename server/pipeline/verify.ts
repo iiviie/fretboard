@@ -44,6 +44,17 @@ export function close(a: number, b: number, tol: number): boolean {
   return Math.abs(a - b) <= tol + 1e-9;
 }
 
+/**
+ * What a list of differences amounts to: 'same' (none of our own), 'same-stems' (only the stems'
+ * bytes differ: every gate, verdict, chord time and bar time is within tolerance — expected when
+ * something else used the Apple GPU during the split), or 'differs' (anything else).
+ */
+export function verifyResult(diffs: Difference[]): 'same' | 'same-stems' | 'differs' {
+  const own = diffs.filter((d) => d.kind !== 'upstream' && d.kind !== 'tools');
+  if (!own.length) return 'same';
+  return own.every((d) => d.kind === 'stems') ? 'same-stems' : 'differs';
+}
+
 /** Two time lists (null = skipped) compared element by element. */
 export function compareTimes(name: string, a: unknown, b: unknown, tol = VERIFY_TOLERANCE.timeSec): Difference[] {
   if (!Array.isArray(a) && !Array.isArray(b)) return [];

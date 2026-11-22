@@ -417,13 +417,14 @@ What makes two builds of one recipe the same:
 - every chord change time and tab bar time within 10 ms;
 - an upstream change named as one: the recording downloaded again is another file (re-encoded), the sheet was edited, the transcription moved to another revision. The build then judges what is there now, and verify says why it differs instead of passing a silently different result.
 
-`--keep` leaves the fresh cache in place to inspect. verify exits non-zero when any song differs (before 036eb8d it printed DIFFERS and exited 0; the grader found it); an upstream or tools-only difference is named but doesn't count as one.
+`--keep` leaves the fresh cache in place to inspect; `--device cpu` splits on the CPU. verify reports one of three results per song: **same**; **same result; stems not bit-identical (was the GPU busy?)** when only the stems' bytes differ and every gate, verdict, chord time and bar time is within the tolerances above (exit 0); **DIFFERS** for anything else (exit 1; the 10 ms time tolerance is not widened for stems). verify exits non-zero when any song differs (before 036eb8d it printed DIFFERS and exited 0; the grader found it); an upstream or tools-only difference is named but doesn't count as one.
 
 ### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
 
 - Apple GPU and CPU give slightly different stems (bytes, not the measured numbers so far). The device is recorded.
+- **Bit-identical rebuilds need the Apple GPU to ourselves.** Our Demucs lock only serialises our own splits; any other GPU load on the machine (another project's benchmark was running during a verify) makes the GPU's stems vary, and then gate numbers and chord / bar times can move by tens of milliseconds (First Love: one tab bar of 29 off by 50 ms). `FRETBOARD_DEMUCS_DEVICE=cpu` (or `npm run song -- verify --device cpu`) splits on the CPU only: bit-stable whatever else runs, at ~220 s per split. It is the setting for a server that must reproduce exactly.
 - A SoundCloud re-download may be a re-encoded file. The sha256 is checked, and verify names it.
 - Songsterr and flat.io serve only their latest revision, and UG sheets can be edited. Both are checked; older ones can't be fetched.
 - ffmpeg and yt-dlp are whatever Homebrew has (versions recorded). ffmpeg decodes every recording and encodes the 4-stem mp3s.

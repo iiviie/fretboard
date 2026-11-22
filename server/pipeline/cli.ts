@@ -11,7 +11,7 @@ import { comparisonTable, reportTable, type Report } from './report';
 import { repairSong } from './repair';
 import { type RefreshPart } from './resolve';
 import { readRecipe, recipeFile, reportFile, requestSong, SONGS, writeAtomic, writeSong } from './song';
-import { compareReports, freshBuild } from './verify';
+import { compareReports, freshBuild, verifyResult } from './verify';
 import { evalInChild, runEval } from './eval';
 import { toolVersions } from './tools';
 
@@ -115,15 +115,19 @@ export async function main(argv: string[]) {
   if (cmd === 'verify') {
     const ids = pos.length ? pos : readdirSync(SONGS).filter((f) => f.endsWith('.recipe.json')).map((f) => f.replace(/\.recipe\.json$/, '')).sort();
     let bad = 0;
+    // --device cpu: the fresh builds split on the CPU (bit-stable; the Apple GPU isn't under load).
+    if (opt.device === 'cpu') process.env.FRETBOARD_DEMUCS_DEVICE = 'cpu';
+    else if (opt.device !== undefined && opt.device !== 'mps') throw new Error('--device cpu | mps');
     for (const id of ids) {
       readRecipe(id);
       const committed = JSON.parse(readFileSync(reportFile(id), 'utf8')) as Report;
       const { report, seconds, dir } = await freshBuild(id, log, opt.keep !== undefined);
       const diffs = compareReports(committed, report);
-      const own = diffs.filter((d) => d.kind !== 'upstream' && d.kind !== 'tools');
-      console.log(`${id}: ${own.length ? 'DIFFERS' : 'same'} (fresh build ${seconds} s${opt.keep !== undefined ? `, kept in ${dir}` : ''})`);
+      const result = verifyResult(diffs);
+      const head = result === 'same' ? 'same' : result === 'same-stems' ? 'same result; stems not bit-identical (was the GPU busy?)' : 'DIFFERS';
+      console.log(`${id}: ${head} (fresh build ${seconds} s${opt.device === 'cpu' ? ', Demucs on the CPU' : ''}${opt.keep !== undefined ? `, kept in ${dir}` : ''})`);
       for (const d of diffs) console.log(`  ${d.kind.padEnd(8)} ${d.what}`);
-      if (own.length) bad++;
+      if (result === 'differs') bad++;
     }
     if (bad) process.exitCode = 1;
     return;

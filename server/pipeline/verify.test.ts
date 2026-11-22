@@ -67,3 +67,14 @@ describe('verify', () => {
     expect(d[0]).toMatchObject({ kind: 'stems', what: expect.stringMatching(/htdemucs\/other.mp3/) });
   });
 });
+
+describe('what a verify found', () => {
+  it("tells stems that aren't bit-identical from a changed result", async () => {
+    const { verifyResult } = await import('./verify');
+    expect(verifyResult([])).toBe('same');
+    expect(verifyResult([{ kind: 'upstream', what: 're-encoded' }, { kind: 'tools', what: 'x' }])).toBe('same');
+    expect(verifyResult([{ kind: 'stems', what: 'the stems differ' }])).toBe('same-stems');
+    expect(verifyResult([{ kind: 'stems', what: 'the stems differ' }, { kind: 'time', what: 'tab bar times: 1 of 29 differ by more than 10 ms' }])).toBe('differs');
+    expect(verifyResult([{ kind: 'gate', what: 'chords.fit: 0.2 → 0.1' }])).toBe('differs');
+  });
+});

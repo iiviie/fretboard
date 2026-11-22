@@ -217,6 +217,8 @@ export async function searchYouTube(artist: string, title: string, lookups = 6, 
  * and re-created, so two waiters can't both take it.
  */
 export const DEMUCS_LOCK = join(tmpdir(), 'fretboard-demucs.lock');
+/** Where Demucs runs: the Apple GPU (falling back to the CPU), or the CPU only with FRETBOARD_DEMUCS_DEVICE=cpu. */
+const DEMUCS_DEVICE = process.env.FRETBOARD_DEMUCS_DEVICE === 'cpu' ? 'cpu' : 'mps';
 export const DEMUCS_LOCK_STALE_MS = 2 * 3600_000;
 const alive = (pid: number) => {
   try {
@@ -607,11 +609,14 @@ export function ensureStems(id: string): Promise<string[]> {
     const t0 = Date.now();
     const demucs = (dev: string, child: (pid: number) => void) =>
       run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
-    let device = 'mps';
+    // FRETBOARD_DEMUCS_DEVICE=cpu: the CPU only (slower, ~220 s a split, but bit-stable whatever else
+    // runs on the machine; the Apple GPU's stems vary under outside GPU load).
+    let device = DEMUCS_DEVICE;
     await withDemucsLock(async (child) => {
       try {
-        await demucs('mps', child);
+        await demucs(device, child);
       } catch (e) {
+        if (device === 'cpu') throw e;
         console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
         device = 'cpu';
         await demucs('cpu', child);
@@ -703,7 +708,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
       progress(0.02);
       const t0 = Date.now();
-      let device = 'mps';
+      let device = DEMUCS_DEVICE;
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
       const demucs = (dev: string, child: (pid: number) => void) =>
@@ -718,8 +723,9 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       await withDemucsLock(async (child) => {
         try {
           // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
-          await demucs('mps', child);
+          await demucs(device, child);
         } catch (e) {
+          if (device === 'cpu') throw e;
           console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
           device = 'cpu';
           await demucs('cpu', child);
