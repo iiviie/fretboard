@@ -55,12 +55,20 @@ Layouts, measured during 20 s of playback at 1280×800 (First Love): page scroll
 
 The audio tools run in isolated `uv` environments (librosa; Demucs + PyTorch for stems), installed on first use. Stems take a minute or two per song, once. The aligner uses 4-stem `htdemucs` mp3s (`.cache/stems/htdemucs/`); the mixer has its own 6-stem lossless split (`.cache/stems/htdemucs_6s/<id>/*.flac` + `multi.v2.webm`), so the two never invalidate each other.
 
+## Checking a song (pipeline)
+
+`npm run song -- resolve "Artist" "Title"` pins everything a song needs (recording, chord sheet, tab, reference lengths, tool versions) in `data/songs/<id>.recipe.json`; `npm run song -- build <id>` measures what those choices produce and judges each stage (recording, chords, tab, stems) against gates, into `data/songs/<id>.report.json`; `npm run song -- report` compares songs. Nothing is repaired yet. See [docs/song-pipeline.md](docs/song-pipeline.md).
+
 ## Layout
 
 ```
 server/ug.ts          UG search + tab fetch, flat.io scores, Songsterr parts (Vite middleware)
 server/audio.ts       finds, caches and serves recordings and stems; runs the aligner; splits and renders mixes
 scripts/sync.py       lines chords and tab notes up with a recording
+scripts/probe.py      the pipeline's measurements: recording sanity, 12-key chord scan + spot checks, stems
+scripts/song.ts       the pipeline's command line (npm run song)
+server/pipeline/      song recipes, builds, gates and reports (thresholds.ts holds every number)
+data/songs/           each song's recipe and report
 src/lib/music.ts      chords, keys, transposition, roman numerals, capo suggestions
 src/lib/voicings.ts   chord shape finder
 src/lib/sheet.ts      parser for UG markup and plain chords-over-lyrics text
