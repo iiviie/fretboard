@@ -119,12 +119,20 @@ How the chords are measured:
 
 | gate | threshold | evidence |
 |---|---|---|
-| instrument part: beat grid locked; onsetWithin60ms | locked; ≥ 0.7 | Wicked Game 0.80, Nirvana 0.89; Never Too Late's wrong copy 0.16 |
+| instrument part: beat grid locked; onsetWithin60ms | locked; ≥ 0.7 | Wicked Game 0.80, Nirvana 0.81, Aerials 0.74 (on the 4-stem "other"); Never Too Late 0.004 (see below) |
 | voice part: sungPitchMatch | ≥ 0.6 | First Love 0.73 |
 | tab inside the recording | first bar ≥ −2 s; last bar ends ≤ length + 2 s | Wicked Game's bass part sits at 34–320 s of 290 s and fails |
-| span vs the tab's own tempo-map length | within 10% (soft, Songsterr only) | – |
-| aligner crash | a `fail` with the real message, never a crash of the build | Aerials: `TypeError: cannot unpack non-iterable NoneType` |
+| span vs the tab's own tempo-map length | within 10% (soft, Songsterr only; caveat `cut` when the recording is another cut than the transcription's) | Wicked Game 0.025, Aerials 0.027, Never Too Late 0.006 |
+| aligner failure | a `fail` with the real message, never a crash of the build | `AlignError: no tempo fits: …` when the tab is longer than the recording at every tempo |
 | same revision as recipe | soft, drift | – |
+
+How the tab is measured (`src/lib/track.ts` `notesSyncRequest`, shared with the tab page):
+
+- **Tempo.** Songsterr's whole tempo map is used. The aligner's one bpm is the tempo the song spends the most time at (tempos within 3% counted together), not the first marker: Aerials' map starts with a 4-bar intro at 74 and runs at 159–168 after it, so the first marker made every tempo the aligner tried too long for the recording (milestone 1's crash). The changes go along (`tempoMap`) and the free warp honours them; the beat-grid lock counts notated beats (one notated beat is one beat of the record, whatever its tempo) and looks for the record's beat within 8% of the transcription's tempo, as the chord repair does.
+- **Stems.** Every part aligns on the 4-stem split (htdemucs: vocals for a sung part, "other" for an instrument), which the build now makes (Apple GPU, CPU fallback, ~70 s; device in `separated.json`) and the app makes before aligning a tab. The 6-stem split was measured first and was worse: Wicked Game's guitar stem 0.80 → 0.75 (its "other" + piano + guitar: 0.75, mix − drums − vocals: 0.70), First Love's sung match 0.73 → 0.64 on the 6-stem vocals, Nirvana 0.81 (4-stem) vs 0.80 (6-stem guitar). Note that onsetWithin60ms depends on the stem it is measured on: the mix with its drums has more onsets, so Nirvana's 0.893 on the mix became 0.814 on the 4-stem "other" with identical bar times.
+- **Tempo scale.** Only when a part fails at its notated tempo, 2/3, 3/2, 1/2 and 2 are tried; the one that passes every gate with the best match is kept (`tab.tempoScale`, `tab.repairs`). None of the six needed one; Never Too Late tried all four and none passes.
+- **Parts.** Songsterr's default guitar part stays the default; every part is listed in `tab.parts` for a page to offer. A part that fails its gates is `unsynced`.
+- **Never Too Late** (distorted guitars): the grid locks at 152 vs 150, the tab spans 0.4–206.4 s of 206 s (0.6% from its own length), but onset detection finds only 118 attacks in 206 s of the "other" stem, so onsetWithin60ms is 0.004 and the tab is honestly `unsynced`. The placement looks right; the gate can't confirm it.
 
 ### stems
 
@@ -152,9 +160,9 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
 |---|---|---|---|
 | Wicked Game | synced | synced | ok |
 | First Love / Late Spring | synced | synced | ok |
-| Aerials | synced (since R2: beat grid repaired) | unsynced (sync.py crash) | ok |
+| Aerials | synced (since R2: beat grid repaired) | synced (since R3: tempo map) | ok |
 | The Man Who Sold the World | synced | synced | ok-unlisted-cut |
-| Never Too Late | unsynced | unsynced | ok (since R1: the right copy) |
+| Never Too Late | unsynced (fit − even 0.065, bass 0.30) | unsynced (onsetWithin60ms 0.004) | ok (since R1: the right copy) |
 | Iss Tarah | unsynced (no recording) | none | none |
 
 Run `npm run song -- report` for every number.
@@ -228,19 +236,7 @@ Rules for every repair:
 
 **recording: matches a known version / tuning** — done in milestone 2 (*Choosing the recording*). Never Too Late now has poisxn's 206.0 s copy (tuning +0.04); Iss Tarah has none.
 
-**tab: aligner crash, or beat grid / onsets**
-
-- Aerials crashes because `scoreFromSongsterr` takes the bpm of the first tempo marker (74 for a 4-bar intro, while the song is ~160). The aligner then finds no tempo candidate.
-- The repair sets `tab.tempoScale` (already in the recipe, used by `notesRequest()` in `build.ts`) from the tempo map's main bpm, `reference.bpm`, or sends the main bpm.
-- Recon: the same request with bpm 160 runs without crashing and reaches onsetWithin60ms 0.76, but the beat grid still doesn't lock (the record's tracker says 108). This repair goes together with the beat-grid one.
-- Already exposed: `tab.measurements.quality`, `ownLengthSec`, `notatedBpm`, and the recording's `matchedVersion`. A different cut than the tab's means an offset or extra intro is expected.
-
-**tab: inside the recording**
-
-- Constrain the beat-grid offset search so the tab fits inside the recording.
-- Regression case: Wicked Game's bass part (Songsterr 9797 part 6), which sits at 34–320 s of a 290 s recording.
-  - The automated test is `tab placement` in `server/pipeline/pipeline.test.ts`. It uses the measured numbers, needs no network, and fails the gate.
-  - The full rebuild is `npm run song -- build chris-isaak-wicked-game --tab-part 6 --out /tmp/wg-bass.json`. It needs network for Songsterr; the aligner result is cached.
+**tab** — done in milestone 2 (*tab* above). The placement regression case (Wicked Game's bass part, Songsterr 9797 part 6, at 34–320 s of 290 s) is still the `tab placement` test in `server/pipeline/pipeline.test.ts`.
 
 **stems: residual warn**
 
