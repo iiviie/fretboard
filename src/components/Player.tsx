@@ -4,7 +4,7 @@
  * pointer), and one row of text under it: play, what's sounding, the beat, the section, the time,
  * and the mix and speed (or the synth's tempo) at the right. No box: it belongs to the page.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Hint } from './Controls';
 import { useFrames } from './recording';
 
@@ -35,38 +35,98 @@ export interface Timeline {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
 
+/** A swipe over the song moved the playhead: the timeline shows where to, as on hover. */
+const SWIPED = 'fretboard:swiped';
+export const flashTimeline = () => dispatchEvent(new Event(SWIPED));
+
+/** The section the playhead is in: from its mark to the next one (or the end). */
+function sectionSpan(marks: Timeline['marks'], f: number): { from: number; to: number } | null {
+  let from = -1;
+  let to = 1;
+  for (const m of marks) {
+    if (m.at <= f + 1e-9 && m.at > from) from = m.at;
+  }
+  if (from < 0) return null;
+  for (const m of marks) if (m.at > from + 1e-9 && m.at < to) to = m.at;
+  return { from, to };
+}
+
 /** The line: played part amber, sections ticked; scrub it with a click or a drag (pointer capture). */
 function TimelineBar({ t, playing, elapsed }: { t: Timeline; playing: boolean; elapsed: React.RefObject<HTMLSpanElement> }) {
   const box = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
   const dot = useRef<HTMLDivElement>(null);
   const read = useRef<HTMLDivElement>(null);
+  /** The readout's text during a swipe: written each frame, outside React (it never renders children into it). */
+  const readText = useRef<HTMLSpanElement>(null);
+  const sec = useRef<HTMLElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [drag, setDrag] = useState(false);
+  // A swipe over the song: the dot and the readout show where it went, then fade.
+  const [flash, setFlash] = useState<'off' | 'on' | 'fading'>('off');
   const tRef = useRef(t);
   tRef.current = t;
+  const hoverRef = useRef(hover);
+  hoverRef.current = hover;
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+
+  // The readout stays inside the line's ends, however near an end the point is.
+  const place = (f: number) => {
+    const r = read.current;
+    const b = box.current;
+    if (!r || !b) return;
+    const w = b.clientWidth;
+    const half = r.offsetWidth / 2;
+    r.style.left = `${Math.min(w - half, Math.max(half, f * w))}px`;
+  };
 
   const paint = useCallback(() => {
     const cur = tRef.current;
     const f = clamp01(cur.at());
     if (fill.current) fill.current.style.transform = `scaleX(${f})`;
     if (dot.current) dot.current.style.left = `${f * 100}%`;
+    if (sec.current) {
+      const span = sectionSpan(cur.marks, f);
+      sec.current.style.display = span ? '' : 'none';
+      if (span) {
+        sec.current.style.left = `${span.from * 100}%`;
+        sec.current.style.width = `${(span.to - span.from) * 100}%`;
+      }
+    }
     if (elapsed.current && cur.duration) {
       const s = clock(f * cur.duration);
       if (elapsed.current.textContent !== s) elapsed.current.textContent = s;
     }
+    if (flashRef.current !== 'off' && hoverRef.current === null && readText.current) {
+      const s = cur.describe(f);
+      if (readText.current.textContent !== s) readText.current.textContent = s;
+      place(f);
+    }
   }, [elapsed]);
-  useFrames(playing || drag, paint);
+  useFrames(playing || drag || flash !== 'off', paint);
   useLayoutEffect(paint);
 
-  // The readout stays inside the line's ends, however near an end the pointer is.
+  useEffect(() => {
+    let fade = 0;
+    let off = 0;
+    const on = () => {
+      clearTimeout(fade);
+      clearTimeout(off);
+      setFlash('on');
+      fade = window.setTimeout(() => setFlash('fading'), 700);
+      off = window.setTimeout(() => setFlash('off'), 1000);
+    };
+    addEventListener(SWIPED, on);
+    return () => {
+      removeEventListener(SWIPED, on);
+      clearTimeout(fade);
+      clearTimeout(off);
+    };
+  }, []);
+
   useLayoutEffect(() => {
-    const r = read.current;
-    const b = box.current;
-    if (!r || !b || hover === null) return;
-    const w = b.clientWidth;
-    const half = r.offsetWidth / 2;
-    r.style.left = `${Math.min(w - half, Math.max(half, hover * w))}px`;
+    if (hover !== null) place(hover);
   }, [hover]);
 
   const at = (x: number) => {
@@ -82,7 +142,7 @@ function TimelineBar({ t, playing, elapsed }: { t: Timeline; playing: boolean; e
   return (
     <div
       ref={box}
-      className={`timeline ${hover !== null || drag ? 'hot' : ''}`}
+      className={`timeline ${hover !== null || drag ? 'hot' : ''} ${flash !== 'off' ? `swiped ${flash}` : ''}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -106,6 +166,7 @@ function TimelineBar({ t, playing, elapsed }: { t: Timeline; playing: boolean; e
     >
       <div className="tl-line">
         {t.span && <i className="tl-span" style={{ left: `${t.span.from * 100}%`, width: `${(t.span.to - t.span.from) * 100}%` }} />}
+        {t.marks.length > 0 && <i className="tl-sec" ref={sec} />}
         <div className="tl-fill" ref={fill} />
         {t.loop && <i className="tl-loop" style={{ left: `${t.loop.from * 100}%`, width: `${Math.max(0.004, t.loop.to - t.loop.from) * 100}%` }} />}
         {t.marks.map((m, i) => (
@@ -113,9 +174,9 @@ function TimelineBar({ t, playing, elapsed }: { t: Timeline; playing: boolean; e
         ))}
       </div>
       <div className="tl-dot" ref={dot} />
-      {hover !== null && (
+      {(hover !== null || flash !== 'off') && (
         <div className="tl-read" ref={read} role="tooltip">
-          {t.describe(hover)}
+          {hover !== null ? t.describe(hover) : <span ref={readText} />}
         </div>
       )}
     </div>

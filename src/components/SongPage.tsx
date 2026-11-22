@@ -7,6 +7,7 @@ import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, 
 import { PlayAlong } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
+import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, isPageUrl, pulseAt, strumSlot, type ChordSync } from '../lib/track';
@@ -20,6 +21,7 @@ import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
 import SongHeader from './SongHeader';
+import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
 
 type Source = { kind: 'demo'; id: string } | { kind: 'ug'; url: string };
 
@@ -390,7 +392,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
         const at = changeAt(idx);
         setStartIdx(idx);
         if (at !== null) {
-          rec.seek(Math.max(0, at - 0.05));
+          // Playing: a touch early, so the chord's attack is heard. Paused: on the chord itself,
+          // so the chord cued is the one clicked (a hair early would cue the one before it).
+          rec.seek(rec.playing ? Math.max(0, at - 0.05) : at + 0.005);
           if (!rec.playing) {
             setPlayIdx(idx);
             followRecording();
@@ -413,6 +417,49 @@ function SongView({ song, href }: { song: Song; href: string }) {
     },
     [sequence, jumpTo, playing, playChord],
   );
+
+  /* ---------- the words and headings go there too ---------- */
+  const spots = useMemo(() => sheetSpots(song.sections), [song.sections]);
+  const seqIndexOf = useCallback((id: number) => sequence.findIndex((c) => c.id === id), [sequence]);
+  /** A moment of the recording, while playing or paused (then play starts there). */
+  const goTime = useCallback(
+    (t: number) => {
+      if (!sync) return;
+      rec.seek(Math.max(0, t));
+      if (rec.playing) return;
+      followRecording();
+      const i = indexAt(sync.changes, t);
+      if (i >= 0) setStartIdx(i);
+    },
+    [sync, rec, followRecording],
+  );
+  const onLyric = useCallback(
+    (gov: number | null, line: Line) => {
+      const spot: Spot | undefined = spots.get(line);
+      // A line without chords: between the chords around it, when the recording places them.
+      if (line.kind === 'lyric' && spot && useRec && sync) {
+        const timeOf = (id: number) => {
+          const i = seqIndexOf(id);
+          return i < 0 ? null : (sync.changes[i] ?? null);
+        };
+        const t = spotTime(spot, timeOf);
+        if (t !== null) return goTime(t);
+      }
+      const id = gov ?? spot?.prev ?? spot?.next ?? null;
+      if (id !== null) jumpTo(Math.max(0, seqIndexOf(id)));
+    },
+    [spots, useRec, sync, seqIndexOf, goTime, jumpTo],
+  );
+  const onSection = useCallback(
+    (sec: Section) => {
+      const id = sectionStart(song.sections, song.sections.indexOf(sec));
+      if (id !== null) jumpTo(Math.max(0, seqIndexOf(id)));
+    },
+    [song.sections, seqIndexOf, jumpTo],
+  );
+
+  // For checking where clicks land from the console while developing: chord ids in playing order and their times.
+  if (import.meta.env.DEV) Object.assign(window, { __seq: { ids: sequence.map((c) => c.id), changes: sync?.changes ?? null } });
 
   const activeSeq = playIdx !== null && (playing || useRec) ? sequence[playIdx] : !playing ? sequence[startIdx] : undefined;
   const activeIdx = activeSeq ? sequence.indexOf(activeSeq) : -1;
@@ -448,6 +495,35 @@ function SongView({ song, href }: { song: Song; href: string }) {
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
   }, [togglePlay, prefs.transpose, set, stopSynth, rec, jumpTo, activeIdx, isTabSong]);
+
+  /* ---------- swipe sideways over the song or the player ---------- */
+  const [swipe, setSwipe] = useSwipeMode();
+  const centre = useRef<HTMLDivElement>(null);
+  // Where the last swipe step went, so quick steps build on each other before the page catches up.
+  const stepAt = useRef<{ idx: number; at: number } | null>(null);
+  const synthSecs = useRef(0);
+  useSwipe(centre, isTabSong ? 'off' : swipe, '.sheet-window, .focus, .player', {
+    step: (n) => {
+      const s = stepAt.current;
+      const from = s && performance.now() - s.at < 400 ? s.idx : activeIdx >= 0 ? activeIdx : startIdx;
+      const idx = Math.max(0, Math.min(sequence.length - 1, from + n));
+      stepAt.current = { idx, at: performance.now() };
+      if (idx !== from) jumpTo(idx);
+    },
+    seconds: (sec) => {
+      if (useRec && sync) {
+        const d = rec.duration || Infinity;
+        return goTime(Math.min(d - 0.05, Math.max(0, rec.now() + sec)));
+      }
+      // The synth has no clock of seconds: its chords last beatsPerChord beats at the tempo.
+      synthSecs.current += sec / ((beatsPerChord * 60) / bpm);
+      const n = Math.trunc(synthSecs.current);
+      if (!n) return;
+      synthSecs.current -= n;
+      const from = activeIdx >= 0 ? activeIdx : startIdx;
+      jumpTo(Math.max(0, Math.min(sequence.length - 1, from + n)));
+    },
+  });
 
   const [more, setMore] = useState(false);
   const rails = useRails();
@@ -608,6 +684,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             render={(f) => <span style={{ fontSize: f === 0.9 ? 11 : f === 1 ? 13 : 15 }}>A</span>}
           />
         </Row>
+        <SwipeRow mode={swipe} onChange={setSwipe} unit="chord" />
         {sameKind.length > 1 && (
           <Row label="version" hint="Other people's transcriptions of this song, best rated first. They can differ in chords, key and detail.">
             <span className="select-wrap">
@@ -677,7 +754,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, recRows, beatsPerChord, rails, setupOpen, rec.stems],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, originalKey, useRec, recRows, beatsPerChord, rails, setupOpen, rec.stems, swipe],
   );
 
   const strumRow = !isTabSong && pattern && (
@@ -735,7 +812,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   return (
     <div className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
-      <div className="center">
+      <div className="center" ref={centre}>
       <div className="screen-top">
         <SongHeader title={title} artist={song.artist} views={views} current={href} />
 
@@ -780,7 +857,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       </div>
 
       {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} />
+        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={playing} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
         <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
           <Sheet
@@ -796,6 +873,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
             playingTab={playingTab}
             onTabPlay={onTabPlay}
             onTabEnd={onTabEnd}
+            spots={spots}
+            onLyric={isTabSong ? undefined : onLyric}
+            onSection={isTabSong ? undefined : onSection}
           />
         </SheetWindow>
       )}
@@ -815,7 +895,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
         }
         timeline={timeline}
         section={isTabSong || counting ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
-        keys={isTabSong ? 'Space plays or pauses the tab.' : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song.${mixing ? MIX_KEYS : ''}`}
+        keys={
+          isTabSong
+            ? 'Space plays or pauses the tab.'
+            : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song, or click the words or a heading to go there.${swipe !== 'off' ? ` Swipe sideways over the song or here to move ${swipe === 'notes' ? 'a chord at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''}`
+        }
       >
         {isTabSong ? (
           <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
@@ -876,7 +960,10 @@ function SheetWindow({ activeId, follow, children }: { activeId: number | null; 
     <div
       className="sheet-window"
       ref={win}
-      onWheel={() => (userAt.current = Date.now())}
+      // Reading ahead holds the glide for a moment; a sideways swipe (taken by useSwipe) moves the song instead, so it follows.
+      onWheel={(e) => {
+        if (!e.defaultPrevented) userAt.current = Date.now();
+      }}
       onTouchMove={() => (userAt.current = Date.now())}
     >
       {children}
@@ -896,6 +983,9 @@ const FocusSheet = memo(function FocusSheet({
   tuning,
   current,
   next,
+  spots,
+  onLyric,
+  onSection,
 }: {
   sections: Section[];
   activeId: number | null;
@@ -907,13 +997,16 @@ const FocusSheet = memo(function FocusSheet({
   tuning: number[];
   current: string | null;
   next: string | null;
+  spots: Map<Line, Spot>;
+  onLyric: (gov: number | null, line: Line) => void;
+  onSection: (s: Section) => void;
 }) {
   const lines = useMemo(() => {
-    const out: { label: string; line: Line; ids: number[] }[] = [];
+    const out: { label: string; sec: Section; line: Line; ids: number[] }[] = [];
     for (const s of sections)
       for (const l of s.lines) {
         if (l.kind === 'blank' || l.kind === 'tab') continue;
-        out.push({ label: s.label ?? '', line: l, ids: l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [] });
+        out.push({ label: s.label ?? '', sec: s, line: l, ids: l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [] });
       }
     return out;
   }, [sections]);
@@ -924,10 +1017,15 @@ const FocusSheet = memo(function FocusSheet({
   const view: Section[] = useMemo(() => lines.slice(from, at + 4).map((l) => ({ label: '', lines: [l.line] })), [lines, from, at]);
   const rowClass = useCallback((i: number) => (i + from === at ? 'now' : i + from < at ? 'past' : 'soon'), [from, at]);
   const label = lines[at]?.label;
+  const sec = lines[at]?.sec;
   return (
     <div className="focus">
       <div className="focus-lines" key={from}>
-        {label && <div className="focus-label">{label.toLowerCase()}</div>}
+        {label && sec && (
+          <button type="button" className="focus-label sec-go" onClick={() => onSection(sec)}>
+            {label.toLowerCase()}
+          </button>
+        )}
         <Sheet
           sections={view}
           display={display}
@@ -942,6 +1040,8 @@ const FocusSheet = memo(function FocusSheet({
           onTabPlay={noop}
           onTabEnd={noop}
           rowClass={rowClass}
+          spots={spots}
+          onLyric={onLyric}
         />
       </div>
       <div className="focus-chords" aria-label="Now and next">

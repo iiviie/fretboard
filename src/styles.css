@@ -63,9 +63,12 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* A sideways swipe over the song moves through it; it never pages the browser back or forward. */
+  overscroll-behavior-x: none;
 }
 
 body {
+  overscroll-behavior-x: none;
   margin: 0;
   background: var(--bg);
   color: var(--text);
@@ -675,6 +678,31 @@ kbd {
   margin-bottom: 0.5em;
 }
 
+/* A heading is a button to its section's first chord: it looks the same, brightens under the pointer. */
+.sec-go {
+  display: block;
+  text-align: left;
+  border-radius: 3px;
+  transition: color 0.12s;
+}
+
+.sec-go:hover {
+  color: var(--text);
+}
+
+/* The words go there too: under the pointer a word (or a line without chords) comes up a shade.
+   No box, nothing moves. */
+.sheet.goes .p .t,
+.sheet.goes .line.lyric {
+  cursor: pointer;
+  transition: color 0.12s;
+}
+
+.sheet.goes .w:hover .t,
+.sheet.goes .line.lyric:hover {
+  color: var(--text-hi);
+}
+
 .line {
   font-family: var(--sans);
   line-height: 1.45;
@@ -1010,12 +1038,14 @@ kbd {
   transition: transform 0.12s ease-out;
 }
 
-.timeline.hot .tl-line {
+.timeline.hot .tl-line,
+.timeline.swiped .tl-line {
   transform: scaleY(2);
 }
 
 .tl-fill,
 .tl-span,
+.tl-sec,
 .tl-loop {
   position: absolute;
   top: 0;
@@ -1035,6 +1065,12 @@ kbd {
 .tl-span {
   background: var(--sub-mark);
   opacity: 0.55;
+}
+
+/* The section the playhead is in: a shade brighter to its end, so where you are in the song shows at a glance. */
+.tl-sec {
+  background: var(--sub);
+  opacity: 0.6;
 }
 
 /* The loop: brighter than the line, under the played part. */
@@ -1070,9 +1106,17 @@ kbd {
   pointer-events: none;
 }
 
-.timeline.hot .tl-dot {
+.timeline.hot .tl-dot,
+.timeline.swiped .tl-dot {
   opacity: 1;
   transform: none;
+}
+
+/* A swipe over the song: the dot and the readout show where it went, then fade once it stops. */
+.timeline.swiped.fading:not(.hot) .tl-dot,
+.timeline.swiped.fading:not(.hot) .tl-read {
+  opacity: 0;
+  transition: opacity 0.3s;
 }
 
 /* What's at the pointer: time · section · chord (or bar). Kept inside the line's ends. */
@@ -1463,6 +1507,12 @@ kbd {
 .word {
   fill: var(--sub);
   font: 14px var(--sans);
+  cursor: pointer;
+  transition: fill 0.12s;
+}
+
+.word:hover {
+  fill: var(--text-hi);
 }
 
 .word.first {
@@ -1480,26 +1530,101 @@ kbd {
   opacity: 1;
 }
 
-.words {
-  margin: 18px 0 2px;
-  min-height: 62px;
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
-.words-now {
+.stage .tape {
   margin: 0;
-  font: 500 20px/1.35 var(--sans);
-  color: var(--sub);
 }
 
-.words-now .sung {
+/* The words a line at a time: the section, the line before, the line now, the lines to come.
+   Fixed line heights in a fixed window, sliding a line at a time: nothing around it moves. On
+   the tape it reads from the playhead (36px of lane names + the playhead's 18%, max 180px), under
+   the words lane, which keeps the word-by-word timing; this gives the line around it. */
+.lyrics-view {
+  --lv-lh: 26px;
+  flex: none;
+  position: relative;
+  margin-top: 26px;
+  padding-left: calc(36px + min(180px, 18%));
+}
+
+.lyrics-view.after-1 {
+  --lv-lh: 25px;
+  margin: 14px 0 0;
+  padding-left: 0;
+}
+
+.lv-section {
+  height: 18px;
+  font: 400 12px var(--mono);
+  letter-spacing: 0.02em;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.lv-window {
+  overflow: hidden;
+  height: calc(var(--lv-lh) * 4);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
+}
+
+.after-1 .lv-window {
+  height: calc(var(--lv-lh) * 3);
+}
+
+.lv-lines.glide {
+  transition: transform 0.35s ease-out;
+}
+
+.lv-line {
+  margin: 0;
+  height: var(--lv-lh);
+  line-height: var(--lv-lh);
+  font: 400 16px/var(--lv-lh) var(--sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* The lines around the one now: the dim text colour (5:1), never fainter. */
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.glide .lv-line {
+  transition:
+    color 0.25s,
+    opacity 0.25s;
+}
+
+.lv-line.lv-now {
+  color: var(--text-hi);
+  font-weight: 500;
+}
+
+/* Between lines (an instrumental gap), the last line stays, no longer lit. */
+.lv-line.lv-held {
   color: var(--text);
+  opacity: 0.75;
 }
 
-.words-next {
-  margin: 2px 0 0;
-  font: 15px var(--sans);
+.lv-line:hover {
+  color: var(--text-hi);
+  opacity: 1;
+}
+
+/* The page layout has no words lane: the line now lights its words as they're sung. */
+.after-1 .lv-line.lv-now {
   color: var(--sub);
-  opacity: 0.7;
+  font-size: 18px;
+}
+
+.after-1 .lv-line.lv-now .sung {
+  color: var(--text-hi);
 }
 
 .t-section {
@@ -1571,13 +1696,13 @@ kbd {
   font-size: 11px;
 }
 
-/* The song's chords along the tab: the chords page's own chord style, at the moment each one starts. */
+/* The song's chords along the tab: the chords page's own chord style, at the moment each one starts.
+   No fade-in: a window that holds animations back (in the background) left them invisible. */
 .t-chords {
   position: absolute;
   left: 0;
   top: 2px;
   height: 22px;
-  animation: fade 0.3s ease-out;
 }
 
 /* A little room either side of the name (the text stays where it was), so a name held at the

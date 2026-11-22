@@ -69,6 +69,17 @@ export function lyricTimeline(sections: Section[], changeOf: (chordId: number) =
   return out;
 }
 
+/**
+ * The line whose start times bracket t (the last line starting at or before it: -1 before the
+ * first), and whether it is being sung (t within its span, plus the same 1.5 s grace lyricAt
+ * gives) or the song has moved past it into a gap. Never throws, for any t.
+ */
+export function lineAt(lines: LyricLine[], t: number): { line: number; sung: boolean } {
+  let line = -1;
+  if (Number.isFinite(t)) for (let i = 0; i < lines.length && lines[i].start <= t; i++) line = i;
+  return { line, sung: line >= 0 && t <= lines[line].end + 1.5 };
+}
+
 /** The line and word sounding at time t (-1 when before / between lines). */
 export function lyricAt(lines: LyricLine[], t: number): { line: number; word: number } {
   let line = -1;

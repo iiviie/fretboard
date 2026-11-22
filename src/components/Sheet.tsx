@@ -1,8 +1,10 @@
 import { memo, useState } from 'react';
-import { layoutPair, type ChordAt, type Section } from '../lib/sheet';
+import { governing, type Spot } from '../lib/lyricSeek';
+import { layoutPair, type ChordAt, type Line, type Section } from '../lib/sheet';
 import type { Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import TabView from './TabView';
+import { useClickNotDrag } from './clicks';
 
 interface Props {
   sections: Section[];
@@ -20,12 +22,20 @@ interface Props {
   onTabEnd: (index: number) => void;
   /** Extra class per section (the focus layout marks past / now / soon). */
   rowClass?: (index: number) => string;
+  /** Where each line sits among the chords (for clicks on its words). */
+  spots?: Map<Line, Spot>;
+  /** A click on the words: go to the chord governing them (`gov`), or place the line if it has none. */
+  onLyric?: (gov: number | null, line: Line) => void;
+  /** A click on a section's heading: go to its first chord. */
+  onSection?: (section: Section) => void;
 }
 
 /** The song itself: sections, chords sitting on the right syllables, and tabs. */
 function Sheet(props: Props) {
   const { sections, display, activeId, onChord } = props;
   const [hover, setHover] = useState<{ name: string; x: number; y: number } | null>(null);
+  const click = useClickNotDrag();
+  const { onLyric, onSection, spots } = props;
   let tabIndex = 0;
 
   const chordBtn = (c: ChordAt, extra = '') => {
@@ -48,13 +58,25 @@ function Sheet(props: Props) {
   };
 
   return (
-    <div className="sheet">
+    <div className={`sheet ${onLyric ? 'goes' : ''}`} onPointerDown={click.onPointerDown}>
       {sections.map((s, si) => (
         <section key={si} className={`sec ${props.rowClass?.(si) ?? ''}`}>
-          {s.label && <div className="sec-label">{s.label}</div>}
+          {s.label &&
+            (onSection ? (
+              <button type="button" className="sec-label sec-go" onClick={() => onSection(s)}>
+                {s.label}
+              </button>
+            ) : (
+              <div className="sec-label">{s.label}</div>
+            ))}
           {s.lines.map((l, li) => {
             if (l.kind === 'blank') return <div key={li} className="gap" />;
-            if (l.kind === 'lyric') return <p key={li} className="line lyric">{l.text}</p>;
+            if (l.kind === 'lyric')
+              return (
+                <p key={li} className="line lyric" onClick={onLyric && ((e) => click.isClick(e) && onLyric(null, l))}>
+                  {l.text}
+                </p>
+              );
             if (l.kind === 'tab') {
               const idx = tabIndex++;
               return (
@@ -88,16 +110,24 @@ function Sheet(props: Props) {
               );
             }
             const words = layoutPair(l.lyric, l.chords);
+            // Each word goes to the chord it's sung over (or the one before it).
+            const gov = governing(words.flat(), spots?.get(l));
+            let k = 0;
             return (
               <div key={li} className="line pair">
                 {words.map((w, wi) => (
                   <span key={wi} className="w">
-                    {w.map((p, pi) => (
-                      <span key={pi} className={`p ${p.chord ? 'has' : ''}`}>
-                        <span className="c">{p.chord ? chordBtn(p.chord) : ' '}</span>
-                        <span className="t">{p.text || ' '}</span>
-                      </span>
-                    ))}
+                    {w.map((p, pi) => {
+                      const g = gov[k++];
+                      return (
+                        <span key={pi} className={`p ${p.chord ? 'has' : ''}`}>
+                          <span className="c">{p.chord ? chordBtn(p.chord) : ' '}</span>
+                          <span className="t" onClick={onLyric && p.text.trim() ? (e) => click.isClick(e) && onLyric(g, l) : undefined}>
+                            {p.text || ' '}
+                          </span>
+                        </span>
+                      );
+                    })}
                   </span>
                 ))}
               </div>

@@ -1,0 +1,164 @@
+/**
+ * Sideways swipes over the song (trackpad two-finger swipe, shift + wheel, a mouse's side
+ * wheel) move the playhead: a note or chord at a time ("notes"), or scrubbing by time
+ * ("seconds"). This is the pure part: wheel deltas in, steps and seconds out.
+ *
+ * Direction: a positive deltaX (scrolling right; with natural scrolling, fingers moving left)
+ * goes later in the song. That's dragging the tape the way it moves while playing (notes run
+ * right to left past the playhead), and moving along the timeline left to right.
+ *
+ * Feel:
+ * - A gesture is a run of wheel events less than `gestureGapMs` apart. Its axis is decided by
+ *   its first event: mostly vertical gestures are left alone (the page scrolls as before).
+ * - Notes: deltaX adds up and every `stepPx` is one step, but never two steps closer than
+ *   `minStepMs`, and a step held back by that is not banked: a flick moves a few notes, not
+ *   thirty. Trackpads keep sending ever smaller deltas after the fingers lift ("momentum"):
+ *   once deltas only shrink for a few events in a row they count for `momentumNotes` of
+ *   their size, so the fling's tail adds a note or two rather than ten.
+ * - Seconds: deltaX × `secondsPerPx`, scaled by speed (slow drags get fine control, quick
+ *   swipes go further), the momentum tail at `momentumSeconds`.
+ */
+
+export type SwipeMode = 'notes' | 'seconds' | 'off';
+export const SWIPE_MODES = ['notes', 'seconds', 'off'] as const;
+
+export interface SwipeTuning {
+  /** Sideways pixels per note (or chord) step. Larger: slower. */
+  stepPx: number;
+  /** Fewest milliseconds between two steps. Larger: flicks move fewer notes. */
+  minStepMs: number;
+  /** A pause longer than this ends a gesture. */
+  gestureGapMs: number;
+  /** Seconds per pixel at a moderate speed. Larger: scrubbing goes further. */
+  secondsPerPx: number;
+  /** Shrinking deltas this many events in a row: the fingers have lifted (momentum). */
+  momentumRun: number;
+  /** How much a momentum event counts, in notes and in seconds. */
+  momentumNotes: number;
+  momentumSeconds: number;
+  /** deltaMode 1 (lines) and 2 (pages) in pixels. A wheel's notch is usually 3 lines: one step. */
+  linePx: number;
+  pagePx: number;
+}
+
+export const TUNING: SwipeTuning = {
+  stepPx: 60,
+  minStepMs: 120,
+  gestureGapMs: 180,
+  secondsPerPx: 0.014,
+  momentumRun: 3,
+  momentumNotes: 0.2,
+  momentumSeconds: 0.6,
+  linePx: 25,
+  pagePx: 800,
+};
+
+export interface WheelLike {
+  deltaX: number;
+  deltaY: number;
+  deltaMode: number;
+  shiftKey?: boolean;
+}
+
+/** A wheel event's deltas in pixels, shift + a plain wheel turned sideways. */
+export function wheelPixels(e: WheelLike, t: SwipeTuning = TUNING): { dx: number; dy: number } {
+  const k = e.deltaMode === 1 ? t.linePx : e.deltaMode === 2 ? t.pagePx : 1;
+  let dx = e.deltaX * k;
+  let dy = e.deltaY * k;
+  // Some systems already turn shift + wheel into deltaX, some send deltaY with shift held.
+  if (e.shiftKey && dx === 0) {
+    dx = dy;
+    dy = 0;
+  }
+  return { dx, dy };
+}
+
+export interface SwipeOut {
+  /** Part of a sideways gesture: the page should not scroll (or go back) for it. */
+  horizontal: boolean;
+  /** Notes to move: -1, 0 or 1. */
+  steps: number;
+  /** Seconds to move (negative: earlier). */
+  seconds: number;
+}
+
+const NONE: SwipeOut = { horizontal: false, steps: 0, seconds: 0 };
+
+export class SwipeTracker {
+  private lastAt = -Infinity;
+  private axis: 'x' | 'y' | null = null;
+  private acc = 0;
+  private lastStep = -Infinity;
+  private prev = 0;
+  private shrinking = 0;
+
+  constructor(readonly tuning: SwipeTuning = TUNING) {}
+
+  /** One wheel event, in pixels (see wheelPixels), at `now` milliseconds. */
+  push(dx: number, dy: number, now: number): SwipeOut {
+    const t = this.tuning;
+    if (now - this.lastAt > t.gestureGapMs) this.reset();
+    this.lastAt = now;
+    if (this.axis === null) {
+      if (!dx && !dy) return NONE;
+      this.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    } else if (this.axis === 'x' && Math.abs(dy) > 4 && Math.abs(dy) > 3 * Math.abs(dx)) {
+      // A clear vertical scroll straight after a swipe: that's a new, vertical gesture.
+      this.reset();
+      this.axis = 'y';
+    }
+    if (this.axis === 'y') return NONE;
+
+    const v = Math.abs(dx);
+    // Momentum: the deltas only shrink once the fingers are off the pad.
+    // (A steady drag repeats the same delta: that neither starts nor ends a run.)
+    if (v > this.prev || v === 0) this.shrinking = 0;
+    else if (v < this.prev) this.shrinking++;
+    this.prev = v;
+    const momentum = this.shrinking >= t.momentumRun;
+
+    // Seconds: slow movements are scaled down (fine control), quick ones up.
+    const gain = Math.min(1.6, 0.45 + v / 25);
+    const seconds = dx * t.secondsPerPx * gain * (momentum ? t.momentumSeconds : 1);
+
+    this.acc += dx * (momentum ? t.momentumNotes : 1);
+    let steps = 0;
+    if (Math.abs(this.acc) >= t.stepPx) {
+      const dir = Math.sign(this.acc);
+      if (now - this.lastStep >= t.minStepMs) {
+        steps = dir;
+        this.lastStep = now;
+        // One event is one step at most (a mouse wheel's notch, a page of lines).
+        this.acc = dir * Math.min(Math.abs(this.acc - dir * t.stepPx), t.stepPx * 0.5);
+      }
+      // Bank nothing: what the rate limit holds back is dropped, bar half a step of headway.
+      else this.acc = dir * t.stepPx * 0.5;
+    }
+    return { horizontal: true, steps, seconds };
+  }
+
+  private reset() {
+    this.axis = null;
+    this.acc = 0;
+    this.prev = 0;
+    this.shrinking = 0;
+  }
+}
+
+/** The previous or next point (a note's start, a bar line) from `at`, `n` of them over; within [lo, hi]. */
+export function stepThrough(points: number[], at: number, n: number, lo = -Infinity, hi = Infinity, eps = 1e-3): number | null {
+  const ps = points.filter((p) => p >= lo - eps && p <= hi + eps);
+  if (!ps.length || !n) return null;
+  let i: number;
+  if (n > 0) {
+    i = ps.findIndex((p) => p > at + eps);
+    if (i < 0) return null;
+    i = Math.min(ps.length - 1, i + n - 1);
+  } else {
+    i = -1;
+    for (let k = 0; k < ps.length; k++) if (ps[k] < at - eps) i = k;
+    if (i < 0) return null;
+    i = Math.max(0, i + n + 1);
+  }
+  return ps[i];
+}
