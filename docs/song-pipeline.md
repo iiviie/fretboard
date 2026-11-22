@@ -259,7 +259,7 @@ Not enabled: on Aerials one chord in three lands more than half a beat from the 
 ### Limitations
 
 - **Never Too Late** stays unsynced: a dense distorted mix, where the low-band drum onsets are flat (the kick bleeds into bass and guitar) and power chords blur pitch (its tab beats its own fifth-transposed copy by only 0.049), so neither the chords nor the tab can be confirmed. The recording itself is right.
-- **`synced-approx` has been earned by no song yet.** It is calibrated on three songs that didn't need it; the only out-of-sample run is reported below.
+- **`synced-approx` has been earned by none of the six songs.** It was calibrated on three songs that didn't need it. Its first out-of-sample run, frozen rule, nothing adjusted afterwards: Alvvays – Archie, Marry Me (not committed as a song), whose lead-guitar tab fails onsetWithin60ms at 0.24 with the grid locked and placement 7–195.3 of 196.6 s, came out `synced-approx`: drum ratio 2.12, pitch margin 0.071 vs its null p99 0.011 (23 feasible shifts), kick/snare z 7.88. That is one song; nobody has listened to check it.
 - All thresholds were set on these six songs (see `thresholds.ts`).
 
 ### What the recording gates do NOT prove
