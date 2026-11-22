@@ -1,10 +1,10 @@
 {
-  "pipeline": 4,
+  "pipeline": 5,
   "id": "chaar-diwaari-iss-tarah",
   "artist": "Chaar Diwaari",
   "title": "Iss Tarah",
-  "builtAt": "2026-11-22T05:57:13.916Z",
-  "recipeHash": "b9984ca4d1ba939e",
+  "builtAt": "2026-11-22T08:42:29.532Z",
+  "recipeHash": "6aca26f3e2f2d51c",
   "stages": {
     "reference": {
       "status": "pass",

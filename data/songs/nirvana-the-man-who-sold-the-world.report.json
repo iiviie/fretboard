@@ -1,10 +1,10 @@
 {
-  "pipeline": 4,
+  "pipeline": 5,
   "id": "nirvana-the-man-who-sold-the-world",
   "artist": "Nirvana",
   "title": "The Man Who Sold the World",
-  "builtAt": "2026-11-22T08:39:21.286Z",
-  "recipeHash": "5883e3bacd3afc4c",
+  "builtAt": "2026-11-22T08:43:26.124Z",
+  "recipeHash": "b83a44d77653a461",
   "stages": {
     "reference": {
       "status": "pass",

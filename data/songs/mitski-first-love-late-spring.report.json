@@ -1,10 +1,10 @@
 {
-  "pipeline": 4,
+  "pipeline": 5,
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T05:57:48.422Z",
-  "recipeHash": "42c9df7e344833b8",
+  "builtAt": "2026-11-22T08:43:26.121Z",
+  "recipeHash": "08d0ecebbf6d3b58",
   "stages": {
     "reference": {
       "status": "pass",
@@ -84,6 +84,9 @@
         "clipFraction": 0.006241,
         "silentFraction": 0.0221,
         "longestInnerSilenceSec": 0.05,
+        "provenance": "third-party",
+        "uploader": "Double Double Whammy",
+        "uploaderSlug": "double-double-whammy",
         "matchedVersion": {
           "source": "youtube",
           "kind": "official audio",
@@ -233,6 +236,19 @@
           "shifts": 2,
           "seed": 0,
           "seconds": 123
+        },
+        "stemSha256": {
+          "htdemucs_6s/vocals.flac": "d5f738f384bb98ae3396806e246acda542e4f79cec6fd5c2d02fae384ba144e3",
+          "htdemucs_6s/drums.flac": "ce8c58e1a7cfcd9ee9e8474aa0d0fb91b64f745534658630431073fe98bbab5f",
+          "htdemucs_6s/bass.flac": "552e9a75f8fb2c3acf692d8a1ca3ff366474d0048fd0823b89e414597e9b4256",
+          "htdemucs_6s/guitar.flac": "8f8200ee8db963df56460f22638b2df8809d792f55b3a54e1f808b17ff108484",
+          "htdemucs_6s/piano.flac": "ba188913c30cf24aba97d5549121ace4ca9f0b146434c0db206ace7e289de0aa",
+          "htdemucs_6s/other.flac": "9157921ffd5409d6bbee347c4f5930ac8332d2776c9101e7f79025cc260c860a",
+          "htdemucs_6s/harmonic.flac": "07279a97ba6ac943a519598fcffcc1acc2dd834bd542b90548e9231862476b0f",
+          "htdemucs/vocals.mp3": "d24512e966aba21afc3f1303cebe17eb3f7fd094e9af65e56a17c94a1cec28df",
+          "htdemucs/drums.mp3": "1059645052a00963c3ae393a357a04e45ff373011e72b44fda7ff3c1a60deb0f",
+          "htdemucs/bass.mp3": "5d9c67dc5ba6127dff985a65700a6c859d2c8826ce9d993941d2e0140ba90c9c",
+          "htdemucs/other.mp3": "240a2fd6870970263d0e98e65f0b0d4e0676be925e8ab1425e1a44d63adb9ab3"
         }
       },
       "gates": [
@@ -279,12 +295,13 @@
         }
       ],
       "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.9 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
-      "seconds": 2.6
+      "seconds": 2.8
     },
     "chords": {
       "status": "pass",
       "measurements": {
         "declaredShift": 0,
+        "displayTranspose": 0,
         "chordCount": 119,
         "uniqueChords": 11,
         "unparsedChords": 0,
@@ -295,7 +312,7 @@
           "skipped": 0,
           "fitOverEven": 0.325,
           "tempo": 99.38,
-          "cached": true
+          "cached": false
         },
         "atShiftZero": {
           "fit": 0.749,
@@ -303,7 +320,7 @@
           "bestPossible": 0.761,
           "skipped": 0,
           "fitOverEven": 0.325,
-          "cached": true
+          "cached": false
         },
         "scan": {
           "fits": [
@@ -518,10 +535,10 @@
         {
           "name": "tempo vs reference",
           "value": "99.4/100 ≈ 1",
-          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "threshold": "≈ 1 (±4%)",
           "ok": true,
           "severity": "hard",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+          "why": "The beat grid the chords sit on must run at the song's tempo: on a grid at 2/3, 4/3 or 1/2 of it the chord times move by about half a beat to a beat, and no other chord gate notices."
         },
         {
           "name": "pitch read from the harmonic stems",
@@ -533,7 +550,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 5.4
+      "seconds": 8.9
     },
     "tab": {
       "status": "pass",
@@ -568,7 +585,7 @@
           "other",
           "bass"
         ],
-        "cached": true,
+        "cached": false,
         "barTimes": [
           49,
           51.95,
@@ -641,7 +658,7 @@
         }
       ],
       "message": "The tab (Classical Guitar) lines up with the recording.",
-      "seconds": 2.4
+      "seconds": 39.2
     }
   },
   "overall": {

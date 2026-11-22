@@ -1,10 +1,10 @@
 {
-  "pipeline": 4,
+  "pipeline": 5,
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T05:58:23.889Z",
-  "recipeHash": "05f81710f886e0c0",
+  "builtAt": "2026-11-22T08:44:01.287Z",
+  "recipeHash": "ae2d03d0a2a8fda6",
   "stages": {
     "reference": {
       "status": "pass",
@@ -96,6 +96,9 @@
         "clipFraction": 0.000051,
         "silentFraction": 0.0135,
         "longestInnerSilenceSec": 0,
+        "provenance": "third-party",
+        "uploader": "bassyt",
+        "uploaderSlug": "bassyt",
         "matchedVersion": {
           "source": "youtube",
           "kind": "upload / lyric upload",
@@ -249,6 +252,19 @@
           "shifts": 2,
           "seed": 0,
           "seconds": 105
+        },
+        "stemSha256": {
+          "htdemucs_6s/vocals.flac": "055f1136ebe06874c488b33be72fac09207b06c7ac5e4ee007be5f3a41c819e8",
+          "htdemucs_6s/drums.flac": "b022e42fc985d9ba7f29aaa63275591b4111293cec471538914928271c7caa59",
+          "htdemucs_6s/bass.flac": "177163208d741901ed9c4f2bb4dd9b3ff864a75dfbbca97577122eb533e429bd",
+          "htdemucs_6s/guitar.flac": "b8d13d97bee752fc3751537c69bc118e3ae1d4225b7a58689f03521dac4b5344",
+          "htdemucs_6s/piano.flac": "5cdff91a478a7166720491bdd6069831717d66819d909a4f68ca7965f754f225",
+          "htdemucs_6s/other.flac": "72afd8feeb97f8c8690bc8166a1ead4fc0254358687c2b33c655db2e511cc3fb",
+          "htdemucs_6s/harmonic.flac": "5bb40d711a417ffc6a57772abe3d7c714c25e55e17f807bdfef820b831aca375",
+          "htdemucs/vocals.mp3": "ea0f3f4c465a602a9e654d025eda3bee5cfeb4148c9344413c5fd253b2e6266b",
+          "htdemucs/drums.mp3": "cd0955f1829901a71e097d68cdccd26eda5df1f70502e0f5359e27a215f2c2b6",
+          "htdemucs/bass.mp3": "7705dd8d54aa807ab42955b2a5049b590dd9feedfbb3d8236179e0ccaacf1094",
+          "htdemucs/other.mp3": "3747a7cd2933f44527318891b6c1e17808a91ab5fd4eda212e577ae474e5e07e"
         }
       },
       "gates": [
@@ -294,12 +310,13 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2.3
+      "seconds": 2.4
     },
     "chords": {
       "status": "pass",
       "measurements": {
         "declaredShift": 3,
+        "displayTranspose": 0,
         "chordCount": 209,
         "uniqueChords": 9,
         "unparsedChords": 0,
@@ -310,7 +327,7 @@
           "skipped": 0,
           "fitOverEven": 0.221,
           "tempo": 161.5,
-          "cached": true
+          "cached": false
         },
         "atShiftZero": {
           "fit": 0.525,
@@ -318,7 +335,7 @@
           "bestPossible": 0.64,
           "skipped": 0,
           "fitOverEven": 0.105,
-          "cached": true
+          "cached": false
         },
         "scan": {
           "fits": [
@@ -629,10 +646,10 @@
         {
           "name": "tempo vs reference",
           "value": "161.5/159 ≈ 1",
-          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "threshold": "≈ 1 (±4%)",
           "ok": true,
           "severity": "hard",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+          "why": "The beat grid the chords sit on must run at the song's tempo: on a grid at 2/3, 4/3 or 1/2 of it the chord times move by about half a beat to a beat, and no other chord gate notices."
         },
         {
           "name": "pitch read from the harmonic stems",
@@ -644,7 +661,7 @@
         }
       ],
       "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 5.6
+      "seconds": 12.7
     },
     "tab": {
       "status": "pass",
@@ -682,7 +699,7 @@
           "other",
           "bass"
         ],
-        "cached": true,
+        "cached": false,
         "barTimes": [
           10.983,
           12.469,
@@ -840,12 +857,13 @@
           239.166
         ],
         "placementChecks": {
+          "kickTempo": 2.828,
           "drumTempoRatio": 1.82,
           "pitch": "margin 0.1056 vs null p99 0.0108 (47 shifts)",
           "kickSnareZ": 14.52,
           "passes": [
             {
-              "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+              "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
               "ok": true
             },
             {
@@ -918,6 +936,8 @@
             "snares": 146,
             "lowOnsets": 495,
             "midOnsets": 556,
+            "lowChance60ms": 0.2164,
+            "midChance60ms": 0.2396,
             "byShift": {
               "0": {
                 "kick": 1,
@@ -971,6 +991,16 @@
                 "b": 129,
                 "c": 3,
                 "z": 10.97
+              }
+            },
+            "scaled": {
+              "x0.98": {
+                "kick": 0.2711,
+                "snare": 0.3219
+              },
+              "x1.02": {
+                "kick": 0.2821,
+                "snare": 0.4315
               }
             }
           },
@@ -1107,12 +1137,12 @@
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
         },
         {
-          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
-          "value": 1.82,
+          "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
+          "value": 2.828,
           "threshold": "≥ 1.5",
           "ok": true,
           "severity": "hard",
-          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+          "why": "The drum part's kick and snare notes, placed on the same bars, must hit the drums stem's low- and mid-band onsets far better than the same placement a little faster or slower (a share of their own hits: it doesn't depend on how dense the whole kit is)."
         },
         {
           "name": "pitch: placement beats every feasible shift, above its null",
@@ -1132,7 +1162,7 @@
         }
       ],
       "message": "The tab (Daron Malakian | Jackson Randy Rhoads V | Lead Guitar) lines up with the recording.",
-      "seconds": 9.6
+      "seconds": 18.2
     }
   },
   "overall": {

@@ -1,10 +1,10 @@
 {
-  "pipeline": 4,
+  "pipeline": 5,
   "id": "chris-isaak-wicked-game",
   "artist": "Chris Isaak",
   "title": "Wicked Game",
-  "builtAt": "2026-11-22T05:57:34.557Z",
-  "recipeHash": "94ee1fb682f6c038",
+  "builtAt": "2026-11-22T08:42:33.473Z",
+  "recipeHash": "52be8f5af5056950",
   "stages": {
     "reference": {
       "status": "pass",
@@ -60,15 +60,6 @@
           {
             "source": "musicbrainz",
             "kind": "recording",
-            "durationSec": 265,
-            "count": 1,
-            "labels": [
-              "Wicked Game (Sonny Alven remix)"
-            ]
-          },
-          {
-            "source": "musicbrainz",
-            "kind": "recording",
             "durationSec": 288,
             "count": 5,
             "labels": [
@@ -103,33 +94,6 @@
             "labels": [
               "Erotic Vibrations: 14 Live Ballads, Volume 1"
             ]
-          },
-          {
-            "source": "musicbrainz",
-            "kind": "recording",
-            "durationSec": 320,
-            "count": 1,
-            "labels": [
-              "Wicked Game (Chillion Remix)"
-            ]
-          },
-          {
-            "source": "musicbrainz",
-            "kind": "recording",
-            "durationSec": 374.1,
-            "count": 1,
-            "labels": [
-              "Retro Remix Quality - 262"
-            ]
-          },
-          {
-            "source": "musicbrainz",
-            "kind": "recording",
-            "durationSec": 476.5,
-            "count": 1,
-            "labels": [
-              "Wicked Game (Dreamtime Mix)"
-            ]
           }
         ],
         "summaryDurationSec": 288,
@@ -163,7 +127,7 @@
           "why": "One source alone can be wrong, and with none a wrong recording (sped up, a remix) cannot be told from the right one."
         }
       ],
-      "message": "Known versions of the song: 293 s (songsterr tab tempo map), 285 s (youtube upload / lyric upload), 164 s (musicbrainz recording), 207 s (musicbrainz recording), 247 s (musicbrainz recording), 265 s (musicbrainz recording), 288 s (musicbrainz recording), 295 s (musicbrainz recording), 302 s (musicbrainz recording), 311 s (musicbrainz recording), 320 s (musicbrainz recording), 374 s (musicbrainz recording), 477 s (musicbrainz recording).",
+      "message": "Known versions of the song: 293 s (songsterr tab tempo map), 285 s (youtube upload / lyric upload), 164 s (musicbrainz recording), 207 s (musicbrainz recording), 247 s (musicbrainz recording), 288 s (musicbrainz recording), 295 s (musicbrainz recording), 302 s (musicbrainz recording), 311 s (musicbrainz recording).",
       "seconds": 0
     },
     "recording": {
@@ -176,25 +140,30 @@
         "clipFraction": 0.002532,
         "silentFraction": 0.0153,
         "longestInnerSilenceSec": 0,
+        "provenance": "third-party",
+        "uploader": "8 Track Man",
+        "uploaderSlug": "jer_the_bear",
         "matchedVersion": {
-          "source": "songsterr",
-          "kind": "tab tempo map",
-          "durationSec": 292.5,
-          "count": 1,
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 288,
+          "count": 5,
           "labels": [
-            "songsterr 9797 \"Wicked Game\" tempo map (part 4, revision 10473239, 4 tempo markers)"
+            "Smash Hits 1",
+            "Wicked Game",
+            "The Best Of"
           ],
-          "off": -0.008,
+          "off": 0.008,
           "primary": true
         },
         "primaryVersions": [
           {
-            "source": "musicbrainz",
-            "durationSec": 288
+            "source": "youtube",
+            "durationSec": 284.5
           },
           {
-            "source": "songsterr",
-            "durationSec": 292.5
+            "source": "musicbrainz",
+            "durationSec": 288
           }
         ],
         "nearestVersion": {
@@ -209,7 +178,7 @@
         },
         "sha256": "2953a2781a3623da5c062a0aceed7cb1ad3e0af36e0f7d454ff2ce2097408666",
         "fileBytes": 3534481,
-        "cached": false,
+        "cached": true,
         "verdict": "ok"
       },
       "gates": [
@@ -224,7 +193,7 @@
         },
         {
           "name": "matches a known version",
-          "value": "290.3 s ≈ 292.5 s songsterr tab tempo map (-0.8%)",
+          "value": "290.3 s ≈ 288 s musicbrainz recording (+0.8%)",
           "threshold": "within 2% of one",
           "ok": true,
           "severity": "soft",
@@ -263,8 +232,8 @@
           "why": "A download with a hole in it."
         }
       ],
-      "message": "The recording is the tab tempo map cut (290 s) and sits in tune.",
-      "seconds": 1.8
+      "message": "The recording is the recording cut (290 s) and sits in tune.",
+      "seconds": 0
     },
     "stems": {
       "status": "pass",
@@ -308,7 +277,7 @@
           "seconds": 51
         },
         "splitThisBuild": false,
-        "cached": false,
+        "cached": true,
         "aligner4": [
           "vocals",
           "drums",
@@ -321,6 +290,19 @@
           "shifts": 2,
           "seed": 0,
           "seconds": 126
+        },
+        "stemSha256": {
+          "htdemucs_6s/vocals.flac": "d432d5c533b71af814d5bf11079d423ec3a452a7cb7a3cf0cf173231dfc0b972",
+          "htdemucs_6s/drums.flac": "39fb330d05606b88356065c1a339567250adee0a4827a3c894ca7d6684335bae",
+          "htdemucs_6s/bass.flac": "7c1d0c161c69e2ce510363ab8853c03c488104359031d5fda8c10cfa994b0b1b",
+          "htdemucs_6s/guitar.flac": "dc80c97f1a4ca8bf115d450e4d803ff171dbd2c381f6f3416d72d0ebd458d906",
+          "htdemucs_6s/piano.flac": "def606f82a4dcbec0ba4ea82ebcbb9b4429ad7e7a8a73540a13b8c9175066b56",
+          "htdemucs_6s/other.flac": "5b9e54303905ed7a79c5c32991433414cfbb10ea831788656f86bd3267c54538",
+          "htdemucs_6s/harmonic.flac": "5572c57932bc12f3dd826ad07929699f5de1f607fc2418bd765b724cc1d28cc0",
+          "htdemucs/vocals.mp3": "6ab99530d562266366f8029a030df0b1ed6a20251e5b95e49016c2095b29e73b",
+          "htdemucs/drums.mp3": "e6ac07a7cd0d0dc62da4b1d12d48086057eb562ef3f4fb05745ba3f156ffaa8b",
+          "htdemucs/bass.mp3": "d13bf3c13fe6863fbd313b929070d9fce1b928fbd2a7ab47abe109f1e1511fc1",
+          "htdemucs/other.mp3": "eae4e007b20f59607b132f6648e71f90231e2f7cc376dd94ee120db3b5d10406"
         }
       },
       "gates": [
@@ -366,12 +348,13 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2.7
+      "seconds": 0.1
     },
     "chords": {
       "status": "pass",
       "measurements": {
         "declaredShift": 0,
+        "displayTranspose": 0,
         "chordCount": 100,
         "uniqueChords": 3,
         "unparsedChords": 0,
@@ -410,7 +393,7 @@
           "bestShift": 0,
           "secondShift": 7,
           "margin": 0.056,
-          "cached": false
+          "cached": true
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -586,10 +569,10 @@
         {
           "name": "tempo vs reference",
           "value": "112.4/112 ≈ 1",
-          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "threshold": "≈ 1 (±4%)",
           "ok": true,
           "severity": "hard",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+          "why": "The beat grid the chords sit on must run at the song's tempo: on a grid at 2/3, 4/3 or 1/2 of it the chord times move by about half a beat to a beat, and no other chord gate notices."
         },
         {
           "name": "pitch read from the harmonic stems",
@@ -601,7 +584,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 5.5
+      "seconds": 0.5
     },
     "tab": {
       "status": "pass",
@@ -778,12 +761,13 @@
           284.235
         ],
         "placementChecks": {
+          "kickTempo": 2.773,
           "drumTempoRatio": 1.984,
           "pitch": "margin 0.0753 vs null p99 0.0176 (16 shifts)",
           "kickSnareZ": 10.11,
           "passes": [
             {
-              "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+              "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
               "ok": true
             },
             {
@@ -825,6 +809,8 @@
             "snares": 313,
             "lowOnsets": 720,
             "midOnsets": 744,
+            "lowChance60ms": 0.2574,
+            "midChance60ms": 0.2647,
             "byShift": {
               "0": {
                 "kick": 0.9948,
@@ -878,6 +864,16 @@
                 "b": 162,
                 "c": 15,
                 "z": 11.05
+              }
+            },
+            "scaled": {
+              "x0.98": {
+                "kick": 0.3127,
+                "snare": 0.3035
+              },
+              "x1.02": {
+                "kick": 0.3307,
+                "snare": 0.3642
               }
             }
           },
@@ -1023,12 +1019,12 @@
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
         },
         {
-          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
-          "value": 1.984,
+          "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
+          "value": 2.773,
           "threshold": "≥ 1.5",
           "ok": true,
           "severity": "hard",
-          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+          "why": "The drum part's kick and snare notes, placed on the same bars, must hit the drums stem's low- and mid-band onsets far better than the same placement a little faster or slower (a share of their own hits: it doesn't depend on how dense the whole kit is)."
         },
         {
           "name": "pitch: placement beats every feasible shift, above its null",
@@ -1048,7 +1044,7 @@
         }
       ],
       "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
-      "seconds": 10.6
+      "seconds": 3.3
     }
   },
   "overall": {

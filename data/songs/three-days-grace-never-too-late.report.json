@@ -1,10 +1,10 @@
 {
-  "pipeline": 4,
+  "pipeline": 5,
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T05:58:40.764Z",
-  "recipeHash": "365bd38c5cc5d3f7",
+  "builtAt": "2026-11-22T08:44:28.320Z",
+  "recipeHash": "057f2c135ffb39d3",
   "stages": {
     "reference": {
       "status": "pass",
@@ -95,6 +95,9 @@
         "clipFraction": 0,
         "silentFraction": 0,
         "longestInnerSilenceSec": 0,
+        "provenance": "third-party",
+        "uploader": "poisxn",
+        "uploaderSlug": "poisxnn",
         "matchedVersion": {
           "source": "songsterr",
           "kind": "tab tempo map",
@@ -187,7 +190,7 @@
         }
       ],
       "message": "The recording is the tab tempo map cut (206 s) and sits in tune.",
-      "seconds": 1.6
+      "seconds": 1.7
     },
     "stems": {
       "status": "pass",
@@ -244,6 +247,19 @@
           "shifts": 2,
           "seed": 0,
           "seconds": 85
+        },
+        "stemSha256": {
+          "htdemucs_6s/vocals.flac": "ac104a8f41b3a4ee961a1fc2ba0685fd65348bf6898a258654dce264727e5a8b",
+          "htdemucs_6s/drums.flac": "0993dcbdf7703ac894d8c5160a239244a7113f18814ba2a878f6256f6ee47446",
+          "htdemucs_6s/bass.flac": "03a4b9722351da0da02fc42864eec633d410424b820c0c932c4c9a384da61e03",
+          "htdemucs_6s/guitar.flac": "881323127841e78c2a0720f8f8e639f08ef1c37ee2bae6ad8cf602e74c2a3161",
+          "htdemucs_6s/piano.flac": "8c362a7060b697a029ecea8d80f2d8c202bcc2203c727c562f73511e5c7e74fb",
+          "htdemucs_6s/other.flac": "4c3e0c6dbb2959acb4e930a04396cd8375eb3064a527e4417a04a2200e4b2347",
+          "htdemucs_6s/harmonic.flac": "ca1f23123fa8fdc7ab8a313bcf6e2524d11b915c78281dd64f29647b077211ce",
+          "htdemucs/vocals.mp3": "61c5d028fe23169287a625c896ecd52738c3fd8f7250ddb9f3c2898e0ff5e922",
+          "htdemucs/drums.mp3": "5c06728b72ae13b836a6af132b40a735697b56f4c959324c14d6522f47f6ff55",
+          "htdemucs/bass.mp3": "0cc267b913f6601249a08cce42a1e1b78861bb53ff43a5429f6347294ce5366d",
+          "htdemucs/other.mp3": "d2ad40482f404d1e11cf945ccbdc02b6670d850df7a64c2fa2ebbd11430502c4"
         }
       },
       "gates": [
@@ -289,12 +305,13 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2
+      "seconds": 2.2
     },
     "chords": {
       "status": "fail",
       "measurements": {
         "declaredShift": 0,
+        "displayTranspose": 0,
         "chordCount": 123,
         "uniqueChords": 5,
         "unparsedChords": 0,
@@ -305,7 +322,7 @@
           "skipped": 0,
           "fitOverEven": 0.065,
           "tempo": 152,
-          "cached": true
+          "cached": false
         },
         "atShiftZero": {
           "fit": 0.587,
@@ -313,7 +330,7 @@
           "bestPossible": 0.633,
           "skipped": 0,
           "fitOverEven": 0.065,
-          "cached": true
+          "cached": false
         },
         "scan": {
           "fits": [
@@ -532,10 +549,10 @@
         {
           "name": "tempo vs reference",
           "value": "152/150 ≈ 1",
-          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "threshold": "≈ 1 (±4%)",
           "ok": true,
           "severity": "hard",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+          "why": "The beat grid the chords sit on must run at the song's tempo: on a grid at 2/3, 4/3 or 1/2 of it the chord times move by about half a beat to a beat, and no other chord gate notices."
         },
         {
           "name": "pitch read from the harmonic stems",
@@ -547,7 +564,7 @@
         }
       ],
       "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: bass right (share)).",
-      "seconds": 4.7
+      "seconds": 7.8
     },
     "tab": {
       "status": "fail",
@@ -585,7 +602,7 @@
           "other",
           "bass"
         ],
-        "cached": true,
+        "cached": false,
         "barTimes": [
           0.07,
           1.649,
@@ -718,12 +735,13 @@
           204.452
         ],
         "placementChecks": {
+          "kickTempo": 1.737,
           "drumTempoRatio": 1.836,
           "pitch": "margin 0.0214 vs null p99 0.006 (9 shifts)",
           "kickSnareZ": 1.52,
           "passes": [
             {
-              "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+              "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
               "ok": true
             },
             {
@@ -758,6 +776,8 @@
             "snares": 150,
             "lowOnsets": 716,
             "midOnsets": 294,
+            "lowChance60ms": 0.341,
+            "midChance60ms": 0.1574,
             "byShift": {
               "0": {
                 "kick": 0.4773,
@@ -811,6 +831,16 @@
                 "b": 78,
                 "c": 58,
                 "z": 1.71
+              }
+            },
+            "scaled": {
+              "x0.98": {
+                "kick": 0.3682,
+                "snare": 0.0933
+              },
+              "x1.02": {
+                "kick": 0.3318,
+                "snare": 0.12
               }
             }
           },
@@ -947,12 +977,12 @@
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
         },
         {
-          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
-          "value": 1.836,
+          "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
+          "value": 1.737,
           "threshold": "≥ 1.5",
           "ok": true,
           "severity": "hard",
-          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+          "why": "The drum part's kick and snare notes, placed on the same bars, must hit the drums stem's low- and mid-band onsets far better than the same placement a little faster or slower (a share of their own hits: it doesn't depend on how dense the whole kit is)."
         },
         {
           "name": "pitch: placement beats every feasible shift, above its null",
@@ -972,7 +1002,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (onsetWithin60ms, kick/snare prefer the placement over ±1 beat (McNemar z)).",
-      "seconds": 8.6
+      "seconds": 15.3
     }
   },
   "overall": {
