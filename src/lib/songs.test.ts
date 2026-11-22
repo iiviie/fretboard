@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { hrefFor, splitQuery } from './routes';
+import { filterSongs, matchPage, orderSongs, requestHref, shownFor, type CatalogEntry, type Play } from './songs';
+
+const entry = (o: Partial<CatalogEntry> = {}): CatalogEntry => ({
+  id: 'some-band-a-song',
+  artist: 'Some Band',
+  title: 'A Song',
+  views: [
+    { label: 'chords', href: hrefFor.ug('https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-1'), from: 'ultimate guitar' },
+    { label: 'tab', href: hrefFor.songsterr(12, 2), from: 'songsterr' },
+  ],
+  verdicts: { chords: 'synced', tab: 'synced', recording: 'ok', stems: 'ok' },
+  note: null,
+  addedAt: '2026-01-01',
+  job: null,
+  ...o,
+});
+const track = { id: 'some-band-a-song', duration: 200, source: { title: 'A Song', uploader: 'x', url: 'https://soundcloud.com/x/a-song' }, stems: [] };
+const play = (o: Partial<Play>): Play => ({ track, sync: { changes: [] }, follow: 'synced', why: null, recording: 'ok', ...o });
+
+describe('which catalog song a page is', () => {
+  const songs = [entry()];
+  it('the pinned sheet and part are the checked ones', () => {
+    expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-1' }, 'x', 'y')).toMatchObject({ pinned: true });
+    expect(matchPage(songs, { kind: 'songsterr', id: 12, part: 2 }, 'x', 'y')).toMatchObject({ pinned: true });
+  });
+  it('another version or part of a catalog song is the song, unchecked', () => {
+    expect(matchPage(songs, { kind: 'songsterr', id: 12, part: 0 }, 'x', 'y')).toMatchObject({ pinned: false });
+    expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-2' }, 'some band', 'A  song!')).toMatchObject({ pinned: false });
+  });
+  it('anything else is not in the catalog', () => {
+    expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-3' }, 'Other', 'Song')).toBeNull();
+  });
+});
+
+describe('a verdict becomes what the page does and says', () => {
+  it('synced: follows, beats shown, nothing said', () => {
+    const s = shownFor('chords', { kind: 'checked', play: play({}) });
+    expect(s).toMatchObject({ plays: true, follows: true, beats: true, status: null, meta: null });
+  });
+  it('beats unreliable: follows, no beat markers, "beats unchecked"', () => {
+    expect(shownFor('chords', { kind: 'checked', play: play({ follow: 'beats-unreliable' }) })).toMatchObject({ follows: true, beats: false, meta: 'beats unchecked' });
+  });
+  it('approximate: follows, "timing approximate"', () => {
+    expect(shownFor('tab', { kind: 'checked', play: play({ follow: 'approx' }) })).toMatchObject({ follows: true, beats: true, meta: 'timing approximate' });
+  });
+  it('not lined up, with a recording: plays, follows nothing, says so shortly, the reason on hover', () => {
+    const c = shownFor('chords', { kind: 'checked', play: play({ follow: 'none', sync: null, why: 'The chords aren’t lined up: …' }) });
+    expect(c).toMatchObject({ plays: true, follows: false, status: 'not lined up with this recording · try another version', statusHint: 'The chords aren’t lined up: …' });
+    expect(c.statusShort!.length).toBeLessThan(c.status!.length);
+    expect(shownFor('tab', { kind: 'checked', play: play({ follow: 'none', sync: null }) }).status).toBe('not lined up with this recording · synth plays it in time');
+  });
+  it('no recording: the synth only, no status, and the offer to add one', () => {
+    expect(shownFor('chords', { kind: 'checked', play: play({ track: null, sync: null, follow: 'none', recording: 'none', why: 'No recording …' }) })).toMatchObject({ plays: false, status: null, offer: 'add-recording' });
+  });
+  it('an unlisted cut or an unverified recording: a dim word on the recording line only', () => {
+    expect(shownFor('chords', { kind: 'checked', play: play({ recording: 'ok-unlisted-cut' }) })).toMatchObject({ follows: true, status: null, recordingNote: 'another cut' });
+    expect(shownFor('chords', { kind: 'checked', play: play({ recording: 'unverified' }) }).recordingNote).toBe('unverified');
+  });
+  it('being lined up: the job’s words, pulsing; nothing plays yet', () => {
+    const job = { id: 'a', kind: 'build', state: 'running', text: 'splitting the recording into parts', position: 0 } as never;
+    expect(shownFor('tab', { kind: 'checked', play: play({ preparing: job, sync: null, follow: 'none' }) })).toMatchObject({ plays: false, pending: true, status: 'splitting the recording into parts' });
+  });
+  it('an unchecked version or part: readable with the synth, "not checked", and the offer to check it', () => {
+    expect(shownFor('tab', { kind: 'unchecked', entry: entry() })).toMatchObject({ plays: false, follows: false, status: 'not checked against the recording', offer: 'check' });
+  });
+  it('a song not in the catalog: the synth, and the offer to line it up; nothing pretends to follow', () => {
+    expect(shownFor('chords', { kind: 'new' })).toMatchObject({ plays: false, follows: false, offer: 'line-up', status: null });
+  });
+  it('a server error reaches the page in its own words', () => {
+    expect(shownFor('chords', { kind: 'error', message: 'a source site didn’t answer' }).status).toBe('a source site didn’t answer');
+  });
+});
+
+describe('the home list', () => {
+  const a = entry({ id: 'a', title: 'Alpha', addedAt: '2026-03-01' });
+  const b = entry({ id: 'b', title: 'Beta', addedAt: '2026-05-01' });
+  const c = entry({ id: 'c', title: 'Gamma', artist: 'चार दीवारी', addedAt: '2026-04-01' });
+  it('lists what was opened most recently first, then what was added most recently', () => {
+    expect(orderSongs([a, b, c], ['c', 'a']).map((s) => s.id)).toEqual(['c', 'a', 'b']);
+    expect(orderSongs([a, b, c], []).map((s) => s.id)).toEqual(['b', 'c', 'a']);
+  });
+  it('filters as you type, by title or artist, any script', () => {
+    expect(filterSongs([a, b, c], 'bet').map((s) => s.id)).toEqual(['b']);
+    expect(filterSongs([a, b, c], 'दीवारी').map((s) => s.id)).toEqual(['c']);
+    expect(filterSongs([a, b, c], '  ')).toHaveLength(3);
+  });
+});
+
+describe('requests', () => {
+  it('splits "Artist - Title" for the form, else it is all title', () => {
+    expect(splitQuery('Some Band – A Song')).toEqual({ artist: 'Some Band', title: 'A Song' });
+    expect(splitQuery('a song')).toEqual({ artist: '', title: 'a song' });
+  });
+  it('links to the form prefilled', () => {
+    expect(requestHref({ artist: 'A', title: 'B', refresh: ['recording'], focus: 'audio' })).toBe('#/request?artist=A&title=B&refresh=recording&focus=audio');
+  });
+});
