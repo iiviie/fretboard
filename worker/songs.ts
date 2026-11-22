@@ -22,12 +22,22 @@ export const UPLOADS_SPACE = 2 * 1024 * 1024 * 1024;
 const DAY = 24 * 3600_000;
 
 const SONG_ID = /^[a-z0-9-]{1,100}$/;
+const ACTIVE_COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts';
 
 /** GET /api/songs */
 export async function catalogRoute(env: Env, who: Who): Promise<Response> {
   const [songs, requests, active] = await env.DB.batch([
     env.DB.prepare(`SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title FROM songs`),
-    env.DB.prepare(`SELECT id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts FROM jobs WHERE kind = 'request' AND dismissed_at IS NULL ORDER BY created_at, id`),
+    // Only what the catalog can show: requests still queued or running, and this session's failed
+    // ones that are their song's latest (not every request of the last 14 days).
+    env.DB.prepare(
+      `SELECT ${ACTIVE_COLS} FROM jobs j
+       WHERE kind = 'request' AND dismissed_at IS NULL
+         AND (state IN ('queued', 'running') OR (state = 'failed' AND sid = ?1))
+         AND NOT EXISTS (SELECT 1 FROM jobs l WHERE l.kind = 'request' AND l.target = j.target AND l.dismissed_at IS NULL
+                           AND (l.created_at > j.created_at OR (l.created_at = j.created_at AND l.id > j.id)))
+       ORDER BY created_at, id`,
+    ).bind(who.sid),
     env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
   ]);
   const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null }[];
@@ -98,8 +108,6 @@ export async function playRoute(env: Env, id: string, u: URL): Promise<Response>
   const t = track.results[0] as TrackRow | undefined;
   return jsonText(t ? withFields(body, { track: trackOverlay(env, t) }) : body);
 }
-
-const ACTIVE_COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts';
 
 /**
  * Why a new request can't be queued now, in the local order: a pending request for the song (the

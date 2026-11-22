@@ -94,7 +94,9 @@ Session (no human cookie needed):
 Needs the human cookie (401 `{ error: 'please confirm you’re human first', verify: true }` otherwise):
 - `GET /api/songs` → `{ songs: [entry + {job}], jobs: [jobView] }`, songs by artist then title.
   `jobs`: the latest request per song that is queued/running (everyone's), or failed for a song not
-  in the catalog (own session's only). `job` (here and in the detail) is a pending *request*'s id;
+  in the catalog (own session's only).
+  The query reads only request jobs that are queued/running or failed for this session and are their
+  song's latest (index `jobs_kind (kind, created_at)`, migration 0002), not all 14 days of jobs. `job` (here and in the detail) is a pending *request*'s id;
   a stems job is never shown as a song's job.
 - `GET /api/songs/:id` → `detail + { job, checks }`
 - `GET /api/songs/:id/play?view=chords|tab[&part=n]` → the stored play; `track` is overlaid from

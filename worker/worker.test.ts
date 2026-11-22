@@ -175,6 +175,27 @@ describe('the job queue', () => {
     expect(jobs[0].request).toEqual({ chordsUrl: undefined, tabUrl: undefined, audioUrl: undefined, audioUpload: false, refresh: [] });
   });
 
+  it('reads only the jobs the catalog can show, and shows what it showed reading them all', async () => {
+    const env = testEnv();
+    const rows = [
+      row('0000000000000001', 'a', 'failed', 1, 'me'),
+      row('0000000000000002', 'a', 'done', 2, 'other'), // a's latest is done: nothing for a
+      row('0000000000000003', 'b', 'failed', 3, 'me'), // b: my failure, its latest
+      row('0000000000000004', 'c', 'failed', 4, 'other'), // c: someone else's
+      row('0000000000000005', 'd', 'queued', 5, 'other'),
+      row('0000000000000006', 'e', 'failed', 6, 'me'),
+      { ...row('0000000000000007', 'e', 'failed', 7, 'me'), dismissed_at: 8 }, // dismissed: e shows its earlier one
+      row('0000000000000008', 'f', 'running', 8, 'other'),
+    ];
+    for (const r of rows) insert(env.DB, r);
+    env.DB.raw.prepare('UPDATE jobs SET dismissed_at = 8 WHERE id = ?').run('0000000000000007');
+    const shown = rows.filter((r) => !r.dismissed_at);
+    const expected = catalogJobs(shown, shown.filter((r) => r.state === 'queued' || r.state === 'running'), new Set(), 'me');
+    const cat = await call(env, 'GET', '/api/songs', { sid: 'me' });
+    expect(cat.body.jobs.map((j: { id: string }) => j.id)).toEqual(expected.map((j) => j.id));
+    expect(cat.body.jobs.map((j: { id: string }) => j.id)).toEqual(['0000000000000008', '0000000000000006', '0000000000000005', '0000000000000003']);
+  });
+
   it('claims the oldest queued job once, and a running one again only when its lease ran out', async () => {
     const db = fakeD1();
     insert(db, row('0000000000000002', 'b', 'queued', 20));
