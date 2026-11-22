@@ -19,7 +19,7 @@ import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRa
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
-import { score, viewLabel } from './SearchPage';
+import { score, viewLabel } from '../lib/ugSearch';
 import Sheet from './Sheet';
 import SongHeader from './SongHeader';
 import { SwipeRow, useSwipe, useSwipeMode } from './swipe';

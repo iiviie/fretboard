@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { scoreFromFlat, type Score } from '../../src/lib/flat';
 import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
-import { chordSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
-import { startStems, stemStatus } from '../audio';
+import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
+import { downloadTrack, startStems, stemStatus } from '../audio';
 import { flatScore, getTab, songsterr } from '../ug';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
@@ -107,11 +107,7 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
   if (!existsSync(ctx.audio)) {
     // Not a search: the recipe's own link, downloaded as server/audio.ts does.
     ctx.log(`downloading the pinned recording ${rec.url}`);
-    const tmp = join(AUDIO, `${ctx.id}.part`);
-    await run('yt-dlp', ['--no-update', '-q', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, rec.url], undefined, 300_000);
-    const { renameSync, writeFileSync } = await import('node:fs');
-    renameSync(`${tmp}.m4a`, ctx.audio);
-    writeFileSync(join(AUDIO, `${ctx.id}.json`), JSON.stringify({ duration: rec.durationSec, artist: ctx.recipe.requested.artist, title: ctx.recipe.requested.title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } }));
+    await downloadTrack(ctx.id, rec.url, { duration: rec.durationSec, artist: ctx.recipe.requested.artist, title: ctx.recipe.requested.title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } });
   }
   ctx.audioSha = await sha256File(ctx.audio);
   const { result: p, cached } = await probe<RecProbe>(ctx.id, { kind: 'recording', audio: ctx.audio }, ctx.audioSha);
@@ -255,22 +251,8 @@ async function loadScore(ctx: Ctx): Promise<{ score: Score; revision: string; pa
   return { score: scoreFromFlat(t.id, meta, score), revision: String(meta.modificationDate ?? ''), part: null };
 }
 
-/**
- * The note request exactly as the tab page builds it (src/components/ScorePage.tsx), with the
- * recipe's tempo scale applied to a real tempo (1 = unchanged).
- * TODO(pipeline): move ScorePage's request builder to src/lib and import it.
- */
-export function notesRequest(score: Score, tempoScale = 1) {
-  const sounding = score.measures.flatMap((m) => m.events).filter((e) => !e.rest);
-  return {
-    kind: 'notes',
-    melody: score.melody ?? 'voice',
-    bpm: score.tempoIsReal ? (tempoScale === 1 ? score.bpm : score.bpm * tempoScale) : undefined,
-    barStarts: score.measures.map((m) => m.start),
-    beatsPerBar: score.beatsPerBar,
-    notes: sounding.map((e) => ({ t: e.t, dur: e.dur, midi: e.notes.map((n) => score.tuning[n.string] + n.fret), tied: e.notes.every((n) => n.tied) })),
-  };
-}
+/** The note request exactly as the tab page builds it (src/lib/track.ts), with the recipe's tempo scale. */
+export const notesRequest = notesSyncRequest;
 
 async function tabStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();

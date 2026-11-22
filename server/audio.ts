@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
 import { isPageUrl } from '../src/lib/track';
+import { findSourcePick, loose, scoreCandidates, type ScHit, type ScoredHit } from './sourcePick';
 
 const CACHE = resolve('.cache');
 const AUDIO = join(CACHE, 'audio');
@@ -21,9 +22,12 @@ const TMP = join(CACHE, 'tmp');
 const SYNC = join(CACHE, 'sync');
 for (const d of [AUDIO, SYNC]) mkdirSync(d, { recursive: true });
 
-const PY = ['run', '--quiet', '--python', '3.11', '--with', 'librosa==0.10.2.post1', '--with', 'numpy', 'python'];
-const DEMUCS = ['run', '--quiet', '--python', '3.11', '--with', 'demucs==4.0.1', '--with', 'torch==2.2.2', '--with', 'torchaudio==2.2.2', '--with', 'numpy<2', '--with', 'soundfile', 'python', '-m', 'demucs'];
-const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
+/** uv arguments for the aligner's Python (scripts/sync.py, scripts/probe.py): `uv [...PY, script]`. */
+export const PY = ['run', '--quiet', '--python', '3.11', '--with', 'librosa==0.10.2.post1', '--with', 'numpy', 'python'];
+/** uv arguments for Demucs' Python environment, up to `python`. */
+export const DEMUCS_ENV = ['run', '--quiet', '--python', '3.11', '--with', 'demucs==4.0.1', '--with', 'torch==2.2.2', '--with', 'torchaudio==2.2.2', '--with', 'numpy<2', '--with', 'soundfile', 'python'];
+const DEMUCS = [...DEMUCS_ENV, '-m', 'demucs'];
+export const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
 
 export class AudioError extends Error {
   constructor(
@@ -44,8 +48,6 @@ export function slug(artist: string, title: string) {
     .slice(0, 80);
 }
 
-/** Text compared loosely: any script, case, spacing and punctuation ignored ("a / b" = "a b"). */
-const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /**
  * A track's id: its slug, or a stable hash of the name when the slug would drop letters or
@@ -76,7 +78,8 @@ interface RunOpts {
   onData?: (chunk: string) => void;
 }
 
-function run(cmd: string, args: string[], input?: string, timeout = 15 * 60_000, opts: RunOpts = {}): Promise<string> {
+/** Run a command; its stdout, or an Error carrying the real message (a Python traceback's last error line). */
+export function run(cmd: string, args: string[], input?: string, timeout = 15 * 60_000, opts: RunOpts = {}): Promise<string> {
   return new Promise((ok, fail) => {
     const p = spawn(cmd, args, { env: { ...process.env, PATH: BIN_PATH, ...opts.env }, cwd: resolve('.') });
     let out = '';
@@ -95,41 +98,38 @@ function run(cmd: string, args: string[], input?: string, timeout = 15 * 60_000,
     p.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) ok(out);
-      else fail(new Error(`${cmd} failed: ${err.split('\n').filter((l) => /error/i.test(l)).slice(-2).join(' ') || err.slice(-300)}`));
+      else fail(new Error(runError(cmd, args, err, code)));
     });
     if (input !== undefined) p.stdin.end(input);
   });
 }
 
-const REJECT = /remix|cover|slowed|sped|speed|reverb|nightcore|instrumental|karaoke|live|edit|rework|8d|lofi|lo-fi|acoustic version|mashup/i;
+/**
+ * A failed command's message: the command (and which of our scripts), then the last line of stderr
+ * that names an error (a Python traceback ends with the real one), else stderr's end.
+ */
+function runError(cmd: string, args: string[], err: string, code: number | null) {
+  const lines = err.trim().split('\n').filter(Boolean);
+  const last = lines.filter((l) => /error|exception/i.test(l)).slice(-1)[0] ?? lines.slice(-1)[0] ?? `exit ${code}`;
+  const script = args.find((a) => /^scripts\/\w+\.py$/.test(a))?.slice(8);
+  return `${cmd}${script ? ` ${script}` : ''} failed: ${last.trim()}`;
+}
 
-/** Pick the most likely original recording from a SoundCloud search. YouTube blocks yt-dlp here. */
-async function findSource(artist: string, title: string) {
-  const out = await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', `scsearch15:${artist} ${title}`], undefined, 120_000);
-  const norm = (s: string) => loose(s).replace(/ /g, '');
-  const a = norm(artist);
-  // Short Latin words ("a", "of") say nothing; one CJK character can be a whole word.
-  const words = loose(title)
-    .split(' ')
-    .filter((w) => w.length > 2 || /[^\x00-\x7f]/.test(w));
-  const hits = out
+/** SoundCloud search results for a song (metadata only). */
+export async function searchSoundCloud(artist: string, title: string, n = 15): Promise<ScHit[]> {
+  const out = await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', `scsearch${n}:${artist} ${title}`], undefined, 120_000);
+  return out
     .trim()
     .split('\n')
     .filter(Boolean)
-    .map((l) => JSON.parse(l))
-    .filter((h) => (h.duration ?? 0) > 90 && !REJECT.test(h.title ?? ''))
-    .map((h) => {
-      const t = (h.title ?? '').toLowerCase();
-      let score = words.filter((w) => t.includes(w)).length / Math.max(1, words.length);
-      const up = norm(h.uploader ?? '');
-      // An empty name on either side matches everything: it must not count.
-      if (a && up && (up.includes(a) || a.includes(up))) score += 1;
-      else if (a && norm(t).includes(a)) score += 0.5;
-      return { h, score };
-    })
-    .sort((x, y) => y.score - x.score);
-  if (!hits.length || hits[0].score < 0.8) throw new AudioError(404, 'Couldn’t find a full recording of this song');
-  return hits[0].h;
+    .map((l) => JSON.parse(l));
+}
+
+/** Pick the most likely original recording from a SoundCloud search. YouTube blocks yt-dlp here. */
+async function findSource(artist: string, title: string): Promise<ScoredHit> {
+  const pick = findSourcePick(scoreCandidates(await searchSoundCloud(artist, title), artist, title));
+  if (!pick) throw new AudioError(404, 'Couldn’t find a full recording of this song');
+  return pick;
 }
 
 const inflight = new Map<string, Promise<unknown>>();
@@ -163,27 +163,38 @@ export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
   if (have) return Promise.resolve(have);
   return once('track:' + id, async () => {
     const h = await findSource(artist, title);
-    const tmp = join(AUDIO, `${id}.part`);
-    let printed = '';
-    try {
-      // Also print the track's own page: search results only carry its API address.
-      printed = await run(
-        'yt-dlp',
-        ['--no-update', '-q', '--no-simulate', '--print', 'after_move:webpage_url', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, h.url ?? h.webpage_url],
-        undefined,
-        300_000,
-      );
-      renameSync(`${tmp}.m4a`, join(AUDIO, `${id}.m4a`));
-    } catch (e) {
-      for (const f of readdirSync(AUDIO)) if (f.startsWith(`${id}.part`)) rmSync(join(AUDIO, f), { force: true });
-      throw e;
-    }
-    const url = pageUrl(printed, h.webpage_url, h.url);
-    writeFileSync(join(AUDIO, `${id}.json`), JSON.stringify({ duration: h.duration, artist, title, source: { title: h.title, uploader: h.uploader, url } }));
-    const t = trackInfo(id);
-    if (!t) throw new AudioError(502, 'Couldn’t save the recording');
-    return t;
+    return downloadTrack(id, h.apiUrl, { duration: h.durationSec, artist, title, source: { title: h.title, uploader: h.uploader, url: h.url } });
   });
+}
+
+/**
+ * Download one recording link (anything yt-dlp reads) as the track `id`: .cache/audio/<id>.m4a and
+ * its .json. `meta.source.url` is replaced by the page yt-dlp reports, when it is one a person can
+ * open. `audioDir`: where to put it (the song pipeline downloads candidates to a scratch folder).
+ */
+export async function downloadTrack(
+  id: string,
+  link: string,
+  meta: { duration: number | null; artist?: string; title?: string; source: { title: string; uploader: string; url: string } },
+  audioDir = AUDIO,
+): Promise<TrackInfo> {
+  mkdirSync(audioDir, { recursive: true });
+  const tmp = join(audioDir, `${id}.part`);
+  let printed = '';
+  try {
+    // Also print the track's own page: search results only carry its API address.
+    printed = await run('yt-dlp', ['--no-update', '-q', '--no-simulate', '--print', 'after_move:webpage_url', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, link], undefined, 300_000);
+    renameSync(`${tmp}.m4a`, join(audioDir, `${id}.m4a`));
+  } catch (e) {
+    for (const f of readdirSync(audioDir)) if (f.startsWith(`${id}.part`)) rmSync(join(audioDir, f), { force: true });
+    throw e;
+  }
+  const url = pageUrl(printed, meta.source.url, link);
+  writeFileSync(join(audioDir, `${id}.json`), JSON.stringify({ ...meta, source: { ...meta.source, url } }));
+  if (audioDir !== AUDIO) return { ...meta, source: { ...meta.source, url }, id, duration: meta.duration ?? 0, stems: [], stemsReady: false };
+  const t = trackInfo(id);
+  if (!t) throw new AudioError(502, 'Couldn’t save the recording');
+  return t;
 }
 
 /**
@@ -518,21 +529,37 @@ export async function renderMix(id: string, raw: Levels, format: MixFormat): Pro
 
 export const roundGains = (g: Levels) => Object.fromEntries(MIX_STEMS.map((s) => [s, Math.round(g[s] * 1000) / 1000])) as Levels;
 
+/** The aligner's stem inputs (request field → file): which stems a notes request reads. */
+export type AlignerStems = Partial<Record<'vocals' | 'other' | 'bass', string>>;
+
+/** The app's choice of stems for a notes request: the 4-stem split's files, when they exist. */
+export function appAlignerStems(id: string): AlignerStems {
+  const out: AlignerStems = {};
+  for (const s of ['vocals', 'other', 'bass'] as const) if (existsSync(join(STEMS, id, `${s}.mp3`))) out[s] = join(STEMS, id, `${s}.mp3`);
+  return out;
+}
+
 /** Run the aligner (cached by request). */
-export function sync(body: any): Promise<unknown> {
+export async function sync(body: any): Promise<unknown> {
   const id = String(body.track ?? '');
   if (!trackInfo(id)) throw new AudioError(404, 'Unknown track');
-  const req = { ...body, audio: join(AUDIO, `${id}.m4a`) };
-  if (body.kind === 'notes') {
-    for (const s of ['vocals', 'other', 'bass']) if (existsSync(join(STEMS, id, `${s}.mp3`))) req[s] = join(STEMS, id, `${s}.mp3`);
-  }
+  return (await syncWithStems(body, body.kind === 'notes' ? appAlignerStems(id) : {})).result;
+}
+
+/**
+ * The aligner on the track's recording with the given stems (cached by the request, the stems and
+ * scripts/sync.py). Shared by the app (sync above) and the song pipeline, which pins its stems.
+ */
+export function syncWithStems<T = unknown>(body: any, stems: AlignerStems): Promise<{ result: T; cached: boolean }> {
+  const id = String(body.track ?? '');
+  const req = { ...body, audio: join(AUDIO, `${id}.m4a`), ...stems };
   const key = createHash('sha1').update(JSON.stringify(req)).update(readFileSync(resolve('scripts/sync.py'))).digest('hex').slice(0, 16);
   const file = join(SYNC, `${id}-${body.kind}-${key}.json`);
-  if (existsSync(file)) return Promise.resolve(JSON.parse(readFileSync(file, 'utf8')));
+  if (existsSync(file)) return Promise.resolve({ result: JSON.parse(readFileSync(file, 'utf8')), cached: true });
   return once('sync:' + key, async () => {
     const out = await run('uv', [...PY, 'scripts/sync.py'], JSON.stringify(req));
     writeFileSync(file, out);
-    return JSON.parse(out);
+    return { result: JSON.parse(out) as T, cached: false };
   });
 }
 

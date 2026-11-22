@@ -1,3 +1,4 @@
+import type { Score } from './flat';
 import { parseChord } from './music';
 import { chordSequence } from './sheet';
 import type { Song } from './song';
@@ -158,5 +159,28 @@ export function chordSyncRequest(song: Song) {
       const p = parseChord(c.chord);
       return p ? { pcs: p.intervals.map((i) => (p.root + i) % 12), bass: p.bass ?? p.root } : { pcs: [], bass: null };
     }),
+  };
+}
+
+/**
+ * What the aligner needs to line a tab part up: every sounding event (rests left out) in score
+ * beats with its MIDI pitches, the bar starts, and the transcription's tempo when it is the
+ * record's (a full transcription). `tempoScale` multiplies that tempo (1 = as notated).
+ */
+export function notesSyncRequest(score: Score, tempoScale = 1) {
+  const sounding = score.measures.flatMap((m) => m.events).filter((e) => !e.rest);
+  return {
+    kind: 'notes',
+    melody: score.melody ?? 'voice',
+    // Only a full transcription's tempo is the record's tempo.
+    bpm: score.tempoIsReal ? (tempoScale === 1 ? score.bpm : score.bpm * tempoScale) : undefined,
+    barStarts: score.measures.map((m) => m.start),
+    beatsPerBar: score.beatsPerBar,
+    notes: sounding.map((e) => ({
+      t: e.t,
+      dur: e.dur,
+      midi: e.notes.map((n) => score.tuning[n.string] + n.fret),
+      tied: e.notes.every((n) => n.tied),
+    })),
   };
 }

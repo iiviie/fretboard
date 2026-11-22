@@ -1,56 +1,13 @@
 /**
- * Today's selection rules, as the app applies them, so `resolve` picks exactly what the app would.
- * TODO(pipeline): copies. findSource's scoring lives (unexported) in server/audio.ts and groupHits /
- * score in src/components/SearchPage.tsx; move both to shared modules and import them.
+ * Today's selection rules, as the app applies them, so `resolve` picks exactly what the app would:
+ * the shared recording scoring (server/sourcePick.ts) and the search page's grouping of Ultimate
+ * Guitar results (src/lib/ugSearch.ts).
  */
 import { matchSong } from '../../src/lib/sheetMatch';
-import type { RecordingCandidate } from './recipe';
+import { groupHits, score as ugScore } from '../../src/lib/ugSearch';
 
-/* ---------- server/audio.ts findSource ---------- */
-
-const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-export const REJECT = /remix|cover|slowed|sped|speed|reverb|nightcore|instrumental|karaoke|live|edit|rework|8d|lofi|lo-fi|acoustic version|mashup/i;
-
-export interface ScHit {
-  title?: string;
-  uploader?: string;
-  duration?: number;
-  url?: string;
-  webpage_url?: string;
-}
-
-/** Every SoundCloud search hit with findSource's score and why it would be skipped; best first. */
-export function scoreCandidates(hits: ScHit[], artist: string, title: string): (Omit<RecordingCandidate, 'chosen'> & { apiUrl: string })[] {
-  const norm = (s: string) => loose(s).replace(/ /g, '');
-  const a = norm(artist);
-  const words = loose(title)
-    .split(' ')
-    .filter((w) => w.length > 2 || /[^\x00-\x7f]/.test(w));
-  return hits
-    .map((h) => {
-      const t = (h.title ?? '').toLowerCase();
-      let score = words.filter((w) => t.includes(w)).length / Math.max(1, words.length);
-      const up = norm(h.uploader ?? '');
-      if (a && up && (up.includes(a) || a.includes(up))) score += 1;
-      else if (a && norm(t).includes(a)) score += 0.5;
-      const rejected = (h.duration ?? 0) <= 90 ? 'short' : REJECT.test(h.title ?? '') ? `reject:${REJECT.exec(h.title ?? '')![0].toLowerCase()}` : undefined;
-      return {
-        title: h.title ?? '',
-        uploader: h.uploader ?? '',
-        url: h.webpage_url ?? h.url ?? '',
-        apiUrl: h.url ?? '',
-        durationSec: typeof h.duration === 'number' ? h.duration : null,
-        score: Math.round(score * 100) / 100,
-        ...(rejected ? { rejected } : {}),
-      };
-    })
-    .sort((x, y) => Number(!!x.rejected) - Number(!!y.rejected) || y.score - x.score);
-}
-
-/** findSource's pick: the best-scoring hit not rejected, if it scores ≥ 0.8. */
-export const findSourcePick = <T extends { rejected?: string; score: number }>(scored: T[]) => scored.find((c) => !c.rejected && c.score >= 0.8) ?? null;
-
-/* ---------- src/components/SearchPage.tsx groupHits ---------- */
+export { findSourcePick, REJECT, scoreCandidates, type ScHit } from '../sourcePick';
+export { ugScore };
 
 export interface UgHit {
   id: number;
@@ -63,33 +20,14 @@ export interface UgHit {
   url: string;
 }
 
-export const ugScore = (h: { rating: number; votes: number }) => ((h.rating * h.votes + 4 * 20) / (h.votes + 20)) * Math.log10(h.votes + 10);
-
-function viewLabel(type: string) {
-  const t = type.toLowerCase();
-  if (t.includes('bass')) return 'bass';
-  if (t.includes('ukulele')) return 'ukulele';
-  if (t.includes('chord')) return 'chords';
-  return 'tab';
-}
-
 /**
  * The chords version the app opens for a song: UG's search for "<artist> <title>" grouped by song
  * (the search page's rows), the row that is this song by this artist (src/lib/sheetMatch.ts, as
  * useChordSheet uses it), its best-scored chords version. No such row: no sheet.
  */
 export function appChordsPick(hits: UgHit[], artist: string, title: string): { hit: UgHit; score: number; group: string; versionsInGroup: number } | null {
-  const groups = new Map<string, UgHit[]>();
-  for (const h of hits) {
-    const k = `${h.artist}|${h.song}`.toLowerCase();
-    groups.set(k, [...(groups.get(k) ?? []), h]);
-  }
-  const best = (list: UgHit[]) => Math.max(...list.map(ugScore));
-  // groupHits' order: by each row's best version of any kind.
-  const ordered = [...groups.entries()].sort((a, b) => best(b[1]) - best(a[1])).map(([key, list]) => ({ key, list, artist: list[0].artist, song: list[0].song }));
-  const g = matchSong(ordered, artist, title);
-  if (!g) return null;
-  const chords = g.list.filter((h) => viewLabel(h.type) === 'chords').sort((a, b) => ugScore(b) - ugScore(a));
-  if (!chords.length) return null;
-  return { hit: chords[0], score: Math.round(ugScore(chords[0]) * 1000) / 1000, group: g.key, versionsInGroup: chords.length };
+  const g = matchSong(groupHits(hits), artist, title);
+  const chords = g?.views.find((v) => v.label === 'chords');
+  if (!g || !chords) return null;
+  return { hit: chords.hit, score: Math.round(ugScore(chords.hit) * 1000) / 1000, group: g.key, versionsInGroup: chords.count };
 }

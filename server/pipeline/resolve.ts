@@ -10,12 +10,12 @@ import { normalizeUgUrl } from '../../src/lib/api';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
 import { parseRoute } from '../../src/lib/routes';
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
-import { ensureTrack, trackIdFor, trackInfo } from '../audio';
+import { ensureTrack, searchSoundCloud, trackIdFor, trackInfo } from '../audio';
 import { flatScore, getTab, search, songsterr, songsterrSearch } from '../ug';
 import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type ReferenceSource } from './recipe';
 import { loose, musicbrainzReference, referenceOf, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
 import { run, sha256, sha256File, AUDIO, STEMS4 } from './run';
-import { appChordsPick, findSourcePick, scoreCandidates, type ScHit } from './select';
+import { appChordsPick, findSourcePick, scoreCandidates } from './select';
 import { declaredShift } from './sheetShift';
 import { toolVersions } from './tools';
 
@@ -142,13 +142,7 @@ async function resolveRecording(id: string, artist: string, title: string, link:
   // What findSource sees today, for the record (it is not used to choose).
   let candidates: ReturnType<typeof scoreCandidates> = [];
   try {
-    const out = await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', `scsearch15:${artist} ${title}`], undefined, 120_000);
-    const hits: ScHit[] = out
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l));
-    candidates = scoreCandidates(hits, artist, title);
+    candidates = scoreCandidates(await searchSoundCloud(artist, title), artist, title);
   } catch (e) {
     log(`SoundCloud search for the record failed: ${(e as Error).message}`);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupHits } from '../components/SearchPage';
+import { groupHits } from './ugSearch';
 import { learningFor, LEARNING } from '../data/library';
 import { parseFlatUrl, scoreFromFlat } from './flat';
 import { destinationFor, hrefFor, parseRoute } from './routes';

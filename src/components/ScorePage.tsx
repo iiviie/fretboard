@@ -10,7 +10,7 @@ import { hrefFor } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
 import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { audioUrl, beatClock, isPageUrl, type NoteSync } from '../lib/track';
+import { audioUrl, beatClock, isPageUrl, notesSyncRequest, type NoteSync } from '../lib/track';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
@@ -114,23 +114,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const sounding = useMemo(() => events.map((e, i) => ({ e, i })).filter((x) => !x.e.rest), [events]);
 
   /* ---------- the recording, with every tab note placed where it's really played ---------- */
-  const notesReq = useMemo(
-    () => ({
-      kind: 'notes',
-      melody: score.melody ?? 'voice',
-      // Only a full transcription's tempo is the record's tempo.
-      bpm: score.tempoIsReal ? score.bpm : undefined,
-      barStarts: score.measures.map((m) => m.start),
-      beatsPerBar: score.beatsPerBar,
-      notes: sounding.map(({ e }) => ({
-        t: e.t,
-        dur: e.dur,
-        midi: e.notes.map((n) => score.tuning[n.string] + n.fret),
-        tied: e.notes.every((n) => n.tied),
-      })),
-    }),
-    [sounding, score],
-  );
+  const notesReq = useMemo(() => notesSyncRequest(score), [score]);
   const synced = useSyncedTrack<NoteSync>(artist, learning?.title.replace(/\//g, ' ') ?? title, notesReq);
   const sync = synced.sync;
   const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!sync;

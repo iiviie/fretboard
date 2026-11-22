@@ -3,7 +3,7 @@ import { fetchTab, searchTabs } from '../lib/api';
 import { parseRoute } from '../lib/routes';
 import { songFromUG, type Song } from '../lib/song';
 import { chordSyncRequest, syncRequest, type ChordSync } from '../lib/track';
-import { groupHits } from './SearchPage';
+import { groupHits } from '../lib/ugSearch';
 import { matchSong } from '../lib/sheetMatch';
 
 export interface ChordSheet {
