@@ -19,10 +19,24 @@ export function normSong(s: string): string {
   return t.replace(/^the /, '');
 }
 
-/** The first group (search order: best first) that is this song by this artist, or null. */
+/**
+ * Ultimate Guitar files film, TV and game songs under catch-all artists ("Misc Soundtrack",
+ * "Misc Television", "Misc Cartoons"…) with the work's name in the title: "Yeh Jawaani Hai
+ * Deewani - Ilahi". Such a sheet names no artist, so it is this song when one of its title's
+ * dash-separated parts is this title.
+ */
+function miscTitleMatches(g: { artist: string; song: string }, t: string): boolean {
+  if (!/^misc\b/.test(normSong(g.artist))) return false;
+  return g.song.split(/\s+[-–—]\s+/).some((part) => normSong(part) === t);
+}
+
+/**
+ * The first group (search order: best first) that is this song by this artist, or null. Only when
+ * no group names this artist does a catch-all "Misc …" group with this title count.
+ */
 export function matchSong<G extends { artist: string; song: string }>(groups: G[], artist: string, title: string): G | null {
   const a = normSong(artist);
   const t = normSong(title);
   if (!a || !t) return null;
-  return groups.find((g) => normSong(g.artist) === a && normSong(g.song) === t) ?? null;
+  return groups.find((g) => normSong(g.artist) === a && normSong(g.song) === t) ?? groups.find((g) => miscTitleMatches(g, t)) ?? null;
 }
