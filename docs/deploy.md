@@ -54,7 +54,7 @@ Worker secrets: `TURNSTILE_SECRET`, `SESSION_SECRET`, `RUNNER_TOKEN`, optional
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (login is offered only when both are set),
 optional `ADMIN_EMAILS` (comma-separated; a signed-in admin may remove songs).
 
-## D1 schema (worker/migrations/0001_init.sql)
+## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql)
 
 ```sql
 songs   (id TEXT PK, entry TEXT, detail TEXT, track_id TEXT, updated_at INTEGER)
@@ -62,10 +62,11 @@ plays   (song_id TEXT, key TEXT, body TEXT, PK(song_id, key))   -- key: chords |
 tracks  (id TEXT PK, info TEXT, audio_key TEXT, multi_key TEXT, updated_at INTEGER)
 jobs    (id TEXT PK, kind TEXT, target TEXT, state TEXT, sid TEXT, uid TEXT, request TEXT,
          request_key TEXT, view TEXT, created_at INTEGER, started_at INTEGER, ended_at INTEGER,
-         lease_until INTEGER, attempts INTEGER DEFAULT 0)
+         lease_until INTEGER, attempts INTEGER DEFAULT 0, dismissed_at INTEGER)
          -- kind: request (target = song id) | stems (target = track id); state: queued|running|done|failed
 users   (id TEXT PK, google_sub TEXT UNIQUE, email TEXT, name TEXT, picture TEXT, created_at INTEGER, last_seen INTEGER)
-uploads (token TEXT PK, sid TEXT, name TEXT, bytes INTEGER, created_at INTEGER)
+uploads (token TEXT PK, sid TEXT, name TEXT, bytes INTEGER, created_at INTEGER, gone_at INTEGER)
+         -- gone_at: the file was removed (used by the runner, or a day unused); the row stays 14 days
 ```
 
 `entry` is `entryOf(recipe, report)`; `detail` is `detailOf(recipe, report)` (no `job`, no `checks`:
@@ -105,11 +106,16 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
 - `POST /api/songs` (JSON) → same rules as `server/songs/routes.ts` (validateRequest, existing,
   join same request 202, 409 different request, queue cap 429) plus at most 5 new requests per
   session per 24 h (429 `that’s 5 songs asked for from here today · ask again tomorrow`; joining
-  or an existing song doesn't count). An `audioUpload` must name an upload still in `uploads`
-  (400 otherwise). A refresh of an existing song carries the catalog's artist/title.
+  or an existing song doesn't count). An `audioUpload` must name an upload whose file is still there
+  (`gone_at` null; 400 otherwise). A refresh of an existing song carries the catalog's artist/title.
 - `POST /api/songs/uploads?name=` (audio/*, Content-Length required, ≤ 60 MB) → the private
   `UPLOADS` bucket, `uploads/<64-hex token>` (customMetadata `{ name, sid }`; never in the public media bucket) → `{ upload, name, durationSec: null }`;
-  at most 5 per session per 24 h. The runner probes it.
+  The runner probes it. The row is taken first, by one conditional `INSERT … SELECT … WHERE` (this
+  session's uploads in 24 h, used ones included, < 5, and the declared bytes of every upload whose
+  file is still there + this one ≤ 2 GB), so parallel uploads can't pass either limit; 429 in plain
+  words otherwise (`that’s 5 files uploaded from here today · upload again tomorrow` /
+  `there’s no room for more uploads right now · try again in a few hours`). Then the file goes to
+  R2; if that fails the row is deleted again.
 - `GET /api/songs/jobs/:id` → jobView (request jobs only); `DELETE` → own session's finished job
   (or admin; 403 for anyone else, 409 while it runs).
 - `DELETE /api/songs/:id` → admin only (403 otherwise; 409 while a job for it runs). Removes the song
@@ -153,7 +159,7 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
   createdAt, startedAt (and endedAt on finish) over the view and drops `request` / `pid`.
   A stems job's view carries `progress` and, on failure, `error`.
 - `GET /api/runner/uploads/:token` → the file (`x-upload-name` header, URI-encoded); `DELETE` removes
-  the object and its row.
+  the object and sets the row's `gone_at` (the row stays: it still counts toward the session's day).
 - `PUT /api/runner/media/<key>` (raw body, Content-Length required, ≤ 100 MB) → R2 with
   `Content-Type` by extension (audio/mp4, audio/webm) and `Cache-Control: public, max-age=31536000,
   immutable`. Keys: `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
@@ -166,8 +172,9 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
 - `DELETE /api/runner/songs/:id`.
 - `GET /api/runner/state` → `{ songs: [{ id, updatedAt }], tracks: [{ id, audioKey, multiKey }] }`.
 
-A daily cron (`17 3 * * *`) deletes finished jobs that ended more than 14 days ago and uploads
-(rows and R2 objects) older than 14 days.
+A daily cron (`17 3 * * *`) deletes finished jobs (dismissed ones included) that ended more than 14
+days ago; removes an upload's file once it has waited a day unused (unless a queued or running request
+still names it) and sets its `gone_at`; and deletes upload rows (and any file left) after 14 days.
 
 ### Trying it locally (`wrangler dev`)
 

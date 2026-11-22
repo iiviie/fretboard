@@ -320,21 +320,78 @@ describe('uploads', () => {
   });
 });
 
+describe('upload limits', () => {
+  it('five a day per session, the sixth refused; used ones still count', async () => {
+    const env = testEnv();
+    const first = await upload(env, 's1');
+    for (let i = 0; i < 4; i++) expect((await upload(env, 's1')).status).toBe(200);
+    // The runner used the first: its file goes, its row stays and still counts.
+    const del = await worker.fetch(new Request(`https://app.example/api/runner/uploads/${first.body.upload}`, { method: 'DELETE', headers: { authorization: 'Bearer runner-token-for-tests' } }), env, ctx);
+    expect(del.status).toBe(200);
+    expect(env.UPLOADS.objects.has(`uploads/${first.body.upload}`)).toBe(false);
+    expect(env.DB.raw.prepare('SELECT gone_at FROM uploads WHERE token = ?').get(first.body.upload)).toEqual({ gone_at: expect.any(Number) });
+    const sixth = await upload(env, 's1');
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.error).toMatch(/5 files uploaded from here today/);
+    expect((await upload(env, 's2')).status).toBe(200);
+    // A request can't name a used upload.
+    const r = await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: 'B', audioUpload: first.body.upload } });
+    expect(r.status).toBe(400);
+  });
+
+  it('holds under parallel uploads: at most five of six get in', async () => {
+    const env = testEnv();
+    const all = await Promise.all(Array.from({ length: 6 }, () => upload(env, 'p')));
+    expect(all.filter((r) => r.status === 200).length).toBe(5);
+    expect(all.filter((r) => r.status === 429).length).toBe(1);
+    expect(env.UPLOADS.objects.size).toBe(5);
+  });
+
+  it('keeps all waiting uploads under 2 GB together (used ones don’t take space)', async () => {
+    const env = testEnv();
+    const GB = 1024 ** 3;
+    env.DB.raw.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)').run('big', 'x', 'n', 2 * GB - 2, Date.now());
+    const full = await upload(env, 's1', 'abc');
+    expect(full.status).toBe(429);
+    expect(full.body.error).toMatch(/no room/);
+    env.DB.raw.prepare('UPDATE uploads SET gone_at = 1').run();
+    expect((await upload(env, 's1', 'abc')).status).toBe(200);
+  });
+
+  it('gives the row back when the file can’t be stored', async () => {
+    const env = testEnv();
+    env.UPLOADS.put = async () => {
+      throw new Error('r2 down');
+    };
+    expect((await upload(env, 's1')).status).toBe(500);
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM uploads').get()).toEqual({ n: 0 });
+  });
+});
+
 describe('the daily sweep', () => {
-  it('removes finished jobs and uploads older than 14 days, rows and files', async () => {
+  it('removes finished jobs older than 14 days, unused upload files after a day, and upload rows after 14 days', async () => {
     const env = testEnv();
     const now = 100 * 24 * 3600_000;
     const old = now - KEEP_MS - 1;
     insert(env.DB, { ...row('0000000000000001', 'a', 'done', old), ended_at: old } as JobRow);
     insert(env.DB, row('0000000000000002', 'b', 'queued', old));
     insert(env.DB, row('0000000000000003', 'c', 'failed', now - 1000));
+    // A waiting request still names this two-day-old upload: its file stays.
+    insert(env.DB, { ...row('0000000000000004', 'd', 'queued', now - 1000), request: JSON.stringify({ audioUpload: 'named' }) });
     env.DB.raw.prepare('UPDATE jobs SET ended_at = created_at').run();
-    await env.UPLOADS.put('uploads/old', 'x');
-    await env.UPLOADS.put('uploads/new', 'x');
-    env.DB.raw.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)').run('old', 's', 'n', 1, old, 'new', 's', 'n', 1, now);
-    expect(await sweep(env, now)).toEqual({ jobs: 1, uploads: 1 });
-    expect(env.DB.raw.prepare('SELECT id FROM jobs ORDER BY id').all().map((r) => r.id)).toEqual(['0000000000000002', '0000000000000003']);
-    expect(await env.UPLOADS.head('uploads/old')).toBeNull();
-    expect(await env.UPLOADS.head('uploads/new')).not.toBeNull();
+    for (const k of ['old', 'day', 'named', 'new']) await env.UPLOADS.put(`uploads/${k}`, 'x');
+    const ins = env.DB.raw.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)');
+    ins.run('old', 's', 'n', 1, old);
+    ins.run('day', 's', 'n', 1, now - 25 * 3600_000);
+    ins.run('named', 's', 'n', 1, now - 48 * 3600_000);
+    ins.run('new', 's', 'n', 1, now);
+    expect(await sweep(env, now)).toEqual({ jobs: 1, uploads: 2, rows: 1 });
+    expect(env.DB.raw.prepare('SELECT id FROM jobs ORDER BY id').all().map((r) => r.id)).toEqual(['0000000000000002', '0000000000000003', '0000000000000004']);
+    expect([...env.UPLOADS.objects.keys()].sort()).toEqual(['uploads/named', 'uploads/new']);
+    expect(env.DB.raw.prepare('SELECT token, gone_at FROM uploads ORDER BY token').all()).toEqual([
+      { token: 'day', gone_at: now },
+      { token: 'named', gone_at: null },
+      { token: 'new', gone_at: null },
+    ]);
   });
 });

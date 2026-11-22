@@ -84,8 +84,9 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     return new Response(obj.body, { headers: h });
   }
   if (um && m === 'DELETE') {
+    // The file goes; its row stays (until the sweep) so it still counts toward the session's day.
     await env.UPLOADS.delete(`uploads/${um[1]}`);
-    await env.DB.prepare('DELETE FROM uploads WHERE token = ?').bind(um[1]).run();
+    await env.DB.prepare('UPDATE uploads SET gone_at = ? WHERE token = ? AND gone_at IS NULL').bind(now, um[1]).run();
     return json({ ok: true });
   }
 

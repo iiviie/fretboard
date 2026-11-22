@@ -17,6 +17,8 @@ export const REQUESTS_PER_DAY = 5;
 /** Uploads one session may make in a day. */
 export const UPLOADS_PER_DAY = 5;
 export const UPLOAD_MAX = 60 * 1024 * 1024;
+/** The most all waiting uploads (not yet used or swept) may take together. */
+export const UPLOADS_SPACE = 2 * 1024 * 1024 * 1024;
 const DAY = 24 * 3600_000;
 
 const SONG_ID = /^[a-z0-9-]{1,100}$/;
@@ -124,8 +126,8 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
   if (((mine.results[0] as { n: number } | undefined)?.n ?? 0) >= REQUESTS_PER_DAY)
     return error(429, `that’s ${REQUESTS_PER_DAY} songs asked for from here today · ask again tomorrow`);
   if (waiting(all) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
-  if (request.audioUpload && !(await env.DB.prepare('SELECT 1 FROM uploads WHERE token = ?').bind(request.audioUpload).first()))
-    return json({ error: 'that uploaded file is gone (uploads are kept 14 days) · upload it again', field: 'audioUpload', errors: [{ field: 'audioUpload', error: 'that uploaded file is gone' }] }, 400);
+  if (request.audioUpload && !(await env.DB.prepare('SELECT 1 FROM uploads WHERE token = ? AND gone_at IS NULL').bind(request.audioUpload).first()))
+    return json({ error: 'that uploaded file is gone (an upload is kept a day until it is used) · upload it again', field: 'audioUpload', errors: [{ field: 'audioUpload', error: 'that uploaded file is gone' }] }, 400);
   // An existing song keeps its names (the catalog's; the runner reads the recipe's own). The same id either way.
   const names = song?.artist && song?.title ? { artist: song.artist, title: song.title } : { artist, title };
   const job = newJob('request', { id, ...names }, request, now);
@@ -182,7 +184,11 @@ export function displayName(raw: string | undefined | null): string {
   return s || 'uploaded recording';
 }
 
-/** POST /api/songs/uploads?name=: the file itself, streamed to R2 under an unguessable name. The runner probes it. */
+/**
+ * POST /api/songs/uploads?name=: the file itself, streamed to the private bucket under an unguessable
+ * name. The runner probes it. Its row is taken first, in one statement that also checks the
+ * session's day and the space all waiting uploads take, so parallel uploads can't pass the limits.
+ */
 export async function uploadRoute(req: Request, env: Env, who: Who, u: URL, now = Date.now()): Promise<Response> {
   const no = refuseType(req, 'audio');
   if (no) return error(403, no);
@@ -190,13 +196,28 @@ export async function uploadRoute(req: Request, env: Env, who: Who, u: URL, now 
   if (!req.headers.get('content-length') || !Number.isFinite(declared)) return error(411, 'the file’s size is missing (Content-Length)');
   if (declared > UPLOAD_MAX) return error(413, `that file is over ${UPLOAD_MAX / 1024 / 1024} MB`);
   if (declared === 0 || !req.body) return error(400, 'the file was empty');
-  const n = await env.DB.prepare('SELECT count(*) AS n FROM uploads WHERE sid = ? AND created_at > ?').bind(who.sid, now - DAY).first<{ n: number }>();
-  if ((n?.n ?? 0) >= UPLOADS_PER_DAY) return error(429, `that’s ${UPLOADS_PER_DAY} files uploaded from here today · upload again tomorrow`);
   const token = randomHex(32);
   const name = displayName(u.searchParams.get('name'));
   const type = (req.headers.get('content-type') ?? 'audio/mpeg').split(';')[0].trim().toLowerCase();
-  await env.UPLOADS.put(`uploads/${token}`, req.body, { httpMetadata: { contentType: type }, customMetadata: { name, sid: who.sid ?? '' } });
-  await env.DB.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)').bind(token, who.sid, name, declared, now).run();
+  const taken = await env.DB.prepare(
+    `INSERT INTO uploads (token, sid, name, bytes, created_at)
+     SELECT ?1, ?2, ?3, ?4, ?5
+     WHERE (SELECT count(*) FROM uploads WHERE sid = ?2 AND created_at > ?6) < ?7
+       AND (SELECT coalesce(sum(bytes), 0) FROM uploads WHERE gone_at IS NULL) + ?4 <= ?8`,
+  )
+    .bind(token, who.sid, name, declared, now, now - DAY, UPLOADS_PER_DAY, UPLOADS_SPACE)
+    .run();
+  if (!taken.meta.changes) {
+    const n = await env.DB.prepare('SELECT count(*) AS n FROM uploads WHERE sid = ? AND created_at > ?').bind(who.sid, now - DAY).first<{ n: number }>();
+    if ((n?.n ?? 0) >= UPLOADS_PER_DAY) return error(429, `that’s ${UPLOADS_PER_DAY} files uploaded from here today · upload again tomorrow`);
+    return error(429, 'there’s no room for more uploads right now · try again in a few hours');
+  }
+  try {
+    await env.UPLOADS.put(`uploads/${token}`, req.body, { httpMetadata: { contentType: type }, customMetadata: { name, sid: who.sid ?? '' } });
+  } catch (e) {
+    await env.DB.prepare('DELETE FROM uploads WHERE token = ?').bind(token).run();
+    throw e;
+  }
   return json({ upload: token, name, durationSec: null });
 }
 
