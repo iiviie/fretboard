@@ -248,6 +248,9 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
       spots: Object.fromEntries(Object.entries(scan.spots).map(([k, v]) => [k, v.summary])),
       tempo: { aligner: tempo, reference: ctx.refBpm, ratio, nearest, beatBpm: c.beatBpm ?? null },
       chroma: harmonic ? 'harmonic' : 'mix',
+      // Every chord's start (s) at the sounding shift, for verify to compare (null: skipped).
+      changeTimes: atShift.result.changes,
+      beatCount: atShift.result.beats.length,
     },
     gates,
     message:
@@ -336,7 +339,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   const status = stageStatus(gates);
   return {
     status,
-    measurements: { ...base, quality: q, secondsPerBeat: round(s.result.secondsPerBeat, 4), firstBarSec: round(bars[0], 2), endSec: round(end, 2), spanSec: round(span, 1), stemsUsed: s.stemsUsed, cached: s.cached },
+    measurements: { ...base, quality: q, secondsPerBeat: round(s.result.secondsPerBeat, 4), firstBarSec: round(bars[0], 2), endSec: round(end, 2), spanSec: round(span, 1), stemsUsed: s.stemsUsed, cached: s.cached, barTimes: bars },
     gates,
     message:
       status === 'pass'
@@ -386,7 +389,7 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
       if (st.state !== 'running') throw new Error(st.error ?? `stems ${st.state}`);
     }
   }
-  const { result: p, cached } = await probe<StemProbe>(ctx.id, { kind: 'stems', audio: ctx.audio, dir }, ctx.audioSha!, ['soundfile']);
+  const { result: p, cached } = await probe<StemProbe>(ctx.id, { kind: 'stems', audio: ctx.audio, dir }, ctx.audioSha!);
   let channels: number | null = null;
   const multi = join(dir, 'multi.v2.webm');
   if (existsSync(multi)) {

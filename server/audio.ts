@@ -15,7 +15,8 @@ import type { ScHit } from './sourcePick';
 /** Text compared loosely for track ids (never change it: non-Latin ids are hashes of it). */
 const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-const CACHE = resolve('.cache');
+/** Everything made from recordings. FRETBOARD_CACHE moves it (the pipeline's verify builds into a fresh one). */
+export const CACHE = resolve(process.env.FRETBOARD_CACHE || '.cache');
 const AUDIO = join(CACHE, 'audio');
 const STEMS = join(CACHE, 'stems', 'htdemucs');
 /** The mixer's stems: separate from STEMS so cached sync results (made from those) stay valid. */
@@ -25,11 +26,23 @@ const TMP = join(CACHE, 'tmp');
 const SYNC = join(CACHE, 'sync');
 for (const d of [AUDIO, SYNC]) mkdirSync(d, { recursive: true });
 
-/** uv arguments for the aligner's Python (scripts/sync.py, scripts/probe.py): `uv [...PY, script]`. */
-export const PY = ['run', '--quiet', '--python', '3.11', '--with', 'librosa==0.10.2.post1', '--with', 'numpy', 'python'];
-/** uv arguments for Demucs' Python environment, up to `python`. */
-export const DEMUCS_ENV = ['run', '--quiet', '--python', '3.11', '--with', 'demucs==4.0.1', '--with', 'torch==2.2.2', '--with', 'torchaudio==2.2.2', '--with', 'numpy<2', '--with', 'soundfile', 'python'];
+/**
+ * uv arguments for the aligner's Python (scripts/sync.py, scripts/probe.py): `uv [...PY, script]`.
+ * Exact Python and every package pinned (scripts/requirements-audio.txt, from `uv pip compile`), so
+ * two machines run the same numpy / scipy / numba / librosa.
+ */
+export const PYTHON = '3.11.17';
+export const AUDIO_REQUIREMENTS = 'scripts/requirements-audio.txt';
+export const DEMUCS_REQUIREMENTS = 'scripts/requirements-demucs.txt';
+export const PY = ['run', '--quiet', '--python', PYTHON, '--with-requirements', AUDIO_REQUIREMENTS, 'python'];
+/** uv arguments for Demucs' Python environment, up to `python` (scripts/requirements-demucs.txt). */
+export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-requirements', DEMUCS_REQUIREMENTS, 'python'];
 const DEMUCS = [...DEMUCS_ENV, '-m', 'demucs'];
+/**
+ * Demucs' random time shifts: 0 makes a split repeatable on the same device (its default, 1, shifts
+ * the input by a random offset every run). Measured in milestone 2: see docs/song-pipeline.md.
+ */
+export const DEMUCS_SHIFTS = 0;
 export const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
 
 export class AudioError extends Error {
@@ -145,8 +158,47 @@ export function trackInfo(id: string): TrackInfo | null {
   return { ...JSON.parse(readFileSync(meta, 'utf8')), id, stems: stemsOf(id), stemsReady: mixerReady(id) };
 }
 
-/** sha256 of a file's bytes. */
+const shaMemo = new Map<string, { at: string; sha: Promise<string> }>();
+/** sha256 of a file's bytes (remembered while the file's size and time stay the same). */
 export function fileSha256(path: string): Promise<string> {
+  try {
+    const st = statSync(path);
+    const at = `${st.size}:${st.mtimeMs}`;
+    const hit = shaMemo.get(path);
+    if (hit && hit.at === at) return hit.sha;
+    const sha = hashFile(path);
+    shaMemo.set(path, { at, sha });
+    sha.catch(() => shaMemo.delete(path));
+    return sha;
+  } catch {
+    return hashFile(path);
+  }
+}
+
+/**
+ * A request as a cache key: every file it names replaced by its content's sha256 (a folder by its
+ * files'), so a key never depends on where the checkout is, and a replaced file is never mistaken
+ * for the old one.
+ */
+export async function contentKeyOf(v: unknown): Promise<unknown> {
+  if (Array.isArray(v)) return Promise.all(v.map(contentKeyOf));
+  if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await contentKeyOf(x)])));
+  if (typeof v === 'string' && v.startsWith('/') && existsSync(v)) {
+    const st = statSync(v);
+    if (st.isFile()) return `sha256:${await fileSha256(v)}`;
+    if (st.isDirectory()) {
+      // A stems folder: its Demucs stems (not files made from them later, like harmonic.flac).
+      const files = readdirSync(v).filter((f) => /^(vocals|drums|bass|guitar|piano|other)\.(flac|mp3)$/.test(f)).sort();
+      return `dir:${(await Promise.all(files.map(async (f) => `${f}=${await fileSha256(join(v, f))}`))).join(',')}`;
+    }
+  }
+  return v;
+}
+
+/** What else a cached Python result depends on: the scripts and the pinned environment. */
+export const envKey = (...scripts: string[]) => [...scripts.map((f) => readFileSync(resolve('scripts', f))), PY.join(' '), readFileSync(resolve(AUDIO_REQUIREMENTS))];
+
+function hashFile(path: string): Promise<string> {
   return new Promise((ok, fail) => {
     const h = createHash('sha256');
     createReadStream(path)
@@ -334,7 +386,7 @@ export function ensureStems(id: string): Promise<string[]> {
   return once('stems:' + id, async () => {
     const t0 = Date.now();
     const demucs = (dev: string) =>
-      run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
+      run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
     let device = 'mps';
     try {
       await demucs('mps');
@@ -343,7 +395,7 @@ export function ensureStems(id: string): Promise<string[]> {
       device = 'cpu';
       await demucs('cpu');
     }
-    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, seconds: Math.round((Date.now() - t0) / 1000) }));
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
   });
 }
@@ -433,7 +485,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
       const demucs = (dev: string) =>
-        run('uv', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
+        run('uv', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
           env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' },
           onData: (d) => {
             const p = demucsProgress(d);
@@ -448,7 +500,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
         device = 'cpu';
         await demucs('cpu');
       }
-      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, seconds: Math.round((Date.now() - t0) / 1000) }));
+      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seconds: Math.round((Date.now() - t0) / 1000) }));
     } finally {
       rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
     }
@@ -669,12 +721,21 @@ export async function sync(body: any): Promise<unknown> {
  * The aligner on the track's recording with the given stems (cached by the request, the stems and
  * scripts/sync.py). Shared by the app (sync above) and the song pipeline, which pins its stems.
  */
-export function syncWithStems<T = unknown>(body: any, stems: AlignerStems, audio?: string): Promise<{ result: T; cached: boolean }> {
+export async function syncWithStems<T = unknown>(body: any, stems: AlignerStems, audio?: string): Promise<{ result: T; cached: boolean }> {
   const id = String(body.track ?? '');
   const req = { ...body, audio: audio ?? join(AUDIO, `${id}.m4a`), ...stems };
-  const key = createHash('sha1').update(JSON.stringify(req)).update(readFileSync(resolve('scripts/sync.py'))).digest('hex').slice(0, 16);
-  const file = join(SYNC, `${id}-${body.kind}-${key}.json`);
-  if (existsSync(file)) return Promise.resolve({ result: JSON.parse(readFileSync(file, 'utf8')), cached: true });
+  return contentKeyOf(req).then((k) => {
+    const h = createHash('sha1').update(JSON.stringify(k));
+    for (const x of envKey('sync.py')) h.update(x);
+    const key = h.digest('hex').slice(0, 16);
+    const file = join(SYNC, `${id}-${body.kind}-${key}.json`);
+    if (existsSync(file)) return { result: JSON.parse(readFileSync(file, 'utf8')) as T, cached: true };
+    return runSyncFile<T>(req, key, file);
+  });
+}
+
+function runSyncFile<T>(req: unknown, key: string, file: string): Promise<{ result: T; cached: boolean }> {
+  mkdirSync(SYNC, { recursive: true });
   return once('sync:' + key, async () => {
     const out = await run('uv', [...PY, 'scripts/sync.py'], JSON.stringify(req));
     writeFileSync(file, out);

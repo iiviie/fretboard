@@ -4,11 +4,11 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { appAlignerStems, fileSha256, PY, run, syncWithStems, type AlignerStems } from '../audio';
+import { appAlignerStems, CACHE, contentKeyOf, envKey, fileSha256, PY, run, syncWithStems, type AlignerStems } from '../audio';
 import { join, resolve } from 'node:path';
 
 export const ROOT = resolve('.');
-export const CACHE = join(ROOT, '.cache');
+export { CACHE };
 export const AUDIO = join(CACHE, 'audio');
 export const SYNC = join(CACHE, 'sync');
 export const STEMS4 = join(CACHE, 'stems', 'htdemucs');
@@ -21,20 +21,21 @@ export const sha256File = fileSha256;
 
 export const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 
-const scriptBytes = (name: string) => readFileSync(join(ROOT, 'scripts', name));
 
 /**
- * A probe (scripts/probe.py), cached in .cache/pipeline/<id>/ by the request, the probe's and the
- * aligner's code, and the audio file's hash. `withs`: extra Python packages (soundfile).
+ * A probe (scripts/probe.py), cached in .cache/pipeline/<id>/ by the request with every file it
+ * names replaced by its content's sha256, the probe's and the aligner's code, and the pinned
+ * Python environment: never by a path, so a checkout elsewhere (or a fresh cache) gets the same keys.
  */
-export async function probe<T>(id: string, req: Record<string, unknown>, audioSha: string, withs: string[] = []): Promise<{ result: T; cached: boolean }> {
+export async function probe<T>(id: string, req: Record<string, unknown>, audioSha: string): Promise<{ result: T; cached: boolean }> {
   const dir = join(PROBES, id);
   mkdirSync(dir, { recursive: true });
-  const key = createHash('sha1').update(JSON.stringify(req)).update(audioSha).update(scriptBytes('probe.py')).update(scriptBytes('sync.py')).update(withs.join(',')).digest('hex').slice(0, 16);
+  const h = createHash('sha1').update(JSON.stringify(await contentKeyOf(req))).update(audioSha);
+  for (const x of envKey('probe.py', 'sync.py')) h.update(x);
+  const key = h.digest('hex').slice(0, 16);
   const file = join(dir, `${req.kind}-${key}.json`);
   if (existsSync(file)) return { result: JSON.parse(readFileSync(file, 'utf8')), cached: true };
-  const args = [...PY.slice(0, -1), ...withs.flatMap((w) => ['--with', w]), 'python', 'scripts/probe.py'];
-  const out = await run('uv', args, JSON.stringify(req));
+  const out = await run('uv', [...PY, 'scripts/probe.py'], JSON.stringify(req));
   writeFileSync(file, out);
   return { result: JSON.parse(out), cached: false };
 }

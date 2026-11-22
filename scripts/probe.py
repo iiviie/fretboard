@@ -37,7 +37,7 @@ def sync_module():
 
 def versions(_req):
     out = {'python': sys.version.split()[0]}
-    for name in ['numpy', 'scipy', 'librosa', 'torch', 'demucs', 'soundfile']:
+    for name in ['numpy', 'scipy', 'numba', 'librosa', 'torch', 'demucs', 'soundfile']:
         try:
             out[name] = __import__(name).__version__
         except Exception:

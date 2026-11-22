@@ -4,7 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecipeTools } from './recipe';
-import { DEMUCS_ENV, PY, run, STEMS6 } from './run';
+import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SHIFTS } from '../audio';
+import { DEMUCS_ENV, PY, run, sha256, STEMS4, STEMS6 } from './run';
 
 const first = (s: string) => s.trim().split('\n')[0]?.trim() ?? '';
 
@@ -17,8 +18,9 @@ async function pyVersions(env: string[]): Promise<Record<string, string | null>>
 }
 
 const g = globalThis as { __pipelineTools?: Promise<RecipeTools> };
+const lockOf = (f: string) => sha256(readFileSync(f)).slice(0, 12);
 
-/** Versions of everything the build calls (once per process). `id`: whose stems' device to report. */
+/** Versions of everything the build calls (once per process). `id`: whose stems' devices to report. */
 export function toolVersions(id?: string): Promise<RecipeTools> {
   g.__pipelineTools ??= (async () => {
     const [lib, dem, ff, yt] = await Promise.all([
@@ -32,29 +34,36 @@ export function toolVersions(id?: string): Promise<RecipeTools> {
       librosa: lib.librosa ?? null,
       numpy: lib.numpy ?? null,
       scipy: lib.scipy ?? null,
+      numba: lib.numba ?? null,
       demucs: dem.demucs ?? null,
       torch: dem.torch ?? null,
       ffmpeg: ff ? ff.replace(/^ffmpeg version (\S+).*/, '$1') : null,
       ytDlp: yt,
       node: process.version,
-      demucsModel: 'htdemucs_6s',
+      demucsModel: 'htdemucs_6s (mixer, chords) + htdemucs (tab aligner)',
       demucsDevice: 'mps',
-      // server/audio.ts doesn't pass --shifts: Demucs' default, 1 random time shift.
-      demucsShifts: 1,
+      demucsShifts: DEMUCS_SHIFTS,
+      audioEnvLock: lockOf(AUDIO_REQUIREMENTS),
+      demucsEnvLock: lockOf(DEMUCS_REQUIREMENTS),
     };
   })();
   return g.__pipelineTools.then((t) => ({ ...t, demucsDevice: stemsDevice(id) ?? t.demucsDevice }));
 }
 
-/** The device the song's mixer stems were split on (separated.json), if they were. */
+/** The devices the song's stems were split on (separated.json of each split), if they were. */
 export function stemsDevice(id?: string): string | null {
-  const f = id ? join(STEMS6, id, 'separated.json') : '';
-  if (!f || !existsSync(f)) return null;
-  try {
-    return JSON.parse(readFileSync(f, 'utf8')).device ?? null;
-  } catch {
-    return null;
-  }
+  if (!id) return null;
+  const dev = (f: string) => {
+    try {
+      return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).device as string) ?? null : null;
+    } catch {
+      return null;
+    }
+  };
+  const six = dev(join(STEMS6, id, 'separated.json'));
+  const four = dev(join(STEMS4, id, 'separated.json'));
+  if (!six && !four) return null;
+  return six === four || !four ? six : `${six ?? '?'} (6-stem), ${four} (4-stem)`;
 }
 
 /** Fields where the build's tools differ from the recipe's. */
@@ -64,11 +73,9 @@ export function toolMismatches(pinned: RecipeTools, actual: RecipeTools): string
 
 /** What can still make two builds of the same recipe differ (listed in every report). */
 export const NONDETERMINISM = [
-  'Demucs runs with --shifts 1 (its default): one random time shift per split, so stems differ slightly between splits; and stems are only re-split when missing.',
-  'Demucs on Apple GPU (MPS) vs CPU (the fallback when MPS fails) gives slightly different stems; the device is recorded per split (separated.json).',
-  'The uv environments pin librosa 0.10.2.post1, demucs 4.0.1 and torch 2.2.2, but numpy (librosa env), scipy, numba, soundfile and Python 3.11.x patch versions float to whatever uv resolves.',
-  'Recordings are re-downloaded only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have a different sha256 (checked against the recipe).',
-  'Songsterr and flat.io serve the latest revision; the build checks it against the pinned revision but cannot fetch an older one. UG sheets can be edited (content hash checked).',
-  'The aligner cache key includes the absolute path of the audio file, so a checkout elsewhere recomputes (same numbers, different cache files).',
-  'ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded).',
+  'Demucs runs with --shifts 0 (no random time shift), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).',
+  'Recordings are downloaded again only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have another sha256 (checked against the recipe; verify says so).',
+  'Songsterr and flat.io serve only their latest revision, and UG sheets can be edited: the build checks the revision and the content hash against the recipe but cannot fetch an older one.',
+  'ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording and encodes the 4-stem mp3s and a requester file.',
+  'The Python environments are pinned exactly (Python 3.11.17, scripts/requirements-*.txt), but compiled wheels can still differ between CPU architectures.',
 ];

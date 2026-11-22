@@ -10,6 +10,8 @@ import { validateRecipe, type Recipe } from './recipe';
 import { comparisonTable, reportTable, type Report } from './report';
 import { repairSong } from './repair';
 import { resolveSong, type RefreshPart } from './resolve';
+import { compareReports, freshBuild } from './verify';
+import { toolVersions } from './tools';
 import { trackIdFor } from '../audio';
 
 export const SONGS = resolve('data/songs');
@@ -32,7 +34,9 @@ function flags(args: string[]) {
   const pos: string[] = [];
   const opt: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i] ?? '';
+    // --keep is a switch; every other option takes a value.
+    if (args[i] === '--keep') opt.keep = 'true';
+    else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i] ?? '';
     else pos.push(args[i]);
   }
   return { pos, opt };
@@ -77,6 +81,8 @@ export async function main(argv: string[]) {
     for (const id of pos) {
       console.error(`${id}: repairing`);
       const recipe = await repairSong(readRecipe(id), log);
+      // The tools this repair measured with are the ones the recipe now pins.
+      recipe.tools = await toolVersions(id);
       const v = validateRecipe(recipe);
       if (!v.ok) throw new Error(`repair made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
       write(recipeFile(id), recipe);
@@ -98,12 +104,29 @@ export async function main(argv: string[]) {
         recipe.tab = { ...recipe.tab, partIndex: n, partName: `part ${n} (variant)`, url: recipe.tab.url.replace(/t\d+$/, `t${n}`), chosenBecause: 'variant from the command line' };
       }
       const report = await buildSong(recipe, log);
-      const out = variant ? resolve(opt.out || `${id}.tab-part-${opt['tab-part']}.report.json`) : reportFile(id);
-      if (variant) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+      // --out: a report somewhere else (a variant, or verify's fresh build), never data/songs.
+      const out = opt.out ? resolve(opt.out) : variant ? resolve(`${id}.tab-part-${opt['tab-part']}.report.json`) : reportFile(id);
+      if (out !== reportFile(id)) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
       else write(out, report);
       console.log(reportTable(report));
       console.log(`(${Math.round((Date.now() - t0) / 1000)} s; ${out})\n`);
     }
+    return;
+  }
+  if (cmd === 'verify') {
+    const ids = pos.length ? pos : readdirSync(SONGS).filter((f) => f.endsWith('.recipe.json')).map((f) => f.replace(/\.recipe\.json$/, '')).sort();
+    let bad = 0;
+    for (const id of ids) {
+      readRecipe(id);
+      const committed = JSON.parse(readFileSync(reportFile(id), 'utf8')) as Report;
+      const { report, seconds, dir } = await freshBuild(id, log, opt.keep !== undefined);
+      const diffs = compareReports(committed, report);
+      const own = diffs.filter((d) => d.kind !== 'upstream' && d.kind !== 'tools');
+      console.log(`${id}: ${own.length ? 'DIFFERS' : 'same'} (fresh build ${seconds} s${opt.keep !== undefined ? `, kept in ${dir}` : ''})`);
+      for (const d of diffs) console.log(`  ${d.kind.padEnd(8)} ${d.what}`);
+      if (own.length) bad++;
+    }
+    if (bad) process.exitCode = 1;
     return;
   }
   if (cmd === 'report') {
@@ -112,5 +135,5 @@ export async function main(argv: string[]) {
     console.log(comparisonTable(reports, (r) => r.id.split('-').slice(-2).join('-')));
     return;
   }
-  throw new Error('usage: song resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url] | build <id>… | report [<id>…]');
+  throw new Error('usage: song verify [<id>…] [--keep] | resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url] | build <id>… | report [<id>…]');
 }

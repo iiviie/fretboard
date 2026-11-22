@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 
 /** Bump when a recipe or report changes shape or a stage changes what it measures. */
-export const PIPELINE = 1;
+export const PIPELINE = 2;
 
 export type ShiftSource = 'sheet' | 'scan' | 'requester';
 
@@ -146,6 +146,10 @@ export interface RecipeTools {
   demucsModel: string;
   demucsDevice: string;
   demucsShifts: number;
+  numba?: string | null;
+  /** sha256 (12 hex) of scripts/requirements-audio.txt / -demucs.txt: the exact Python packages. */
+  audioEnvLock?: string;
+  demucsEnvLock?: string;
 }
 
 export interface Recipe {
@@ -294,7 +298,10 @@ export const RECIPE_SCHEMA: Schema = {
       demucsModel: str,
       demucsDevice: str,
       demucsShifts: int,
-    }),
+      numba: nullable(str),
+      audioEnvLock: str,
+      demucsEnvLock: str,
+    }, ['python', 'librosa', 'numpy', 'scipy', 'demucs', 'torch', 'ffmpeg', 'ytDlp', 'node', 'demucsModel', 'demucsDevice', 'demucsShifts']),
     requesterLinks: obj({ chords: str, tab: str, audio: str }, []),
     resolvedAt: str,
   }, ['pipeline', 'requested', 'canonical', 'reference', 'recording', 'chords', 'tab', 'tools', 'requesterLinks', 'resolvedAt']),
