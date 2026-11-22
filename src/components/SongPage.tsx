@@ -13,6 +13,7 @@ import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek'
 import { chordPlayFrom, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
 import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
@@ -28,39 +29,6 @@ import SongHeader from './SongHeader';
 import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
 
 type Source = { kind: 'demo'; id: string } | { kind: 'ug'; url: string };
-
-interface Prefs {
-  transpose: number;
-  capo: number | null;
-  font: number;
-  simplify: boolean;
-  lefty: boolean;
-  bpm: number | null;
-  beatsPerChord: number | null;
-  pattern: number;
-  strum: boolean;
-  drums: boolean;
-  click: boolean;
-  loop: boolean;
-  /** What plays: the real recording (when found) or the built-in synth band. */
-  sound: 'recording' | 'synth';
-}
-
-const DEFAULT_PREFS: Prefs = {
-  transpose: 0,
-  capo: null,
-  font: 1,
-  simplify: false,
-  lefty: false,
-  bpm: null,
-  beatsPerChord: null,
-  pattern: 0,
-  strum: true,
-  drums: false,
-  click: true,
-  loop: false,
-  sound: 'recording',
-};
 
 /** A/B: the whole sheet moving in a window ("flow"), or only the lines around the current one ("focus"). */
 export type Layout = 'flow' | 'focus';
@@ -291,13 +259,15 @@ function SongView({ song, href }: { song: Song; href: string }) {
     strum: prefs.strum,
     drums: prefs.drums,
     click: prefs.click,
-    countIn: true,
+    countIn: prefs.countIn,
     loop: prefs.loop,
   };
   if (engine.current) Object.assign(engine.current.opts, opts);
 
   // A drag or swipe over the playing synth moves only the cue; the synth starts again once, when it settles.
   const startSynthRef = useRef<(from: number, countIn?: boolean) => void>(() => {});
+  const countInRef = useRef(prefs.countIn);
+  countInRef.current = prefs.countIn;
   const scrub = useMemo(() => new Scrub<number>((i) => startSynthRef.current(i, false)), []);
 
   const stopSynth = useCallback(() => {
@@ -329,7 +299,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
         },
       });
       engine.current = e;
-      e.start(from, countIn);
+      // A count-in only when it's switched on (and the start asks for one: never after a scrub).
+      e.start(from, countIn && countInRef.current);
       setSynthPlaying(true);
     },
     // opts is rebuilt every render; the engine reads live opts via Object.assign above.
@@ -824,6 +795,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
             </Row>
             <Row label="click" hint="A metronome tick on every beat.">
               <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
+            </Row>
+            <Row label="count-in" hint="Four clicks before the synth starts.">
+              <Switch label="Count-in" on={prefs.countIn} onChange={(v) => set('countIn', v)} />
             </Row>
             <Row label="beats each" hint="How long each chord lasts, in beats.">
               <Seg label="Beats per chord" options={[1, 2, 4, 8] as const} value={beatsPerChord as 4} onChange={(n) => set('beatsPerChord', n)} />

@@ -10,6 +10,7 @@ import { chordSequence, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
 import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
 import { songDetail, type SongDetail } from '../lib/songs';
 import { RecordingLine, StatusNote } from './SongState';
@@ -73,16 +74,6 @@ export default function ScorePage({ source }: { source: ScoreSource }) {
   );
 }
 
-interface Prefs {
-  bpm: number | null;
-  click: boolean;
-  sound: 'recording' | 'synth';
-  /** The song's chord names above the tab. */
-  chords: boolean;
-  /** The song's words, a line at a time, beside the tab. */
-  lyrics: boolean;
-}
-
 /** A/B for tabs: rows that turn like pages, or a tape that runs past a fixed playhead. */
 type TabLayout = 'page' | 'tape';
 
@@ -130,7 +121,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     songDetail(entry.id, ctl.signal).then(setDetail, () => {});
     return () => ctl.abort();
   }, [entry?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs<Prefs>('flat:' + score.id, { bpm: null, click: false, sound: 'recording', chords: true, lyrics: true }));
+  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs<Prefs>('flat:' + score.id, SCORE_DEFAULTS));
   useEffect(() => saveSongPrefs('flat:' + score.id, prefs), [score.id, prefs]);
   useEffect(() => pushRecent({ href, title, artist, type: 'tab' }), [href, title, artist]);
   const [layout, setLayoutState] = useState<TabLayout>(() => load<TabLayout>('tabLayout', 'tape'));
@@ -389,10 +380,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         setNow(null);
       });
       player.current = p;
-      p.start(from, countIn);
+      // A count-in only when it's switched on (and the start asks for one: never after a scrub).
+      p.start(from, countIn && prefs.countIn);
       setSynthPlaying(true);
     },
-    [events, score, bpm, prefs.click, loop, scrub],
+    [events, score, bpm, prefs.click, prefs.countIn, loop, scrub],
   );
   playSynthRef.current = playSynth;
   /** Part of a gesture over the playing synth: silent meanwhile (like a dragged tape), the cue follows. */
@@ -813,9 +805,14 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         {recRows && <Mixer stems={rec.stems} waiting={!recOn} />}
         {!recRows && recPending && <MixPending />}
         {!recRows && !recPending && (
-          <Row label="click" hint="A metronome tick on every beat.">
-            <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
-          </Row>
+          <>
+            <Row label="click" hint="A metronome tick on every beat.">
+              <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
+            </Row>
+            <Row label="count-in" hint="Four clicks before the synth starts.">
+              <Switch label="Count-in" on={prefs.countIn} onChange={(v) => set('countIn', v)} />
+            </Row>
+          </>
         )}
       </Group>
       <div className="setup-links">
