@@ -167,7 +167,7 @@ async function resolveRecording(
     log(`SoundCloud search failed: ${(e as Error).message}`);
     return { recording: null, none: { message: `The search for a recording failed (${(e as Error).message.slice(0, 160)}); nothing was chosen. Run resolve again, or supply a recording with --audio.`, candidatesConsidered: [] } };
   }
-  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, log });
+  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, log }, undefined, song);
   if (!c.chosen) return { recording: null, none: { message: c.message!, candidatesConsidered: c.candidates } };
   const h = c.chosen.hit;
   await installTrack(id, c.chosen.file, { duration: h.durationSec ?? c.chosen.probe.durationSec, ...song, source: { title: h.title, uploader: h.uploader, url: h.url } });
@@ -189,7 +189,11 @@ async function resolveChords(artist: string, title: string, link: string | undef
     url = r.name === 'ug' ? r.url : undefined;
     because = 'the learning list (src/data/library.ts) links this sheet';
   } else {
-    const { results } = await search(`${artist} ${title}`);
+    // UG answers 404 when a search finds nothing.
+    const { results } = await search(`${artist} ${title}`).catch((e) => {
+      if ((e as { status?: number }).status === 404) return { results: [] };
+      throw e;
+    });
     const p = appChordsPick(results, artist, title);
     if (!p) return null;
     url = p.hit.url;

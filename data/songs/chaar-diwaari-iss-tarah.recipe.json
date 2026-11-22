@@ -58,50 +58,7 @@
       }
     ]
   },
-  "recording": {
-    "url": "https://soundcloud.com/musicbytraj/isstarahflip",
-    "title": "Iss Tarah (T-Raj Flip)",
-    "uploader": "T-Raj",
-    "durationSec": 202.481,
-    "sha256": "893053c0ef51cf1483fb84efc5c1742106e85548d1c86e1deb406a230e25a913",
-    "chosenBecause": "already cached: the recording the app plays for this song today",
-    "candidatesConsidered": [
-      {
-        "title": "Iss Tarah (T-Raj Flip)",
-        "uploader": "T-Raj",
-        "url": "https://soundcloud.com/musicbytraj/isstarahflip",
-        "durationSec": 202.481,
-        "score": 1,
-        "chosen": true
-      },
-      {
-        "title": "crush iss tarah - 2hollis 4diwaari",
-        "uploader": "k0nkankanya",
-        "url": "https://soundcloud.com/k0nkankanya/crush-iss-tarah-2hollis",
-        "durationSec": 255.278,
-        "score": 1,
-        "chosen": false
-      },
-      {
-        "title": "Iss Tarah (cover) Chaar Diwaari ft. Sonu Nigam - kya maine koi mangi dua",
-        "uploader": "Subrat Kumar Pattanaik",
-        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-cover-chaar-diwaari",
-        "durationSec": 34.62,
-        "score": 1.5,
-        "rejected": "short",
-        "chosen": false
-      },
-      {
-        "title": "Iss Tarah (from Chaar Diwari) - acoustic (female) - kya maine koi maangi dua",
-        "uploader": "Subrat Kumar Pattanaik",
-        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-from-chaar-diwari",
-        "durationSec": 60.232,
-        "score": 1,
-        "rejected": "short",
-        "chosen": false
-      }
-    ]
-  },
+  "recording": null,
   "chords": {
     "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
     "version": 1,
@@ -135,5 +92,65 @@
     "demucsShifts": 1
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-22T01:53:43.385Z"
+  "resolvedAt": "2026-11-22T02:16:35.159Z",
+  "recordingNone": {
+    "message": "No recording of this song matching its known lengths (5:23, 5:24) was found: SoundCloud had 4 results; 3 of them are not the original (short, remix); 1 was downloaded and it isn't the song as released (\"crush iss tarah - 2hollis 4diwaari\": 255.3 s matches no known version (nearest -21%)). YouTube lists the song, but downloads from YouTube are blocked here. The chords and tab can still be played with the synth. To line them up with the record, supply a recording: `npm run song -- resolve \"Chaar Diwaari\" \"Iss Tarah\" --audio <audio file or link>`.",
+    "candidatesConsidered": [
+      {
+        "title": "crush iss tarah - 2hollis 4diwaari",
+        "uploader": "k0nkankanya",
+        "url": "https://soundcloud.com/k0nkankanya/crush-iss-tarah-2hollis",
+        "durationSec": 255.278,
+        "score": 1,
+        "chosen": false,
+        "rank": 1,
+        "versionMatch": null,
+        "probe": {
+          "sha256": "0b6d1c03e0797fd1af537570d60b8800523126ea3f0ef5a8e06fdc26ae9ade2f",
+          "durationSec": 255.278,
+          "tuningOffsetSemitones": 0.02,
+          "matchedVersion": null,
+          "nearestOff": -0.21,
+          "passes": false
+        },
+        "decision": "probe failed: 255.3 s matches no known version (nearest -21%)"
+      },
+      {
+        "title": "Iss Tarah (cover) Chaar Diwaari ft. Sonu Nigam - kya maine koi mangi dua",
+        "uploader": "Subrat Kumar Pattanaik",
+        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-cover-chaar-diwaari",
+        "durationSec": 34.62,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: short"
+      },
+      {
+        "title": "Iss Tarah (T-Raj Flip)",
+        "uploader": "T-Raj",
+        "url": "https://soundcloud.com/musicbytraj/isstarahflip",
+        "durationSec": 202.481,
+        "score": 1,
+        "rejected": "remix: \"flip\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: remix: \"flip\""
+      },
+      {
+        "title": "Iss Tarah (from Chaar Diwari) - acoustic (female) - kya maine koi maangi dua",
+        "uploader": "Subrat Kumar Pattanaik",
+        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-from-chaar-diwari",
+        "durationSec": 60.232,
+        "score": 1,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: short"
+      }
+    ]
+  }
 }

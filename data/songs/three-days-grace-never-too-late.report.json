@@ -3,8 +3,8 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T01:59:42.659Z",
-  "recipeHash": "bd13445aec9a5c7a",
+  "builtAt": "2026-11-22T02:17:46.140Z",
+  "recipeHash": "cff6666a58c63396",
   "stages": {
     "reference": {
       "status": "pass",
@@ -86,16 +86,25 @@
       "seconds": 0
     },
     "recording": {
-      "status": "fail",
+      "status": "pass",
       "measurements": {
-        "durationSec": 195.454,
-        "tuningOffsetSemitones": 0.19,
-        "rmsDb": -8.57,
-        "peak": 1.7161,
-        "clipFraction": 0.014134,
-        "silentFraction": 0.0069,
+        "durationSec": 205.983,
+        "tuningOffsetSemitones": 0.04,
+        "rmsDb": -26.6,
+        "peak": 0.5105,
+        "clipFraction": 0,
+        "silentFraction": 0,
         "longestInnerSilenceSec": 0,
-        "matchedVersion": null,
+        "matchedVersion": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 207.1,
+          "count": 1,
+          "labels": [
+            "songsterr 452 \"Never Too Late\" tempo map (part 3, revision 10468267, 2 tempo markers)"
+          ],
+          "off": -0.005
+        },
         "nearestVersion": {
           "source": "songsterr",
           "kind": "tab tempo map",
@@ -104,18 +113,18 @@
           "labels": [
             "songsterr 452 \"Never Too Late\" tempo map (part 3, revision 10468267, 2 tempo markers)"
           ],
-          "off": -0.056
+          "off": -0.005
         },
-        "sha256": "9ae3d41c36299ed9bf6c1f7fa0df636566c1df9bb5fb616fad32a68f4e805279",
-        "fileBytes": 2380536,
-        "cached": true,
-        "verdict": "fail"
+        "sha256": "c73573c76224f2bdc7e404870b504248c7474e1659e493717e8329b0f50935ea",
+        "fileBytes": 4156016,
+        "cached": false,
+        "verdict": "ok"
       },
       "gates": [
         {
           "name": "same file as recipe",
-          "value": "9ae3d41c3629",
-          "threshold": "sha256 9ae3d41c3629…",
+          "value": "c73573c76224",
+          "threshold": "sha256 c73573c76224…",
           "ok": true,
           "severity": "soft",
           "why": "Every measurement and sync time refers to one exact file.",
@@ -123,23 +132,23 @@
         },
         {
           "name": "matches a known version",
-          "value": "195.5 s; nearest 207.1 s songsterr tab tempo map (-5.6%)",
+          "value": "206 s ≈ 207.1 s songsterr tab tempo map (-0.5%)",
           "threshold": "within 2% of one",
-          "ok": false,
-          "severity": "hard",
+          "ok": true,
+          "severity": "soft",
           "why": "A sped-up copy, a remix or an edit matches no known cut of the song."
         },
         {
           "name": "tuning offset |semitones|",
-          "value": 0.19,
+          "value": 0.04,
           "threshold": "< 0.12",
-          "ok": false,
+          "ok": true,
           "severity": "hard",
           "why": "A sped-up or pitch-shifted copy sits between semitones."
         },
         {
           "name": "loudness (dBFS RMS)",
-          "value": -8.57,
+          "value": -26.6,
           "threshold": "≥ -35",
           "ok": true,
           "severity": "hard",
@@ -147,7 +156,7 @@
         },
         {
           "name": "clipped samples",
-          "value": 0.014,
+          "value": 0,
           "threshold": "≤ 0.05",
           "ok": true,
           "severity": "soft",
@@ -162,8 +171,8 @@
           "why": "A download with a hole in it."
         }
       ],
-      "message": "This recording looks wrong for the song: matches a known version, tuning offset |semitones| (195 s; known versions 207 s, 210 s, 211 s, 273 s).",
-      "seconds": 0
+      "message": "The recording is the tab tempo map cut (206 s) and sits in tune.",
+      "seconds": 1.6
     },
     "chords": {
       "status": "fail",
@@ -173,62 +182,56 @@
         "uniqueChords": 5,
         "unparsedChords": 0,
         "atDeclaredShift": {
-          "fit": 0.468,
-          "evenlySpread": 0.423,
-          "bestPossible": 0.509,
+          "fit": 0.569,
+          "evenlySpread": 0.531,
+          "bestPossible": 0.597,
           "skipped": 0,
-          "fitOverEven": 0.045,
-          "tempo": 107.67,
-          "cached": true
+          "fitOverEven": 0.038,
+          "tempo": 99.38,
+          "cached": false
         },
         "atShiftZero": {
-          "fit": 0.468,
-          "evenlySpread": 0.423,
-          "bestPossible": 0.509,
+          "fit": 0.569,
+          "evenlySpread": 0.531,
+          "bestPossible": 0.597,
           "skipped": 0,
-          "fitOverEven": 0.045,
-          "cached": true
+          "fitOverEven": 0.038,
+          "cached": false
         },
         "scan": {
           "fits": [
-            0.468,
-            0.626,
-            0.479,
-            0.535,
-            0.497,
+            0.569,
+            0.485,
             0.506,
-            0.525,
+            0.47,
+            0.479,
+            0.537,
             0.453,
-            0.519,
-            0.504,
+            0.528,
+            0.514,
             0.488,
-            0.539
+            0.515,
+            0.446
           ],
-          "bestShift": 1,
-          "secondShift": 11,
-          "margin": 0.087,
-          "cached": true
+          "bestShift": 0,
+          "secondShift": 5,
+          "margin": 0.032,
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
           "0": {
             "rank1": 4,
-            "bassMatch": 1,
-            "visibleChange": 4,
-            "n": 8
-          },
-          "1": {
-            "rank1": 7,
-            "bassMatch": 6,
-            "visibleChange": 5,
+            "bassMatch": 2,
+            "visibleChange": 3,
             "n": 8
           }
         },
         "tempo": {
-          "aligner": 107.67,
+          "aligner": 99.38,
           "reference": 150,
-          "ratio": 0.718,
-          "nearest": null
+          "ratio": 0.663,
+          "nearest": "2/3"
         }
       },
       "gates": [
@@ -243,15 +246,15 @@
         },
         {
           "name": "scan best = declared shift",
-          "value": "+1 vs 0",
+          "value": "0 vs 0",
           "threshold": "== (mod 12)",
-          "ok": false,
+          "ok": true,
           "severity": "hard",
           "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
         },
         {
           "name": "scan margin",
-          "value": 0.087,
+          "value": 0.032,
           "threshold": "≥ 0.03 (warn ≥ 0.02)",
           "ok": true,
           "severity": "soft",
@@ -259,7 +262,7 @@
         },
         {
           "name": "fit − evenlySpread",
-          "value": 0.045,
+          "value": 0.038,
           "threshold": "≥ 0.12",
           "ok": false,
           "severity": "hard",
@@ -275,7 +278,7 @@
         },
         {
           "name": "spot checks: bass right (of 8)",
-          "value": 1,
+          "value": 2,
           "threshold": "≥ 6",
           "ok": false,
           "severity": "hard",
@@ -283,15 +286,16 @@
         },
         {
           "name": "tempo vs reference",
-          "value": "107.7/150 ≈ 0.718",
+          "value": "99.4/150 ≈ 2/3: beat grid at the wrong metrical level",
           "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
           "ok": false,
-          "severity": "hard",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+          "severity": "soft",
+          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong.",
+          "caveat": "beats"
         }
       ],
-      "message": "The chords don't line up: the recording fits the sheet best +1 semitones from what it declares (0).",
-      "seconds": 0.3
+      "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: chord ranked first (of 8), spot checks: bass right (of 8)).",
+      "seconds": 6.8
     },
     "tab": {
       "status": "fail",
@@ -304,24 +308,20 @@
         "revision": "10468267",
         "ownLengthSec": 207.1,
         "quality": {
-          "warpCost": 0.236,
+          "warpCost": 0.146,
           "beatGrid": null,
-          "snappedToOnset": 0.151,
+          "snappedToOnset": 0.037,
           "sungPitchMatch": 0,
           "notesWhileSinging": 0,
           "onSungNote": 0,
-          "onsetWithin60ms": 0.156
+          "onsetWithin60ms": 0.043
         },
-        "secondsPerBeat": 0.388,
-        "firstBarSec": 57,
-        "endSec": 170.05,
-        "spanSec": 113.1,
-        "stemsUsed": [
-          "vocals",
-          "other",
-          "bass"
-        ],
-        "cached": true
+        "secondsPerBeat": 0.412,
+        "firstBarSec": 13.8,
+        "endSec": 146.55,
+        "spanSec": 132.7,
+        "stemsUsed": [],
+        "cached": false
       },
       "gates": [
         {
@@ -343,7 +343,7 @@
         },
         {
           "name": "onsetWithin60ms",
-          "value": 0.156,
+          "value": 0.043,
           "threshold": "≥ 0.7",
           "ok": false,
           "severity": "hard",
@@ -351,7 +351,7 @@
         },
         {
           "name": "tab inside the recording",
-          "value": "57–170.1 of 195.5 s",
+          "value": "13.8–146.5 of 206 s",
           "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
           "ok": true,
           "severity": "hard",
@@ -359,7 +359,7 @@
         },
         {
           "name": "span vs tab's own length",
-          "value": 0.454,
+          "value": 0.359,
           "threshold": "≤ 0.1",
           "ok": false,
           "severity": "soft",
@@ -367,7 +367,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (beat grid locked, onsetWithin60ms).",
-      "seconds": 0.3
+      "seconds": 6.2
     },
     "stems": {
       "status": "pass",
@@ -380,36 +380,36 @@
           "piano",
           "other"
         ],
-        "origSamples": 8619541,
+        "origSamples": 9083840,
         "stemSampleRates": [
           44100
         ],
         "stemSamples": {
-          "vocals": 8619541,
-          "drums": 8619541,
-          "bass": 8619541,
-          "guitar": 8619541,
-          "piano": 8619541,
-          "other": 8619541
+          "vocals": 9083840,
+          "drums": 9083840,
+          "bass": 9083840,
+          "guitar": 9083840,
+          "piano": 9083840,
+          "other": 9083840
         },
-        "residualDb": -22.93,
+        "residualDb": -19.98,
         "lagSamples": 0,
         "rmsShare": {
-          "vocals": 0.49,
-          "drums": 0.36,
-          "bass": 0.37,
-          "guitar": 0.512,
-          "piano": 0.001,
-          "other": 0.004
+          "vocals": 0.432,
+          "drums": 0.708,
+          "bass": 0.049,
+          "guitar": 0.137,
+          "piano": 0.032,
+          "other": 0.103
         },
         "multiChannels": 10,
         "separated": {
           "model": "htdemucs_6s",
           "device": "mps",
-          "seconds": 20
+          "seconds": 26
         },
-        "splitThisBuild": false,
-        "cached": true
+        "splitThisBuild": true,
+        "cached": false
       },
       "gates": [
         {
@@ -422,7 +422,7 @@
         },
         {
           "name": "same length as original",
-          "value": 8619541,
+          "value": 9083840,
           "threshold": "== original sample count",
           "ok": true,
           "severity": "hard",
@@ -438,7 +438,7 @@
         },
         {
           "name": "residual of the sum (dB)",
-          "value": -22.93,
+          "value": -19.98,
           "threshold": "≤ -15 (warn ≤ -8)",
           "ok": true,
           "severity": "soft",
@@ -446,14 +446,14 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0
+      "seconds": 38.1
     }
   },
   "overall": {
     "chords": "unsynced",
     "tab": "unsynced",
-    "recording": "fail",
-    "stems": "none",
+    "recording": "ok",
+    "stems": "ok",
     "blocked": [],
     "caveats": {}
   },

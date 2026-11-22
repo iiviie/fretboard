@@ -106,7 +106,7 @@ const toCandidate = (h: RankedHit): RecordingCandidate => ({
  * The choice itself, with downloading, probing and content measuring injected (so it can be tested
  * without audio). Deterministic given the same search results and the same measurements.
  */
-export async function chooseRecording(ranked: RankedHit[], versions: KnownVersion[], deps: ChooseDeps, maxProbed = MAX_PROBED): Promise<Choice> {
+export async function chooseRecording(ranked: RankedHit[], versions: KnownVersion[], deps: ChooseDeps, maxProbed = MAX_PROBED, song?: { artist: string; title: string }): Promise<Choice> {
   const log = deps.log ?? (() => {});
   const cands = ranked.map(toCandidate);
   const tried: { i: number; file: string; j: ReturnType<typeof judgeProbe> }[] = [];
@@ -175,11 +175,11 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       chosen = { hit: ranked[best.i], file: best.file, probe: c.probe!, because: `no candidate matched a known version; rank ${ranked[best.i].rank} is an unlisted cut (${best.j.why}) cleared by ${best.ev.join(' and ')}` };
     }
   }
-  return { chosen, candidates: cands, ...(chosen ? {} : { message: noneMessage(cands, versions) }) };
+  return { chosen, candidates: cands, ...(chosen ? {} : { message: noneMessage(cands, versions, song) }) };
 }
 
 /** What was found, plainly, and what the requester can supply. */
-export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[]): string {
+export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[], song = { artist: '<artist>', title: '<title>' }): string {
   const known = [...new Set(versions.map((v) => Math.round(v.durationSec)))].sort((a, b) => a - b);
   const len = known.length ? `its known length${known.length > 1 ? 's' : ''} (${known.map((s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`).join(', ')})` : 'any known length';
   const probed = cands.filter((c) => c.probe);
@@ -188,10 +188,10 @@ export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[
   const bits = [
     !cands.length ? 'SoundCloud had no results for it' : `SoundCloud had ${cands.length} result${cands.length > 1 ? 's' : ''}`,
     rejected.length ? `${rejected.length} of them ${rejected.length > 1 ? 'are' : 'is'} not the original (${kinds.join(', ')})` : '',
-    probed.length ? `${probed.length} ${probed.length > 1 ? 'were' : 'was'} downloaded and none is the song as released (${probed.map((c) => `"${c.title}": ${c.decision?.replace(/^probe failed: /, '')}`).join('; ')})` : 'none was close enough to try',
+    probed.length ? `${probed.length > 1 ? `${probed.length} were downloaded and none is` : '1 was downloaded and it isn\'t'} the song as released (${probed.map((c) => `"${c.title}": ${c.decision?.replace(/^probe failed: /, '')}`).join('; ')})` : 'none was close enough to try',
   ].filter(Boolean);
   const yt = versions.some((v) => v.source === 'youtube') ? ' YouTube lists the song, but downloads from YouTube are blocked here.' : '';
-  return `No recording of this song matching ${len} was found: ${bits.join('; ')}.${yt} The chords and tab can still be played with the synth. To line them up with the record, supply a recording: \`npm run song -- resolve "<artist>" "<title>" --audio <audio file or link>\`.`;
+  return `No recording of this song matching ${len} was found: ${bits.join('; ')}.${yt} The chords and tab can still be played with the synth. To line them up with the record, supply a recording: \`npm run song -- resolve "${song.artist}" "${song.title}" --audio <audio file or link>\`.`;
 }
 
 /* ---------------- downloading and probing candidates ---------------- */
