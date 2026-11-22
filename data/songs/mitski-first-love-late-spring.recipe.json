@@ -79,42 +79,206 @@
     ]
   },
   "recording": {
-    "url": "https://soundcloud.com/double-double-whammy/mitski-first-love-late-spring",
-    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A143470167",
-    "title": "Mitski :: First Love / Late Spring",
-    "uploader": "Double Double Whammy",
-    "durationSec": 280.392,
-    "sha256": "4d035c5c8a14a6713d8675c811377e6d61d7992ea55aa91f84ec49cbce3ff3ad",
-    "chosenBecause": "rank 1 of 1 SoundCloud candidates (its listed length matched a known version); probe: 280.4 s matches the youtube official audio 279.5 s (+0.3%), in tune (0)",
+    "url": "https://www.youtube.com/watch?v=DVIaDzs1EH4",
+    "title": "Mitski - First Love/Late Spring (Official Audio)",
+    "uploader": "Mitski",
+    "durationSec": 279,
+    "sha256": "27940f7fcc9aa233cbab679c8bccfa40c63c382dfe6e0b0c5b50072ec701ee04",
+    "chosenBecause": "rank 1 of 8 SoundCloud candidates (its listed length matched the primary known version); probe: 278.6 s matches the musicbrainz recording 278.6 s (+0%), in tune (0)",
     "candidatesConsidered": [
+      {
+        "title": "Mitski - First Love/Late Spring (Official Audio)",
+        "uploader": "Mitski",
+        "url": "https://www.youtube.com/watch?v=DVIaDzs1EH4",
+        "durationSec": 279,
+        "score": 2,
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 278.6,
+          "off": 0.001,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UC-GjYlrAWIHgwNDnbFHZ77g",
+        "source": "youtube",
+        "probe": {
+          "sha256": "27940f7fcc9aa233cbab679c8bccfa40c63c382dfe6e0b0c5b50072ec701ee04",
+          "durationSec": 278.64,
+          "tuningOffsetSemitones": 0,
+          "matchedVersion": {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 278.6,
+            "off": 0,
+            "primary": true
+          },
+          "nearestOff": 0,
+          "passes": true
+        },
+        "keyCheck": {
+          "sheetShift": 0,
+          "scanShift": 0,
+          "margin": 0.113,
+          "sheetUrl": "https://tabs.ultimate-guitar.com/tab/mitski/first-love-late-spring-chords-1752571"
+        },
+        "decision": "chosen: 278.6 s matches the musicbrainz recording 278.6 s (+0%), in tune (0); its key agrees with the sheet (0)"
+      },
+      {
+        "title": "First Love / Late Spring by Mitski (Music Video)",
+        "uploader": "mitskithoughts",
+        "url": "https://www.youtube.com/watch?v=L74SAP-rCbE",
+        "durationSec": 283,
+        "score": 2,
+        "chosen": false,
+        "rank": 2,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official audio",
+          "durationSec": 279.5,
+          "off": 0.013,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCC5i4X0BpfYkavpJ8d84fbA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "First Love/Late Spring; Mitski - Lyrics",
+        "uploader": "elita",
+        "url": "https://www.youtube.com/watch?v=QtWXe-9KPNw",
+        "durationSec": 279,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 3,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 278.6,
+          "off": 0.001,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCD0wSk7RdP9-GmOP3oFGpOA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Mitski - First Love / Late Spring (Lyrics) \"So please hurry leave me I can't breathe\" [TikTok Song]",
+        "uploader": "13Clouds",
+        "url": "https://www.youtube.com/watch?v=Enk-Lp5179M",
+        "durationSec": 279,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 4,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 278.6,
+          "off": 0.001,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCJA9x0SqfYcUdw8BXi27BfA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Mitski - First Love / Late Spring (lyrics)",
+        "uploader": "all about alternative indie",
+        "url": "https://www.youtube.com/watch?v=8RPXnMYf3MY",
+        "durationSec": 279,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 5,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 278.6,
+          "off": 0.001,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCAZz0ZJqtAFTPEzb-l20vXQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "mitski - first love/late spring (lyrics)",
+        "uploader": "pearly dewdrops",
+        "url": "https://www.youtube.com/watch?v=0eP4draTJ_0",
+        "durationSec": 280,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 6,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official audio",
+          "durationSec": 279.5,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCwgZzKgdBcHLofF5uZA7cqQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
       {
         "title": "Mitski :: First Love / Late Spring",
         "uploader": "Double Double Whammy",
         "url": "https://soundcloud.com/double-double-whammy/mitski-first-love-late-spring",
         "durationSec": 280.392,
         "score": 1.5,
-        "chosen": true,
-        "rank": 1,
+        "chosen": false,
+        "rank": 7,
         "versionMatch": {
           "source": "youtube",
           "kind": "official audio",
           "durationSec": 279.5,
-          "off": 0.003
+          "off": 0.003,
+          "primary": true
         },
-        "probe": {
-          "sha256": "4d035c5c8a14a6713d8675c811377e6d61d7992ea55aa91f84ec49cbce3ff3ad",
-          "durationSec": 280.393,
-          "tuningOffsetSemitones": 0,
-          "matchedVersion": {
-            "source": "youtube",
-            "kind": "official audio",
-            "durationSec": 279.5,
-            "off": 0.003
-          },
-          "nearestOff": 0.003,
-          "passes": true
+        "provenance": "third-party",
+        "uploaderSlug": "double-double-whammy",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Mitski: 'First Love' SXSW 2016 | NPR MUSIC FRONT ROW",
+        "uploader": "NPR Music",
+        "url": "https://www.youtube.com/watch?v=m1BGBdehZ6Q",
+        "durationSec": 252,
+        "score": 1,
+        "chosen": false,
+        "rank": 8,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UC4eYXhJI4-7wSWc8UNRwD4A",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "mitski - first love / late spring (español) | so please hurry leave me i can't breathe",
+        "uploader": "sweetblue.",
+        "url": "https://www.youtube.com/watch?v=76xCwiEMmAU",
+        "durationSec": 282,
+        "score": 1.5,
+        "rejected": "remix (description): \"edit\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official audio",
+          "durationSec": 279.5,
+          "off": 0.009,
+          "primary": true
         },
-        "decision": "chosen: 280.4 s matches the youtube official audio 279.5 s (+0.3%), in tune (0)"
+        "provenance": "third-party",
+        "uploaderSlug": "UCZdj1MDpyXBPI6nUs_2MZhw",
+        "source": "youtube",
+        "decision": "not tried: remix (description): \"edit\""
       },
       {
         "title": "First Love/Late Spring",
@@ -126,6 +290,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "artist",
+        "uploaderSlug": "mitskiofficial",
         "decision": "not tried: short"
       },
       {
@@ -138,6 +304,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-152667230",
         "decision": "not tried: version: \"acoustic\""
       },
       {
@@ -150,7 +318,24 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "ihrtclxriosongz",
         "decision": "not tried: speed: \"sped\""
+      },
+      {
+        "title": "Mitski - \"First Love / Late Spring\" (Recorded Live for World Cafe)",
+        "uploader": "World Cafe",
+        "url": "https://www.youtube.com/watch?v=F9r6xHLph14",
+        "durationSec": 244,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UC7nrQB0dRxdQpH8-y8glEDw",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
       },
       {
         "title": "Mitski -  First Love  Late Spring  (live)",
@@ -162,6 +347,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "xxcalliemariexx-777",
         "decision": "not tried: live: \"live\""
       },
       {
@@ -174,6 +361,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-971906429",
         "decision": "not tried: live: \"live\""
       },
       {
@@ -186,6 +375,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "touka0",
         "decision": "not tried: speed: \"slowed\""
       },
       {
@@ -198,6 +389,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-290278653",
         "decision": "not tried: speed: \"slowed\""
       },
       {
@@ -210,6 +403,23 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-971906429",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Live at Brooklyn Magazine: Mitski, \"First Love / Late Spring\"",
+        "uploader": "Northside Media Inc.",
+        "url": "https://www.youtube.com/watch?v=i8bO2fot_SM",
+        "durationSec": 235,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCrNFtg5do6eS_W2SkhMRuog",
+        "source": "youtube",
         "decision": "not tried: live: \"live\""
       },
       {
@@ -222,6 +432,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "president-of-justice-system",
         "decision": "not tried: live: \"live\""
       },
       {
@@ -234,6 +446,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "ezbw",
         "decision": "not tried: speed: \"sped\""
       },
       {
@@ -246,6 +460,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-216166417",
         "decision": "not tried: speed: \"slowed\""
       },
       {
@@ -258,6 +474,8 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "francisco-boy-carrera",
         "decision": "not tried: speed: \"slowed\""
       },
       {
@@ -270,7 +488,24 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "cowkoi5",
         "decision": "not tried: speed: \"nightcore\""
+      },
+      {
+        "title": "mitski - first love / late spring (live)",
+        "uploader": "eileen",
+        "url": "https://www.youtube.com/watch?v=vYQ7pTcc69g",
+        "durationSec": 110,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCKFbwvZwTfrdA6ejzuiIN9g",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
       },
       {
         "title": "Mitski - First love/Late spring(podcast version)",
@@ -282,10 +517,39 @@
         "chosen": false,
         "rank": null,
         "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "qrc7vmdky2js",
         "decision": "not tried: version: \"podcast version\""
       }
     ],
-    "origin": "search"
+    "keyCheck": {
+      "sheetShift": 0,
+      "scanShift": 0,
+      "margin": 0.113,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/mitski/first-love-late-spring-chords-1752571"
+    },
+    "provenance": "artist",
+    "uploaderSlug": "UC-GjYlrAWIHgwNDnbFHZ77g",
+    "origin": "search",
+    "youtube": {
+      "videoId": "DVIaDzs1EH4",
+      "channel": "Mitski",
+      "channelId": "UC-GjYlrAWIHgwNDnbFHZ77g",
+      "channelIsVerified": true,
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 138.9
+      },
+      "sourceSha256": "a962ae8c31b43613b4b546dea4e1ff9913fc5a84fb96a98636c328c1523395f6",
+      "channelProvenance": "artist",
+      "channelKind": "channel"
+    },
+    "sources": {
+      "youtube": "ok",
+      "soundcloud": "ok"
+    }
   },
   "chords": {
     "url": "https://tabs.ultimate-guitar.com/tab/mitski/first-love-late-spring-chords-1752571",
@@ -338,5 +602,5 @@
     "demucsEnvLock": "b93e7172a4c3"
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-22T04:02:33.837Z"
+  "resolvedAt": "2026-11-22T12:11:34.545Z"
 }
