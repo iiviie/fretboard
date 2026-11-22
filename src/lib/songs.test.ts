@@ -51,7 +51,7 @@ describe('a verdict becomes what the page does and says', () => {
     const c = shownFor('chords', { kind: 'checked', play: play({ follow: 'none', sync: null, why: 'The chords aren’t lined up: …' }) });
     expect(c).toMatchObject({ plays: true, follows: false, status: 'not lined up with this recording · try another version', statusHint: 'The chords aren’t lined up: …' });
     expect(c.statusShort!.length).toBeLessThan(c.status!.length);
-    expect(shownFor('tab', { kind: 'checked', play: play({ follow: 'none', sync: null }) }).status).toBe('not lined up with this recording · synth plays it in time');
+    expect(shownFor('tab', { kind: 'checked', play: play({ follow: 'none', sync: null }) }).status).toBe('not lined up with this recording · the tab won’t follow it');
   });
   it('no recording: the synth only, no status, and the offer to add one', () => {
     expect(shownFor('chords', { kind: 'checked', play: play({ track: null, sync: null, follow: 'none', recording: 'none', why: 'No recording …' }) })).toMatchObject({ plays: false, status: null, offer: 'add-recording' });
@@ -143,9 +143,13 @@ describe('notes that aren’t the song’s words', () => {
     expect(notWords('C#  x4666x')).toBe(true);
     expect(notWords('F(b5) = 1x1211')).toBe(true);
     expect(notWords('N.C.')).toBe(true);
+    expect(notWords('= x02210 ------> = x35543')).toBe(true);
     expect(notWords('Nobody can see')).toBe(false);
     const l = (text: string) => ({ kind: 'lyric' as const, text });
     const sec = { label: 'Outro', lines: [l('made-up last words'), l('******'), l('| h Hammer on'), l('| p Pull off'), l('******'), l('after the legend')] };
     expect(displaySections([sec], new Set()).shown[0].lines.map((x) => (x as { text: string }).text)).toEqual(['made-up last words', 'after the legend']);
+    // Fingerings under chords: the chords stay (as a chords line), the frets go.
+    const pair = { kind: 'pair' as const, chords: [{ id: 9, chord: 'Cm', col: 0 }], lyric: '= x35543 ------>' };
+    expect(displaySections([{ label: 'Intro', lines: [pair] }], new Set([9])).shown[0].lines[0]).toMatchObject({ kind: 'chords', chords: [{ id: 9 }] });
   });
 });

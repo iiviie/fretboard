@@ -195,7 +195,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   /* ---------- the song's chord sheet on the same recording: its words, chords and key ---------- */
   const chordsHref = entry?.views.find((v) => v.label === 'chords')?.href;
-  const { sheet, state: sheetState } = useChordSheet(entry, !!sync, (shownState.pending || synced.state.kind === 'loading') && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.tab));
+  const { sheet, state: sheetState } = useChordSheet(entry, !!synced.track, (shownState.pending || synced.state.kind === 'loading') && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords));
   // The words without a sheet's header, notes and chord definitions (display only, as on the chords page).
   const lyrics = useMemo(() => {
     if (!sheet) return null;
@@ -212,10 +212,13 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // Room for the names is kept from the start whenever they're expected (a chords view is linked
   // and the sheet may still come), so the staff stays put; once it can't come, the room goes.
   const sheetComing = sheetState === 'waiting' || sheetState === 'pending';
-  const chordsKnown = !!marks?.length || (!!chordsHref && sheetComing);
+  // The words and chords ride on the recording's time (the chords' own checked alignment); the
+  // tape's lanes need the tab's time too, so they're there only when the tab follows.
+  const wordsKnown = !!marks?.length || (!!chordsHref && sheetComing);
+  const chordsKnown = wordsKnown && (!!sync || sheetComing);
   const chordLane = prefs.chords && chordsKnown;
   // The words, a line at a time: offered whenever the song's words are (or are on their way).
-  const lyricsKnown = !!lyrics?.length || (!sheet && chordsKnown);
+  const lyricsKnown = !!lyrics?.length || (!sheet && wordsKnown);
   const lyricsOn = prefs.lyrics && lyricsKnown;
   // For checking the words' timing from the console while developing (times only).
   if (import.meta.env.DEV) Object.assign(window, { __lyr: lyrics?.map((l) => ({ start: l.start, end: l.end, section: l.section })) ?? null });
@@ -335,6 +338,19 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   useEffect(() => {
     if (!rec.playing) prevT.current = null;
   }, [rec.playing]);
+  // The record on its own (the tab not lined up): the words still follow it, through the chords'
+  // checked alignment; the tab's cue stays where it was put.
+  const lastFree = useRef('');
+  useFrames(free && rec.playing && !!lyrics, () => {
+    const t = rec.now();
+    const { line, word } = lyricAt(lyrics!, t);
+    const { line: at, sung } = lineAt(lyrics!, t);
+    const section = sectionAtTime(t);
+    const key = `${line}|${word}|${at}|${sung}|${section}`;
+    if (key === lastFree.current) return;
+    lastFree.current = key;
+    setNow((n) => ({ bar: n?.bar ?? cueBar, beat: -1, ev: n?.ev ?? -1, line, word, at, sung, section }));
+  });
 
   /* synth (the notation's own rhythm) */
   // A drag or swipe over the playing synth moves only the cue; it starts again once, when that settles, with no count-in.
@@ -475,6 +491,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // Clicking a chord name, a word or a line of the words jumps to that moment of the recording.
   const seekTime = useCallback(
     (t: number) => {
+      // The record on its own: a line of the words goes there in the recording.
+      if (free) return rec.seek(Math.max(0, t));
       if (!clock) return;
       lead.current = null;
       const beat = Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(t)));
@@ -488,7 +506,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       setCue(beat);
       if (playing) playSynth(beat);
     },
-    [clock, score, playing, useRec, rec, playSynth, inTab, showTime],
+    [clock, score, playing, useRec, free, rec, playSynth, inTab, showTime],
   );
 
   /** Where the page is now, paused: the recording's position (in the tab or not), or the synth's cue. */
@@ -813,7 +831,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <p className="facts">
           {facts.join(' · ')}
           {statusShown && <StatusNote shown={statusShown} />}
-          {!recOn && !statusShown && <span> · synth plays the notation’s rhythm</span>}
+          {!recOn && !statusShown && <span> · synth plays the tab in time</span>}
         </p>
       </div>
 

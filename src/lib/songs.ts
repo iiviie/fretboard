@@ -255,8 +255,8 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
           ? 'not checked against the recording'
           : view === 'chords'
             ? 'not lined up with this recording · try another version'
-            : 'not lined up with this recording · synth plays it in time';
-        const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · synth plays it in time';
+            : 'not lined up with this recording · the tab won’t follow it';
+        const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · the tab won’t follow';
         return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
       }
       const meta = p.follow === 'beats-unreliable' ? 'beats unchecked' : p.follow === 'approx' ? 'timing approximate' : null;
