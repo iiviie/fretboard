@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -70,5 +70,22 @@ describe('scratch requests', () => {
     expect(JSON.parse(readFileSync(join(songs, `${id}.recipe.json`), 'utf8'))).toMatchObject({ new: 'recipe' });
     expect(JSON.parse(readFileSync(join(songs, `${id}.report.json`), 'utf8'))).toMatchObject({ new: 'report' });
     expect(existsSync(s.dir)).toBe(false);
+  });
+  it('seeds a scratch cache with copies of the live song when the recording is kept', async () => {
+    const { seedScratch } = await import('./scratch');
+    const { live, songs, id, s } = setup();
+    const { createHash: h } = await import('node:crypto');
+    // The live recipe pins the live audio.
+    writeFileSync(join(songs, `${id}.recipe.json`), JSON.stringify({ recording: { sha256: h('sha256').update('old audio').digest('hex') } }));
+    const before = tree(live);
+    rmSync(join(s.dir, 'cache'), { recursive: true });
+    expect(await seedScratch(s, live, songs)).toBe(true);
+    expect(readFileSync(join(s.dir, 'cache', 'stems', 'htdemucs', id, 'other.mp3'), 'utf8')).toBe('old other');
+    expect(readdirSync(join(s.dir, 'cache', 'sync'))).toEqual([`${id}-chords-1111.json`]);
+    const after = Object.fromEntries(Object.entries(tree(live)).filter(([k]) => !k.startsWith('scratch/')));
+    expect(after).toEqual(Object.fromEntries(Object.entries(before).filter(([k]) => !k.startsWith('scratch/'))));
+    // Another recording pinned: nothing is seeded.
+    writeFileSync(join(songs, `${id}.recipe.json`), JSON.stringify({ recording: { sha256: 'f'.repeat(64) } }));
+    expect(await seedScratch({ ...s, dir: join(live, 'scratch', 'other') }, live, songs)).toBe(false);
   });
 });

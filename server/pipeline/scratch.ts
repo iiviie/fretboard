@@ -10,9 +10,9 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { CACHE, trackIdFor } from '../audio';
+import { CACHE, fileSha256, trackIdFor } from '../audio';
 import type { BuildOptions } from './build';
 import type { Recipe } from './recipe';
 import type { Report } from './report';
@@ -43,6 +43,11 @@ export async function requestSongScratch(
   mkdirSync(cacheOf(scratch), { recursive: true });
   mkdirSync(songsOf(scratch), { recursive: true });
   try {
+    // Keeping the pinned recording: seed the scratch cache with copies of the live song's recording,
+    // splits, probes and alignments (same contents, same cache keys), so only what the request
+    // changes is computed. Copies, never links: the live files are never written to.
+    const refresh = opts.refresh ?? [];
+    if (!opts.audio && !refresh.includes('recording') && !refresh.includes('all')) await seedScratch(scratch, CACHE);
     await new Promise<void>((ok, fail) => {
       const p = spawn(resolve('node_modules/.bin/vite-node'), ['-c', 'scripts/song.config.ts', 'scripts/song.ts', 'request-scratch'], {
         env: { ...process.env, FRETBOARD_CACHE: cacheOf(scratch), FRETBOARD_SONGS_OUT: songsOf(scratch), FRETBOARD_PROGRESS: '1' },
@@ -74,6 +79,30 @@ export async function requestSongScratch(
     discardSong(scratch);
     throw e;
   }
+}
+
+/** Copy the live song's cache entries into the scratch cache when the live recording is the recipe's. */
+export async function seedScratch(scratch: Scratch, live: string, songs = SONGS) {
+  const id = scratch.id;
+  const recipeF = join(songs, `${id}.recipe.json`);
+  const audio = join(live, 'audio', `${id}.m4a`);
+  if (!existsSync(recipeF) || !existsSync(audio)) return false;
+  const pinned = (JSON.parse(readFileSync(recipeF, 'utf8')) as Recipe).recording?.sha256;
+  if (!pinned || (await fileSha256(audio)) !== pinned) return false;
+  const to = cacheOf(scratch);
+  for (const ext of ['m4a', 'json']) {
+    const f = join(live, 'audio', `${id}.${ext}`);
+    if (existsSync(f)) cpSync(f, join(to, 'audio', `${id}.${ext}`));
+  }
+  for (const d of [['stems', 'htdemucs'], ['stems', 'htdemucs_6s']]) {
+    const f = join(live, ...d, id);
+    if (existsSync(f)) cpSync(f, join(to, ...d, id), { recursive: true });
+  }
+  const probes = join(live, 'pipeline', id);
+  if (existsSync(probes)) cpSync(probes, join(to, 'pipeline', id), { recursive: true, filter: (src) => !src.includes(`${id}/candidates`) });
+  const sync = join(live, 'sync');
+  if (existsSync(sync)) for (const f of readdirSync(sync).filter((x) => x.startsWith(`${id}-chords-`) || x.startsWith(`${id}-notes-`))) cpSync(join(sync, f), join(to, 'sync', f));
+  return true;
 }
 
 /** Throw the scratch result away: the live song stays exactly as it was. */
