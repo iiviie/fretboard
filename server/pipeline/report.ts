@@ -20,9 +20,10 @@ export interface Gate {
    * A soft gate whose failure leaves the result usable with a caveat: 'beats' (the beat grid is at
    * the wrong metrical level or unverified: chords line up, the beat display may not), 'drift' (the
    * source changed since the recipe: the build judged what is there now), 'weak' (in the warning
-   * band of a two-level gate: usable, but closer to failing than a good song is).
+   * band of a two-level gate: usable, but closer to failing than a good song is), 'requester' (the
+   * requester supplied this recording: it is used as they asked, labelled unverified).
    */
-  caveat?: 'beats' | 'drift' | 'weak';
+  caveat?: 'beats' | 'drift' | 'weak' | 'requester';
 }
 
 export interface StageReport {
@@ -115,7 +116,8 @@ export function stageStatus(gates: Gate[]): Status {
   return 'pass';
 }
 
-export const skipped = (message: string): StageReport => ({ status: 'skipped', measurements: {}, gates: [], message, seconds: 0 });
+/** A stage that didn't run. `available`: its content exists (playable with the synth) but couldn't be lined up. */
+export const skipped = (message: string, available = false): StageReport => ({ status: 'skipped', measurements: available ? { available: true } : {}, gates: [], message, seconds: 0 });
 
 /** A stage that threw: a failure with the real message, never a crash of the build. */
 export const crashed = (e: unknown, seconds: number, measurements: Record<string, unknown> = {}): StageReport => {
@@ -136,7 +138,7 @@ export function overallOf(stages: Record<StageName, StageReport>): Overall {
   const caveats: Overall['caveats'] = {};
   const verdict = (name: StageName): SyncVerdict => {
     const s = stages[name];
-    if (s.status === 'skipped') return 'none';
+    if (s.status === 'skipped') return s.measurements.available ? 'unsynced' : 'none';
     const notOk = s.gates.filter((g) => g.ok !== true);
     const usable = s.status === 'pass' || (s.status === 'warn' && notOk.every((g) => g.caveat));
     if (recFailed) {

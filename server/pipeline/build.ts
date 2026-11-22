@@ -9,13 +9,14 @@ import { scoreFromFlat, type Score } from '../../src/lib/flat';
 import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
-import { downloadTrack, startStems, stemStatus } from '../audio';
+import { ensurePinnedTrack, startStems, stemStatus } from '../audio';
 import { flatScore, getTab, songsterr } from '../ug';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
 import { knownVersions, matchVersion, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
 import { AUDIO, probe, run, runSync, sha256, sha256File, since, STEMS6 } from './run';
 import { finalizeRecording, tabGates } from './judge';
+import type { RecProbe } from './recording';
 import { mod12 } from './sheetShift';
 import { tempoGate } from './tempo';
 import { THRESHOLDS as T } from './thresholds';
@@ -51,6 +52,17 @@ interface Ctx {
   matched: { version: KnownVersion; off: number } | null;
   refBpm: number | null;
   log: Log;
+  opts: BuildOptions;
+}
+
+export interface BuildOptions {
+  /**
+   * Measure this file instead of the track's own (resolve checking a candidate recording as an
+   * unlisted cut). The track's cache is left alone, and no stems are read or split.
+   */
+  audio?: string;
+  /** Only these stages (the others are skipped). */
+  only?: StageName[];
 }
 
 /* ---------------- reference ---------------- */
@@ -91,23 +103,14 @@ function referenceStage(ctx: Ctx): StageReport {
 
 /* ---------------- recording ---------------- */
 
-interface RecProbe {
-  durationSec: number;
-  tuningOffsetSemitones: number;
-  rmsDb: number;
-  peak: number;
-  clipFraction: number;
-  silentFraction: number;
-  longestInnerSilenceSec: number;
-}
-
 async function recordingStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();
   const rec = ctx.recipe.recording!;
-  if (!existsSync(ctx.audio)) {
-    // Not a search: the recipe's own link, downloaded as server/audio.ts does.
-    ctx.log(`downloading the pinned recording ${rec.url}`);
-    await downloadTrack(ctx.id, rec.url, { duration: rec.durationSec, artist: ctx.recipe.requested.artist, title: ctx.recipe.requested.title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } });
+  if (!ctx.opts.audio) {
+    // Not a search: the recipe's own link, downloaded (as the app does) when the cache holds
+    // nothing or another recording.
+    if (!existsSync(ctx.audio)) ctx.log(`downloading the pinned recording ${rec.url}`);
+    await ensurePinnedTrack(ctx.id, rec, { artist: ctx.recipe.requested.artist, title: ctx.recipe.requested.title });
   }
   ctx.audioSha = await sha256File(ctx.audio);
   const { result: p, cached } = await probe<RecProbe>(ctx.id, { kind: 'recording', audio: ctx.audio }, ctx.audioSha);
@@ -183,8 +186,8 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
   const unparsed = req.chords.filter((x) => !x.pcs.length).length;
 
   // The app's aligner at the declared sounding shift, and at 0 (what the app does today).
-  const atShift = await runSync<ChordSync>(ctx.id, { track: ctx.id, ...shifted }, 'none');
-  const atZero = mod12(shift) === 0 ? atShift : await runSync<ChordSync>(ctx.id, { track: ctx.id, ...req }, 'none');
+  const atShift = await runSync<ChordSync>(ctx.id, { track: ctx.id, ...shifted }, 'none', ctx.opts.audio);
+  const atZero = mod12(shift) === 0 ? atShift : await runSync<ChordSync>(ctx.id, { track: ctx.id, ...req }, 'none', ctx.opts.audio);
   const { result: scan, cached } = await probe<Scan>(ctx.id, { kind: 'chordscan', audio: ctx.audio, beatsPerBar: req.beatsPerBar, chords: req.chords, spotShifts: [mod12(shift), 0], spotCount: T.chords.spotCount }, ctx.audioSha!);
 
   const q = atShift.result.quality;
@@ -269,7 +272,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   const base = { notes: req.notes.length, bars: score.measures.length, notatedBpm: score.bpm, tempoIsReal: !!score.tempoIsReal, melody: score.melody, revision, ownLengthSec: own ? round(own.seconds, 1) : null };
   let s: Awaited<ReturnType<typeof runSync<NoteSync>>>;
   try {
-    s = await runSync<NoteSync>(ctx.id, { track: ctx.id, ...req }, t.alignerStems);
+    s = await runSync<NoteSync>(ctx.id, { track: ctx.id, ...req }, t.alignerStems, ctx.opts.audio);
   } catch (e) {
     // An aligner crash is this stage's failure, with the real message, not the build's.
     const r = crashed(e, since(t0), base);
@@ -374,14 +377,15 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
 
 /* ---------------- the build ---------------- */
 
-export async function buildSong(recipe: Recipe, log: Log = () => {}): Promise<Report> {
+export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: BuildOptions = {}): Promise<Report> {
   const id = recipe.canonical.id;
-  const ctx: Ctx = { recipe, id, audio: join(AUDIO, `${id}.m4a`), audioSha: null, durationSec: null, versions: [], matched: null, refBpm: null, log };
+  const ctx: Ctx = { recipe, id, audio: opts.audio ?? join(AUDIO, `${id}.m4a`), audioSha: null, durationSec: null, versions: [], matched: null, refBpm: null, log, opts };
   const stages = {} as Record<StageName, StageReport>;
-  const step = async (name: StageName, applies: boolean, why: string, fn: () => Promise<StageReport> | StageReport) => {
+  const step = async (name: StageName, applies: boolean, why: string, fn: () => Promise<StageReport> | StageReport, available = false) => {
     const t0 = Date.now();
+    if (opts.only && !opts.only.includes(name)) return (stages[name] = skipped('Not measured in this run.'));
     log(`${name}…`);
-    if (!applies) return (stages[name] = skipped(why));
+    if (!applies) return (stages[name] = skipped(why, available));
     try {
       stages[name] = await fn();
     } catch (e) {
@@ -389,13 +393,15 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}): Promise<Re
     }
   };
   await step('reference', true, '', () => referenceStage(ctx));
-  await step('recording', !!recipe.recording, 'No recording was found for this song.', () => recordingStage(ctx));
+  await step('recording', !!recipe.recording, recipe.recordingNone?.message ?? 'No recording was found for this song.', () => recordingStage(ctx));
   const haveAudio = stages.recording.status !== 'skipped' && !!ctx.audioSha;
-  await step('chords', !!recipe.chords && haveAudio, recipe.chords ? 'No recording to line the chords up with.' : 'No chord sheet for this song.', () => chordsStage(ctx));
-  await step('tab', !!recipe.tab && haveAudio, recipe.tab ? 'No recording to line the tab up with.' : 'No tab for this song.', () => tabStage(ctx));
-  await step('stems', haveAudio, 'No recording to split.', () => stemsStage(ctx));
+  // Without a recording the chords and tab are still there to play with the synth: unsynced, not none.
+  const noRec = 'There is no recording to line them up with, so they play with the synth only.';
+  await step('chords', !!recipe.chords && haveAudio, recipe.chords ? `The chords are here, but not lined up: ${noRec}` : 'No chord sheet for this song.', () => chordsStage(ctx), !!recipe.chords);
+  await step('tab', !!recipe.tab && haveAudio, recipe.tab ? `The tab is here, but not lined up: ${noRec}` : 'No tab for this song.', () => tabStage(ctx), !!recipe.tab);
+  await step('stems', haveAudio && !opts.audio, 'No recording to split.', () => stemsStage(ctx));
   // The recording's final verdict may rest on the content: an unlisted cut whose chords or tab pass.
-  finalizeRecording(stages.recording, stages.chords, stages.tab);
+  finalizeRecording(stages.recording, stages.chords, stages.tab, undefined, recipe.recording?.origin === 'requester');
   const actual = await toolVersions(id);
   const overall = overallOf(stages);
   for (const b of overall.blocked) stages[b].blockedBy = 'recording';

@@ -276,7 +276,7 @@ describe("today's selection rules", () => {
     expect(s.map((c) => [c.url, c.score, c.rejected ?? ''])).toEqual([
       ['page/3', 2, ''],
       ['page/2', 1, ''],
-      ['page/1', 2, 'reject:remix'],
+      ['page/1', 2, 'remix: "remix"'],
       ['api/4', 2, 'short'],
     ]);
     expect(findSourcePick(s)?.url).toBe('page/3');

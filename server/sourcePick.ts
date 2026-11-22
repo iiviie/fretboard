@@ -1,13 +1,86 @@
 /**
  * Choosing a song's recording from SoundCloud search results: pure functions, shared by the app's
- * findSource (server/audio.ts) and the song pipeline's resolve (server/pipeline), so the two never
- * disagree about which hit is the song.
+ * findSource (server/audio.ts) and the song pipeline's resolve (server/pipeline/recording.ts), so
+ * the two never disagree about which hit is the song.
+ *
+ * 1. Filter: a title that says it is something else than the plain recording (a remix, a sped-up
+ *    copy, a cover by another performer…) is rejected. Only what the title adds to the song's own
+ *    name is judged, with whole words, after Unicode normalisation ("𝙨𝙥𝙚𝙚𝙙 𝙪𝙥" is "speed up";
+ *    "Oliver" is not "live", "edition" is not "edit").
+ * 2. Score: title words + artist (findSource's score).
+ * 3. Rank by evidence available before downloading: a length that matches a known version of the
+ *    song (reference.ts) first, then score, then closeness. A hit that matches no version goes to
+ *    the back, not out (it may be an unlisted cut).
  */
+import { matchVersion, type KnownVersion } from './pipeline/reference';
 
-/** Text compared loosely: any script, case, spacing and punctuation ignored ("a / b" = "a b"). */
-export const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Small capitals NFKC leaves alone ("ꜱʟᴏᴡᴇᴅ"), mapped to plain letters. */
+const SMALL_CAPS: Record<string, string> = {
+  ᴀ: 'a', ʙ: 'b', ᴄ: 'c', ᴅ: 'd', ᴇ: 'e', ꜰ: 'f', ɢ: 'g', ʜ: 'h', ɪ: 'i', ᴊ: 'j', ᴋ: 'k', ʟ: 'l', ᴍ: 'm',
+  ɴ: 'n', ᴏ: 'o', ᴘ: 'p', ǫ: 'q', ʀ: 'r', ꜱ: 's', ᴛ: 't', ᴜ: 'u', ᴠ: 'v', ᴡ: 'w', ʏ: 'y', ᴢ: 'z',
+};
 
-export const REJECT = /remix|cover|slowed|sped|speed|reverb|nightcore|instrumental|karaoke|live|edit|rework|8d|lofi|lo-fi|acoustic version|mashup/i;
+/**
+ * Text compared loosely: compatibility forms folded (fancy "math" letters, full-width, superscript),
+ * small capitals and combining marks dropped, case folded, every run of punctuation or spacing one
+ * space. Any script is kept.
+ */
+export const loose = (s: string) =>
+  s
+    .normalize('NFKC')
+    .replace(/[ᴀ-ᴢʙʜɪʟɴʀʏɢꜰꜱꞯǫ]/g, (c) => SMALL_CAPS[c] ?? c)
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Words (on loose text) that say a hit isn't the plain recording. Each entry: the phrase, matched
+ * as whole words, and the reason recorded for it.
+ */
+const NOT_THE_RECORDING: [RegExp, string][] = [
+  [/\b(?:remix|rmx|remixed|bootleg|vip mix|flip|flipped|remodel|rework|reworked|refix|mashup|mash up|medley|edit|extended|re edit)\b/, 'remix'],
+  [/\b(?:sped|speed|spedup|speedup|nightcore|daycore|slowed|slow down|slowed down|reverb|reverbed|chopped|screwed|8d|bass boosted|bassboosted|pitched|pitch shifted)\b/, 'speed'],
+  [/\b(?:cover|covered|tribute|parody|karaoke|instrumental|acapella|a cappella|backing track|minus one|music box|lullaby|8 bit|lofi|lo fi)\b/, 'cover'],
+  [/\b(?:live|unplugged|session|sessions|concert|rehearsal|demo|bbc)\b/, 'live'],
+  [/\b(?:(?:electric|acoustic|piano|orchestral|stripped|podcast|alternate|alt|guitar|drum|bass|violin|cello|russian|spanish|female|male|tiktok) version|acoustic|vinyl|vinyl rip)\b/, 'version'],
+  [/\b(?:drop [a-g](?: sharp| flat)?|[a-g] standard|half step down|tuned down)\b/, 'retuned'],
+  [/\b(?:skip a minute|1 hour|\d+ hours?|loop|looped|reaction|tutorial|lesson|playthrough|how to play)\b/, 'not the song'],
+  [/(?:^| )x(?: |$)/, 'mashup'],
+  [/на русском|\bin russian\b/, 'cover'],
+];
+
+/** Why a title isn't the plain recording, judged only on what it adds to the song's own name; or null. */
+export function titleRejection(hitTitle: string, artist: string, title: string): string | null {
+  let rest = ` ${loose(hitTitle)} `;
+  // Remove the song's own words (and the artist's) once each: "Live Forever" may be the song.
+  for (const w of [...loose(title).split(' '), ...loose(artist).split(' ')]) if (w) rest = rest.replace(` ${w} `, ' ');
+  for (const [re, why] of NOT_THE_RECORDING) {
+    const m = re.exec(rest);
+    if (m) return `${why}: "${m[0].trim()}"`;
+  }
+  return null;
+}
+
+/**
+ * "Performer - Song (Artist)": a title naming another performer first and the artist only in
+ * brackets is a cover ("Spyglass - Song (Original Artist)"). Null when it isn't one.
+ */
+export function otherPerformer(hitTitle: string, artist: string, title: string): string | null {
+  const a = loose(artist).replace(/^the /, '');
+  const t = loose(title);
+  const parts = hitTitle.split(/\s+[-–—|:]+\s*|\s*[-–—|:]+\s+|\/\//).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2 || !a) return null;
+  const inBrackets = (s: string) => [...s.matchAll(/\(([^)]*)\)|\[([^\]]*)\]/g)].some((m) => loose(m[1] ?? m[2] ?? '').includes(a));
+  const withoutBrackets = (s: string) => loose(s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
+  const songSide = parts.findIndex((p) => withoutBrackets(p).includes(t));
+  if (songSide < 0) return null;
+  const performer = parts.filter((_, i) => i !== songSide).map(withoutBrackets).join(' ').trim();
+  if (!performer || performer.includes(a) || a.includes(performer)) return null;
+  // The artist must be credited somewhere else (in brackets), or this is just an odd title.
+  return inBrackets(hitTitle) ? `another performer: "${performer}"` : null;
+}
 
 /** A SoundCloud search hit as yt-dlp's --flat-playlist -j gives it. */
 export interface ScHit {
@@ -30,9 +103,12 @@ export interface ScoredHit {
   durationSec: number | null;
   /** Title words + artist match: 1 per full title, +1 uploader is the artist, +0.5 artist named in the title. */
   score: number;
-  /** Why it is skipped ("short", "reject:remix"), or absent. */
+  /** Why it is skipped ("short", "remix: \"flip\""), or absent. */
   rejected?: string;
 }
+
+/** Below this score a hit isn't taken to be the song at all (findSource's rule). */
+export const MIN_SCORE = 0.8;
 
 /** Every hit with its score and why it would be skipped; best first (skipped ones last). */
 export function scoreCandidates(hits: ScHit[], artist: string, title: string): ScoredHit[] {
@@ -44,13 +120,13 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
     .filter((w) => w.length > 2 || /[^\x00-\x7f]/.test(w));
   return hits
     .map((h) => {
-      const t = (h.title ?? '').toLowerCase();
+      const t = loose(h.title ?? '');
       let score = words.filter((w) => t.includes(w)).length / Math.max(1, words.length);
       const up = norm(h.uploader ?? '');
       // An empty name on either side matches everything: it must not count.
       if (a && up && (up.includes(a) || a.includes(up))) score += 1;
       else if (a && norm(t).includes(a)) score += 0.5;
-      const rejected = (h.duration ?? 0) <= 90 ? 'short' : REJECT.test(h.title ?? '') ? `reject:${REJECT.exec(h.title ?? '')![0].toLowerCase()}` : undefined;
+      const rejected = (h.duration ?? 0) <= 90 ? 'short' : titleRejection(h.title ?? '', artist, title) ?? otherPerformer(h.title ?? '', artist, title) ?? undefined;
       return {
         title: h.title ?? '',
         uploader: h.uploader ?? '',
@@ -64,5 +140,30 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
     .sort((x, y) => Number(!!x.rejected) - Number(!!y.rejected) || y.score - x.score);
 }
 
-/** findSource's pick: the best-scoring hit not rejected, if it scores ≥ 0.8. */
-export const findSourcePick = <T extends { rejected?: string; score: number }>(scored: T[]) => scored.find((c) => !c.rejected && c.score >= 0.8) ?? null;
+export interface RankedHit extends ScoredHit {
+  /** The known version its listed length matches (within the recording tolerance), or null. */
+  versionMatch: { source: string; kind: string; durationSec: number; off: number } | null;
+  /** Position in the download order (1 = first), or null when it won't be tried. */
+  rank: number | null;
+}
+
+/**
+ * The download order: hits that are the song (not rejected, score ≥ MIN_SCORE), those whose listed
+ * length matches a known version first, then by score, then by how close the length is to the
+ * nearest version. The rest follow with rank null.
+ */
+export function rankCandidates(scored: ScoredHit[], versions: KnownVersion[]): RankedHit[] {
+  const nearestOff = (d: number | null) => (d === null || !versions.length ? Infinity : Math.min(...versions.map((v) => Math.abs(d / v.durationSec - 1))));
+  const withMatch = scored.map((h, i) => {
+    const m = h.durationSec === null ? null : matchVersion(h.durationSec, versions);
+    return { h, i, eligible: !h.rejected && h.score >= MIN_SCORE, versionMatch: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off } : null, near: nearestOff(h.durationSec) };
+  });
+  const order = withMatch.sort(
+    (x, y) => Number(y.eligible) - Number(x.eligible) || Number(!!y.versionMatch) - Number(!!x.versionMatch) || y.h.score - x.h.score || x.near - y.near || x.i - y.i,
+  );
+  let n = 0;
+  return order.map((x) => ({ ...x.h, versionMatch: x.versionMatch, rank: x.eligible ? ++n : null }));
+}
+
+/** findSource's pick without known versions: the best-scoring hit not rejected, if it scores ≥ MIN_SCORE. */
+export const findSourcePick = <T extends { rejected?: string; score: number }>(scored: T[]) => scored.find((c) => !c.rejected && c.score >= MIN_SCORE) ?? null;

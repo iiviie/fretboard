@@ -3,8 +3,8 @@
  * (scripts/sync.py), with results cached by everything that can change them.
  */
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { appAlignerStems, PY, run, syncWithStems, type AlignerStems } from '../audio';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appAlignerStems, fileSha256, PY, run, syncWithStems, type AlignerStems } from '../audio';
 import { join, resolve } from 'node:path';
 
 export const ROOT = resolve('.');
@@ -17,15 +17,7 @@ export const PROBES = join(CACHE, 'pipeline');
 
 export { BIN_PATH, DEMUCS_ENV, PY, run } from '../audio';
 
-export function sha256File(path: string): Promise<string> {
-  return new Promise((ok, fail) => {
-    const h = createHash('sha256');
-    createReadStream(path)
-      .on('data', (d) => h.update(d))
-      .on('end', () => ok(h.digest('hex')))
-      .on('error', fail);
-  });
-}
+export const sha256File = fileSha256;
 
 export const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 
@@ -51,10 +43,11 @@ export async function probe<T>(id: string, req: Record<string, unknown>, audioSh
  * The app's aligner (server/audio.ts's syncWithStems: same cache, same key), except that which
  * stems it reads is decided by the recipe, not by which files happen to be on disk.
  */
-export async function runSync<T>(id: string, body: Record<string, unknown>, stems: 'htdemucs' | 'none'): Promise<{ result: T; cached: boolean; stemsUsed: string[] }> {
+export async function runSync<T>(id: string, body: Record<string, unknown>, stems: 'htdemucs' | 'none', audio?: string): Promise<{ result: T; cached: boolean; stemsUsed: string[] }> {
   const files: AlignerStems = {};
-  if (body.kind === 'notes' && stems === 'htdemucs') Object.assign(files, appAlignerStems(id));
-  const { result, cached } = await syncWithStems<T>({ ...body, track: id }, files);
+  // A candidate file (audio given) has no stems of its own: the track's would be another recording's.
+  if (body.kind === 'notes' && stems === 'htdemucs' && !audio) Object.assign(files, appAlignerStems(id));
+  const { result, cached } = await syncWithStems<T>({ ...body, track: id }, files, audio);
   return { result, cached, stemsUsed: Object.keys(files) };
 }
 

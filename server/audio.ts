@@ -4,13 +4,16 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
 import { isPageUrl } from '../src/lib/track';
-import { findSourcePick, loose, scoreCandidates, type ScHit, type ScoredHit } from './sourcePick';
+import type { ScHit } from './sourcePick';
+
+/** Text compared loosely for track ids (never change it: non-Latin ids are hashes of it). */
+const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 const CACHE = resolve('.cache');
 const AUDIO = join(CACHE, 'audio');
@@ -125,13 +128,6 @@ export async function searchSoundCloud(artist: string, title: string, n = 15): P
     .map((l) => JSON.parse(l));
 }
 
-/** Pick the most likely original recording from a SoundCloud search. YouTube blocks yt-dlp here. */
-async function findSource(artist: string, title: string): Promise<ScoredHit> {
-  const pick = findSourcePick(scoreCandidates(await searchSoundCloud(artist, title), artist, title));
-  if (!pick) throw new AudioError(404, 'Couldn’t find a full recording of this song');
-  return pick;
-}
-
 const inflight = new Map<string, Promise<unknown>>();
 function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
   if (!inflight.has(key)) inflight.set(key, fn().finally(() => inflight.delete(key)));
@@ -149,9 +145,62 @@ export function trackInfo(id: string): TrackInfo | null {
   return { ...JSON.parse(readFileSync(meta, 'utf8')), id, stems: stemsOf(id), stemsReady: mixerReady(id) };
 }
 
-/** Audio for a song: from the cache, or found and downloaded once. */
+/** sha256 of a file's bytes. */
+export function fileSha256(path: string): Promise<string> {
+  return new Promise((ok, fail) => {
+    const h = createHash('sha256');
+    createReadStream(path)
+      .on('data', (d) => h.update(d))
+      .on('end', () => ok(h.digest('hex')))
+      .on('error', fail);
+  });
+}
+
+/**
+ * Put a recording in place as the track `id` (copying `file`), and drop everything made from the
+ * one it replaces: the 4- and 6-stem splits, rendered mixes and aligner results (their cache keys
+ * name the track's file, not its contents). The same file again changes nothing.
+ */
+export async function installTrack(id: string, file: string, meta: { duration: number | null; artist?: string; title?: string; source: { title: string; uploader: string; url: string } }): Promise<TrackInfo> {
+  const dest = join(AUDIO, `${id}.m4a`);
+  const same = existsSync(dest) && (await fileSha256(dest)) === (await fileSha256(file));
+  if (!same) {
+    for (const d of [join(STEMS, id), join(STEMS6, id), join(MIXES, id)]) rmSync(d, { recursive: true, force: true });
+    for (const f of readdirSync(SYNC)) if (f.startsWith(`${id}-chords-`) || f.startsWith(`${id}-notes-`)) rmSync(join(SYNC, f), { force: true });
+    copyFileSync(file, `${dest}.part`);
+    renameSync(`${dest}.part`, dest);
+  }
+  writeFileSync(join(AUDIO, `${id}.json`), JSON.stringify(meta));
+  const t = trackInfo(id);
+  if (!t) throw new AudioError(502, 'Couldn’t save the recording');
+  return t;
+}
+
+/** A committed recipe's recording for this track (data/songs/<id>.recipe.json), if there is a recipe. */
+function recipePin(id: string): { recording: { url: string; sha256: string; title: string; uploader: string; durationSec: number } | null; message?: string } | null {
+  const f = resolve('data/songs', `${id}.recipe.json`);
+  if (!existsSync(f)) return null;
+  try {
+    const r = JSON.parse(readFileSync(f, 'utf8'));
+    return { recording: r.recording ?? null, message: r.recordingNone?.message };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Audio for a song. A song with a recipe (data/songs) plays the recipe's recording, or none when
+ * the recipe found none; otherwise the cached one; otherwise the song pipeline's own choice
+ * (server/pipeline/recording.ts: same filter, ranking and probe), downloaded once.
+ */
 export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
   const id = trackIdFor(artist, title);
+  const pin = recipePin(id);
+  if (pin) {
+    const rec = pin.recording;
+    if (!rec) return Promise.reject(new AudioError(404, pin.message ?? 'No recording of this song was found'));
+    return once('track:' + id, () => ensurePinnedTrack(id, rec, { artist, title }));
+  }
   const have = trackInfo(id);
   title = title.replace(/\s+/g, ' ').trim(); // the tab page asks with "/" turned into spaces
   if (have && !have.title) {
@@ -162,9 +211,39 @@ export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
   }
   if (have) return Promise.resolve(have);
   return once('track:' + id, async () => {
-    const h = await findSource(artist, title);
-    return downloadTrack(id, h.apiUrl, { duration: h.durationSec, artist, title, source: { title: h.title, uploader: h.uploader, url: h.url } });
+    const { findRecording } = await import('./pipeline/recording');
+    const c = await findRecording(id, artist, title);
+    if (!c) throw new AudioError(404, 'Couldn’t find a full recording of this song');
+    return installTrack(id, c.file, { duration: c.durationSec, artist, title, source: { title: c.title, uploader: c.uploader, url: c.url } });
   });
+}
+
+/**
+ * A recipe's recording as the track: kept when the cache already holds it (the same file, or the
+ * same link re-encoded, which a build reports as drift); otherwise downloaded from its pinned link
+ * and installed in place of whatever was there. Never a search.
+ */
+export interface PinnedRecording {
+  url: string;
+  sha256: string;
+  title: string;
+  uploader: string;
+  durationSec: number;
+}
+
+export async function ensurePinnedTrack(id: string, rec: PinnedRecording, song: { artist?: string; title?: string } = {}): Promise<TrackInfo> {
+  const { artist, title } = song;
+  const have = trackInfo(id);
+  // The pinned file, or the same link re-encoded (a build reports that drift): keep it.
+  if (have && (have.source.url === rec.url || (await fileSha256(join(AUDIO, `${id}.m4a`))) === rec.sha256)) return have;
+  if (/^file:/.test(rec.url)) throw new AudioError(404, 'This song’s recording was a file the requester supplied; it isn’t in the cache any more.');
+  const tmp = join(TMP, 'pinned');
+  const got = await downloadTrack(id, rec.url, { duration: rec.durationSec, artist, title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } }, tmp);
+  try {
+    return await installTrack(id, join(tmp, `${id}.m4a`), { duration: got.duration, artist, title, source: got.source });
+  } finally {
+    rmSync(join(tmp, `${id}.m4a`), { force: true });
+  }
 }
 
 /**
@@ -550,9 +629,9 @@ export async function sync(body: any): Promise<unknown> {
  * The aligner on the track's recording with the given stems (cached by the request, the stems and
  * scripts/sync.py). Shared by the app (sync above) and the song pipeline, which pins its stems.
  */
-export function syncWithStems<T = unknown>(body: any, stems: AlignerStems): Promise<{ result: T; cached: boolean }> {
+export function syncWithStems<T = unknown>(body: any, stems: AlignerStems, audio?: string): Promise<{ result: T; cached: boolean }> {
   const id = String(body.track ?? '');
-  const req = { ...body, audio: join(AUDIO, `${id}.m4a`), ...stems };
+  const req = { ...body, audio: audio ?? join(AUDIO, `${id}.m4a`), ...stems };
   const key = createHash('sha1').update(JSON.stringify(req)).update(readFileSync(resolve('scripts/sync.py'))).digest('hex').slice(0, 16);
   const file = join(SYNC, `${id}-${body.kind}-${key}.json`);
   if (existsSync(file)) return Promise.resolve({ result: JSON.parse(readFileSync(file, 'utf8')), cached: true });

@@ -10,19 +10,25 @@ import { normalizeUgUrl } from '../../src/lib/api';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
 import { parseRoute } from '../../src/lib/routes';
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
-import { ensureTrack, searchSoundCloud, trackIdFor, trackInfo } from '../audio';
+import { installTrack, trackIdFor } from '../audio';
+import { buildSong } from './build';
+import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps } from './recording';
 import { flatScore, getTab, search, songsterr, songsterrSearch } from '../ug';
-import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type ReferenceSource } from './recipe';
-import { loose, musicbrainzReference, referenceOf, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
-import { run, sha256, sha256File, AUDIO, STEMS4 } from './run';
-import { appChordsPick, findSourcePick, scoreCandidates } from './select';
+import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
+import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
+import { run, sha256, STEMS4 } from './run';
+import { appChordsPick } from './select';
 import { declaredShift } from './sheetShift';
 import { toolVersions } from './tools';
 
 export interface ResolveOptions {
   chords?: string;
   tab?: string;
+  /** The requester's recording: a link yt-dlp reads, or a local audio file. */
   audio?: string;
+  /** The song's current recipe, whose pins are kept unless refreshed. */
+  existing?: Recipe | null;
+  refresh?: RefreshPart[];
   log?: (s: string) => void;
 }
 
@@ -119,48 +125,53 @@ async function musicbrainzSource(artist: string, title: string): Promise<Referen
 
 /* ---------------- recording ---------------- */
 
-async function resolveRecording(id: string, artist: string, title: string, link: string | undefined, log: (s: string) => void): Promise<RecipeRecording | null> {
-  let info = trackInfo(id);
-  let because = '';
+/**
+ * Choose the recording (server/pipeline/recording.ts) or take the requester's, and put it in the
+ * track's cache. `checkContent`: measures the chords / tab on a candidate file (for unlisted cuts).
+ */
+async function resolveRecording(
+  id: string,
+  artist: string,
+  title: string,
+  versions: KnownVersion[],
+  link: string | undefined,
+  checkContent: ChooseDeps['content'],
+  log: (s: string) => void,
+): Promise<{ recording: RecipeRecording | null; none?: RecordingNone }> {
+  const song = { artist, title };
   if (link) {
-    if (info && info.source.url !== link)
-      throw new Error(`A different recording of this song is already cached (${info.source.url}). In milestone 1 resolve doesn't replace it: delete .cache/audio/${id}.* first.`);
-    if (!info) throw new Error('Downloading a requested recording link is not built yet (milestone 2); the cached or found recording is used.');
-    because = 'the requester linked this recording';
-  } else if (info) {
-    because = 'already cached: the recording the app plays for this song today';
-  } else {
-    log('finding a recording (findSource)…');
-    try {
-      info = await ensureTrack(artist, title);
-      because = "findSource's pick: the best-scoring SoundCloud search hit (title words + artist), none rejected";
-    } catch (e) {
-      log(`no recording: ${(e as Error).message}`);
-      return null;
-    }
+    log(`the requester's recording: ${link}`);
+    const got = await ingestRequesterAudio(id, link);
+    const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
+    const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, why, ...pr } = p;
+    await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
+    return {
+      recording: {
+        url: got.url,
+        title: got.title,
+        uploader: got.uploader,
+        durationSec: got.durationSec ?? pr.durationSec,
+        sha256: got.sha256,
+        chosenBecause: `the requester supplied it; probe: ${why}${p.passes ? '' : ' (used as asked, judged by the build and labelled unverified if it fails)'}`,
+        candidatesConsidered: [{ title: got.title, uploader: got.uploader, url: got.url, durationSec: got.durationSec, score: 0, chosen: true, rank: null, probe: pr, decision: 'chosen: the requester supplied it' }],
+        origin: 'requester',
+        ...(got.requesterFile ? { requesterFile: got.requesterFile } : {}),
+      },
+    };
   }
-  // What findSource sees today, for the record (it is not used to choose).
-  let candidates: ReturnType<typeof scoreCandidates> = [];
+  log('finding a recording: SoundCloud search, ranked by the known versions, at most 4 probed…');
+  let ranked: Awaited<ReturnType<typeof rankedSearch>> = [];
   try {
-    candidates = scoreCandidates(await searchSoundCloud(artist, title), artist, title);
+    ranked = await rankedSearch(artist, title, versions);
   } catch (e) {
-    log(`SoundCloud search for the record failed: ${(e as Error).message}`);
+    log(`SoundCloud search failed: ${(e as Error).message}`);
+    return { recording: null, none: { message: `The search for a recording failed (${(e as Error).message.slice(0, 160)}); nothing was chosen. Run resolve again, or supply a recording with --audio.`, candidatesConsidered: [] } };
   }
-  const pick = findSourcePick(candidates);
-  const src = info!.source;
-  const isChosen = (c: { url: string; apiUrl: string; title: string; uploader: string }) => c.url === src.url || c.apiUrl === src.url || (c.title === src.title && c.uploader === src.uploader);
-  const chosenIn = candidates.some(isChosen);
-  if (pick && !isChosen(pick)) because += `; findSource would pick "${pick.title}" (${pick.uploader}) today`;
-  if (!chosenIn) because += '; not among today\'s search results';
-  return {
-    url: src.url,
-    title: src.title,
-    uploader: src.uploader,
-    durationSec: info!.duration,
-    sha256: await sha256File(join(AUDIO, `${id}.m4a`)),
-    chosenBecause: because,
-    candidatesConsidered: candidates.map(({ apiUrl: _a, ...c }) => ({ ...c, chosen: isChosen({ ...c, apiUrl: _a }) })),
-  };
+  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, log });
+  if (!c.chosen) return { recording: null, none: { message: c.message!, candidatesConsidered: c.candidates } };
+  const h = c.chosen.hit;
+  await installTrack(id, c.chosen.file, { duration: h.durationSec ?? c.chosen.probe.durationSec, ...song, source: { title: h.title, uploader: h.uploader, url: h.url } });
+  return { recording: recipeRecording(c, h, 'search') };
 }
 
 /* ---------------- chords ---------------- */
@@ -269,35 +280,71 @@ async function resolveTab(id: string, artist: string, title: string, link: strin
 
 /* ---------------- the recipe ---------------- */
 
-export async function resolveSong(artist: string, title: string, opts: ResolveOptions = {}): Promise<Recipe> {
-  const log = opts.log ?? (() => {});
-  const id = trackIdFor(artist, title);
-  log(`id ${id}`);
+/** Every reference source for the song: Songsterr's tempo map, YouTube metadata, MusicBrainz. */
+export async function referenceSources(artist: string, title: string): Promise<ReferenceSource[]> {
   const ss = await songsterrMatch(artist, title);
-  log('reference: Songsterr, YouTube metadata, MusicBrainz…');
   const sources = await Promise.all([
     ss ? songsterrReference(ss.id).catch((e) => ({ source: 'songsterr', what: `songsterr ${ss.id} failed`, durationSec: null, note: String(e.message) }) as ReferenceSource) : null,
     youtubeSource(artist, title),
     musicbrainzSource(artist, title),
   ]);
-  const ref = referenceOf(sources.filter((s): s is ReferenceSource => !!s));
-  log('recording…');
-  const recording = await resolveRecording(id, artist, title, opts.audio, log);
+  return sources.filter((s): s is ReferenceSource => !!s);
+}
+
+export type RefreshPart = 'reference' | 'recording' | 'chords' | 'tab';
+
+/**
+ * Resolve a song. With an existing recipe, everything it pins is kept unless `refresh` names it (or
+ * the requester gives a new link for it): a pinned recording is never searched for again by
+ * accident. `refresh: ['recording']` chooses again on purpose.
+ */
+export async function resolveSong(artist: string, title: string, opts: ResolveOptions = {}): Promise<Recipe> {
+  const log = opts.log ?? (() => {});
+  const id = trackIdFor(artist, title);
+  const old = opts.existing ?? null;
+  const fresh = (p: RefreshPart) => !old || (opts.refresh ?? []).includes(p);
+  log(`id ${id}${old ? ` (existing recipe; refreshing ${(opts.refresh ?? []).join(', ') || 'nothing it pins'})` : ''}`);
+  let sources: ReferenceSource[];
+  if (fresh('reference')) {
+    log('reference: Songsterr, YouTube metadata, MusicBrainz…');
+    sources = await referenceSources(artist, title);
+  } else sources = old!.reference.sources;
+  const ref = referenceOf(sources);
+  const versions = knownVersions(sources);
   log('chords…');
-  const chords = await resolveChords(artist, title, opts.chords);
+  const chords = opts.chords || fresh('chords') ? await resolveChords(artist, title, opts.chords) : old!.chords;
   log('tab…');
-  const tab = await resolveTab(id, artist, title, opts.tab);
+  const tab = opts.tab || fresh('tab') ? await resolveTab(id, artist, title, opts.tab) : old!.tab;
   const tools = await toolVersions(id);
-  return {
+  const base: Recipe = {
     pipeline: PIPELINE,
     requested: { artist, title },
     canonical: { artist, title, id },
-    reference: { durationSec: ref.duration.value === null ? null : Math.round(ref.duration.value * 10) / 10, bpm: ref.bpm.value, sources: sources.filter((s): s is ReferenceSource => !!s) },
-    recording,
+    reference: { durationSec: ref.duration.value === null ? null : Math.round(ref.duration.value * 10) / 10, bpm: ref.bpm.value, sources },
+    recording: null,
     chords,
     tab,
     tools,
-    requesterLinks: { ...(opts.chords ? { chords: opts.chords } : {}), ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.audio ? { audio: opts.audio } : {}) },
+    requesterLinks: { ...(old?.requesterLinks ?? {}), ...(opts.chords ? { chords: opts.chords } : {}), ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.audio ? { audio: opts.audio.startsWith('/') || !/^https?:/i.test(opts.audio) ? `file:${opts.audio.split('/').pop()}` : opts.audio } : {}) },
     resolvedAt: new Date().toISOString(),
   };
+  log('recording…');
+  if (!opts.audio && !fresh('recording')) {
+    base.recording = old!.recording;
+    if (old!.recordingNone) base.recordingNone = old!.recordingNone;
+    return base;
+  }
+  // An unlisted cut is taken only when the chords or the tab pass every hard gate on it.
+  const checkContent: ChooseDeps['content'] = async (h, file, sha) => {
+    const prov: Recipe = {
+      ...base,
+      recording: { url: h.url, title: h.title, uploader: h.uploader, durationSec: h.durationSec ?? 0, sha256: sha, chosenBecause: 'candidate', candidatesConsidered: [], origin: 'search' },
+    };
+    const r = await buildSong(prov, () => {}, { audio: file, only: ['reference', 'recording', 'chords', 'tab'] });
+    return (r.stages.recording.measurements.clearedBy as string[] | undefined) ?? [];
+  };
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, log);
+  base.recording = r.recording;
+  if (r.none) base.recordingNone = r.none;
+  return base;
 }

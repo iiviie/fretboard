@@ -1,5 +1,5 @@
 /**
- * npm run song -- resolve "<artist>" "<title>" [--chords <UG url>] [--tab <songsterr/flat url>] [--audio <url>]
+ * npm run song -- resolve "<artist>" "<title>" [--chords <UG url>] [--tab <songsterr/flat url>] [--audio <url or file>] [--refresh recording,chords,tab,reference|all]
  * npm run song -- build <id>… [--tab-part <n> --out <file>]   (a throwaway variant: another Songsterr part)
  * npm run song -- report [<id>…]
  */
@@ -8,7 +8,8 @@ import { join, resolve } from 'node:path';
 import { buildSong } from './build';
 import { validateRecipe, type Recipe } from './recipe';
 import { comparisonTable, reportTable, type Report } from './report';
-import { resolveSong } from './resolve';
+import { resolveSong, type RefreshPart } from './resolve';
+import { trackIdFor } from '../audio';
 
 export const SONGS = resolve('data/songs');
 const recipeFile = (id: string) => join(SONGS, `${id}.recipe.json`);
@@ -41,15 +42,30 @@ export async function main(argv: string[]) {
   const { pos, opt } = flags(rest);
   if (cmd === 'resolve') {
     const [artist, title] = pos;
-    if (!artist || !title) throw new Error('usage: resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url]');
-    const recipe = await resolveSong(artist, title, { chords: opt.chords, tab: opt.tab, audio: opt.audio, log });
+    if (!artist || !title) throw new Error('usage: resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url-or-file] [--refresh recording,chords,tab,reference|all]');
+    const id = trackIdFor(artist, title);
+    const existing = existsSync(recipeFile(id)) ? readRecipe(id) : null;
+    const refresh = (opt.refresh ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const parts = ['reference', 'recording', 'chords', 'tab'];
+    const bad = refresh.filter((p) => p !== 'all' && !parts.includes(p));
+    if (bad.length) throw new Error(`--refresh takes ${parts.join(', ')} or all (comma-separated), not ${bad.join(', ')}`);
+    const recipe = await resolveSong(artist, title, {
+      chords: opt.chords,
+      tab: opt.tab,
+      audio: opt.audio,
+      existing,
+      refresh: (refresh.includes('all') ? parts : refresh) as RefreshPart[],
+      log,
+    });
     const v = validateRecipe(recipe);
     if (!v.ok) throw new Error(`resolve made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
     write(recipeFile(recipe.canonical.id), recipe);
     const r = recipe;
     console.log(`${r.canonical.id}: recipe written (data/songs/${r.canonical.id}.recipe.json)`);
     console.log(`  reference   ${r.reference.durationSec ?? '–'} s, ${r.reference.bpm ?? '–'} bpm (${r.reference.sources.map((s) => `${s.source} ${s.durationSec ?? '–'}`).join(', ')})`);
-    console.log(`  recording   ${r.recording ? `${r.recording.durationSec} s "${r.recording.title}" (${r.recording.uploader}) ${r.recording.url}` : 'none'}`);
+    console.log(`  recording   ${r.recording ? `${r.recording.durationSec} s "${r.recording.title}" (${r.recording.uploader}) ${r.recording.url}\n              ${r.recording.chosenBecause}` : `none: ${r.recordingNone?.message ?? 'not searched'}`}`);
+    for (const c of r.recording?.candidatesConsidered ?? r.recordingNone?.candidatesConsidered ?? [])
+      if (c.probe || c.chosen) console.log(`    ${c.chosen ? '*' : ' '} #${c.rank ?? '-'} ${c.durationSec ?? '?'} s "${c.title}" (${c.uploader}): ${c.decision ?? ''}`);
     console.log(`  chords      ${r.chords ? `${r.chords.url} shift ${r.chords.soundingShift} (capo ${r.chords.capo}, tuning ${r.chords.tuningOffsetSemitones})` : 'none'}`);
     console.log(`  tab         ${r.tab ? `${r.tab.source} ${r.tab.id} part ${r.tab.partIndex} "${r.tab.partName}" (${r.tab.melody}, stems ${r.tab.alignerStems})` : 'none'}`);
     return;

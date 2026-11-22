@@ -65,9 +65,11 @@ export const contentPasses = (s: StageReport | undefined) => !!s && s.status !==
  *   does). Without content evidence it stays a fail.
  * - unverified: no (or only one source's) known version to check against.
  * - fail: anything else.
+ * - A recording the requester supplied is never 'fail': failing it would throw away their explicit
+ *   choice. Its failed gates stay in the report (caveat 'requester') and it is 'unverified'.
  * Rewrites the recording stage's length gate, status, verdict and message in place.
  */
-export function finalizeRecording(rec: StageReport, chords: StageReport | undefined, tab: StageReport | undefined, t = THRESHOLDS.recording): RecordingVerdict {
+export function finalizeRecording(rec: StageReport, chords: StageReport | undefined, tab: StageReport | undefined, t = THRESHOLDS.recording, requester = false): RecordingVerdict {
   if (rec.status === 'skipped') return 'fail';
   const m = rec.measurements as { matchedVersion?: unknown; nearestVersion?: { off: number } | null };
   const length = rec.gates.find((g) => g.name === 'matches a known version');
@@ -83,7 +85,14 @@ export function finalizeRecording(rec: StageReport, chords: StageReport | undefi
       rec.message = `This recording is a cut no source lists (${round(m.nearestVersion.off * 100, 1)}% from the nearest), but it is in tune and ${evidence.join(' and ')}, so it is taken as the song.`;
     } else rec.measurements.clearedBy = [];
   }
-  if (rec.status === 'fail') verdict = 'fail';
+  if (rec.status === 'fail' && requester) {
+    const bad = rec.gates.filter((g) => g.ok === false && g.severity === 'hard');
+    for (const g of bad) Object.assign(g, { severity: 'soft', caveat: 'requester' });
+    rec.status = stageStatus(rec.gates);
+    rec.measurements.unverifiedBecause = bad.map((g) => `${g.name}: ${g.value}`);
+    rec.message = `This is the recording the requester supplied. It is used as asked, but it doesn't pass ${bad.map((g) => g.name).join(', ')} (${bad.map((g) => g.value).join('; ')}), so it is labelled unverified.`;
+    verdict = 'unverified';
+  } else if (rec.status === 'fail') verdict = 'fail';
   else if (rec.measurements.clearedBy && (rec.measurements.clearedBy as string[]).length) verdict = 'ok-unlisted-cut';
   else if (length && length.ok === null) verdict = 'unverified';
   else verdict = 'ok';

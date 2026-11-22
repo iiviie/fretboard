@@ -35,9 +35,30 @@ export interface RecordingCandidate {
   durationSec: number | null;
   /** findSource's score (title words + artist match). */
   score: number;
-  /** Why findSource would skip it ("short", "reject:remix"), or absent. */
+  /** Why it isn't the song at all ("short", 'remix: "flip"', "another performer: …"), or absent. */
   rejected?: string;
   chosen: boolean;
+  /** Download order (1 = first; server/sourcePick.ts rankCandidates), or null when never tried. */
+  rank?: number | null;
+  /** The known version its listed length matches, before downloading. */
+  versionMatch?: { source: string; kind: string; durationSec: number; off: number } | null;
+  /** What the downloaded file measured, when it was downloaded. */
+  probe?: CandidateProbe;
+  /** What happened to it: chosen, failed its probe (why), not tried (why). */
+  decision?: string;
+}
+
+export interface CandidateProbe {
+  sha256: string;
+  durationSec: number;
+  tuningOffsetSemitones: number;
+  /** The known version the measured length matches, or null; and how far the nearest is. */
+  matchedVersion: { source: string; kind: string; durationSec: number; off: number } | null;
+  nearestOff: number | null;
+  /** Matches a known version and is in tune (and sane): taken outright. */
+  passes: boolean;
+  /** Content evidence when it was checked as an unlisted cut (chords / tab passing every hard gate). */
+  clearedBy?: string[];
 }
 
 export interface RecipeRecording {
@@ -47,6 +68,16 @@ export interface RecipeRecording {
   durationSec: number;
   sha256: string;
   chosenBecause: string;
+  candidatesConsidered: RecordingCandidate[];
+  /** search: resolve's choice; requester: the requester's link or file (judged, never replaced); cache: milestone 1's cached file. */
+  origin?: 'search' | 'requester' | 'cache';
+  /** A requester's local file: its name and the sha256 of the file as given (the path is not kept). */
+  requesterFile?: { name: string; sha256: string };
+}
+
+/** No recording qualified: what was found, and what the requester can supply. */
+export interface RecordingNone {
+  message: string;
   candidatesConsidered: RecordingCandidate[];
 }
 
@@ -108,6 +139,8 @@ export interface Recipe {
   canonical: { artist: string; title: string; id: string };
   reference: { durationSec: number | null; bpm: number | null; sources: ReferenceSource[] };
   recording: RecipeRecording | null;
+  /** Set when recording is null because nothing qualified (not when nothing was searched). */
+  recordingNone?: RecordingNone;
   chords: RecipeChords | null;
   tab: RecipeTab | null;
   tools: RecipeTools;
@@ -129,6 +162,27 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   required,
   additionalProperties: extra,
 });
+
+const VERSION_MATCH = nullable(obj({ source: str, kind: str, durationSec: num, off: num }));
+const CANDIDATE = obj(
+  {
+    title: str,
+    uploader: str,
+    url: str,
+    durationSec: nullable(num),
+    score: num,
+    rejected: str,
+    chosen: { type: 'boolean' },
+    rank: nullable(int),
+    versionMatch: VERSION_MATCH,
+    probe: obj(
+      { sha256: str, durationSec: num, tuningOffsetSemitones: num, matchedVersion: VERSION_MATCH, nearestOff: nullable(num), passes: { type: 'boolean' }, clearedBy: { type: 'array', items: str } },
+      ['sha256', 'durationSec', 'tuningOffsetSemitones', 'matchedVersion', 'nearestOff', 'passes'],
+    ),
+    decision: str,
+  },
+  ['title', 'uploader', 'url', 'durationSec', 'score', 'chosen'],
+);
 
 export const RECIPE_SCHEMA: Schema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -158,19 +212,20 @@ export const RECIPE_SCHEMA: Schema = {
       },
     }),
     recording: nullable(
-      obj({
+      obj(
+      {
         url: str,
         title: str,
         uploader: str,
         durationSec: num,
         sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
         chosenBecause: str,
-        candidatesConsidered: {
-          type: 'array',
-          items: obj({ title: str, uploader: str, url: str, durationSec: nullable(num), score: num, rejected: str, chosen: { type: 'boolean' } }, ['title', 'uploader', 'url', 'durationSec', 'score', 'chosen']),
-        },
-      }),
+        candidatesConsidered: { type: 'array', items: CANDIDATE },
+        origin: { enum: ['search', 'requester', 'cache'] },
+        requesterFile: obj({ name: str, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
+      }, ['url', 'title', 'uploader', 'durationSec', 'sha256', 'chosenBecause', 'candidatesConsidered']),
     ),
+    recordingNone: obj({ message: str, candidatesConsidered: { type: 'array', items: CANDIDATE } }),
     chords: nullable(
       obj({
         url: { type: 'string', pattern: '^https://tabs\\.ultimate-guitar\\.com/tab/' },
@@ -221,7 +276,7 @@ export const RECIPE_SCHEMA: Schema = {
     }),
     requesterLinks: obj({ chords: str, tab: str, audio: str }, []),
     resolvedAt: str,
-  }),
+  }, ['pipeline', 'requested', 'canonical', 'reference', 'recording', 'chords', 'tab', 'tools', 'requesterLinks', 'resolvedAt']),
 };
 
 /* ---------------- validation ---------------- */

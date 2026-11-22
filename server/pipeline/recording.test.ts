@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { loose, otherPerformer, rankCandidates, scoreCandidates, titleRejection } from '../sourcePick';
+import { chooseRecording, judgeProbe, noneMessage, type RecProbe } from './recording';
+import type { KnownVersion } from './reference';
+import { check, gate, overallOf, skipped, stageStatus, type StageReport } from './report';
+import { finalizeRecording } from './judge';
+
+// Made-up artists, songs and uploads only.
+const A = 'The Testers';
+const T = 'Made Up Song';
+
+describe('recording titles', () => {
+  it('folds fancy Unicode, small capitals and accents', () => {
+    expect(loose('𝙈𝙖𝙙𝙚 𝙐𝙥 (𝙨𝙥𝙚𝙚𝙙 𝙪𝙥)')).toBe('made up speed up');
+    expect(loose('ꜱʟᴏᴡᴇᴅ')).toBe('slowed');
+    expect(loose('Ｍａｄｅ — Úp')).toBe('made up');
+  });
+  it('rejects what a title adds, as whole words', () => {
+    expect(titleRejection('The Testers - Made Up Song (Remix)', A, T)).toMatch(/^remix/);
+    expect(titleRejection('Made Up Song (𝐬𝐥𝐨𝐰𝐞𝐝 + 𝐫𝐞𝐯𝐞𝐫𝐛)', A, T)).toMatch(/^speed/);
+    expect(titleRejection('made up song [ꜱᴘᴇᴅ ᴜᴘ]', A, T)).toMatch(/^speed/);
+    expect(titleRejection('Made Up Song (Some DJ Flip)', A, T)).toMatch(/^remix/);
+    expect(titleRejection('Made Up Song (Someone Remodel)', A, T)).toMatch(/^remix/);
+    expect(titleRejection('Made Up Song x Other Tune', A, T)).toMatch(/^mashup/);
+    expect(titleRejection('Made Up Song (Drop B)', A, T)).toMatch(/^retuned/);
+    expect(titleRejection('Made Up Song Vinyl', A, T)).toMatch(/^version/);
+    expect(titleRejection('Made Up Song (Electric Version)', A, T)).toMatch(/^version/);
+    expect(titleRejection('made up song (skip a minute)', A, T)).toMatch(/^not the song/);
+    expect(titleRejection('Made Up Song (Nightcore)', A, T)).toMatch(/^speed/);
+    // Words that merely contain a rejected word are fine.
+    expect(titleRejection('Made Up Song (Oliver Edition) discover', A, T)).toBeNull();
+    expect(titleRejection('The Testers - Made Up Song', A, T)).toBeNull();
+    // The song's own name may hold such a word.
+    expect(titleRejection('The Testers - Live Remix Forever', A, 'Live Remix Forever')).toBeNull();
+    expect(titleRejection('The Testers - Live Remix Forever (Live)', A, 'Live Remix Forever')).toMatch(/^live/);
+  });
+  it('spots another performer credited first', () => {
+    expect(otherPerformer('Cover Band - Made Up Song (The Testers)', A, T)).toMatch(/another performer/);
+    expect(otherPerformer('The Testers - Made Up Song', A, T)).toBeNull();
+    expect(otherPerformer('Made Up Song - The Testers', A, T)).toBeNull();
+    expect(otherPerformer('Testers- Made up song', A, T)).toBeNull();
+    // No credit for the artist anywhere: just an odd title, left to the length and the probe.
+    expect(otherPerformer('made up song - someone else', A, T)).toBeNull();
+  });
+});
+
+const V = (d: number, source: KnownVersion['source'] = 'songsterr'): KnownVersion => ({ source, kind: 'v', durationSec: d, count: 1, labels: [] });
+
+describe('ranking before download', () => {
+  const hits = [
+    { title: 'Made Up Song', uploader: 'fan1', duration: 190, url: 'api/1', webpage_url: 'p/1' },
+    { title: 'The Testers - Made Up Song', uploader: 'fan2', duration: 201, url: 'api/2', webpage_url: 'p/2' },
+    { title: 'Made Up Song (Remix)', uploader: 'The Testers', duration: 200, url: 'api/3', webpage_url: 'p/3' },
+    { title: 'Made Up Song', uploader: 'The Testers', duration: 230, url: 'api/4', webpage_url: 'p/4' },
+    { title: 'Another Song', uploader: 'fan3', duration: 200, url: 'api/5', webpage_url: 'p/5' },
+  ];
+  it('puts a length that matches a known version first, the rest to the back, not out', () => {
+    const r = rankCandidates(scoreCandidates(hits, A, T), [V(200)]);
+    expect(r.map((h) => [h.url, h.rank])).toEqual([
+      ['p/2', 1],
+      ['p/4', 2],
+      ['p/1', 3],
+      ['p/3', null],
+      ['p/5', null],
+    ]);
+    expect(r[0].versionMatch).toMatchObject({ durationSec: 200, off: 0.005 });
+  });
+  it('falls back to the score with no known versions', () => {
+    const r = rankCandidates(scoreCandidates(hits, A, T), []);
+    expect(r[0].url).toBe('p/4');
+  });
+});
+
+const probe = (durationSec: number, tuning = 0.02): RecProbe => ({ durationSec, tuningOffsetSemitones: tuning, rmsDb: -12, peak: 0.9, clipFraction: 0, silentFraction: 0, longestInnerSilenceSec: 0 });
+
+describe('judging a downloaded candidate', () => {
+  it('passes a known length in tune, and nothing else outright', () => {
+    expect(judgeProbe(probe(201), 'x', [V(200)]).passes).toBe(true);
+    expect(judgeProbe(probe(201, 0.19), 'x', [V(200)])).toMatchObject({ passes: false, inTune: false });
+    const cut = judgeProbe(probe(193), 'x', [V(200)]);
+    expect(cut).toMatchObject({ passes: false, couldBeUnlistedCut: true, nearestOff: -0.035 });
+    expect(judgeProbe(probe(150), 'x', [V(200)]).couldBeUnlistedCut).toBe(false);
+  });
+  it('takes a sane, in-tune file when no version is known (the build calls it unverified)', () => {
+    expect(judgeProbe(probe(150), 'x', []).passes).toBe(true);
+  });
+});
+
+describe('choosing the recording', () => {
+  const ranked = rankCandidates(
+    scoreCandidates(
+      [
+        { title: 'Made Up Song', uploader: 'fan1', duration: 201, url: 'u1' },
+        { title: 'Made Up Song', uploader: 'fan2', duration: 200, url: 'u2' },
+        { title: 'Made Up Song', uploader: 'fan3', duration: 199, url: 'u3' },
+        { title: 'Made Up Song', uploader: 'fan4', duration: 202, url: 'u4' },
+        { title: 'Made Up Song', uploader: 'fan5', duration: 200, url: 'u5' },
+        { title: 'Made Up Song (Remix)', uploader: 'fan6', duration: 200, url: 'u6' },
+      ],
+      A,
+      T,
+    ),
+    [V(200)],
+  );
+  const deps = (measured: Record<string, RecProbe>, content?: Record<string, string[]>) => {
+    const fetched: string[] = [];
+    return {
+      fetched,
+      deps: {
+        fetch: async (h: { url: string }) => (fetched.push(h.url), { file: `/f/${h.url}`, sha256: h.url }),
+        probe: async (_f: string, sha: string) => measured[sha],
+        ...(content ? { content: async (h: { url: string }) => content[h.url] ?? [] } : {}),
+      },
+    };
+  };
+  it('ranks equal scores by closeness to a known version', () => {
+    expect(ranked.map((h) => h.url)).toEqual(['u2', 'u5', 'u1', 'u3', 'u4', 'u6']);
+  });
+  it('takes the first that passes, in rank order, and records why for every candidate', async () => {
+    const { fetched, deps: d } = deps({ u2: probe(190, 0.2), u5: probe(200), u1: probe(199) });
+    const c = await chooseRecording(ranked, [V(200)], d);
+    expect(c.chosen?.hit.url).toBe('u5');
+    expect(fetched).toEqual(['u2', 'u5']);
+    const by = Object.fromEntries(c.candidates.map((x) => [x.url, x.decision]));
+    expect(by.u2).toMatch(/^probe failed: out of tune/);
+    expect(by.u5).toMatch(/^chosen/);
+    expect(by.u1).toMatch(/^not tried: rank 2 was taken/);
+    expect(by.u6).toMatch(/^not tried: remix/);
+  });
+  it('downloads at most 4', async () => {
+    const bad = probe(150);
+    const { fetched, deps: d } = deps({ u2: bad, u5: bad, u1: bad, u3: bad, u4: probe(200) });
+    const c = await chooseRecording(ranked, [V(200)], d);
+    expect(fetched.length).toBe(4);
+    expect(c.chosen).toBeNull();
+    expect(c.candidates.find((x) => x.url === 'u4')?.decision).toMatch(/only the first 4/);
+    expect(c.message).toMatch(/No recording of this song matching its known length \(3:20\)/);
+    expect(c.message).toMatch(/--audio/);
+  });
+  it('takes an unlisted cut only when its content passes, the best evidence first', async () => {
+    const m = { u2: probe(193), u5: probe(207), u1: probe(150), u3: probe(201, 0.3) };
+    const none = await chooseRecording(ranked, [V(200)], deps(m, {}).deps);
+    expect(none.chosen).toBeNull();
+    const one = await chooseRecording(ranked, [V(200)], deps(m, { u5: ['tab passes every gate'] }).deps);
+    expect(one.chosen?.hit.url).toBe('u5');
+    const two = await chooseRecording(ranked, [V(200)], deps(m, { u2: ['chords pass', 'tab passes'], u5: ['tab passes'] }).deps);
+    expect(two.chosen?.hit.url).toBe('u2');
+    expect(two.candidates.find((x) => x.url === 'u5')?.decision).toMatch(/also an unlisted cut/);
+    // Without a content check (the app's findSource), no unlisted cut is taken.
+    expect((await chooseRecording(ranked, [V(200)], deps(m).deps)).chosen).toBeNull();
+  });
+  it('says plainly what was found when nothing qualifies', () => {
+    const msg = noneMessage([{ title: 'Made Up Song (Flip)', uploader: 'x', url: 'u', durationSec: 120, score: 1, chosen: false, rejected: 'remix: "flip"' }], [V(324, 'youtube'), V(323, 'musicbrainz')]);
+    expect(msg).toMatch(/5:23, 5:24/);
+    expect(msg).toMatch(/1 of them is not the original \(remix\)/);
+    expect(msg).toMatch(/YouTube lists the song/);
+  });
+});
+
+describe('verdicts without a recording, or with the requester\'s', () => {
+  const st = (gates: StageReport['gates'], m: Record<string, unknown> = {}): StageReport => ({ status: stageStatus(gates), measurements: m, gates, message: '', seconds: 0 });
+  it('leaves chords and tab unsynced (playable with the synth), not none', () => {
+    const o = overallOf({ reference: st([]), recording: skipped('none'), chords: skipped('x', true), tab: skipped('no tab'), stems: skipped('x') });
+    expect([o.recording, o.chords, o.tab, o.stems]).toEqual(['none', 'unsynced', 'none', 'none']);
+  });
+  it("labels a failing requester recording unverified, never fail, keeping its gates", () => {
+    const rec = () => st([check('matches a known version', '150 s', false, 'within 2%', ''), gate('tuning offset |semitones|', 0.3, '<', 0.12, '')], { nearestVersion: { off: -0.25 } });
+    const a = rec();
+    expect(finalizeRecording(a, undefined, undefined)).toBe('fail');
+    const b = rec();
+    expect(finalizeRecording(b, undefined, undefined, undefined, true)).toBe('unverified');
+    expect(b.gates.every((g) => g.ok === false && g.severity === 'soft' && g.caveat === 'requester')).toBe(true);
+    expect(b.message).toMatch(/requester supplied/);
+    const chords = st([check('scan best', 0, true, '', '')]);
+    expect(overallOf({ reference: st([]), recording: b, chords, tab: skipped('x'), stems: skipped('x') }).chords).toBe('synced');
+  });
+});

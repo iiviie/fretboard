@@ -6,7 +6,7 @@
 import { matchSong } from '../../src/lib/sheetMatch';
 import { groupHits, score as ugScore } from '../../src/lib/ugSearch';
 
-export { findSourcePick, REJECT, scoreCandidates, type ScHit } from '../sourcePick';
+export { findSourcePick, rankCandidates, scoreCandidates, type ScHit } from '../sourcePick';
 export { ugScore };
 
 export interface UgHit {
