@@ -73,51 +73,113 @@ the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `p
 ## Public API (same paths and shapes the local dev server answers)
 
 Session (no human cookie needed):
-- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, turnstileSiteKey }`
-- `POST /api/session` `{ token }` → Turnstile siteverify → sets `fb_h` (HttpOnly, Secure, SameSite=Lax,
-  no Max-Age: a browser-session cookie; signed payload expires in 12 h) → the `/api/me` answer.
-- `GET /api/auth/google?return=/path` → Google; `GET /api/auth/google/callback` → sets `fb_u`
-  (30 days, signed `{uid}`) → redirect back. `POST /api/auth/logout` clears `fb_u`.
+- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, turnstileSiteKey }`.
+  Always 200 (the page reads a 404 as an older local server). The local dev server answers
+  `{ human: true, user: null, admin: true, loginEnabled: false, turnstileSiteKey: null }`.
+- `POST /api/session` `{ token }` → Turnstile siteverify (`remoteip` from `CF-Connecting-IP`) → sets
+  `fb_h` (HttpOnly, Secure, SameSite=Lax, no Max-Age: a browser-session cookie; signed `{sid, exp}`,
+  expiring in 12 h; the sid is kept while the old cookie is still good) → the `/api/me` answer.
+  A failed check: 403 `{ error, verify: true }`.
+- `GET /api/auth/google?return=/path` → Google (authorization code, `openid email profile`, state in a
+  10-minute signed `fb_o` cookie on `/api/auth`); `GET /api/auth/google/callback` → checks the state,
+  reads the `id_token` from Google's token endpoint (aud, iss, exp checked) → upserts `users` → sets
+  `fb_u` (30 days, signed `{uid, exp}`) → 302 to `APP_ORIGIN` + `return`. `return` is kept as given
+  (query and hash too) when it starts with a single `/` (not `//`, not `/\`); else `/`.
+  `POST /api/auth/logout` clears `fb_u`. Without both Google secrets these answer 404.
 
-Needs the human cookie (401 `{ error, verify: true }` otherwise):
-- `GET /api/songs` → `{ songs: [entry + {job}], jobs: [jobView] }`. `jobs`: the latest request per
-  song that is queued/running (everyone's), or failed for a song not in the catalog (own session's only).
+Needs the human cookie (401 `{ error: 'please confirm you’re human first', verify: true }` otherwise):
+- `GET /api/songs` → `{ songs: [entry + {job}], jobs: [jobView] }`, songs by artist then title.
+  `jobs`: the latest request per song that is queued/running (everyone's), or failed for a song not
+  in the catalog (own session's only). `job` (here and in the detail) is a pending *request*'s id;
+  a stems job is never shown as a song's job.
 - `GET /api/songs/:id` → `detail + { job, checks }`
 - `GET /api/songs/:id/play?view=chords|tab[&part=n]` → the stored play; `track` is overlaid from
   `tracks`: `{ ...info, stemsReady: !!multi_key, audioSrc, multiSrc }` (absolute `MEDIA_BASE` URLs).
+  Plays are served as stored text: `job`, `checks` and `track` are appended as extra keys without
+  parsing it, so the text may name `track` twice; JSON.parse keeps the last (the overlay).
+  `part=<pinned part>` falls back to the `tab` play when no `tab:<n>` is stored for it. Errors in the
+  local words: 400 `view is chords or tab` / `part is for the tab` / `part is a whole number, 0 or
+  more`; 404 `this tab has no such part` / `this song has no chord sheet` / `this song has no tab`.
 - `POST /api/songs` (JSON) → same rules as `server/songs/routes.ts` (validateRequest, existing,
-  join same request, 409 different request, queue cap 429) plus at most 5 requests per session per day.
-- `POST /api/songs/uploads?name=` (audio/*, ≤ 60 MB) → R2 `uploads/<64-hex token>` →
-  `{ upload, name, durationSec: null }`; at most 5 per session per day. The runner probes it.
-- `GET /api/songs/jobs/:id` → jobView; `DELETE` → own session's finished job (or admin).
-- `DELETE /api/songs/:id` → admin only.
-- `GET /api/stems/:track` → `{ state: none|running|ready|error, progress, stems }`;
-  `POST /api/stems/:track` → queues a stems job (once).
-- `GET /api/audio/:track[/multi]` → 302 to the media URL (compatibility).
+  join same request 202, 409 different request, queue cap 429) plus at most 5 new requests per
+  session per 24 h (429 `that’s 5 songs asked for from here today · ask again tomorrow`; joining
+  or an existing song doesn't count). An `audioUpload` must name an upload still in `uploads`
+  (400 otherwise). A refresh of an existing song carries the catalog's artist/title.
+- `POST /api/songs/uploads?name=` (audio/*, Content-Length required, ≤ 60 MB) → R2
+  `uploads/<64-hex token>` (customMetadata `{ name, sid }`) → `{ upload, name, durationSec: null }`;
+  at most 5 per session per 24 h. The runner probes it.
+- `GET /api/songs/jobs/:id` → jobView (request jobs only); `DELETE` → own session's finished job
+  (or admin; 403 for anyone else, 409 while it runs).
+- `DELETE /api/songs/:id` → admin only (403 otherwise; 409 while a job for it runs). Removes the song
+  and its plays; its track and media stay.
+- `GET /api/stems/:track` → `{ state: none|running|ready|error, progress, stems }`, plus
+  `multiSrc` (absolute) when ready. Ready when `tracks.multi_key` is set; else the latest stems
+  job: queued → running 0, running → its view's `progress`, failed → error with its view's `error`.
+  `POST /api/stems/:track` → queues a stems job (once; a failed one again), answers the status;
+  404 for a track not in `tracks`; the queue cap applies.
+- `GET /api/audio/:track[/multi]` → 302 to the media URL (compatibility; any query is ignored).
 - `/api/search`, `/api/tab`, `/api/flat`, `/api/songsterr`, `/api/songsterr/search`, `/api/youtube`
-  → the same upstream reads as `server/ug.ts`, shared from `server/sources.ts`, cached with the Cache API.
-- `/api/mix/*` → 410: mixes are rendered in the browser.
+  → the same upstream reads as `server/ug.ts`, shared from `server/sources.ts`, cached with the Cache API
+  (search, YouTube and Songsterr search 1 h; tab, flat, songsterr 24 h; `X-Cache: hit|miss`). Flat
+  scores and Songsterr parts are passed through as text, never parsed. Only HttpError messages are
+  shown; anything else is `Request failed`.
+- `/api/mix/*` → 410 `{ error: 'mixes are made in your browser now' }`. Unknown `/api/*` → 404 JSON.
 
-jobView = the stored `view` (the local `Job` minus `pid` and `request`) + `request` (links only,
-`audioUpload: boolean`) + `position` + `song` (id when it is in the catalog, else null).
+jobView = the stored `view` (the local `Job` minus `pid` and `request`, with the row's `state`,
+`startedAt`, `endedAt`) + `request` (links only, `audioUpload: boolean`) + `position` + `song` (id
+when it is in the catalog, else null). `position` counts every running job and every older queued
+one, stems jobs included (the runner works through one queue).
 
-State-changing requests must come from `APP_ORIGIN` (Origin header), like `refuse()`.
+State-changing requests (POST/PUT/DELETE) on the public routes must carry `Origin` equal to
+`APP_ORIGIN` (`http://localhost:8787` is also accepted when the request is to localhost, for
+`wrangler dev`). Errors are `{ error }` in plain words; a crash is 500 `something went wrong here ·
+try again` (logged, never shown).
 
 ## Runner API (`Authorization: Bearer RUNNER_TOKEN`)
 
-- `POST /api/runner/claim` → `200 { job: { id, kind, target, artist, title, request, view, attempts } }` or `204`.
-  Claims the oldest `queued` job, or a `running` one whose lease ran out; lease = now + 10 min.
-- `POST /api/runner/jobs/:id/progress` `{ view }` → renews the lease.
+Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refused (401).
+
+- `POST /api/runner/claim` → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
+  One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
+  lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
+  claimed a 4th time is failed instead (`it was tried three times and couldn’t finish · ask for it
+  again`) and the next is claimed. `request` is the full request (`audioUpload` the 64-hex token);
+  ids are 16 hex.
+- `POST /api/runner/jobs/:id/progress` `{ view }` → stores the view, renews the lease → `{ ok, leaseUntil }`.
 - `POST /api/runner/jobs/:id/finish` `{ state: done|failed, view }`.
-- `GET /api/runner/uploads/:token` → the file (`x-upload-name` header); `DELETE` removes it.
-- `PUT /api/runner/media/<key>` (raw body) → R2, immutable. Keys:
-  `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
-- `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey }`.
-- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body } }` (replaces all plays).
+  Both answer 409 when the job isn't running. The Worker writes the row's id, kind, songId, state,
+  createdAt, startedAt (and endedAt on finish) over the view and drops `request` / `pid`.
+  A stems job's view carries `progress` and, on failure, `error`.
+- `GET /api/runner/uploads/:token` → the file (`x-upload-name` header, URI-encoded); `DELETE` removes
+  the object and its row.
+- `PUT /api/runner/media/<key>` (raw body, Content-Length required, ≤ 100 MB) → R2 with
+  `Content-Type` by extension (audio/mp4, audio/webm) and `Cache-Control: public, max-age=31536000,
+  immutable`. Keys: `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
+- `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey }`: keys must be this track's, and the
+  objects must already be in R2 (409 otherwise).
+- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body } }` (replaces all plays,
+  in one batch). `entry`, `detail` and each play may be an object or that object already as JSON
+  text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
+  `preparing` in it is refused. Body ≤ 8 MB.
 - `DELETE /api/runner/songs/:id`.
 - `GET /api/runner/state` → `{ songs: [{ id, updatedAt }], tracks: [{ id, audioKey, multiKey }] }`.
 
-A daily cron deletes finished jobs older than 14 days and uploads older than 14 days.
+A daily cron (`17 3 * * *`) deletes finished jobs that ended more than 14 days ago and uploads
+(rows and R2 objects) older than 14 days.
+
+### Trying it locally (`wrangler dev`)
+
+`.dev.vars` (gitignored) holds test values: `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`
+and `TURNSTILE_SITE_KEY=1x00000000000000000000AA` (Cloudflare's always-pass pair),
+`SESSION_SECRET`, `RUNNER_TOKEN`, `APP_ORIGIN=http://localhost:8787` and
+`MEDIA_BASE=http://localhost:8787/__media`. With `APP_ORIGIN` on localhost the Worker serves R2
+objects under `/__media/<key>` (Range included), standing in for R2's public domain; in production
+that path is a 404. `wrangler.jsonc`'s `dev.host` keeps requests' localhost URL and Origin
+(otherwise wrangler dev rewrites both to the route's host).
+
+```
+npm run build && npx wrangler d1 migrations apply fretboard --local && npx wrangler dev
+```
 
 ## Commands
 
