@@ -1,0 +1,676 @@
+{
+  "pipeline": 5,
+  "requested": {
+    "artist": "Frank Ocean",
+    "title": "American Wedding"
+  },
+  "canonical": {
+    "artist": "Frank Ocean",
+    "title": "American Wedding",
+    "id": "frank-ocean-american-wedding"
+  },
+  "reference": {
+    "durationSec": 243.3,
+    "bpm": 74,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 186977 \"American Wedding\" tempo map (part 0, revision 9881349, 1 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s186977",
+        "durationSec": 241.6,
+        "bpm": 74
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Frank Ocean American Wedding\": 6 upload(s) of the song agree (of 10 results)",
+        "durationSec": 245,
+        "values": [
+          245,
+          242,
+          245,
+          245,
+          245,
+          245
+        ],
+        "items": [
+          {
+            "durationSec": 245,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=xQ6TZGc-IHU"
+          },
+          {
+            "durationSec": 242,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=qrin3JE4HhU"
+          },
+          {
+            "durationSec": 421,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=pbkeJg56nFI"
+          },
+          {
+            "durationSec": 245,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=vCYH-Wd7XXM"
+          },
+          {
+            "durationSec": 245,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=KGuGtzEA7co"
+          },
+          {
+            "durationSec": 245,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=ReH8yFgpPgY"
+          },
+          {
+            "durationSec": 245,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=3XN_bjJYKPI"
+          },
+          {
+            "durationSec": 200,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=5AeUfdewu8Y"
+          },
+          {
+            "durationSec": 200,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=_750xx8HkV8"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 1 recording(s) of this title by this artist on official releases, live ones left out (of 1 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22American%20Wedding%22%20AND%20artist%3A%22Frank%20Ocean%22&fmt=json&limit=100",
+        "durationSec": null,
+        "values": [
+          420
+        ],
+        "items": [
+          {
+            "durationSec": 420,
+            "kind": "recording",
+            "label": "nostalgia,ULTRA."
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://www.youtube.com/watch?v=xQ6TZGc-IHU",
+    "title": "frank ocean - american wedding",
+    "uploader": "glasselle",
+    "durationSec": 245,
+    "sha256": "67ece2b3c8878cfafe0f499d913bd6e5f4f02e867e6c917456fb0d954a8a757c",
+    "chosenBecause": "rank 1 of 8 SoundCloud candidates (its listed length matched the primary known version); probe: 244.4 s matches the youtube lyric upload / upload 245 s (-0.3%), in tune (0.02)",
+    "candidatesConsidered": [
+      {
+        "title": "frank ocean - american wedding",
+        "uploader": "glasselle",
+        "url": "https://www.youtube.com/watch?v=xQ6TZGc-IHU",
+        "durationSec": 245,
+        "score": 1.5,
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 245,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCLYAnX_HRq60pTGf3HwHk1Q",
+        "source": "youtube",
+        "probe": {
+          "sha256": "67ece2b3c8878cfafe0f499d913bd6e5f4f02e867e6c917456fb0d954a8a757c",
+          "durationSec": 244.355,
+          "tuningOffsetSemitones": 0.02,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "lyric upload / upload",
+            "durationSec": 245,
+            "off": -0.003,
+            "primary": true
+          },
+          "nearestOff": -0.003,
+          "passes": true
+        },
+        "keyCheck": {
+          "sheetShift": 0,
+          "scanShift": 0,
+          "margin": 0.061,
+          "sheetUrl": "https://tabs.ultimate-guitar.com/tab/frank-ocean/american-wedding-chords-1162997"
+        },
+        "decision": "chosen: 244.4 s matches the youtube lyric upload / upload 245 s (-0.3%), in tune (0.02); its key agrees with the sheet (0)"
+      },
+      {
+        "title": "Frank Ocean - American Wedding (The Leopard)",
+        "uploader": "C'est à la Mode",
+        "url": "https://www.youtube.com/watch?v=ReH8yFgpPgY",
+        "durationSec": 245,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 2,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 245,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCS9GaGpODa726N8UUHymmQw",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "American Wedding by Frank Ocean ",
+        "uploader": "iamjustcatss",
+        "url": "https://www.youtube.com/watch?v=KGuGtzEA7co",
+        "durationSec": 245,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 3,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 245,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCQ8df1xrB5PJEECKGCR0mLg",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "frank ocean 'american wedding'",
+        "uploader": "delancy",
+        "url": "https://www.youtube.com/watch?v=3XN_bjJYKPI",
+        "durationSec": 245,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 4,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 245,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UC5rFUfY1z48TARStEe_ObNw",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Frank Ocean - American Wedding (Lyrics)",
+        "uploader": "LyricNova",
+        "url": "https://www.youtube.com/watch?v=qrin3JE4HhU",
+        "durationSec": 242,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 5,
+        "versionMatch": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 241.6,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCI4yQaDj3SX54Dq_NvEBduA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Frank Ocean - American Wedding",
+        "uploader": "Extra TEaRs",
+        "url": "https://www.youtube.com/watch?v=pbkeJg56nFI",
+        "durationSec": 421,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 6,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 420,
+          "off": 0.002,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UC9GMd-Vv_B1tevXwUjZzoMw",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "\"American Wedding - Frank Ocean\"",
+        "uploader": "ANDREW LUNA",
+        "url": "https://soundcloud.com/andrew_luna22/american-wedding-frank-ocean",
+        "durationSec": 201.965,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 7,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 200,
+          "off": 0.01,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "andrew_luna22",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Frank ocean American wedding.",
+        "uploader": "nyinje",
+        "url": "https://soundcloud.com/nyinje/frank-ocean-american-wedding",
+        "durationSec": 184.412,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 8,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "nyinje",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Frank Ocean - American Wedding",
+        "uploader": "thunderboltedits",
+        "url": "https://www.youtube.com/watch?v=vCYH-Wd7XXM",
+        "durationSec": 245,
+        "score": 1.5,
+        "rejected": "remix (description): \"edit\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 245,
+          "off": 0,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCGJSKP9iNhdZExp5Vw-2Klw",
+        "source": "youtube",
+        "decision": "not tried: remix (description): \"edit\""
+      },
+      {
+        "title": "American Wedding X Frank Ocean",
+        "uploader": "TashaDeanna",
+        "url": "https://soundcloud.com/tashadeanna/american-wedding-x-frank-ocean-2",
+        "durationSec": 200.736,
+        "score": 1.5,
+        "rejected": "mashup: \"x\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "lyric upload / upload",
+          "durationSec": 200,
+          "off": 0.004,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "tashadeanna",
+        "decision": "not tried: mashup: \"x\""
+      },
+      {
+        "title": "american wedding - frank ocean (cover)",
+        "uploader": "vrdya",
+        "url": "https://soundcloud.com/vrdya-456809396/american-wedding-frank-ocean-cover",
+        "durationSec": 252.884,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "vrdya-456809396",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "american wedding - frank ocean — fem COVER by Lauryn Kovacs",
+        "uploader": "Capucine",
+        "url": "https://soundcloud.com/capucine-385799410/american-wedding-frank-ocean",
+        "durationSec": 227.337,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "capucine-385799410",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "American Wedding-Frank Ocean/Eagles Cover",
+        "uploader": "Liska",
+        "url": "https://soundcloud.com/liskasteele/american-wedding-frank-ocean",
+        "durationSec": 265.032,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "liskasteele",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "frank ocean - American wedding (live)",
+        "uploader": "van.",
+        "url": "https://soundcloud.com/lilx-xd/frank-ocean-american-wedding",
+        "durationSec": 265.85,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "lilx-xd",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "American wedding frank ocean",
+        "uploader": "igarcia1996",
+        "url": "https://soundcloud.com/igarcia1996/american-wedding-frank-ocean",
+        "durationSec": 275.736,
+        "score": 1.5,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "igarcia1996",
+        "decision": "not tried: listed length 275.736 s is +12.5% from the nearest known version: it can't be the song or an unlisted cut"
+      },
+      {
+        "title": "*+:｡.｡American Wedding - Frank Ocean (slowed + reverb)",
+        "uploader": "noralikes_weirdstuffz",
+        "url": "https://soundcloud.com/noraline-my-oc/american-wedding-frank-ocean",
+        "durationSec": 290.841,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "noraline-my-oc",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Frank Ocean- American Wedding (Slowed + Reverb)",
+        "uploader": "noralikes_weirdstuffz",
+        "url": "https://soundcloud.com/noraline-my-oc/frank-ocean-american-wedding",
+        "durationSec": 290.841,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "noraline-my-oc",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "****COVERR****-American wedding by Frank Ocean",
+        "uploader": "flwrboySLVA",
+        "url": "https://soundcloud.com/flwrbor_slva/american-wedding-by-frank",
+        "durationSec": 316.483,
+        "score": 1.5,
+        "rejected": "cover (description): \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "flwrbor_slva",
+        "decision": "not tried: cover (description): \"cover\""
+      },
+      {
+        "title": "Frank Ocean American wedding live",
+        "uploader": "Louis",
+        "url": "https://soundcloud.com/louis-120348420/in-austin-texas-american",
+        "durationSec": 310.473,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "louis-120348420",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Frank Ocean: American Wedding",
+        "uploader": "obey_oooo",
+        "url": "https://soundcloud.com/obey_oooo/frank-ocean-american-wedding",
+        "durationSec": 128.407,
+        "score": 1.5,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "obey_oooo",
+        "decision": "not tried: listed length 128.407 s is -35.8% from the nearest known version: it can't be the song or an unlisted cut"
+      },
+      {
+        "title": "This is… Frank Ocean (American Wedding remix)",
+        "uploader": "𝓙𝓲𝓷𝔁",
+        "url": "https://soundcloud.com/jinx-473255386/this-is-frank-ocean",
+        "durationSec": 65.084,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "jinx-473255386",
+        "decision": "not tried: short"
+      },
+      {
+        "title": "Frank Ocean - American Wedding Ending (Music Video)",
+        "uploader": "JO KAMI",
+        "url": "https://www.youtube.com/watch?v=2xJJjSI629U",
+        "durationSec": 64,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCDjR-49B_fVBSyfXmYo4XuA",
+        "source": "youtube",
+        "decision": "not tried: short"
+      },
+      {
+        "title": "Frank Ocean   American Wedding Ending",
+        "uploader": "Mahlogonolo Mathekga",
+        "url": "https://www.youtube.com/watch?v=rXO5LJPO-Fw",
+        "durationSec": 51,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCLa2LqLyDiF7ilME-fEVkFg",
+        "source": "youtube",
+        "decision": "not tried: short"
+      },
+      {
+        "title": "american wedding (Hotel California)",
+        "uploader": "dopuu - Topic",
+        "url": "https://www.youtube.com/watch?v=d1rffWbYxwI",
+        "durationSec": 273,
+        "score": 1,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCBD03MLuWMh812LpesE4l7g",
+        "source": "youtube",
+        "decision": "not tried: listed length 273 s is +11.4% from the nearest known version: it can't be the song or an unlisted cut"
+      },
+      {
+        "title": "American Wedding",
+        "uploader": "Yuie",
+        "url": "https://soundcloud.com/yuie-740464299/american-wedding",
+        "durationSec": 273.089,
+        "score": 1,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "yuie-740464299",
+        "decision": "not tried: listed length 273.089 s is +11.5% from the nearest known version: it can't be the song or an unlisted cut"
+      }
+    ],
+    "keyCheck": {
+      "sheetShift": 0,
+      "scanShift": 0,
+      "margin": 0.061,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/frank-ocean/american-wedding-chords-1162997"
+    },
+    "provenance": "third-party",
+    "uploaderSlug": "UCLYAnX_HRq60pTGf3HwHk1Q",
+    "origin": "search",
+    "youtube": {
+      "videoId": "xQ6TZGc-IHU",
+      "channel": "glasselle",
+      "channelId": "UCLYAnX_HRq60pTGf3HwHk1Q",
+      "channelIsVerified": false,
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 136.4
+      },
+      "sourceSha256": "f7f3cad0391c55555763fbb37234ec912ed61395942cb3cd226fee7c5b03d96f",
+      "channelProvenance": "third-party",
+      "channelKind": null
+    },
+    "sources": {
+      "youtube": "ok",
+      "soundcloud": "ok"
+    }
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/frank-ocean/american-wedding-chords-1162997",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.855,
+    "votes": 283,
+    "contentSha256": "c5f2533aef676631ed908e469c6a111cd8b77e31d92903b287b663d5f9f82fbd",
+    "chosenBecause": "the requester linked this sheet",
+    "capo": 0,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 0,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "no capo, standard tuning"
+    ],
+    "chroma": "harmonic",
+    "repairs": [
+      "beat grid re-tracked near 74 bpm: tempo 152 → 73.83 (≈ 1), no chord gate worse"
+    ],
+    "beatBpm": 74
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "186977",
+    "revision": "9881349",
+    "partIndex": 0,
+    "partName": "Lead Guitar",
+    "parts": [
+      {
+        "index": 0,
+        "name": "Lead Guitar",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      },
+      {
+        "index": 1,
+        "name": "Rhythm Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 2,
+        "name": "",
+        "instrument": "Electric Bass (finger)",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "",
+        "instrument": "Drums",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "Vocals",
+        "instrument": "Tenor Sax",
+        "vocal": true
+      },
+      {
+        "index": 5,
+        "name": "Piano (Upper Staff)",
+        "instrument": "Acoustic Grand Piano",
+        "vocal": false
+      },
+      {
+        "index": 6,
+        "name": "Piano (Lower Staff)",
+        "instrument": "Acoustic Grand Piano",
+        "vocal": false
+      },
+      {
+        "index": 7,
+        "name": "Strings",
+        "instrument": "String Ensemble 1",
+        "vocal": false
+      },
+      {
+        "index": 8,
+        "name": "Synth",
+        "instrument": "Lead 2 (sawtooth)",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s186977t0",
+    "chosenBecause": "Songsterr search \"Frank Ocean American Wedding\": \"Frank Ocean – American Wedding\" (same artist and title), its default guitar part (part 0: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.412), 1/2: unsynced, 2: unsynced (0.388); the notated tempo is kept"
+    ]
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "numba": "0.68.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+    "demucsDevice": "mps",
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
+  },
+  "requesterLinks": {
+    "chords": "https://tabs.ultimate-guitar.com/tab/frank-ocean/american-wedding-chords-1162997"
+  },
+  "resolvedAt": "2026-11-22T18:34:33.635Z"
+}

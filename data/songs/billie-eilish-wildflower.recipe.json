@@ -1,0 +1,711 @@
+{
+  "pipeline": 5,
+  "requested": {
+    "artist": "Billie Eilish",
+    "title": "Wildflower"
+  },
+  "canonical": {
+    "artist": "Billie Eilish",
+    "title": "Wildflower",
+    "id": "billie-eilish-wildflower"
+  },
+  "reference": {
+    "durationSec": 261.7,
+    "bpm": 148,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 635536 \"WILDFLOWER\" tempo map (part 0, revision 1817710, 1 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s635536",
+        "durationSec": 256.2,
+        "bpm": 148
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Billie Eilish Wildflower\": 1 \"official\" upload(s) of the song agree (of 10 results)",
+        "durationSec": 262,
+        "values": [
+          262
+        ],
+        "items": [
+          {
+            "durationSec": 262,
+            "kind": "official upload",
+            "label": "https://www.youtube.com/watch?v=l08Zw-RY__Q"
+          },
+          {
+            "durationSec": 262,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=IWKyykQBRKo"
+          },
+          {
+            "durationSec": 260,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=SYVlJ5kVt-g"
+          },
+          {
+            "durationSec": 259,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=210Uq0WmBDI"
+          },
+          {
+            "durationSec": 283,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=05DD2NJ610Y"
+          },
+          {
+            "durationSec": 291,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=kd_FxfkH1dk"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 6 recording(s) of this title by this artist on official releases, live ones left out (of 12 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Wildflower%22%20AND%20artist%3A%22Billie%20Eilish%22&fmt=json&limit=100",
+        "durationSec": 261.7,
+        "values": [
+          261,
+          262,
+          261.5,
+          293.8,
+          273.7,
+          267.6
+        ],
+        "items": [
+          {
+            "durationSec": 261,
+            "kind": "recording",
+            "label": "The Dome, Vol. 110"
+          },
+          {
+            "durationSec": 262,
+            "kind": "recording (Dolby Atmos mix)",
+            "label": "HIT ME HARD AND SOFT"
+          },
+          {
+            "durationSec": 261.5,
+            "kind": "recording",
+            "label": "HIT ME HARD AND SOFT (isolated vocals)"
+          },
+          {
+            "durationSec": 293.8,
+            "kind": "recording",
+            "label": "ヒット・ミー・ハード・アンド・ソフト"
+          },
+          {
+            "durationSec": 273.7,
+            "kind": "recording",
+            "label": "Billie Eilish: Artist of the Year 2024 Live"
+          },
+          {
+            "durationSec": 267.6,
+            "kind": "recording",
+            "label": "Billie Eilish: Artist of the Year 2024 Live"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://www.youtube.com/watch?v=l08Zw-RY__Q",
+    "title": "Billie Eilish - WILDFLOWER (Official Lyric Video)",
+    "uploader": "Billie Eilish",
+    "durationSec": 262,
+    "sha256": "57f1ae38abe313d4431d9e7cf3a1f3c9ed4ccaca8a12602da10206f47ba30a7c",
+    "chosenBecause": "rank 1 of 11 SoundCloud candidates (its listed length matched the primary known version); probe: 261.2 s matches the youtube official upload 261 s (+0.1%), in tune (0.02)",
+    "candidatesConsidered": [
+      {
+        "title": "Billie Eilish - WILDFLOWER (Official Lyric Video)",
+        "uploader": "Billie Eilish",
+        "url": "https://www.youtube.com/watch?v=l08Zw-RY__Q",
+        "durationSec": 262,
+        "score": 2,
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCiGm_E4ZwYSHV3bcW1pnSeQ",
+        "source": "youtube",
+        "probe": {
+          "sha256": "57f1ae38abe313d4431d9e7cf3a1f3c9ed4ccaca8a12602da10206f47ba30a7c",
+          "durationSec": 261.213,
+          "tuningOffsetSemitones": 0.02,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "official upload",
+            "durationSec": 261,
+            "off": 0.001,
+            "primary": true
+          },
+          "nearestOff": 0.001,
+          "passes": true
+        },
+        "keyCheck": {
+          "sheetShift": 2,
+          "scanShift": 2,
+          "margin": 0.134,
+          "sheetUrl": "https://tabs.ultimate-guitar.com/tab/billie-eilish/wildflower-chords-5270925"
+        },
+        "decision": "chosen: 261.2 s matches the youtube official upload 261 s (+0.1%), in tune (0.02); its key agrees with the sheet (+2)"
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (BILLIE BY FINNEAS)",
+        "uploader": "Billie Eilish",
+        "url": "https://www.youtube.com/watch?v=IWKyykQBRKo",
+        "durationSec": 262,
+        "score": 2,
+        "chosen": false,
+        "rank": 2,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCiGm_E4ZwYSHV3bcW1pnSeQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Isolated Vocals)",
+        "uploader": "Billie Eilish",
+        "url": "https://www.youtube.com/watch?v=kOEgia0uT2c",
+        "durationSec": 262,
+        "score": 2,
+        "chosen": false,
+        "rank": 3,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCiGm_E4ZwYSHV3bcW1pnSeQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (COLORS Performance)",
+        "uploader": "Billie Eilish",
+        "url": "https://www.youtube.com/watch?v=210Uq0WmBDI",
+        "durationSec": 259,
+        "score": 2,
+        "chosen": false,
+        "rank": 4,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official upload",
+          "durationSec": 261,
+          "off": -0.008,
+          "primary": true
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCiGm_E4ZwYSHV3bcW1pnSeQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "@BillieEilish  - WILDFLOWER (Lyrics)",
+        "uploader": "Dan Music",
+        "url": "https://www.youtube.com/watch?v=8ObJEXpmZ10",
+        "durationSec": 262,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 5,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCq46lKycfqrBtUPTxUk_NRQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "billie eilish - wildflower (amplified background vocals) [with lyrics]",
+        "uploader": "lustry.",
+        "url": "https://www.youtube.com/watch?v=aHfJj7AyfdA",
+        "durationSec": 262,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 6,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.002,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCExmWaWYW7UwwTjQfy9N-2A",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish – WILDFLOWER ROCK VERSION",
+        "uploader": "zyq•",
+        "url": "https://soundcloud.com/zyqo-657302309/billie-eilish-wildflower-rock",
+        "durationSec": 265.938,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 7,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.017,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "zyqo-657302309",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish - Wildflower (Metalcore / Modern Post-Hardcore)",
+        "uploader": "Radityaaa04",
+        "url": "https://soundcloud.com/radityaaa04/billie-eilish-wildflower-metalcore-modern-post-hardcore",
+        "durationSec": 263.126,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 8,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording / recording (Dolby Atmos mix)",
+          "durationSec": 261.5,
+          "off": 0.006,
+          "primary": true
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "radityaaa04",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Music Video)",
+        "uploader": "Bil Unity",
+        "url": "https://www.youtube.com/watch?v=gmDZ0XTidT4",
+        "durationSec": 272,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 9,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 273.7,
+          "off": -0.006,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "UCVNgN8SiDTC3NSDZIh-8hMQ",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "WILDFLOWER",
+        "uploader": "Billie Eilish Netherlands",
+        "url": "https://soundcloud.com/be_nl/wildflower-6",
+        "durationSec": 305.6,
+        "score": 2,
+        "chosen": false,
+        "rank": 10,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "be_nl",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Lyrics)",
+        "uploader": "Aura Serenity",
+        "url": "https://www.youtube.com/watch?v=05DD2NJ610Y",
+        "durationSec": 283,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 11,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCnjDfkZQJpaB91w3gbgbhOA",
+        "source": "youtube",
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Live From The iHeartRadio Music Awards, 2025)",
+        "uploader": "Billie Eilish",
+        "url": "https://www.youtube.com/watch?v=hJeNfNtbUeY",
+        "durationSec": 267,
+        "score": 2,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 267.6,
+          "off": -0.002,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCiGm_E4ZwYSHV3bcW1pnSeQ",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Billie Eilish – WILDFLOWER (Live Performance from Amazon Music’s Songline)",
+        "uploader": "Billie Eilish",
+        "url": "https://www.youtube.com/watch?v=xAWDqdpOlu8",
+        "durationSec": 288,
+        "score": 2,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 293.8,
+          "off": -0.02,
+          "primary": false
+        },
+        "provenance": "artist",
+        "uploaderSlug": "UCiGm_E4ZwYSHV3bcW1pnSeQ",
+        "source": "youtube",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "WILDFLOWER by billie eilish live from amazon musics song line",
+        "uploader": "daughter of cain",
+        "url": "https://soundcloud.com/daughter-of-cain-610198/wildflower-by-billie-eilish",
+        "durationSec": 290.48,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 293.8,
+          "off": -0.011,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "daughter-of-cain-610198",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Live Performance from Amazon Music’s Songline)",
+        "uploader": "GINTA",
+        "url": "https://soundcloud.com/unhingedcorner/billie-eilish-wildflower-live-performance-from-amazon-musics-songline",
+        "durationSec": 287.95,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 293.8,
+          "off": -0.02,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "unhingedcorner",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Live Performance from Amazon Music’s Songline).mp3",
+        "uploader": "lifeisstrangedn",
+        "url": "https://soundcloud.com/user-669397702/billie-eilish-wildflower-1",
+        "durationSec": 287.95,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 293.8,
+          "off": -0.02,
+          "primary": false
+        },
+        "provenance": "third-party",
+        "uploaderSlug": "user-669397702",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "WILDFLOWER",
+        "uploader": "Billie Eilish",
+        "url": "https://soundcloud.com/billieeilish/wildflower",
+        "durationSec": 30,
+        "score": 2,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "artist",
+        "uploaderSlug": "billieeilish",
+        "decision": "not tried: short"
+      },
+      {
+        "title": "billie eilish - wildflower acoustic live version (amazon music)",
+        "uploader": "p3rezvsp",
+        "url": "https://soundcloud.com/user-696768079/billie-eilish-wildflower-live",
+        "durationSec": 285.896,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user-696768079",
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER DDK FLIP",
+        "uploader": "DDK",
+        "url": "https://soundcloud.com/king-george-3/billie-eilish-wildflower-ddk",
+        "durationSec": 303.583,
+        "score": 1.5,
+        "rejected": "remix: \"flip\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "king-george-3",
+        "decision": "not tried: remix: \"flip\""
+      },
+      {
+        "title": "billie eilish - wildflower slowed (amplified background vocals)",
+        "uploader": "-k3t@m1n3-",
+        "url": "https://soundcloud.com/user904587481/billie-eilish-wildflower-2",
+        "durationSec": 283.935,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "user904587481",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "The Cut That Always Bleeds x WILDFLOWER tiktok mashup ｜ Billie Eilish, Conan Gray",
+        "uploader": "MG",
+        "url": "https://soundcloud.com/mg_1835/the-cut-that-always-bleeds-x-wildflower",
+        "durationSec": 307.223,
+        "score": 1.5,
+        "rejected": "remix: \"mashup\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "mg_1835",
+        "decision": "not tried: remix: \"mashup\""
+      },
+      {
+        "title": "billie eilish — wildflower (slowed+reverb amazon live performance)",
+        "uploader": "FUCKEDUP",
+        "url": "https://soundcloud.com/umgucci/billie-eilish-wildflower-live",
+        "durationSec": 307.813,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "umgucci",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Billie Eilish - WILDFLOWER (Slowed + Reverb)",
+        "uploader": "WerTayin",
+        "url": "https://www.youtube.com/watch?v=b8I3tqJnz5k",
+        "durationSec": 308,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "UCAgU9CREdT8ts3CzKNf-rYw",
+        "source": "youtube",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "the cut that always bleed X wildflower - conan gray, billie eilish (slowed + reverb)",
+        "uploader": "Kelzear",
+        "url": "https://soundcloud.com/necro-yt/the-cut-that-always-bleed-x",
+        "durationSec": 317.254,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "necro-yt",
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Wildflower - Billie Eilish (cover).m4a",
+        "uploader": "Shindy",
+        "url": "https://soundcloud.com/shinsalsaa/wildflower-billie-eilish-cover",
+        "durationSec": 227.298,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "shinsalsaa",
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "wildflower - billie eilish (slowed + muffled with rain)",
+        "uploader": "emqires",
+        "url": "https://soundcloud.com/emqires/wildflower-billie-eilish",
+        "durationSec": 358.514,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "provenance": "third-party",
+        "uploaderSlug": "emqires",
+        "decision": "not tried: speed: \"slowed\""
+      }
+    ],
+    "keyCheck": {
+      "sheetShift": 2,
+      "scanShift": 2,
+      "margin": 0.134,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/billie-eilish/wildflower-chords-5270925"
+    },
+    "provenance": "artist",
+    "uploaderSlug": "UCDGmojLIoWpXok597xYo8cg",
+    "origin": "search",
+    "youtube": {
+      "videoId": "l08Zw-RY__Q",
+      "channel": "Billie Eilish",
+      "channelId": "UCDGmojLIoWpXok597xYo8cg",
+      "channelIsVerified": true,
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 130.7
+      },
+      "sourceSha256": "21434f7eeda49db872aebd14e9d2a6635e124bd08991ccab90538a7e8ca788f2",
+      "channelProvenance": "artist",
+      "channelKind": "channel"
+    },
+    "sources": {
+      "youtube": "ok",
+      "soundcloud": "ok"
+    }
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/billie-eilish/wildflower-chords-5270925",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.892,
+    "votes": 5627,
+    "contentSha256": "9f99c8cfcde460f62d8864623fd626c857883e6418d6ec95179b25ab0e91d45d",
+    "chosenBecause": "the requester linked this sheet",
+    "capo": 2,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 2,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG capo field: 2"
+    ],
+    "chroma": "harmonic",
+    "repairs": []
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "635536",
+    "revision": "1817710",
+    "partIndex": 0,
+    "partName": "Track 1",
+    "parts": [
+      {
+        "index": 0,
+        "name": "Track 1",
+        "instrument": "Acoustic Guitar (nylon)",
+        "vocal": false
+      },
+      {
+        "index": 1,
+        "name": "vocals",
+        "instrument": "Violin",
+        "vocal": true
+      },
+      {
+        "index": 2,
+        "name": "backing vocals",
+        "instrument": "Violin",
+        "vocal": true
+      },
+      {
+        "index": 3,
+        "name": "",
+        "instrument": "Electric Guitar (clean)",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "",
+        "instrument": "Bright Acoustic Piano",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s635536t0",
+    "chosenBecause": "Songsterr search \"Billie Eilish Wildflower\": \"Billie Eilish – WILDFLOWER\" (same artist and title), its default guitar part (part 0: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.295), 1/2: unsynced, 2: unsynced (0.35); the notated tempo is kept"
+    ]
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "numba": "0.68.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+    "demucsDevice": "mps",
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
+  },
+  "requesterLinks": {
+    "chords": "https://tabs.ultimate-guitar.com/tab/billie-eilish/wildflower-chords-5270925"
+  },
+  "resolvedAt": "2026-11-22T18:26:06.031Z"
+}
