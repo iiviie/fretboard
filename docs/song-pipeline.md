@@ -81,7 +81,7 @@ All numbers below are on the **harmonic stems** (see *Chord repairs*), milestone
 | scan best = sounding shift | equal, mod 12 | Aerials +3 and Nirvana −1 fit only at their declared shift. Iss Tarah's remix fits best elsewhere. |
 | scan margin | pass ≥ 0.03; warn 0.02–0.03; fail < 0.02 | Good songs 0.056–0.168 (on the full mix: 0.036–0.111); Iss Tarah's remix 0.002 |
 | fit − evenlySpread | ≥ 0.12 | Good 0.21–0.36; the remix at its declared shift 0.092; Never Too Late 0.065 |
-| spot checks, every change: chord ranked first (share) | ≥ 0.40 | Good 0.94–1.00 but Aerials 0.48 (look-alike slash chords); wrong 0.22–0.40, Never Too Late 0.46. Weak on look-alike chords, so set low. |
+| spot checks, every change: chord ranked first (share) | ≥ 0.40 | Good 0.94–1.00 but Aerials 0.48 (look-alike slash chords); wrong 0.22–0.40, Never Too Late 0.47. **This gate barely discriminates**: it rejects a wrong key (0.22–0.26) but not a wrong or badly fitting sheet on a right recording (Never Too Late 0.47 passes it while failing the others; Aerials, synced, is at 0.475). It is kept low on purpose and never decides alone; the bass share and fit − even do the separating. |
 | spot checks, every change: bass right (share) | ≥ 0.50 | Good 0.89–0.99, Aerials 0.82; wrong 0.15–0.22; Never Too Late 0.30 |
 | tempo vs reference bpm | ≈ 1 (±4%) passes; ½, 2, ⅔ or 3⁄2 warns (caveat `beats`); anything else fails | Aerials 107.7 against 159 is ≈ ⅔ before its repair, 161.5 after |
 | pitch read from the harmonic stems | soft; unmeasured (warn) if the stems are missing | the gates above were calibrated on them |
@@ -132,6 +132,22 @@ How the tab is measured (`src/lib/track.ts` `notesSyncRequest`, shared with the 
 - **Stems.** Every part aligns on the 4-stem split (htdemucs: vocals for a sung part, "other" for an instrument), which the build now makes (Apple GPU, CPU fallback, ~70 s; device in `separated.json`) and the app makes before aligning a tab. The 6-stem split was measured first and was worse: Wicked Game's guitar stem 0.80 → 0.75 (its "other" + piano + guitar: 0.75, mix − drums − vocals: 0.70), First Love's sung match 0.73 → 0.64 on the 6-stem vocals, Nirvana 0.81 (4-stem) vs 0.80 (6-stem guitar). Note that onsetWithin60ms depends on the stem it is measured on: the mix with its drums has more onsets, so Nirvana's 0.893 on the mix became 0.814 on the 4-stem "other" with identical bar times.
 - **Tempo scale.** Only when a part fails at its notated tempo, 2/3, 3/2, 1/2 and 2 are tried; the one that passes every gate with the best match is kept (`tab.tempoScale`, `tab.repairs`). None of the six needed one; Never Too Late tried all four and none passes.
 - **Parts.** Songsterr's default guitar part stays the default; every part is listed in `tab.parts` for a page to offer. A part that fails its gates is `unsynced`.
+- **Independent placement checks** (`scripts/probe.py` "tabcheck", `server/pipeline/tabcheck.ts`), run for every Songsterr tab with a drum part and recorded in the report (`tab.measurements.placementChecks`):
+  1. *Drum part, tempo:* the transcription's drum part, placed on the same bars, against the drums stem's onsets; the share within 60 ms over the better of the same placement time-scaled ×0.98 / ×1.02.
+  2. *Pitch, offset:* per notated beat, the tab's pitched notes (every pitched part, bass weighted) against the harmonic-stem chroma; the placement must be the best of every whole-beat shift that keeps the tab inside the recording, by more than the 99th percentile of the same margin for 300 bar-shuffled tabs (fixed seed). The feasibility window is what rules out section-length shifts, which repeated harmony makes invisible to pitch.
+  3. *Kick/snare, beat:* kick notes (GM 35/36) on the drums stem's low band (20–150 Hz) and snare notes (38/40) on its mid band (150–4000 Hz), the placement against it shifted ±1, ±2, ±3 beats; paired McNemar z on the same notes. A one-beat error swaps downbeat and backbeat.
+- **`synced-approx`** ("timing approximate"): an instrument part whose only failing gate is onsetWithin60ms gets it when all three pass: drum ratio ≥ 1.5, pitch margin > 0 and > its own null p99, kick/snare z ≥ 3 against both −1 and +1 beat (`THRESHOLDS.tab.approx`). No drum part, or no kick/snare notes: no tier. On a part that passes its own gates the checks are informational only.
+
+  Evidence (the three known-synced songs, plus Never Too Late):
+
+  | song | drum ratio (wrong scales ×0.92–×1.08: max) | pitch margin | its null p95 / p99 / max (300 shuffles) | kick/snare z at −1 / +1 (±2, ±3) | transposition 0 best? (gap to next) |
+  |---|---|---|---|---|---|
+  | Wicked Game | 1.98 (1.07) | 0.075 | 0.013 / 0.018 / 0.022 | 10.1 / 11.2 (10.8–11.8) | yes (0.33) |
+  | Nirvana | 1.98 (1.17) | 0.039 | 0.012 / 0.014 / 0.016 | 5.1 / 5.9 (5.8–6.5) | yes (0.25) |
+  | Aerials | 1.82 (1.06) | 0.106 | 0.009 / 0.011 / 0.012 | 15.4 / 14.5 (11.0–12.9) | yes (0.27) |
+  | Never Too Late | 1.84 (1.15) | 0.021 | 0.004 / 0.006 / 0.007 | 2.3 / 1.5 (1.5–1.9) | yes (0.049) |
+
+  The drum check confirms tempo everywhere; the plain all-onsets drum share was blind to Wicked Game's beat offset (true .714 vs ±1 beat .715/.717), which kick/snare decides (z ≥ 10). Never Too Late passes the drum and pitch checks but not kick/snare: its kick share is flat (0.47–0.52 at every shift; 716 low-band onsets, the bass and guitars bleed into the drums stem's low band) and only its snare prefers the placement. **No song has earned `synced-approx` so far.**
 - **Never Too Late** (distorted guitars): the grid locks at 152 vs 150, the tab spans 0.4–206.4 s of 206 s (0.6% from its own length), but onset detection finds only 118 attacks in 206 s of the "other" stem, so onsetWithin60ms is 0.004 and the tab is honestly `unsynced`. The placement looks right; the gate can't confirm it.
 
 ### stems
@@ -148,6 +164,7 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
 - `chords` and `tab` (one verdict each):
   - `synced`: the stage passed, or only caveated gates warned, and the recording didn't fail.
   - `synced-beats-unreliable`: as `synced`, but one of the caveats is `beats`.
+  - `synced-approx` (tab only): the part's onset gate is blind, and the independent placement checks confirm it (caveat `approx`; see *tab*). Shown as "timing approximate".
   - `unsynced`: otherwise.
   - `none`: there was nothing to sync (no sheet, no tab). A sheet or tab with no recording to line it up with is `unsynced`.
 - `recording`: `ok`, `ok-unlisted-cut`, `unverified`, `fail` or `none`.
@@ -186,6 +203,8 @@ npm run song -- verify [<id>…] [--keep]   # rebuild from the recipe in an empt
 npm run song -- build <id> --tab-part <n> --out <file>   # throwaway: another Songsterr part, not saved as the song
 ```
 
+`resolve` runs the whole sequence: choose, repair, validate, build, and writes the recipe and the report together at the end (temporary file, then rename), so a failed run leaves nothing half written. The same sequence is a function for the app's job runner: `requestSong(artist, title, opts, log, onStage)` in `server/pipeline/song.ts`, with `rebuildSong(id)` (build only, writes nothing) and `writeSong(recipe, report)`. Pages send the aligner exactly what the stages send: `chordsRequestFor(recipe, harmonicPath)` and `tabRequestFor(recipe, partIndex?)` in `build.ts`. Demucs runs one at a time per machine, across processes (`.cache/demucs.lock`).
+
 Commit both files under `data/songs/`. A song that already has a recipe keeps everything it pins: `resolve` re-chooses only what `--refresh` names (or what a new `--chords` / `--tab` / `--audio` link replaces), and `build` never searches. `resolve` uses these rules:
 
 - **Recording:** see *Choosing the recording* below.
@@ -194,6 +213,18 @@ Commit both files under `data/songs/`. A song that already has a recipe keeps ev
 - **Reference:** Songsterr's tempo map, YouTube search metadata (never audio: YouTube blocks downloads here, and nothing tries to get around that), and MusicBrainz (with a generic User-Agent).
 
 Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share the app's `.cache/sync/`, keyed by the content (sha256) of every file a request names, the scripts and the pinned Python environment, never by a path. `FRETBOARD_CACHE=<dir>` moves the whole cache. A rebuild after a threshold change takes seconds; a song from nothing takes a few minutes (see *Determinism and verify*).
+
+## Reproducing from an empty cache
+
+```bash
+npm ci
+npm run song -- verify                     # all songs: rebuild each from its recipe in an empty temporary cache, compare with data/songs
+npm run song -- verify <id> --keep         # one song; keep the fresh cache to look at
+FRETBOARD_CACHE=/tmp/fresh npm run song -- resolve "Artist" "Title"   # an unseen song from nothing (writes data/songs/<id>.*)
+npm run song -- report                     # every gate's raw number, songs side by side
+```
+
+Needs `uv` (it fetches Python 3.11.17 and the pinned packages), `ffmpeg` and `yt-dlp` (Homebrew), and network access to SoundCloud, Ultimate Guitar, Songsterr, YouTube search metadata and MusicBrainz. Demucs uses the Apple GPU when it can (the device is recorded). A fresh song takes about 3–4 minutes (Alvvays – Archie, Marry Me from an empty cache: 3 min 23 s; a verify of the six: 160–242 s each).
 
 ## Choosing the recording
 
@@ -211,6 +242,25 @@ Every candidate goes into the recipe with its rank, its listed length's version 
 **Requester's recording (`--audio`).** A link yt-dlp reads, or a local file (ffmpeg → AAC m4a, like the cache's; the recipe keeps its name and sha256, never its path). A YouTube link fails at YouTube's bot check; `resolve` says so and suggests a file or another site; nothing tries to get around it. The requester's recording is probed and judged like any other, but never dropped: when it fails its gates it is used with verdict `unverified` and the reasons shown.
 
 **The app.** `ensureTrack` plays the recipe's recording when the song has a recipe (downloading the pinned link if the cache holds another file), and none when the recipe found none. A song without a recipe gets the same search, filter, ranking and probe, but no unlisted-cut check (that needs the chords or tab measured): when nothing passes outright, the app finds no recording rather than guessing.
+
+### Chord timing from the tab: measured, not enabled
+
+The sheet's chords can be aligned to the tab's per-beat pitch classes (symbol to symbol) and timed by the tab's placement, avoiding chroma. As a positive control on the songs whose audio-aligned chords pass:
+
+| song | median \|Δ\| vs audio-aligned chord times | within ½ beat | within 1 bar | sheet↔tab agreement | same chords, scrambled order (reversed / rotated / shuffled) |
+|---|---|---|---|---|---|
+| Wicked Game | 0.000 s | 0.98 | 1.00 | 0.963 | 0.889 / 0.965 / 0.933 |
+| Nirvana | 0.000 s | 0.78 | 0.83 | 0.907 | 0.845 / 0.837 / 0.831 |
+| Aerials | 0.011 s | 0.68 | 0.91 | 0.764 | 0.720 / 0.737 / 0.704 |
+| Never Too Late | 0.400 s (vs its failing audio alignment) | 0.37 | 0.94 | 0.785 | 0.718 / 0.762 / 0.724 |
+
+Not enabled: on Aerials one chord in three lands more than half a beat from the audio alignment, Wicked Game's agreement can't tell its sheet from the same loop rotated, and the only song it was meant for (Never Too Late) has no tab placement it could use. The code was removed; nothing in a recipe refers to it.
+
+### Limitations
+
+- **Never Too Late** stays unsynced: a dense distorted mix, where the low-band drum onsets are flat (the kick bleeds into bass and guitar) and power chords blur pitch (its tab beats its own fifth-transposed copy by only 0.049), so neither the chords nor the tab can be confirmed. The recording itself is right.
+- **`synced-approx` has been earned by no song yet.** It is calibrated on three songs that didn't need it; the only out-of-sample run is reported below.
+- All thresholds were set on these six songs (see `thresholds.ts`).
 
 ### What the recording gates do NOT prove
 
