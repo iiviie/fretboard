@@ -28,6 +28,15 @@ const PLACEHOLDERS: Record<Field, string> = {
   audioUrl: 'a soundcloud link, or drop an audio file · optional',
 };
 const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab' };
+/** What requesting a song that's already in the list does, in its own case. */
+function knownLine(note: string | null): string {
+  if (note === 'no recording') return 'already in your songs, without a recording · add one below';
+  if (note === 'recording looks wrong') return 'already in your songs, with a recording that looks wrong · add another below';
+  if (note === 'tab not lined up') return 'already in your songs; its tab isn’t lined up · another tab below might be';
+  if (note === 'chords not lined up') return 'already in your songs; its chords aren’t lined up · another sheet below might be';
+  if (note === 'not lined up') return 'already in your songs, not lined up · another sheet or tab below might be';
+  return 'already in your songs · a link below replaces the one it has';
+}
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 function useJob(id: string | null) {
@@ -180,6 +189,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
     return () => clearTimeout(t);
   }, [values.artist, values.title, job]);
   const working = !!job && (job.state === 'queued' || job.state === 'running');
+  // After a finished request, "try with these" waits for something to try.
+  const anything = !!(values.chordsUrl.trim() || values.tabUrl.trim() || values.audioUrl.trim() || upload?.token);
   const needs = new Set((job?.fixes ?? []).map((f) => f.needs));
   const failed = job?.state === 'failed';
   // After a request: the form stays for what would fix it (or a retry), with only those fields lit.
@@ -234,7 +245,13 @@ export default function RequestPage({ params }: { params: Record<string, string>
               return (
                 <li key={s} className={`st ${st.state}`}>
                   <span className="st-name">{STAGE_WORDS[s]}</span>
-                  <span className={`st-line ${st.state === 'active' ? 'pulse' : ''}`}>{line}</span>
+                  {st.hint ? (
+                    <Hint text={st.hint} side="bottom">
+                      <span className="st-line">{line}</span>
+                    </Hint>
+                  ) : (
+                    <span className={`st-line ${st.state === 'active' ? 'pulse' : ''}`}>{line}</span>
+                  )}
                 </li>
               );
             })}
@@ -282,7 +299,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           {field('tabUrl')}
           {field('audioUrl')}
           <div className="req-actions">
-            <button className="text-btn req-go" type="submit" disabled={sending || working || !values.artist.trim() || !values.title.trim()}>
+            <button className="text-btn req-go" type="submit" disabled={sending || working || !values.artist.trim() || !values.title.trim() || (!!job && !failed && !anything)}>
               {failed ? 'try again' : job ? 'try with these' : 'request'}
             </button>
             {job?.state === 'done' && needs.has('audio') && (
@@ -296,7 +313,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           </div>
           {known && !existing && (
             <p className="req-note req-known">
-              in your songs{known.note ? ` · ${known.note}` : ''} · a link given here replaces its own
+              {knownLine(known.note)}
             </p>
           )}
           {existing && (

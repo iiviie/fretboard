@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { detailOf, entryOf, fixesOf, listNote, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
+import { detailOf, entryOf, fixesOf, foundLine, listNote, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
 import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, type Job } from './jobs';
 import { judgeProbe, UPLOAD } from './upload';
@@ -300,12 +300,19 @@ describe('distilling a song for the app', () => {
 
   it('writes the request page’s five short lines', () => {
     const l = stageLines(recipe(), report({ tab: 'unsynced' }));
-    expect(l.reference.line).toBe('2 known lengths · musicbrainz, youtube');
+    expect(l.reference.line).toBe('found · 3:27 audio, 3:26 release');
+    expect(l.reference.hint).toMatch(/musicbrainz, youtube/);
     expect(l.recording).toEqual({ state: 'done', line: '3:26 · matches the official audio length' });
     expect(l.chords.line).toBe('follows the recording');
     expect(l.tab).toEqual({ state: 'failed', line: 'lead guitar · not lined up with this recording' });
     expect(l.stems.line).toBe('split into five parts');
     for (const x of Object.values(l)) expect(x.line.length).toBeLessThan(60);
+  });
+
+  it('names the lengths found in a musician’s words, the recording’s own first, at most three', () => {
+    const v = (kind: string, durationSec: number) => ({ source: 'x', kind, durationSec });
+    expect(foundLine([v('recording', 290.4), v('official video', 266), v('tab tempo map', 292.5), v('upload / lyric upload', 284.5), v('recording', 288)], { kind: 'official video', durationSec: 266 })).toBe('found · 4:26 video, 4:50 release, 4:53 tab +2');
+    expect(foundLine([], null)).toBe('no known length found');
   });
 
   it('reads every committed song without error', () => {

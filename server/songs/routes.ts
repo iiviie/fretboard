@@ -188,6 +188,10 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
     }
 
     const jm = /^\/api\/songs\/jobs\/([^/]+)$/.exec(p);
+    if (jm && req.method === 'DELETE') {
+      if (!store.remove(jm[1])) return send(res, 409, { error: 'only a finished request can be dismissed' }), true;
+      return send(res, 200, { ok: true }), true;
+    }
     if (jm && req.method === 'GET') {
       const j = store.read(jm[1]);
       if (!j) return send(res, 404, { error: 'no such request (requests are kept 14 days)' }), true;

@@ -25,6 +25,8 @@ export interface CatalogEntry {
   views: SongView[];
   verdicts: Verdicts;
   note: string | null;
+  /** When it was added (ISO). */
+  addedAt: string;
   /** A job working on this song now. */
   job: string | null;
 }
@@ -61,7 +63,7 @@ export interface JobView {
   title: string;
   state: 'queued' | 'running' | 'done' | 'failed';
   createdAt: number;
-  stages: Record<StageName, { state: 'waiting' | 'active' | 'done' | 'failed' | 'skipped'; line: string }>;
+  stages: Record<StageName, { state: 'waiting' | 'active' | 'done' | 'failed' | 'skipped'; line: string; hint?: string }>;
   text: string;
   position: number;
   verdicts?: Verdicts;
@@ -104,6 +106,8 @@ export function loadCatalog(fresh = false) {
 export const songDetail = (id: string, signal?: AbortSignal) => fetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
 export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal) =>
   fetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}`, { signal }).then((r) => json<Play>(r));
+/** Take a finished request off the list. */
+export const dismissJob = (id: string) => fetch(`/api/songs/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
 export const jobStatus = (id: string, signal?: AbortSignal) => fetch(`/api/songs/jobs/${id}`, { signal }).then((r) => json<JobView>(r));
 
 export interface RequestBody {
@@ -276,3 +280,26 @@ export function recentJobs(): { id: string; artist: string; title: string; at: n
 }
 /** A job this browser started for the song with these names, if any. */
 export const jobFor = (artist: string, title: string) => recentJobs().find((j) => loose(j.artist) === loose(artist) && loose(j.title) === loose(title)) ?? null;
+
+/**
+ * The list's order: requests being worked on (or that couldn't be finished) first, then songs by
+ * when they were last opened here (`opened`: catalog ids, most recent first), then by when they
+ * were added, newest first.
+ */
+export function orderSongs<T extends { id: string; addedAt: string }>(songs: T[], opened: string[]): T[] {
+  const rank = (s: T) => {
+    const i = opened.indexOf(s.id);
+    return i < 0 ? Infinity : i;
+  };
+  return [...songs].sort((a, b) => rank(a) - rank(b) || b.addedAt.localeCompare(a.addedAt));
+}
+
+/** Songs whose title or artist contains what's typed (loosely, any script); everything when nothing is. */
+export function filterSongs<T extends { artist: string; title: string }>(songs: T[], q: string): T[] {
+  const words = q.normalize('NFKC').toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]+/gu, '')).filter(Boolean);
+  if (!words.length) return songs;
+  return songs.filter((s) => {
+    const hay = loose(`${s.title} ${s.artist}`);
+    return words.every((w) => hay.includes(w));
+  });
+}

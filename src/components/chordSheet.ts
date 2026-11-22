@@ -21,9 +21,10 @@ export type ChordSheetState = 'waiting' | 'pending' | 'ready' | 'failed';
  * A tab's chord sheet on the same recording: the catalog song's checked sheet with the alignment
  * its build measured (/api/songs/<id>/play?view=chords), so the chord names and words over the
  * tab are where the gates checked them. A song whose chords weren't lined up shows none.
- * `following`: the tab itself follows the recording (otherwise there is nothing to place them on).
+ * `following`: the tab itself follows the recording (otherwise there is nothing to place them on);
+ * `pending`: that isn't known yet.
  */
-export function useChordSheet(entry: CatalogEntry | null, following: boolean): { sheet: ChordSheet | null; state: ChordSheetState } {
+export function useChordSheet(entry: CatalogEntry | null, following: boolean, pending = false): { sheet: ChordSheet | null; state: ChordSheetState } {
   const [sheet, setSheet] = useState<ChordSheet | null>(null);
   const [state, setState] = useState<ChordSheetState>('waiting');
   const id = entry?.id ?? null;
@@ -36,7 +37,9 @@ export function useChordSheet(entry: CatalogEntry | null, following: boolean): {
       return;
     }
     if (!following) {
-      setState('waiting');
+      // Still finding out whether the tab follows: keep the lanes' room. It doesn't: no lanes.
+      setSheet(null);
+      setState(pending ? 'waiting' : 'failed');
       return;
     }
     const ctl = new AbortController();
@@ -51,6 +54,6 @@ export function useChordSheet(entry: CatalogEntry | null, following: boolean): {
       setState('ready');
     })().catch(() => !ctl.signal.aborted && setState('failed'));
     return () => ctl.abort();
-  }, [id, chords, usable, following]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, chords, usable, following, pending]); // eslint-disable-line react-hooks/exhaustive-deps
   return { sheet, state };
 }

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor } from '../lib/routes';
-import { loadCatalog, loose, type CatalogEntry, type JobView } from '../lib/songs';
+import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, type CatalogEntry, type JobView } from '../lib/songs';
 import { getRecent } from '../lib/storage';
 import { Hint } from './Controls';
 
@@ -10,6 +10,7 @@ import { Hint } from './Controls';
 function useCatalog() {
   const [cat, setCat] = useState<{ songs: CatalogEntry[]; jobs: JobView[] } | null>(null);
   const [offline, setOffline] = useState(false);
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let stop = false;
     let timer = 0;
@@ -27,8 +28,30 @@ function useCatalog() {
       stop = true;
       clearTimeout(timer);
     };
-  }, []);
-  return { cat, offline };
+  }, [nonce]);
+  return { cat, offline, reload: () => setNonce((n) => n + 1) };
+}
+
+/** How many rows of a scrolling list are below its visible part. */
+function useHiddenRows(ref: React.RefObject<HTMLElement>, key: unknown): number {
+  const [n, setN] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const count = () => {
+      const bottom = el.getBoundingClientRect().bottom + 4; // a row's last pixel or border may poke out
+      setN([...el.children].filter((c) => c.getBoundingClientRect().bottom > bottom).length);
+    };
+    count();
+    const ro = new ResizeObserver(count);
+    ro.observe(el);
+    el.addEventListener('scroll', count, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', count);
+    };
+  }, [ref, key]);
+  return n;
 }
 
 const DOING: Record<string, string> = { reference: 'looking it up', recording: 'finding a recording', stems: 'splitting parts', chords: 'lining up chords', tab: 'lining up the tab' };
@@ -62,17 +85,35 @@ const NOTE_HINTS: Record<string, string> = {
 
 export default function Home() {
   const [q, setQ] = useState('');
-  const { cat, offline } = useCatalog();
-  const songs = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, verdicts: null })) : []);
-  const jobs = (cat?.jobs ?? []).filter((j) => !songs.some((s) => s.id === j.songId));
-  const known = new Set(songs.flatMap((s) => s.views.map((v) => v.href)));
-  const named = new Set(songs.map((s) => `${loose(s.artist)}|${loose(s.title)}`));
+  const { cat, offline, reload } = useCatalog();
+  const all: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
+  const known = new Set(all.flatMap((s) => s.views.map((v) => v.href)));
+  const named = new Set(all.map((s) => `${loose(s.artist)}|${loose(s.title)}`));
+  // Most recently opened first (a recent page of any of its versions counts), then newest added.
+  const opened = getRecent()
+    .map((r) => all.find((s) => s.views.some((v) => v.href === r.href) || (loose(s.artist) === loose(r.artist) && loose(s.title) === loose(r.title)))?.id)
+    .filter((id): id is string => !!id);
+  // Typing filters the list (Enter still searches the web).
+  const songs = filterSongs(orderSongs(all, opened), q);
+  const jobs = filterSongs((cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId)), q);
   // Recent songs that aren't in the list above (another version of one of them is: it's there).
   const recent = getRecent()
     .filter((r) => !known.has(r.href) && !named.has(`${loose(r.artist)}|${loose(r.title)}`))
     .slice(0, 5);
   const list = useRef<HTMLDivElement>(null);
-  useWholeRows(list, `${songs.length}|${jobs.length}`);
+  const listKey = `${songs.length}|${jobs.length}`;
+  useWholeRows(list, listKey);
+  const hidden = useHiddenRows(list, listKey);
+  // The list takes the room first: with songs hidden, the search field gives up its air.
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    if (hidden > 0 && !tight) setTight(true);
+  }, [hidden, tight]);
+  useEffect(() => {
+    const on = () => setTight(false);
+    addEventListener('resize', on);
+    return () => removeEventListener('resize', on);
+  }, []);
   const rows = useRef<HTMLDivElement>(null);
   useWholeRows(rows, recent.map((r) => r.href).join());
 
@@ -83,7 +124,7 @@ export default function Home() {
   };
 
   return (
-    <div className="page home">
+    <div className={`page home ${tight ? 'tight' : ''}`}>
       <form className="home-search" onSubmit={submit} role="search">
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="search a song…" aria-label="Search a song" spellCheck={false} />
         <span className="home-hint">enter ↵</span>
@@ -104,6 +145,11 @@ export default function Home() {
                 <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={working} />
                 <span className="row-views">
                   <a href={hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
+                  {!working && (
+                    <button className="text-btn row-x" onClick={() => dismissJob(j.id).then(reload, reload)} aria-label={`Dismiss the request for ${j.title}`} title="dismiss">
+                      ×
+                    </button>
+                  )}
                 </span>
               </div>
             );
@@ -124,11 +170,21 @@ export default function Home() {
               </span>
             </div>
           ))}
+          {q.trim() && !songs.length && !jobs.length && (
+            <div className="row empty">
+              <span className="row-sub">nothing in your songs matches · enter searches the web</span>
+            </div>
+          )}
         </div>
         <p className="list-foot">
           <a className="link" href={hrefFor.request()}>
             not here? request a song
           </a>
+          {hidden > 0 && (
+            <button className="text-btn more-rows" onClick={() => list.current?.scrollBy({ top: list.current.clientHeight, behavior: 'smooth' })}>
+              {hidden} more ↓
+            </button>
+          )}
         </p>
       </section>
 

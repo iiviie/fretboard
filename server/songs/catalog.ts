@@ -33,6 +33,8 @@ export interface CatalogEntry {
   verdicts: Verdicts;
   /** A few dim words for the list; null when there is nothing to say (everything follows the recording). */
   note: string | null;
+  /** When the song was resolved (ISO): the list's "most recently added". */
+  addedAt: string;
 }
 
 export interface PartInfo {
@@ -200,7 +202,7 @@ export function verdictsOf(rec: Recipe, rep: Report | null): Verdicts {
 
 export function entryOf(rec: Recipe, rep: Report | null): CatalogEntry {
   const verdicts = verdictsOf(rec, rep);
-  return { id: rec.canonical.id, artist: rec.canonical.artist, title: rec.canonical.title, views: viewsOf(rec), verdicts, note: listNote(verdicts, !!rec.recording) };
+  return { id: rec.canonical.id, artist: rec.canonical.artist, title: rec.canonical.title, views: viewsOf(rec), verdicts, note: listNote(verdicts, !!rec.recording), addedAt: rec.resolvedAt };
 }
 
 export function detailOf(rec: Recipe, rep: Report | null): SongDetail {
@@ -277,9 +279,36 @@ export function readCatalog(dir: string): Song[] {
 /* ---------------- a job's five lines ---------------- */
 
 export type LineState = 'done' | 'failed' | 'skipped';
-export type StageLines = Record<'reference' | 'recording' | 'stems' | 'chords' | 'tab', { state: LineState; line: string }>;
+export type StageLines = Record<'reference' | 'recording' | 'stems' | 'chords' | 'tab', { state: LineState; line: string; hint?: string }>;
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** A known version's kind, in a musician's word. */
+const KIND_WORD: [RegExp, string][] = [
+  [/video/, 'video'],
+  [/tab tempo map/, 'tab'],
+  [/official audio/, 'audio'],
+  [/upload/, 'upload'],
+  [/recording|release/, 'release'],
+];
+const kindWord = (k: string) => KIND_WORD.find(([r]) => r.test(k))?.[1] ?? k;
+
+/** "found · 4:26 video, 4:32 release": the lengths the song is known at, the recording's first. */
+export function foundLine(versions: { source: string; kind: string; durationSec: number }[], matched?: { kind: string; durationSec?: number } | null): string {
+  if (!versions.length) return 'no known length found';
+  const seen = new Set<string>();
+  const items: string[] = [];
+  const isMatch = (v: { kind: string; durationSec: number }) => !!matched && v.kind === matched.kind && (matched.durationSec === undefined || v.durationSec === matched.durationSec);
+  const sorted = [...versions].sort((a, b) => Number(isMatch(b)) - Number(isMatch(a)));
+  for (const v of sorted) {
+    const t = mmss(v.durationSec);
+    if (seen.has(t)) continue;
+    seen.add(t);
+    items.push(`${t} ${kindWord(v.kind)}`);
+    if (items.length === 3) break;
+  }
+  const more = new Set(versions.map((v) => mmss(v.durationSec))).size - items.length;
+  return `found · ${items.join(', ')}${more > 0 ? ` +${more}` : ''}`;
+}
+
 
 /** The one-line result of each stage, for the request page (short: they never wrap). */
 export function stageLines(rec: Recipe, rep: Report): StageLines {
@@ -310,7 +339,11 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
     return { state: 'failed' as const, line: `${who}not lined up with this recording` };
   };
   return {
-    reference: versions.length ? { state: 'done', line: `${plural(versions.length, 'known length')} · ${sources.join(', ')}` } : { state: 'done', line: 'no known length found' },
+    reference: {
+      state: 'done',
+      line: foundLine(versions as { source: string; kind: string; durationSec: number }[], m.matchedVersion as { kind: string; durationSec?: number } | null),
+      ...(versions.length ? { hint: `The song's known lengths, from ${sources.join(', ')}: a recording has to match one of them.` } : {}),
+    },
     recording,
     stems: v.stems === 'ok' ? { state: 'done', line: 'split into five parts' } : { state: 'skipped', line: 'nothing to split' },
     chords: sync('chords'),

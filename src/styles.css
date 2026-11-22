@@ -56,7 +56,9 @@
 
 :root {
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* Devanagari (and other Indic scripts) after the Latin faces: Latin text never changes face, and
+     a Hindi line gets a face drawn for it rather than whatever the system finds first. */
+  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Kohinoor Devanagari', 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', sans-serif;
   --fs: 1;
 }
 
@@ -3015,7 +3017,8 @@ button.step-val:hover {
    recording), then the views: every row lines up, whatever it says. */
 .songs .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22ch auto;
+  /* Fixed widths after the title: the words column starts at the same x on every row. */
+  grid-template-columns: minmax(0, 1fr) 22ch 104px;
   column-gap: 20px;
 }
 
@@ -3026,7 +3029,6 @@ button.step-val:hover {
 }
 
 .songs .row-views {
-  min-width: 72px;
   justify-content: flex-end;
 }
 
@@ -3297,4 +3299,43 @@ button.step-val:hover {
   .req-known {
     padding-left: 0;
   }
+}
+
+/* The notes column: one left edge for every row's words. */
+.songs .row > .hint-anchor,
+.songs .row > .row-note {
+  justify-self: start;
+}
+
+/* With songs out of sight, the search field gives up its air to the list. */
+.page.home.tight .home-search {
+  margin: 2vh 0 28px;
+}
+
+.page.home .list-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.more-rows {
+  font: 12px var(--mono);
+  padding: 0;
+}
+
+.row-x {
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.row:hover .row-x,
+.row-x:focus-visible {
+  opacity: 1;
+}
+
+.songs .row.empty {
+  display: block;
 }

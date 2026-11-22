@@ -33,7 +33,7 @@ export interface Job {
   startedAt?: number;
   endedAt?: number;
   pid?: number;
-  stages: Record<StageName, { state: StageState; line: string }>;
+  stages: Record<StageName, { state: StageState; line: string; hint?: string }>;
   /** The latest progress line, for a status slot. */
   text: string;
   verdicts?: Verdicts;
@@ -112,7 +112,7 @@ export function progressText(line: string): string | null {
   return null;
 }
 
-export function finish(job: Job, now: number, verdicts: Verdicts, lines: Partial<Record<StageName, { state: StageState; line: string }>>, fixes: Fix[]): Job {
+export function finish(job: Job, now: number, verdicts: Verdicts, lines: Partial<Record<StageName, { state: StageState; line: string; hint?: string }>>, fixes: Fix[]): Job {
   const stages = { ...job.stages };
   for (const s of STAGES) stages[s] = lines[s] ?? (stages[s].state === 'active' ? { ...stages[s], state: 'done' } : stages[s]);
   return { ...job, state: 'done', endedAt: now, stages, verdicts, fixes, text: 'done' };
@@ -183,6 +183,15 @@ export class JobStore {
   }
 
   /** Jobs (and their logs) that ended more than KEEP_MS ago. Never throws. */
+  /** A finished job's record, gone (a failed request dismissed from the list). Never a running one. */
+  remove(id: string): boolean {
+    const j = this.read(id);
+    if (!j || j.state === 'queued' || j.state === 'running') return false;
+    rmSync(this.file(id), { force: true });
+    rmSync(this.logFile(id), { force: true });
+    return true;
+  }
+
   sweep(now = Date.now()) {
     for (const j of this.list()) {
       if ((j.state === 'done' || j.state === 'failed') && now - (j.endedAt ?? j.createdAt) > KEEP_MS) {
