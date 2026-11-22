@@ -152,7 +152,7 @@ async function resolveRecording(
     log(`the requester's recording: ${link}`);
     const got = await ingestRequesterAudio(id, link, linkName);
     const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
-    const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, why, ...pr } = p;
+    const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, secondary: _s, why, ...pr } = p;
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
     const kc = keyDeps.keyCheck ? await keyDeps.keyCheck({ url: got.url, title: got.title, uploader: got.uploader } as never, got.file, got.sha256).catch(() => null) : null;
     return {
