@@ -8,6 +8,7 @@ import { PlayAlong } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
+import { chordPlayFrom, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, isPageUrl, pulseAt, strumSlot, type ChordSync } from '../lib/track';
@@ -248,6 +249,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const [synthPlaying, setSynthPlaying] = useState(false);
   const [playIdx, setPlayIdx] = useState<number | null>(null);
   const [startIdx, setStartIdx] = useState(0);
+  // A moment of the recording cued by time (the timeline, a lyric, a swipe in seconds, a pause):
+  // Play starts there, even where no chord is sounding. A chord jump clears it.
+  const [timeCue, setTimeCue] = useState<number | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const [beat, setBeat] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
@@ -278,7 +282,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
   };
   if (engine.current) Object.assign(engine.current.opts, opts);
 
+  // A drag or swipe over the playing synth moves only the cue; the synth starts again once, when it settles.
+  const startSynthRef = useRef<(from: number, countIn?: boolean) => void>(() => {});
+  const scrub = useMemo(() => new Scrub<number>((i) => startSynthRef.current(i, false)), []);
+
   const stopSynth = useCallback(() => {
+    scrub.cancel();
     engine.current?.stop();
     setSynthPlaying(false);
     setSlot(null);
@@ -287,8 +296,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, []);
 
   const startSynth = useCallback(
-    (from: number) => {
+    (from: number, countIn = true) => {
       audio();
+      scrub.cancel();
       engine.current?.stop();
       const e = new PlayAlong(() => seqNotes.current, { ...opts }, {
         onChord: (i) => {
@@ -305,14 +315,21 @@ function SongView({ song, href }: { song: Song; href: string }) {
         },
       });
       engine.current = e;
-      e.start(from);
+      e.start(from, countIn);
       setSynthPlaying(true);
     },
     // opts is rebuilt every render; the engine reads live opts via Object.assign above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stopSynth, song],
   );
-  useEffect(() => () => engine.current?.stop(), []);
+  startSynthRef.current = startSynth;
+  useEffect(
+    () => () => {
+      scrub.cancel();
+      engine.current?.stop();
+    },
+    [scrub],
+  );
   // Switching sound source stops whatever was playing.
   useEffect(() => {
     stopSynth();
@@ -363,19 +380,21 @@ function SongView({ song, href }: { song: Song; href: string }) {
     if (useRec) {
       if (rec.playing) {
         rec.pause();
+        // Paused, the cue is right here: Play goes on from this moment (the intro too).
         if (playIdx !== null) setStartIdx(playIdx);
+        setTimeCue(rec.now());
       } else {
-        // Start a beat before the cued chord so you hear it coming.
-        const at = changeAt(startIdx);
-        const t = rec.now();
-        if (at !== null && (startIdx !== (playIdx ?? -1) || t < at - 4 || t > at + 30)) rec.seek(Math.max(0, at - (sync ? 60 / sync.tempo : 0.5)));
+        // A cued moment: from it. A cued chord: a beat before it, so you hear it coming.
+        const from = chordPlayFrom({ idx: startIdx, time: timeCue }, changeAt(startIdx), rec.now(), playIdx ?? -1, sync ? 60 / sync.tempo : 0.5);
+        if (from !== null) rec.seek(from);
+        setTimeCue(null);
         rec.play();
       }
       return;
     }
     if (synthPlaying) stopSynth();
     else startSynth(playIdx ?? startIdx);
-  }, [isTabSong, useRec, rec, playIdx, startIdx, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isTabSong, useRec, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playChord = useCallback(
     (name: string) => {
@@ -385,9 +404,14 @@ function SongView({ song, href }: { song: Song; href: string }) {
     [shapeFor, song.tuning, capo],
   );
 
+  /**
+   * Go to a chord. `scrubbing`: part of a drag ('drag', settled by the timeline's release) or a
+   * swipe ('swipe', settled 150 ms after its last step); a playing synth only moves its cue then.
+   */
   const jumpTo = useCallback(
-    (idx: number) => {
+    (idx: number, scrubbing?: 'drag' | 'swipe') => {
       idx = Math.max(0, Math.min(sequence.length - 1, idx));
+      setTimeCue(null);
       if (useRec) {
         const at = changeAt(idx);
         setStartIdx(idx);
@@ -402,11 +426,21 @@ function SongView({ song, href }: { song: Song; href: string }) {
         }
         return;
       }
-      if (synthPlaying) return startSynth(idx);
+      if (synthPlaying) {
+        if (!scrubbing) return startSynth(idx);
+        // Silent while it's dragged, like a tape; the cue (and the sheet) follow the gesture.
+        engine.current?.stop();
+        setCounting(false);
+        setSlot(null);
+        setBeat(null);
+        setPlayIdx(idx);
+        scrub.move(idx, scrubbing === 'swipe');
+        return;
+      }
       setStartIdx(idx);
       setPlayIdx(null);
     },
-    [sequence.length, useRec, rec, synthPlaying, startSynth, followRecording], // eslint-disable-line react-hooks/exhaustive-deps
+    [sequence.length, useRec, rec, synthPlaying, startSynth, followRecording, scrub], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const onChordClick = useCallback(
@@ -430,6 +464,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       followRecording();
       const i = indexAt(sync.changes, t);
       if (i >= 0) setStartIdx(i);
+      setTimeCue(Math.max(0, t));
     },
     [sync, rec, followRecording],
   );
@@ -461,7 +496,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // For checking where clicks land from the console while developing: chord ids in playing order and their times.
   if (import.meta.env.DEV) Object.assign(window, { __seq: { ids: sequence.map((c) => c.id), changes: sync?.changes ?? null } });
 
-  const activeSeq = playIdx !== null && (playing || useRec) ? sequence[playIdx] : !playing ? sequence[startIdx] : undefined;
+  // Paused on a moment where no chord sounds (the intro), no chord is marked: Play starts there.
+  const activeSeq = playIdx !== null && (playing || useRec) ? sequence[playIdx] : !playing && !(useRec && timeCue !== null) ? sequence[startIdx] : undefined;
   const activeIdx = activeSeq ? sequence.indexOf(activeSeq) : -1;
   const activeId = activeSeq?.id ?? null;
   const current = activeSeq ? display(activeSeq.chord) : null;
@@ -490,6 +526,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
         rec.seek(0);
         setPlayIdx(null);
         setStartIdx(0);
+        setTimeCue(null);
+        // Forget the chord last shown, so a seek back to that same chord shows it again.
+        last.current = '';
       }
     };
     addEventListener('keydown', on);
@@ -508,7 +547,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       const from = s && performance.now() - s.at < 400 ? s.idx : activeIdx >= 0 ? activeIdx : startIdx;
       const idx = Math.max(0, Math.min(sequence.length - 1, from + n));
       stepAt.current = { idx, at: performance.now() };
-      if (idx !== from) jumpTo(idx);
+      if (idx !== from) jumpTo(idx, 'swipe');
     },
     seconds: (sec) => {
       if (useRec && sync) {
@@ -521,7 +560,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       if (!n) return;
       synthSecs.current -= n;
       const from = activeIdx >= 0 ? activeIdx : startIdx;
-      jumpTo(Math.max(0, Math.min(sequence.length - 1, from + n)));
+      jumpTo(Math.max(0, Math.min(sequence.length - 1, from + n)), 'swipe');
     },
   });
 
@@ -583,15 +622,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
       : useRec && sync
         ? {
             duration: rec.duration,
+            ready: rec.duration > 0,
             at: () => (rec.duration ? rec.now() / rec.duration : 0),
-            seek: (f) => {
-              rec.seek(f * rec.duration);
-              if (rec.playing) return;
-              followRecording();
-              // Play starts from here, not from the chord cued before.
-              const i = indexAt(sync.changes, f * rec.duration);
-              if (i >= 0) setStartIdx(i);
-            },
+            // Play starts from here (even in the intro, where no chord sounds), not from the chord cued before.
+            seek: (f) => goTime(f * rec.duration),
             describe: (f) => {
               const t = f * rec.duration;
               const i = indexAt(sync.changes, t);
@@ -607,7 +641,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
         : {
             duration: 0,
             at: () => (activeIdx >= 0 ? activeIdx : startIdx) / sequence.length,
-            seek: (f) => jumpTo(Math.floor(Math.min(0.9999, f) * sequence.length)),
+            seek: (f, scrubbing) => jumpTo(Math.floor(Math.min(0.9999, f) * sequence.length), scrubbing ? 'drag' : undefined),
+            settle: () => scrub.settle(),
+            step: 1 / sequence.length,
             describe: (f) => {
               const i = Math.floor(Math.min(0.9999, f) * sequence.length);
               return [`chord ${i + 1} of ${sequence.length}`, ...chordInfo(i)].filter(Boolean).join(' · ');

@@ -21,8 +21,17 @@ export interface Timeline {
   duration: number;
   /** Where playback is now, 0..1. Read every frame while playing, and on every render. */
   at: () => number;
-  /** Jump to a point, 0..1 (while paused or playing). */
-  seek: (fraction: number) => void;
+  /**
+   * Jump to a point, 0..1 (while paused or playing). `scrubbing`: part of a drag (or key presses)
+   * still going on; `settle` follows when it ends. A playing synth only moves its cue meanwhile.
+   */
+  seek: (fraction: number, scrubbing?: boolean) => void;
+  /** The drag (or a run of key presses) ended: a playing synth starts again from the cue, once. */
+  settle?: () => void;
+  /** The line can be used (false while the recording's length isn't known yet). Default true. */
+  ready?: boolean;
+  /** How far ← → move with keyboard focus on the line, 0..1 (default 5 s, or 2% without a time). */
+  step?: number;
   /** What is at a point, for the readout over the pointer ("1:42 · chorus · Bm"). */
   describe: (fraction: number) => string;
   /** Section starts, ticked on the line. */
@@ -38,6 +47,9 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 
 /** A swipe over the song moved the playhead: the timeline shows where to, as on hover. */
 const SWIPED = 'fretboard:swiped';
 export const flashTimeline = () => dispatchEvent(new Event(SWIPED));
+
+/** What a screen reader says for a point: "1:42 of 4:50", or the readout's words without a time. */
+const valueText = (t: Timeline, f: number) => (t.duration ? `${clock(f * t.duration)} of ${clock(t.duration)}` : t.describe(f));
 
 /** The section the playhead is in: from its mark to the next one (or the end). */
 function sectionSpan(marks: Timeline['marks'], f: number): { from: number; to: number } | null {
@@ -98,6 +110,15 @@ function TimelineBar({ t, playing, elapsed }: { t: Timeline; playing: boolean; e
       const s = clock(f * cur.duration);
       if (elapsed.current.textContent !== s) elapsed.current.textContent = s;
     }
+    // The slider's value for assistive tech, kept in step without re-rendering.
+    const b = box.current;
+    if (b) {
+      const now = String(cur.duration ? Math.floor(f * cur.duration) : Math.round(f * 100));
+      if (b.getAttribute('aria-valuenow') !== now) {
+        b.setAttribute('aria-valuenow', now);
+        b.setAttribute('aria-valuetext', valueText(cur, f));
+      }
+    }
     if (flashRef.current !== 'off' && hoverRef.current === null && readText.current) {
       const s = cur.describe(f);
       if (readText.current.textContent !== s) readText.current.textContent = s;
@@ -129,40 +150,78 @@ function TimelineBar({ t, playing, elapsed }: { t: Timeline; playing: boolean; e
     if (hover !== null) place(hover);
   }, [hover]);
 
+  const usable = t.ready !== false;
   const at = (x: number) => {
     const r = box.current!.getBoundingClientRect();
     return clamp01((x - r.left) / r.width);
   };
+  // One way out of a drag, however it ends: release, cancel, or the capture lost (window blur…).
+  const dragging = useRef(false);
   const end = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging.current) return;
+    dragging.current = false;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     setDrag(false);
-    if (e.type === 'pointercancel' || e.pointerType !== 'mouse') setHover(null);
+    if (e.type !== 'pointerup' || e.pointerType !== 'mouse') setHover(null);
+    tRef.current.settle?.();
+  };
+  // Keys (only with keyboard focus on the line): a run of presses settles like a drag does.
+  const keyTimer = useRef(0);
+  useEffect(() => () => clearTimeout(keyTimer.current), []);
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!usable || !e.currentTarget.matches(':focus-visible')) return;
+    const cur = clamp01(t.at());
+    const step = t.step ?? (t.duration ? 5 / t.duration : 0.02);
+    const f = e.key === 'ArrowRight' ? cur + step : e.key === 'ArrowLeft' ? cur - step : e.key === 'Home' ? 0 : e.key === 'End' ? 1 : null;
+    if (f === null) return;
+    // These keys move the line, not the song's own ← → (which stay the page's everywhere else).
+    e.preventDefault();
+    e.stopPropagation();
+    t.seek(clamp01(f), true);
+    paint();
+    flashTimeline();
+    clearTimeout(keyTimer.current);
+    keyTimer.current = window.setTimeout(() => tRef.current.settle?.(), 300);
   };
 
   return (
     <div
       ref={box}
-      className={`timeline ${hover !== null || drag ? 'hot' : ''} ${flash !== 'off' ? `swiped ${flash}` : ''}`}
+      className={`timeline ${hover !== null || drag ? 'hot' : ''} ${flash !== 'off' ? `swiped ${flash}` : ''} ${usable ? '' : 'waiting'}`}
+      role="slider"
+      tabIndex={usable ? 0 : -1}
+      aria-label="Position in the song"
+      aria-disabled={!usable || undefined}
+      aria-valuemin={0}
+      aria-valuemax={t.duration ? Math.floor(t.duration) : 100}
+      onKeyDown={onKey}
+      // A click never focuses the line (so ← → stay the page's); Tab does.
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || !usable) return;
+        // No text selection and no focus from a drag.
+        e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
+        dragging.current = true;
         setDrag(true);
         const f = at(e.clientX);
         setHover(f);
-        t.seek(f);
+        t.seek(f, true);
         paint();
       }}
       onPointerMove={(e) => {
+        if (!usable) return;
         const f = at(e.clientX);
         setHover(f);
-        if (drag && e.currentTarget.hasPointerCapture(e.pointerId)) {
-          t.seek(f);
+        if (dragging.current && e.currentTarget.hasPointerCapture(e.pointerId)) {
+          t.seek(f, true);
           paint();
         }
       }}
       onPointerUp={end}
       onPointerCancel={end}
-      onPointerLeave={() => !drag && setHover(null)}
+      onLostPointerCapture={end}
+      onPointerLeave={() => !dragging.current && setHover(null)}
     >
       <div className="tl-line">
         {t.span && <i className="tl-span" style={{ left: `${t.span.from * 100}%`, width: `${(t.span.to - t.span.from) * 100}%` }} />}

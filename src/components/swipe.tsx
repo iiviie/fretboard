@@ -44,6 +44,10 @@ export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector
   useEffect(() => {
     const el = root.current;
     if (!el || mode === 'off') return;
+    // While a song takes sideways swipes, the browser's own back / forward swipe is held off for
+    // the whole screen (a swipe that starts beside the song shouldn't leave it). Home, search and
+    // swipe "off" keep the browser's gesture.
+    document.documentElement.classList.add('swipe-lock');
     const tracker = new SwipeTracker();
     let pending = 0;
     let raf = 0;
@@ -78,6 +82,7 @@ export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector
     };
     el.addEventListener('wheel', on, { passive: false });
     return () => {
+      document.documentElement.classList.remove('swipe-lock');
       el.removeEventListener('wheel', on);
       cancelAnimationFrame(raf);
       clearTimeout(timer);

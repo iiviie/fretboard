@@ -29,6 +29,8 @@ export interface PracticeCallbacks {
 export class PlayAlong {
   private clock: Clock;
   private from = 0;
+  /** This run's count-in, fixed at start: the live opts never change it mid-run. */
+  private countIn = true;
 
   constructor(
     private sequence: () => { notes: number[] }[],
@@ -49,8 +51,10 @@ export class PlayAlong {
     return this.clock.running;
   }
 
-  start(fromIndex = 0) {
+  /** `countIn`: a bar of clicks first (default: the options'); a restart after scrubbing has none. */
+  start(fromIndex = 0, countIn = this.opts.countIn) {
     this.from = fromIndex;
+    this.countIn = countIn;
     this.clock.start();
   }
 
@@ -61,7 +65,7 @@ export class PlayAlong {
   private tick(step: number, time: number): boolean | void {
     const o = this.opts;
     const spb = this.slotsPerBeat();
-    const countSlots = o.countIn ? o.beatsPerBar * spb : 0;
+    const countSlots = this.countIn ? o.beatsPerBar * spb : 0;
     const seq = this.sequence();
 
     if (step < countSlots) {
