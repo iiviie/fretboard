@@ -74,21 +74,46 @@ The recording's final verdict is decided after the chords and tab are measured (
 
 ### chords
 
+All numbers below are on the **harmonic stems** (see *Chord repairs*), milestone 2.
+
 | gate | threshold | evidence |
 |---|---|---|
-| scan best = declared shift | equal, mod 12 | Aerials +3 and Nirvana −1 fit only at their declared shift. Never Too Late and Iss Tarah fit best elsewhere. |
-| scan margin | pass ≥ 0.03; warn 0.02–0.03; fail < 0.02 | Good songs 0.036–0.111; Iss Tarah 0.011. Wicked Game's 0.036 (its runner-up is a fifth away) makes this the gate most likely to false-fail a good song. |
-| fit − evenlySpread | ≥ 0.12 | Good 0.13–0.25; wrong ≤ 0.10 |
-| spot checks of 8 changes: chord ranked first; bass right | ≥ 6 each | Good 7–8; wrong 1–4 |
-| tempo vs reference bpm | ≈ 1 (±4%) passes; ½, 2, ⅔ or 3⁄2 warns (caveat `beats`); anything else fails | Aerials 107.7 against 159 is ≈ ⅔ |
+| scan best = sounding shift | equal, mod 12 | Aerials +3 and Nirvana −1 fit only at their declared shift. Iss Tarah's remix fits best elsewhere. |
+| scan margin | pass ≥ 0.03; warn 0.02–0.03; fail < 0.02 | Good songs 0.056–0.168 (on the full mix: 0.036–0.111); Iss Tarah's remix 0.002 |
+| fit − evenlySpread | ≥ 0.12 | Good 0.21–0.36; the remix at its declared shift 0.092; Never Too Late 0.065 |
+| spot checks, every change: chord ranked first (share) | ≥ 0.40 | Good 0.94–1.00 but Aerials 0.48 (look-alike slash chords); wrong 0.22–0.40, Never Too Late 0.46. Weak on look-alike chords, so set low. |
+| spot checks, every change: bass right (share) | ≥ 0.50 | Good 0.89–0.99, Aerials 0.82; wrong 0.15–0.22; Never Too Late 0.30 |
+| tempo vs reference bpm | ≈ 1 (±4%) passes; ½, 2, ⅔ or 3⁄2 warns (caveat `beats`); anything else fails | Aerials 107.7 against 159 is ≈ ⅔ before its repair, 161.5 after |
+| pitch read from the harmonic stems | soft; unmeasured (warn) if the stems are missing | the gates above were calibrated on them |
+| sheet's capo / tuning agrees | soft, caveat `sheet`; only when the scan's shift is used | – |
 | sheet unchanged | content sha256 (soft, drift) | – |
 
 How the chords are measured:
 
-- The sheet is parsed with the app's own parser.
+- The sheet is parsed with the app's own parser (`src/lib/sheet.ts`), which cleans it: chord-definition lines ("C#  x4666x", "F(b5) = 1x1211") and chords named in a note before the song starts ("** play … instead **") are not played chords; a chord written in a case that can only be a typo given the rest of the sheet ("AM" once among many "Am": at most a tenth as often as a form used at least 5 times) takes the sheet's usual form; HTML entities are decoded. Nirvana loses a leading "C#" (a definition line), Aerials a leading "F(b5) F" (a note), Iss Tarah's "AM" becomes "Am"; Wicked Game, First Love and Never Too Late parse exactly as before.
 - The **declared sounding shift** is capo + tuning offset (`server/pipeline/sheetShift.ts`). It comes from UG's fields, else from header phrases such as "Tuning: Eb", "half step down" or "capo 3".
-- `scripts/sync.py` runs at the declared shift and at 0 (today's behaviour; reported under `atShiftZero`).
-- `scripts/probe.py chordscan` runs the same aligner at all 12 shifts and spot-checks 8 changes.
+- `scripts/sync.py` runs at the sounding shift and at 0 (the app's own request; reported under `atShiftZero`). Beats and loudness come from the mix; the pitch content (chroma, and the spot checks' bass) from the harmonic stems.
+- `scripts/probe.py chordscan` runs the same aligner at all 12 shifts and spot-checks every change.
+
+### Chord repairs
+
+`npm run song -- repair <id>` (and `resolve`, after choosing) runs them, `server/pipeline/repair.ts`. Each changes the recipe only when the measured gates say so, and records what it tried in `recipe.chords.repairs` / `versionsTried`.
+
+1. **Harmonic stems.** The chroma is read from mix − drums − vocals (`harmonic.flac`, made from the 6-stem split; the stems stage now runs before the chords). Measured on all songs, same sheets and shifts:
+
+   | song | fit − even (mix → harmonic) | margin | spots ranked first, all changes | bass right, all changes |
+   |---|---|---|---|---|
+   | Wicked Game | 0.246 → 0.362 | 0.036 → 0.056 | 96/97 → 97/97 | 95 → 96 /97 |
+   | First Love | 0.229 → 0.325 | 0.111 → 0.168 | 95 → 104 /111 | 105 → 107 /111 |
+   | Aerials | 0.161 → 0.211 | 0.112 → 0.136 | 87/195 → 94/194 | 131/195 → 136/194 |
+   | Nirvana | 0.147 → 0.234 | 0.087 → 0.141 | 52/57 → 55/56 | 51/57 → 50/56 |
+   | Never Too Late (right copy) | 0.038 → 0.064 | 0.032 → 0.041 | 56 → 56 /122 | 37 → 37 /122 |
+   | Iss Tarah's remix (wrong) | 0.044 → 0.092 | 0.011 → 0.002 | 37 → 29 /72 | 14 → 16 /72 |
+
+   Better on every right recording, and the wrong one stays below every gate, so it was adopted. The app's chord sync uses it too once a song is split.
+2. **Sounding shift.** When the 12-shift scan's best is another shift than the sheet's capo + tuning by a margin ≥ 0.05 (`scanOverrideMargin`), the scan's shift is used (`shiftSource: 'scan'`), and a soft gate says the sheet's note disagrees with the recording. None of the six songs needs it (each declared shift wins, or the recording is wrong).
+3. **Beat grid.** When the tempo is a simple ratio other than 1 of the reference, the beats are tracked again with the tempo searched only within 8% of the reference (`recipe.chords.beatBpm`; the tempo is still measured, not set). Kept only if the tempo then comes out ≈ 1 and no chord gate gets worse. Aerials: 107.7 → 161.5 (reference 159), bass right 0.70 → 0.82: kept. Never Too Late: 99.4 → 152 (reference 150), kept, but its chords still fail.
+4. **Another version.** If the chords still fail on a recording that didn't, up to 2 more Ultimate Guitar chords versions of the same song (UG's own version list, best by rating × votes, artist and title checked with `src/lib/sheetMatch.ts`) get steps 2–3; the first that comes out synced is kept. Never Too Late: both versions it has (v1 4.88★ × 478, v2 4.81★ × 31) stay unsynced, so the first is kept.
 
 ### tab
 
@@ -127,7 +152,7 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
 |---|---|---|---|
 | Wicked Game | synced | synced | ok |
 | First Love / Late Spring | synced | synced | ok |
-| Aerials | synced-beats-unreliable | unsynced (sync.py crash) | ok |
+| Aerials | synced (since R2: beat grid repaired) | unsynced (sync.py crash) | ok |
 | The Man Who Sold the World | synced | synced | ok-unlisted-cut |
 | Never Too Late | unsynced | unsynced | ok (since R1: the right copy) |
 | Iss Tarah | unsynced (no recording) | none | none |
@@ -199,24 +224,9 @@ Rules for every repair:
 
 ### By failing gate
 
+**chords** — done in milestone 2 (*Chord repairs*).
+
 **recording: matches a known version / tuning** — done in milestone 2 (*Choosing the recording*). Never Too Late now has poisxn's 206.0 s copy (tuning +0.04); Iss Tarah has none.
-
-**chords: scan best = declared shift**
-
-- When the declared shift loses, set `soundingShift` to the scan's best shift with `shiftSource: 'scan'`, but only if:
-  - the margin passes;
-  - fit − even and the spot checks pass at that shift.
-- Already exposed: `chords.measurements.scan.fits` (all 12), `bestShift`, `secondShift`, `margin`, spot checks for the declared shift, 0 and the best shift.
-- The spot checks for the best shift are always computed and sit in `chords.measurements.spots`, keyed by shift.
-
-**chords: tempo vs reference (wrong metrical level)**
-
-- Re-derive the beat grid at the reference bpm, for example a beat tracker started at the reference tempo, or by subdividing the grid.
-- Already exposed: `chords.measurements.tempo` (aligner bpm, reference bpm, ratio, nearest simple ratio) and `reference.bpm` (Songsterr's main tempo).
-
-**chords: margin, fit − even, spot checks**
-
-- Try other UG versions of the same song: `getTab(url).versions`. The candidates are the rows `appChordsPick` grouped in `server/pipeline/select.ts`.
 
 **tab: aligner crash, or beat grid / onsets**
 
