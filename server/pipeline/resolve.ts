@@ -404,6 +404,13 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
   };
   const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, recLog, opts.audioName, { keyCheck, sheetVouch });
   base.recording = r.recording;
+  // A new recording: every repair decided on the old one (a scan shift, a beat grid, a tempo
+  // scale, other sheet versions tried) is undone, and the repairs run again on this one.
+  if (base.chords && (!old || old.recording?.sha256 !== r.recording?.sha256)) {
+    const { beatBpm: _b, versionsTried: _v, ...c } = base.chords;
+    base.chords = { ...c, soundingShift: c.capo + c.tuningOffsetSemitones, shiftSource: c.shiftSource === 'requester' ? 'requester' : 'sheet', shiftEvidence: c.shiftEvidence.filter((e) => !e.startsWith('scan:')), repairs: [] };
+  }
+  if (base.tab && (!old || old.recording?.sha256 !== r.recording?.sha256)) base.tab = { ...base.tab, tempoScale: 1, repairs: [] };
   if (r.none) base.recordingNone = r.none;
   return base;
 }

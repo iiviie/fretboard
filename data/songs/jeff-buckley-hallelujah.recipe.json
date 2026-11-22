@@ -209,13 +209,13 @@
     ]
   },
   "recording": {
-    "url": "https://soundcloud.com/jwardmusic/hallelujah-jeff-buckley",
-    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A181289450",
+    "url": "https://soundcloud.com/mistsir/hallelujah-jeff-buckley",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A72599176",
     "title": "Hallelujah - Jeff Buckley",
-    "uploader": "John Ward",
-    "durationSec": 257.673,
-    "sha256": "dd28de6927a690827ea1a02792e64ee3d288cd989e235d770dab7a0225f98e8d",
-    "chosenBecause": "rank 2 of 7 SoundCloud candidates (its listed length matched a known version); probe: 257.7 s matches the musicbrainz recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit) 255.7 s (+0.8%), in tune (0.01)",
+    "uploader": "Mistsir",
+    "durationSec": 412.284,
+    "sha256": "6f25f915bf5c403ba6e3a012bfee5d0ab2c1af2c607346aaacd1831151c107f9",
+    "chosenBecause": "rank 1; probe: 412.3 s matches the musicbrainz recording 413.3 s (-0.2%), sits off concert pitch by 0.14 semitone (its own pitch: the length matches); key +5 instead of the sheet's +6, vouched for: another version of the sheet declares it (https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-328812 (capo 5))",
     "candidatesConsidered": [
       {
         "title": "Hallelujah - Jeff Buckley",
@@ -223,13 +223,14 @@
         "url": "https://soundcloud.com/mistsir/hallelujah-jeff-buckley",
         "durationSec": 412.284,
         "score": 1.5,
-        "chosen": false,
+        "chosen": true,
         "rank": 1,
         "versionMatch": {
           "source": "musicbrainz",
           "kind": "recording",
           "durationSec": 413.3,
-          "off": -0.002
+          "off": -0.002,
+          "primary": true
         },
         "probe": {
           "sha256": "6f25f915bf5c403ba6e3a012bfee5d0ab2c1af2c607346aaacd1831151c107f9",
@@ -239,12 +240,19 @@
             "source": "musicbrainz",
             "kind": "recording",
             "durationSec": 413.3,
-            "off": -0.002
+            "off": -0.002,
+            "primary": true
           },
           "nearestOff": -0.002,
-          "passes": false
+          "passes": true
         },
-        "decision": "probe failed: out of tune by 0.14 semitone (a sped-up or pitch-shifted copy)"
+        "keyCheck": {
+          "sheetShift": 6,
+          "scanShift": 5,
+          "margin": 0.063,
+          "vouchedBy": "another version of the sheet declares it (https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-328812 (capo 5))"
+        },
+        "decision": "chosen: 412.3 s matches the musicbrainz recording 413.3 s (-0.2%), sits off concert pitch by 0.14 semitone (its own pitch: the length matches); its key differs from the sheet's, but another version of the sheet declares it (https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-328812 (capo 5))"
       },
       {
         "title": "Hallelujah - Jeff Buckley",
@@ -252,13 +260,14 @@
         "url": "https://soundcloud.com/jwardmusic/hallelujah-jeff-buckley",
         "durationSec": 257.673,
         "score": 1.5,
-        "chosen": true,
+        "chosen": false,
         "rank": 2,
         "versionMatch": {
           "source": "musicbrainz",
           "kind": "recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit)",
           "durationSec": 255.7,
-          "off": 0.008
+          "off": 0.008,
+          "primary": false
         },
         "probe": {
           "sha256": "dd28de6927a690827ea1a02792e64ee3d288cd989e235d770dab7a0225f98e8d",
@@ -268,12 +277,18 @@
             "source": "musicbrainz",
             "kind": "recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit)",
             "durationSec": 255.7,
-            "off": 0.008
+            "off": 0.008,
+            "primary": false
           },
           "nearestOff": 0.008,
           "passes": true
         },
-        "decision": "chosen: 257.7 s matches the musicbrainz recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit) 255.7 s (+0.8%), in tune (0.01)"
+        "keyCheck": {
+          "sheetShift": 6,
+          "scanShift": 2,
+          "margin": 0.079
+        },
+        "decision": "key: the recording fits +2 best (margin 0.079), the sheet declares +6: probably another performance"
       },
       {
         "title": "Hallelujah (Jeff Buckley)",
@@ -287,9 +302,29 @@
           "source": "musicbrainz",
           "kind": "recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit)",
           "durationSec": 255.7,
-          "off": 0.012
+          "off": 0.012,
+          "primary": false
         },
-        "decision": "not tried: rank 2 was taken"
+        "probe": {
+          "sha256": "975051c98d0e53f1c097aefdebcbd0392e8ab36483e3ff3ab4f7d55c49f7805f",
+          "durationSec": 258.685,
+          "tuningOffsetSemitones": 0.11,
+          "matchedVersion": {
+            "source": "musicbrainz",
+            "kind": "recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit)",
+            "durationSec": 255.7,
+            "off": 0.012,
+            "primary": false
+          },
+          "nearestOff": 0.012,
+          "passes": true
+        },
+        "keyCheck": {
+          "sheetShift": 6,
+          "scanShift": -3,
+          "margin": 0.132
+        },
+        "decision": "key: the recording fits -3 best (margin 0.132), the sheet declares +6: probably another performance"
       },
       {
         "title": "Hallelujah (Jeff Buckley Ver. 커버)",
@@ -300,7 +335,15 @@
         "chosen": false,
         "rank": 4,
         "versionMatch": null,
-        "decision": "not tried: rank 2 was taken"
+        "probe": {
+          "sha256": "5a8f8485b63d458a3957d04da2bf4295ab65e1c4f177c3d2f98823bad81a7704",
+          "durationSec": 377.561,
+          "tuningOffsetSemitones": 0.22,
+          "matchedVersion": null,
+          "nearestOff": -0.045,
+          "passes": false
+        },
+        "decision": "probe failed: out of tune by 0.22 semitone with no length match (a sped-up or pitch-shifted copy)"
       },
       {
         "title": "Jeff Buckley - Hallelujah",
@@ -311,7 +354,7 @@
         "chosen": false,
         "rank": 5,
         "versionMatch": null,
-        "decision": "not tried: rank 2 was taken"
+        "decision": "not tried: only the first 4 are downloaded"
       },
       {
         "title": "Jeff Buckley - Hallelujah (piano)",
@@ -322,7 +365,7 @@
         "chosen": false,
         "rank": 6,
         "versionMatch": null,
-        "decision": "not tried: rank 2 was taken"
+        "decision": "not tried: only the first 4 are downloaded"
       },
       {
         "title": "Jeff Buckley - Hallelujah",
@@ -333,7 +376,7 @@
         "chosen": false,
         "rank": 7,
         "versionMatch": null,
-        "decision": "not tried: rank 2 was taken"
+        "decision": "not tried: only the first 4 are downloaded"
       },
       {
         "title": "Hallelujah (live)",
@@ -430,6 +473,12 @@
         "decision": "not tried: cover: \"cover\""
       }
     ],
+    "keyCheck": {
+      "sheetShift": 6,
+      "scanShift": 5,
+      "margin": 0.063,
+      "vouchedBy": "another version of the sheet declares it (https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-328812 (capo 5))"
+    },
     "origin": "search"
   },
   "chords": {
@@ -443,16 +492,17 @@
     "capo": 6,
     "tuning": "E A D G B E",
     "tuningOffsetSemitones": 0,
-    "soundingShift": 2,
+    "soundingShift": 5,
     "shiftSource": "scan",
     "shiftEvidence": [
       "UG capo field: 6",
       "sheet header capo: 6",
-      "scan: the recording fits +2 best by 0.086 (≥ 0.05), not the sheet's +6: the sheet's capo / tuning note disagrees with the recording"
+      "scan: the recording fits +5 best by 0.129 (≥ 0.05), not the sheet's +6: the sheet's capo / tuning note disagrees with the recording"
     ],
     "chroma": "harmonic",
     "repairs": [
-      "shift +6 → +2 (scan): the recording fits +2 best by 0.086 (≥ 0.05), not the sheet's +6: the sheet's capo / tuning note disagrees with the recording"
+      "shift +6 → +5 (scan): the recording fits +5 best by 0.129 (≥ 0.05), not the sheet's +6: the sheet's capo / tuning note disagrees with the recording",
+      "other versions not tried: the requester linked this sheet"
     ]
   },
   "tab": {
@@ -481,7 +531,7 @@
     "url": "https://www.songsterr.com/a/wsa/song-tab-s380120t1",
     "chosenBecause": "Songsterr search \"Jeff Buckley Hallelujah\": \"Jeff Buckley – Hallelujah (Leonard Cohen)\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
     "repairs": [
-      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced, 1/2: unsynced, 2: unsynced (0.151); the notated tempo is kept"
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.302), 1/2: unsynced, 2: unsynced (0.243); the notated tempo is kept"
     ]
   },
   "tools": {
@@ -505,5 +555,5 @@
   "requesterLinks": {
     "chords": "https://tabs.ultimate-guitar.com/tab/jeff-buckley/hallelujah-chords-27336"
   },
-  "resolvedAt": "2026-11-22T04:54:12.219Z"
+  "resolvedAt": "2026-11-22T05:55:18.767Z"
 }
