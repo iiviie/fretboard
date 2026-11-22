@@ -93,7 +93,7 @@ export interface ChooseDeps {
    * Absent or null: no sheet to compare with.
    */
   keyCheck?(h: RankedHit, file: string, sha256: string): Promise<KeyCheck | null>;
-  /** Another version of the sheet that declares this shift, if any (it then vouches for the key). */
+  /** Another version of the sheet that sounds in the key this shift gives, if any (it then vouches for the key). */
   sheetVouch?(shift: number): Promise<string | null>;
   log?(s: string): void;
 }
@@ -138,7 +138,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
   const log = deps.log ?? (() => {});
   const cands = ranked.map(toCandidate);
   const tried: { i: number; file: string; j: ReturnType<typeof judgeProbe> }[] = [];
-  const keySuspects: { i: number; file: string; j: ReturnType<typeof judgeProbe>; kc: KeyCheck }[] = [];
+  const keySuspects: { i: number; file: string; j: ReturnType<typeof judgeProbe>; kc: KeyCheck; primary: boolean }[] = [];
   let attempts = 0;
   let chosen: Choice['chosen'] = null;
   for (let i = 0; i < ranked.length; i++) {
@@ -187,14 +187,38 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
     // another key), unless something independent vouches for it (below).
     const kc = deps.keyCheck ? await deps.keyCheck(h, got.file, got.sha256).catch(() => null) : null;
     if (kc) c.keyCheck = kc;
+    const primary = !!j.matchedVersion && !j.secondary;
+    const because = `rank ${h.rank} of ${ranked.filter((x) => x.rank !== null).length} SoundCloud candidates${h.versionMatch ? ` (its listed length matched ${h.versionMatch.primary ? 'the primary' : 'a secondary'} known version)` : ''}; probe: ${j.why}`;
     if (kc && keyDisagrees(kc)) {
+      // The primary-length upload in another key than the requested sheet: before calling it another
+      // performance, ask the sheet's other versions. If one SOUNDS in the recording's key, it is the
+      // requested sheet that is written in other shapes (Basket Case's 158367 in G shapes against a
+      // record in Eb), not the recording that is another performance.
+      const v = primary && deps.sheetVouch ? await deps.sheetVouch(((kc.scanShift % 12) + 12) % 12).catch(() => null) : null;
+      if (v) {
+        const vk = { ...kc, vouchedBy: `another version of the sheet sounds in this key (${v}): the requested sheet is written in other shapes` };
+        c.keyCheck = vk;
+        c.chosen = true;
+        c.decision = `chosen: ${j.why}; its key differs from the requested sheet's, but ${vk.vouchedBy}`;
+        chosen = { hit: h, file: got.file, probe: pr, because: `${because}; key ${signedShift(kc.scanShift)} instead of the sheet's ${signedShift(kc.sheetShift)}, vouched for: ${vk.vouchedBy}`, keyCheck: vk };
+        continue;
+      }
       c.decision = `key: the recording fits ${signedShift(kc.scanShift)} best (margin ${round(kc.margin)}), the sheet declares ${signedShift(kc.sheetShift)}: probably another performance`;
-      keySuspects.push({ i, file: got.file, j, kc });
+      keySuspects.push({ i, file: got.file, j, kc, primary });
+      continue;
+    }
+    // The scan's best is another shift than the sheet's, by less than the margin: the key is
+    // inconclusive, not agreeing. It doesn't win by default over a primary-length upload passed
+    // over only on its key.
+    const inconclusive = !!kc && ((kc.scanShift - kc.sheetShift) % 12 + 12) % 12 !== 0;
+    const keyWhy = kc ? (inconclusive ? `its key is inconclusive (the scan fits ${signedShift(kc.scanShift)} best, by ${round(kc.margin)}, under ${THRESHOLDS.chords.scanOverrideMargin}; the sheet declares ${signedShift(kc.sheetShift)})` : `its key agrees with the sheet (${signedShift(kc.scanShift)})`) : '';
+    if (inconclusive && keySuspects.some((k) => k.primary)) {
+      c.decision = `not taken: ${keyWhy}, and a primary-length upload was passed over only on its key`;
       continue;
     }
     c.chosen = true;
-    c.decision = `chosen: ${j.why}${kc ? `; its key agrees with the sheet (${signedShift(kc.scanShift)})` : ''}`;
-    chosen = { hit: h, file: got.file, probe: pr, because: `rank ${h.rank} of ${ranked.filter((x) => x.rank !== null).length} SoundCloud candidates${h.versionMatch ? ` (its listed length matched ${h.versionMatch.primary ? 'the primary' : 'a secondary'} known version)` : ''}; probe: ${j.why}`, ...(kc ? { keyCheck: kc } : {}) };
+    c.decision = `chosen: ${j.why}${kc ? `; ${keyWhy}` : ''}`;
+    chosen = { hit: h, file: got.file, probe: pr, because, ...(kc ? { keyCheck: kc } : {}) };
   }
   if (!chosen && keySuspects.length) {
     // Only recordings in another key than the sheet's: taken only if something independent vouches
@@ -207,7 +231,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       if (uploaders.size >= 2) pick ??= { k: list[0], why: `${uploaders.size} different uploads are in this key` };
       if (!pick && deps.sheetVouch) {
         const v = await deps.sheetVouch(shift).catch(() => null);
-        if (v) pick = { k: list[0], why: `another version of the sheet declares it (${v})` };
+        if (v) pick = { k: list[0], why: `another version of the sheet sounds in it (${v})` };
       }
     }
     if (pick) {

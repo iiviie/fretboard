@@ -215,6 +215,29 @@ describe('the primary version and the key check', () => {
     expect(c.chosen?.hit.url).toBe('u2');
     expect(c.candidates.find((x) => x.url === 'u1')?.decision).toMatch(/probably another performance/);
   });
+  it("keeps the primary-length upload when another version of the sheet sounds in its key (the requested sheet is in other shapes)", async () => {
+    // u1 matches the primary length and fits -4 against a sheet declaring 0; another version vouches.
+    const versions = [V(181.5, 'musicbrainz'), V(181, 'youtube'), V(170.8, 'musicbrainz')];
+    const r = rankCandidates(scoreCandidates([{ title: 'Made Up Song', uploader: 'fan1', duration: 179.7, url: 'right' }, { title: 'Made Up Song', uploader: 'fan2', duration: 172.1, url: 'edit' }], A, T), versions);
+    const d = (vouch: number | null) => ({
+      fetch: async (h: { url: string }) => ({ file: h.url, sha256: h.url }),
+      probe: async (f: string) => probe(f === 'right' ? 179.7 : 172.1),
+      keyCheck: async (h: { url: string }) => (h.url === 'right' ? { sheetShift: 0, scanShift: -4, margin: 0.062 } : { sheetShift: 0, scanShift: -3, margin: 0.033 }),
+      sheetVouch: async (shift: number) => (shift === vouch ? 'v2 sounds in this key' : null),
+    });
+    const kept = await chooseRecording(r, versions, d(8));
+    expect(kept.chosen?.hit.url).toBe('right');
+    expect(kept.chosen?.keyCheck?.vouchedBy).toMatch(/requested sheet is written in other shapes/);
+    // Not vouched: the right one is passed over on its key, and the edit, whose key is only
+    // inconclusive (margin under 0.05), doesn't win by default.
+    const none = await chooseRecording(r, versions, d(null));
+    expect(none.chosen).toBeNull();
+    expect(none.candidates.find((x) => x.url === 'edit')?.decision).toMatch(/^not taken: its key is inconclusive/);
+    // With no primary-length upload passed over, an inconclusive key is taken, and said to be inconclusive.
+    const alone = await chooseRecording(r.filter((h) => h.url === 'edit'), versions, d(null));
+    expect(alone.chosen?.hit.url).toBe('edit');
+    expect(alone.candidates[0].decision).toMatch(/its key is inconclusive/);
+  });
   it('takes another key only when something independent vouches for it, else none', async () => {
     const none = await chooseRecording(ranked.slice(0, 1), [V(200)], deps({ u1: 2 }));
     expect(none.chosen).toBeNull();
