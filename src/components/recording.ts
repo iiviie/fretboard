@@ -41,7 +41,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
 import * as M from '../lib/stems';
 import { STEMS, type Levels, type Mix, type MixFormat, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, requestSong, shownFor, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
+import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, requestSong, shownFor, songDetail, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { audioUrl, splitStems, stemsKnownReady, stemStatus, trackIdOf } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
@@ -71,7 +71,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const alive = () => !ctl.signal.aborted;
     /** Follow a job until it ends; then look again from the start. */
-    const follow = async (job: JobView, as: (j: JobView) => PageState) => {
+    const follow = async (job: JobView, as: (j: JobView) => PageState, failIsError = false) => {
       let j = job;
       while (alive() && (j.state === 'queued' || j.state === 'running')) {
         setState(as(j));
@@ -80,7 +80,8 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         j = await jobStatus(j.id, ctl.signal);
       }
       if (!alive()) return;
-      if (j.state === 'failed' && j.kind === 'request') return setState({ kind: 'error', message: j.error ?? 'couldn’t be lined up' });
+      // A new song's request that couldn't be finished is this page's news; for a catalog song, the page goes on as it was.
+      if (j.state === 'failed' && j.kind === 'request' && failIsError) return setState({ kind: 'error', message: j.error ?? 'couldn’t be lined up' });
       // A check that measured this part or sheet but kept it out of the song says what it found.
       if (j.kind === 'request' && j.notes?.length) checkedNote.set(`${artist}|${title}|${JSON.stringify(source)}`, j.notes[j.notes.length - 1]);
       await loadCatalog(true);
@@ -99,13 +100,23 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       // A request for this song running (from this page, the request form, or another tab).
       const running = cat.jobs.find((j) => (j.state === 'queued' || j.state === 'running') && loose(j.artist) === loose(artist) && loose(j.title) === loose(title));
       const mine = jobFor(artist, title);
-      const job = running ?? (mine ? await jobStatus(mine.id, ctl.signal).catch(() => null) : null);
-      if (job && job.kind === 'request' && (job.state === 'queued' || job.state === 'running')) return follow(job, (j) => ({ kind: 'requesting', job: j }));
-      if (!m) return setState({ kind: 'new' });
-      if (!m.pinned) return setState({ kind: 'unchecked', entry: m.entry, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) });
+      const job0 = running ?? (mine ? await jobStatus(mine.id, ctl.signal).catch(() => null) : null);
+      const job = job0 && job0.kind === 'request' && (job0.state === 'queued' || job0.state === 'running') ? job0 : null;
+      if (!m) return job ? follow(job, (j) => ({ kind: 'requesting', job: j }), true) : setState({ kind: 'new' });
+      if (!m.pinned) {
+        // Another sheet version: the song's recording plays (nothing follows it); a check already made says what it found.
+        const [p, detail] = await Promise.all([playFor(m.entry.id, view, undefined, ctl.signal).catch(() => null), songDetail(m.entry.id, ctl.signal).catch(() => null)]);
+        if (!alive()) return;
+        const link = source.kind === 'ug' ? source.url : null;
+        const check = detail?.checks?.find((c) => c.chordsUrl === link) ?? null;
+        const base: PageState = { kind: 'unchecked', entry: m.entry, track: p?.track ?? null, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) ?? check?.note };
+        return job ? follow(job, (j) => ({ ...base, request: j })) : setState(base);
+      }
       const play = await playFor(m.entry.id, view, part, ctl.signal);
       if (!alive()) return;
       if (play.preparing) return follow(play.preparing, (j) => ({ kind: 'checked', play: { ...play, preparing: j } }));
+      // A request for this song: the page goes on following what was checked; the request is a quiet word.
+      if (job) return follow(job, (j) => ({ kind: 'checked', play, request: j }));
       setState({ kind: 'checked', play });
     })().catch((e) => alive() && setState({ kind: 'error', message: e.message }));
     return () => ctl.abort();
@@ -127,7 +138,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
 
   const shown = shownFor(view, state);
   const play = state.kind === 'checked' ? state.play : null;
-  const track = play?.track ?? null;
+  const track = play?.track ?? (state.kind === 'unchecked' ? state.track ?? null : null);
   if (track) stemsKnownReady.set(track.id, !!track.stemsReady);
   const sync = (shown.follows ? (play?.sync as T) : null) ?? null;
   const status: SyncStatus = shown.plays && track ? 'ready' : shown.pending ? 'finding' : 'none';

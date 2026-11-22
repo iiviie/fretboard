@@ -70,6 +70,19 @@ describe('a verdict becomes what the page does and says', () => {
   it('another tab part: readable with the synth, "not checked", and no offer to check it on its own', () => {
     expect(shownFor('tab', { kind: 'unchecked', entry: entry() })).toMatchObject({ plays: false, follows: false, status: 'not checked against the recording', offer: null });
   });
+  it('another sheet version still plays the song’s recording, following nothing', () => {
+    expect(shownFor('chords', { kind: 'unchecked', entry: entry(), track })).toMatchObject({ plays: true, follows: false, status: 'not checked against the recording' });
+  });
+  it('a version already checked and kept out says so instead of offering the same check again', () => {
+    expect(shownFor('chords', { kind: 'unchecked', entry: entry(), track, checked: 'that sheet isn’t lined up · the song keeps its checked sheet' })).toMatchObject({ plays: true, status: 'checked · didn’t line up better', offer: null });
+  });
+  it('a request for a catalog song is a quiet word; the page goes on following', () => {
+    const job = { id: 'a', kind: 'request', state: 'running', text: 'lining the chords up', position: 0 } as never;
+    expect(shownFor('chords', { kind: 'checked', play: play({}), request: job })).toMatchObject({ plays: true, follows: true, pending: false, status: 'request · lining the chords up' });
+  });
+  it('a recording a little off concert pitch, or another cut, says so on the recording line', () => {
+    expect(shownFor('chords', { kind: 'checked', play: play({ recording: 'ok-other-cut', offPitch: true }) }).recordingNote).toBe('another cut · a little off pitch');
+  });
   it('a song not in the catalog: the synth, and the offer to line it up; nothing pretends to follow', () => {
     expect(shownFor('chords', { kind: 'new' })).toMatchObject({ plays: false, follows: false, offer: 'line-up', status: null });
   });

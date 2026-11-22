@@ -282,7 +282,10 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
     if (sm && req.method === 'GET') {
       const song = readSong(SONGS, sm[1]);
       if (!song) return send(res, 404, { error: 'that song isn’t in the catalog' }), true;
-      if (!sm[2]) return send(res, 200, { ...detailOf(song.recipe, song.report), job: pendingFor(store.list(), sm[1])?.id ?? null }), true;
+      if (!sm[2]) {
+        const all = store.list();
+        return send(res, 200, { ...detailOf(song.recipe, song.report), job: pendingFor(all, sm[1])?.id ?? null, checks: checksOf(all, sm[1]) }), true;
+      }
       const view = u.searchParams.get('view');
       if (view !== 'chords' && view !== 'tab') return send(res, 400, { error: 'view is chords or tab' }), true;
       if (view === 'chords' ? !song.recipe.chords : !song.recipe.tab) return send(res, 404, { error: `this song has no ${view === 'chords' ? 'chord sheet' : 'tab'}` }), true;
@@ -296,6 +299,18 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
     const status = e instanceof UploadError ? e.status : 502;
     return send(res, status, { error: e instanceof Error ? e.message.replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…') : 'Request failed' }), true;
   }
+}
+
+/**
+ * Requests for this song that were measured but kept out of it (keepsOld: the song keeps what it
+ * had): which links they tried and what they found, newest first, so a page doesn't offer the same
+ * check again.
+ */
+export function checksOf(all: Job[], songId: string) {
+  return all
+    .filter((j) => j.songId === songId && j.kind === 'request' && j.state === 'done' && (j.notes ?? []).some((n) => /the song keeps/.test(n)))
+    .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    .map((j) => ({ chordsUrl: j.request?.chordsUrl ?? null, tabUrl: j.request?.tabUrl ?? null, note: (j.notes ?? []).filter((n) => /the song keeps/.test(n)).pop()!, at: j.endedAt ?? 0 }));
 }
 
 /** `part` as asked: none, or a part the recipe's tab lists (the pinned one for a tab without a list). */

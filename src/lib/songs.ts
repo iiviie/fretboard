@@ -5,8 +5,9 @@
  */
 import type { Track } from './track';
 
+
 export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'synced-approx' | 'unsynced' | 'none';
-export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail' | 'none';
+export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'ok-other-cut' | 'unverified' | 'fail' | 'none';
 export interface Verdicts {
   chords: SyncVerdict;
   tab: SyncVerdict;
@@ -51,6 +52,9 @@ export interface SongDetail extends CatalogEntry {
     tab: { source: 'songsterr' | 'flat'; id: string; partIndex: number; partName: string; url: string; tempoScale: number; why: string; parts: PartInfo[] } | null;
   };
   fixes: Fix[];
+  offPitch?: boolean;
+  /** Requests measured but kept out of the song: what they tried and found. */
+  checks?: { chordsUrl: string | null; tabUrl: string | null; note: string; at: number }[];
 }
 
 export const STAGES = ['reference', 'recording', 'stems', 'chords', 'tab'] as const;
@@ -84,6 +88,7 @@ export interface Play {
   unchecked?: boolean;
   preparing?: JobView;
   recording: RecordingVerdict;
+  offPitch?: boolean;
 }
 
 /* ---------------- requests to the server ---------------- */
@@ -179,9 +184,9 @@ export type PageState =
   | { kind: 'off' }
   | { kind: 'loading' }
   /** A catalog song's checked sheet / part, with what /play said. */
-  | { kind: 'checked'; play: Play }
+  | { kind: 'checked'; play: Play; request?: JobView }
   /** A catalog song, but another sheet version or tab part than the one checked. */
-  | { kind: 'unchecked'; entry: CatalogEntry; checked?: string }
+  | { kind: 'unchecked'; entry: CatalogEntry; checked?: string; track?: Track | null; request?: JobView }
   /** Not in the catalog: the sheet and the synth, and an offer to line it up. */
   | { kind: 'new' }
   /** A request to line this song up is running. */
@@ -223,19 +228,21 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
       return { ...NOTHING, status: s.message, statusHint: s.message };
     case 'new':
       return { ...NOTHING, offer: 'line-up' };
-    case 'unchecked':
-      // Checked on request, and kept out of the song (keepsOld): say what the check found.
-      if (s.checked) return { ...NOTHING, status: s.checked, statusShort: s.checked.split(' · ')[0], statusHint: s.checked, offer: null };
-      // A sheet version can be checked on request. A tab part can't: checked on its own, a part can
-      // land bars away and still pass (the pipeline will place every part on the tab's one verified grid).
+    case 'unchecked': {
+      // Another sheet version: the song's recording plays, nothing follows it (as when not lined up).
+      const plays = !!s.track;
+      if (s.request) return { ...NOTHING, plays, status: requestWords(s.request), pending: true };
+      if (s.checked) return { ...NOTHING, plays, status: 'checked · didn’t line up better', statusShort: 'checked', statusHint: s.checked, offer: null };
       return view === 'chords'
-        ? { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The checked sheet is the one the song's list links to; this version hasn't been lined up and checked.", offer: 'check' }
-        : { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own part is lined up with the recording for now; this one plays with the synth in its notated rhythm.", offer: null };
+        ? { ...NOTHING, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The song's own sheet is the one checked against the recording; this version isn't.", offer: 'check' }
+        : { ...NOTHING, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own tab is lined up with the recording.", offer: null };
+    }
     case 'requesting':
-      return { ...NOTHING, status: s.job.state === 'queued' && s.job.position > 0 ? `waiting · ${s.job.position} song${s.job.position > 1 ? 's' : ''} ahead` : s.job.text, pending: true };
+      return { ...NOTHING, status: requestWords(s.job), pending: true };
     case 'checked': {
       const p = s.play;
-      const recordingNote = p.recording === 'ok-unlisted-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null;
+      const notes = [p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter(Boolean);
+      const recordingNote = notes.length ? notes.join(' · ') : null;
       if (p.preparing) return { ...NOTHING, status: p.preparing.state === 'queued' && p.preparing.position > 0 ? `waiting to line it up · ${p.preparing.position} ahead` : p.preparing.text, pending: true, recordingNote };
       if (!p.track) {
         if (p.recording === 'none' || p.recording === 'fail') return { ...NOTHING, statusHint: p.why, offer: 'add-recording' };
@@ -251,9 +258,17 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
         return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
       }
       const meta = p.follow === 'beats-unreliable' ? 'beats unchecked' : p.follow === 'approx' ? 'timing approximate' : null;
-      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, statusHint: p.why, recordingNote };
+      // A request for this song being worked on: a quiet word, and the page goes on following.
+      const status = s.request ? requestWords(s.request) : null;
+      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote };
     }
   }
+}
+
+/** A request's few words for a status slot. */
+export function requestWords(j: JobView): string {
+  if (j.state === 'queued') return j.position > 0 ? `request waiting · ${j.position} ahead` : 'request starting';
+  return `request · ${j.text}`;
 }
 
 /** A request link prefilled for this song (and the exact sheet / tab being looked at). */
