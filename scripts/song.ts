@@ -8,7 +8,8 @@ import '../server/pipeline/quiet';
 import { main } from '../server/pipeline/cli';
 
 main(process.argv.slice(2)).then(
-  () => process.exit(0),
+  // verify sets a failing exit code when a song differs: keep it.
+  () => process.exit(process.exitCode ?? 0),
   (e) => {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
