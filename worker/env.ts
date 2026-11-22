@@ -15,4 +15,8 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   ADMIN_EMAILS?: string;
+  /** "on" lets visitors upload audio files for a request. Off unless set: an upload is a stranger's file opened by the runner. */
+  ALLOW_UPLOADS?: string;
 }
+
+export const uploadsOn = (env: Pick<Env, 'ALLOW_UPLOADS'>) => env.ALLOW_UPLOADS === 'on';

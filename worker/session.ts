@@ -3,7 +3,7 @@
  * optional Google login (`fb_u`, 30 days). /api/me, /api/session and /api/auth/*.
  */
 import { clearCookie, cookies, setCookie, sign, verify } from './cookies';
-import type { Env } from './env';
+import { uploadsOn, type Env } from './env';
 import { ApiError, json, randomHex, readJson } from './http';
 
 export const HUMAN_MS = 12 * 3600_000;
@@ -59,6 +59,7 @@ async function me(env: Env, human: boolean, uid: string | null) {
     user: user ? { name: user.name, email: user.email, picture: user.picture } : null,
     admin: isAdminEmail(env, user?.email),
     loginEnabled: loginEnabled(env),
+    uploads: uploadsOn(env),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
   };
 }
@@ -69,7 +70,7 @@ export async function meRoute(env: Env, who: Who): Promise<Response> {
     return json(await me(env, !!who.sid, who.uid));
   } catch (e) {
     console.error('[me]', e);
-    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
+    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
   }
 }
 

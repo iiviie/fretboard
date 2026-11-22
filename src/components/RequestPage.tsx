@@ -11,6 +11,7 @@ import { hrefFor } from '../lib/routes';
 import { jobStatus, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
 import { useWait } from './SongState';
+import { useMe } from '../lib/session';
 
 type Field = 'artist' | 'title' | 'chordsUrl' | 'tabUrl' | 'audioUrl';
 interface Upload {
@@ -113,6 +114,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
   const setProblem = (p: { field?: string; error: string } | null) => setProblems(p ? [p] : []);
   const problem = problems.find((p) => !p.field) ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
+  // The server may have file uploads switched off: then only links are offered.
+  const { uploads } = useMe();
   const waitWords = useWait();
   const [sending, setSending] = useState(false);
   const [existing, setExisting] = useState<CatalogEntry | null>(null);
@@ -148,6 +151,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
     );
   }, []);
   useEffect(() => {
+    if (!uploads) return;
     let depth = 0;
     const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     const enter = (e: DragEvent) => {
@@ -179,7 +183,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
       removeEventListener('dragleave', leave);
       removeEventListener('drop', drop);
     };
-  }, [take]);
+  }, [take, uploads]);
 
   const send = (e?: FormEvent, extraRefresh: string[] = []) => {
     e?.preventDefault();
@@ -272,7 +276,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <input
             ref={(el) => (inputs.current[f] = el)}
             value={isAudio && dragging ? '' : values[f]}
-            placeholder={isAudio && dragging ? 'drop it here' : PLACEHOLDERS[f]}
+            placeholder={isAudio && dragging ? 'drop it here' : isAudio && !uploads ? 'a youtube or soundcloud link · optional' : PLACEHOLDERS[f]}
             onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
             disabled={!!job && (f === 'artist' || f === 'title')}
             spellCheck={false}
@@ -284,7 +288,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           />
         )}
         <span className="req-err" id={errId} role={err ? 'alert' : undefined}>
-          {err ?? (isAudio && !upload && !off ? (
+          {err ?? (isAudio && uploads && !upload && !off ? (
             <span id="req-audio-help" className="req-help">
               or{' '}
               <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>

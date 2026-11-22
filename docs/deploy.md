@@ -53,6 +53,9 @@ Worker vars: `MEDIA_BASE=https://fretboard-media.iiviie.dev`, `APP_ORIGIN=https:
 Worker secrets: `TURNSTILE_SECRET`, `SESSION_SECRET`, `RUNNER_TOKEN`, optional
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (login is offered only when both are set),
 optional `ADMIN_EMAILS` (comma-separated; a signed-in admin may remove songs).
+Audio uploads are off unless the var `ALLOW_UPLOADS=on` is set: an upload is a stranger's file that the
+runner opens with ffmpeg, so they stay off while the runner is a personal machine. When off, /api/me says
+`uploads: false`, the request page offers links only, and both upload and request routes refuse a file.
 
 ## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql)
 

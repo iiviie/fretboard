@@ -22,6 +22,8 @@ export interface Me {
   user: User | null;
   admin: boolean;
   loginEnabled: boolean;
+  /** Visitors may upload an audio file with a request (a server can switch it off). */
+  uploads: boolean;
   turnstileSiteKey: string | null;
 }
 
@@ -35,7 +37,7 @@ export interface Session {
 }
 
 /** A server without sessions (an older local server): everyone is a person, nobody signs in. */
-const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, turnstileSiteKey: null };
+const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, turnstileSiteKey: null };
 
 export function parseMe(body: unknown): Me {
   const b = (body ?? {}) as Partial<Me> & { user?: Partial<User> | null };
@@ -45,6 +47,7 @@ export function parseMe(body: unknown): Me {
     user: u ? { name: u.name ?? '', email: typeof u.email === 'string' ? u.email : '', picture: typeof u.picture === 'string' ? u.picture : null } : null,
     admin: b.admin === true,
     loginEnabled: b.loginEnabled === true,
+    uploads: b.uploads !== false,
     turnstileSiteKey: typeof b.turnstileSiteKey === 'string' && b.turnstileSiteKey ? b.turnstileSiteKey : null,
   };
 }
@@ -73,7 +76,7 @@ export const useSession = () => useSyncExternalStore(subscribe, session, session
 /** Who is signed in, and what they may do: for features that care (removing songs, comments). */
 export function useMe() {
   const { me } = useSession();
-  return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled };
+  return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true };
 }
 
 let meP: Promise<Me | null> | null = null;

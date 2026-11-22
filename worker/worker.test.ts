@@ -281,6 +281,7 @@ function testEnv(): Env & { DB: ReturnType<typeof fakeD1>; MEDIA: R2Bucket & Ret
     TURNSTILE_SITE_KEY: 'site',
     SESSION_SECRET: SECRET,
     RUNNER_TOKEN: 'runner-token-for-tests',
+    ALLOW_UPLOADS: 'on',
   };
 }
 
@@ -446,6 +447,18 @@ async function upload(env: Env, sid: string, bytes = 'abc', name = 'take.mp3') {
 }
 
 describe('uploads', () => {
+  it('are refused, and a request naming one too, unless the server switches them on', async () => {
+    const env = { ...testEnv(), ALLOW_UPLOADS: undefined };
+    const up = await upload(env, 's1', 'hello');
+    expect(up.status).toBe(403);
+    expect(up.body.error).toMatch(/switched off/);
+    expect(env.UPLOADS.objects.size).toBe(0);
+    const req = await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: 'B', audioUpload: 'f'.repeat(64) } });
+    expect((req.body as { error: string }).error).toMatch(/switched off/);
+    expect(req.status).toBe(400);
+    const me = await call(env, 'GET', '/api/me', { sid: 's1' });
+    expect((me.body as { uploads: boolean }).uploads).toBe(false);
+  });
   it('are kept in the private bucket, never the public one, and the runner reads them from there', async () => {
     const env = testEnv();
     const up = await upload(env, 's1', 'hello');

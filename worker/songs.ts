@@ -6,7 +6,7 @@
 import { newJob, QUEUE_CAP, waiting } from '../server/songs/jobState';
 import { asksForChange, requestKey, validateRequest } from '../server/songs/validate';
 import { trackIdFor } from '../server/trackId';
-import type { Env } from './env';
+import { uploadsOn, type Env } from './env';
 import { refuseType } from './guard';
 import { ApiError, error, json, jsonText, randomHex, readJson, withFields } from './http';
 import { catalogJobs, checksOf, jobRow, jobView, pendingRequest, queueJob, toJob, type JobRow } from './jobs';
@@ -156,6 +156,7 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
   const q = await queueNow(env, who.sid, now);
   const no2 = refusal(q.activeRows, q.mine, id, key, !!song);
   if (no2) return no2;
+  if (request.audioUpload && !uploadsOn(env)) return json({ error: UPLOADS_OFF, field: 'audioUpload', errors: [{ field: 'audioUpload', error: UPLOADS_OFF }] }, 400);
   if (request.audioUpload && !(await env.DB.prepare('SELECT 1 FROM uploads WHERE token = ? AND gone_at IS NULL').bind(request.audioUpload).first()))
     return json({ error: 'that uploaded file is gone (an upload is kept a day until it is used) · upload it again', field: 'audioUpload', errors: [{ field: 'audioUpload', error: 'that uploaded file is gone' }] }, 400);
   // An existing song keeps its names (the catalog's; the runner reads the recipe's own). The same id either way.
@@ -229,7 +230,10 @@ export function displayName(raw: string | undefined | null): string {
  * name. The runner probes it. Its row is taken first, in one statement that also checks the
  * session's day and the space all waiting uploads take, so parallel uploads can't pass the limits.
  */
+const UPLOADS_OFF = 'uploading files is switched off for now · paste a youtube or soundcloud link';
+
 export async function uploadRoute(req: Request, env: Env, who: Who, u: URL, now = Date.now()): Promise<Response> {
+  if (!uploadsOn(env)) return error(403, UPLOADS_OFF);
   const no = refuseType(req, 'audio');
   if (no) return error(403, no);
   const declared = Number(req.headers.get('content-length'));
