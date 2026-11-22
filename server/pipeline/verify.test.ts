@@ -53,4 +53,14 @@ describe('verify', () => {
     };
     expect(compareReports(failing(), failing())).toEqual([]);
   });
+  it('says whether a difference comes from different stems or from the aligner on identical stems', () => {
+    const a = report();
+    const b = report({ times: [1, 2.6, null, 4] });
+    a.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'x' };
+    b.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'x' };
+    expect(compareReports(a, b).find((d) => d.kind === 'time')?.what).toMatch(/on identical stems: the aligner itself differs/);
+    b.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'y' };
+    const d = compareReports(a, b);
+    expect(d[0]).toMatchObject({ kind: 'stems', what: expect.stringMatching(/htdemucs\/other.mp3/) });
+  });
 });

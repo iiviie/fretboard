@@ -609,7 +609,7 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
   const status = stageStatus(gates);
   return {
     status,
-    measurements: { ...p, multiChannels: channels, separated, splitThisBuild: ran, cached, aligner4: aligner, aligner4Separated: readJson(join(STEMS4, ctx.id, 'separated.json')) },
+    measurements: { ...p, multiChannels: channels, separated, splitThisBuild: ran, cached, aligner4: aligner, aligner4Separated: readJson(join(STEMS4, ctx.id, 'separated.json')), stemSha256: await stemShas(ctx.id) },
     gates,
     message:
       status === 'pass'
@@ -619,6 +619,23 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
           : `The stems aren't usable: ${gates.filter((g) => g.ok !== true).map((g) => g.name).join(', ')}.`,
     seconds: since(t0),
   };
+}
+
+/**
+ * sha256 of every stem file the build used (both splits, and the harmonic file made from them),
+ * so verify can tell "the stems differ" from "the aligner differs on identical stems".
+ */
+async function stemShas(id: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const [dir, names] of [
+    [join(STEMS6, id), ['vocals.flac', 'drums.flac', 'bass.flac', 'guitar.flac', 'piano.flac', 'other.flac', 'harmonic.flac']],
+    [join(STEMS4, id), ['vocals.mp3', 'drums.mp3', 'bass.mp3', 'other.mp3']],
+  ] as const)
+    for (const n of names) {
+      const f = join(dir, n);
+      if (existsSync(f)) out[`${dir === join(STEMS6, id) ? 'htdemucs_6s' : 'htdemucs'}/${n}`] = await sha256File(f);
+    }
+  return out;
 }
 
 /* ---------------- the build ---------------- */

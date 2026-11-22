@@ -26,7 +26,7 @@ export const VERIFY_TOLERANCE = {
 
 export interface Difference {
   /** upstream: a source changed since the recipe (the build can't fetch the old one); else the build differs. */
-  kind: 'upstream' | 'verdict' | 'status' | 'gate' | 'time' | 'tools';
+  kind: 'upstream' | 'stems' | 'verdict' | 'status' | 'gate' | 'time' | 'tools';
   what: string;
 }
 
@@ -66,6 +66,7 @@ export function compareTimes(name: string, a: unknown, b: unknown, tol = VERIFY_
 /** Everything that differs between the committed report and a fresh build of the same recipe. */
 export function compareReports(committed: Report, fresh: Report, tol = VERIFY_TOLERANCE): Difference[] {
   const out: Difference[] = [];
+  let stemsSame = false;
   // Upstream changes first: the fresh build's own drift gates say what moved.
   for (const s of STAGES)
     for (const g of fresh.stages[s].gates)
@@ -96,6 +97,12 @@ export function compareReports(committed: Report, fresh: Report, tol = VERIFY_TO
     const before = committed.stages[s].gates.find((g) => g.name === 'ran' && g.ok === false);
     if (c && before?.value !== c.value) out.push({ kind: 'status', what: `${s} failed to run in the fresh build: ${c.value}` });
   }
+  // The stems first: a difference after different stems is the stems', not the aligner's.
+  const sa = committed.stages.stems.measurements.stemSha256 as Record<string, string> | undefined;
+  const sb = fresh.stages.stems.measurements.stemSha256 as Record<string, string> | undefined;
+  const stemsDiffer = sa && sb ? Object.keys({ ...sa, ...sb }).filter((k) => sa[k] !== sb[k]) : [];
+  if (stemsDiffer.length) out.push({ kind: 'stems', what: `the stems differ (${stemsDiffer.join(', ')}): any difference below follows from that, not from the aligner` });
+  else if (sa && sb) stemsSame = true;
   if (committed.recipeHash !== fresh.recipeHash) out.push({ kind: 'verdict', what: `recipe hash ${fresh.recipeHash} vs the report's ${committed.recipeHash}: the report is from another recipe` });
   for (const f of ['chords', 'tab', 'recording', 'stems'] as const)
     if (committed.overall[f] !== fresh.overall[f]) out.push({ kind: 'verdict', what: `${f}: ${committed.overall[f]} → ${fresh.overall[f]}` });
@@ -120,8 +127,11 @@ export function compareReports(committed: Report, fresh: Report, tol = VERIFY_TO
         out.push({ kind: 'gate', what: `${s}.${ga.name}: ${ga.value} → ${gb.value} (tolerance ${t})` });
     }
   }
-  out.push(...compareTimes('chord change times', committed.stages.chords.measurements.changeTimes, fresh.stages.chords.measurements.changeTimes, tol.timeSec));
-  out.push(...compareTimes('tab bar times', committed.stages.tab.measurements.barTimes, fresh.stages.tab.measurements.barTimes, tol.timeSec));
+  const times = [
+    ...compareTimes('chord change times', committed.stages.chords.measurements.changeTimes, fresh.stages.chords.measurements.changeTimes, tol.timeSec),
+    ...compareTimes('tab bar times', committed.stages.tab.measurements.barTimes, fresh.stages.tab.measurements.barTimes, tol.timeSec),
+  ];
+  out.push(...(stemsSame ? times.map((d) => ({ ...d, what: `${d.what}, on identical stems: the aligner itself differs` })) : times));
   for (const m of fresh.tools.mismatches) out.push({ kind: 'tools', what: m });
   return out;
 }
