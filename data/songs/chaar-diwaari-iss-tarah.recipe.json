@@ -97,6 +97,7 @@
       "sheetShift": 4,
       "scanShift": 4,
       "margin": 0.041,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
       "vouchedBy": "the requester supplied this recording"
     },
     "youtube": {
@@ -115,38 +116,24 @@
     }
   },
   "chords": {
-    "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6186683",
-    "version": 2,
+    "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
+    "version": 1,
     "type": "Chords",
-    "rating": 0,
-    "votes": 0,
-    "contentSha256": "c5b56a06c0782bfe8d0f344e1c2f7615d01108f43dcd621a0e3bcf4748a79874",
-    "chosenBecause": "the version the app opens: UG search \"Chaar Diwaari Iss Tarah\", group \"chaar diwaari|iss tarah\", best of 3 chords version(s) by rating × votes (score 4.798); version 1 failed its gates, this is the next best by rating × votes (score 4)",
-    "capo": 0,
+    "rating": 3.934,
+    "votes": 6,
+    "contentSha256": "8a166b078e72a462b7174dd7c0b480f7656a9e56b8e5a144177b24af7a9fc331",
+    "chosenBecause": "the version the app opens: UG search \"Chaar Diwaari Iss Tarah\", group \"chaar diwaari|iss tarah\", best of 3 chords version(s) by rating × votes (score 4.798)",
+    "capo": 4,
     "tuning": "E A D G B E",
     "tuningOffsetSemitones": 0,
-    "soundingShift": 0,
+    "soundingShift": 4,
     "shiftSource": "sheet",
     "shiftEvidence": [
-      "no capo, standard tuning"
+      "UG capo field: 4"
     ],
     "chroma": "harmonic",
-    "repairs": [],
-    "versionsTried": [
-      {
-        "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
-        "version": 1,
-        "rating": 3.934,
-        "votes": 6,
-        "outcome": "chords unsynced"
-      },
-      {
-        "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6186683",
-        "version": 2,
-        "rating": 0,
-        "votes": 0,
-        "outcome": "chords synced-beats-unreliable"
-      }
+    "repairs": [
+      "other versions not tried: the song keeps its sheet (request with the chords refreshed to choose another)"
     ]
   },
   "tab": null,
@@ -171,5 +158,5 @@
   "requesterLinks": {
     "audio": "https://www.youtube.com/watch?v=s4fYA_wkta8"
   },
-  "resolvedAt": "2026-11-22T10:34:55.880Z"
+  "resolvedAt": "2026-11-22T10:41:01.860Z"
 }
