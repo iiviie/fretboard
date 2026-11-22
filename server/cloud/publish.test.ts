@@ -1,0 +1,57 @@
+/** What a song becomes online: its play keys, its media keys, no local paths. */
+import { describe, expect, it } from 'vitest';
+import type { Recipe } from '../pipeline/recipe';
+import { mediaKey, playKeys, stripLocalPaths, viewOf } from './publish';
+import { newJob } from '../songs/jobs';
+
+const recipe = (over: Partial<Recipe>): Recipe => ({ canonical: { id: 'a-b', artist: 'A', title: 'B' }, chords: null, tab: null, ...over }) as unknown as Recipe;
+
+describe('playKeys', () => {
+  it('chords, tab, and every listed part of the tab (the pinned one too)', () => {
+    const r = recipe({ chords: {} as Recipe['chords'], tab: { partIndex: 2, parts: [{ index: 3 }, { index: 0 }, { index: 2 }] } as unknown as Recipe['tab'] });
+    expect(playKeys(r).map((k) => k.key)).toEqual(['chords', 'tab', 'tab:0', 'tab:2', 'tab:3']);
+    expect(playKeys(r).find((k) => k.key === 'tab:3')).toEqual({ key: 'tab:3', view: 'tab', part: 3 });
+    expect(playKeys(r)[1]).toEqual({ key: 'tab', view: 'tab', part: undefined });
+  });
+  it('a tab without a list: its pinned part (what partCheck accepts)', () => {
+    expect(playKeys(recipe({ tab: { partIndex: 1 } as unknown as Recipe['tab'] })).map((k) => k.key)).toEqual(['tab', 'tab:1']);
+  });
+  it('chords only', () => {
+    expect(playKeys(recipe({ chords: {} as Recipe['chords'] })).map((k) => k.key)).toEqual(['chords']);
+  });
+});
+
+describe('mediaKey', () => {
+  const sha = '0123456789abcdef'.repeat(4);
+  it('the first 16 hex of the sha256', () => {
+    expect(mediaKey('audio', 'chris-isaak-wicked-game', sha)).toBe('audio/chris-isaak-wicked-game.0123456789abcdef.m4a');
+    expect(mediaKey('multi', 't-0a1b2c3d4e5f', sha)).toBe('multi/t-0a1b2c3d4e5f.0123456789abcdef.webm');
+  });
+  it('refuses anything that isn’t a hash', () => {
+    expect(() => mediaKey('audio', 'x', 'nope')).toThrow();
+  });
+});
+
+describe('stripLocalPaths', () => {
+  it('takes absolute local paths out of every string, and leaves URLs alone', () => {
+    const { value, stripped } = stripLocalPaths({
+      a: 'failed: /Users/me/guitar-tabs/.cache/audio/x.m4a not found',
+      b: ['ENOENT /private/var/folders/x/y'],
+      c: 'https://www.songsterr.com/a/wsa/opt/var/Users/x',
+      d: 3,
+      e: null,
+    });
+    expect(value).toEqual({ a: 'failed: … not found', b: ['ENOENT …'], c: 'https://www.songsterr.com/a/wsa/opt/var/Users/x', d: 3, e: null });
+    expect(stripped).toBe(2);
+  });
+});
+
+describe('viewOf', () => {
+  it('a local job without its pid and request (the upload token never goes up)', () => {
+    const j = { ...newJob('request', { id: 'a-b', artist: 'A', title: 'B' }, { audioUpload: 'f'.repeat(64), refresh: [] }, 1, '0123456789abcdef'), pid: 42 };
+    const v = viewOf(j, 'cloud-1');
+    expect(v).not.toHaveProperty('pid');
+    expect(v).not.toHaveProperty('request');
+    expect(v).toMatchObject({ id: 'cloud-1', songId: 'a-b', state: 'queued', createdAt: 1 });
+  });
+});

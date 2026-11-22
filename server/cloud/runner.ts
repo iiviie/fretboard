@@ -1,0 +1,337 @@
+/**
+ * The runner: claims jobs from the Worker's queue and does them with the local pipeline, unchanged.
+ *
+ * A request becomes a local job with the same id (the local supervisor runs it: server/songs/
+ * worker.ts in its own process, one at a time), mirrored to the cloud while it runs and published
+ * when it ends. A stems job splits a track for the mixer here and uploads the file.
+ *
+ * A runner that dies mid-job loses nothing: the local worker keeps going, the cloud lease runs out,
+ * the job is claimed again, and `decide` picks up where things are (mirror, publish, or finish).
+ */
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { run, stemStatus, trackInfo } from '../audio';
+import { SONGS } from '../pipeline/song';
+import { readSong } from '../songs/catalog';
+import { displayName, plainError, UPLOADS, uploadFile } from '../songs/common';
+import { failJob, newJob, type Job } from '../songs/jobs';
+import { judgeProbe, UPLOAD } from '../songs/upload';
+import { RunnerApiError, type ClaimedJob, type RunnerClient } from './client';
+import { decide, keptOld, localJobId, shouldSend } from './decide';
+import { ensureMixer, kick, localJobs, mediaOf, publish, stripLocalPaths, viewOf, type Log } from './publish';
+
+const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+
+/** The cloud said no to a job's progress (4xx): another runner has it, or it is gone. Left alone. */
+export class LeaseLost extends Error {}
+
+/**
+ * Sends a job's view to the cloud: looked at every `everyMs`, sent when it changed or when the lease
+ * wants renewing. A network failure (after the client's retries) is logged and tried on the next
+ * tick; a 4xx means the job isn't this runner's any more.
+ */
+export class Mirror {
+  private last: { text: string; at: number } | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private busy = false;
+  lost: RunnerApiError | null = null;
+
+  constructor(
+    private client: RunnerClient,
+    private cloudId: string,
+    private source: () => unknown,
+    private log: Log,
+    private everyMs = 2000,
+  ) {}
+
+  async tick(force = false) {
+    if (this.busy || this.lost) return;
+    const view = this.source();
+    const text = JSON.stringify(view);
+    const now = Date.now();
+    if (!force && !shouldSend(this.last, text, now)) return;
+    this.busy = true;
+    try {
+      await this.client.progress(this.cloudId, view);
+      this.last = { text, at: now };
+    } catch (e) {
+      if (e instanceof RunnerApiError && e.status >= 400 && e.status < 500) this.lost = e;
+      else this.log(`  progress not sent: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  start() {
+    this.timer ??= setInterval(() => void this.tick(), this.everyMs);
+    return this.tick(true);
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  check() {
+    if (this.lost) throw new LeaseLost(`the cloud no longer gives this runner the job (${this.lost.message})`);
+  }
+}
+
+/* ---------------- uploads ---------------- */
+
+/**
+ * A cloud upload into the local uploads store, as uploadFile(token) finds it: <token>.<container>
+ * and a <token>.json sidecar, after the same ffprobe judge as a local upload. Ok, or why not.
+ */
+export async function fetchUpload(client: RunnerClient, token: string, log: Log): Promise<{ ok: true } | { ok: false; why: string }> {
+  if (uploadFile(token)) return { ok: true };
+  if (!/^[0-9a-f]{64}$/.test(token)) return { ok: false, why: 'that upload can’t be read (a bad token)' };
+  mkdirSync(UPLOADS, { recursive: true });
+  const part = join(UPLOADS, `${randomBytes(8).toString('hex')}.part`);
+  try {
+    let got: { name: string | null; bytes: number };
+    try {
+      got = await client.getUpload(token, part);
+    } catch (e) {
+      if (e instanceof RunnerApiError && e.status === 404) return { ok: false, why: 'the uploaded file is gone (uploads are kept 14 days) · drop it again' };
+      throw e;
+    }
+    log(`  upload ${token.slice(0, 8)}…: ${(got.bytes / 1024 / 1024).toFixed(1)} MB`);
+    if (got.bytes === 0) return { ok: false, why: 'the file was empty' };
+    if (got.bytes > UPLOAD.maxBytes) return { ok: false, why: `that file is over ${UPLOAD.maxBytes / 1024 / 1024} MB` };
+    let probe: unknown;
+    try {
+      probe = JSON.parse(await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type:format=format_name,duration', '-of', 'json', part], undefined, 60_000));
+    } catch {
+      return { ok: false, why: 'that file isn’t audio this server can read' };
+    }
+    const j = judgeProbe(probe as Parameters<typeof judgeProbe>[0]);
+    if (!j.ok) return { ok: false, why: j.why };
+    renameSync(part, join(UPLOADS, `${token}.${j.ext}`));
+    writeFileSync(join(UPLOADS, `${token}.json`), JSON.stringify({ name: displayName(got.name), durationSec: j.durationSec, bytes: got.bytes }));
+    return { ok: true };
+  } finally {
+    rmSync(part, { force: true });
+  }
+}
+
+/* ---------------- a request ---------------- */
+
+const createdAtOf = (job: ClaimedJob) => {
+  const c = Number((job.view as { createdAt?: unknown } | null)?.createdAt);
+  return Number.isFinite(c) && c > 0 ? c : Date.now();
+};
+
+/** The local job a claimed request becomes (same id; the supervisor starts it). */
+export function localJobFor(job: ClaimedJob, now = Date.now()): Job {
+  const r = job.request ?? {};
+  const request: Job['request'] = {
+    ...(r.chordsUrl ? { chordsUrl: r.chordsUrl } : {}),
+    ...(r.tabUrl ? { tabUrl: r.tabUrl } : {}),
+    ...(r.audioUrl ? { audioUrl: r.audioUrl } : {}),
+    ...(r.audioUpload ? { audioUpload: r.audioUpload } : {}),
+    refresh: (r.refresh ?? []) as NonNullable<Job['request']>['refresh'],
+  };
+  const createdAt = job.view ? createdAtOf(job) : now;
+  return newJob('request', { id: job.target, artist: job.artist, title: job.title }, request, createdAt, localJobId(job.id));
+}
+
+async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
+  const store = localJobs();
+  const localId = localJobId(job.id);
+  const target = job.target;
+  const token = job.request?.audioUpload;
+  try {
+    let local = store.read(localId);
+    const here = async (j: Job | null) => ({
+      songExists: !!readSong(SONGS, target),
+      // Only asked when it matters (a request that kept the old song).
+      cloudHasSong: j?.state === 'done' && keptOld(j) ? (await client.state()).songs.some((s) => s.id === target) : true,
+    });
+    let action = decide(local, await here(local));
+    if (local) log(`  local job ${localId} is ${local.state}: ${action.do}`);
+
+    if (action.do === 'create') {
+      if (token) {
+        const u = await fetchUpload(client, token, log);
+        if (!u.ok) {
+          log(`  upload refused: ${u.why}`);
+          await client.finish(job.id, 'failed', viewOf(failJob(localJobFor(job), Date.now(), u.why), job.id));
+          return;
+        }
+      }
+      local = localJobFor(job);
+      store.write(local);
+      kick();
+      log(`  local job ${localId} queued`);
+      action = { do: 'mirror' };
+    }
+
+    if (action.do === 'mirror') {
+      let said = '';
+      const m = new Mirror(client, job.id, () => viewOf(store.read(localId) ?? local!, job.id), log);
+      try {
+        await m.start();
+        for (;;) {
+          m.check();
+          const j = store.read(localId);
+          if (!j) throw new Error('the local job went missing');
+          const line = `${j.state}: ${j.text}`;
+          if (line !== said) log(`  ${line}`);
+          said = line;
+          if (j.state === 'done' || j.state === 'failed') {
+            local = j;
+            break;
+          }
+          await sleep(2000);
+        }
+      } finally {
+        m.stop();
+      }
+      action = decide(local, await here(local));
+    }
+
+    const ended = local!;
+    if (action.do === 'publish') {
+      // Still "running" to the cloud while it goes up: the song isn't there until it has.
+      const m = new Mirror(client, job.id, () => ({ ...viewOf(ended, job.id), state: 'running', text: 'putting the song online', endedAt: undefined }), log);
+      await m.start();
+      try {
+        await publish(target, { client, log });
+      } catch (e) {
+        const why = `couldn’t put the song online · ${plainError(e)}`;
+        log(`  ${why}`);
+        await client.finish(job.id, 'failed', viewOf(failJob(ended, Date.now(), why), job.id));
+        return;
+      } finally {
+        m.stop();
+      }
+      await client.finish(job.id, 'done', viewOf(ended, job.id));
+      log(`  finished: done`);
+      return;
+    }
+    if (action.do === 'finish') {
+      const view = action.error ? viewOf(failJob(ended, Date.now(), action.error), job.id) : viewOf(ended, job.id);
+      await client.finish(job.id, action.state, view);
+      log(`  finished: ${action.state}${action.state === 'failed' ? ` (${(view as { error?: string }).error ?? ''})` : ''}`);
+    }
+  } finally {
+    if (token) {
+      const j = store.read(localId);
+      // Only once the job has ended here (a lost lease leaves it running: the next claim still needs it).
+      if (!j || j.state === 'done' || j.state === 'failed')
+        await client.deleteUpload(token).then(
+          () => log(`  cloud upload removed`),
+          (e) => log(`  cloud upload not removed: ${e instanceof Error ? e.message : String(e)}`),
+        );
+    }
+  }
+}
+
+/* ---------------- a stems job ---------------- */
+
+const SPLITTING = 'splitting the recording into parts';
+
+async function processStems(client: RunnerClient, job: ClaimedJob, log: Log) {
+  const id = job.target;
+  const fail = async (error: string) => {
+    log(`  failed: ${error}`);
+    await client.finish(job.id, 'failed', { state: 'error', progress: stemStatus(id).progress, text: error, error });
+  };
+  if (!trackInfo(id)) return fail('that recording isn’t on the machine that splits songs');
+  let progress = stemStatus(id).progress;
+  const m = new Mirror(client, job.id, () => ({ state: 'running', progress: Math.round(progress * 100) / 100, text: SPLITTING }), log);
+  let shown = -1;
+  try {
+    await m.start();
+    const r = await ensureMixer(id, (p) => {
+      progress = p;
+      m.check();
+      const pct = Math.floor(p * 10) * 10;
+      if (pct !== shown) log(`  split ${pct}%`);
+      shown = pct;
+    });
+    m.check();
+    if (!r.ok) return fail(r.error);
+    progress = 1;
+    const media = await mediaOf(id);
+    if (!media.multi) return fail('the split finished but its file isn’t there');
+    const state = await client.state();
+    const have = new Set(state.tracks.flatMap((t) => [t.audioKey, t.multiKey]));
+    for (const f of [media.audio, media.multi]) {
+      if (!f) continue;
+      if (have.has(f.key)) {
+        log(`  ${f.key}: already there`);
+        continue;
+      }
+      log(`  ${f.key}: uploading ${(f.bytes / 1024 / 1024).toFixed(1)} MB`);
+      await client.putMedia(f.key, f.file, f.contentType);
+    }
+    await client.putTrack(id, stripLocalPaths({ info: trackInfo(id), audioKey: media.audio?.key ?? null, multiKey: media.multi.key }).value);
+  } finally {
+    m.stop();
+  }
+  await client.finish(job.id, 'done', { state: 'ready', progress: 1, text: 'ready' });
+  log(`  finished: ready`);
+}
+
+/* ---------------- one job, the loop ---------------- */
+
+/** One claimed job, whatever happens: an exception finishes it failed in plain words (never a local path). */
+export async function processJob(client: RunnerClient, job: ClaimedJob, log: Log) {
+  log(`job ${job.id}: ${job.kind} ${job.target} (${job.artist} – ${job.title})${job.attempts > 1 ? `, attempt ${job.attempts}` : ''}`);
+  try {
+    if (job.kind === 'stems') await processStems(client, job, log);
+    else if (job.kind === 'request') await processRequest(client, job, log);
+    else throw new Error(`a job of a kind this runner doesn’t know (${String(job.kind)})`);
+  } catch (e) {
+    if (e instanceof LeaseLost) return log(`  left alone: ${e.message}`);
+    const error = plainError(e);
+    log(`  failed: ${error}`);
+    const local = job.kind === 'request' ? localJobs().read(localJobId(job.id)) : null;
+    const view =
+      job.kind === 'stems'
+        ? { state: 'error', progress: 0, text: error, error }
+        : local
+          ? viewOf(failJob(local, Date.now(), error), job.id)
+          : viewOf(failJob(localJobFor(job), Date.now(), error), job.id);
+    await client.finish(job.id, 'failed', view).catch((e2) => log(`  couldn’t say so to the cloud: ${e2 instanceof Error ? e2.message : String(e2)}`));
+  }
+}
+
+export interface LoopOptions {
+  once?: boolean;
+  /** True once the runner should stop (checked between jobs and while idle). */
+  stopping: () => boolean;
+  idleMs?: number;
+}
+
+/** Claim → process → repeat; every `idleMs` when nothing is queued. `once`: at most one job. */
+export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
+  const idle = async (ms: number) => {
+    for (let t = 0; t < ms && !o.stopping(); t += 250) await sleep(250);
+  };
+  let quiet = false;
+  while (!o.stopping()) {
+    let job: ClaimedJob | null;
+    try {
+      job = await client.claim();
+    } catch (e) {
+      if (o.once || (e instanceof RunnerApiError && (e.status === 401 || e.status === 403))) throw e;
+      log(`claim failed: ${e instanceof Error ? e.message : String(e)}`);
+      await idle(o.idleMs ?? 5000);
+      continue;
+    }
+    if (!job) {
+      if (o.once) return log('nothing queued');
+      if (!quiet) log('nothing queued · waiting');
+      quiet = true;
+      await idle(o.idleMs ?? 5000);
+      continue;
+    }
+    quiet = false;
+    await processJob(client, job, log);
+    if (o.once) return;
+  }
+}

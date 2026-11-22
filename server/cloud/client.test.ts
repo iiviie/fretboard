@@ -1,0 +1,112 @@
+/** The runner API client against a fake fetch: the token, retries on network errors and 5xx, none on 4xx. */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { loadConfig, parseEnvFile, RunnerApiError, RunnerClient } from './client';
+
+const dir = mkdtempSync(join(tmpdir(), 'runner-client-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+type Call = { url: string; method: string; headers: Record<string, string>; body: string | null };
+
+function fake(answers: (Response | Error)[]) {
+  const calls: Call[] = [];
+  const f = (async (url: string, init: RequestInit) => {
+    let body: string | null = null;
+    if (typeof init.body === 'string') body = init.body;
+    else if (init.body) body = await new Response(init.body as ReadableStream).text();
+    calls.push({ url, method: String(init.method), headers: init.headers as Record<string, string>, body });
+    const a = answers.shift();
+    if (!a) throw new Error('no more answers');
+    if (a instanceof Error) throw a;
+    return a;
+  }) as unknown as typeof fetch;
+  const sleeps: number[] = [];
+  const client = new RunnerClient({ base: 'https://api.test/', token: 'secret', fetch: f, sleep: async (ms) => void sleeps.push(ms), attempts: 4, backoffMs: 100 });
+  return { client, calls, sleeps };
+}
+
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
+
+describe('config', () => {
+  it('reads KEY=value lines, comments and quotes', () => {
+    expect(parseEnvFile('# x\nFRETBOARD_API=https://a.test/\n\nexport FRETBOARD_RUNNER_TOKEN="t0k"\nbad line\n')).toEqual({ FRETBOARD_API: 'https://a.test/', FRETBOARD_RUNNER_TOKEN: 't0k' });
+  });
+  it('the environment wins over .env.runner; the default base', () => {
+    const f = join(dir, '.env.runner');
+    writeFileSync(f, 'FRETBOARD_RUNNER_TOKEN=from-file\n');
+    expect(loadConfig({}, f)).toEqual({ base: 'https://fretboard.iiviie.dev', token: 'from-file' });
+    expect(loadConfig({ FRETBOARD_RUNNER_TOKEN: 'env', FRETBOARD_API: 'http://x.test//' }, f)).toEqual({ base: 'http://x.test', token: 'env' });
+    expect(loadConfig({}, join(dir, 'none')).token).toBeNull();
+  });
+});
+
+describe('RunnerClient', () => {
+  it('sends the bearer token; claim answers the job, or null on 204', async () => {
+    const { client, calls } = fake([json({ job: { id: 'j1', kind: 'request', target: 'a-b', artist: 'A', title: 'B', request: {}, view: null, attempts: 1 } }), new Response(null, { status: 204 })]);
+    expect((await client.claim())?.id).toBe('j1');
+    expect(await client.claim()).toBeNull();
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/claim', method: 'POST' });
+    expect(calls[0].headers.authorization).toBe('Bearer secret');
+  });
+
+  it('retries network errors and 5xx with growing waits', async () => {
+    const { client, calls, sleeps } = fake([new TypeError('fetch failed'), new Response('oops', { status: 503 }), json({ songs: [{ id: 's', updatedAt: 1 }] })]);
+    expect((await client.state()).songs).toEqual([{ id: 's', updatedAt: 1 }]);
+    expect(calls.length).toBe(3);
+    expect(sleeps).toEqual([100, 200]);
+  });
+
+  it('never retries a 4xx, and says the Worker’s words', async () => {
+    const { client, calls } = fake([json({ error: 'no such job' }, 404)]);
+    const e = await client.progress('j1', { state: 'running' }).catch((x) => x);
+    expect(e).toBeInstanceOf(RunnerApiError);
+    expect(e.status).toBe(404);
+    expect(e.message).toMatch(/no such job/);
+    expect(calls.length).toBe(1);
+    expect(JSON.parse(calls[0].body!)).toEqual({ view: { state: 'running' } });
+  });
+
+  it('gives up after its attempts', async () => {
+    const { client, calls } = fake([new Response('', { status: 500 }), new Response('', { status: 502 }), new Response('', { status: 500 }), new Response('', { status: 500 })]);
+    await expect(client.finish('j1', 'done', {})).rejects.toThrow(/after 4 tries/);
+    expect(calls.length).toBe(4);
+  });
+
+  it('a missing token is said plainly, before any call', async () => {
+    const c = new RunnerClient({ base: 'https://api.test', token: null, fetch: (() => Promise.reject(new Error('called'))) as unknown as typeof fetch });
+    await expect(c.state()).rejects.toThrow(/FRETBOARD_RUNNER_TOKEN/);
+  });
+
+  it('streams media with its length, afresh on a retry', async () => {
+    const f = join(dir, 'a.m4a');
+    writeFileSync(f, 'x'.repeat(1000));
+    const { client, calls } = fake([new Response('', { status: 500 }), new Response(null, { status: 200 })]);
+    await client.putMedia('audio/a-b.0123456789abcdef.m4a', f, 'audio/mp4');
+    expect(calls.length).toBe(2);
+    for (const c of calls) {
+      expect(c).toMatchObject({ url: 'https://api.test/api/runner/media/audio/a-b.0123456789abcdef.m4a', method: 'PUT' });
+      expect(c.headers['content-length']).toBe('1000');
+      expect(c.headers['content-type']).toBe('audio/mp4');
+      expect(c.body?.length).toBe(1000);
+    }
+  });
+
+  it('downloads an upload to a file with its name', async () => {
+    const out = join(dir, 'up.part');
+    const { client } = fake([new Response('abc', { status: 200, headers: { 'x-upload-name': encodeURIComponent('Song – take 1.mp3') } })]);
+    expect(await client.getUpload('f'.repeat(64), out)).toEqual({ name: 'Song – take 1.mp3', bytes: 3 });
+    expect(readFileSync(out, 'utf8')).toBe('abc');
+  });
+
+  it('puts songs and tracks as JSON', async () => {
+    const { client, calls } = fake([new Response(null, { status: 200 }), new Response(null, { status: 200 }), new Response(null, { status: 200 })]);
+    await client.putSong('a-b', { entry: {}, detail: {}, trackId: 'a-b', plays: { chords: {} } });
+    await client.putTrack('a-b', { info: {}, audioKey: 'audio/x', multiKey: null });
+    await client.deleteSong('a-b');
+    expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual(['PUT /api/runner/songs/a-b', 'PUT /api/runner/tracks/a-b', 'DELETE /api/runner/songs/a-b']);
+    expect(calls[0].headers['content-type']).toBe('application/json');
+    expect(JSON.parse(calls[1].body!)).toEqual({ info: {}, audioKey: 'audio/x', multiKey: null });
+  });
+});
