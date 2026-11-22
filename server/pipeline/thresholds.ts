@@ -14,6 +14,13 @@
  * (requested from YouTube, 57d946f): chords at −1 margin 0.133, fit − even 0.202, ranked first 0.93,
  * bass right 0.667; tab onset 0.836, kick/snare tempo 2.505, pitch margin 0.0118 vs p99 0.0094, but
  * kick/snare z 2.03 (unsynced). Nothing was re-tuned on it.
+ *
+ * WICKED GAME'S NUMBERS BELOW WERE MEASURED ON A RECORDING THAT IS NOT CHRIS ISAAK'S. A landmark
+ * fingerprint finds no match between the catalog's copy (8 Track Man, SoundCloud, 290.3 s) and
+ * Isaak's own release audio on YouTube (count 4, 0 of 19 excerpts), while that release matches two
+ * other independent uploads of the record (a lyric upload and the 1989 video). Every Wicked Game
+ * figure quoted here is from that other recording. The only known-right positive left is Aerials,
+ * on the band's own upload.
  */
 export const THRESHOLDS = {
   reference: {
@@ -126,8 +133,9 @@ export const THRESHOLDS = {
      * blind (distorted guitars give the onset detector almost no attacks). All of these must hold,
      * with the grid locked and the tab inside the recording and its span gate passing. Evidence
      * (milestone 2b, docs/song-pipeline.md): on Wicked Game, Nirvana and Aerials (known synced) —
-     * Nirvana's on the cover (see the note at the top); the known-right positives are now Wicked
-     * Game and Aerials (Aerials on the band's own upload since 62b4482: kick/snare z 15.56).
+     * Nirvana's on a cover and Wicked Game's on another recording (see the notes at the top); the
+     * only known-right positive is now Aerials (on the band's own upload since 62b4482: kick/snare
+     * z 15.56).
      */
     approx: {
       /**
@@ -156,8 +164,8 @@ export const THRESHOLDS = {
       /**
        * Kick notes on the drums stem's low band, snare notes on its mid band: the placement against
        * it shifted ±1 beat (a one-beat error swaps downbeat and backbeat), paired McNemar z on the
-       * same notes. A-priori one-sided p ≈ 0.001; known songs z 10.1–15.6 (Wicked Game, Aerials;
-     * the 5.1 once quoted was Nirvana's cover). Can't confirm a quiet, brushed acoustic kit: the
+       * same notes. A-priori one-sided p ≈ 0.001; Aerials (the one known-right song) z 15.56; the
+     * 10.1 once quoted was Wicked Game on a recording that isn't Isaak's, the 5.1 Nirvana's cover. Can't confirm a quiet, brushed acoustic kit: the
      * MTV Unplugged Nirvana is at z 2.03 with attacks, tempo and pitch all fine (a limitation,
      * not tuned).
        */
