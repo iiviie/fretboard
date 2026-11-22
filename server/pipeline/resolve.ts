@@ -109,9 +109,11 @@ async function musicbrainzSource(artist: string, title: string): Promise<Referen
   try {
     // A generic client name, nothing about the person running it.
     let res = await fetch(url, { headers: { 'User-Agent': 'fretboard-dev/0.1', Accept: 'application/json' } });
-    // MusicBrainz allows about one request a second and answers 503 when busy: try again, slowly.
-    for (let i = 0; i < 3 && res.status === 503; i++) {
-      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+    // MusicBrainz allows about one request a second and answers 503 when busy: try again, slowly
+    // (2, 4, 8, 16, 32 s). A reference missing MusicBrainz changes which lengths are known, and so
+    // the recording chosen (Hallelujah: a 503 left only YouTube's and the tab's lengths).
+    for (let i = 0; i < 5 && res.status === 503; i++) {
+      await new Promise((r) => setTimeout(r, 2000 * 2 ** i));
       res = await fetch(url, { headers: { 'User-Agent': 'fretboard-dev/0.1', Accept: 'application/json' } });
     }
     if (!res.ok) throw new Error(`MusicBrainz returned ${res.status}`);
