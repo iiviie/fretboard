@@ -273,8 +273,8 @@ Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share t
 
 - uploaders and accounts that must never be chosen (covers and clipped copies found by the grader);
 - recording none, or the artist's own (Hurt, Fast Car, Nobody, Creep, Everlong);
-- a length the recording must have, or none (Basket Case's complete cut, House of the Rising Sun's primary version, Hallelujah's album cut);
-- what a none must say (Stand By Me: the artist's own uploads are DRM-protected), and a verdict it must never have: Stand By Me must never be plain `ok` (its only fetchable full-length upload is Cleopatra Records' other cut, so `ok-other-cut`, uploaded by them, is the honest ceiling), nor House of the Rising Sun (its 248 s upload matches the tab's length, a secondary version, and nobody knows whether it is the original);
+- a length the recording must have, or none (Basket Case's complete cut, Archie's release length); Hallelujah: the album cut (~413 s), or else the artist's own upload of another cut labelled `ok-other-cut` (the Grace take was not found on an artist channel, by the search or by the album query);
+- what a none must say (Stand By Me: the artist's own SoundCloud uploads are DRM-protected), and plain `ok` only on the artist's own upload (Stand By Me and House of the Rising Sun: on SoundCloud alone their only full-length uploads were third parties' other cuts, whose honest ceiling is `ok-other-cut`; YouTube now finds the artists' own at the primary length);
 - Basket Case on sheet 158367 (G shapes): the recording must still be the 181.5 s cut, and the chords either sync with `displayTranspose` −4 or are unsynced for a named chord gate, never synced at 0;
 - a request that must be refused (Good Riddance with another song's sheet);
 - two controls on every tab with a drum part: the placement time-scaled ×1.02, and the tab placed on another song's recording, must never be confirmed by the placement checks.
@@ -285,7 +285,7 @@ npm run song -- eval [<id>…]   # requests each from nothing in .cache/eval (it
 
 It never touches the live cache or `data/songs` (`FRETBOARD_CACHE`, `FRETBOARD_SONGS`, `FRETBOARD_SONGS_OUT` point into `.cache/eval`), prints pass or MISS per expectation, and exits non-zero on any miss. Expectations are outcomes, not thresholds: a miss is a finding, a rule or an expectation that asserted too much, never a number to adjust until it passes.
 
-**What a full run costs:** 55 min 41 s wall (61 min of CPU user time) for the 17 requests, on an Apple-silicon laptop, every request from nothing (`--refresh all`, an empty `.cache/eval` at first; a second run reuses its downloads and splits). A request with no recording ends in 7–68 s; one with a recording 196–631 s (Someone Like You the longest: four candidates probed and both splits). That run shared the machine with a verify of the six for about 18 minutes, queueing on the Demucs lock, so alone it is somewhat shorter. One subset re-run: `npm run song -- eval <id>…`.
+**What a full run costs:** the first run with YouTube searched, every request choosing and downloading anew: 1 h 15 min wall (96 min of CPU user time), on an Apple-silicon laptop, about 15 minutes of it beside other work. A run reusing `.cache/eval`'s downloads and splits (choices still made anew, `--refresh all`): about 24 min. The SoundCloud-only set before YouTube: 55 min 41 s. A request with no recording ends in seconds; one with a new recording 3–8 min (the two Demucs splits). One subset: `npm run song -- eval <id>…`. **YouTube's search results vary between runs:** Do I Wanna Know's album query found the album audio (274 s, matching the primary group) on the artist's verified channel in one run and not in the next, which then chose the official video's 266 s cut (`ok-other-cut`); its expectation (266 s) passes on the second and missed on the first.
 
 ## Reproducing from an empty cache
 
