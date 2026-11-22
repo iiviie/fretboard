@@ -1,6 +1,6 @@
 /**
- * The app's few controls. One height, one radius, one way of looking pressable.
- * Labels are plain text; explanations wait in a Hint until you hover a while.
+ * The app's few controls, all plain text: size and shade make the hierarchy, a chosen word is
+ * lit, the rest are dim. Explanations wait in a Hint until you hover a while.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -60,7 +60,9 @@ function HintCard({ anchor, title, text, side }: { anchor: HTMLElement; title?: 
     const panel = anchor.closest('.rail, .setup-panel') as HTMLElement | null;
     const r = anchor.getBoundingClientRect();
     const p = panel?.getBoundingClientRect();
-    const a = { left: p && side === 'left' ? p.left : r.left, right: p && side === 'right' ? p.right : r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    // Above something in the player: above the whole player, clear of its timeline.
+    const dock = side === 'top' ? anchor.closest('.player')?.getBoundingClientRect() : undefined;
+    const a = { left: p && side === 'left' ? p.left : r.left, right: p && side === 'right' ? p.right : r.right, top: dock ? dock.top : r.top, bottom: r.bottom, width: r.width, height: r.height };
     const c = card.current!.getBoundingClientRect();
     const across = side === 'right' || side === 'left';
     let left = side === 'right' ? a.right + 14 : side === 'left' ? a.left - 14 - c.width : r.left + r.width / 2 - c.width / 2;
@@ -81,8 +83,12 @@ function HintCard({ anchor, title, text, side }: { anchor: HTMLElement; title?: 
   );
 }
 
-/* ---------- controls ---------- */
+/* ---------- controls: plain text, lit when chosen ---------- */
 
+/**
+ * A choice of a few words (flow · focus, off 1 2 4…): the chosen one is lit, the others dim.
+ * No box: the words are the control.
+ */
 export function Seg<T extends string | number>({
   options,
   value,
@@ -97,7 +103,7 @@ export function Seg<T extends string | number>({
   render?: (v: T) => React.ReactNode;
 }) {
   return (
-    <div className="seg" role="radiogroup" aria-label={label}>
+    <div className="opts" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} onClick={() => onChange(o)}>
           {render ? render(o) : String(o)}
@@ -107,7 +113,7 @@ export function Seg<T extends string | number>({
   );
 }
 
-/** An on/off switch. */
+/** An on/off switch: a slim track, amber when on. The button itself is a 28px-tall hit area. */
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return (
     <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}>
@@ -116,18 +122,59 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: bo
   );
 }
 
-/** ‹ value › — for stepping through keys or capo frets. */
-export function Stepper({ value, onDown, onUp, label, canDown = true, canUp = true }: { value: React.ReactNode; onDown: () => void; onUp: () => void; label: string; canDown?: boolean; canUp?: boolean }) {
+/**
+ * ‹ value › — for stepping through keys, capo frets or mixes. The value keeps a steady width
+ * (`width`, in ch), so the left arrow never moves under the pointer while stepping.
+ * `onValue`: the value itself is a button too (the mix: back to full).
+ */
+export function Stepper({
+  value,
+  onDown,
+  onUp,
+  label,
+  canDown = true,
+  canUp = true,
+  width = 7,
+  onValue,
+  valueLabel,
+}: {
+  value: React.ReactNode;
+  onDown: () => void;
+  onUp: () => void;
+  label: string;
+  canDown?: boolean;
+  canUp?: boolean;
+  width?: number;
+  onValue?: () => void;
+  valueLabel?: string;
+}) {
   return (
-    <div className="stepper" aria-label={label}>
-      <button onClick={onDown} disabled={!canDown} aria-label={`${label} down`}>
+    <div className="stepper" role="group" aria-label={label}>
+      <button className="step" onClick={onDown} disabled={!canDown} aria-label={`${label} down`}>
         ‹
       </button>
-      <span>{value}</span>
-      <button onClick={onUp} disabled={!canUp} aria-label={`${label} up`}>
+      {onValue ? (
+        <button className="step-val" style={{ minWidth: `${width}ch` }} onClick={onValue} aria-label={valueLabel}>
+          {value}
+        </button>
+      ) : (
+        <span className="step-val" style={{ minWidth: `${width}ch` }}>
+          {value}
+        </span>
+      )}
+      <button className="step" onClick={onUp} disabled={!canUp} aria-label={`${label} up`}>
         ›
       </button>
     </div>
+  );
+}
+
+/** The small chevron after a bare select's text: the list itself is the browser's own. */
+export function Chevron() {
+  return (
+    <svg className="chev" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
+      <path d="M2.2 3.8 5 6.6l2.8-2.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -137,14 +184,11 @@ export function Stepper({ value, onDown, onUp, label, canDown = true, canUp = tr
  */
 export function Row({
   label,
-  labelNode,
   hint,
   wide = false,
   children,
 }: {
   label: string;
-  /** Something richer than the plain name on the left (the mix row's parts toggle). */
-  labelNode?: React.ReactNode;
   hint?: React.ReactNode;
   /** The control takes the row's free width (a select with long names), right edge still aligned. */
   wide?: boolean;
@@ -152,7 +196,7 @@ export function Row({
 }) {
   const row = (
     <div className="srow">
-      {labelNode ?? <span className="srow-label">{label}</span>}
+      <span className="srow-label">{label}</span>
       <div className={`srow-control ${wide ? 'wide' : ''}`}>{children}</div>
     </div>
   );
@@ -165,15 +209,15 @@ export function Row({
   );
 }
 
-/** A titled box of rows. `aside` sits at the right of the title (the rail's fold button). */
+/** A group of rows under a small dim heading. `aside` sits at the right of the heading (the rail's fold button). */
 export function Group({ label, aside, children }: { label: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="sgroup" aria-label={label}>
       <div className="sgroup-head">
-        <span className="label">{label}</span>
+        <span className="sgroup-title">{label}</span>
         {aside}
       </div>
-      <div className="sgroup-box">{children}</div>
+      <div className="sgroup-rows">{children}</div>
     </section>
   );
 }
@@ -205,7 +249,7 @@ export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => 
     >
       <button
         ref={button}
-        className="ghost rail-toggle"
+        className="text-btn rail-toggle"
         onClick={() => {
           refocusToggle = document.activeElement === button.current;
           onToggle();

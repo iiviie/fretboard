@@ -86,7 +86,7 @@ export function useWholeRail(ref: RefObject<HTMLElement>, key: unknown, bottom?:
       const top = el.getBoundingClientRect().top - el.scrollTop;
       const room = el.clientHeight - SLACK;
       let cut = 0;
-      for (const r of el.querySelectorAll('.sgroup-head, .sgroup-box > *, .setup-links')) {
+      for (const r of el.querySelectorAll('.sgroup-head, .sgroup-rows > *, .setup-links')) {
         const rb = r.getBoundingClientRect().bottom - top;
         if (rb <= room && rb > cut) cut = rb;
       }

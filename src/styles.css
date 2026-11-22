@@ -7,15 +7,22 @@
   --hover: #2d2f34;
   --line: #2c2e33;
   --line-strong: #3d4047;
-  --sub: #6e727a;
+  /* Dim text: 5:1 on the page, 4.5:1 on a raised panel. */
+  --sub: #8a8e96;
   /* Lines and marks drawn in the dim colour (tab bars, rhythm stems, the pitch line). */
   --sub-mark: #6e727a;
   --text: #d8d6ce;
+  /* A chosen word among dim ones (flow · focus): 3:1 against the dim colour, not just a shade off. */
+  --text-hi: #fbfaf6;
   --accent: #e7b84f;
   /* The accent as text: the same amber on dark. */
   --accent-text: #e7b84f;
   --accent-ink: #1d1e21;
+  --accent-hover: #f6d27c;
   --accent-soft: rgba(231, 184, 79, 0.13);
+  /* The sounding chord's chip: amber with dark text, 9:1. */
+  --chip: #e7b84f;
+  --chip-ink: #1d1e21;
   --shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
@@ -30,11 +37,16 @@
   --sub: #6b675e;
   --sub-mark: #9c988d;
   --text: #2b2a27;
+  --text-hi: #1a1917;
   --accent: #b8790f;
   /* Amber fills stay bright; amber text is darker, 5:1 on the page. */
   --accent-text: #8f5c00;
   --accent-ink: #ffffff;
+  --accent-hover: #6b4400;
   --accent-soft: rgba(184, 121, 15, 0.12);
+  /* A lighter amber chip with dark text (8:1): white on the deep amber is only 3.6:1. */
+  --chip: #e2a73c;
+  --chip-ink: #1a1917;
   --shadow: 0 10px 40px rgba(60, 50, 30, 0.12);
   color-scheme: light;
 }
@@ -709,29 +721,79 @@ kbd {
   white-space: pre;
 }
 
+/* A chord in the sheet. Idle: amber text. Hover: a little brighter, with a faint underline.
+   Cued (paused, where play starts): a firm underline. Active (playing): a filled chip.
+   The underline and the chip are drawn by ::after / ::before, out of the flow, so no state
+   moves the chord, its neighbours or the words under it. The chip is at least as wide as it
+   is tall, so a one-letter chord reads as a neat square rather than a sliver. */
 .ch {
+  position: relative;
+  z-index: 0;
   font: 600 calc(14.5px * var(--fs)) / 1.45 var(--mono);
   color: var(--accent-text);
   border-radius: 3px;
-  transition:
-    background 0.08s,
-    color 0.08s;
+  transition: color 0.1s;
+}
+
+.ch::before,
+.ch::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.ch::before {
+  z-index: -1;
+  top: 0.04em;
+  bottom: 0.04em;
+  left: 50%;
+  width: max(calc(100% + 0.62em), 1.36em);
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--chip);
+}
+
+.ch::after {
+  left: 0;
+  right: 0;
+  bottom: 0.02em;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
 }
 
 .ch:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--accent-hover);
+}
+
+.ch:hover::after {
+  opacity: 0.4;
+}
+
+.ch.cued::after {
+  opacity: 1;
 }
 
 .ch.active {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: 0 0 0 3px var(--accent);
+  color: var(--chip-ink);
 }
 
-.ch.cued {
-  border-radius: 0;
-  box-shadow: 0 2px 0 var(--accent);
+.ch.active::before {
+  opacity: 1;
+}
+
+.ch.active::after {
+  opacity: 0;
+}
+
+/* Keyboard focus: a ring around the chord (around its chip, when it has one). The windows the
+   sheet scrolls in keep a margin at their sides, so the ring is never cut. */
+.ch:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 
 .chord-row {
@@ -916,44 +978,154 @@ kbd {
   will-change: transform;
 }
 
-/* ---------- player ---------- */
+/* ---------- player: a timeline and one row of text, no box ---------- */
 
 .player {
-  position: fixed;
-  z-index: 20;
-  left: 50%;
-  bottom: 20px;
-  transform: translateX(-50%);
-  width: min(640px, calc(100% - 32px));
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 7px 10px 7px 7px;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
+  position: relative;
+  flex: none;
+  margin: 4px 0 12px;
   font-size: 13px;
 }
 
+/* The line to scrub: 2px drawn, a 16px band to point at. */
+.timeline {
+  position: relative;
+  height: 16px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.timeline.idle {
+  cursor: default;
+}
+
+.tl-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+  transition: transform 0.12s ease-out;
+}
+
+.timeline.hot .tl-line {
+  transform: scaleY(2);
+}
+
+.tl-fill,
+.tl-span,
+.tl-loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 1px;
+}
+
+.tl-fill {
+  left: 0;
+  right: 0;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+/* The part of the recording the tab covers: a shade lighter than the rest. */
+.tl-span {
+  background: var(--sub-mark);
+  opacity: 0.55;
+}
+
+/* The loop: brighter than the line, under the played part. */
+.tl-loop {
+  background: var(--text);
+  opacity: 0.6;
+}
+
+/* Section starts: small notches in the line. */
+.tl-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--bg);
+}
+
+.tl-dot {
+  position: absolute;
+  top: 8px;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--bg);
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+  pointer-events: none;
+}
+
+.timeline.hot .tl-dot {
+  opacity: 1;
+  transform: none;
+}
+
+/* What's at the pointer: time · section · chord (or bar). Kept inside the line's ends. */
+.tl-read {
+  position: absolute;
+  bottom: 17px;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--bg-2);
+  box-shadow: var(--shadow);
+  font: 12px var(--mono);
+  color: var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 40px;
+  white-space: nowrap;
+}
+
 .play {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  flex: none;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 50%;
   background: var(--accent);
   color: var(--accent-ink);
-  transition: transform 0.1s;
+  transition:
+    transform 0.1s,
+    filter 0.12s;
+}
+
+.play:hover {
+  filter: brightness(1.08);
 }
 
 .play:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
+}
+
+.play svg {
+  margin-left: 1px;
 }
 
 .player-now {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -966,7 +1138,7 @@ kbd {
 }
 
 .now b {
-  font: 650 19px var(--sans);
+  font: 650 18px var(--sans);
   letter-spacing: -0.01em;
   min-width: 2.2ch;
 }
@@ -990,19 +1162,30 @@ kbd {
   color: var(--sub);
 }
 
-/* Small text buttons (tempo − +, speed, ↺, the rail fold): one hover. */
-.ghost {
+.p-section {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--sub);
-  padding: 2px 6px;
-  border-radius: 6px;
-  transition:
-    color 0.12s,
-    background 0.12s;
+  font-size: 12.5px;
 }
 
-.ghost:hover {
+.p-time {
+  font: 12.5px var(--mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
-  background: var(--hover);
+}
+
+.p-total {
+  color: var(--sub);
+}
+
+.p-right {
+  margin: 0 -4px 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .beats {
@@ -1011,8 +1194,8 @@ kbd {
 }
 
 .beats i {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--line-strong);
 }
@@ -1026,6 +1209,33 @@ kbd {
   align-items: center;
   gap: 2px;
   white-space: nowrap;
+}
+
+.tempo .text-btn {
+  width: 22px;
+  height: 28px;
+  font-size: 15px;
+}
+
+.rate,
+.mix-tag {
+  height: 28px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.rate {
+  color: var(--text);
+}
+
+.rate small {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+/* The mix, when it isn't the whole recording: amber, it's a state worth noticing. Click: full. */
+.mix-tag {
+  color: var(--accent-text);
 }
 
 /* ---------- original recording ---------- */
@@ -1107,9 +1317,12 @@ kbd {
   flex: none;
 }
 
+/* With the rails, the app bar spans the window too: the brand sits over the setup's left edge. */
 .app:has(.screen.song.wide) .top,
 .app.wide:has(.screen.song.wide) .top {
-  max-width: 1320px;
+  max-width: none;
+  padding-left: 22px;
+  padding-right: 22px;
 }
 
 .app:has(.screen) main {
@@ -1176,7 +1389,9 @@ kbd {
   overscroll-behavior: contain;
   scrollbar-width: none;
   position: relative;
-  padding-top: 18px;
+  /* Room at the sides (taken back by the margin) so a chord's chip or focus ring at a line's start is never cut. */
+  margin: 0 -10px;
+  padding: 18px 10px 0;
   mask-image: linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 56px), transparent 100%);
 }
 
@@ -1190,71 +1405,12 @@ kbd {
   display: none;
 }
 
-/* The player docks under the song, as wide as its column, so its edges line up with the title and the sheet. */
-.screen .player {
-  position: relative;
-  left: auto;
-  bottom: auto;
-  transform: none;
-  flex: none;
-  width: 100%;
-  margin: 8px 0 16px;
-}
-
 .shape.cued .shape-name {
   color: var(--accent-text);
 }
 
 .shape.next {
   background: var(--bg-2);
-}
-
-.progress {
-  position: absolute;
-  top: -1px;
-  left: 12px;
-  right: 12px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line);
-  cursor: pointer;
-  overflow: visible;
-}
-
-.progress::before {
-  content: '';
-  position: absolute;
-  inset: -8px 0;
-}
-
-.progress-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: 2px;
-  background: var(--accent);
-  transform-origin: left;
-  transform: scaleX(0);
-}
-
-.progress i {
-  position: absolute;
-  top: 0;
-  width: 3px;
-  height: 3px;
-  margin-left: -1.5px;
-  border-radius: 50%;
-  background: var(--bg-2);
-  opacity: 0.9;
-}
-
-.rate {
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.rate small {
-  color: var(--sub);
-  font-size: 12px;
 }
 
 /* tabs on one screen: rows turn like pages, or a tape runs past a playhead */
@@ -1266,6 +1422,7 @@ kbd {
   scrollbar-width: none;
   margin-top: 18px;
   position: relative;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
 }
 
 .screen .score-tab::-webkit-scrollbar {
@@ -1392,8 +1549,13 @@ kbd {
   stroke: var(--accent);
 }
 
+.tn.on .head {
+  fill: var(--chip);
+  stroke: var(--chip);
+}
+
 .tn.on .fret {
-  fill: var(--accent-ink);
+  fill: var(--chip-ink);
 }
 
 .tape-labels {
@@ -1418,15 +1580,23 @@ kbd {
   animation: fade 0.3s ease-out;
 }
 
-/* A little room either side of the name (the text stays where it was): the sounding chord's
-   chip (.ch.active, filled, as on the chords page) or underline (.ch.cued) is never a sliver,
-   even for a one-letter chord. */
+/* A little room either side of the name (the text stays where it was), so a name held at the
+   lane's edge covers the ones passing under it. The chip and underline are the sheet's own. */
 .t-chords .ch {
   position: absolute;
   top: 0;
   white-space: nowrap;
   padding: 0 3px;
   margin-left: -3px;
+}
+
+.t-chords .ch::before {
+  width: max(calc(100% - 6px + 0.62em), 1.36em);
+}
+
+.t-chords .ch::after {
+  left: 3px;
+  right: 3px;
 }
 
 /* Chords still to come, a little calmer than the one sounding. */
@@ -1438,10 +1608,6 @@ kbd {
 .t-chords .ch.pinned {
   z-index: 1;
   background: var(--bg);
-}
-
-.t-chords .ch.pinned.active {
-  background: var(--accent);
 }
 
 .playhead {
@@ -1465,7 +1631,8 @@ kbd {
   /* Centred like a page of text; if it doesn't fit, start at the top so the current line stays visible. */
   align-items: safe center;
   gap: 32px;
-  padding: 2vh 0 6vh;
+  margin: 0 -10px;
+  padding: 2vh 10px 6vh;
   overflow: hidden;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent 100%);
 }
@@ -1546,210 +1713,290 @@ kbd {
   display: none;
 }
 
-/* ---------- controls: one height, one border, one way of looking pressable ---------- */
+/* ---------- controls: plain text. Size and shade make the hierarchy; a chosen word is lit ---------- */
 
-:root {
-  --ctl: 28px;
-  /* Steppers, segments and selects in the setup share one width, so their edges line up row to row. */
-  --ctl-w: 124px;
+/* Every small text button (↺, use, split, speed, − +, the rail fold): dim, lit on hover. */
+.text-btn {
+  color: var(--sub);
+  border-radius: 4px;
+  transition: color 0.12s;
 }
 
-.seg,
-.stepper,
-.select,
-.pill {
-  height: var(--ctl);
+.text-btn:hover {
+  color: var(--text-hi);
 }
 
-.seg {
+.text-btn:disabled {
+  cursor: default;
+}
+
+/* A few words to choose from (flow · focus, off 1 2 4): the chosen one lit and heavier, the rest dim.
+   Each word is a 28px-tall target; the group's last word ends on the row's right edge. */
+.opts {
   display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 2px;
-  gap: 2px;
+  margin-right: -5px;
 }
 
-.seg button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  padding: 0 6px;
-  border-radius: 6px;
+.opts button {
+  height: 28px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
   color: var(--sub);
   font-size: 12.5px;
-  transition:
-    background 0.12s,
-    color 0.12s;
+  transition: color 0.12s;
 }
 
-.seg button:hover {
+.opts button:hover {
   color: var(--text);
 }
 
-.seg button.on {
-  background: var(--hover);
-  color: var(--text);
+.opts button.on {
+  color: var(--text-hi);
+  font-weight: 600;
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  color: var(--sub);
-  font-size: 13px;
-  white-space: nowrap;
-  transition:
-    color 0.12s,
-    border-color 0.12s;
-}
-
-.pill:hover {
-  color: var(--text);
-}
-
-.pill.on {
-  color: var(--text);
-  border-color: var(--sub);
-}
-
+/* ‹ Bm › : dim arrows that light on hover, the value between them. */
 .stepper {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  margin-right: -5px;
 }
 
-.stepper button {
-  align-self: stretch;
-  padding: 0 10px;
+.stepper .step {
+  width: 18px;
+  height: 28px;
+  border-radius: 4px;
   color: var(--sub);
   font-size: 15px;
   line-height: 1;
-  transition:
-    color 0.12s,
-    background 0.12s;
+  transition: color 0.12s;
 }
 
-.stepper button:hover {
-  color: var(--text);
-  background: var(--hover);
+.stepper .step:hover {
+  color: var(--text-hi);
 }
 
-.stepper button:disabled {
-  opacity: 0.3;
+.stepper .step:disabled {
+  opacity: 0.35;
   cursor: default;
-  background: none;
+  color: var(--sub);
 }
 
-.stepper button:first-child {
-  border-radius: 7px 0 0 7px;
-}
-
-.stepper button:last-child {
-  border-radius: 0 7px 7px 0;
-}
-
-.stepper span {
-  min-width: 6ch;
+.step-val {
+  height: 28px;
+  line-height: 28px;
+  padding: 0 2px;
   text-align: center;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+button.step-val {
+  border-radius: 4px;
+  transition: color 0.12s;
+}
+
+button.step-val:hover {
+  color: var(--text-hi);
+}
+
+/* A bare select: its value as text and a small chevron; the list itself is the browser's. */
+.select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
   color: var(--text);
 }
 
 .select {
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 0 8px;
-  font: 13px var(--mono);
+  appearance: none;
+  -webkit-appearance: none;
+  height: 28px;
   max-width: 100%;
+  padding: 0 15px 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: 600 12.5px var(--mono);
+  text-align: right;
+  text-align-last: right;
   cursor: pointer;
 }
 
+.select option {
+  background: var(--bg-2);
+  color: var(--text);
+  font-weight: 400;
+}
+
+.select-wrap .chev {
+  position: absolute;
+  right: -1px;
+  color: var(--sub);
+  pointer-events: none;
+  transition: color 0.12s;
+}
+
+.select-wrap:hover .chev,
+.select-wrap:hover .select,
+.select-wrap:hover .select-face {
+  color: var(--text-hi);
+}
+
+/* A select whose closed text is a face laid over it (the part picker): the list keeps full names. */
+.select-wrap.faced .select {
+  width: 100%;
+  -webkit-text-fill-color: transparent;
+}
+
+.select-wrap.faced option {
+  -webkit-text-fill-color: initial;
+}
+
+.select-face {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  right: 15px;
+  font: 600 12.5px var(--mono);
+  line-height: 28px;
+  text-align: right;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transition: color 0.12s;
+}
+
+/* Keyboard focus on the setup's words: a ring drawn just around the word (the 28px target is
+   taller than the text), inside the rail's side room so it is never cut. */
+.setup button:focus-visible,
+.setup select:focus-visible,
+.transport .text-btn:focus-visible {
+  outline-offset: -3px;
+}
+
+/* An on/off switch: a slim track, amber when on. The button is the 28px target; the track is drawn
+   inside it and ends on the row's right edge. Identical everywhere. */
 .switch {
   position: relative;
-  width: 36px;
-  height: 22px;
-  border-radius: 11px;
-  background: var(--line-strong);
-  transition: background 0.18s;
+  width: 30px;
+  height: 28px;
   flex: none;
+  margin-right: -3px;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  width: 24px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line-strong);
+  transition:
+    background 0.18s,
+    box-shadow 0.12s;
 }
 
 .switch i {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
+  left: 5px;
+  top: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.4, 1);
+  background: var(--sub);
+  transition:
+    transform 0.2s cubic-bezier(0.3, 0.7, 0.4, 1),
+    background 0.18s;
 }
 
-.switch.on {
+.switch:hover i {
+  background: var(--text-hi);
+}
+
+.switch.on::before {
   background: var(--accent);
 }
 
 .switch.on i {
-  transform: translateX(14px);
+  transform: translateX(12px);
+  background: var(--accent-ink);
 }
 
-/* ---------- stem mixer: setup rows, plus a track drawn like the progress bar's ---------- */
+.switch:focus-visible {
+  outline: none;
+}
+
+.switch:focus-visible::before {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--accent);
+}
+
+/* ---------- stem mixer: a part's level as a slim line, shown when its row is pointed at ---------- */
 
 .track {
   position: relative;
   display: block;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
 }
 
 .track b {
   position: absolute;
   inset: 0;
-  border-radius: 2px;
+  border-radius: 1px;
   background: var(--accent);
   transform-origin: left;
 }
 
-.seg.split {
+/* "split" (and its progress, a thin line under the word). */
+.split {
   position: relative;
+  display: inline-flex;
+  margin-right: -5px;
 }
 
-.seg.split button {
-  white-space: nowrap;
+.split .text-btn {
+  height: 28px;
+  padding: 0 5px;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
-.seg.split button:disabled {
-  cursor: default;
+.split .text-btn:hover:not(:disabled) {
+  color: var(--text-hi);
 }
 
-.seg.split .track {
+.split .track {
   position: absolute;
-  left: 8px;
-  right: 8px;
+  left: 5px;
+  right: 5px;
   bottom: 3px;
-  height: 2px;
 }
 
-.seg.split .track b {
+.split .track b {
   transition: transform 0.9s linear;
 }
 
 /* A part's level: out of sight until you point at its row, kept in sight while it's turned down. */
 .level {
+  position: relative;
   display: flex;
   align-items: center;
-  width: 64px;
+  width: 56px;
   height: 22px;
   margin-right: 8px;
   cursor: ew-resize;
@@ -1763,18 +2010,18 @@ kbd {
 }
 
 .level.off .track b {
-  background: var(--line-strong);
+  background: var(--sub-mark);
 }
 
 /* A small thumb while you point at the row (or drag): where to grab it. */
 .level .thumb {
   position: absolute;
   top: 50%;
-  width: 9px;
-  height: 9px;
-  margin: -4.5px 0 0 -4.5px;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
   border-radius: 50%;
-  background: var(--text);
+  background: var(--text-hi);
   box-shadow: 0 0 0 2px var(--bg);
   opacity: 0;
   transition: opacity 0.15s;
@@ -1805,62 +2052,10 @@ kbd {
 
 /* The part's name solos it: "only" (or "all", to undo) shows while you point at it. */
 .srow .stem-name {
+  height: 28px;
   cursor: pointer;
   text-align: left;
-}
-
-/* The parts under "mix": a denser tier, names set in a little, so they read as the mix's own. */
-.srow.stem-row {
-  position: relative;
-  min-height: 31px;
-}
-
-.srow.stem-row .stem-name {
-  padding-left: 10px;
-}
-
-/* The mix row's place while the recording is looked up: an empty, quiet control. */
-.srow.pending .srow-label {
-  color: var(--sub);
-}
-
-.ctl-pending {
-  display: block;
-  width: var(--ctl-w);
-  height: var(--ctl);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-/* "mix ›": the mix row's name folds the parts list under it open and shut. */
-.srow .parts-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
-.parts-toggle svg {
-  color: var(--sub);
-  transition:
-    transform 0.15s,
-    color 0.12s;
-}
-
-.parts-toggle:hover svg {
-  color: var(--text);
-}
-
-.parts-toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-
-/* A row that only says something (the parts can't play here). */
-.srow-note {
-  color: var(--sub);
-  font-size: 12.5px;
-  padding-right: 6px;
-  white-space: nowrap;
+  border-radius: 4px;
 }
 
 .stem-name::after {
@@ -1879,11 +2074,14 @@ kbd {
   opacity: 1;
 }
 
-.mix-tag {
+/* A row that only says something (the parts can't play here; the mix being looked up). */
+.srow-note {
+  color: var(--sub);
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
-/* "save mix ↓" on the sound group's title line, in the setup links' size. */
+/* "save mix ↓" on the sound group's heading line. */
 .sgroup-head .link {
   font-size: 12px;
 }
@@ -1897,166 +2095,129 @@ kbd {
   font-weight: 600;
 }
 
-/* ---------- setup: titled groups of rows, name left, control right ---------- */
+/* ---------- setup: groups of rows, spaced apart under small dim headings; name left, value right ---------- */
 
-.setup .seg,
-.setup .stepper,
-.setup .select {
-  width: var(--ctl-w);
-}
-
-.setup .seg button,
-.setup .stepper span {
-  flex: 1;
+.setup {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
 .sgroup {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .sgroup-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 22px;
-  margin: 0 0 6px 2px;
+  height: 26px;
 }
 
-.sgroup-head .label {
-  margin: 0;
-}
-
-.sgroup-box {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.sgroup-box > * + * {
-  border-top: 1px solid var(--line);
+.sgroup-title {
+  font: 500 11px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--sub);
 }
 
 .srow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 40px;
-  padding: 0 6px 0 12px;
+  gap: 10px;
+  min-height: 30px;
 }
 
 .srow-label {
-  font-size: 13px;
-  color: var(--text);
+  font-size: 12.5px;
+  color: var(--sub);
   white-space: nowrap;
   cursor: default;
+  transition: color 0.12s;
+}
+
+/* The row you point at: its name comes up to full strength. */
+.srow:hover .srow-label {
+  color: var(--text);
 }
 
 .srow-control {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
 
 /* A control that needs the row's width (the part picker): it grows leftwards, its right edge stays put. */
 .srow-control.wide {
   flex: 1;
-  min-width: 0;
   justify-content: flex-end;
 }
 
-/* The part picker: as wide as its names need, up to ~200px, right edge with the others. */
 .setup .srow-control.wide .select-wrap {
   width: 100%;
-  max-width: 200px;
-  min-width: var(--ctl-w);
-}
-
-/* A select whose closed text is a face laid over it (the part picker): the list keeps full names. */
-.select-wrap {
-  position: relative;
-  display: inline-flex;
-  min-width: 0;
-}
-
-.setup .select-wrap .select {
-  width: 100%;
-}
-
-.select-wrap .select {
-  -webkit-text-fill-color: transparent;
-}
-
-.select-wrap option {
-  -webkit-text-fill-color: initial;
-}
-
-.select-face {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  /* Where the select's own text would start (border, padding, Chrome's inset) and its arrow begins. */
-  left: 13px;
-  right: 22px;
-  font: 13px var(--mono);
-  line-height: var(--ctl);
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
+  max-width: 168px;
 }
 
 .reset {
-  font-size: 14px;
-  height: var(--ctl);
+  height: 28px;
+  padding: 0 4px;
+  font-size: 13px;
 }
 
+/* The capo tip: an amber line, "use" a text button at its end. */
 .suggest {
   display: flex;
-  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 40px;
-  padding: 6px 6px 6px 12px;
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: 12.5px;
-  text-align: left;
-  transition: filter 0.15s;
-}
-
-.suggest b {
+  min-height: 30px;
   color: var(--accent-text);
-  font-weight: 600;
+  font-size: 12.5px;
 }
 
-.suggest:hover {
-  filter: brightness(1.12);
-}
-
-.suggest-go {
+.suggest .suggest-go {
   flex: none;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  height: 28px;
+  padding: 0 5px;
+  margin-right: -5px;
+  color: var(--text-hi);
   font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
 }
 
 .suggest.inline {
-  width: auto;
-  margin: 10px 0 0;
-  border-radius: 10px;
+  justify-content: flex-start;
+  margin: 8px 0 0;
 }
 
+.suggest.inline .suggest-go {
+  margin-right: 0;
+}
+
+/* The setup's links sit at the rail's foot, so rows arriving above them (the mixer's) move nothing. */
 .setup-links {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  padding: 0 2px;
+  margin-top: auto;
+  padding-top: 8px;
   font-size: 12px;
+}
+
+/* One column: "adjust" opens the setup over the song, as plain text like the rail. */
+.adjust {
+  height: 28px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+
+.adjust.on {
+  color: var(--text-hi);
+  font-weight: 600;
 }
 
 /* One column: the setup floats over the song under its "adjust" button, ends above the player
@@ -2069,16 +2230,42 @@ kbd {
   position: absolute;
   z-index: 15;
   left: 0;
-  right: 0;
-  margin-top: 12px;
-  padding: 12px 12px 10px;
-  border: 1px solid var(--line);
+  width: min(560px, 100%);
+  margin-top: 10px;
+  padding: 10px 18px 12px;
   border-radius: 12px;
   background: var(--bg-2);
   box-shadow: var(--shadow);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+}
+
+/* Two columns where there's room (song and view, then sound beside them), so the whole setup,
+   parts included, fits above the player without scrolling. */
+.setup-panel .setup {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 36px;
+  align-content: start;
+}
+
+.setup-panel .sgroup[aria-label='sound'] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.setup-panel .setup-links {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+@media (max-width: 600px) {
+  .setup-panel .setup {
+    display: flex;
+  }
 }
 
 .setup-panel::-webkit-scrollbar {
@@ -2215,25 +2402,34 @@ kbd {
 
 /* ---------- wide screens: setup on the left, chords on the right ---------- */
 
+/* The rails hug the window's edges at every width (22px gutters: the setup rail's own 10px side
+   room, kept for focus rings, plus 12px), each as narrow as its text needs. The song column is
+   centred in the room between them, up to a comfortable reading width. */
 .screen.song.wide {
-  max-width: 1320px;
+  max-width: none;
+  margin: 0;
+  padding: 22px 22px 0 12px;
   display: grid;
   grid-template-columns: var(--rail-l) minmax(0, 1fr) var(--rail-r);
-  gap: var(--rail-gap);
+  column-gap: var(--rail-gap);
+  --center-max: 760px;
+}
+
+.screen.song.score.wide {
+  --center-max: 1180px;
 }
 
 .screen.wide.rails-full {
-  --rail-l: 264px;
-  --rail-r: 260px;
+  --rail-l: 224px;
+  --rail-r: 248px;
   --rail-gap: 48px;
 }
 
 /* About 900-1180px wide: the same three columns, narrower rails and gaps. */
 .screen.wide.rails-compact {
-  --rail-l: 228px;
-  --rail-r: 196px;
+  --rail-l: 206px;
+  --rail-r: 192px;
   --rail-gap: 28px;
-  --ctl-w: 112px;
 }
 
 .screen.wide.no-chord-rail {
@@ -2242,14 +2438,12 @@ kbd {
 
 /* The setup folded away: a slim column with the button that brings it back. */
 .screen.wide.setup-folded {
-  --rail-l: 26px;
+  --rail-l: 46px;
 }
 
-/* The chords page with the setup folded: the song keeps its width and sits in the middle of the
-   room it gets back, rather than leaving it all empty beside the chord rail. */
-.screen.song.wide.setup-folded:not(.no-chord-rail) .center {
+.screen.song.wide .center {
   width: 100%;
-  max-width: 660px;
+  max-width: var(--center-max);
   justify-self: center;
 }
 
@@ -2267,6 +2461,11 @@ kbd {
   scrollbar-width: none;
   overscroll-behavior: contain;
   padding: 0 0 16px;
+}
+
+/* Side room inside the scrolling rail, so a focus ring on a row's last word is never cut. */
+.rail-left {
+  padding: 2px 10px 16px;
 }
 
 .rail::-webkit-scrollbar {
@@ -2287,8 +2486,12 @@ kbd {
   display: grid;
   place-items: center;
   width: 26px;
-  height: 22px;
+  height: 24px;
   padding: 0;
+}
+
+.sgroup-head .rail-toggle {
+  margin-right: -6px;
 }
 
 .rail-right {
@@ -2425,19 +2628,20 @@ kbd {
     gap: 4px 6px;
   }
 
-  .player {
-    bottom: 10px;
-    width: calc(100% - 20px);
-    gap: 10px;
-  }
-
   .screen {
     padding: 14px 16px 0;
   }
 
-  .screen .player {
-    width: 100%;
-    margin: 6px 0 10px;
+  .player {
+    margin: 2px 0 8px;
+  }
+
+  .transport {
+    gap: 12px;
+  }
+
+  .p-section {
+    display: none;
   }
 
   .screen .shapes {

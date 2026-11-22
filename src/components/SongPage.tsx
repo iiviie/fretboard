@@ -12,9 +12,10 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { audioUrl, chordSyncRequest, downbeatPhase, indexAt, isPageUrl, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
-import { Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
+import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
+import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { score, viewLabel } from './SearchPage';
 import Sheet from './Sheet';
@@ -151,7 +152,6 @@ function viewsFor(song: Song, href: string): View[] {
 
 const noop = () => {};
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
-const RATES = [1, 0.75, 0.5];
 
 export function useLayout(): [Layout, (l: Layout) => void] {
   const [layout, setLayout] = useState<Layout>(() => load<Layout>('layout', 'flow'));
@@ -251,7 +251,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const [counting, setCounting] = useState(false);
   const engine = useRef<PlayAlong | null>(null);
   const seqNotes = useRef<{ notes: number[] }[]>([]);
-  const progress = useRef<HTMLDivElement>(null);
   const playing = useRec ? rec.playing : synthPlaying;
 
   seqNotes.current = useMemo(
@@ -333,7 +332,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
       setBeat(p.beat >= 0 ? p.beat : null);
       setSlot(sl >= 0 ? sl : null);
     }
-    if (progress.current && rec.duration) progress.current.style.transform = `scaleX(${t / rec.duration})`;
   }, [sync, rec, phase, song.beatsPerBar, pattern]);
   useFrames(useRec && rec.playing, followRecording);
 
@@ -480,19 +478,66 @@ function SongView({ song, href }: { song: Song; href: string }) {
     song.difficulty && song.difficulty.toLowerCase(),
   ].filter(Boolean);
 
-  // Section starts on the progress bar.
-  const marks = useMemo(() => {
-    if (!sync || !rec.duration) return [];
-    const out: { at: number; label: string }[] = [];
+  // Which section each chord is in (by its id), and where each section starts in the chord sequence.
+  const sectionOf = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const sec of song.sections)
+      if (sec.label) for (const l of sec.lines) if (l.kind === 'pair' || l.kind === 'chords') for (const c of l.chords) m.set(c.id, sec.label.toLowerCase());
+    return m;
+  }, [song.sections]);
+  const sectionStarts = useMemo(() => {
+    const out: { i: number; label: string }[] = [];
     let i = 0;
-    for (const s of song.sections) {
-      const ids = new Set(s.lines.flatMap((l) => (l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [])));
+    for (const sec of song.sections) {
+      const ids = new Set(sec.lines.flatMap((l) => (l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [])));
       while (i < sequence.length && !ids.has(sequence[i].id)) i++;
-      const at = i < sequence.length ? changeAt(i) : null;
-      if (at !== null && s.label) out.push({ at: at / rec.duration, label: s.label.toLowerCase() });
+      if (i < sequence.length && sec.label) out.push({ i, label: sec.label.toLowerCase() });
     }
     return out;
-  }, [sync, rec.duration, song.sections, sequence]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [song.sections, sequence]);
+
+  /* ---------- the timeline under the song: the recording, or the synth's chord sequence ---------- */
+  const chordInfo = (idx: number) => {
+    const c = sequence[idx];
+    return [c && sectionOf.get(c.id), c && display(c.chord)];
+  };
+  const timeline: Timeline | undefined =
+    isTabSong || !sequence.length
+      ? undefined
+      : useRec && sync
+        ? {
+            duration: rec.duration,
+            at: () => (rec.duration ? rec.now() / rec.duration : 0),
+            seek: (f) => {
+              rec.seek(f * rec.duration);
+              if (rec.playing) return;
+              followRecording();
+              // Play starts from here, not from the chord cued before.
+              const i = indexAt(sync.changes, f * rec.duration);
+              if (i >= 0) setStartIdx(i);
+            },
+            describe: (f) => {
+              const t = f * rec.duration;
+              const i = indexAt(sync.changes, t);
+              return [clock(t), ...(i >= 0 ? chordInfo(i) : [])].filter(Boolean).join(' · ');
+            },
+            marks: rec.duration
+              ? sectionStarts.flatMap(({ i, label }) => {
+                  const t = changeAt(i);
+                  return t === null ? [] : [{ at: t / rec.duration, label }];
+                })
+              : [],
+          }
+        : {
+            duration: 0,
+            at: () => (activeIdx >= 0 ? activeIdx : startIdx) / sequence.length,
+            seek: (f) => jumpTo(Math.floor(Math.min(0.9999, f) * sequence.length)),
+            describe: (f) => {
+              const i = Math.floor(Math.min(0.9999, f) * sequence.length);
+              return [`chord ${i + 1} of ${sequence.length}`, ...chordInfo(i)].filter(Boolean).join(' · ');
+            },
+            marks: sectionStarts.map(({ i, label }) => ({ at: i / sequence.length, label })),
+          };
 
   const status =
     isTabSong || prefs.sound === 'synth'
@@ -520,7 +565,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           }
         >
           {prefs.transpose !== 0 && (
-            <button className="ghost reset" onClick={() => set('transpose', 0)} aria-label={`Back to ${originalKey ?? 'the original key'}`}>
+            <button className="text-btn reset" onClick={() => set('transpose', 0)} aria-label={`Back to ${originalKey ?? 'the original key'}`}>
               ↺
             </button>
           )}
@@ -534,12 +579,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
         </Row>
         {tip && (
           <Hint title={`Capo on fret ${tip.capo}`} text={<>With the capo there, you play {tip.shapes.join(', ')}: mostly open chords, no barres. It sounds exactly the same.</>} block>
-            <button className="suggest" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
-              <span>
-                <b>easier</b> with capo {tip.capo}
-              </span>
-              <span className="suggest-go">use</span>
-            </button>
+            <div className="suggest">
+              <span>easier with capo {tip.capo}</span>
+              <button className="text-btn suggest-go" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))} aria-label={`Use capo ${tip.capo}`}>
+                use
+              </button>
+            </div>
           </Hint>
         )}
         <Row label="simplify" hint="Turns fancy chords into plain major or minor ones (Cmaj7 → C, Asus4 → A). Easier to play, a little less colour.">
@@ -565,13 +610,16 @@ function SongView({ song, href }: { song: Song; href: string }) {
         </Row>
         {sameKind.length > 1 && (
           <Row label="version" hint="Other people's transcriptions of this song, best rated first. They can differ in chords, key and detail.">
-            <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))} aria-label="Version">
-              {sameKind.map((v, i) => (
-                <option key={v.url} value={v.url}>
-                  {i + 1} · ★ {v.rating.toFixed(1)}
-                </option>
-              ))}
-            </select>
+            <span className="select-wrap">
+              <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))} aria-label="Version">
+                {sameKind.map((v, i) => (
+                  <option key={v.url} value={v.url}>
+                    {i + 1} · ★ {v.rating.toFixed(1)}
+                  </option>
+                ))}
+              </select>
+              <Chevron />
+            </span>
           </Row>
         )}
       </Group>
@@ -697,7 +745,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
               {prefs.simplify && ' · simplified'}
             </span>
-            <button ref={adjustRef} className={`pill ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
+            <button ref={adjustRef} className={`text-btn adjust ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
               {more ? 'done' : 'adjust'}
             </button>
           </div>
@@ -713,12 +761,14 @@ function SongView({ song, href }: { song: Song; href: string }) {
           {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
         </p>
         {!wide && tip && !more && (
-          <button className="suggest inline" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))}>
+          <div className="suggest inline">
             <span>
-              <b>easier</b> with capo {tip.capo}: {tip.shapes.slice(0, 5).join(' ')}
+              easier with capo {tip.capo}: {tip.shapes.slice(0, 5).join(' ')}
             </span>
-            <span className="suggest-go">use</span>
-          </button>
+            <button className="text-btn suggest-go" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))} aria-label={`Use capo ${tip.capo}`}>
+              use
+            </button>
+          </div>
         )}
 
         {!wide && shown.length > 0 && !isTabSong && (
@@ -753,7 +803,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       <Player
         playing={active}
         onToggle={togglePlay}
-        tempo={
+        right={
           useRec ? (
             <>
               <MixTag stems={rec.stems} />
@@ -763,19 +813,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
             <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
           )
         }
-        progress={
-          useRec
-            ? {
-                bar: progress,
-                marks,
-                onSeek: (f) => {
-                  rec.seek(f * rec.duration);
-                  if (!rec.playing) followRecording();
-                },
-              }
-            : undefined
-        }
-        keys={isTabSong ? 'Space plays or pauses the tab.' : `Space plays or pauses. ← → move a chord. Esc goes back to the start.${mixing ? MIX_KEYS : ''}`}
+        timeline={timeline}
+        section={isTabSong || counting ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
+        keys={isTabSong ? 'Space plays or pauses the tab.' : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song.${mixing ? MIX_KEYS : ''}`}
       >
         {isTabSong ? (
           <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
@@ -926,88 +966,4 @@ function countLabel(i: number, division: number) {
   const perBeat = Math.max(1, division / 4);
   if (i % perBeat === 0) return String(Math.floor(i / perBeat) + 1);
   return perBeat === 4 ? ['', 'e', '&', 'a'][i % 4] : '&';
-}
-
-export function Tempo({ bpm, onBpm, label = 'bpm' }: { bpm: number; onBpm: (b: number) => void; label?: string }) {
-  return (
-    <Hint title="tempo" text="How fast the synth plays, in beats per minute. − and + change it by 5." side="top">
-      <span className="tempo">
-        <button className="ghost" onClick={() => onBpm(bpm - 5)} aria-label="Slower">
-          −
-        </button>
-        <span>
-          {bpm}
-          <small> {label}</small>
-        </span>
-        <button className="ghost" onClick={() => onBpm(bpm + 5)} aria-label="Faster">
-          +
-        </button>
-      </span>
-    </Hint>
-  );
-}
-
-/** Playback speed of the recording: 1×, 0.75×, 0.5×, round and round. */
-export function Rate({ rate, onRate }: { rate: number; onRate: (r: number) => void }) {
-  return (
-    <Hint title="speed" text="Slows the recording down without changing its pitch: 1×, 0.75×, 0.5×." side="top">
-      <button className="ghost rate" onClick={() => onRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length])} aria-label={`Speed ${rate}×. Click for slower`}>
-        {rate === 1 ? '1×' : `${rate}×`}
-        <small> speed</small>
-      </button>
-    </Hint>
-  );
-}
-
-/** The bar under the song: play, what's sounding now, tempo or speed, and a progress line to click through. */
-export function Player({
-  playing,
-  onToggle,
-  tempo,
-  progress,
-  keys,
-  children,
-}: {
-  playing: boolean;
-  onToggle: () => void;
-  tempo: React.ReactNode;
-  progress?: { bar: React.RefObject<HTMLDivElement>; marks: { at: number; label: string }[]; onSeek: (fraction: number) => void };
-  /** The keyboard shortcuts, shown on the play button's hint. */
-  keys: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="player" role="region" aria-label="Player">
-      {progress && (
-        <div
-          className="progress"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            progress.onSeek((e.clientX - r.left) / r.width);
-          }}
-        >
-          <div className="progress-fill" ref={progress.bar} />
-          {progress.marks.map((m, i) => (
-            <i key={i} style={{ left: `${m.at * 100}%` }} title={m.label} />
-          ))}
-        </div>
-      )}
-      <Hint title={playing ? 'pause' : 'play'} text={keys} side="top">
-        <button className="play" onClick={onToggle} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? (
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
-              <rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <path d="M4 2.5v11a.6.6 0 0 0 .9.5l9-5.5a.6.6 0 0 0 0-1l-9-5.5a.6.6 0 0 0-.9.5z" fill="currentColor" />
-            </svg>
-          )}
-        </button>
-      </Hint>
-      <div className="player-now">{children}</div>
-      {tempo}
-    </div>
-  );
 }

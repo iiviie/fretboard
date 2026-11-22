@@ -7,17 +7,18 @@ import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, sprea
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
-import { chordSequence } from '../lib/sheet';
+import { chordSequence, type Section } from '../lib/sheet';
 import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, beatClock, isPageUrl, type NoteSync } from '../lib/track';
 import { useChordSheet } from './chordSheet';
-import { Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
+import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { lyricAt, type LyricLine } from '../lib/lyrics';
-import { LoadingBar, Player, Rate, ScreenSkeleton, Tempo, screenClass } from './SongPage';
+import { clock as fmt, Player, Rate, Tempo, type Timeline } from './Player';
+import { LoadingBar, ScreenSkeleton, screenClass } from './SongPage';
 import SongHeader from './SongHeader';
 
 export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: 'songsterr'; id: number; part?: number };
@@ -165,7 +166,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const tab = useRef<TabHandle>(null);
   const tape = useRef<TapeHandle>(null);
   const player = useRef<ScorePlayer | null>(null);
-  const progress = useRef<HTMLDivElement>(null);
   const playing = useRec ? rec.playing : synthPlaying;
   const live = useRef(false);
   live.current = playing;
@@ -215,7 +215,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       rec.seek(clock.toTime(loop.from) - 0.05);
       return;
     }
-    if (progress.current && rec.duration) progress.current.style.transform = `scaleX(${t / rec.duration})`;
     show(t < clock.start - 0.2 ? null : clock.toBeat(t), t);
   });
 
@@ -367,7 +366,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           : synced.status === 'none'
             ? 'no recording found · synth plays the notation'
             : null;
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
   // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
@@ -380,6 +378,72 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
   ].filter(Boolean);
+
+  /* ---------- the timeline under the tab: the whole recording, or the notation for the synth ---------- */
+  // Where the chord sheet's sections start in the recording (a tab has none of its own, mostly).
+  const sheetSections = useMemo(() => (sheet ? sectionTimes(sheet.song.sections, sheet.sync.changes) : []), [sheet]);
+  const sectionAtTime = (t: number) => {
+    let label: string | null = null;
+    for (const sct of sheetSections) if (sct.t <= t + 1e-3) label = sct.label;
+    return label;
+  };
+  const sectionAtBar = (b: number) => {
+    if (score.sections?.length) {
+      let label: string | null = null;
+      for (const sct of score.sections) if (sct.measure <= b) label = sct.label.toLowerCase();
+      return label;
+    }
+    return clock && sheetSections.length ? sectionAtTime(clock.toTime(score.measures[b].start)) : null;
+  };
+  const chordAtTime = (t: number) => {
+    const i = marks?.length ? chordAt(marks, t) : -1;
+    return i >= 0 ? marks![i].name : null;
+  };
+  const dur = rec.duration;
+  const timeline: Timeline =
+    useRec && clock
+      ? {
+          duration: dur,
+          at: () => (dur ? rec.now() / dur : 0),
+          seek: (f) => {
+            const t = f * dur;
+            rec.seek(t);
+            if (rec.playing) return;
+            const inTab = t >= clock.start - 0.2;
+            // Play starts from here, then (a second before it, as from a clicked note).
+            if (inTab) setCue(Math.max(0, clock.toBeat(t)));
+            show(inTab ? clock.toBeat(t) : null, t);
+          },
+          describe: (f) => {
+            const t = f * dur;
+            const inTab = t >= clock.start - 0.2 && t <= clock.end + 0.2;
+            const b = inTab ? barOf(Math.max(0, clock.toBeat(t))) : -1;
+            const section = sheetSections.length ? sectionAtTime(t) : b >= 0 ? sectionAtBar(b) : null;
+            return [fmt(t), b >= 0 && `bar ${barName(score, b)}`, section, chordAtTime(t)].filter(Boolean).join(' · ');
+          },
+          marks: dur
+            ? sheetSections.length
+              ? sheetSections.map((sct) => ({ at: sct.t / dur, label: sct.label }))
+              : (score.sections ?? []).map((sct) => ({ at: clock.toTime(score.measures[sct.measure]?.start ?? 0) / dur, label: sct.label.toLowerCase() }))
+            : [],
+          loop: loop && dur ? { from: clock.toTime(loop.from) / dur, to: clock.toTime(loop.to) / dur } : null,
+          span: dur ? { from: clock.start / dur, to: clock.end / dur } : null,
+        }
+      : {
+          duration: 0,
+          at: () => (player.current?.position() ?? cue) / score.totalBeats,
+          seek: (f) => {
+            const b = Math.max(0, Math.min(score.totalBeats - 0.001, f * score.totalBeats));
+            setCue(b);
+            if (playing) playSynth(b);
+          },
+          describe: (f) => {
+            const b = barOf(f * score.totalBeats);
+            return [`bar ${barName(score, b)}`, sectionAtBar(b), clock && chordAtTime(clock.toTime(f * score.totalBeats))].filter(Boolean).join(' · ');
+          },
+          marks: (score.sections ?? []).map((sct) => ({ at: (score.measures[sct.measure]?.start ?? 0) / score.totalBeats, label: sct.label.toLowerCase() })),
+          loop: loop ? { from: loop.from / score.totalBeats, to: loop.to / score.totalBeats } : null,
+        };
 
   const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
   const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
@@ -453,7 +517,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               {partNow && <><b>{partNow}</b> · </>}
               {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
             </span>
-            <button ref={adjustRef} className={`pill ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
+            <button ref={adjustRef} className={`text-btn adjust ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
               {adjust ? 'done' : 'adjust'}
             </button>
           </div>
@@ -494,7 +558,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       <Player
         playing={playing}
         onToggle={toggle}
-        tempo={
+        right={
           useRec ? (
             <>
               <MixTag stems={rec.stems} />
@@ -504,19 +568,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(220, b)))} />
           )
         }
-        progress={
-          useRec && clock
-            ? {
-                bar: progress,
-                marks: [clock.start, clock.end].map((t) => ({ at: t / (rec.duration || 1), label: t === clock.start ? 'tab starts' : 'tab ends' })),
-                onSeek: (f) => {
-                  rec.seek(f * rec.duration);
-                  if (!rec.playing) show(clock.toBeat(f * rec.duration), f * rec.duration);
-                },
-              }
-            : undefined
-        }
-        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start.${mixing ? MIX_KEYS : ''}`}
+        timeline={timeline}
+        section={sectionAtBar(bar)}
+        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start. Click or drag the line above to move through the song.${mixing ? MIX_KEYS : ''}`}
       >
         <span className="now">
           <b className="bar-no">
@@ -608,7 +662,7 @@ function PartSelect({ names, values, value, onChange }: { names: string[]; value
   const closed = useMemo(() => closedNames(names, fit), [names, fit]);
   const i = values.indexOf(value);
   return (
-    <span className="select-wrap">
+    <span className="select-wrap faced">
       <select className="select" aria-label={`Part: ${names[i] ?? ''}`} value={value} onChange={(e) => onChange(Number(e.target.value))}>
         {values.map((v, k) => (
           <option key={v} value={v}>
@@ -619,6 +673,7 @@ function PartSelect({ names, values, value, onChange }: { names: string[]; value
       <span className="select-face" ref={face} aria-hidden="true">
         {closed[i] ?? ''}
       </span>
+      <Chevron />
     </span>
   );
 }
@@ -1152,4 +1207,20 @@ function Words({ lines, line, word }: { lines: LyricLine[]; line: number; word: 
       {next && <p className="words-next">{next.words.map((w) => w.text).join(' ')}</p>}
     </div>
   );
+}
+
+/** Where each labelled section of a chord sheet starts in the recording (its first chord's change). */
+function sectionTimes(sections: Section[], changes: (number | null)[]): { t: number; label: string }[] {
+  const seq = chordSequence(sections);
+  const out: { t: number; label: string }[] = [];
+  let i = 0;
+  for (const sec of sections) {
+    const ids = new Set(sec.lines.flatMap((l) => (l.kind === 'pair' || l.kind === 'chords' ? l.chords.map((c) => c.id) : [])));
+    while (i < seq.length && !ids.has(seq[i].id)) i++;
+    let j = i;
+    while (j < seq.length && ids.has(seq[j].id) && changes[j] == null) j++;
+    const t = j < seq.length && ids.has(seq[j].id) ? changes[j] : null;
+    if (t != null && sec.label) out.push({ t, label: sec.label.toLowerCase() });
+  }
+  return out;
 }

@@ -1,15 +1,18 @@
 /**
  * The stem mixer, as rows of the setup rail (both song pages share it): split the recording
- * once, then pick a mix. Each part's own row (switch, level, solo) folds away under the mix row,
- * so the rail stays short: levels and solo are there but out of the way, a slim slider shows
- * when you point at a part's row, and the part's name solos it.
+ * once, then a mix to step through (full, no guitar…) and the five parts, each with the same
+ * switch as every other on/off row. A part's level shows as a slim slider when you point at its
+ * row, and the part's name solos it.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { isPresetName, mixKey, nudgeLevel, selectName, type Stem } from '../lib/stems';
-import { load, save } from '../lib/storage';
-import { Hint, Row, Switch } from './Controls';
+import { useEffect, useRef, useState } from 'react';
+import { isPresetName, mixKey, nudgeLevel, selectName, type PresetName, type Stem } from '../lib/stems';
+import { forget } from '../lib/storage';
+import { Hint, Row, Stepper, Switch } from './Controls';
 import { typing } from './layout';
 import type { Stems } from './recording';
+
+// The parts used to fold away under the mix row; they are always shown now.
+forget('mixParts');
 
 const ABOUT: Record<Stem, string> = {
   vocals: 'The singing.',
@@ -22,109 +25,68 @@ const ABOUT: Record<Stem, string> = {
 /** For the play button's hint, while the mixer is there. */
 export const MIX_KEYS = ' 1–5 switch vocals, drums, bass, guitar, other; 0 plays them all.';
 
-/* The parts list under the mix row: folded by default, open or shut for every song alike. */
-let partsOpen = load<boolean>('mixParts', false);
-const partsSubs = new Set<() => void>();
-function setPartsOpen(open: boolean) {
-  if (open === partsOpen) return;
-  partsOpen = open;
-  save('mixParts', open);
-  partsSubs.forEach((f) => f());
-}
-function usePartsOpen() {
-  return useSyncExternalStore(
-    (f) => {
-      partsSubs.add(f);
-      return () => partsSubs.delete(f);
-    },
-    () => partsOpen,
-  );
-}
-
-/** The select's last option: not a mix, it opens the parts list. */
-const CHOOSE = 'choose parts…';
-
 /**
- * The sound group's mixer rows: a split button until the stems exist, then the mix (with the
- * parts folded under it). `waiting`: the recording is still being lined up, the rows hold.
+ * The sound group's mixer rows: a split button until the stems exist, then the mix and the five
+ * parts. `waiting`: the recording is still being lined up, the rows hold.
  */
 export function Mixer({ stems, waiting = false }: { stems: Stems; waiting?: boolean }) {
-  const open = usePartsOpen();
   if (!stems.known) return <MixPending />;
   if (stems.state !== 'ready') return <SplitRow stems={stems} />;
   if (stems.failed && !waiting) return <FailedRow />;
   const name = stems.mixName;
-  const preset = (stems.presets as readonly string[]).includes(name);
+  const presets = stems.presets;
+  const at = isPresetName(name) ? presets.indexOf(name) : -1;
+  const step = (d: 1 | -1) => {
+    // From a mix of your own, › starts at the first preset and ‹ at the last.
+    const i = at < 0 ? (d > 0 ? 0 : presets.length - 1) : (at + d + presets.length) % presets.length;
+    stems.preset(presets[i] as PresetName);
+  };
   return (
     <>
       <Row
         label="mix"
-        labelNode={<PartsToggle open={open} />}
         hint={
           <>
-            Which parts of the recording play. Pick a ready-made mix, or choose the parts yourself.
-            {!preset && name !== selectName(name) && <> Now: {name}.</>} Keys 1–5 switch a part, 0 plays them all.
+            Which parts of the recording play. ‹ › step through ready-made mixes (full, no guitar, no vocals, drums only, backing); click the name for the full
+            recording again. Or switch the parts below yourself: keys 1–5, 0 for all.
+            {at < 0 && <> Now: {name}.</>}
           </>
         }
       >
-        <select
-          className="select"
-          aria-label="Mix"
-          value={preset ? name : ''}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === CHOOSE) setPartsOpen(true);
-            // The placeholder ('') and anything else that isn't a mix change nothing.
-            else if (isPresetName(v)) stems.preset(v);
-          }}
-        >
-          {!preset && (
-            <option value="" hidden>
-              {selectName(name)}
-            </option>
-          )}
-          {stems.presets.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-          <option value={CHOOSE}>{CHOOSE}</option>
-        </select>
+        <Stepper
+          label="mix"
+          value={selectName(name, 12)}
+          width={10}
+          onDown={() => step(-1)}
+          onUp={() => step(1)}
+          onValue={() => stems.preset('full')}
+          valueLabel={`Mix: ${name}. Click for the full recording`}
+        />
       </Row>
-      {open && stems.stems.map((s, i) => <StemRow key={s} stems={stems} stem={s} n={i + 1} />)}
+      {stems.stems.map((s, i) => (
+        <StemRow key={s} stems={stems} stem={s} n={i + 1} />
+      ))}
     </>
   );
 }
 
 /**
  * The mix row's place, held from the first paint while the recording (or whether it is split)
- * is still being looked up, so the rows and links under it never move when it arrives.
+ * is still being looked up, so the rows above never move when it arrives (the setup's links sit
+ * at the rail's foot, so rows arriving under it move nothing either).
  */
 export function MixPending() {
-  // Wrapped like a real row (whose hint wraps it), so the group's divider adds the same 1px.
   return (
     <div aria-busy="true">
       <div className="srow pending">
         <span className="srow-label">mix</span>
         <div className="srow-control">
-          <span className="ctl-pending" aria-hidden="true" />
+          <span className="srow-note" aria-hidden="true">
+            …
+          </span>
         </div>
       </div>
     </div>
-  );
-}
-
-/** "mix ›": shows the parts under the mix row, or folds them away. */
-function PartsToggle({ open }: { open: boolean }) {
-  return (
-    <Hint text="Show each part: switch it off, turn it down, or hear it alone." side="right">
-      <button className="srow-label parts-toggle" aria-expanded={open} aria-label={open ? 'Mix: hide the parts' : 'Mix: show the parts'} onClick={() => setPartsOpen(!open)}>
-        mix
-        <svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
-          <path d="M3.5 2 6.5 5 3.5 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-    </Hint>
   );
 }
 
@@ -161,8 +123,8 @@ function SplitRow({ stems }: { stems: Stems }) {
         )
       }
     >
-      <div className="seg split">
-        <button onClick={stems.split} disabled={running} aria-label={running ? `Splitting, ${pct}%` : undefined}>
+      <span className="split">
+        <button className="text-btn" onClick={stems.split} disabled={running} aria-label={running ? `Splitting, ${pct}%` : undefined}>
           {running ? `splitting ${pct}%` : stems.state === 'error' ? 'retry' : 'split'}
         </button>
         {running && (
@@ -170,7 +132,7 @@ function SplitRow({ stems }: { stems: Stems }) {
             <b style={{ transform: `scaleX(${stems.progress})` }} />
           </i>
         )}
-      </div>
+      </span>
     </Row>
   );
 }
@@ -317,7 +279,7 @@ export function MixTag({ stems }: { stems: Stems }) {
   if (!stems.active || stems.mixName === 'full') return null;
   return (
     <Hint title="mix" text={<>Not the whole recording: the mixer (setup, under sound) has parts off or down. Click to hear everything again. Key: 0.</>} side="top">
-      <button className="ghost mix-tag" onClick={() => stems.preset('full')} aria-label={`Mix: ${stems.mixName}. Click for the full recording`}>
+      <button className="text-btn mix-tag" onClick={() => stems.preset('full')} aria-label={`Mix: ${stems.mixName}. Click for the full recording`}>
         {stems.mixName}
       </button>
     </Hint>
@@ -325,8 +287,7 @@ export function MixTag({ stems }: { stems: Stems }) {
 }
 
 /**
- * 1–5 switch a part, 0 plays them all, while the mixer is playing the parts. A part key also
- * opens the parts list, so the change can be seen.
+ * 1–5 switch a part, 0 plays them all, while the mixer is playing the parts.
  */
 export function useMixerKeys(stems: Stems, on: boolean) {
   const ref = useRef(stems);
@@ -340,10 +301,7 @@ export function useMixerKeys(stems: Stems, on: boolean) {
       if (!k) return;
       e.preventDefault();
       if (k === 'full') ref.current.preset('full');
-      else {
-        ref.current.toggle(k);
-        setPartsOpen(true);
-      }
+      else ref.current.toggle(k);
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);

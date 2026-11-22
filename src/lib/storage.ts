@@ -17,6 +17,15 @@ export function save(key: string, value: unknown) {
   }
 }
 
+/** Drops a key that is no longer used. */
+export function forget(key: string) {
+  try {
+    localStorage.removeItem('fretboard:' + key);
+  } catch {
+    /* ignore */
+  }
+}
+
 export interface SongRef {
   /** Route to open it, e.g. "#/song/demo-amazing-grace" or "#/tab?url=…". */
   href: string;

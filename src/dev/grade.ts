@@ -38,6 +38,39 @@ function clipBox(e: Element) {
   return { top, bottom };
 }
 
+/** How many distinct values (within 1.5px of each other) there are. */
+function clusters(xs: number[]) {
+  const v = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  return v.filter((x, i) => i === 0 || x - v[i - 1] > 1.5).length;
+}
+
+/** Lines of text an element's own text takes. */
+function lines(e: Element) {
+  const r = document.createRange();
+  r.selectNodeContents(e);
+  return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+}
+
+/** Rightmost inked pixel of a control: its visible text, a switch's track, a stepper's arrow glyph. */
+function inkRight(e: Element) {
+  let right = -Infinity;
+  const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent!.trim() || !vis(n.parentElement!)) continue;
+    const r = document.createRange();
+    r.selectNodeContents(n);
+    for (const q of r.getClientRects()) if (q.width > 0) right = Math.max(right, q.right);
+  }
+  for (const sw of e.querySelectorAll('.switch')) {
+    const b = sw.getBoundingClientRect();
+    const t = getComputedStyle(sw, '::before');
+    right = Math.max(right, b.left + parseFloat(t.left) + parseFloat(t.width));
+  }
+  // A chevron's drawn stroke ends ~1.2px inside its 9px box.
+  for (const c of e.querySelectorAll('.chev')) right = Math.max(right, c.getBoundingClientRect().right - 1.2);
+  return right;
+}
+
 export function grade() {
   const items = [...document.querySelectorAll('body *')].filter(
     (e) => !e.closest('svg') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim()) && vis(e),
@@ -67,7 +100,14 @@ export function grade() {
   const player = document.querySelector('.player')?.getBoundingClientRect();
   const rails = [...document.querySelectorAll('.rail')];
   const centre = document.querySelector('.center')?.getBoundingClientRect();
-  const controls = [...document.querySelectorAll('.rail .srow-control')].filter(vis).map((e) => e.getBoundingClientRect());
+  // The right edge of what a row's control shows (text, a switch's track), not of its box: the
+  // text controls are padded past it so their focus rings have room.
+  // Grouped by column (the adjust panel sets its groups in two columns): each column should have one.
+  const columns = new Map<number, number[]>();
+  for (const c of [...document.querySelectorAll('.rail .srow-control, .setup-panel .srow-control')].filter(vis)) {
+    const x = Math.round(c.closest('.sgroup')?.getBoundingClientRect().left ?? 0);
+    columns.set(x, [...(columns.get(x) ?? []), inkRight(c)]);
+  }
   const labels = [...document.querySelectorAll('.srow-label')].filter(vis) as HTMLElement[];
   const mainDiagram = document.querySelector('.rail-right .nn.now svg, .focus-chord.now svg, .shape.on svg, .shape.cued svg');
 
@@ -103,8 +143,10 @@ export function grade() {
       const c = clipBox(l);
       return r.height > 0 && (r.bottom > c.bottom + 1 || r.top < c.top - 1);
     }).length,
-    controlRightEdges: new Set(controls.map((r) => Math.round(r.right))).size,
-    wrappedLabels: labels.filter((l) => l.getClientRects().length > 1 || l.offsetHeight > 22 || l.scrollWidth > l.clientWidth + 1).length,
+    // How many different right edges the values end on, in the column that has the most (1 is aligned).
+    controlRightEdges: Math.max(0, ...[...columns.values()].map(clusters)),
+    // A name on more than one line, or cut.
+    wrappedLabels: labels.filter((l) => lines(l) > 1 || l.scrollWidth > l.clientWidth + 1).length,
   };
 }
 
