@@ -36,7 +36,7 @@
   ],
   "jeff-buckley-hallelujah": [
     { "kind": "recording-uploader-not", "uploaders": ["John Ward", "billions-and-billions"], "why": "covers in other keys" },
-    { "kind": "recording-length", "sec": 413, "tol": 0.02, "allowNone": true, "why": "the album cut" }
+    { "kind": "recording-length-or-artist-other-cut", "sec": 413, "tol": 0.02, "why": "the album cut (Grace, ~413 s), or else the artist's own upload of another cut labelled ok-other-cut. With YouTube searched, the Grace take was not found on an artist channel (not by the plain search, nor by the album query 'Jeff Buckley Hallelujah Grace'): the verified 'Jeff Buckley Music' channel's 430 s upload matches only a secondary MusicBrainz length, and third-party copies of the album cut rank after it" }
   ],
   "arctic-monkeys-do-i-wanna-know": [
     { "kind": "recording-length", "sec": 266, "tol": 0.02, "allowNone": true, "why": "the official length" },

@@ -26,6 +26,13 @@ describe('evaluation expectations', () => {
     const artistOk = out({ uploader: 'The Testers', provenance: 'artist', durationSec: 1, url: '' });
     (artistOk.report as unknown as { overall: Record<string, string> }).overall.recording = 'ok';
     expect(checkExpectation({ kind: 'recording-not-ok-unless-artist' }, artistOk).ok).toBe(true);
+    // The primary take, or the artist's own other cut labelled as one.
+    const otherCut = out({ uploader: 'The Testers', provenance: 'artist', durationSec: 430, url: '' });
+    (otherCut.report as unknown as { overall: Record<string, string> }).overall.recording = 'ok-other-cut';
+    expect(checkExpectation({ kind: 'recording-length-or-artist-other-cut', sec: 413, tol: 0.02 }, otherCut).ok).toBe(true);
+    (otherCut.report as unknown as { overall: Record<string, string> }).overall.recording = 'ok';
+    expect(checkExpectation({ kind: 'recording-length-or-artist-other-cut', sec: 413, tol: 0.02 }, otherCut).ok).toBe(false);
+    expect(checkExpectation({ kind: 'recording-length-or-artist-other-cut', sec: 413, tol: 0.02 }, out({ uploader: 'Fan', provenance: 'third-party', durationSec: 412.3, url: '' })).ok).toBe(true);
   });
   it('checks the transpose a page shows, the controls and a refused request', () => {
     expect(checkExpectation({ kind: 'chords-when-synced', displayTranspose: -4 }, out(null)).ok).toBe(true);

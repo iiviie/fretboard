@@ -36,7 +36,8 @@ export type Expectation =
   | { kind: 'request-refused'; pattern: string; why?: string }
   | { kind: 'recording-verdict-not'; verdicts: string[]; why?: string }
   | { kind: 'chords-transpose'; displayTranspose: number; why?: string }
-  | { kind: 'recording-not-ok-unless-artist'; why?: string };
+  | { kind: 'recording-not-ok-unless-artist'; why?: string }
+  | { kind: 'recording-length-or-artist-other-cut'; sec: number; tol: number; why?: string };
 
 export interface Outcome {
   recipe?: Recipe;
@@ -86,6 +87,14 @@ export function checkExpectation(e: Expectation, o: Outcome): { ok: boolean; det
       if (v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx') return { ok: true, detail: `chords ${v}, displayTranspose ${d}` };
       const failed = (o.report?.stages.chords.gates ?? []).filter((g) => g.ok === false).map((g) => g.name);
       return failed.length ? { ok: true, detail: `chords ${v} (${failed.join('; ')}), displayTranspose ${d}` } : { ok: false, detail: `chords ${v} with no chord gate failing, displayTranspose ${d}` };
+    }
+    case 'recording-length-or-artist-other-cut': {
+      // The primary take, or else the artist's own upload of another cut, labelled as such.
+      if (!rec) return { ok: false, detail: 'no recording' };
+      const off = rec.durationSec / e.sec - 1;
+      const v = o.report?.overall.recording;
+      if (Math.abs(off) <= e.tol) return { ok: true, detail: `${rec.durationSec} s (${(off * 100).toFixed(1)}% from ${e.sec})` };
+      return { ok: v === 'ok-other-cut' && prov === 'artist', detail: `${rec.durationSec} s (${(off * 100).toFixed(1)}% from ${e.sec}), recording ${v}, ${prov}` };
     }
     case 'recording-not-ok-unless-artist': {
       // Plain ok only on an upload whose identity we can read (the artist's own channel or account).
