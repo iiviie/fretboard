@@ -3345,3 +3345,8 @@ button.step-val:hover {
 .p.has .c {
   padding-right: 0.45em;
 }
+
+/* Giving way, the recent list still keeps its heading and one row. */
+.page.home > .list.recent {
+  min-height: 76px;
+}
