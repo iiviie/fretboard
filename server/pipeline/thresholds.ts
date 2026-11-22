@@ -7,6 +7,13 @@
  * two polished songs; Aerials, The Man Who Sold the World, Never Too Late and Iss Tarah, which
  * today's system gets wrong in different ways). Change a number here, re-run `npm run song --
  * build <id>` (the measurements are cached), and every report is judged again.
+ *
+ * NIRVANA'S NUMBERS BELOW WERE MEASURED ON A COVER. Until PIPELINE 5 its recording was Lithium's
+ * tribute-band upload, so every "right recording" figure quoted for Nirvana here shows that a
+ * faithful cover passes, not that the original does. On the band's own MTV Unplugged upload
+ * (requested from YouTube, 57d946f): chords at −1 margin 0.133, fit − even 0.202, ranked first 0.93,
+ * bass right 0.667; tab onset 0.836, kick/snare tempo 2.505, pitch margin 0.0118 vs p99 0.0094, but
+ * kick/snare z 2.03 (unsynced). Nothing was re-tuned on it.
  */
 export const THRESHOLDS = {
   reference: {
@@ -27,7 +34,9 @@ export const THRESHOLDS = {
     /**
      * A recording that matches no known version can still be taken as an unlisted cut of the song
      * when it is in tune, within this of the nearest version, and its chords or tab pass every hard
-     * gate. Nirvana's 209.9 s (−3.2% from Songsterr's 216.8 s; chords at −1 and tab both pass).
+     * gate. Nirvana's 209.9 s (−3.2% from Songsterr's 216.8 s; chords at −1 and tab both pass) was
+     * the case, and it was a tribute band's cover: since PIPELINE 5 only the artist's, a label's or
+     * the requester's upload may be cleared this way (judge.ts).
      * Never Too Late's sped-up copy is −5.6% but out of tune (0.19) and its chords fail.
      */
     unlistedCutMax: 0.08,
@@ -116,7 +125,9 @@ export const THRESHOLDS = {
      * The 'synced-approx' tier ("timing approximate") for an instrument part whose onset gate is
      * blind (distorted guitars give the onset detector almost no attacks). All of these must hold,
      * with the grid locked and the tab inside the recording and its span gate passing. Evidence
-     * (milestone 2b, docs/song-pipeline.md): on Wicked Game, Nirvana and Aerials (known synced).
+     * (milestone 2b, docs/song-pipeline.md): on Wicked Game, Nirvana and Aerials (known synced) —
+     * Nirvana's on the cover (see the note at the top); the known-right positives are now Wicked
+     * Game and Aerials (Aerials on the band's own upload since 62b4482: kick/snare z 15.56).
      */
     approx: {
       /**
@@ -145,7 +156,10 @@ export const THRESHOLDS = {
       /**
        * Kick notes on the drums stem's low band, snare notes on its mid band: the placement against
        * it shifted ±1 beat (a one-beat error swaps downbeat and backbeat), paired McNemar z on the
-       * same notes. A-priori one-sided p ≈ 0.001; known songs z 5.1–15.4.
+       * same notes. A-priori one-sided p ≈ 0.001; known songs z 10.1–15.6 (Wicked Game, Aerials;
+     * the 5.1 once quoted was Nirvana's cover). Can't confirm a quiet, brushed acoustic kit: the
+     * MTV Unplugged Nirvana is at z 2.03 with attacks, tempo and pitch all fine (a limitation,
+     * not tuned).
        */
       kickSnareZMin: 3,
     },
