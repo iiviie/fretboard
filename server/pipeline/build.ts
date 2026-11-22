@@ -289,7 +289,8 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
 
 /* ---------------- tab ---------------- */
 
-async function loadScore(recipe: Recipe, partIndex = recipe.tab!.partIndex): Promise<{ score: Score; revision: string; part: any }> {
+/** A part of the recipe's tab as the app's Score (the pinned part unless `partIndex` says another). */
+export async function loadScore(recipe: Recipe, partIndex = recipe.tab!.partIndex): Promise<{ score: Score; revision: string; part: any }> {
   const t = recipe.tab!;
   if (t.source === 'songsterr') {
     const { meta, part, partIndex: i } = (await songsterr(Number(t.id), partIndex)) as { meta: any; part: any; partIndex: number };
@@ -303,12 +304,16 @@ async function loadScore(recipe: Recipe, partIndex = recipe.tab!.partIndex): Pro
 export const notesRequest = notesSyncRequest;
 
 /**
- * The exact request the tab stage sends to the aligner for a recipe (another part of the same
- * Songsterr transcription with `partIndex`): the tab page sends this, with the 4-stem split as
- * its stems (server/audio.ts `appAlignerStems`), so it shows exactly what the gates judged.
+ * The exact request the tab stage sends to the aligner for a recipe's pinned part: the tab page
+ * sends this, with the 4-stem split as its stems (server/audio.ts `appAlignerStems`), so it shows
+ * exactly what the gates judged. Only the pinned part is ever aligned: every other part is placed
+ * on its grid (`placePartOnGrid`, server/pipeline/grid.ts), never given its own offset search
+ * (aligned on their own, Wicked Game's acoustic parts land 16 bars off).
  */
 export async function tabRequestFor(recipe: Recipe, partIndex?: number): Promise<Record<string, unknown>> {
   if (!recipe.tab) throw new Error(`${recipe.canonical.id} has no tab`);
+  if (partIndex !== undefined && partIndex !== recipe.tab.partIndex)
+    throw new Error(`Part ${partIndex} isn't aligned on its own: place it on the pinned part's grid with placePartOnGrid(recipe, ${partIndex}).`);
   const { score } = await loadScore(recipe, partIndex);
   return { track: recipe.canonical.id, ...notesSyncRequest(score, recipe.tab.tempoScale) };
 }
