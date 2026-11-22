@@ -1602,7 +1602,8 @@ kbd {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  /* Centred when there's room; never pushed up over the facts line when there isn't. */
+  justify-content: safe center;
 }
 
 .stage .tape {
@@ -3401,4 +3402,13 @@ button.step-val:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 20px;
+}
+
+/* A short window: the tape's words panel sits closer and its lines are a little tighter, so the
+   tape, the words and the player fit without touching. */
+@media (max-height: 760px) {
+  .stage .lyrics-view {
+    --lv-lh: 22px;
+    margin-top: 16px;
+  }
 }

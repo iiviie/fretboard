@@ -7,6 +7,7 @@ import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor, parseRoute } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
+import { displaySections } from '../lib/sheetDisplay';
 import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
@@ -195,7 +196,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   /* ---------- the song's chord sheet on the same recording: its words, chords and key ---------- */
   const chordsHref = entry?.views.find((v) => v.label === 'chords')?.href;
   const { sheet, state: sheetState } = useChordSheet(entry, !!sync, (shownState.pending || synced.state.kind === 'loading') && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.tab));
-  const lyrics = useMemo(() => (sheet ? sheetLyrics(sheet.song.sections, sheet.sync.changes) : null), [sheet]);
+  // The words without a sheet's header, notes and chord definitions (display only, as on the chords page).
+  const lyrics = useMemo(() => {
+    if (!sheet) return null;
+    const played = new Set(chordSequence(sheet.song.sections).map((c) => c.id));
+    return sheetLyrics(displaySections(sheet.song.sections, played).shown, sheet.sync.changes);
+  }, [sheet]);
   // The sheet's chords at sounding pitch (its capo undone, no transposing): the tab is at real pitch.
   const marks = useMemo(() => {
     if (!sheet) return null;

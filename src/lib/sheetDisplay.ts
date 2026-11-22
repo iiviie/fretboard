@@ -8,6 +8,14 @@
 import type { Section } from './sheet';
 
 const starred = (t: string) => /^\s*\*+[^*].*\*+\s*$/.test(t) || /^\s*\*{2,}/.test(t);
+/** A line of stars only: it opens or closes a starred block (a legend, a note). */
+const stars = (t: string) => /^\s*\*{3,}\s*$/.test(t);
+/** "C#  x4666x", "F(b5) = 1x1211": how to finger a chord, not words to sing. */
+const chordDefinition = (t: string) => /^\s*[A-G][#b]?[^\s]*\s*[:=]?\s+[x0-9]{6}\s*$/i.test(t) || /^\s*[A-G][#b]?\S*\s*[:=]\s*[x0-9]{6}/i.test(t);
+/** "N.C." (no chord) alone on a line: an instruction to the player. */
+const noChord = (t: string) => /^\s*\(?N\.?\s?C\.?\)?\s*$/i.test(t);
+/** Not the song's words: a starred note, a chord definition, a lone "N.C.". */
+export const notWords = (t: string) => starred(t) || chordDefinition(t) || noChord(t);
 
 /** The sections to show, and for each one shown, the section of the song it stands for. */
 export function displaySections(sections: Section[], played: Set<number>): { shown: Section[]; original: Map<Section, Section> } {
@@ -16,8 +24,12 @@ export function displaySections(sections: Section[], played: Set<number>): { sho
   const shown: Section[] = [];
   sections.forEach((s, i) => {
     const preamble = firstLabel > 0 && i < firstLabel && !s.label;
+    let inStars = false;
     const lines = s.lines.filter((l) => {
-      if (l.kind === 'lyric' && starred(l.text)) return false;
+      // A block between two lines of stars (a legend: "| h Hammer on") is a note, all of it.
+      if (l.kind === 'lyric' && stars(l.text)) return (inStars = !inStars), false;
+      if (inStars && l.kind !== 'pair' && l.kind !== 'chords') return false;
+      if (l.kind === 'lyric' && notWords(l.text)) return false;
       if (!preamble) return true;
       if (l.kind === 'lyric') return false;
       if (l.kind === 'chords') return l.chords.some((c) => played.has(c.id));

@@ -136,3 +136,16 @@ describe('what of a sheet is shown', () => {
     expect(chordSequence(sections as never).map((x) => x.chord)).toEqual(chordSequence(sections as never).map((x) => x.chord));
   });
 });
+
+describe('notes that aren’t the song’s words', () => {
+  it('chord definitions, a lone N.C. and a starred legend are left off; real words stay', async () => {
+    const { displaySections, notWords } = await import('./sheetDisplay');
+    expect(notWords('C#  x4666x')).toBe(true);
+    expect(notWords('F(b5) = 1x1211')).toBe(true);
+    expect(notWords('N.C.')).toBe(true);
+    expect(notWords('Nobody can see')).toBe(false);
+    const l = (text: string) => ({ kind: 'lyric' as const, text });
+    const sec = { label: 'Outro', lines: [l('made-up last words'), l('******'), l('| h Hammer on'), l('| p Pull off'), l('******'), l('after the legend')] };
+    expect(displaySections([sec], new Set()).shown[0].lines.map((x) => (x as { text: string }).text)).toEqual(['made-up last words', 'after the legend']);
+  });
+});

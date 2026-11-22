@@ -48,7 +48,9 @@ function clusters(xs: number[]) {
 function lines(e: Element) {
   const r = document.createRange();
   r.selectNodeContents(e);
-  return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+  // Boxes of one line can sit a few pixels apart (a smaller aside, a kbd): a new line starts lower than that.
+  const tops = [...r.getClientRects()].filter((q) => q.width > 0).map((q) => q.top).sort((a, b) => a - b);
+  return tops.filter((t, i) => i === 0 || t - tops[i - 1] > 8).length;
 }
 
 /** Rightmost inked pixel of a control: its visible text, a switch's track, a stepper's arrow glyph. */
@@ -108,7 +110,8 @@ export function grade() {
     const x = Math.round(c.closest('.sgroup')?.getBoundingClientRect().left ?? 0);
     columns.set(x, [...(columns.get(x) ?? []), inkRight(c)]);
   }
-  const labels = [...document.querySelectorAll('.srow-label')].filter(vis) as HTMLElement[];
+  // Row names, and every one-line text the rails and setups carry (links and their asides, the facts and status lines).
+  const labels = [...document.querySelectorAll('.srow-label, .setup-links > *, .setup-links .link, .facts, .row-note, .st-line, .list-foot > *')].filter(vis) as HTMLElement[];
   const mainDiagram = document.querySelector('.rail-right .nn.now svg, .focus-chord.now svg, .shape.on svg, .shape.cued svg');
 
   return {
