@@ -194,7 +194,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   /* ---------- the song's chord sheet on the same recording: its words, chords and key ---------- */
   const chordsHref = entry?.views.find((v) => v.label === 'chords')?.href;
-  const { sheet, state: sheetState } = useChordSheet(entry, !!sync, shownState.pending || synced.state.kind === 'loading');
+  const { sheet, state: sheetState } = useChordSheet(entry, !!sync, (shownState.pending || synced.state.kind === 'loading') && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.tab));
   const lyrics = useMemo(() => (sheet ? sheetLyrics(sheet.song.sections, sheet.sync.changes) : null), [sheet]);
   // The sheet's chords at sounding pitch (its capo undone, no transposing): the tab is at real pitch.
   const marks = useMemo(() => {
