@@ -9,13 +9,19 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "song": "vite-node -c scripts/song.config.ts scripts/song.ts"
+    "song": "vite-node -c scripts/song.config.ts scripts/song.ts",
+    "runner": "vite-node -c scripts/song.config.ts scripts/runner.ts",
+    "typecheck:worker": "tsc -p worker",
+    "cf:dev": "npm run build && wrangler dev",
+    "cf:deploy": "npm run build && wrangler deploy",
+    "cf:migrate": "wrangler d1 migrations apply fretboard --remote"
   },
   "dependencies": {
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251121.0",
     "@types/node": "22.10.2",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
