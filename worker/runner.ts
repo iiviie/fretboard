@@ -119,12 +119,16 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     // Never point a track at media that isn't there.
     const [a, mu] = await Promise.all([env.MEDIA.head(audioKey), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
     if (!a || !mu) return error(409, 'upload the media first (PUT /api/runner/media/<key>)');
+    const before = await env.DB.prepare('SELECT audio_key, multi_key FROM tracks WHERE id = ?').bind(id).first<{ audio_key: string | null; multi_key: string | null }>();
     await env.DB.prepare(
       `INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
        ON CONFLICT (id) DO UPDATE SET info = excluded.info, audio_key = excluded.audio_key, multi_key = excluded.multi_key, updated_at = excluded.updated_at`,
     )
       .bind(id, info, audioKey, multiKey, now)
       .run();
+    // Media a track no longer names is removed (keys are per track, so nothing else uses them).
+    const replaced = [before?.audio_key, before?.multi_key].filter((k): k is string => !!k && k !== audioKey && k !== multiKey);
+    if (replaced.length) await env.MEDIA.delete(replaced);
     return json({ ok: true });
   }
 

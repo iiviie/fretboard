@@ -323,6 +323,21 @@ describe('the Worker’s routes', () => {
     expect(r).toMatchObject({ status: 409, body: { job: '00000000000000aa' } });
   });
 
+  it('removes the media a track no longer names when the runner replaces it', async () => {
+    const env = testEnv();
+    const k = (dir: string, h: string, ext: string) => `${dir}/a-b.${h.repeat(16)}.${ext}`;
+    for (const key of [k('audio', '1', 'm4a'), k('audio', '2', 'm4a'), k('multi', '1', 'webm')]) await env.MEDIA.put(key, 'x');
+    const put = (audioKey: string, multiKey: string | null) => call(env, 'PUT', '/api/runner/tracks/a-b', { runner: true, body: { info: { id: 'a-b' }, audioKey, multiKey } });
+    expect((await put(k('audio', '1', 'm4a'), k('multi', '1', 'webm'))).status).toBe(200);
+    expect(env.MEDIA.objects.size).toBe(3);
+    // The same keys again: nothing removed.
+    expect((await put(k('audio', '1', 'm4a'), k('multi', '1', 'webm'))).status).toBe(200);
+    expect(env.MEDIA.objects.size).toBe(3);
+    // A new audio file, and no split any more: the old audio and the old split go.
+    expect((await put(k('audio', '2', 'm4a'), null)).status).toBe(200);
+    expect([...env.MEDIA.objects.keys()]).toEqual([k('audio', '2', 'm4a')]);
+  });
+
   it('serves a song the runner uploaded, with the track overlaid and the request’s job and checks', async () => {
     const env = testEnv();
     const track = { id: 'a-b', duration: 100, source: { title: 't', uploader: 'u', url: 'https://x' }, stems: [], stemsReady: false };

@@ -176,7 +176,8 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
   `Content-Type` by extension (audio/mp4, audio/webm) and `Cache-Control: public, max-age=31536000,
   immutable`. Keys: `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
 - `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey }`: keys must be this track's, and the
-  objects must already be in R2 (409 otherwise).
+  objects must already be in R2 (409 otherwise). After the upsert, the track's previous
+  `audio_key` / `multi_key` objects are deleted from R2 when they changed (keys are per track).
 - `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body } }` (replaces all plays,
   in one batch). `entry`, `detail` and each play may be an object or that object already as JSON
   text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
