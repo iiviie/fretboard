@@ -32,7 +32,7 @@ Each song has one id, `trackIdFor(artist, title)` from `server/audio.ts`. Its ch
 
 ## Stages and gates
 
-All thresholds live in `server/pipeline/thresholds.ts`, each with the songs that justify it.
+All thresholds live in `server/pipeline/thresholds.ts`, each with the songs that justify it. **They were calibrated on these six songs and are not yet validated out of sample**: the songs that set a number are also judged by it. Every report shows each gate's raw value (`npm run song -- report`), so a new song's numbers can be read against the thresholds directly.
 
 - A **hard** gate that fails makes the stage fail.
 - A **soft** gate that fails, or any gate that couldn't be measured, makes it warn.

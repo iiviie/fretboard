@@ -1,5 +1,8 @@
 /**
- * Every number the song pipeline judges by, in one place. They are provisional: each says which
+ * Every number the song pipeline judges by, in one place. CALIBRATED ON 6 SONGS AND NOT YET
+ * VALIDATED OUT OF SAMPLE: the same six songs set the numbers and are judged by them. Every report
+ * shows each gate's raw value, so a new song's numbers can be read against these directly.
+ * They are provisional: each says which
  * measured songs justify it (recon of 2026-11-22: Wicked Game and First Love / Late Spring, the
  * two polished songs; Aerials, The Man Who Sold the World, Never Too Late and Iss Tarah, which
  * today's system gets wrong in different ways). Change a number here, re-run `npm run song --
