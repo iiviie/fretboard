@@ -875,7 +875,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           </b>
           <span className="beats" aria-hidden="true">
             {Array.from({ length: score.beatsPerBar }, (_, i) => (
-              <i key={i} className={playing && now?.beat === i ? 'on' : ''} />
+              <i key={i} className={playing && now?.beat === i && (!useRec || shownState.beats) ? 'on' : ''} />
             ))}
           </span>
           {loopBars > 0 && (
