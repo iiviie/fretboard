@@ -218,18 +218,14 @@ Rules for every repair:
 - Nothing to repair for the mixer.
 - A re-split with `--shifts > 1` might separate more cleanly, at a cost.
 
-### Copies to replace with exports
+### Shared code (no copies)
 
-Each copy below is marked `TODO(pipeline)` in the code.
+The pipeline and the app run the same code, so they can't disagree:
 
-- `server/pipeline/run.ts`:
-  - `run()`, `PY`, `DEMUCS_ENV` and `BIN_PATH` are copies from `server/audio.ts`.
-  - `runSync()` copies `server/audio.ts` `sync()` but takes the stems choice as a parameter instead of using whatever files exist. Export a stems-parameterised `sync()` from `server/audio.ts` and make the app's call pass its own choice.
-- `server/pipeline/select.ts`:
-  - `scoreCandidates()` / `findSourcePick()` / `REJECT` copy `findSource`'s scoring in `server/audio.ts`. Split `findSource` into search + score, and export the score.
-  - `ugScore` / `viewLabel` and the grouping in `appChordsPick()` copy `score` / `viewLabel` / `groupHits` in `src/components/SearchPage.tsx`. Move them to `src/lib`.
-- `server/pipeline/build.ts`: `notesRequest()` copies the note-request builder in `src/components/ScorePage.tsx`. Move it to `src/lib` (for example `src/lib/track.ts` beside `chordSyncRequest`).
-- `server/pipeline/build.ts` (`recordingStage`): downloading a pinned URL repeats `ensureTrack`'s yt-dlp call. Export a "download this URL to this id" helper from `server/audio.ts`.
+- `server/audio.ts`: `run`, `PY`, `DEMUCS_ENV`, `BIN_PATH`, `searchSoundCloud`, `downloadTrack` (one link to one track id) and `syncWithStems` (the aligner with its stems as a parameter; the app's `sync` passes its own choice).
+- `server/sourcePick.ts`: how SoundCloud hits are scored and filtered (the app's `findSource` and `resolve`).
+- `src/lib/ugSearch.ts`: the search page's `score`, `viewLabel` and `groupHits` (which chords version the app opens).
+- `src/lib/track.ts`: `chordSyncRequest` and `notesSyncRequest` (what the chords page and the tab page send to the aligner).
 
 ### Not built at all yet
 
