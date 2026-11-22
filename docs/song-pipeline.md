@@ -156,14 +156,16 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
 
 ### Current verdicts
 
-| song | chords | tab | recording |
+Milestone 1 → milestone 2 (chords, tab, recording):
+
+| song | milestone 1 | milestone 2 | what changed it |
 |---|---|---|---|
-| Wicked Game | synced | synced | ok |
-| First Love / Late Spring | synced | synced | ok |
-| Aerials | synced (since R2: beat grid repaired) | synced (since R3: tempo map) | ok |
-| The Man Who Sold the World | synced | synced | ok-unlisted-cut |
-| Never Too Late | unsynced (fit − even 0.065, bass 0.30) | unsynced (onsetWithin60ms 0.004) | ok (since R1: the right copy) |
-| Iss Tarah | unsynced (no recording) | none | none |
+| Wicked Game | synced, synced, ok | synced, synced, ok | – (numbers up: harmonic chroma) |
+| First Love / Late Spring | synced, synced, ok | synced, synced, ok | – |
+| Aerials | synced-beats-unreliable, unsynced (crash), ok | synced, synced, ok | beat-grid repair (107.7 → 161.5 vs 159); tab on the tempo map's main tempo (161 instead of the intro's 74) |
+| The Man Who Sold the World | synced, synced, ok-unlisted-cut | synced, synced, ok-unlisted-cut | – (tab now on the 4-stem split: 0.809) |
+| Never Too Late | unsynced, unsynced, fail | unsynced, unsynced, ok | the right recording (poisxn, 206.0 s); its chords and tab still fail their gates |
+| Iss Tarah | unsynced, none, fail | unsynced, none, none | the remix is no longer used; no qualifying recording |
 
 Run `npm run song -- report` for every number.
 
