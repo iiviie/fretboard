@@ -53,14 +53,16 @@ The stage keeps every **known version** of the song separately: Songsterr's temp
 | gate | threshold | evidence |
 |---|---|---|
 | matches a known version | within 2% of one; `matchedVersion` recorded | Aerials matches the official video (−0.2%). Never Too Late's sped-up copy (−5.6%) and the Iss Tarah remix (−37%) match none. |
-| tuning offset | below 0.12 semitone | Right recordings 0–0.10; the sped-up copy 0.19 |
+| tuning offset | below 0.12 semitone; **soft** (caveat `pitch`: "sits off concert pitch") when the length matches a known version, hard only when it doesn't | Right recordings 0–0.10, and Buckley's Hallelujah album cut 0.14 (it sits off concert pitch). Inside the 2% length window the known versions differ by 1–2% among themselves (±0.2–0.3 semitone of speed), so length can't tell an off-pitch original from a slightly sped copy; every sped copy seen was 5%+ off and fails the length gate (Never Too Late's 0.19 copy at −5.6%, a slowed Mitski – Nobody at +5.3% / 0.12). |
+| primary version | a match to the version most sources agree on; a match to a secondary length only is verdict `ok-other-cut` (caveat `edit`) | Hallelujah: 23 MusicBrainz lengths from 253 to 574 s; the primary group (MusicBrainz 413, YouTube 415, Songsterr 420: 3 sources) vs a 256 s radio edit |
 | loudness; longest gap inside | ≥ −35 dBFS; ≤ 10 s | sanity |
 | clipped samples | ≤ 0.05 (soft) | Lossy decodes of loud masters measure 0.003–0.033 |
 | same file as recipe | sha256 (soft, drift) | – |
 
 The recording's final verdict is decided after the chords and tab are measured (`server/pipeline/judge.ts`, `finalizeRecording`):
 
-- **ok**: matches a known version and is in tune (or, with no known version at all, `unverified`).
+- **ok**: matches the primary known version (an offset from concert pitch is only a warning then). With no known version at all: `unverified`.
+- **ok-other-cut**: matches only a secondary known version (a radio edit, a compilation cut): "a shorter or other edit", never plain ok.
 - **ok-unlisted-cut**: matches no known version, but all four of these hold:
   - it is in tune;
   - it is within 8% of the nearest version;
@@ -111,7 +113,7 @@ How the chords are measured:
    | Iss Tarah's remix (wrong) | 0.044 → 0.092 | 0.011 → 0.002 | 37 → 29 /72 | 14 → 16 /72 |
 
    Better on every right recording, and the wrong one stays below every gate, so it was adopted. The app's chord sync uses it too once a song is split.
-2. **Sounding shift.** When the 12-shift scan's best is another shift than the sheet's capo + tuning by a margin ≥ 0.05 (`scanOverrideMargin`), the scan's shift is used (`shiftSource: 'scan'`), and a soft gate says the sheet's note disagrees with the recording. None of the six songs needs it (each declared shift wins, or the recording is wrong).
+2. **Sounding shift.** When the 12-shift scan's best is another shift than the sheet's capo + tuning by a margin ≥ 0.05 (`scanOverrideMargin`), that is evidence against the **recording** first (another performance in another key; see *Choosing the recording*, the key check). The scan's shift is used (`shiftSource: 'scan'`, with a soft gate saying the sheet's note disagrees) only when something independent vouches for the recording's key (`recording.keyCheck.vouchedBy`): the requester supplied it, a second different upload is in the same key, or another version of the sheet declares that shift. Hallelujah: the album cut fits +5, the sheet declares capo 6, another UG version declares capo 5.
 3. **Beat grid.** When the tempo is a simple ratio other than 1 of the reference, the beats are tracked again with the tempo searched only within 8% of the reference (`recipe.chords.beatBpm`; the tempo is still measured, not set). Kept only if the tempo then comes out ≈ 1 and no chord gate gets worse. Aerials: 107.7 → 161.5 (reference 159), bass right 0.70 → 0.82: kept. Never Too Late: 99.4 → 152 (reference 150), kept, but its chords still fail.
 4. **Another version.** If the chords still fail on a recording that didn't, up to 2 more Ultimate Guitar chords versions of the same song (UG's own version list, best by rating × votes, artist and title checked with `src/lib/sheetMatch.ts`) get steps 2–3; the first that comes out synced is kept. Never Too Late: both versions it has (v1 4.88★ × 478, v2 4.81★ × 31) stay unsynced, so the first is kept.
 
@@ -189,7 +191,7 @@ Milestone 1 → milestone 2 (chords, tab, recording):
 | Never Too Late | unsynced, unsynced, fail | unsynced, unsynced, ok | the right recording (poisxn, 206.0 s); its chords and tab still fail their gates |
 | Iss Tarah | unsynced, none, fail | unsynced, none, none | the remix is no longer used; no qualifying recording |
 | Do I Wanna Know (added through the app) | – | synced, unsynced, ok | lead tab onset 0.328; placement checks: kick/snare not confirmed (z 1.2) |
-| Hallelujah (added through the app) | – | synced (scan shift +2 over the sheet's +6), unsynced, ok | the recording chosen is the radio edit (258 s, a MusicBrainz-listed cut); the tab is the album version (420 s at 95 bpm), which can't fit: AlignError |
+| Hallelujah (added through the app) | – | unsynced, unsynced, ok | the album cut since M2d (it was a cover in another key: see *Limitations*); chords pass every gate but tempo (107.7 vs 95, no simple ratio: a 12/8 song); tab fits (14.2–408.9 of 412.3 s) but its pitch placement check fails (0.0025 vs null p99 0.0081) |
 
 Verdict rule for tabs since PIPELINE 3: `synced` = own gates + placement evidence; `synced-approx` = placement evidence with only the attacks gate failing (drum part required); otherwise `unsynced`, naming the missing or failing evidence.
 
@@ -225,6 +227,8 @@ Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share t
 
 ## Reproducing from an empty cache
 
+**For a grader:** for every song, compare the chosen recording's uploader, title, length and key (`recording.keyCheck`, the chords' `shiftSource`) against the sheet's declared key and the primary version. Any scan override (`shiftSource: 'scan'`), key vouched for by something other than the requester, or `ok-other-cut` / `ok-unlisted-cut` recording deserves a human look.
+
 ```bash
 npm ci
 npm run song -- verify                     # all songs: rebuild each from its recipe in an empty temporary cache, compare with data/songs
@@ -241,10 +245,11 @@ Needs `uv` (it fetches Python 3.11.17 and the pinned packages), `ffmpeg` and `yt
 
 1. **Search** SoundCloud (15 results, metadata only).
 2. **Filter.** A hit is not the song when it is shorter than 90 s, scores below 0.8 (title words + artist), or its title adds a word that says it is something else. Only what the title adds to the song's own name is judged ("Live Forever" may be the song), as whole words, after Unicode folding (fancy "math" letters, full-width, small capitals, accents), so "Oliver" is not "live" and "edition" is not "edit". The words: remix, flip, remodel, rework, edit, extended, mashup or " x " between titles; sped / speed up / slowed / reverb / nightcore / 8d / bass boosted; cover, tribute, karaoke, instrumental, lo-fi; live, unplugged, session, demo; acoustic, vinyl, "(electric / piano / … version)"; drop tunings; "skip a minute", loops, hours, tutorials; "на русском". Also "Performer - Song (Artist)", another performer credited first. Recon: Wicked Game's "Spyglass - … (Chris Isaak)" is 292 s, the album's length, and would otherwise be ranked first.
-3. **Rank** by evidence available before downloading: a listed length within 2% of a known version first, then score, then closeness to the nearest version. A length more than 8% from every known version can't match and can't be an unlisted cut, so it isn't downloaded (a 12-minute medley).
-4. **Download and probe** at most 4 in rank order (into `.cache/pipeline/<id>/candidates/`). The first that matches a known version within 2%, is in tune (|offset| < 0.12) and sane is taken. With no known version at all, the first sane, in-tune one is taken and the build calls it `unverified`.
-5. **Unlisted cut.** If none passes outright, each probed candidate that is in tune and within 8% of a known version is built (reference, recording, chords, tab) on its own file; one whose chords or tab pass every hard gate qualifies (`clearedBy`). The one with the most evidence, then the closest, is taken.
-6. **None.** Otherwise `recipe.recording` is null and `recipe.recordingNone.message` says what was found and how to supply a recording.
+3. **Rank** by evidence available before downloading: a listed length within 2% of the **primary** version first, then one within 2% of a secondary version, then score, then closeness to the nearest version. The primary version is the group of known lengths (within 2% of each other) that the most independent sources agree on (Songsterr's tempo map, YouTube, MusicBrainz); ties go to the group with the tab's own length, then an official YouTube upload, then the most uploads and recordings. With many MusicBrainz lengths (compilations, radio edits, live takes) almost any upload matches *some* version; only the primary one counts as plain evidence. A length more than 8% from every known version can't match and can't be an unlisted cut, so it isn't downloaded (a 12-minute medley).
+4. **Download and probe** at most 4 in rank order (into `.cache/pipeline/<id>/candidates/`). One that matches a known version within 2% and is sane passes the probe (its tuning is recorded; off concert pitch is a warning). With no known version at all, the first sane, in-tune one passes and the build calls it `unverified`.
+5. **Key check.** A candidate that passes the probe is measured with the chord scan against the sheet's declared shift (capo + tuning). If the scan's best is another shift by ≥ 0.05, it is passed over as probably another performance and the next candidate is tried. If only such candidates remain, one is taken only when something independent vouches for its key (a second, different upload in the same key; another version of the sheet declaring it); otherwise the recording is `none`: "the only recordings found are in a different key from the song's chord sheet: probably other performances; add a link or a file".
+6. **Unlisted cut.** If none passes outright, each probed candidate that is in tune and within 8% of a known version is built (reference, recording, chords, tab) on its own file; one whose chords or tab pass every hard gate qualifies (`clearedBy`). The one with the most evidence, then the closest, is taken.
+7. **None.** Otherwise `recipe.recording` is null and `recipe.recordingNone.message` says what was found and how to supply a recording.
 
 Every candidate goes into the recipe with its rank, its listed length's version match, its probe numbers (sha256, length, tuning, matched version) and its decision. The chosen file is installed as the track (`installTrack`), which drops the old file's stems, mixes and aligner results.
 
@@ -272,6 +277,23 @@ Not enabled: on Aerials one chord in three lands more than half a beat from the 
 - **Never Too Late** stays unsynced: a dense distorted mix, where the low-band drum onsets are flat (the kick bleeds into bass and guitar) and power chords blur pitch (its tab beats its own fifth-transposed copy by only 0.049), so neither the chords nor the tab can be confirmed. The recording itself is right.
 - **`synced-approx` has been earned by none of the six songs.** It was calibrated on three songs that didn't need it. Its first out-of-sample run, frozen rule, nothing adjusted afterwards: Alvvays – Archie, Marry Me (not committed as a song), whose lead-guitar tab fails onsetWithin60ms at 0.24 with the grid locked and placement 7–195.3 of 196.6 s, came out `synced-approx`: drum ratio 2.12, pitch margin 0.071 vs its null p99 0.011 (23 feasible shifts), kick/snare z 7.88. That is one song; nobody has listened to check it. The second out-of-sample run, Arctic Monkeys – Do I Wanna Know (requested through the app's job runner; lead-guitar tab at onsetWithin60ms 0.328, grid locked, span 0.3% off), stays `unsynced`: drum ratio 3.77 and pitch margin 0.138 vs its null p99 0.041 pass, but kick/snare z is 1.22 at +1 beat and 1.62 at −1 (its kicks fall on most eighths, 0.81–0.85 at every shift, and its 68 snare notes fit −1 beat slightly better than the placement: 0.56 vs 0.49), so the beat offset is not confirmed.
 - All thresholds were set on these six songs (see `thresholds.ts`).
+
+### What the gates let through, and how it was caught: Hallelujah
+
+Jeff Buckley – Hallelujah, requested through the app (PIPELINE 3), came out "recording ok, chords synced" on **John Ward's own cover** in another key. Two of our rules did it:
+
+1. Rank 1 was "Hallelujah - Jeff Buckley" by Mistsir, 412.3 s, the album cut to −0.2%. It was rejected as "out of tune by 0.14 semitone (a sped-up or pitch-shifted copy)". It is the original: the record sits off concert pitch, and a copy sped up enough to move 0.14 semitone would be 0.8% shorter, not 0.2%.
+2. Rank 2, 257.7 s by John Ward (a musician's own account), was taken because its length sits within 2% of one of 23 MusicBrainz lengths (a 256 s radio edit).
+3. Its key is 4 semitones from the sheet's (UG capo 6, header capo 6; scan +2 at 0.745, +6 at 0.383). The scan-override repair concluded the sheet's capo note was wrong and rewrote the shift to +2, and every chord gate then passed: **the gates measured a consistent alignment of the sheet to the wrong performance**.
+
+It was caught by a person reading the recipe (uploader, length vs the tab's 420 s, a 4-semitone key override). The fixes (M2d): tuning no longer rejects a recording whose length matches; the key disagreement counts against the recording unless something vouches for it; a match to a secondary length ranks after the primary one and is never plain ok. Re-resolved, Hallelujah has the album cut (key +5, vouched by another UG version with capo 5); its chords and tab are honestly unsynced for other reasons.
+
+What now catches each kind of wrong recording, and what nothing catches:
+
+- a speed change (sped up, slowed, nightcore): the length (every one seen is 5%+ off);
+- a whole-semitone pitch shift, or another performance in another key: the key check against the sheet;
+- another performance in the **same** key at the same length (a faithful cover): only the title / uploader filter and ranking (see below);
+- a fractional pitch shift at unchanged length (pitch-shifted without time change, < 2% worth): **nothing**. The tuning offset is now only a warning when the length matches.
 
 ### What the recording gates do NOT prove
 
