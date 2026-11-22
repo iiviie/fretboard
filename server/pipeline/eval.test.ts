@@ -26,6 +26,12 @@ describe('evaluation expectations', () => {
   it('checks the transpose a page shows, the controls and a refused request', () => {
     expect(checkExpectation({ kind: 'chords-when-synced', displayTranspose: -4 }, out(null)).ok).toBe(true);
     expect(checkExpectation({ kind: 'chords-when-synced', displayTranspose: 0 }, out(null)).ok).toBe(false);
+    // synced at the right transpose; synced at another; unsynced with a named gate, or with none.
+    expect(checkExpectation({ kind: 'chords-transpose', displayTranspose: -4 }, out(null)).ok).toBe(true);
+    expect(checkExpectation({ kind: 'chords-transpose', displayTranspose: 0 }, out(null)).ok).toBe(false);
+    const unsynced = (gates: unknown[]) => ({ report: { overall: { chords: 'unsynced' }, stages: { recording: { measurements: {} }, chords: { measurements: { displayTranspose: -4 }, gates } } } }) as unknown as Outcome;
+    expect(checkExpectation({ kind: 'chords-transpose', displayTranspose: -4 }, unsynced([{ name: 'fit − evenlySpread', ok: false }])).ok).toBe(true);
+    expect(checkExpectation({ kind: 'chords-transpose', displayTranspose: -4 }, unsynced([])).ok).toBe(false);
     expect(checkExpectation({ kind: 'tab-controls-refused', controls: ['x1.02', 'cross-song'] }, out(null, { controls: { 'x1.02': { confirmed: false, detail: '' }, 'cross-song': { confirmed: true, detail: 'all ok' } } })).ok).toBe(false);
     expect(checkExpectation({ kind: 'request-refused', pattern: 'not "The Testers' }, { error: 'The chord sheet linked is "X – Y", not "The Testers – Made Up"' }).ok).toBe(true);
     expect(checkExpectation({ kind: 'request-refused', pattern: 'not' }, out(null)).ok).toBe(false);

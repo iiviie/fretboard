@@ -34,7 +34,8 @@ export type Expectation =
   | { kind: 'chords-when-synced'; displayTranspose: number; why?: string }
   | { kind: 'tab-controls-refused'; controls: ('x1.02' | 'cross-song')[]; why?: string }
   | { kind: 'request-refused'; pattern: string; why?: string }
-  | { kind: 'recording-verdict-not'; verdicts: string[]; why?: string };
+  | { kind: 'recording-verdict-not'; verdicts: string[]; why?: string }
+  | { kind: 'chords-transpose'; displayTranspose: number; why?: string };
 
 export interface Outcome {
   recipe?: Recipe;
@@ -74,6 +75,16 @@ export function checkExpectation(e: Expectation, o: Outcome): { ok: boolean; det
       const d = o.report?.stages.chords.measurements.displayTranspose;
       if (v !== 'synced' && v !== 'synced-beats-unreliable' && v !== 'synced-approx') return { ok: true, detail: `chords ${v}` };
       return { ok: d === e.displayTranspose, detail: `chords ${v}, displayTranspose ${d}` };
+    }
+    case 'chords-transpose': {
+      // The transpose must be measured and right; chords then either sync with it, or are
+      // unsynced for a chord gate that says why. Never synced at another transpose.
+      const v = o.report?.overall.chords;
+      const d = o.report?.stages.chords.measurements.displayTranspose;
+      if (d !== e.displayTranspose) return { ok: false, detail: `chords ${v}, displayTranspose ${d ?? 'not measured'}` };
+      if (v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx') return { ok: true, detail: `chords ${v}, displayTranspose ${d}` };
+      const failed = (o.report?.stages.chords.gates ?? []).filter((g) => g.ok === false).map((g) => g.name);
+      return failed.length ? { ok: true, detail: `chords ${v} (${failed.join('; ')}), displayTranspose ${d}` } : { ok: false, detail: `chords ${v} with no chord gate failing, displayTranspose ${d}` };
     }
     case 'recording-verdict-not': {
       const v = o.report?.overall.recording ?? 'none';

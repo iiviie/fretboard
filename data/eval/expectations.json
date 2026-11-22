@@ -11,7 +11,8 @@
     { "kind": "recording-length", "sec": 181.5, "tol": 0.02, "allowNone": true, "why": "the complete cut (10 releases, 2 uploads)" }
   ],
   "green-day-basket-case@158367": [
-    { "kind": "chords-when-synced", "displayTranspose": -4, "why": "sheet 158367 is written in G shapes with no capo; the record sounds in Eb" }
+    { "kind": "recording-length", "sec": 181.5, "tol": 0.02, "why": "a sheet in other shapes must not throw out the primary-length upload (PIPELINE 5 first run: it took a 172.1 s secondary cut, 0.23 semitone off, whose key was only inconclusive)" },
+    { "kind": "chords-transpose", "displayTranspose": -4, "why": "sheet 158367 is written in G shapes with no capo; the record sounds in Eb: synced with -4, or unsynced for a named chord gate, never synced at 0" }
   ],
   "oasis-wonderwall": [
     { "kind": "recording-uploader-slug-not", "slugs": ["oasis-garage-band-cover"], "why": "a self-described cover account" }
@@ -20,7 +21,7 @@
     { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "only remixes and covers found so far" }
   ],
   "the-animals-house-of-the-rising-sun": [
-    { "kind": "recording-length", "sec": 268, "tol": 0.03, "allowNone": true, "why": "the primary version (~30 releases at 264-272 s), not the 248 s tab length" }
+    { "kind": "recording-verdict-not", "verdicts": ["ok"], "why": "nobody knows whether the 248 s upload (the tab's length, a secondary version; ~30 releases sit at 264-272 s) is the original: its identity is unknown, so a secondary-length match (ok-other-cut) is the honest ceiling, never plain ok. Was 'primary or none' until PIPELINE 5's first run, which asserted more than is known" }
   ],
   "ben-e-king-stand-by-me": [
     { "kind": "recording-none-message", "pattern": "protected", "allowRecording": true, "why": "the artist's own uploads are DRM-protected: a none must say so" },
