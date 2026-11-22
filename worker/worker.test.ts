@@ -253,6 +253,39 @@ describe('the Worker’s routes', () => {
     expect(cat.body.jobs.map((j: { position: number }) => j.position)).toEqual([7, 6, 5, 4, 3, 2, 1, 0]);
   });
 
+  it('holds the rules under parallel requests: one job for the same song, and dismissing doesn’t give a day back', async () => {
+    let t = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => (t += 7));
+    const env = testEnv();
+    const same = await Promise.all(Array.from({ length: 4 }, (_, i) => call(env, 'POST', '/api/songs', { sid: `p${i}`, body: { artist: 'Radiohead', title: 'Creep' } })));
+    expect(same.map((r) => r.status)).toEqual([202, 202, 202, 202]);
+    expect(new Set(same.map((r) => r.body.job.id)).size).toBe(1);
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM jobs').get()).toEqual({ n: 1 });
+    // Five finished and dismissed: the sixth is still refused today.
+    env.DB.raw.prepare(`UPDATE jobs SET state = 'failed', ended_at = 1, sid = 'd'`).run();
+    for (let i = 1; i <= 4; i++) expect((await call(env, 'POST', '/api/songs', { sid: 'd', body: { artist: 'A', title: `S${i}` } })).status).toBe(202);
+    env.DB.raw.prepare(`UPDATE jobs SET state = 'failed', ended_at = 1`).run();
+    for (const r of env.DB.raw.prepare('SELECT id FROM jobs').all()) expect((await call(env, 'DELETE', `/api/songs/jobs/${r.id}`, { sid: 'd' })).status).toBe(200);
+    expect((await call(env, 'GET', '/api/songs', { sid: 'd' })).body.jobs).toEqual([]);
+    expect((await call(env, 'POST', '/api/songs', { sid: 'd', body: { artist: 'A', title: 'S6' } })).status).toBe(429);
+  });
+
+  it('says why when the INSERT finds the queue changed since it was read', async () => {
+    const env = testEnv();
+    // Another request for the song lands between the read and the INSERT.
+    const prep = env.DB.prepare.bind(env.DB);
+    let sneaked = false;
+    (env.DB as { prepare: typeof prep }).prepare = (sql: string) => {
+      if (!sneaked && /^\s*INSERT INTO jobs/.test(sql)) {
+        sneaked = true;
+        insert(env.DB, { ...row('00000000000000aa', 'radiohead-creep', 'queued', 1), request_key: 'other' });
+      }
+      return prep(sql);
+    };
+    const r = await call(env, 'POST', '/api/songs', { sid: 's', body: { artist: 'Radiohead', title: 'Creep' } });
+    expect(r).toMatchObject({ status: 409, body: { job: '00000000000000aa' } });
+  });
+
   it('serves a song the runner uploaded, with the track overlaid and the request’s job and checks', async () => {
     const env = testEnv();
     const track = { id: 'a-b', duration: 100, source: { title: 't', uploader: 'u', url: 'https://x' }, stems: [], stemsReady: false };
@@ -294,6 +327,10 @@ describe('the Worker’s routes', () => {
     // Dismissed by the session that asked; nobody else.
     expect((await call(env, 'DELETE', `/api/songs/jobs/${req.body.job.id}`, { sid: 'other' })).status).toBe(403);
     expect((await call(env, 'DELETE', `/api/songs/jobs/${req.body.job.id}`, { sid: 's' })).status).toBe(200);
+    // Hidden from then on (the row stays, so the session's day still counts it).
+    expect((await call(env, 'GET', `/api/songs/jobs/${req.body.job.id}`, { sid: 's' })).status).toBe(404);
+    expect((await call(env, 'GET', '/api/songs/a-b', { sid: 's' })).body.checks).toEqual([]);
+    expect(env.DB.raw.prepare('SELECT dismissed_at FROM jobs WHERE id = ?').get(req.body.job.id)).toEqual({ dismissed_at: expect.any(Number) });
     // Removing a song is for an admin only.
     expect((await call(env, 'DELETE', '/api/songs/a-b', { sid: 's' })).status).toBe(403);
   });

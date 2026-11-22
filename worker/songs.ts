@@ -27,7 +27,7 @@ const SONG_ID = /^[a-z0-9-]{1,100}$/;
 export async function catalogRoute(env: Env, who: Who): Promise<Response> {
   const [songs, requests, active] = await env.DB.batch([
     env.DB.prepare(`SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title FROM songs`),
-    env.DB.prepare(`SELECT id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts FROM jobs WHERE kind = 'request' ORDER BY created_at, id`),
+    env.DB.prepare(`SELECT id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts FROM jobs WHERE kind = 'request' AND dismissed_at IS NULL ORDER BY created_at, id`),
     env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
   ]);
   const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null }[];
@@ -45,7 +45,7 @@ export async function detailRoute(env: Env, id: string): Promise<Response> {
   const [song, active, done] = await env.DB.batch([
     env.DB.prepare('SELECT detail FROM songs WHERE id = ?').bind(id),
     env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') AND target = ?`).bind(id),
-    env.DB.prepare(`SELECT * FROM jobs WHERE target = ? AND kind = 'request' AND state = 'done' AND view LIKE '%the song keeps%'`).bind(id),
+    env.DB.prepare(`SELECT * FROM jobs WHERE target = ? AND kind = 'request' AND state = 'done' AND dismissed_at IS NULL AND view LIKE '%the song keeps%'`).bind(id),
   ]);
   const row = song.results[0] as { detail: string } | undefined;
   if (!row) return error(404, 'that song isn’t in the catalog');
@@ -99,7 +99,40 @@ export async function playRoute(env: Env, id: string, u: URL): Promise<Response>
   return jsonText(t ? withFields(body, { track: trackOverlay(env, t) }) : body);
 }
 
-/** POST /api/songs: the local rules (validate, existing, join, 409, queue cap) plus a daily limit per session. */
+const ACTIVE_COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts';
+
+/**
+ * Why a new request can't be queued now, in the local order: a pending request for the song (the
+ * same one is joined, a different one waits), this session's day, the queue's cap. Null: it can.
+ */
+function refusal(activeRows: JobRow[], mine: number, id: string, key: string, inCatalog: boolean): Response | null {
+  const all = activeRows.map(queueJob);
+  const pendingRow = activeRows.find((j) => j.target === id && j.kind === 'request');
+  // The same request again joins it; a different one waits until it ends (its links are never dropped silently).
+  if (pendingRow) {
+    if (pendingRow.request_key === key) return json({ job: jobView(toJob(pendingRow), all, inCatalog), joined: true }, 202);
+    return json({ error: 'a request for this song is already running · try again when it ends', job: pendingRow.id }, 409);
+  }
+  if (mine >= REQUESTS_PER_DAY) return error(429, `that’s ${REQUESTS_PER_DAY} songs asked for from here today · ask again tomorrow`);
+  if (waiting(all) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
+  return null;
+}
+
+/** The queue as a request sees it: every unfinished job, and this session's requests in the last day. */
+async function queueNow(env: Env, sid: string | null, now: number) {
+  const [active, mine] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${ACTIVE_COLS} FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
+    env.DB.prepare(`SELECT count(*) AS n FROM jobs WHERE sid = ? AND kind = 'request' AND created_at > ?`).bind(sid, now - DAY),
+  ]);
+  return { activeRows: active.results as JobRow[], mine: (mine.results[0] as { n: number } | undefined)?.n ?? 0 };
+}
+
+/**
+ * POST /api/songs: the local rules (validate, existing, join, 409, queue cap) plus a daily limit per
+ * session. The checks are read first for their answers, and made again by the INSERT itself (one
+ * conditional statement), so parallel requests can't pass them; when it inserts nothing, the queue
+ * is read again to say why.
+ */
 export async function requestRoute(req: Request, env: Env, who: Who, now = Date.now()): Promise<Response> {
   const no = refuseType(req, 'json');
   if (no) return error(403, no);
@@ -107,43 +140,41 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
   if (!v.ok) return json({ error: v.error, field: v.field, errors: v.errors }, 400);
   const r = v.value;
   const id = trackIdFor(r.artist, r.title);
-  const [existing, active, mine] = await env.DB.batch([
-    env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title FROM songs WHERE id = ?`).bind(id),
-    env.DB.prepare(`SELECT id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
-    env.DB.prepare(`SELECT count(*) AS n FROM jobs WHERE sid = ? AND kind = 'request' AND created_at > ?`).bind(who.sid, now - DAY),
-  ]);
-  const song = existing.results[0] as { artist: string | null; title: string | null } | undefined;
+  const existing = await env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title FROM songs WHERE id = ?`).bind(id).first<{ artist: string | null; title: string | null }>();
+  const song = existing ?? undefined;
   if (song && !asksForChange(r)) return json({ song: id, existing: true });
   const { artist, title, ...request } = r;
-  const activeRows = active.results as JobRow[];
-  const all = activeRows.map(queueJob);
-  const pendingRow = activeRows.find((j) => j.target === id && j.kind === 'request');
-  // The same request again joins it; a different one waits until it ends (its links are never dropped silently).
-  if (pendingRow) {
-    if (pendingRow.request_key === requestKey(request)) return json({ job: jobView(toJob(pendingRow), all, !!song), joined: true }, 202);
-    return json({ error: 'a request for this song is already running · try again when it ends', job: pendingRow.id }, 409);
-  }
-  if (((mine.results[0] as { n: number } | undefined)?.n ?? 0) >= REQUESTS_PER_DAY)
-    return error(429, `that’s ${REQUESTS_PER_DAY} songs asked for from here today · ask again tomorrow`);
-  if (waiting(all) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
+  const key = requestKey(request);
+  const q = await queueNow(env, who.sid, now);
+  const no2 = refusal(q.activeRows, q.mine, id, key, !!song);
+  if (no2) return no2;
   if (request.audioUpload && !(await env.DB.prepare('SELECT 1 FROM uploads WHERE token = ? AND gone_at IS NULL').bind(request.audioUpload).first()))
     return json({ error: 'that uploaded file is gone (an upload is kept a day until it is used) · upload it again', field: 'audioUpload', errors: [{ field: 'audioUpload', error: 'that uploaded file is gone' }] }, 400);
   // An existing song keeps its names (the catalog's; the runner reads the recipe's own). The same id either way.
   const names = song?.artist && song?.title ? { artist: song.artist, title: song.title } : { artist, title };
   const job = newJob('request', { id, ...names }, request, now);
   const { request: _r, ...view } = job;
-  await env.DB.prepare(
-    `INSERT INTO jobs (id, kind, target, state, sid, uid, request, request_key, view, created_at, attempts) VALUES (?, 'request', ?, 'queued', ?, ?, ?, ?, ?, ?, 0)`,
+  const put = await env.DB.prepare(
+    `INSERT INTO jobs (id, kind, target, state, sid, uid, request, request_key, view, created_at, attempts)
+     SELECT ?1, 'request', ?2, 'queued', ?3, ?4, ?5, ?6, ?7, ?8, 0
+     WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE kind = 'request' AND target = ?2 AND state IN ('queued', 'running'))
+       AND (SELECT count(*) FROM jobs WHERE state = 'queued') < ?9
+       AND (SELECT count(*) FROM jobs WHERE sid = ?3 AND kind = 'request' AND created_at > ?10) < ?11`,
   )
-    .bind(job.id, id, who.sid, who.uid, JSON.stringify(request), requestKey(request), JSON.stringify(view), now)
+    .bind(job.id, id, who.sid, who.uid, JSON.stringify(request), key, JSON.stringify(view), now, QUEUE_CAP, now - DAY, REQUESTS_PER_DAY)
     .run();
-  return json({ job: jobView(job, [...all, job], !!song) }, 202);
+  if (!put.meta.changes) {
+    // Another request got in first: say why as the checks above would have.
+    const again = await queueNow(env, who.sid, now);
+    return refusal(again.activeRows, again.mine, id, key, !!song) ?? error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
+  }
+  return json({ job: jobView(job, [...q.activeRows.map(queueJob), job], !!song) }, 202);
 }
 
 /** GET /api/songs/jobs/:id */
 export async function jobRoute(env: Env, id: string): Promise<Response> {
   const row = await jobRow(env.DB, id);
-  if (!row || row.kind !== 'request') return error(404, 'no such request (requests are kept 14 days)');
+  if (!row || row.kind !== 'request' || row.dismissed_at != null) return error(404, 'no such request (requests are kept 14 days)');
   const [active, song] = await env.DB.batch([
     env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running')`),
     env.DB.prepare('SELECT 1 FROM songs WHERE id = ?').bind(row.target),
@@ -154,10 +185,11 @@ export async function jobRoute(env: Env, id: string): Promise<Response> {
 /** DELETE /api/songs/jobs/:id: the asking session's finished request (or any, for an admin). */
 export async function dismissRoute(env: Env, who: Who, id: string): Promise<Response> {
   const row = await jobRow(env.DB, id);
-  if (!row || row.kind !== 'request') return error(404, 'no such request');
+  if (!row || row.kind !== 'request' || row.dismissed_at != null) return error(404, 'no such request');
   if (!(row.sid && row.sid === who.sid) && !(await isAdmin(env, who))) return error(403, 'only the one who asked for it can dismiss it');
   if (row.state === 'queued' || row.state === 'running') return error(409, 'only a finished request can be dismissed');
-  await env.DB.prepare(`DELETE FROM jobs WHERE id = ? AND state IN ('done', 'failed')`).bind(id).run();
+  // Hidden, not deleted: it still counts toward the asking session's day (the sweep deletes it after 14 days).
+  await env.DB.prepare(`UPDATE jobs SET dismissed_at = ? WHERE id = ? AND state IN ('done', 'failed')`).bind(Date.now(), id).run();
   return json({ ok: true });
 }
 

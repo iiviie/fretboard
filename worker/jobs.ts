@@ -29,6 +29,8 @@ export interface JobRow {
   ended_at: number | null;
   lease_until: number | null;
   attempts: number;
+  /** Set when the person who asked took the finished request off their list (hidden from then on). */
+  dismissed_at?: number | null;
 }
 
 /** A stems job's view: a split for the mixer. */
@@ -72,7 +74,7 @@ export function jobView(j: Job, active: Job[], inCatalog: boolean) {
 
 export type JobView = ReturnType<typeof jobView>;
 
-const COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts';
+const COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts, dismissed_at';
 
 /** Jobs still to finish (queued or running), oldest first: all queue order needs. */
 export async function activeJobs(db: D1Database): Promise<JobRow[]> {

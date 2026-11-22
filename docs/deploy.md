@@ -106,7 +106,11 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
 - `POST /api/songs` (JSON) → same rules as `server/songs/routes.ts` (validateRequest, existing,
   join same request 202, 409 different request, queue cap 429) plus at most 5 new requests per
   session per 24 h (429 `that’s 5 songs asked for from here today · ask again tomorrow`; joining
-  or an existing song doesn't count). An `audioUpload` must name an upload whose file is still there
+  or an existing song doesn't count; a dismissed request still does). The checks are read first for
+  their answers and made again by the INSERT itself (`INSERT … SELECT … WHERE NOT EXISTS (a pending
+  request for the song) AND (queued jobs) < 8 AND (this session's requests in 24 h) < 5`), so
+  parallel requests can't pass them (parallel identical requests make one job, the rest join it);
+  when it inserts nothing the queue is read again to answer 202 join / 409 / 429. An `audioUpload` must name an upload whose file is still there
   (`gone_at` null; 400 otherwise). A refresh of an existing song carries the catalog's artist/title.
 - `POST /api/songs/uploads?name=` (audio/*, Content-Length required, ≤ 60 MB) → the private
   `UPLOADS` bucket, `uploads/<64-hex token>` (customMetadata `{ name, sid }`; never in the public media bucket) → `{ upload, name, durationSec: null }`;
@@ -117,7 +121,9 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   `there’s no room for more uploads right now · try again in a few hours`). Then the file goes to
   R2; if that fails the row is deleted again.
 - `GET /api/songs/jobs/:id` → jobView (request jobs only); `DELETE` → own session's finished job
-  (or admin; 403 for anyone else, 409 while it runs).
+  (or admin; 403 for anyone else, 409 while it runs). Dismissing sets `dismissed_at`: the job is
+  hidden everywhere (404 here, not in the catalog's jobs or a song's checks) but kept, so it still
+  counts toward the session's day; the sweep deletes it with the other finished jobs.
 - `DELETE /api/songs/:id` → admin only (403 otherwise; 409 while a job for it runs). Removes the song
   and its plays; its track and media stay.
 - `GET /api/stems/:track` → `{ state: none|running|ready|error, progress, stems }`, plus
