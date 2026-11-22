@@ -91,6 +91,9 @@ const VOICE_GAP = 10;
 /** About how wide a chord name is (mono, 14.5px, with its chip's 3px either side), for keeping neighbours apart. */
 const chordWidth = (name: string) => name.length * 8.8 + 12;
 
+/** The bar times (and voice) of every part lined up this session, by song: another part shows on them while it lines up. */
+const linedUp = new Map<string, { bars: number[]; secondsPerBeat: number; contour: NoteSync['contour'] }>();
+
 function ScoreView({ score, href }: { score: Score; href: string }) {
   const learning = learningFor(href);
   const title = learning?.title ?? score.title.replace(/\s+tabs?$/i, '');
@@ -137,19 +140,37 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
   const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
 
+  // While this part lines up (half a minute the first time), the tape stays a tape: on the bar
+  // times of a part of the same song already lined up (parts share their bars), else on the
+  // notation's own tempo, without the recording's chords and words until the real times come.
+  const song = score.id.replace(/-\d+$/, '');
+  if (sync) linedUp.set(song, { bars: sync.bars, secondsPerBeat: sync.secondsPerBeat, contour: sync.contour });
+  const before = !sync ? linedUp.get(song) : undefined;
+  const borrowed = before && before.bars.length === score.measures.length ? before : null;
+  const timing = sync ?? borrowed;
+  /** How the tape's times are known: lined up, borrowed from another part, or only the notation's tempo. */
+  const clockKind: 'synced' | 'borrowed' | 'notation' = sync ? 'synced' : borrowed ? 'borrowed' : 'notation';
+  const timed = clockKind !== 'notation';
+
   // Beat ⇄ second map through every placed note and bar line.
   const clock = useMemo(() => {
-    if (!sync) return null;
-    const pts = sounding.map(({ e }, k) => ({ beat: e.t, time: sync.times[k] }));
-    sync.bars.forEach((t, b) => score.measures[b] && pts.push({ beat: score.measures[b].start, time: t }));
-    const end = sync.bars[sync.bars.length - 1] + (score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar) * sync.secondsPerBeat;
+    if (!timing) return null;
+    const pts = sync ? sounding.map(({ e }, k) => ({ beat: e.t, time: sync.times[k] })) : [];
+    timing.bars.forEach((t, b) => score.measures[b] && pts.push({ beat: score.measures[b].start, time: t }));
+    const end = timing.bars[timing.bars.length - 1] + (score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar) * timing.secondsPerBeat;
     pts.push({ beat: score.totalBeats, time: end });
     return beatClock(pts);
-  }, [sync, sounding, score]);
+  }, [sync, timing, sounding, score]);
+  // Only the notation: the tape runs on its tempo from 0:00 (nothing of the recording is placed on it).
+  const notationClock = useMemo(
+    () => (clock ? null : beatClock([{ beat: 0, time: 0 }, { beat: score.totalBeats, time: (score.totalBeats * 60) / score.bpm }])),
+    [clock, score],
+  );
+  const tapeClock = clock ?? notationClock;
   // Real start time of every event (rests included), for the tape.
-  const eventTimes = useMemo(() => (clock ? events.map((e) => clock.toTime(e.t)) : null), [clock, events]);
+  const eventTimes = useMemo(() => (tapeClock ? events.map((e) => tapeClock.toTime(e.t)) : null), [tapeClock, events]);
   // And of every bar line, on the same map: the bar the playhead is in is the bar the player names.
-  const barStarts = useMemo(() => (clock ? barTimes(score, clock.toTime) : null), [clock, score]);
+  const barStarts = useMemo(() => (tapeClock ? barTimes(score, tapeClock.toTime) : null), [tapeClock, score]);
 
   const [cue, setCueAt] = useState(0);
   // A loop starts at the cue's bar and follows it (click a note, ← →), except while swiping inside it:
@@ -252,11 +273,13 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const show = useCallback(
     (pos: number | null, time?: number | null) => {
       const t = time ?? (pos !== null && clock ? clock.toTime(pos) : null);
+      // The tape on the notation's tempo alone (still lining up) still follows the cue.
+      const tapeT = t ?? (pos !== null && notationClock ? notationClock.toTime(pos) : null);
       // The words: during Play's lead-in second, the cued moment's line (the one shown paused).
       const l = lead.current;
       const lt = t !== null && live.current && l?.time != null && t < l.time && t > l.time - 1.3 ? lyricTime(t, l.time) : t;
       tab.current?.moveCursor(pos);
-      tape.current?.moveTo(t);
+      tape.current?.moveTo(tapeT);
       const bar = pos === null ? -1 : barOf(pos);
       const beat = pos === null ? -1 : Math.floor(pos - score.measures[bar].start);
       let ev = -1;
@@ -271,11 +294,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         last.current = key;
         // Highlights go straight to the DOM: re-rendering hundreds of notes per beat is wasted work.
         tab.current?.highlight(ev, chord, live.current);
-        tape.current?.highlight(ev, line, word, chord, live.current);
+        tape.current?.highlight(ev, line, word, at, chord, live.current);
         setNow({ bar, beat, ev, line, word, at, sung, section });
       }
     },
-    [clock, barOf, score, events, lyrics, chords, sectionAt],
+    [clock, notationClock, barOf, score, events, lyrics, chords, sectionAt],
   );
   /** Show a moment of the recording (in or out of the tab). */
   const showTime = useCallback((t: number) => show(inTab(t) && clock ? Math.max(0, clock.toBeat(t)) : null, t), [show, inTab, clock]);
@@ -572,6 +595,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   // The stages are memoised (hundreds of notes): hand them the same objects until these change.
   const tabChords = useMemo(() => (chords && clock ? { marks: chords, beatOf: clock.toBeat } : null), [chords, clock]);
+  const tapeSpan = useMemo(() => (clock ? { from: clock.start, to: clock.end } : null), [clock]);
   const tapeLoop = useMemo(() => (loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null), [loop, clock]);
 
   const views = learning?.views ?? [];
@@ -768,18 +792,18 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       </div>
 
       {layout === 'page' && lyricsOn && (
-        <LyricsView lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} karaoke after={1} onSeek={seekTime} />
+        <LyricsView lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} after={1} onSeek={seekTime} />
       )}
-      {layout === 'tape' && eventTimes && barStarts && sync ? (
+      {layout === 'tape' && eventTimes && barStarts ? (
         <div className="stage">
         <Tape
           ref={tape}
-          lyrics={lyrics}
+          lyrics={timed ? lyrics : null}
           score={score}
           events={events}
           times={eventTimes}
           bars={barStarts}
-          contour={score.melody === 'instrument' ? null : sync.contour}
+          contour={score.melody === 'instrument' || !timing ? null : timing.contour}
           onSeek={seek}
           loop={tapeLoop}
           chords={chords}
@@ -787,8 +811,21 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           wordsLane={chordsKnown}
           onChord={seekTime}
           onWord={seekTime}
+          end={timed ? rec.duration : 0}
+          span={tapeSpan}
+          onJump={seekTime}
         />
-        {lyricsOn && <LyricsView lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} after={2} onSeek={seekTime} />}
+        {lyricsOn ? (
+          <LyricsView lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} after={2} onSeek={seekTime} />
+        ) : (
+          // Switched off, the words keep their place empty: the staff doesn't move when they come and go.
+          lyricsKnown && (
+            <div className="lyrics-view after-2 lv-off" aria-hidden="true">
+              <div className="lv-section" />
+              <div className="lv-window" />
+            </div>
+          )
+        )}
         </div>
       ) : (
         <ScoreTab ref={tab} score={score} loop={loop} onSeek={seek} chords={tabChords} chordLane={chordLane} onChord={seekTime} />
@@ -821,6 +858,13 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
               <i key={i} className={playing && now?.beat === i ? 'on' : ''} />
             ))}
           </span>
+          {loopBars > 0 && (
+            <Hint title="loop" text={<>Bars {barName(score, loopBar)}–{barName(score, Math.min(score.measures.length - 1, loopBar + loopBars - 1))} repeat (the amber stretch of the line above). Setup, under view, turns it off.</>} side="top">
+              <span className="p-loop">
+                loop {loopBars} bar{loopBars > 1 ? 's' : ''}
+              </span>
+            </Hint>
+          )}
         </span>
       </Player>
       </div>
@@ -832,7 +876,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
 interface TapeHandle {
   moveTo: (time: number | null) => void;
-  highlight: (ev: number, line: number, word: number, chord: number, live: boolean) => void;
+  highlight: (ev: number, line: number, word: number, at: number, chord: number, live: boolean) => void;
 }
 
 /**
@@ -944,8 +988,14 @@ const Tape = memo(
       onChord: (t: number) => void;
       /** A click on a word: go to the moment it's sung (it lands under the playhead). */
       onWord: (t: number) => void;
+      /** The recording's length: the tape runs the whole of it (chords and words before and after the tab too). */
+      end: number;
+      /** The tab's part of the recording: outside it a quiet note on the staff says where it is. */
+      span: { from: number; to: number } | null;
+      /** Go to a moment (the note's "tab starts at 0:49"). */
+      onJump: (t: number) => void;
     }
-  >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord }, ref) {
+  >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump }, ref) {
     const strip = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(900);
@@ -958,8 +1008,10 @@ const Tape = memo(
     }, []);
     const head = Math.round(Math.min(180, width * 0.18));
     const strings = score.tuning.length;
-    const t0 = Math.max(0, (times[0] ?? 0) - 4);
-    const t1 = (bars[bars.length - 1] ?? times[times.length - 1] ?? 0) + 8;
+    // The whole recording, so the page always says where you are: before and after the tab the
+    // tape runs on by time, chords above an empty staff, the words under it.
+    const t0 = 0;
+    const t1 = Math.max((bars[bars.length - 1] ?? times[times.length - 1] ?? 0) + 8, end + 2);
     const x = (t: number) => (t - t0) * PX_PER_SEC;
     const total = x(t1);
 
@@ -1051,13 +1103,23 @@ const Tape = memo(
     }, [lyrics, t0, t1]); // eslint-disable-line react-hooks/exhaustive-deps
     const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m).toLowerCase() : pcName(m)));
 
+    // Outside the tab's part of the recording, a quiet note on the empty staff says where the tab is.
+    const note = useRef<HTMLDivElement>(null);
+    const placeNote = (time: number | null) => {
+      const el = note.current;
+      if (!el) return;
+      const where = time === null || !span ? '' : time < span.from - 0.3 ? 'before' : time > span.to + 0.3 ? 'after' : '';
+      if (el.dataset.where !== where) el.dataset.where = where;
+    };
+
     // The playhead moves when the tape is resized: keep the same moment under it.
     const at = useRef<number | null>(null);
     useLayoutEffect(() => {
       shiftAt.current = head - x(at.current ?? times[0] ?? 0);
       if (strip.current) strip.current.style.transform = `translateX(${shiftAt.current}px)`;
       pin();
-    }, [head, chordX]); // eslint-disable-line react-hooks/exhaustive-deps
+      placeNote(at.current);
+    }, [head, chordX, span]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useImperativeHandle(
       ref,
@@ -1069,8 +1131,9 @@ const Tape = memo(
           shiftAt.current = head - x(tt);
           strip.current.style.transform = `translateX(${shiftAt.current}px)`;
           pin();
+          placeNote(time);
         },
-        highlight(ev, line, word, chord, live) {
+        highlight(ev, line, word, at, chord, live) {
           const root = strip.current;
           if (!root) return;
           markChord(root, chord, live);
@@ -1078,12 +1141,18 @@ const Tape = memo(
           pin();
           root.querySelectorAll('.tn.on').forEach((n) => n.classList.remove('on'));
           if (ev >= 0) root.querySelector(`.tn[data-ev="${ev}"]`)?.classList.add('on');
-          root.querySelectorAll('.word.line, .word.sung').forEach((n) => n.classList.remove('line', 'sung'));
-          if (line >= 0)
-            root.querySelectorAll<SVGTextElement>(`.word[data-line="${line}"]`).forEach((n) => n.classList.add(Number(n.dataset.word) <= word ? 'sung' : 'line'));
+          // Lines gone by faint, the line being sung: words sung amber, the word now bright, the rest dim.
+          root.querySelectorAll<SVGTextElement>('.word').forEach((n) => {
+            const li = Number(n.dataset.line);
+            const k = Number(n.dataset.word);
+            const cur = li === line;
+            n.classList.toggle('past', !cur && li <= Math.max(line, at));
+            n.classList.toggle('sung', cur && k < word);
+            n.classList.toggle('on', cur && k === word);
+          });
         },
       }),
-      [head, times, t0, chordX], // eslint-disable-line react-hooks/exhaustive-deps
+      [head, times, t0, chordX, span], // eslint-disable-line react-hooks/exhaustive-deps
     );
 
     return (
@@ -1124,14 +1193,21 @@ const Tape = memo(
                     const label = String(n.fret);
                     const w = label.length * 7.6 + 8;
                     const m = score.tuning[n.string] + n.fret;
+                    // A tie is the note before it still ringing: its ring runs on, with no head of its own.
+                    if (n.tied)
+                      return (
+                        <g key={n.string} className="tied">
+                          <rect x={x(t) - 2} y={sy(n.string) - 2} width={x(t + ring) - x(t) + 2} height={4} rx={2} className="ring" />
+                        </g>
+                      );
                     return (
-                      <g key={n.string} className={n.tied ? 'tied' : ''}>
+                      <g key={n.string}>
                         <rect x={x(t)} y={sy(n.string) - 2} width={x(t + ring) - x(t)} height={4} rx={2} className="ring" />
                         <rect x={x(t) - w / 2} y={sy(n.string) - 9} width={w} height={18} rx={5} className="head" />
                         <text x={x(t)} y={sy(n.string) + 4.5} textAnchor="middle" className="fret">
-                          {n.tied ? '·' : label}
+                          {label}
                         </text>
-                        {!n.tied && contour && <circle cx={x(t)} cy={py(m)} r={3} className="dot" />}
+                        {contour && <circle cx={x(t)} cy={py(m)} r={3} className="dot" />}
                       </g>
                     );
                   })}
@@ -1178,6 +1254,16 @@ const Tape = memo(
           )}
         </div>
         <div className="playhead" style={{ left: head + 36 }} />
+        {span && (
+          <div className="tape-note" ref={note} data-where="" style={{ left: head + 36 + 16, top: (sy(strings - 1) + sy(0)) / 2 - 14 }}>
+            <button type="button" className="text-btn tn-before" onClick={() => onJump(span.from)}>
+              tab starts at {fmt(span.from)} →
+            </button>
+            <button type="button" className="text-btn tn-after" onClick={() => onJump(span.from)}>
+              tab ended at {fmt(span.to)} · back to {fmt(span.from)}
+            </button>
+          </div>
+        )}
       </div>
     );
   }),
@@ -1261,13 +1347,47 @@ const ScoreTab = memo(
         // Page turn inside the tab window: the playing row sits near the top, the next one under it.
         const row = cursors.current[rowHit]?.parentElement;
         const box = wrap.current;
-        if (row && box) box.scrollTo({ top: Math.max(0, row.offsetTop - 12), behavior: scrollBehavior() });
+        if (row && box) box.scrollTo({ top: row.offsetTop, behavior: scrollBehavior() });
       }
     };
     useLayoutEffect(() => {
       lastRow.current = -1;
       placeCursor(beatAt.current);
     }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Whole rows only: the window ends on a row's edge (page turns land on one too), so no staff is
+    // ever cut by the window; the room left over goes below it, above the player.
+    useLayoutEffect(() => {
+      const el = wrap.current;
+      if (!el) return;
+      const fit = () => {
+        el.style.maxHeight = '';
+        const all = el.querySelectorAll<HTMLElement>('.score-row');
+        if (!all.length) return;
+        const h = all[0].offsetHeight;
+        const pitch = all.length > 1 ? all[1].offsetTop - all[0].offsetTop : h;
+        const room = el.clientHeight;
+        const n = Math.max(1, Math.floor((room - h + 1) / pitch) + 1);
+        const fits = n * pitch - (pitch - h);
+        // (max-height counts the border kept under the meta line: add it back.)
+        if (fits < room - 1) el.style.maxHeight = `${fits + el.offsetHeight - el.clientHeight}px`;
+        el.classList.toggle('more', el.scrollHeight > el.clientHeight + 1);
+      };
+      fit();
+      const ro = new ResizeObserver(fit);
+      // The room changes with the window, and when the words above come or go.
+      const mo = new MutationObserver(fit);
+      if (el.parentElement) {
+        ro.observe(el.parentElement);
+        mo.observe(el.parentElement, { childList: true });
+      }
+      addEventListener('resize', fit);
+      return () => {
+        ro.disconnect();
+        mo.disconnect();
+        removeEventListener('resize', fit);
+      };
+    }, [rows, height]);
 
     useImperativeHandle(
       ref,
@@ -1429,12 +1549,15 @@ function Rhythm({ e, x, next, top }: { e: ScoreEvent; x: number; next?: { e: Sco
 
 /**
  * The words, a line at a time, so you know where you are in the song while reading the tab:
- * the section, the line before (dim), the line being sung now (full strength), and `after`
- * lines to come, dimmer. Lines are a fixed height and the column slides a line at a time, so
- * nothing reflows. The line is the one whose start times bracket the moment (`at`); in a gap
- * it stays, dimmed, until the next one starts. `karaoke` (the page layout, which has no words
- * lane) lights the words already sung. Each line is a click away (pointer only: ← → and the
- * headings already reach every part by keyboard).
+ * the section, the line before, the line being sung now, and `after` lines to come. Lines are a
+ * fixed height and the column slides a line at a time, so nothing reflows. The line is the one
+ * whose start times bracket the moment (`at`); in a gap (an instrumental, a solo) it stays in
+ * place but looks past, like the lines before it, until the next one starts.
+ *
+ * The same highlight language as the tape's words lane, one zoom level out: words already sung
+ * in the amber "played" tone, the word being sung bright, words to come in the one dim grey;
+ * lines gone by fainter still. Each line is a click away (pointer only: ← → and the headings
+ * already reach every part by keyboard).
  */
 const LyricsView = memo(function LyricsView({
   lines,
@@ -1443,7 +1566,6 @@ const LyricsView = memo(function LyricsView({
   line,
   word,
   section,
-  karaoke = false,
   after,
   onSeek,
 }: {
@@ -1453,7 +1575,6 @@ const LyricsView = memo(function LyricsView({
   line: number;
   word: number;
   section: string | null;
-  karaoke?: boolean;
   after: number;
   onSeek: (t: number) => void;
 }) {
@@ -1465,8 +1586,8 @@ const LyricsView = memo(function LyricsView({
   useEffect(() => {
     prev.current = pos;
   });
-  const cls = (i: number) =>
-    'lv-' + (i === at ? (sung ? 'now' : 'held') : at < 0 && i === 0 ? 'next' : i < pos ? 'past' : i === pos + 1 ? 'next' : 'later');
+  const now = (i: number) => i === at && sung && i === line;
+  const cls = (i: number) => (now(i) ? 'lv-now' : at >= 0 && i <= at ? 'lv-past' : 'lv-soon');
   return (
     <div className={`lyrics-view after-${after}`} onPointerDown={click.onPointerDown} aria-label="Lyrics">
       <div className="lv-section">{section ?? ''}</div>
@@ -1474,9 +1595,9 @@ const LyricsView = memo(function LyricsView({
         <div className={`lv-lines ${glide ? 'glide' : ''}`} style={{ transform: `translateY(calc(${1 - pos} * var(--lv-lh)))` }}>
           {lines.map((l, i) => (
             <p key={i} className={`lv-line ${cls(i)}`} onClick={(e) => click.isClick(e) && onSeek(l.start)}>
-              {karaoke && i === at && i === line
+              {now(i)
                 ? l.words.map((w, k) => (
-                    <span key={k} className={k <= word ? 'sung' : ''}>
+                    <span key={k} className={k < word ? 'sung' : k === word ? 'on' : ''}>
                       {w.text}{' '}
                     </span>
                   ))

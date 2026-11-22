@@ -12,7 +12,7 @@ describe('songsterr parts', () => {
     anacrusis: true,
     automations: { tempo: [{ bpm: 112 }] },
     measures: [
-      { signature: [4, 4], voices: [{ beats: [{ type: 2, duration: [1, 2], notes: [{ fret: 0, string: 1 }] }] }] },
+      { signature: [4, 4], voices: [{ beats: [{ type: 2, duration: [1, 2], notes: [{ fret: 7, string: 1 }] }] }] },
       {
         marker: { text: 'Intro' },
         voices: [
@@ -47,6 +47,32 @@ describe('songsterr parts', () => {
     expect([a.t, a.dur, a.notes[0].string, a.beam, b.beam, c.beam]).toEqual([3, 0.5, 2, 'begin', 'continue', 'end']);
     expect([rest.rest, rest.dur]).toEqual([true, 1.5]);
     expect(s.tracks?.map((t) => t.vocal)).toEqual([false, true]);
+  });
+
+  it('plays a tie with nothing to hold (after a rest, or another fret) instead of showing an empty held note', () => {
+    const odd = {
+      ...part,
+      anacrusis: false,
+      measures: [
+        {
+          signature: [4, 4],
+          voices: [
+            {
+              beats: [
+                { type: 4, duration: [1, 4], notes: [{ fret: 3, string: 2 }] },
+                { type: 4, duration: [1, 4], notes: [{ fret: 3, string: 2, tie: true }] }, // holds the 3: a real tie
+                { type: 4, duration: [1, 4], notes: [{ rest: true }] },
+                { type: 4, duration: [1, 4], notes: [{ fret: 3, string: 2, tie: true }] }, // after a rest: nothing to hold
+              ],
+            },
+          ],
+        },
+        { voices: [{ beats: [{ type: 1, duration: [1, 1], notes: [{ fret: 5, string: 2, tie: true }] }] }] }, // a different fret
+      ],
+    };
+    const o = scoreFromSongsterr(meta, odd, 0);
+    const ties = o.measures.flatMap((m) => m.events.filter((e) => !e.rest).map((e) => e.notes[0].tied));
+    expect(ties).toEqual([false, true, false, false]);
   });
 
   it('opens Songsterr links and routes', () => {

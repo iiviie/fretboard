@@ -102,6 +102,25 @@ export function closedNames(names: string[], fit: number): string[] {
   return out.map((o, i) => (c[i] ? names[i] : o));
 }
 
+/**
+ * A tie holds the note before it on the same string. One with nothing to hold (after a rest, or
+ * a different fret: a transcription's leftover) would show as an empty held note: it's played.
+ */
+export function untieOrphans(measures: ScoreMeasure[]) {
+  const held = new Map<number, number>();
+  for (const m of measures)
+    for (const e of m.events) {
+      if (e.rest) {
+        held.clear();
+        continue;
+      }
+      for (const n of e.notes) {
+        if (n.tied && held.get(n.string) !== n.fret) n.tied = false;
+        held.set(n.string, n.fret);
+      }
+    }
+}
+
 export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Score {
   const measuresIn: any[] = part?.measures ?? [];
   if (!measuresIn.length) throw new Error('This Songsterr part is empty');
@@ -144,6 +163,7 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
     measures.push({ index, number: String(index + (part.anacrusis ? 0 : 1)), start, beats: length, events });
     start += length;
   });
+  untieOrphans(measures);
 
   return {
     id: `songsterr-${meta?.songId}-${partIndex}`,
