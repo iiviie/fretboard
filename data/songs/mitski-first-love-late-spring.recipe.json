@@ -1,5 +1,5 @@
 {
-  "pipeline": 1,
+  "pipeline": 2,
   "requested": {
     "artist": "Mitski",
     "title": "First Love / Late Spring"
@@ -256,14 +256,18 @@
     "librosa": "0.10.2.post1",
     "numpy": "2.4.6",
     "scipy": "1.17.1",
+    "numba": "0.68.1",
     "demucs": "4.0.1",
     "torch": "2.2.2",
     "ffmpeg": "9.0.2",
     "ytDlp": "2026.08.19",
     "node": "v26.12.0",
-    "demucsModel": "htdemucs_6s",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
     "demucsDevice": "mps",
-    "demucsShifts": 1
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
   },
   "requesterLinks": {},
   "resolvedAt": "2026-11-22T01:51:58.686Z"

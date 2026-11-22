@@ -236,13 +236,15 @@ export async function repairTab(recipe: Recipe, log: Log): Promise<Report | null
     trials.push({ scale, usable: tabUsable(rr), match: tabMatch(rr), report: rr });
   }
   const pick = chooseTempoScale(trials);
+  // One note per repair kind: a new run's numbers replace the last run's.
+  t.repairs = notes.filter((n) => !/^tempo scales? /.test(n));
   const summary = trials.map((x) => `${scaleName(x.scale)}: ${x.report.overall.tab}${x.match === null ? '' : ` (${round(x.match)})`}`).join(', ');
   if (pick === null) {
-    note(notes, `tempo scales tried, none passes every gate: ${summary}; the notated tempo is kept`);
+    note(t.repairs, `tempo scales tried, none passes every gate: ${summary}; the notated tempo is kept`);
     return r;
   }
   t.tempoScale = pick;
-  note(notes, `tempo scale ${scaleName(pick)} chosen (at 1 the tab is ${r.overall.tab}): ${summary}`);
+  note(t.repairs, `tempo scale ${scaleName(pick)} chosen (at 1 the tab is ${r.overall.tab}): ${summary}`);
   return trials.find((x) => x.scale === pick)!.report;
 }
 

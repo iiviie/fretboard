@@ -2,7 +2,7 @@
 
 Any song the app handles should be lined up to the standard of the two polished songs, with no one watching, or clearly say it couldn't be. A bad result shown as good is the worst outcome. A plain "couldn't sync this" is acceptable.
 
-Milestone 1 (this) measures and judges what today's choices produce. It repairs nothing. The next milestone adds repairs; see the end of this page.
+Milestone 1 measured and judged what the app's choices produced. Milestone 2 (this page) adds repairs, fixed rules that change the recipe only when the measured gates say so, and makes a build repeatable and checkable: `verify` rebuilds a song from nothing and compares.
 
 ## Recipe and report
 
@@ -167,13 +167,20 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
 
 Run `npm run song -- report` for every number.
 
+What it would take to sync the two that aren't:
+
+- **Never Too Late.** The recording is right (rank 1 of SoundCloud's eligible copies, 206.0 s against the tab's 207.1 s, in tune). The chords fail on it with both Ultimate Guitar versions there are (fit − even 0.065 against 0.12; bass right after a change 0.30 against 0.50), and the tab fails its onset gate (0.004: the distorted guitars give the onset detector almost no attacks, so the gate can neither confirm nor refute a placement that otherwise looks right: grid locked at 152 vs 150, span 0.6% from the tab's own length). Nothing a requester supplies changes the recording's side; a better-matching chord sheet (`--chords <UG url>`) is the only input that could move the chords. A future gate that confirms a tab's bars another way (the drum part's notes against the drums stem confirms its tempo and grid, not yet its bar offset), and chord times read from such a confirmed tab, are measured but not built.
+- **Iss Tarah.** SoundCloud has no original (a flip, two short clips, an unrelated upload); the original is on YouTube, which can't be downloaded here. The requester can supply it: `npm run song -- resolve "Chaar Diwaari" "Iss Tarah" --audio <audio file or a non-YouTube link>`. It has no Songsterr transcription; a flat.io or Songsterr link (`--tab`) would give it a tab.
+
 ## Adding a song
 
 ```bash
 npm run song -- resolve "Artist" "Title" [--chords <UG url>] [--tab <songsterr or flat.io url>] [--audio <link or file>]
 npm run song -- resolve "Artist" "Title" --refresh recording   # choose again on purpose (also chords, tab, reference, all)
+npm run song -- repair <id>…        # run the repairs again on a pinned recipe (resolve already runs them)
 npm run song -- build <id>          # prints the gate table; writes data/songs/<id>.report.json
 npm run song -- report [<id>…]      # songs side by side, one row per gate
+npm run song -- verify [<id>…] [--keep]   # rebuild from the recipe in an empty cache, compare with the committed report
 npm run song -- build <id> --tab-part <n> --out <file>   # throwaway: another Songsterr part, not saved as the song
 ```
 
@@ -184,7 +191,7 @@ Commit both files under `data/songs/`. A song that already has a recipe keeps ev
 - **Tab:** Songsterr's same-artist, same-title song and its popular guitar part.
 - **Reference:** Songsterr's tempo map, YouTube search metadata (never audio: YouTube blocks downloads here, and nothing tries to get around that), and MusicBrainz (with a generic User-Agent).
 
-Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share the app's `.cache/sync/`. A rebuild after a threshold change takes seconds; a first build takes about 20 s per song, plus about 30 s if Demucs has to split.
+Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share the app's `.cache/sync/`, keyed by the content (sha256) of every file a request names, the scripts and the pinned Python environment, never by a path. `FRETBOARD_CACHE=<dir>` moves the whole cache. A rebuild after a threshold change takes seconds; a song from nothing takes a few minutes (see *Determinism and verify*).
 
 ## Choosing the recording
 
@@ -209,19 +216,43 @@ The gates establish "a recording of this song at the right speed and key", not "
 
 The proper fix is audio fingerprinting: Chromaprint's `fpcalc` on the downloaded file, then an AcoustID lookup, which gives a MusicBrainz recording id to compare with the song's. It needs an AcoustID API key and a system package (`chromaprint`), so it is the owner's decision; it is not built.
 
-## Still not deterministic
+## Determinism and verify
+
+What makes two builds of one recipe the same:
+
+- **Python.** Exactly Python 3.11.17 and every package pinned (`scripts/requirements-audio.txt` for the aligner and probes, `scripts/requirements-demucs.txt` for Demucs, both from `uv pip compile`). The lock files' hashes are pinned in `recipe.tools` (`audioEnvLock`, `demucsEnvLock`), next to the numpy / scipy / numba / librosa / torch versions.
+- **Demucs** (both splits) averages 2 time-shifted passes with Python's and torch's generators seeded (`scripts/demucs_seeded.py`, seed 0). Its default, 1 unseeded shift, gives different stems on every run. Measured on the two polished songs (4-stem split, the tab aligner's):
+
+  | setting | repeatable | First Love sungPitchMatch | Wicked Game onsetWithin60ms | 4-stem split time |
+  |---|---|---|---|---|
+  | default (1 random shift), 3 runs | no (every sha differs) | 0.73 (CPU), 0.738, 0.714 | 0.80 (CPU), 0.797, 0.797 | ~102 s |
+  | `--shifts 0` | yes; MPS and CPU differ in bytes, not in these numbers | 0.683 (MPS and CPU) | 0.786 (MPS), 0.791 (CPU) | ~102 s (CPU ~220 s) |
+  | **2 seeded shifts (adopted)** | yes (two runs: identical stems) | 0.734 | 0.797 | ~124 s |
+
+  `--shifts 0` cost First Love 0.03–0.05 of sung-pitch match, beyond the default's own spread, so 2 seeded shifts were adopted instead. The stems' residual moved within 0.3 dB (Wicked Game −25.66 → −25.41, First Love −14.8 → −14.52 at 0 shifts). The device (Apple GPU, or the CPU when the GPU fails) and the shifts and seed are recorded per split (`separated.json`, `tools.demucsDevice`).
+- **Cache keys** hold the sha256 of every file a request names (a stems folder: its Demucs stems), the scripts and the pinned environment; never a path. A checkout elsewhere, or a fresh cache, computes the same keys.
+- **The aligners themselves** are deterministic: the same files give the same numbers (every re-alignment in this milestone reproduced Wicked Game's and First Love's tab numbers exactly).
+
+`npm run song -- verify [<id>…]` rebuilds each song from its recipe in a child process with an empty cache (`FRETBOARD_CACHE` in a temporary folder): the pinned recording downloaded again, the sheet and tab fetched again, both splits made again, everything aligned again. It compares the fresh report with the committed one (`server/pipeline/verify.ts`):
+
+- the same verdicts and stage statuses, and every gate's verdict;
+- every gate's numbers within a tolerance: 0.005 for fractions and fits, 0.5% for values between 10 and 1000 (bpm, seconds, dB; residual ±0.3 dB, loudness ±0.05 dB), counts above 1000 (sample counts) exactly;
+- every chord change time and tab bar time within 10 ms;
+- an upstream change named as one: the recording downloaded again is another file (re-encoded), the sheet was edited, the transcription moved to another revision. The build then judges what is there now, and verify says why it differs instead of passing a silently different result.
+
+`--keep` leaves the fresh cache in place to inspect.
+
+### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
 
-- Demucs uses `--shifts 1` (a random offset), and MPS and CPU give slightly different stems.
-- numpy, scipy, numba and the Python patch version are not pinned in the uv environments.
-- A SoundCloud re-download may be re-encoded. The sha256 is checked.
-- Songsterr and flat.io serve only their latest revision. The revision is checked but older ones can't be fetched.
-- UG sheets can be edited. The content hash is checked.
-- ffmpeg and yt-dlp are whatever Homebrew has.
-- The aligner's cache key includes the checkout's absolute path.
+- Apple GPU and CPU give slightly different stems (bytes, not the measured numbers so far). The device is recorded.
+- A SoundCloud re-download may be a re-encoded file. The sha256 is checked, and verify names it.
+- Songsterr and flat.io serve only their latest revision, and UG sheets can be edited. Both are checked; older ones can't be fetched.
+- ffmpeg and yt-dlp are whatever Homebrew has (versions recorded). ffmpeg decodes every recording and encodes the 4-stem mp3s.
+- Compiled wheels can still differ between CPU architectures.
 
-## Repairs (next milestone)
+## Repairs
 
 Rules for every repair:
 

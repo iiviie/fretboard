@@ -1,10 +1,10 @@
 {
-  "pipeline": 1,
+  "pipeline": 2,
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T02:53:56.078Z",
-  "recipeHash": "047d961528db3ff1",
+  "builtAt": "2026-11-22T03:51:49.751Z",
+  "recipeHash": "10dba9ec23d23f04",
   "stages": {
     "reference": {
       "status": "pass",
@@ -190,21 +190,23 @@
           "piano": 12365312,
           "other": 12365312
         },
-        "residualDb": -14.8,
+        "residualDb": -14.9,
         "lagSamples": 0,
         "rmsShare": {
           "vocals": 0.363,
           "drums": 0.37,
-          "bass": 0.595,
-          "guitar": 0.335,
+          "bass": 0.594,
+          "guitar": 0.333,
           "piano": 0.185,
-          "other": 0.133
+          "other": 0.125
         },
         "multiChannels": 10,
         "separated": {
           "model": "htdemucs_6s",
           "device": "mps",
-          "seconds": 30
+          "shifts": 2,
+          "seed": 0,
+          "seconds": 50
         },
         "splitThisBuild": false,
         "cached": true,
@@ -214,7 +216,13 @@
           "bass",
           "other"
         ],
-        "aligner4Separated": null
+        "aligner4Separated": {
+          "model": "htdemucs",
+          "device": "mps",
+          "shifts": 2,
+          "seed": 0,
+          "seconds": 123
+        }
       },
       "gates": [
         {
@@ -243,7 +251,7 @@
         },
         {
           "name": "residual of the sum (dB)",
-          "value": -14.8,
+          "value": -14.9,
           "threshold": "≤ -15 (warn ≤ -8)",
           "ok": false,
           "severity": "soft",
@@ -259,8 +267,8 @@
           "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
         }
       ],
-      "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.8 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
-      "seconds": 0
+      "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.9 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
+      "seconds": 0.1
     },
     "chords": {
       "status": "pass",
@@ -289,21 +297,21 @@
         "scan": {
           "fits": [
             0.749,
-            0.494,
-            0.465,
+            0.493,
+            0.466,
             0.496,
-            0.483,
-            0.581,
-            0.432,
-            0.572,
-            0.532,
-            0.474,
+            0.482,
+            0.58,
+            0.428,
+            0.552,
+            0.531,
+            0.475,
             0.496,
             0.465
           ],
           "bestShift": 0,
           "secondShift": 5,
-          "margin": 0.168,
+          "margin": 0.169,
           "cached": true
         },
         "scanVsAlignerAtDeclared": 0,
@@ -322,7 +330,129 @@
           "nearest": "1",
           "beatBpm": null
         },
-        "chroma": "harmonic"
+        "chroma": "harmonic",
+        "changeTimes": [
+          0.673,
+          3.088,
+          5.503,
+          7.872,
+          10.286,
+          12.655,
+          15.093,
+          17.485,
+          19.9,
+          22.268,
+          24.706,
+          27.074,
+          29.466,
+          31.881,
+          34.273,
+          36.688,
+          39.079,
+          41.471,
+          43.839,
+          46.254,
+          48.669,
+          51.084,
+          53.476,
+          55.89,
+          57.098,
+          58.282,
+          60.697,
+          63.042,
+          65.48,
+          67.849,
+          70.264,
+          72.678,
+          75.07,
+          77.485,
+          79.877,
+          82.292,
+          84.683,
+          87.098,
+          89.49,
+          91.881,
+          94.296,
+          96.688,
+          99.056,
+          101.471,
+          103.863,
+          106.278,
+          107.485,
+          108.669,
+          109.877,
+          111.038,
+          113.453,
+          115.868,
+          117.075,
+          118.259,
+          119.49,
+          120.674,
+          122.439,
+          123.669,
+          124.273,
+          125.457,
+          126.688,
+          127.872,
+          130.287,
+          135.047,
+          137.439,
+          139.854,
+          142.269,
+          144.684,
+          147.098,
+          149.467,
+          151.882,
+          154.273,
+          155.458,
+          156.665,
+          157.872,
+          159.057,
+          160.264,
+          161.472,
+          162.656,
+          165.071,
+          166.278,
+          168.67,
+          171.061,
+          173.476,
+          175.868,
+          178.26,
+          180.674,
+          183.066,
+          185.458,
+          187.873,
+          190.264,
+          192.679,
+          195.071,
+          197.462,
+          199.831,
+          202.292,
+          204.661,
+          207.099,
+          209.467,
+          211.882,
+          214.274,
+          216.665,
+          219.057,
+          221.472,
+          223.887,
+          226.278,
+          228.67,
+          231.085,
+          233.477,
+          235.868,
+          238.283,
+          243.066,
+          244.274,
+          245.481,
+          246.689,
+          247.873,
+          252.656,
+          255.071,
+          257.463
+        ],
+        "beatCount": 443
       },
       "gates": [
         {
@@ -344,7 +474,7 @@
         },
         {
           "name": "scan margin",
-          "value": 0.168,
+          "value": 0.169,
           "threshold": "≥ 0.03 (warn ≥ 0.02)",
           "ok": true,
           "severity": "soft",
@@ -392,7 +522,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.5
+      "seconds": 0.4
     },
     "tab": {
       "status": "pass",
@@ -410,24 +540,55 @@
         "ownLengthSec": null,
         "otherCut": false,
         "quality": {
-          "warpCost": 0.148,
+          "warpCost": 0.143,
           "beatGrid": null,
-          "snappedToOnset": 0.717,
-          "sungPitchMatch": 0.73,
-          "notesWhileSinging": 63,
+          "snappedToOnset": 0.683,
+          "sungPitchMatch": 0.734,
+          "notesWhileSinging": 64,
           "onSungNote": 0.605,
-          "onsetWithin60ms": 0.36
+          "onsetWithin60ms": 0.307
         },
-        "secondsPerBeat": 0.95,
-        "firstBarSec": 49.1,
-        "endSec": 133.95,
-        "spanSec": 84.9,
+        "secondsPerBeat": 1.1,
+        "firstBarSec": 49,
+        "endSec": 134.65,
+        "spanSec": 85.7,
         "stemsUsed": [
           "vocals",
           "other",
           "bass"
         ],
-        "cached": true
+        "cached": true,
+        "barTimes": [
+          49,
+          51.95,
+          55.1,
+          57.75,
+          61.55,
+          65.1,
+          67.3,
+          69.7,
+          72.05,
+          74.25,
+          76.8,
+          79.05,
+          81.25,
+          84,
+          88.6,
+          90.95,
+          93.4,
+          95.8,
+          98.25,
+          100.7,
+          103.55,
+          107.55,
+          109.9,
+          115.4,
+          118.5,
+          121.3,
+          125,
+          127.65,
+          130.25
+        ]
       },
       "gates": [
         {
@@ -441,7 +602,7 @@
         },
         {
           "name": "sungPitchMatch",
-          "value": 0.73,
+          "value": 0.734,
           "threshold": "≥ 0.6",
           "ok": true,
           "severity": "hard",
@@ -449,7 +610,7 @@
         },
         {
           "name": "tab inside the recording",
-          "value": "49.1–134 of 280.4 s",
+          "value": "49–134.7 of 280.4 s",
           "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
           "ok": true,
           "severity": "hard",
@@ -457,7 +618,7 @@
         }
       ],
       "message": "The tab (Classical Guitar) lines up with the recording.",
-      "seconds": 0.9
+      "seconds": 0.8
     }
   },
   "overall": {
@@ -474,38 +635,44 @@
       "librosa": "0.10.2.post1",
       "numpy": "2.4.6",
       "scipy": "1.17.1",
+      "numba": "0.68.1",
       "demucs": "4.0.1",
       "torch": "2.2.2",
       "ffmpeg": "9.0.2",
       "ytDlp": "2026.08.19",
       "node": "v26.12.0",
-      "demucsModel": "htdemucs_6s",
+      "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
       "demucsDevice": "mps",
-      "demucsShifts": 1
+      "demucsShifts": 2,
+      "demucsSeed": 0,
+      "audioEnvLock": "93b290532178",
+      "demucsEnvLock": "b93e7172a4c3"
     },
     "actual": {
       "python": "3.11.17",
       "librosa": "0.10.2.post1",
       "numpy": "2.4.6",
       "scipy": "1.17.1",
+      "numba": "0.68.1",
       "demucs": "4.0.1",
       "torch": "2.2.2",
       "ffmpeg": "9.0.2",
       "ytDlp": "2026.08.19",
       "node": "v26.12.0",
-      "demucsModel": "htdemucs_6s",
+      "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
       "demucsDevice": "mps",
-      "demucsShifts": 1
+      "demucsShifts": 2,
+      "demucsSeed": 0,
+      "audioEnvLock": "93b290532178",
+      "demucsEnvLock": "b93e7172a4c3"
     },
     "mismatches": [],
     "nondeterminism": [
-      "Demucs runs with --shifts 1 (its default): one random time shift per split, so stems differ slightly between splits; and stems are only re-split when missing.",
-      "Demucs on Apple GPU (MPS) vs CPU (the fallback when MPS fails) gives slightly different stems; the device is recorded per split (separated.json).",
-      "The uv environments pin librosa 0.10.2.post1, demucs 4.0.1 and torch 2.2.2, but numpy (librosa env), scipy, numba, soundfile and Python 3.11.x patch versions float to whatever uv resolves.",
-      "Recordings are re-downloaded only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have a different sha256 (checked against the recipe).",
-      "Songsterr and flat.io serve the latest revision; the build checks it against the pinned revision but cannot fetch an older one. UG sheets can be edited (content hash checked).",
-      "The aligner cache key includes the absolute path of the audio file, so a checkout elsewhere recomputes (same numbers, different cache files).",
-      "ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded)."
+      "Demucs averages 2 time-shifted passes with its random generators seeded (scripts/demucs_seeded.py), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).",
+      "Recordings are downloaded again only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have another sha256 (checked against the recipe; verify says so).",
+      "Songsterr and flat.io serve only their latest revision, and UG sheets can be edited: the build checks the revision and the content hash against the recipe but cannot fetch an older one.",
+      "ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording and encodes the 4-stem mp3s and a requester file.",
+      "The Python environments are pinned exactly (Python 3.11.17, scripts/requirements-*.txt), but compiled wheels can still differ between CPU architectures."
     ]
   }
 }
