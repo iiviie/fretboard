@@ -28,7 +28,38 @@
         "values": [
           244
         ],
-        "note": "https://www.youtube.com/watch?v=L-iepu3EtyE"
+        "items": [
+          {
+            "durationSec": 244,
+            "kind": "official video",
+            "label": "https://www.youtube.com/watch?v=L-iepu3EtyE"
+          },
+          {
+            "durationSec": 238,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=zk62uUqcNyo"
+          },
+          {
+            "durationSec": 245,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=N-IvW6J2e80"
+          },
+          {
+            "durationSec": 244,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=jtMASLOhLK8"
+          },
+          {
+            "durationSec": 239,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=8XkXoh65lhk"
+          },
+          {
+            "durationSec": 241,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=J9oH2EN58JE"
+          }
+        ]
       },
       {
         "source": "musicbrainz",
@@ -39,6 +70,23 @@
           237,
           234.9,
           235.1
+        ],
+        "items": [
+          {
+            "durationSec": 237,
+            "kind": "recording",
+            "label": "Aerials"
+          },
+          {
+            "durationSec": 234.9,
+            "kind": "recording",
+            "label": "Toxicity"
+          },
+          {
+            "durationSec": 235.1,
+            "kind": "recording",
+            "label": "Toxicity"
+          }
         ]
       }
     ]
@@ -224,5 +272,5 @@
     "demucsShifts": 1
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-22T01:45:16.786Z"
+  "resolvedAt": "2026-11-22T01:53:13.692Z"
 }

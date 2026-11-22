@@ -16,6 +16,12 @@ export interface Gate {
   /** A failed hard gate fails the stage; a failed soft gate only warns. */
   severity: 'hard' | 'soft';
   why: string;
+  /**
+   * A soft gate whose failure leaves the result usable with a caveat: 'beats' (the beat grid is at
+   * the wrong metrical level or unverified: chords line up, the beat display may not), 'drift' (the
+   * source changed since the recipe: the build judged what is there now).
+   */
+  caveat?: 'beats' | 'drift';
 }
 
 export interface StageReport {
@@ -25,16 +31,24 @@ export interface StageReport {
   /** One plain sentence a user could read. */
   message: string;
   seconds: number;
+  /** The stage's own gates passed (or only warned), but it is unusable because this stage failed. */
+  blockedBy?: 'recording';
 }
 
 export const STAGES = ['reference', 'recording', 'chords', 'tab', 'stems'] as const;
 export type StageName = (typeof STAGES)[number];
 
+export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'unsynced' | 'none';
+
 export interface Overall {
-  chords: 'synced' | 'unsynced' | 'none';
-  tab: 'synced' | 'unsynced' | 'none';
+  chords: SyncVerdict;
+  tab: SyncVerdict;
   recording: 'ok' | 'unverified' | 'none';
   stems: 'ok' | 'none';
+  /** Stages that passed on their own but are unusable because the recording failed: redo the recording, not them. */
+  blocked: StageName[];
+  /** Why a 'synced…' verdict carries a caveat, per stage. */
+  caveats: Partial<Record<StageName, string[]>>;
 }
 
 export interface Report {
@@ -94,24 +108,43 @@ export const crashed = (e: unknown, seconds: number, measurements: Record<string
 };
 
 /**
- * What the app may claim. Chords / tab are "synced" only when their stage and the recording's
- * passed (a warning is not good enough: a bad result shown as good is the worst outcome).
+ * What the app may claim. Chords / tab are "synced" only when their stage passed, or failed only
+ * gates that leave a caveat (beat display, a changed source), and the recording didn't fail: a bad
+ * result shown as good is the worst outcome. A wrong recording poisons everything after it; such
+ * stages are listed in `blocked` when their own gates were fine.
  */
 export function overallOf(stages: Record<StageName, StageReport>): Overall {
   const rec = stages.recording.status;
-  const recOk = rec === 'pass' || rec === 'warn';
-  const synced = (s: StageReport) => (s.status === 'skipped' ? 'none' : s.status === 'pass' && recOk ? 'synced' : 'unsynced');
+  const recFailed = rec === 'fail';
+  const blocked: StageName[] = [];
+  const caveats: Overall['caveats'] = {};
+  const verdict = (name: StageName): SyncVerdict => {
+    const s = stages[name];
+    if (s.status === 'skipped') return 'none';
+    const notOk = s.gates.filter((g) => g.ok !== true);
+    const usable = s.status === 'pass' || (s.status === 'warn' && notOk.every((g) => g.caveat));
+    if (recFailed) {
+      if (usable) blocked.push(name);
+      return 'unsynced';
+    }
+    if (!usable) return 'unsynced';
+    if (notOk.length) caveats[name] = notOk.map((g) => `${g.name}: ${g.value ?? 'unverified'}`);
+    return notOk.some((g) => g.caveat === 'beats') ? 'synced-beats-unreliable' : 'synced';
+  };
   return {
-    chords: synced(stages.chords),
-    tab: synced(stages.tab),
+    chords: verdict('chords'),
+    tab: verdict('tab'),
     recording: rec === 'skipped' ? 'none' : rec === 'pass' ? 'ok' : 'unverified',
-    stems: stages.stems.status === 'pass' ? 'ok' : 'none',
+    stems: stages.stems.status === 'pass' && !recFailed ? 'ok' : 'none',
+    blocked,
+    caveats,
   };
 }
 
 /* ---------------- tables ---------------- */
 
 const mark = (g: Gate) => (g.ok === null ? '?' : g.ok ? 'ok' : g.severity === 'hard' ? 'FAIL' : 'warn');
+const stageCell = (s: StageReport) => (s.blockedBy ? `${s.status} (blocked by ${s.blockedBy})` : s.status);
 const show = (v: Value) => (v === null ? '–' : typeof v === 'number' ? String(round(v)) : String(v));
 
 /** Fixed-width text table. */
@@ -125,11 +158,11 @@ export function reportTable(r: Report): string {
   const rows = [['stage', 'gate', 'value', 'threshold', 'verdict']];
   for (const s of STAGES) {
     const st = r.stages[s];
-    rows.push([s, `[${st.status}]`, '', '', `${st.seconds}s`]);
+    rows.push([s, `[${stageCell(st)}]`, '', '', `${st.seconds}s`]);
     for (const g of st.gates) rows.push(['', g.name, show(g.value), g.threshold, mark(g)]);
   }
   const o = r.overall;
-  return `${r.artist} – ${r.title} (${r.id})\n${textTable(rows)}\noverall: chords ${o.chords}, tab ${o.tab}, recording ${o.recording}, stems ${o.stems}`;
+  return `${r.artist} – ${r.title} (${r.id})\n${textTable(rows)}\noverall: chords ${o.chords}, tab ${o.tab}, recording ${o.recording}, stems ${o.stems}${o.blocked.length ? ` (blocked by the recording: ${o.blocked.join(', ')})` : ''}`;
 }
 
 /** Several songs: a row per gate, a column per song ("value verdict"). */
@@ -142,12 +175,13 @@ export function comparisonTable(reports: Report[], label: (r: Report) => string 
         if (!keys.includes(k)) keys.push(k);
       }
   const rows = [['gate', 'threshold', ...reports.map(label)]];
-  for (const s of STAGES) rows.push([`${s} (status)`, '', ...reports.map((r) => r.stages[s].status)]);
+  for (const s of STAGES) rows.push([`${s} (status)`, '', ...reports.map((r) => stageCell(r.stages[s]))]);
   for (const k of keys) {
     const [s, name] = [k.slice(0, k.indexOf('.')), k.slice(k.indexOf('.') + 1)];
     const any = reports.map((r) => r.stages[s as StageName].gates.find((g) => g.name === name));
     rows.push([k, any.find(Boolean)?.threshold ?? '', ...any.map((g) => (g ? `${show(g.value)} ${mark(g)}` : '·'))]);
   }
   for (const f of ['chords', 'tab', 'recording', 'stems'] as const) rows.push([`overall.${f}`, '', ...reports.map((r) => r.overall[f])]);
+  rows.push(['overall.blocked', '', ...reports.map((r) => r.overall.blocked.join('+') || '–')]);
   return textTable(rows);
 }

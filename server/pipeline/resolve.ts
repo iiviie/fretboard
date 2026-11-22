@@ -75,7 +75,7 @@ async function youtubeSource(artist: string, title: string): Promise<ReferenceSo
       what: `YouTube search "${q}": ${r.used.length} ${r.official ? '"official" ' : ''}upload(s) of the song agree (of ${hits.length} results)`,
       durationSec: r.value,
       values: r.used.map((h) => h.durationSec!),
-      note: r.used.map((h) => h.url).join(' '),
+      items: r.items,
     };
   } catch (e) {
     return { source: 'youtube', what: `YouTube search "${q}" failed`, durationSec: null, note: (e as Error).message.slice(0, 200) };
@@ -101,6 +101,7 @@ async function musicbrainzSource(artist: string, title: string): Promise<Referen
       lengthSec: typeof r.length === 'number' ? r.length / 1000 : null,
       disambiguation: String(r.disambiguation ?? ''),
       officialRelease: (r.releases ?? []).some((x: any) => x.status === 'Official'),
+      release: String((r.releases ?? []).find((x: any) => x.status === 'Official')?.title ?? ''),
     }));
     const r = musicbrainzReference(recs, artist, title);
     return {
@@ -109,6 +110,7 @@ async function musicbrainzSource(artist: string, title: string): Promise<Referen
       url,
       durationSec: r.value === null ? null : Math.round(r.value * 10) / 10,
       values: r.values.map((v) => Math.round(v * 10) / 10),
+      items: r.items.map((x) => ({ ...x, durationSec: Math.round(x.durationSec * 10) / 10 })),
     };
   } catch (e) {
     return { source: 'musicbrainz', what: 'MusicBrainz search failed', url, durationSec: null, note: (e as Error).message.slice(0, 200) };

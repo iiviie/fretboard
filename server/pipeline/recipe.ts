@@ -23,6 +23,8 @@ export interface ReferenceSource {
   bpm?: number | null;
   /** Every raw value the source gave, for the record. */
   values?: number[];
+  /** The raw lengths with what each one is (an official video, a MusicBrainz recording on some release). */
+  items?: { durationSec: number; kind: string; label: string }[];
   note?: string;
 }
 
@@ -148,6 +150,7 @@ export const RECIPE_SCHEMA: Schema = {
             durationSec: nullable(num),
             bpm: nullable(num),
             values: { type: 'array', items: num },
+            items: { type: 'array', items: obj({ durationSec: num, kind: str, label: str }) },
             note: str,
           },
           ['source', 'what', 'durationSec'],

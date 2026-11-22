@@ -1,0 +1,271 @@
+{
+  "pipeline": 1,
+  "requested": {
+    "artist": "Nirvana",
+    "title": "The Man Who Sold the World"
+  },
+  "canonical": {
+    "artist": "Nirvana",
+    "title": "The Man Who Sold the World",
+    "id": "nirvana-the-man-who-sold-the-world"
+  },
+  "reference": {
+    "durationSec": 217.7,
+    "bpm": 114,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 7346 \"The Man Who Sold The World\" tempo map (part 1, revision 10234228, 1 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s7346",
+        "durationSec": 216.8,
+        "bpm": 114
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Nirvana The Man Who Sold the World\": 2 upload(s) of the song agree (of 10 results)",
+        "durationSec": 218.5,
+        "values": [
+          218,
+          219
+        ],
+        "items": [
+          {
+            "durationSec": 218,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=fregObNcHC8"
+          },
+          {
+            "durationSec": 262,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=kTbl6OzH3W0"
+          },
+          {
+            "durationSec": 219,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=hL1tiWuIflk"
+          },
+          {
+            "durationSec": 261,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=T66rfSfLDrA"
+          },
+          {
+            "durationSec": 234,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=0PkRmuzj5A8"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 3 recording(s) of this title by this artist on official releases, live ones left out (of 100 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22The%20Man%20Who%20Sold%20the%20World%22%20AND%20artist%3A%22Nirvana%22&fmt=json&limit=100",
+        "durationSec": 278.7,
+        "values": [
+          261,
+          279,
+          278.4
+        ],
+        "items": [
+          {
+            "durationSec": 261,
+            "kind": "recording",
+            "label": "Legendarische Livealbums"
+          },
+          {
+            "durationSec": 279,
+            "kind": "recording (MTV Unplugged in New York, rehearsal)",
+            "label": "MTV Unplugged in New York"
+          },
+          {
+            "durationSec": 278.4,
+            "kind": "recording",
+            "label": "MTV Unplugged in New York"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://soundcloud.com/lithiumnirvana/the-man-who-sold-the-world",
+    "title": "The Man Who Sold The World",
+    "uploader": "Lithium/Nirvana",
+    "durationSec": 209.861,
+    "sha256": "04a7d9b33a5bf30395c125fcbc00d80fcb459709b3dc4b42df095bac450f662b",
+    "chosenBecause": "already cached: the recording the app plays for this song today",
+    "candidatesConsidered": [
+      {
+        "title": "The Man Who Sold The World",
+        "uploader": "Lithium/Nirvana",
+        "url": "https://soundcloud.com/lithiumnirvana/the-man-who-sold-the-world",
+        "durationSec": 209.861,
+        "score": 2,
+        "chosen": true
+      },
+      {
+        "title": "The Man Who Sold The World (Electric Version) (12-93)",
+        "uploader": "Nirvana Outcesticide",
+        "url": "https://soundcloud.com/outcesticide/the-man-who-sold-the-world-electric-version-12-93",
+        "durationSec": 276.07,
+        "score": 2,
+        "chosen": false
+      },
+      {
+        "title": "The Man Who Sold The World",
+        "uploader": "Captain Albatross Nirvana Tribute",
+        "url": "https://soundcloud.com/captainalbatross/the-man-who-sold-the-world",
+        "durationSec": 244.328,
+        "score": 2,
+        "chosen": false
+      },
+      {
+        "title": "Nirvana - The Man Who Sold The World Vinyl",
+        "uploader": "racso2099",
+        "url": "https://soundcloud.com/racso2099/nirvana-the-man-who-sold-the-world",
+        "durationSec": 252.016,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "The man who sold the world - Nirvana",
+        "uploader": "Ankan Roy",
+        "url": "https://soundcloud.com/ankan-roy/the-man-who-sold-the-world",
+        "durationSec": 201.528,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "Nirvana - The Man Who Sold The World",
+        "uploader": "ateliermusique",
+        "url": "https://soundcloud.com/user-31198317/nirvana-the-man-who-sold-the-world",
+        "durationSec": 217.696,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "The Man Who Sold The World (Nirvana)",
+        "uploader": "Old Iscool",
+        "url": "https://soundcloud.com/old-iscool/old-iscool-the-man-who-sold-the-world-nirvana",
+        "durationSec": 222.4,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "The Man Who Sold the World",
+        "uploader": "MICROW DSD",
+        "url": "https://soundcloud.com/microwdsd/the-man-who-sold-the-world-706988511",
+        "durationSec": 336.846,
+        "score": 1,
+        "chosen": false
+      },
+      {
+        "title": "nirvana - the man who sold the world ( slowed + reverb )",
+        "uploader": "Ｙ／Ｎ",
+        "url": "https://soundcloud.com/christina-cruz-701439310/nirvana-the-man-who-sold-the",
+        "durationSec": 269.072,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "Nirvana - The Man Who Sold The World (Live)",
+        "uploader": "deathismercy",
+        "url": "https://soundcloud.com/deathismercy/sold",
+        "durationSec": 600.046,
+        "score": 1.5,
+        "rejected": "reject:live",
+        "chosen": false
+      },
+      {
+        "title": "nirvana - the man who sold the world (sped up/nightcore)",
+        "uploader": ".",
+        "url": "https://soundcloud.com/poltergeist2/nirvana-the-man-who-sold-the",
+        "durationSec": 237.377,
+        "score": 1.5,
+        "rejected": "reject:sped",
+        "chosen": false
+      },
+      {
+        "title": "Angelina Khazan. \"The man who sold the world\" (Nirvana acoustic cover)",
+        "uploader": "Angelina Khazan",
+        "url": "https://soundcloud.com/angelina_khazan/the-man-who-sold-the-world",
+        "durationSec": 118.966,
+        "score": 1.5,
+        "rejected": "reject:cover",
+        "chosen": false
+      },
+      {
+        "title": "Nirvana - The Man Who Sold The World ( Slowed + Reverb )",
+        "uploader": "sama",
+        "url": "https://soundcloud.com/user-125507510/nirvana-the-man-who-sold-the-world-slowed-reverb",
+        "durationSec": 269.107,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "The Man Who Sold The World (Nirvana MTV unplugged Cover)",
+        "uploader": "James Bradley Griffith",
+        "url": "https://soundcloud.com/james-bradley-griffith/the-man-who-sold-the-world",
+        "durationSec": 220.337,
+        "score": 1.5,
+        "rejected": "reject:cover",
+        "chosen": false
+      },
+      {
+        "title": "The Man Who Sold The World - Slowed + Reverb",
+        "uploader": "Riven Pierce",
+        "url": "https://soundcloud.com/rivenpierce/the-man-who-sold-the-world-slowed-reverb",
+        "durationSec": 242.246,
+        "score": 1,
+        "rejected": "reject:slowed",
+        "chosen": false
+      }
+    ]
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/nirvana/the-man-who-sold-the-world-chords-651988",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.832,
+    "votes": 4062,
+    "contentSha256": "0a570c8e4518fc74b9cec7b24732b6939c3b9fce795738090ce215f47f447885",
+    "chosenBecause": "the version the app opens: UG search \"Nirvana The Man Who Sold the World\", group \"nirvana|the man who sold the world\", best of 10 chords version(s) by rating × votes (score 17.428)",
+    "capo": 0,
+    "tuning": "Eb Ab Db Gb Bb Eb",
+    "tuningOffsetSemitones": -1,
+    "soundingShift": -1,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG tuning field \"Eb Ab Db Gb Bb Eb\": -1"
+    ]
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "7346",
+    "revision": "10234228",
+    "partIndex": 1,
+    "partName": "Kurt Cobain | Martin D-18E 1959 | Lead Guitar",
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "none",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s7346t1",
+    "chosenBecause": "Songsterr search \"Nirvana The Man Who Sold the World\": \"Nirvana – The Man Who Sold The World (David Bowie)\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); no 4-stem split for this song, so the app aligns on the mix"
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s",
+    "demucsDevice": "mps",
+    "demucsShifts": 1
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T01:53:24.913Z"
+}

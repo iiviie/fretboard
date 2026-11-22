@@ -1,0 +1,467 @@
+{
+  "pipeline": 1,
+  "id": "mitski-first-love-late-spring",
+  "artist": "Mitski",
+  "title": "First Love / Late Spring",
+  "builtAt": "2026-11-22T01:55:42.698Z",
+  "recipeHash": "d75b575aa4180f89",
+  "stages": {
+    "reference": {
+      "status": "pass",
+      "measurements": {
+        "knownVersions": [
+          {
+            "source": "songsterr",
+            "kind": "tab tempo map",
+            "durationSec": 268.8,
+            "count": 1,
+            "labels": [
+              "songsterr 608186 \"First Love/Late Spring\" tempo map (part 4, revision 5456410, 1 tempo markers)"
+            ]
+          },
+          {
+            "source": "youtube",
+            "kind": "official audio",
+            "durationSec": 279.5,
+            "count": 6,
+            "labels": [
+              "https://www.youtube.com/watch?v=DVIaDzs1EH4",
+              "https://www.youtube.com/watch?v=Enk-Lp5179M",
+              "https://www.youtube.com/watch?v=QtWXe-9KPNw"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 278.6,
+            "count": 1,
+            "labels": [
+              "bury me at makeout creek"
+            ]
+          }
+        ],
+        "summaryDurationSec": null,
+        "summaryAgreement": "disagree",
+        "bpm": 100,
+        "sources": [
+          {
+            "source": "songsterr",
+            "durationSec": 268.8,
+            "bpm": 100
+          },
+          {
+            "source": "youtube",
+            "durationSec": 279,
+            "bpm": null
+          },
+          {
+            "source": "musicbrainz",
+            "durationSec": null,
+            "bpm": null
+          }
+        ]
+      },
+      "gates": [
+        {
+          "name": "independent sources",
+          "value": "3 (songsterr, youtube, musicbrainz)",
+          "threshold": "≥ 2 sources with a known version",
+          "ok": true,
+          "severity": "soft",
+          "why": "One source alone can be wrong, and with none a wrong recording (sped up, a remix) cannot be told from the right one."
+        }
+      ],
+      "message": "Known versions of the song: 269 s (songsterr tab tempo map), 280 s (youtube official audio), 279 s (musicbrainz recording).",
+      "seconds": 0
+    },
+    "recording": {
+      "status": "pass",
+      "measurements": {
+        "durationSec": 280.393,
+        "tuningOffsetSemitones": 0,
+        "rmsDb": -9.37,
+        "peak": 1.3358,
+        "clipFraction": 0.006241,
+        "silentFraction": 0.0221,
+        "longestInnerSilenceSec": 0.05,
+        "matchedVersion": {
+          "source": "youtube",
+          "kind": "official audio",
+          "durationSec": 279.5,
+          "count": 6,
+          "labels": [
+            "https://www.youtube.com/watch?v=DVIaDzs1EH4",
+            "https://www.youtube.com/watch?v=Enk-Lp5179M",
+            "https://www.youtube.com/watch?v=QtWXe-9KPNw"
+          ],
+          "off": 0.003
+        },
+        "sha256": "4d035c5c8a14a6713d8675c811377e6d61d7992ea55aa91f84ec49cbce3ff3ad",
+        "fileBytes": 5657325,
+        "cached": true
+      },
+      "gates": [
+        {
+          "name": "same file as recipe",
+          "value": "4d035c5c8a14",
+          "threshold": "sha256 4d035c5c8a14…",
+          "ok": true,
+          "severity": "soft",
+          "why": "Every measurement and sync time refers to one exact file.",
+          "caveat": "drift"
+        },
+        {
+          "name": "matches a known version",
+          "value": "280.4 s ≈ 279.5 s youtube official audio (+0.3%)",
+          "threshold": "within 2% of one",
+          "ok": true,
+          "severity": "soft",
+          "why": "A sped-up copy, a remix or an edit matches no known cut of the song."
+        },
+        {
+          "name": "tuning offset |semitones|",
+          "value": 0,
+          "threshold": "< 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "A sped-up or pitch-shifted copy sits between semitones."
+        },
+        {
+          "name": "loudness (dBFS RMS)",
+          "value": -9.37,
+          "threshold": "≥ -35",
+          "ok": true,
+          "severity": "hard",
+          "why": "Silence or a broken download."
+        },
+        {
+          "name": "clipped samples",
+          "value": 0.006,
+          "threshold": "≤ 0.05",
+          "ok": true,
+          "severity": "soft",
+          "why": "A broken or badly made file."
+        },
+        {
+          "name": "longest gap inside (s)",
+          "value": 0.05,
+          "threshold": "≤ 10",
+          "ok": true,
+          "severity": "hard",
+          "why": "A download with a hole in it."
+        }
+      ],
+      "message": "The recording is the official audio cut (280 s) and sits in tune.",
+      "seconds": 0
+    },
+    "chords": {
+      "status": "pass",
+      "measurements": {
+        "declaredShift": 0,
+        "chordCount": 119,
+        "uniqueChords": 11,
+        "unparsedChords": 0,
+        "atDeclaredShift": {
+          "fit": 0.692,
+          "evenlySpread": 0.463,
+          "bestPossible": 0.701,
+          "skipped": 0,
+          "fitOverEven": 0.229,
+          "tempo": 99.38,
+          "cached": true
+        },
+        "atShiftZero": {
+          "fit": 0.692,
+          "evenlySpread": 0.463,
+          "bestPossible": 0.701,
+          "skipped": 0,
+          "fitOverEven": 0.229,
+          "cached": true
+        },
+        "scan": {
+          "fits": [
+            0.692,
+            0.503,
+            0.487,
+            0.501,
+            0.499,
+            0.581,
+            0.47,
+            0.562,
+            0.538,
+            0.496,
+            0.505,
+            0.49
+          ],
+          "bestShift": 0,
+          "secondShift": 5,
+          "margin": 0.111,
+          "cached": true
+        },
+        "scanVsAlignerAtDeclared": 0,
+        "spots": {
+          "0": {
+            "rank1": 8,
+            "bassMatch": 8,
+            "visibleChange": 8,
+            "n": 8
+          }
+        },
+        "tempo": {
+          "aligner": 99.38,
+          "reference": 100,
+          "ratio": 0.994,
+          "nearest": "1"
+        }
+      },
+      "gates": [
+        {
+          "name": "sheet unchanged",
+          "value": "3890d912f6a7",
+          "threshold": "sha256 3890d912f6a7…",
+          "ok": true,
+          "severity": "soft",
+          "why": "The sheet on UG was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "scan best = declared shift",
+          "value": "0 vs 0",
+          "threshold": "== (mod 12)",
+          "ok": true,
+          "severity": "hard",
+          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
+        },
+        {
+          "name": "scan margin",
+          "value": 0.111,
+          "threshold": "≥ 0.03",
+          "ok": true,
+          "severity": "hard",
+          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
+        },
+        {
+          "name": "fit − evenlySpread",
+          "value": 0.229,
+          "threshold": "≥ 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
+        },
+        {
+          "name": "spot checks: chord ranked first (of 8)",
+          "value": 8,
+          "threshold": "≥ 6",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after a change, the sheet's chord should be the best match among the song's chords."
+        },
+        {
+          "name": "spot checks: bass right (of 8)",
+          "value": 8,
+          "threshold": "≥ 6",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after a change, the loudest low note should be the chord's bass."
+        },
+        {
+          "name": "tempo vs reference",
+          "value": "99.4/100 ≈ 1",
+          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "ok": true,
+          "severity": "hard",
+          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+        }
+      ],
+      "message": "The chords line up with the recording at the written pitch.",
+      "seconds": 0.3
+    },
+    "tab": {
+      "status": "pass",
+      "measurements": {
+        "notes": 120,
+        "bars": 29,
+        "notatedBpm": 80,
+        "tempoIsReal": false,
+        "melody": "voice",
+        "revision": "2022-01-19T01:31:13.366Z",
+        "ownLengthSec": null,
+        "quality": {
+          "warpCost": 0.148,
+          "beatGrid": null,
+          "snappedToOnset": 0.717,
+          "sungPitchMatch": 0.73,
+          "notesWhileSinging": 63,
+          "onSungNote": 0.605,
+          "onsetWithin60ms": 0.36
+        },
+        "secondsPerBeat": 0.95,
+        "firstBarSec": 49.1,
+        "endSec": 133.95,
+        "spanSec": 84.9,
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": true
+      },
+      "gates": [
+        {
+          "name": "same revision as recipe",
+          "value": "2022-01-19T01:31:13.366Z",
+          "threshold": "2022-01-19T01:31:13.366Z",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "sungPitchMatch",
+          "value": 0.73,
+          "threshold": "≥ 0.6",
+          "ok": true,
+          "severity": "hard",
+          "why": "A sung melody must match the pitch being sung."
+        },
+        {
+          "name": "tab inside the recording",
+          "value": "49.1–134 of 280.4 s",
+          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+          "ok": true,
+          "severity": "hard",
+          "why": "A tab that runs off either end of the recording is placed wrong."
+        }
+      ],
+      "message": "The tab (Classical Guitar) lines up with the recording.",
+      "seconds": 0.8
+    },
+    "stems": {
+      "status": "fail",
+      "measurements": {
+        "present": [
+          "vocals",
+          "drums",
+          "bass",
+          "guitar",
+          "piano",
+          "other"
+        ],
+        "origSamples": 12365312,
+        "stemSampleRates": [
+          44100
+        ],
+        "stemSamples": {
+          "vocals": 12365312,
+          "drums": 12365312,
+          "bass": 12365312,
+          "guitar": 12365312,
+          "piano": 12365312,
+          "other": 12365312
+        },
+        "residualDb": -14.8,
+        "lagSamples": 0,
+        "rmsShare": {
+          "vocals": 0.363,
+          "drums": 0.37,
+          "bass": 0.595,
+          "guitar": 0.335,
+          "piano": 0.185,
+          "other": 0.133
+        },
+        "multiChannels": 10,
+        "separated": {
+          "model": "htdemucs_6s",
+          "device": "mps",
+          "seconds": 30
+        },
+        "splitThisBuild": false,
+        "cached": true
+      },
+      "gates": [
+        {
+          "name": "stems present",
+          "value": "6/6 flac, multi 10ch",
+          "threshold": "6 Demucs stems + 10-channel mixer file",
+          "ok": true,
+          "severity": "hard",
+          "why": "The mixer plays five parts (vocals, drums, bass, guitar, other = original − those four) from one file."
+        },
+        {
+          "name": "same length as original",
+          "value": 12365312,
+          "threshold": "== original sample count",
+          "ok": true,
+          "severity": "hard",
+          "why": "Stems must line up with the recording sample for sample."
+        },
+        {
+          "name": "lag (samples)",
+          "value": 0,
+          "threshold": "== 0",
+          "ok": true,
+          "severity": "hard",
+          "why": "An offset would put every synced time off by it."
+        },
+        {
+          "name": "residual of the sum (dB)",
+          "value": -14.8,
+          "threshold": "≤ -15",
+          "ok": false,
+          "severity": "hard",
+          "why": "Six stems should add back up to the original."
+        }
+      ],
+      "message": "The stems aren't usable: residual of the sum (dB).",
+      "seconds": 0
+    }
+  },
+  "overall": {
+    "chords": "synced",
+    "tab": "synced",
+    "recording": "ok",
+    "stems": "none",
+    "blocked": [],
+    "caveats": {}
+  },
+  "tools": {
+    "recipe": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s",
+      "demucsDevice": "mps",
+      "demucsShifts": 1
+    },
+    "actual": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s",
+      "demucsDevice": "mps",
+      "demucsShifts": 1
+    },
+    "mismatches": [],
+    "nondeterminism": [
+      "Demucs runs with --shifts 1 (its default): one random time shift per split, so stems differ slightly between splits; and stems are only re-split when missing.",
+      "Demucs on Apple GPU (MPS) vs CPU (the fallback when MPS fails) gives slightly different stems; the device is recorded per split (separated.json).",
+      "The uv environments pin librosa 0.10.2.post1, demucs 4.0.1 and torch 2.2.2, but numpy (librosa env), scipy, numba, soundfile and Python 3.11.x patch versions float to whatever uv resolves.",
+      "Recordings are re-downloaded only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have a different sha256 (checked against the recipe).",
+      "Songsterr and flat.io serve the latest revision; the build checks it against the pinned revision but cannot fetch an older one. UG sheets can be edited (content hash checked).",
+      "The aligner cache key includes the absolute path of the audio file, so a checkout elsewhere recomputes (same numbers, different cache files).",
+      "ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded)."
+    ]
+  }
+}

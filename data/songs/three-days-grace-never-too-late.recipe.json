@@ -1,0 +1,291 @@
+{
+  "pipeline": 1,
+  "requested": {
+    "artist": "Three Days Grace",
+    "title": "Never Too Late"
+  },
+  "canonical": {
+    "artist": "Three Days Grace",
+    "title": "Never Too Late",
+    "id": "three-days-grace-never-too-late"
+  },
+  "reference": {
+    "durationSec": 211,
+    "bpm": 150,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 452 \"Never Too Late\" tempo map (part 3, revision 10468267, 2 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s452",
+        "durationSec": 207.1,
+        "bpm": 150,
+        "note": "tempo changes: bar 1 150, bar 127 130"
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Three Days Grace Never Too Late\": 1 \"official\" upload(s) of the song agree (of 10 results)",
+        "durationSec": 212,
+        "values": [
+          212
+        ],
+        "items": [
+          {
+            "durationSec": 212,
+            "kind": "official video",
+            "label": "https://www.youtube.com/watch?v=lL2ZwXj1tXM"
+          },
+          {
+            "durationSec": 209,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=7eeZ9jvz67k"
+          },
+          {
+            "durationSec": 210,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=GP8VU7ofxn8"
+          },
+          {
+            "durationSec": 210,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=RTmocmwrqdE"
+          },
+          {
+            "durationSec": 210,
+            "kind": "official audio",
+            "label": "https://www.youtube.com/watch?v=enPoEPxPvbs"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 6 recording(s) of this title by this artist on official releases, live ones left out (of 8 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Never%20Too%20Late%22%20AND%20artist%3A%22Three%20Days%20Grace%22&fmt=json&limit=100",
+        "durationSec": 211,
+        "values": [
+          209,
+          273,
+          211,
+          212,
+          211,
+          211
+        ],
+        "items": [
+          {
+            "durationSec": 209,
+            "kind": "recording",
+            "label": "One-X"
+          },
+          {
+            "durationSec": 273,
+            "kind": "recording",
+            "label": "One-X / Live at the Palace 2008"
+          },
+          {
+            "durationSec": 211,
+            "kind": "recording",
+            "label": "Never Too Late"
+          },
+          {
+            "durationSec": 212,
+            "kind": "recording",
+            "label": "KROQ Almost Acoustic Christmas 2009"
+          },
+          {
+            "durationSec": 211,
+            "kind": "recording (music video)",
+            "label": "One-X"
+          },
+          {
+            "durationSec": 211,
+            "kind": "recording",
+            "label": "Never Too Late"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://soundcloud.com/goqui2/never-too-late-by-three-days-grace",
+    "title": "Never Too Late By Three Days Grace",
+    "uploader": "Goqui2",
+    "durationSec": 195.454,
+    "sha256": "9ae3d41c36299ed9bf6c1f7fa0df636566c1df9bb5fb616fad32a68f4e805279",
+    "chosenBecause": "already cached: the recording the app plays for this song today",
+    "candidatesConsidered": [
+      {
+        "title": "Never Too Late By Three Days Grace",
+        "uploader": "Goqui2",
+        "url": "https://soundcloud.com/goqui2/never-too-late-by-three-days-grace",
+        "durationSec": 195.454,
+        "score": 1.5,
+        "chosen": true
+      },
+      {
+        "title": "Never Too Late - Three Days Grace X Tom Platz",
+        "uploader": "jjonass",
+        "url": "https://soundcloud.com/jonass2/never-too-late-three-days-grace-x-tom-platz-1",
+        "durationSec": 224.737,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "three days grace - never too late (skip a minute)",
+        "uploader": "andrew",
+        "url": "https://soundcloud.com/6969696996andrew/three-days-grace-never-too-late",
+        "durationSec": 271.336,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "Three Days Grace- Never too Late",
+        "uploader": "poisxn",
+        "url": "https://soundcloud.com/poisxnn/three-days-grace-never-too",
+        "durationSec": 205.982,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "RADIO TAPOK - Never Too Late (Three Days Grace на Русском)",
+        "uploader": "Dizzmonk",
+        "url": "https://soundcloud.com/arthur-kenway/radio-tapok-never-too-late-three-days-grace-na-russkom",
+        "durationSec": 208.147,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "Never Too Late(Drop C)",
+        "uploader": "J.Felts",
+        "url": "https://soundcloud.com/josh-felts-788973433/never-too-late-drop-c",
+        "durationSec": 209.478,
+        "score": 1,
+        "chosen": false
+      },
+      {
+        "title": "three days grace- never too late (slowed + reverb)",
+        "uploader": "v4mpbl00d",
+        "url": "https://soundcloud.com/dcri-aep/three-days-grace-never-too-late-slowed-reverb",
+        "durationSec": 233.181,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "VOICEMAILS. Never Too Late - Three Days Grace x Gym Motivation (Slowed + Reverb)",
+        "uploader": "slash.",
+        "url": "https://soundcloud.com/user-756219109/voicemails-never-too-late",
+        "durationSec": 230.317,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "Three Days Grace - Never Too Late (Slowed Down)",
+        "uploader": "King",
+        "url": "https://soundcloud.com/ladarius-sullivan/three-days-grace-never-too",
+        "durationSec": 266.263,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "three days grace- never too late [slowed n reverb]",
+        "uploader": "briella",
+        "url": "https://soundcloud.com/briella-bleagh/three-days-grace-never-too",
+        "durationSec": 232.196,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "'Too Late' Darth Vader x Never Too Late (Three Days Grace) | Slowed x Reverb",
+        "uploader": "prodghesti3",
+        "url": "https://soundcloud.com/prodghesti3/too-late-darth-vader-x-never-too-late-three-days-grace-slowed-x-reverb-2",
+        "durationSec": 196.595,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "Three Days Grace - Never Too Late Slowed",
+        "uploader": "MarutsHusband",
+        "url": "https://soundcloud.com/marutshusband/three-days-grace-never-too-late-slowed",
+        "durationSec": 304.39,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "(Nightcore) Three Days Grace \"Never Too Late\"",
+        "uploader": "✯✯ηιgнт cσяε мεтαℓнεα∂ qυεεη✯✯",
+        "url": "https://soundcloud.com/user-768266989-759751254/nightcore-three-days-grace",
+        "durationSec": 181.487,
+        "score": 1.5,
+        "rejected": "reject:nightcore",
+        "chosen": false
+      },
+      {
+        "title": "Three Days Grace - Never Too Late (NoXuu Remix)",
+        "uploader": "NoXuu",
+        "url": "https://soundcloud.com/officialnoxuu/three-days-grace-never-too-late-noxuu-remix-2",
+        "durationSec": 267.305,
+        "score": 1.5,
+        "rejected": "reject:remix",
+        "chosen": false
+      },
+      {
+        "title": "Nightcore  3 days of grace never too late",
+        "uploader": "Gamzee Makara",
+        "url": "https://soundcloud.com/andallscot/nightcore-3-days-of-grace-never-too-late",
+        "durationSec": 174.457,
+        "score": 1,
+        "rejected": "reject:nightcore",
+        "chosen": false
+      }
+    ]
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/three-days-grace/never-too-late-chords-383493",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.88,
+    "votes": 478,
+    "contentSha256": "add41130928bae3c3548694920b2bf859e01b6b0f8aa7a67f380c3f0209fd31b",
+    "chosenBecause": "the version the app opens: UG search \"Three Days Grace Never Too Late\", group \"three days grace|never too late\", best of 2 chords version(s) by rating × votes (score 13.025)",
+    "capo": 0,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 0,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "no capo, standard tuning"
+    ]
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "452",
+    "revision": "10468267",
+    "partIndex": 3,
+    "partName": "Adam Gontier | Gibson Firebird V | Rhythm Guitar",
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s452t3",
+    "chosenBecause": "Songsterr search \"Three Days Grace Never Too Late\": \"Three Days Grace – Never Too Late\" (same artist and title), its default guitar part (part 3: Songsterr's popular guitar part); the 4-stem split exists for this song, so the app aligns with it"
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s",
+    "demucsDevice": "mps",
+    "demucsShifts": 1
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T01:53:35.831Z"
+}

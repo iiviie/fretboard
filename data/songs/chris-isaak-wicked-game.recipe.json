@@ -1,0 +1,352 @@
+{
+  "pipeline": 1,
+  "requested": {
+    "artist": "Chris Isaak",
+    "title": "Wicked Game"
+  },
+  "canonical": {
+    "artist": "Chris Isaak",
+    "title": "Wicked Game",
+    "id": "chris-isaak-wicked-game"
+  },
+  "reference": {
+    "durationSec": 288,
+    "bpm": 112,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 9797 \"Wicked Game\" tempo map (part 4, revision 10473239, 4 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s9797",
+        "durationSec": 292.5,
+        "bpm": 112,
+        "note": "tempo changes: bar 1 112, bar 130 82, bar 131 64, bar 132 80"
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Chris Isaak Wicked Game\": 3 upload(s) of the song agree (of 10 results)",
+        "durationSec": 286,
+        "values": [
+          289,
+          286,
+          283
+        ],
+        "items": [
+          {
+            "durationSec": 289,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=yIQui6Y9Ho4"
+          },
+          {
+            "durationSec": 141,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=x-zGL8SzqjM"
+          },
+          {
+            "durationSec": 286,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=XjhjAdy6-U0"
+          },
+          {
+            "durationSec": 283,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=4ZmGa7t2YE4"
+          },
+          {
+            "durationSec": 229,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=DqaRPOEuFjQ"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 16 recording(s) of this title by this artist on official releases, live ones left out (of 44 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Wicked%20Game%22%20AND%20artist%3A%22Chris%20Isaak%22&fmt=json&limit=100",
+        "durationSec": 288,
+        "values": [
+          164,
+          246,
+          247,
+          288.1,
+          294.6,
+          310.6,
+          287.8,
+          302,
+          206.9,
+          288,
+          287.9,
+          476.5,
+          293.3,
+          374.1,
+          265,
+          320
+        ],
+        "items": [
+          {
+            "durationSec": 164,
+            "kind": "recording",
+            "label": "Cities 97 Sampler, Volume 4 (Keepsakes)"
+          },
+          {
+            "durationSec": 246,
+            "kind": "recording",
+            "label": "Friends: The Complete Series"
+          },
+          {
+            "durationSec": 247,
+            "kind": "recording",
+            "label": "Wild at Heart: Original Motion Picture Soundtrack"
+          },
+          {
+            "durationSec": 288.1,
+            "kind": "recording",
+            "label": "Heart Shaped World"
+          },
+          {
+            "durationSec": 294.6,
+            "kind": "recording",
+            "label": "Best 1985–1998"
+          },
+          {
+            "durationSec": 310.6,
+            "kind": "recording",
+            "label": "Erotic Vibrations: 14 Live Ballads, Volume 1"
+          },
+          {
+            "durationSec": 287.8,
+            "kind": "recording",
+            "label": "Smash Hits 1"
+          },
+          {
+            "durationSec": 302,
+            "kind": "recording",
+            "label": "Live in Australia"
+          },
+          {
+            "durationSec": 206.9,
+            "kind": "recording",
+            "label": "Vol 4"
+          },
+          {
+            "durationSec": 288,
+            "kind": "recording",
+            "label": "The Best Of"
+          },
+          {
+            "durationSec": 287.9,
+            "kind": "recording",
+            "label": "Wicked Game"
+          },
+          {
+            "durationSec": 476.5,
+            "kind": "recording",
+            "label": "Wicked Game (Dreamtime Mix)"
+          },
+          {
+            "durationSec": 293.3,
+            "kind": "recording",
+            "label": "Lonely Dream (Live 1995)"
+          },
+          {
+            "durationSec": 374.1,
+            "kind": "recording",
+            "label": "Retro Remix Quality - 262"
+          },
+          {
+            "durationSec": 265,
+            "kind": "recording",
+            "label": "Wicked Game (Sonny Alven remix)"
+          },
+          {
+            "durationSec": 320,
+            "kind": "recording",
+            "label": "Wicked Game (Chillion Remix)"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://soundcloud.com/jer_the_bear/chris-isaak-wicked-game",
+    "title": "Chris Isaak - Wicked Game",
+    "uploader": "8 Track Man",
+    "durationSec": 290.286,
+    "sha256": "2953a2781a3623da5c062a0aceed7cb1ad3e0af36e0f7d454ff2ce2097408666",
+    "chosenBecause": "already cached: the recording the app plays for this song today; findSource would pick \"Spyglass - Wicked Game (Chris Isaak)\" (Spyglass8) today",
+    "candidatesConsidered": [
+      {
+        "title": "Spyglass - Wicked Game (Chris Isaak)",
+        "uploader": "Spyglass8",
+        "url": "https://soundcloud.com/spyglass8/spyglass-wicked-game",
+        "durationSec": 292.147,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "Wicked Game - Chris Isaak",
+        "uploader": "Hannibal",
+        "url": "https://soundcloud.com/user-30647628/wicked-game-chris-isaak",
+        "durationSec": 351.062,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "Chris Isaak - Wicked Game",
+        "uploader": "8 Track Man",
+        "url": "https://soundcloud.com/jer_the_bear/chris-isaak-wicked-game",
+        "durationSec": 290.286,
+        "score": 1.5,
+        "chosen": true
+      },
+      {
+        "title": "wicked game",
+        "uploader": "evangeline",
+        "url": "https://soundcloud.com/user-879911935/wicked-game",
+        "durationSec": 307.115,
+        "score": 1,
+        "chosen": false
+      },
+      {
+        "title": "𝙘𝙝𝙧𝙞𝙨 𝙞𝙨𝙖𝙖𝙠 - 𝙬𝙞𝙘𝙠𝙚𝙙 𝙜𝙖𝙢𝙚 (𝙨𝙥𝙚𝙚𝙙 𝙪𝙥)",
+        "uploader": "whykr1n.",
+        "url": "https://soundcloud.com/whykr1n/chris-isaak-wicked-game-speed",
+        "durationSec": 254.466,
+        "score": 0.5,
+        "chosen": false
+      },
+      {
+        "title": "𝐂𝐡𝐫𝐢𝐬 𝐈𝐬𝐚𝐚𝐤 - 𝐰𝐢𝐜𝐤𝐞𝐝 𝐠𝐚𝐦𝐞 (𝐢𝐧𝐬𝐭𝐫𝐮𝐦𝐞𝐧𝐭𝐚𝐥)",
+        "uploader": "Salt",
+        "url": "https://soundcloud.com/user-760776849/chris-isaak-wicked-game",
+        "durationSec": 319.988,
+        "score": 0.5,
+        "chosen": false
+      },
+      {
+        "title": "𝐜𝐡𝐫𝐢𝐬 𝐢𝐬𝐚𝐚𝐤 - 𝐰𝐢𝐜𝐤𝐞𝐝 𝐠𝐚𝐦𝐞 (𝐬𝐥𝐨𝐰𝐞𝐝 + 𝐫𝐞𝐯𝐞𝐫𝐛)",
+        "uploader": "sukunas thicc juicy ass",
+        "url": "https://soundcloud.com/user-329808727/chris-isaak-wicked-game-slowed",
+        "durationSec": 318.159,
+        "score": 0.5,
+        "chosen": false
+      },
+      {
+        "title": "Wicked Game",
+        "uploader": "ChrisIsaak",
+        "url": "https://soundcloud.com/chrisisaak/wicked-game-4",
+        "durationSec": 30,
+        "score": 2,
+        "rejected": "short",
+        "chosen": false
+      },
+      {
+        "title": "Wicked Game",
+        "uploader": "ChrisIsaak",
+        "url": "https://soundcloud.com/chrisisaak/wicked-game-2",
+        "durationSec": 30,
+        "score": 2,
+        "rejected": "short",
+        "chosen": false
+      },
+      {
+        "title": "Chris Isaak - Wicked game |slowed|",
+        "uploader": "pohonia",
+        "url": "https://soundcloud.com/hota-277651612/chris-isaak-wicked-game-slowed",
+        "durationSec": 334.883,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "wicked game - chris isaak (instrumental slowed)",
+        "uploader": "Manelle",
+        "url": "https://soundcloud.com/manal-mddn/wicked-game-chris-isaak-instrumental-slowed",
+        "durationSec": 332.556,
+        "score": 1.5,
+        "rejected": "reject:instrumental",
+        "chosen": false
+      },
+      {
+        "title": "Chris Isaak - Wicked Game (Adriatique & Thyladomid Edit) - FREE DOWNLOAD",
+        "uploader": "Adriatique",
+        "url": "https://soundcloud.com/adriatique/chris-isaak-wicked-game",
+        "durationSec": 466.123,
+        "score": 1.5,
+        "rejected": "reject:edit",
+        "chosen": false
+      },
+      {
+        "title": "Chris Isaak - Wicked Game (DE SOFFER Edit)",
+        "uploader": "DE SOFFER",
+        "url": "https://soundcloud.com/user-745907204-171679498/chris-isaak-wicked-game-de",
+        "durationSec": 292.36,
+        "score": 1.5,
+        "rejected": "reject:edit",
+        "chosen": false
+      },
+      {
+        "title": "Chris Isaak - Wicked Game (Sonny Alven Remix)",
+        "uploader": "Sonny Alven",
+        "url": "https://soundcloud.com/sonnyalven/chris-isaak-wicked-game-sonny-alven-remix",
+        "durationSec": 265.046,
+        "score": 1.5,
+        "rejected": "reject:remix",
+        "chosen": false
+      },
+      {
+        "title": "Wicked Game (Chris Isaak cover - Live At BBC Maida Vale)",
+        "uploader": "London  Grammar",
+        "url": "https://soundcloud.com/londongrammar/wicked-game-chris-isaak-cover",
+        "durationSec": 205.726,
+        "score": 1.5,
+        "rejected": "reject:cover",
+        "chosen": false
+      }
+    ]
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/chris-isaak/wicked-game-chords-11066",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.871,
+    "votes": 15195,
+    "contentSha256": "398fb293a28ab161d3d4e6cc813c2c985a9070f307383491859c38cebc981f7b",
+    "chosenBecause": "the learning list (src/data/library.ts) links this sheet",
+    "capo": 0,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 0,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "no capo, standard tuning"
+    ]
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "9797",
+    "revision": "10473239",
+    "partIndex": 4,
+    "partName": "James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1",
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s9797t4",
+    "chosenBecause": "the learning list (src/data/library.ts) links this tab; the 4-stem split exists for this song, so the app aligns with it"
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s",
+    "demucsDevice": "mps",
+    "demucsShifts": 1
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T01:51:49.117Z"
+}

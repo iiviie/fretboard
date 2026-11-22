@@ -133,7 +133,7 @@ export interface YouTubeHit {
  * video title, none of NOT_ORIGINAL, longer than 90 s. "Official" uploads, if any, are preferred.
  * The value is the median of the biggest agreeing group of their lengths.
  */
-export function youtubeReference(hits: YouTubeHit[], artist: string, title: string): { value: number | null; used: YouTubeHit[]; official: boolean } {
+export function youtubeReference(hits: YouTubeHit[], artist: string, title: string): { value: number | null; used: YouTubeHit[]; official: boolean; items: VersionItem[] } {
   const t = (h: YouTubeHit) => loose(h.title);
   const a = loose(artist);
   const words = loose(noParens(title)).split(' ').filter(Boolean);
@@ -151,7 +151,17 @@ export function youtubeReference(hits: YouTubeHit[], artist: string, title: stri
   const official = ok.filter((h) => /official/i.test(h.title));
   const pool = official.length ? official : ok;
   const group = largestCluster(pool.map((h) => h.durationSec!));
-  return { value: group.length ? median(group) : null, used: pool.filter((h) => group.includes(h.durationSec!)), official: official.length > 0 };
+  const items = ok.map((h) => ({ durationSec: h.durationSec!, kind: youtubeKind(h.title), label: h.url }));
+  return { value: group.length ? median(group) : null, used: pool.filter((h) => group.includes(h.durationSec!)), official: official.length > 0, items };
+}
+
+/** What kind of upload a YouTube title says it is. */
+export function youtubeKind(title: string): string {
+  if (/official\s+(music\s+|hd\s+|4k\s+)?video/i.test(title)) return 'official video';
+  if (/official\s+audio|\btopic\b|\(audio\)/i.test(title)) return 'official audio';
+  if (/official/i.test(title)) return 'official upload';
+  if (/lyric/i.test(title)) return 'lyric upload';
+  return 'upload';
 }
 
 export interface MbRecording {
@@ -160,6 +170,8 @@ export interface MbRecording {
   lengthSec: number | null;
   disambiguation: string;
   officialRelease: boolean;
+  /** The first official release it is on (a label for the record). */
+  release?: string;
 }
 
 /**
@@ -167,12 +179,65 @@ export interface MbRecording {
  * when the request itself asks for a live version ("(MTV Unplugged)", "live"). The value is the
  * median of the biggest agreeing group, and needs at least two recordings in it.
  */
-export function musicbrainzReference(recs: MbRecording[], artist: string, title: string): { value: number | null; values: number[]; considered: number } {
+export function musicbrainzReference(recs: MbRecording[], artist: string, title: string): { value: number | null; values: number[]; considered: number; items: VersionItem[] } {
   const wantsLive = /\b(live|unplugged|session)\b/i.test(title);
   const ok = recs.filter(
     (r) => r.lengthSec && r.officialRelease && sameArtist(r.artist, artist) && sameTitle(r.title, title) && (wantsLive || !/\blive\b/i.test(r.disambiguation)),
   );
   const values = ok.map((r) => r.lengthSec!);
   const group = largestCluster(values);
-  return { value: group.length >= 2 ? median(group) : null, values, considered: ok.length };
+  const items = ok.map((r) => ({ durationSec: r.lengthSec!, kind: r.disambiguation ? `recording (${r.disambiguation.slice(0, 60)})` : 'recording', label: (r.release ?? '').slice(0, 80) }));
+  return { value: group.length >= 2 ? median(group) : null, values, considered: ok.length, items };
+}
+
+/* ---------------- known versions ---------------- */
+
+/** One raw length a source gave: an upload, a MusicBrainz recording. */
+export interface VersionItem {
+  durationSec: number;
+  kind: string;
+  label: string;
+}
+
+/** A cut of the song that is known to exist (album, video, the tab's tempo map…). */
+export interface KnownVersion {
+  source: 'songsterr' | 'youtube' | 'musicbrainz';
+  kind: string;
+  durationSec: number;
+  /** How many items (uploads, recordings) have this length. */
+  count: number;
+  labels: string[];
+}
+
+/**
+ * Every version of the song the sources know of, kept apart rather than averaged: a song exists
+ * in several cuts (album 235 s, video 244 s). Per source, lengths within `tol` are one version.
+ * Songsterr: its tempo map's length. YouTube: an "official" upload, or a length at least two
+ * uploads share (one stray upload could be anything). MusicBrainz: every length on an official release.
+ */
+export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOLDS.recording.versionTolerance): KnownVersion[] {
+  const out: KnownVersion[] = [];
+  for (const s of sources) {
+    if (s.source === 'songsterr') {
+      if (s.durationSec) out.push({ source: 'songsterr', kind: 'tab tempo map', durationSec: s.durationSec, count: 1, labels: [s.what] });
+      continue;
+    }
+    const items = [...(s.items ?? (s.values ?? []).map((v) => ({ durationSec: v, kind: s.source === 'youtube' ? 'upload' : 'recording', label: '' })))].sort((a, b) => a.durationSec - b.durationSec);
+    let i = 0;
+    while (i < items.length) {
+      const g = items.filter((x) => x.durationSec >= items[i].durationSec && x.durationSec <= items[i].durationSec * (1 + tol));
+      i += g.length;
+      const official = g.filter((x) => /official/.test(x.kind));
+      if (s.source === 'youtube' && !official.length && g.length < 2) continue;
+      const kinds = [...new Set((official.length ? official : g).map((x) => x.kind))];
+      out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: g.length, labels: [...new Set(g.map((x) => x.label).filter(Boolean))].slice(0, 3) });
+    }
+  }
+  return out;
+}
+
+/** The known version closest to `durationSec`, if within `tol`; with how far off it is. */
+export function matchVersion(durationSec: number, versions: KnownVersion[], tol: number = THRESHOLDS.recording.versionTolerance): { version: KnownVersion; off: number } | null {
+  const scored = versions.map((v) => ({ version: v, off: (durationSec - v.durationSec) / v.durationSec })).sort((a, b) => Math.abs(a.off) - Math.abs(b.off));
+  return scored[0] && Math.abs(scored[0].off) <= tol ? { version: scored[0].version, off: Math.round(scored[0].off * 1000) / 1000 } : null;
 }

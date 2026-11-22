@@ -3,26 +3,58 @@
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T01:45:38.172Z",
-  "recipeHash": "d50d95ec1633db59",
+  "builtAt": "2026-11-22T01:55:40.170Z",
+  "recipeHash": "b77a7cc15874405a",
   "stages": {
     "reference": {
       "status": "pass",
       "measurements": {
-        "durationSec": 235.55,
-        "bpm": 159,
-        "agreement": "agree",
-        "used": [
-          "songsterr#0",
-          "musicbrainz#2"
-        ],
-        "outliers": [
+        "knownVersions": [
           {
-            "source": "youtube#1",
-            "value": 244,
-            "off": 0.036
+            "source": "songsterr",
+            "kind": "tab tempo map",
+            "durationSec": 236,
+            "count": 1,
+            "labels": [
+              "songsterr 3709 \"Aerials\" tempo map (part 1, revision 10363473, 9 tempo markers)"
+            ]
+          },
+          {
+            "source": "youtube",
+            "kind": "upload / lyric upload",
+            "durationSec": 239,
+            "count": 3,
+            "labels": [
+              "https://www.youtube.com/watch?v=zk62uUqcNyo",
+              "https://www.youtube.com/watch?v=8XkXoh65lhk",
+              "https://www.youtube.com/watch?v=J9oH2EN58JE"
+            ]
+          },
+          {
+            "source": "youtube",
+            "kind": "official video",
+            "durationSec": 244,
+            "count": 3,
+            "labels": [
+              "https://www.youtube.com/watch?v=L-iepu3EtyE",
+              "https://www.youtube.com/watch?v=jtMASLOhLK8",
+              "https://www.youtube.com/watch?v=N-IvW6J2e80"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 235.1,
+            "count": 3,
+            "labels": [
+              "Toxicity",
+              "Aerials"
+            ]
           }
         ],
+        "summaryDurationSec": 235.55,
+        "summaryAgreement": "agree",
+        "bpm": 159,
         "sources": [
           {
             "source": "songsterr",
@@ -43,27 +75,19 @@
       },
       "gates": [
         {
-          "name": "reference length",
-          "value": 235.6,
-          "threshold": "two sources agree (±3%), or one",
+          "name": "independent sources",
+          "value": "3 (songsterr, youtube, musicbrainz)",
+          "threshold": "≥ 2 sources with a known version",
           "ok": true,
           "severity": "soft",
-          "why": "Without an independent length, a wrong recording (sped up, a remix) cannot be told from the right one."
-        },
-        {
-          "name": "sources agree",
-          "value": "agree",
-          "threshold": "agree",
-          "ok": true,
-          "severity": "soft",
-          "why": "One source alone can be wrong too."
+          "why": "One source alone can be wrong, and with none a wrong recording (sped up, a remix) cannot be told from the right one."
         }
       ],
-      "message": "The song is about 236 s long (2 sources agree).",
+      "message": "Known versions of the song: 236 s (songsterr tab tempo map), 239 s (youtube upload / lyric upload), 244 s (youtube official video), 235 s (musicbrainz recording).",
       "seconds": 0
     },
     "recording": {
-      "status": "fail",
+      "status": "pass",
       "measurements": {
         "durationSec": 243.56,
         "tuningOffsetSemitones": 0.06,
@@ -72,11 +96,21 @@
         "clipFraction": 0.000051,
         "silentFraction": 0.0135,
         "longestInnerSilenceSec": 0,
-        "referenceSec": 235.55,
-        "durationOff": 0.034,
+        "matchedVersion": {
+          "source": "youtube",
+          "kind": "official video",
+          "durationSec": 244,
+          "count": 3,
+          "labels": [
+            "https://www.youtube.com/watch?v=L-iepu3EtyE",
+            "https://www.youtube.com/watch?v=jtMASLOhLK8",
+            "https://www.youtube.com/watch?v=N-IvW6J2e80"
+          ],
+          "off": -0.002
+        },
         "sha256": "6d3377537e2af5e1248b931190ea67e0aa632338fb8bf6e9e775b1ceac2958c8",
         "fileBytes": 2965743,
-        "cached": false
+        "cached": true
       },
       "gates": [
         {
@@ -85,15 +119,16 @@
           "threshold": "sha256 6d3377537e2a…",
           "ok": true,
           "severity": "soft",
-          "why": "Every measurement and sync time refers to one exact file."
+          "why": "Every measurement and sync time refers to one exact file.",
+          "caveat": "drift"
         },
         {
-          "name": "duration vs reference",
-          "value": 0.034,
-          "threshold": "≤ 0.03",
-          "ok": false,
-          "severity": "hard",
-          "why": "A sped-up copy, a remix or an edit is a different length from the song."
+          "name": "matches a known version",
+          "value": "243.6 s ≈ 244 s youtube official video (-0.2%)",
+          "threshold": "within 2% of one",
+          "ok": true,
+          "severity": "soft",
+          "why": "A sped-up copy, a remix or an edit matches no known cut of the song."
         },
         {
           "name": "tuning offset |semitones|",
@@ -114,9 +149,9 @@
         {
           "name": "clipped samples",
           "value": 0,
-          "threshold": "≤ 0.01",
+          "threshold": "≤ 0.05",
           "ok": true,
-          "severity": "hard",
+          "severity": "soft",
           "why": "A broken or badly made file."
         },
         {
@@ -128,11 +163,11 @@
           "why": "A download with a hole in it."
         }
       ],
-      "message": "This recording looks wrong for the song: duration vs reference out of range (244 s vs 236 s expected).",
-      "seconds": 2.2
+      "message": "The recording is the official video cut (244 s) and sits in tune.",
+      "seconds": 0
     },
     "chords": {
-      "status": "pass",
+      "status": "warn",
       "measurements": {
         "declaredShift": 3,
         "chordCount": 211,
@@ -145,7 +180,7 @@
           "skipped": 5,
           "fitOverEven": 0.144,
           "tempo": 107.67,
-          "cached": false
+          "cached": true
         },
         "atShiftZero": {
           "fit": 0.537,
@@ -173,7 +208,7 @@
           "bestShift": 3,
           "secondShift": 10,
           "margin": 0.108,
-          "cached": false
+          "cached": true
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -204,7 +239,8 @@
           "threshold": "sha256 6f6c958a8c87…",
           "ok": true,
           "severity": "soft",
-          "why": "The sheet on UG was edited since the recipe was made."
+          "why": "The sheet on UG was edited since the recipe was made.",
+          "caveat": "drift"
         },
         {
           "name": "scan best = declared shift",
@@ -248,15 +284,16 @@
         },
         {
           "name": "tempo vs reference",
-          "value": "107.7/159 ≈ 2/3",
-          "threshold": "within 4% of 1, 3/2, 2, 1/2 or 2/3",
-          "ok": true,
+          "value": "107.7/159 ≈ 2/3: beat grid at the wrong metrical level",
+          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "ok": false,
           "severity": "soft",
-          "why": "The beat grid the chords sit on should run at the song's tempo (or a simple multiple of it)."
+          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong.",
+          "caveat": "beats"
         }
       ],
-      "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 7.7
+      "message": "The chords line up, but the beat grid is at the wrong metrical level, so the beat and strum display is unreliable.",
+      "seconds": 0.4
     },
     "tab": {
       "status": "fail",
@@ -277,7 +314,8 @@
           "threshold": "10363473",
           "ok": true,
           "severity": "soft",
-          "why": "The transcription was edited since the recipe was made."
+          "why": "The transcription was edited since the recipe was made.",
+          "caveat": "drift"
         },
         {
           "name": "ran",
@@ -289,7 +327,7 @@
         }
       ],
       "message": "The tab couldn't be lined up: the aligner failed (TypeError: cannot unpack non-iterable NoneType object).",
-      "seconds": 5.6
+      "seconds": 5.8
     },
     "stems": {
       "status": "pass",
@@ -331,7 +369,7 @@
           "seconds": 26
         },
         "splitThisBuild": false,
-        "cached": false
+        "cached": true
       },
       "gates": [
         {
@@ -368,14 +406,20 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2.3
+      "seconds": 0
     }
   },
   "overall": {
-    "chords": "unsynced",
+    "chords": "synced-beats-unreliable",
     "tab": "unsynced",
-    "recording": "unverified",
-    "stems": "ok"
+    "recording": "ok",
+    "stems": "ok",
+    "blocked": [],
+    "caveats": {
+      "chords": [
+        "tempo vs reference: 107.7/159 ≈ 2/3: beat grid at the wrong metrical level"
+      ]
+    }
   },
   "tools": {
     "recipe": {

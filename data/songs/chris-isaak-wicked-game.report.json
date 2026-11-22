@@ -1,0 +1,576 @@
+{
+  "pipeline": 1,
+  "id": "chris-isaak-wicked-game",
+  "artist": "Chris Isaak",
+  "title": "Wicked Game",
+  "builtAt": "2026-11-22T01:55:41.515Z",
+  "recipeHash": "f40b5d25ad5548aa",
+  "stages": {
+    "reference": {
+      "status": "pass",
+      "measurements": {
+        "knownVersions": [
+          {
+            "source": "songsterr",
+            "kind": "tab tempo map",
+            "durationSec": 292.5,
+            "count": 1,
+            "labels": [
+              "songsterr 9797 \"Wicked Game\" tempo map (part 4, revision 10473239, 4 tempo markers)"
+            ]
+          },
+          {
+            "source": "youtube",
+            "kind": "upload / lyric upload",
+            "durationSec": 284.5,
+            "count": 2,
+            "labels": [
+              "https://www.youtube.com/watch?v=4ZmGa7t2YE4",
+              "https://www.youtube.com/watch?v=XjhjAdy6-U0"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 164,
+            "count": 1,
+            "labels": [
+              "Cities 97 Sampler, Volume 4 (Keepsakes)"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 206.9,
+            "count": 1,
+            "labels": [
+              "Vol 4"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 246.5,
+            "count": 2,
+            "labels": [
+              "Friends: The Complete Series",
+              "Wild at Heart: Original Motion Picture Soundtrack"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 265,
+            "count": 1,
+            "labels": [
+              "Wicked Game (Sonny Alven remix)"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 288,
+            "count": 5,
+            "labels": [
+              "Smash Hits 1",
+              "Wicked Game",
+              "The Best Of"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 294.6,
+            "count": 1,
+            "labels": [
+              "Best 1985–1998"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 302,
+            "count": 1,
+            "labels": [
+              "Live in Australia"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 310.6,
+            "count": 1,
+            "labels": [
+              "Erotic Vibrations: 14 Live Ballads, Volume 1"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 320,
+            "count": 1,
+            "labels": [
+              "Wicked Game (Chillion Remix)"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 374.1,
+            "count": 1,
+            "labels": [
+              "Retro Remix Quality - 262"
+            ]
+          },
+          {
+            "source": "musicbrainz",
+            "kind": "recording",
+            "durationSec": 476.5,
+            "count": 1,
+            "labels": [
+              "Wicked Game (Dreamtime Mix)"
+            ]
+          }
+        ],
+        "summaryDurationSec": 288,
+        "summaryAgreement": "agree",
+        "bpm": 112,
+        "sources": [
+          {
+            "source": "songsterr",
+            "durationSec": 292.5,
+            "bpm": 112
+          },
+          {
+            "source": "youtube",
+            "durationSec": 286,
+            "bpm": null
+          },
+          {
+            "source": "musicbrainz",
+            "durationSec": 288,
+            "bpm": null
+          }
+        ]
+      },
+      "gates": [
+        {
+          "name": "independent sources",
+          "value": "3 (songsterr, youtube, musicbrainz)",
+          "threshold": "≥ 2 sources with a known version",
+          "ok": true,
+          "severity": "soft",
+          "why": "One source alone can be wrong, and with none a wrong recording (sped up, a remix) cannot be told from the right one."
+        }
+      ],
+      "message": "Known versions of the song: 293 s (songsterr tab tempo map), 285 s (youtube upload / lyric upload), 164 s (musicbrainz recording), 207 s (musicbrainz recording), 247 s (musicbrainz recording), 265 s (musicbrainz recording), 288 s (musicbrainz recording), 295 s (musicbrainz recording), 302 s (musicbrainz recording), 311 s (musicbrainz recording), 320 s (musicbrainz recording), 374 s (musicbrainz recording), 477 s (musicbrainz recording).",
+      "seconds": 0
+    },
+    "recording": {
+      "status": "pass",
+      "measurements": {
+        "durationSec": 290.286,
+        "tuningOffsetSemitones": 0.01,
+        "rmsDb": -13.28,
+        "peak": 1.5823,
+        "clipFraction": 0.002532,
+        "silentFraction": 0.0153,
+        "longestInnerSilenceSec": 0,
+        "matchedVersion": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 292.5,
+          "count": 1,
+          "labels": [
+            "songsterr 9797 \"Wicked Game\" tempo map (part 4, revision 10473239, 4 tempo markers)"
+          ],
+          "off": -0.008
+        },
+        "sha256": "2953a2781a3623da5c062a0aceed7cb1ad3e0af36e0f7d454ff2ce2097408666",
+        "fileBytes": 3534481,
+        "cached": true
+      },
+      "gates": [
+        {
+          "name": "same file as recipe",
+          "value": "2953a2781a36",
+          "threshold": "sha256 2953a2781a36…",
+          "ok": true,
+          "severity": "soft",
+          "why": "Every measurement and sync time refers to one exact file.",
+          "caveat": "drift"
+        },
+        {
+          "name": "matches a known version",
+          "value": "290.3 s ≈ 292.5 s songsterr tab tempo map (-0.8%)",
+          "threshold": "within 2% of one",
+          "ok": true,
+          "severity": "soft",
+          "why": "A sped-up copy, a remix or an edit matches no known cut of the song."
+        },
+        {
+          "name": "tuning offset |semitones|",
+          "value": 0.01,
+          "threshold": "< 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "A sped-up or pitch-shifted copy sits between semitones."
+        },
+        {
+          "name": "loudness (dBFS RMS)",
+          "value": -13.28,
+          "threshold": "≥ -35",
+          "ok": true,
+          "severity": "hard",
+          "why": "Silence or a broken download."
+        },
+        {
+          "name": "clipped samples",
+          "value": 0.003,
+          "threshold": "≤ 0.05",
+          "ok": true,
+          "severity": "soft",
+          "why": "A broken or badly made file."
+        },
+        {
+          "name": "longest gap inside (s)",
+          "value": 0,
+          "threshold": "≤ 10",
+          "ok": true,
+          "severity": "hard",
+          "why": "A download with a hole in it."
+        }
+      ],
+      "message": "The recording is the tab tempo map cut (290 s) and sits in tune.",
+      "seconds": 0
+    },
+    "chords": {
+      "status": "pass",
+      "measurements": {
+        "declaredShift": 0,
+        "chordCount": 100,
+        "uniqueChords": 3,
+        "unparsedChords": 0,
+        "atDeclaredShift": {
+          "fit": 0.737,
+          "evenlySpread": 0.491,
+          "bestPossible": 0.743,
+          "skipped": 1,
+          "fitOverEven": 0.246,
+          "tempo": 112.35,
+          "cached": true
+        },
+        "atShiftZero": {
+          "fit": 0.737,
+          "evenlySpread": 0.491,
+          "bestPossible": 0.743,
+          "skipped": 1,
+          "fitOverEven": 0.246,
+          "cached": true
+        },
+        "scan": {
+          "fits": [
+            0.737,
+            0.378,
+            0.567,
+            0.511,
+            0.427,
+            0.64,
+            0.377,
+            0.701,
+            0.462,
+            0.515,
+            0.529,
+            0.397
+          ],
+          "bestShift": 0,
+          "secondShift": 7,
+          "margin": 0.036,
+          "cached": true
+        },
+        "scanVsAlignerAtDeclared": 0,
+        "spots": {
+          "0": {
+            "rank1": 7,
+            "bassMatch": 7,
+            "visibleChange": 7,
+            "n": 8
+          }
+        },
+        "tempo": {
+          "aligner": 112.35,
+          "reference": 112,
+          "ratio": 1.003,
+          "nearest": "1"
+        }
+      },
+      "gates": [
+        {
+          "name": "sheet unchanged",
+          "value": "398fb293a28a",
+          "threshold": "sha256 398fb293a28a…",
+          "ok": true,
+          "severity": "soft",
+          "why": "The sheet on UG was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "scan best = declared shift",
+          "value": "0 vs 0",
+          "threshold": "== (mod 12)",
+          "ok": true,
+          "severity": "hard",
+          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
+        },
+        {
+          "name": "scan margin",
+          "value": 0.036,
+          "threshold": "≥ 0.03",
+          "ok": true,
+          "severity": "hard",
+          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
+        },
+        {
+          "name": "fit − evenlySpread",
+          "value": 0.246,
+          "threshold": "≥ 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
+        },
+        {
+          "name": "spot checks: chord ranked first (of 8)",
+          "value": 7,
+          "threshold": "≥ 6",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after a change, the sheet's chord should be the best match among the song's chords."
+        },
+        {
+          "name": "spot checks: bass right (of 8)",
+          "value": 7,
+          "threshold": "≥ 6",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after a change, the loudest low note should be the chord's bass."
+        },
+        {
+          "name": "tempo vs reference",
+          "value": "112.4/112 ≈ 1",
+          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "ok": true,
+          "severity": "hard",
+          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+        }
+      ],
+      "message": "The chords line up with the recording at the written pitch.",
+      "seconds": 0.3
+    },
+    "tab": {
+      "status": "pass",
+      "measurements": {
+        "notes": 516,
+        "bars": 135,
+        "notatedBpm": 112,
+        "tempoIsReal": true,
+        "melody": "instrument",
+        "revision": "10473239",
+        "ownLengthSec": 292.5,
+        "quality": {
+          "warpCost": 0.111,
+          "beatGrid": {
+            "offsetBeats": 0,
+            "pitchContrast": 0.393
+          },
+          "snappedToOnset": 0.477,
+          "sungPitchMatch": 0,
+          "notesWhileSinging": 0,
+          "onSungNote": 0,
+          "onsetWithin60ms": 0.8
+        },
+        "secondsPerBeat": 0.5341,
+        "firstBarSec": 0.07,
+        "endSec": 285.3,
+        "spanSec": 285.2,
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": true
+      },
+      "gates": [
+        {
+          "name": "same revision as recipe",
+          "value": "10473239",
+          "threshold": "10473239",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "beat grid locked",
+          "value": "offset 0",
+          "threshold": "locked",
+          "ok": true,
+          "severity": "hard",
+          "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
+        },
+        {
+          "name": "onsetWithin60ms",
+          "value": 0.8,
+          "threshold": "≥ 0.7",
+          "ok": true,
+          "severity": "hard",
+          "why": "Notes must start where the instrument stem has an attack."
+        },
+        {
+          "name": "tab inside the recording",
+          "value": "0.1–285.3 of 290.3 s",
+          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+          "ok": true,
+          "severity": "hard",
+          "why": "A tab that runs off either end of the recording is placed wrong."
+        },
+        {
+          "name": "span vs tab's own length",
+          "value": 0.025,
+          "threshold": "≤ 0.1",
+          "ok": true,
+          "severity": "soft",
+          "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        }
+      ],
+      "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
+      "seconds": 1
+    },
+    "stems": {
+      "status": "pass",
+      "measurements": {
+        "present": [
+          "vocals",
+          "drums",
+          "bass",
+          "guitar",
+          "piano",
+          "other"
+        ],
+        "origSamples": 12801632,
+        "stemSampleRates": [
+          44100
+        ],
+        "stemSamples": {
+          "vocals": 12801632,
+          "drums": 12801632,
+          "bass": 12801632,
+          "guitar": 12801632,
+          "piano": 12801632,
+          "other": 12801632
+        },
+        "residualDb": -25.66,
+        "lagSamples": 0,
+        "rmsShare": {
+          "vocals": 0.738,
+          "drums": 0.317,
+          "bass": 0.373,
+          "guitar": 0.367,
+          "piano": 0.004,
+          "other": 0.051
+        },
+        "multiChannels": 10,
+        "separated": {
+          "model": "htdemucs_6s",
+          "device": "mps",
+          "seconds": 32
+        },
+        "splitThisBuild": false,
+        "cached": true
+      },
+      "gates": [
+        {
+          "name": "stems present",
+          "value": "6/6 flac, multi 10ch",
+          "threshold": "6 Demucs stems + 10-channel mixer file",
+          "ok": true,
+          "severity": "hard",
+          "why": "The mixer plays five parts (vocals, drums, bass, guitar, other = original − those four) from one file."
+        },
+        {
+          "name": "same length as original",
+          "value": 12801632,
+          "threshold": "== original sample count",
+          "ok": true,
+          "severity": "hard",
+          "why": "Stems must line up with the recording sample for sample."
+        },
+        {
+          "name": "lag (samples)",
+          "value": 0,
+          "threshold": "== 0",
+          "ok": true,
+          "severity": "hard",
+          "why": "An offset would put every synced time off by it."
+        },
+        {
+          "name": "residual of the sum (dB)",
+          "value": -25.66,
+          "threshold": "≤ -15",
+          "ok": true,
+          "severity": "hard",
+          "why": "Six stems should add back up to the original."
+        }
+      ],
+      "message": "The stems are split and add back up to the recording.",
+      "seconds": 0
+    }
+  },
+  "overall": {
+    "chords": "synced",
+    "tab": "synced",
+    "recording": "ok",
+    "stems": "ok",
+    "blocked": [],
+    "caveats": {}
+  },
+  "tools": {
+    "recipe": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s",
+      "demucsDevice": "mps",
+      "demucsShifts": 1
+    },
+    "actual": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s",
+      "demucsDevice": "mps",
+      "demucsShifts": 1
+    },
+    "mismatches": [],
+    "nondeterminism": [
+      "Demucs runs with --shifts 1 (its default): one random time shift per split, so stems differ slightly between splits; and stems are only re-split when missing.",
+      "Demucs on Apple GPU (MPS) vs CPU (the fallback when MPS fails) gives slightly different stems; the device is recorded per split (separated.json).",
+      "The uv environments pin librosa 0.10.2.post1, demucs 4.0.1 and torch 2.2.2, but numpy (librosa env), scipy, numba, soundfile and Python 3.11.x patch versions float to whatever uv resolves.",
+      "Recordings are re-downloaded only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have a different sha256 (checked against the recipe).",
+      "Songsterr and flat.io serve the latest revision; the build checks it against the pinned revision but cannot fetch an older one. UG sheets can be edited (content hash checked).",
+      "The aligner cache key includes the absolute path of the audio file, so a checkout elsewhere recomputes (same numbers, different cache files).",
+      "ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded)."
+    ]
+  }
+}

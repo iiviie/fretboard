@@ -8,18 +8,19 @@
 export const THRESHOLDS = {
   reference: {
     /**
-     * Two reference lengths agree when within this fraction of each other. Same tolerance as the
-     * recording gate, so a recording that agrees with the consensus agrees with its sources.
+     * Two reference lengths agree when within this fraction of each other. Only for the summary
+     * number (reference.durationSec, information); the recording is judged against every known
+     * version separately (recording.versionTolerance), since a song exists in several cuts.
      */
     agree: 0.03,
   },
   recording: {
     /**
-     * |recording − reference| / reference. Right recordings: Aerials 243.6 s vs ~244 s, Wicked Game,
-     * First Love within 1–2%. Wrong ones: Never Too Late sped-up copy 195.5 s vs 207–212 s (−6%),
-     * Iss Tarah remix 202 s vs 324 s (−38%).
+     * The recording must be within this of at least one known version of the song (album, official
+     * video, the tab's tempo map…). Right: Aerials 243.6 s vs the official video 244 s (−0.2%).
+     * Wrong: Never Too Late 195.5 s vs 207–212 s (−6%), Iss Tarah 202 s vs 324 s (−38%).
      */
-    durationTolerance: 0.03,
+    versionTolerance: 0.02,
     /**
      * |librosa.estimate_tuning| in semitones. Right recordings 0.00–0.10 (Nirvana 0.10, Aerials
      * 0.06, the right Never Too Late copy 0.04); the sped-up Never Too Late copy 0.19.
@@ -27,8 +28,12 @@ export const THRESHOLDS = {
     tuningMaxAbs: 0.12,
     /** Whole-file RMS below this (dBFS) is silence or a broken download. Real masters sit around −10 to −20. */
     minRmsDb: -35,
-    /** Share of samples at full scale (|x| ≥ 0.999). A loud master clips a little; a broken one a lot. */
-    maxClipFraction: 0.01,
+    /**
+     * Share of decoded samples at full scale (|x| ≥ 0.999). Soft: a lossy decode of a loud master
+     * overshoots (right recordings: Nirvana 0.014, First Love 0.006, Wicked Game 0.003), so this only
+     * flags a badly broken file.
+     */
+    maxClipFraction: 0.05,
     /** Longest run of digital silence allowed inside the song (s): a gap this long is a broken file. */
     maxSilentRunSec: 10,
   },

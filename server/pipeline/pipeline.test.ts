@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalJson, PIPELINE, recipeHash, validateRecipe, type Recipe } from './recipe';
-import { consensus, largestCluster, musicbrainzReference, referenceOf, tempoMapLength, youtubeReference } from './reference';
+import { canonicalJson, PIPELINE, recipeHash, validateRecipe, type Recipe, type ReferenceSource } from './recipe';
+import { consensus, knownVersions, largestCluster, matchVersion, musicbrainzReference, referenceOf, tempoMapLength, youtubeReference } from './reference';
+import { tempoGate } from './tempo';
 import { check, comparisonTable, gate, overallOf, reportTable, stageStatus, type Report, type StageReport } from './report';
 import { appChordsPick, findSourcePick, scoreCandidates } from './select';
 import { declaredShift, headerHints, tuningOffset } from './sheetShift';
@@ -132,13 +133,32 @@ describe('gates', () => {
     expect(stageStatus([soft, hard])).toBe('fail');
   });
   it('claims "synced" only when the stage and the recording passed', () => {
-    const st = (status: StageReport['status']): StageReport => ({ status, measurements: {}, gates: [], message: '', seconds: 0 });
-    const all = (rec: StageReport['status'], chords: StageReport['status'], tab: StageReport['status']) =>
-      overallOf({ reference: st('pass'), recording: st(rec), chords: st(chords), tab: st(tab), stems: st('pass') });
-    expect(all('pass', 'pass', 'skipped')).toEqual({ chords: 'synced', tab: 'none', recording: 'ok', stems: 'ok' });
-    expect(all('warn', 'pass', 'warn')).toEqual({ chords: 'synced', tab: 'unsynced', recording: 'unverified', stems: 'ok' });
-    expect(all('fail', 'pass', 'pass')).toMatchObject({ chords: 'unsynced', tab: 'unsynced', recording: 'unverified' });
-    expect(all('skipped', 'skipped', 'skipped')).toMatchObject({ chords: 'none', tab: 'none', recording: 'none' });
+    const st = (status: StageReport['status'], gates: StageReport['gates'] = []): StageReport => ({ status, measurements: {}, gates, message: '', seconds: 0 });
+    const all = (rec: StageReport['status'], chords: StageReport, tab: StageReport) => overallOf({ reference: st('pass'), recording: st(rec), chords, tab, stems: st('pass') });
+    expect(all('pass', st('pass'), st('skipped'))).toEqual({ chords: 'synced', tab: 'none', recording: 'ok', stems: 'ok', blocked: [], caveats: {} });
+    // A recording with only one source to check against may still carry synced chords.
+    expect(all('warn', st('pass'), st('warn', [gate('x', null, '>=', 1, '')]))).toMatchObject({ chords: 'synced', tab: 'unsynced', recording: 'unverified' });
+    // A wrong recording poisons everything; stages that were fine on their own are "blocked", not failed.
+    expect(all('fail', st('pass'), st('fail'))).toMatchObject({ chords: 'unsynced', tab: 'unsynced', recording: 'unverified', stems: 'none', blocked: ['chords'] });
+    expect(all('skipped', st('skipped'), st('skipped'))).toMatchObject({ chords: 'none', tab: 'none', recording: 'none' });
+  });
+  it('says "synced, beats unreliable" when only the beat grid is off', () => {
+    const beats = { ...gate('tempo', 1, '>=', 2, '', 'soft'), caveat: 'beats' as const };
+    const drift = { ...gate('sheet unchanged', 0, '==', 1, '', 'soft'), caveat: 'drift' as const };
+    const st = (gates: StageReport['gates']): StageReport => ({ status: stageStatus(gates), measurements: {}, gates, message: '', seconds: 0 });
+    const ok = gate('fit', 1, '>=', 0, '');
+    const o = overallOf({ reference: st([]), recording: st([ok]), chords: st([ok, beats]), tab: st([ok, drift]), stems: st([ok]) });
+    expect(o).toMatchObject({ chords: 'synced-beats-unreliable', tab: 'synced' });
+    expect(o.caveats.chords).toEqual(['tempo: 1']);
+    // A warning with no caveat (something unmeasured) is not good enough.
+    expect(overallOf({ reference: st([]), recording: st([ok]), chords: st([ok, gate('m', null, '>=', 1, '')]), tab: st([]), stems: st([]) }).chords).toBe('unsynced');
+  });
+  it('judges the tempo in three ways', () => {
+    expect(tempoGate(150, 152)).toMatchObject({ ok: true, nearest: '1' });
+    expect(tempoGate(107.7, 159)).toMatchObject({ ok: false, severity: 'soft', caveat: 'beats', nearest: '2/3' });
+    expect(tempoGate(76, 152)).toMatchObject({ ok: false, severity: 'soft', nearest: '1/2' });
+    expect(tempoGate(107.7, 150)).toMatchObject({ ok: false, severity: 'hard', nearest: null });
+    expect(tempoGate(120, null)).toMatchObject({ ok: null, caveat: 'beats' });
   });
 });
 
@@ -192,8 +212,54 @@ describe('reference lengths', () => {
   it('uses MusicBrainz lengths of official, non-live recordings', () => {
     const rec = (lengthSec: number, disambiguation = '', officialRelease = true, title = 'Made Up Song') => ({ title, artist: 'The Testers', lengthSec, disambiguation, officialRelease });
     const recs = [rec(200), rec(201), rec(260, 'live, 1999'), rec(150, '', false), rec(300, '', true, 'Other Song')];
-    expect(musicbrainzReference(recs, 'The Testers', 'Made Up Song')).toEqual({ value: 200.5, values: [200, 201], considered: 2 });
+    expect(musicbrainzReference(recs, 'The Testers', 'Made Up Song')).toMatchObject({ value: 200.5, values: [200, 201], considered: 2 });
     expect(musicbrainzReference([rec(200)], 'The Testers', 'Made Up Song').value).toBeNull(); // one recording isn't a consensus
+  });
+});
+
+describe('known versions', () => {
+  const sources: ReferenceSource[] = [
+    { source: 'songsterr', what: 'tempo map', durationSec: 236 },
+    {
+      source: 'youtube',
+      what: 'search',
+      durationSec: 244,
+      items: [
+        { durationSec: 244, kind: 'official video', label: 'a' },
+        { durationSec: 239, kind: 'lyric upload', label: 'b' },
+        { durationSec: 245, kind: 'lyric upload', label: 'c' },
+        { durationSec: 300, kind: 'upload', label: 'd' },
+      ],
+    },
+    {
+      source: 'musicbrainz',
+      what: 'mb',
+      durationSec: 235,
+      items: [
+        { durationSec: 235, kind: 'recording', label: 'Album' },
+        { durationSec: 237, kind: 'recording', label: 'Single' },
+        { durationSec: 371, kind: 'recording', label: 'Album (with hidden track)' },
+      ],
+    },
+  ];
+  it('keeps each cut apart instead of averaging them', () => {
+    const v = knownVersions(sources, 0.02);
+    expect(v.map((x) => [x.source, x.durationSec, x.count])).toEqual([
+      ['songsterr', 236, 1],
+      ['youtube', 244.5, 2],
+      ['musicbrainz', 236, 2],
+      ['musicbrainz', 371, 1],
+    ]);
+    // An official upload counts alone; a stray single upload (300 s) doesn't.
+    expect(v.find((x) => x.source === 'youtube' && x.kind.includes('official'))).toBeTruthy();
+    expect(v.some((x) => x.durationSec === 300)).toBe(false);
+  });
+  it('matches a recording to the nearest known cut within the tolerance', () => {
+    const v = knownVersions(sources, 0.02);
+    expect(matchVersion(243.6, v, 0.02)).toMatchObject({ version: { source: 'youtube' } });
+    expect(matchVersion(236.5, v, 0.02)?.version.durationSec).toBe(236);
+    expect(matchVersion(195, v, 0.02)).toBeNull();
+    expect(matchVersion(200, [], 0.02)).toBeNull();
   });
 });
 
@@ -219,8 +285,8 @@ describe("today's selection rules", () => {
     const hit = (id: number, song: string, type: string, rating: number, votes: number) => ({ id, song, artist: 'The Testers', type, rating, votes, version: id, url: `u${id}` });
     const hits = [hit(1, 'Big Hit', 'Chords', 4.9, 5000), hit(2, 'Made Up Song', 'Chords', 4.8, 300), hit(3, 'Made Up Song', 'Chords', 5, 3), hit(4, 'Made Up Song', 'Tabs', 5, 50)];
     expect(appChordsPick(hits, 'The Testers', 'Made Up Song')?.hit.id).toBe(2);
-    // Without the title (useChordSheet's rule), the artist's most popular song wins.
-    expect(appChordsPick(hits, 'The Testers')?.hit.id).toBe(1);
+    // Another song by the same artist never counts.
+    expect(appChordsPick(hits, 'The Testers', 'Not On UG')).toBeNull();
     expect(appChordsPick([], 'The Testers', 'x')).toBeNull();
   });
 });

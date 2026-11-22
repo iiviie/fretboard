@@ -1,0 +1,139 @@
+{
+  "pipeline": 1,
+  "requested": {
+    "artist": "Chaar Diwaari",
+    "title": "Iss Tarah"
+  },
+  "canonical": {
+    "artist": "Chaar Diwaari",
+    "title": "Iss Tarah",
+    "id": "chaar-diwaari-iss-tarah"
+  },
+  "reference": {
+    "durationSec": 324,
+    "bpm": null,
+    "sources": [
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Chaar Diwaari Iss Tarah\": 3 upload(s) of the song agree (of 10 results)",
+        "durationSec": 324,
+        "values": [
+          324,
+          324,
+          322
+        ],
+        "items": [
+          {
+            "durationSec": 324,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=s4fYA_wkta8"
+          },
+          {
+            "durationSec": 324,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=XmqkdseiX6w"
+          },
+          {
+            "durationSec": 322,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=X7wOPoTo_DM"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 1 recording(s) of this title by this artist on official releases, live ones left out (of 1 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Iss%20Tarah%22%20AND%20artist%3A%22Chaar%20Diwaari%22&fmt=json&limit=100",
+        "durationSec": null,
+        "values": [
+          323
+        ],
+        "items": [
+          {
+            "durationSec": 323,
+            "kind": "recording",
+            "label": "Parvana"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://soundcloud.com/musicbytraj/isstarahflip",
+    "title": "Iss Tarah (T-Raj Flip)",
+    "uploader": "T-Raj",
+    "durationSec": 202.481,
+    "sha256": "893053c0ef51cf1483fb84efc5c1742106e85548d1c86e1deb406a230e25a913",
+    "chosenBecause": "already cached: the recording the app plays for this song today",
+    "candidatesConsidered": [
+      {
+        "title": "Iss Tarah (T-Raj Flip)",
+        "uploader": "T-Raj",
+        "url": "https://soundcloud.com/musicbytraj/isstarahflip",
+        "durationSec": 202.481,
+        "score": 1,
+        "chosen": true
+      },
+      {
+        "title": "crush iss tarah - 2hollis 4diwaari",
+        "uploader": "k0nkankanya",
+        "url": "https://soundcloud.com/k0nkankanya/crush-iss-tarah-2hollis",
+        "durationSec": 255.278,
+        "score": 1,
+        "chosen": false
+      },
+      {
+        "title": "Iss Tarah (cover) Chaar Diwaari ft. Sonu Nigam - kya maine koi mangi dua",
+        "uploader": "Subrat Kumar Pattanaik",
+        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-cover-chaar-diwaari",
+        "durationSec": 34.62,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false
+      },
+      {
+        "title": "Iss Tarah (from Chaar Diwari) - acoustic (female) - kya maine koi maangi dua",
+        "uploader": "Subrat Kumar Pattanaik",
+        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-from-chaar-diwari",
+        "durationSec": 60.232,
+        "score": 1,
+        "rejected": "short",
+        "chosen": false
+      }
+    ]
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
+    "version": 1,
+    "type": "Chords",
+    "rating": 3.934,
+    "votes": 6,
+    "contentSha256": "8a166b078e72a462b7174dd7c0b480f7656a9e56b8e5a144177b24af7a9fc331",
+    "chosenBecause": "the version the app opens: UG search \"Chaar Diwaari Iss Tarah\", group \"chaar diwaari|iss tarah\", best of 3 chords version(s) by rating × votes (score 4.798)",
+    "capo": 4,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 4,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG capo field: 4"
+    ]
+  },
+  "tab": null,
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s",
+    "demucsDevice": "mps",
+    "demucsShifts": 1
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T01:53:43.385Z"
+}

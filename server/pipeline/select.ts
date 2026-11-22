@@ -1,8 +1,9 @@
 /**
  * Today's selection rules, as the app applies them, so `resolve` picks exactly what the app would.
- * TODO(pipeline): these are copies. findSource's scoring lives (unexported) in server/audio.ts and
- * groupHits / score in src/components/SearchPage.tsx; move both to shared modules and import them.
+ * TODO(pipeline): copies. findSource's scoring lives (unexported) in server/audio.ts and groupHits /
+ * score in src/components/SearchPage.tsx; move both to shared modules and import them.
  */
+import { matchSong } from '../../src/lib/sheetMatch';
 import type { RecordingCandidate } from './recipe';
 
 /* ---------- server/audio.ts findSource ---------- */
@@ -72,31 +73,23 @@ function viewLabel(type: string) {
   return 'tab';
 }
 
-const looseTitle = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
 /**
  * The chords version the app opens for a song: UG's search for "<artist> <title>" grouped by song
- * (the search page's rows), the row a person would click (same artist and title), its best-scored
- * chords version. Without a row of that title, the row whose artist matches, else the top row: what
- * useChordSheet (src/components/chordSheet.ts) falls back to, which matches the artist only.
- * TODO(app): useChordSheet ignores the title: for "System of a Down Aerials" it opens Lonely Day.
+ * (the search page's rows), the row that is this song by this artist (src/lib/sheetMatch.ts, as
+ * useChordSheet uses it), its best-scored chords version. No such row: no sheet.
  */
-export function appChordsPick(hits: UgHit[], artist: string, title = ''): { hit: UgHit; score: number; group: string; versionsInGroup: number } | null {
+export function appChordsPick(hits: UgHit[], artist: string, title: string): { hit: UgHit; score: number; group: string; versionsInGroup: number } | null {
   const groups = new Map<string, UgHit[]>();
   for (const h of hits) {
     const k = `${h.artist}|${h.song}`.toLowerCase();
     groups.set(k, [...(groups.get(k) ?? []), h]);
   }
   const best = (list: UgHit[]) => Math.max(...list.map(ugScore));
-  // groupHits' group score: the best of each view's best hit = the best hit overall.
-  const ordered = [...groups.entries()].sort((a, b) => best(b[1]) - best(a[1]));
-  const sameArtist = ([, list]: [string, UgHit[]]) => list[0].artist.toLowerCase() === artist.toLowerCase();
-  const g =
-    ordered.find((e) => sameArtist(e) && !!title && looseTitle(e[1][0].song) === looseTitle(title) && e[1].some((h) => viewLabel(h.type) === 'chords')) ??
-    ordered.find(sameArtist) ??
-    ordered[0];
+  // groupHits' order: by each row's best version of any kind.
+  const ordered = [...groups.entries()].sort((a, b) => best(b[1]) - best(a[1])).map(([key, list]) => ({ key, list, artist: list[0].artist, song: list[0].song }));
+  const g = matchSong(ordered, artist, title);
   if (!g) return null;
-  const chords = g[1].filter((h) => viewLabel(h.type) === 'chords').sort((a, b) => ugScore(b) - ugScore(a));
+  const chords = g.list.filter((h) => viewLabel(h.type) === 'chords').sort((a, b) => ugScore(b) - ugScore(a));
   if (!chords.length) return null;
-  return { hit: chords[0], score: Math.round(ugScore(chords[0]) * 1000) / 1000, group: g[0], versionsInGroup: chords.length };
+  return { hit: chords[0], score: Math.round(ugScore(chords[0]) * 1000) / 1000, group: g.key, versionsInGroup: chords.length };
 }
