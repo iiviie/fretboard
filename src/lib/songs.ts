@@ -89,7 +89,7 @@ export interface Play {
   preparing?: JobView;
   recording: RecordingVerdict;
   offPitch?: boolean;
-  provenance?: { kind: 'artist' | 'label' | 'requester' | 'third-party'; uploader: string; file: boolean };
+  provenance?: { kind: 'artist' | 'label' | 'requester' | 'third-party'; uploader: string; file: boolean; channel?: { name: string; provenance: string } };
   displayTranspose?: number;
   recordingWhy?: string;
 }

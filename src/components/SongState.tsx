@@ -86,7 +86,13 @@ export function RecordingLine({
           <>
             The recording that plays: {track.source.title}
             {track.source.uploader && <> · {track.source.uploader}</>}.
-            {shown.provenance?.kind === 'requester' && !shown.provenance.file && shown.provenance.uploader && <> The recording you linked, from {shown.provenance.uploader}’s channel.</>}
+            {shown.provenance?.kind === 'requester' && !shown.provenance.file && shown.provenance.uploader && (
+              <>
+                {' '}
+                The recording you linked, from {shown.provenance.channel?.name ?? shown.provenance.uploader}’s
+                {shown.provenance.channel?.provenance === 'artist' ? ' own channel' : shown.provenance.channel?.provenance === 'label' ? ' label channel' : ' channel'}.
+              </>
+            )}
             {shown.provenance?.kind === 'requester' && shown.provenance.file && <> The recording you gave as a file.</>}
             {/(^| · )(uploaded )?by /.test(shown.recordingNote ?? '') && <> Someone else’s upload: it lines up with the sheet, but nothing proves it is the original recording rather than a faithful cover. Follow the link to hear whose it is.</>}
             {shown.recordingNote?.includes('another cut') && <> Another cut of the song than the main release.</>}

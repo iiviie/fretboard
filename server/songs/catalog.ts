@@ -71,7 +71,13 @@ export interface SongDetail extends CatalogEntry {
   displayTranspose: number;
 }
 
-export type Provenance = { kind: 'artist' | 'label' | 'requester' | 'third-party'; uploader: string; file: boolean };
+export type Provenance = {
+  kind: 'artist' | 'label' | 'requester' | 'third-party';
+  uploader: string;
+  file: boolean;
+  /** A requester's YouTube link: whose channel it is (the artist's own, a label's, someone else's). */
+  channel?: { name: string; provenance: string };
+};
 
 /** Whose upload the recording is: the recipe's recording.provenance (or the report's echo), with the uploader's name. */
 export function provenanceOf(rec: Recipe, rep: Report | null): Provenance | null {
@@ -79,7 +85,9 @@ export function provenanceOf(rec: Recipe, rep: Report | null): Provenance | null
   if (!r) return null;
   const echo = (rep?.stages.recording.measurements as { provenance?: Provenance['kind'] } | undefined)?.provenance;
   const kind = r.provenance ?? echo ?? (r.origin === 'requester' ? 'requester' : null);
-  return kind ? { kind, uploader: r.uploader, file: !!r.requesterFile } : null;
+  const yt = ((r as { youtube?: { channel?: string; channelProvenance?: string } }).youtube ?? (rep?.stages.recording.measurements as { youtube?: { channel?: string; channelProvenance?: string } } | undefined)?.youtube) || null;
+  const channel = yt?.channel && yt.channelProvenance ? { name: yt.channel, provenance: yt.channelProvenance } : undefined;
+  return kind ? { kind, uploader: r.uploader, file: !!r.requesterFile, ...(channel ? { channel } : {}) } : null;
 }
 
 export const usable = (v: SyncVerdict) => v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx';
