@@ -787,16 +787,28 @@ export async function sync(body: any): Promise<unknown> {
  * scripts/sync.py). Shared by the app (sync above) and the song pipeline, which pins its stems.
  */
 export async function syncWithStems<T = unknown>(body: any, stems: AlignerStems, audio?: string): Promise<{ result: T; cached: boolean }> {
+  const { req, key, file } = await syncKey(body, stems, audio);
+  if (existsSync(file)) return { result: JSON.parse(readFileSync(file, 'utf8')) as T, cached: true };
+  return runSyncFile<T>(req, key, file);
+}
+
+/** The aligner request with its stems and audio, its cache key and its cache file. */
+async function syncKey(body: any, stems: AlignerStems, audio?: string) {
   const id = String(body.track ?? '');
   const req = { ...body, audio: audio ?? join(AUDIO, `${id}.m4a`), ...stems };
-  return contentKeyOf(req).then((k) => {
-    const h = createHash('sha1').update(JSON.stringify(k));
-    for (const x of envKey('sync.py')) h.update(x);
-    const key = h.digest('hex').slice(0, 16);
-    const file = join(SYNC, `${id}-${body.kind}-${key}.json`);
-    if (existsSync(file)) return { result: JSON.parse(readFileSync(file, 'utf8')) as T, cached: true };
-    return runSyncFile<T>(req, key, file);
-  });
+  const h = createHash('sha1').update(JSON.stringify(await contentKeyOf(req)));
+  for (const x of envKey('sync.py')) h.update(x);
+  const key = h.digest('hex').slice(0, 16);
+  return { req, key, file: join(SYNC, `${id}-${body.kind}-${key}.json`) };
+}
+
+/**
+ * The cached alignment for exactly this request (same key as syncWithStems), or null when it
+ * hasn't been computed: never runs the aligner.
+ */
+export async function syncCached<T = unknown>(body: any, stems: AlignerStems, audio?: string): Promise<T | null> {
+  const { file } = await syncKey(body, stems, audio);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as T) : null;
 }
 
 function runSyncFile<T>(req: unknown, key: string, file: string): Promise<{ result: T; cached: boolean }> {
