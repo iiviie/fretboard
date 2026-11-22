@@ -23,7 +23,7 @@ const readJson = (f: string): unknown => {
     return null;
   }
 };
-import { approxTabGates, finalizeRecording, tabGates } from './judge';
+import { approxTabGates, finalizeRecording, isOtherCut, tabGates } from './judge';
 import { beatTimes, otherParts, type TabCheck } from './tabcheck';
 import { placeOnGrid } from './gridPlace';
 import type { RecProbe } from './recording';
@@ -361,7 +361,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   const ownSec = own && Number.isFinite(own.seconds) ? own.seconds / t.tempoScale : null;
   // The recording is another cut than the transcription's own when it matched a different known
   // version (or none): an extra intro or a missing chorus moves the tab, and its span may differ.
-  const otherCut = t.source === 'songsterr' && !!ownSec && !(ctx.matched && ctx.matched.version.source === 'songsterr');
+  const otherCut = t.source === 'songsterr' && isOtherCut(ctx.durationSec, ownSec);
   const base = {
     notes: req.notes.length,
     bars: score.measures.length,

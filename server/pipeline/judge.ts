@@ -25,6 +25,17 @@ export interface TabMeasures {
   otherCut?: boolean;
 }
 
+/**
+ * The recording is another cut than the transcription's own: its length is further than the
+ * recording tolerance from the tab's own tempo-map length (an extra intro, a missing chorus), so a
+ * different span is expected. A recording at the tab's own length is the same cut, whichever
+ * known version it was matched to.
+ */
+export function isOtherCut(durationSec: number | null, ownLengthSec: number | null, tol = THRESHOLDS.recording.versionTolerance): boolean {
+  if (!durationSec || !ownLengthSec) return false;
+  return Math.abs(durationSec / ownLengthSec - 1) > tol;
+}
+
 /** The tab stage's alignment gates (the revision check is added by the caller). */
 export function tabGates(m: TabMeasures, t = THRESHOLDS.tab): { gates: Gate[]; firstBar: number; end: number; span: number } {
   const q = m.quality;
