@@ -42,7 +42,7 @@ export interface Job {
   error?: string;
   /** A build job: which committed result it was building for (recipe hash + when built). */
   basis?: string;
-  /** Said once, beside the result (a YouTube link that was kept as a reference only). */
+  /** Said once, beside the result (what a request measured but the song didn't keep). */
   notes?: string[];
 }
 
@@ -58,7 +58,7 @@ export const isJobId = (s: string) => /^[0-9a-f]{16}$/.test(s);
 
 export function newJob(kind: Job['kind'], song: { id: string; artist: string; title: string }, request: Job['request'], now: number, id = newJobId()): Job {
   const stages = Object.fromEntries(STAGES.map((s) => [s, { state: 'waiting' as StageState, line: '' }])) as Job['stages'];
-  const notes = request?.youtubeUrl ? ["YouTube's audio can't be fetched here, so the recording is looked for on SoundCloud instead · or drop an audio file"] : undefined;
+  const notes: string[] | undefined = undefined;
   return { id, kind, songId: song.id, artist: song.artist, title: song.title, request, state: 'queued', createdAt: now, stages, text: kind === 'build' ? 'waiting to line it up' : 'waiting to start', ...(notes ? { notes } : {}) };
 }
 
@@ -100,7 +100,7 @@ export function progressText(line: string): string | null {
   const l = line.trim().replace(/\s+/g, ' ');
   if (!l || /^id /.test(l)) return null;
   if (/^reference/.test(l)) return 'looking up the song’s known lengths';
-  if (/^(recording…|finding a recording)/.test(l)) return 'looking for a recording on SoundCloud';
+  if (/^(recording…|finding a recording)/.test(l)) return 'looking for a recording';
   if (/^the requester's recording/.test(l)) return 'reading the recording you gave';
   if (/^downloading/.test(l)) return 'downloading the recording';
   if (/^chords…$/.test(l)) return 'choosing a chord sheet';

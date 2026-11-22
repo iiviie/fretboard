@@ -34,7 +34,7 @@ export function forward(job: Job, stage: StageName, line: string): Job {
 /** What a stage is doing, until a log line says more. */
 const STAGE_TEXT: Record<StageName, string> = {
   reference: 'looking up the song’s known lengths',
-  recording: 'looking for a recording on SoundCloud',
+  recording: 'looking for a recording',
   stems: 'splitting the recording into parts (a minute or two)',
   chords: 'lining the chords up',
   tab: 'lining the tab up',
@@ -115,7 +115,6 @@ async function main(jobId: string) {
         tab: r.tabUrl,
         audio: upload?.file ?? r.audioUrl,
         audioName: upload?.name,
-        referenceLinks: r.youtubeUrl ? [r.youtubeUrl] : undefined,
         refresh: r.refresh as RefreshPart[],
       },
       logLine,

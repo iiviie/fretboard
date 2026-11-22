@@ -56,11 +56,26 @@ describe('a song request', () => {
     expect(err({ tabUrl: 'https://songsterr.com.attacker.net/a/wsa/x-s1' }).field).toBe('tabUrl');
   });
 
-  it('takes a recording link from SoundCloud; a YouTube link is kept as a reference only', () => {
+  it('takes a recording link: one SoundCloud track or one YouTube video (normalised)', () => {
     expect(ok({ audioUrl: 'https://soundcloud.com/someone/a-song' }).audioUrl).toBe('https://soundcloud.com/someone/a-song');
-    const yt = ok({ audioUrl: 'https://www.youtube.com/watch?v=abcdefghijk' });
-    expect(yt.audioUrl).toBeUndefined();
-    expect(yt.youtubeUrl).toMatch(/youtube/);
+    expect(ok({ audioUrl: 'https://www.youtube.com/watch?v=abcdefghijk' }).audioUrl).toBe('https://www.youtube.com/watch?v=abcdefghijk');
+    expect(ok({ audioUrl: 'https://youtu.be/abcdefghijk?si=TRACKING123' }).audioUrl).toBe('https://www.youtube.com/watch?v=abcdefghijk');
+    expect(ok({ audioUrl: 'https://music.youtube.com/watch?v=abcdefghijk&feature=share' }).audioUrl).toBe('https://www.youtube.com/watch?v=abcdefghijk');
+    // A video opened from a playlist: the video, without the playlist.
+    expect(ok({ audioUrl: 'https://www.youtube.com/watch?v=abcdefghijk&list=PL123&index=4&t=30s' }).audioUrl).toBe('https://www.youtube.com/watch?v=abcdefghijk');
+    expect(ok({ audioUrl: 'https://m.youtube.com/watch?v=abcdefghijk' }).audioUrl).toBe('https://www.youtube.com/watch?v=abcdefghijk');
+  });
+
+  it('refuses a recording link that isn’t one video or track, or isn’t plain https', () => {
+    expect(err({ audioUrl: 'https://www.youtube.com/playlist?list=PL123' }).error).toMatch(/not a playlist/);
+    expect(err({ audioUrl: 'https://www.youtube.com/@someband' }).error).toMatch(/not a channel/);
+    expect(err({ audioUrl: 'https://www.youtube.com/channel/UC123' }).error).toMatch(/not a channel/);
+    expect(err({ audioUrl: 'https://www.youtube.com/shorts/abcdefghijk' }).error).toMatch(/not a short/);
+    expect(err({ audioUrl: 'https://www.youtube.com/live/abcdefghijk' }).error).toMatch(/not a live page/);
+    expect(err({ audioUrl: 'https://www.youtube.com/watch?v=short' }).field).toBe('audioUrl');
+    expect(err({ audioUrl: 'http://www.youtube.com/watch?v=abcdefghijk' }).error).toMatch(/https/);
+    expect(err({ audioUrl: 'https://www.youtube.com:8443/watch?v=abcdefghijk' }).field).toBe('audioUrl');
+    expect(err({ audioUrl: 'https://youtube.com.evil.example/watch?v=abcdefghijk' }).field).toBe('audioUrl');
     expect(err({ audioUrl: 'https://example.com/song.mp3' }).field).toBe('audioUrl');
     expect(err({ audioUrl: 'file:///etc/passwd' }).field).toBe('audioUrl');
     expect(err({ audioUrl: `https://soundcloud.com/${'a'.repeat(600)}` }).error).toMatch(/500/);
@@ -113,8 +128,9 @@ describe('an uploaded file', () => {
 });
 
 describe('pipeline errors in plain words', () => {
-  it('names YouTube, a failed download, and hides local paths', () => {
-    expect(plainError(new Error('YouTube refused the download (it asks to sign in)'))).toMatch(/SoundCloud link or drop an audio file/);
+  it('keeps the pipeline’s words when YouTube refuses this network, and hides local paths', () => {
+    const vpn = "YouTube is refusing downloads from this network right now (a VPN often causes this) · try again later, or drop the audio file";
+    expect(plainError(new Error(vpn))).toBe(vpn);
     expect(plainError(new Error('ENOENT: /Users/someone/x/y.m4a missing'))).not.toMatch(/Users/);
   });
 });
@@ -168,13 +184,10 @@ describe('a job’s stages', () => {
     expect(stageFromLog('reference: Songsterr, YouTube metadata, MusicBrainz…', 'resolve')).toBe('reference');
     expect(stageFromLog('repairing the tab…', 'repair')).toBe('tab');
     expect(stageFromLog('stems…', 'build')).toBe('stems');
-    expect(progressText('finding a recording: SoundCloud search, ranked…')).toMatch(/SoundCloud/);
+    expect(progressText('finding a recording: SoundCloud search, ranked…')).toBe('looking for a recording');
     expect(progressText('id x')).toBeNull();
   });
 
-  it('notes once that a YouTube link only serves as a reference', () => {
-    expect(newJob('request', song, { refresh: [], youtubeUrl: 'https://youtu.be/x' }, 1).notes?.[0]).toMatch(/YouTube/);
-  });
 });
 
 describe('the queue', () => {

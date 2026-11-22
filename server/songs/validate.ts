@@ -1,7 +1,7 @@
 /**
  * What a song request may contain (POST /api/songs). Pure: every field is checked here before
  * anything is fetched or run. Links are accepted only for the hosts the pipeline understands; a
- * YouTube link is kept as a reference only (its audio can't be fetched here, and nothing tries).
+ * recording link is one YouTube video or one SoundCloud track.
  */
 import { normalizeUgUrl } from '../../src/lib/api';
 import { parseFlatUrl } from '../../src/lib/flat';
@@ -17,10 +17,8 @@ export interface SongRequest {
   chordsUrl?: string;
   /** A Songsterr or flat.io link. */
   tabUrl?: string;
-  /** A SoundCloud link the pipeline downloads. */
+  /** One YouTube video (normalised to www.youtube.com/watch?v=<id>) or one SoundCloud track: the pipeline downloads it. */
   audioUrl?: string;
-  /** A YouTube link: a reference for the requester's benefit only; its audio is never fetched. */
-  youtubeUrl?: string;
   /** An upload token (POST /api/songs/uploads): the sha256 of the stored file. */
   audioUpload?: string;
   refresh: Refreshable[];
@@ -66,6 +64,24 @@ export function linkKind(v: string): LinkKind {
   if ((h === 'soundcloud.com' || h === 'on.soundcloud.com') && u.pathname.length > 1) return 'soundcloud';
   if (isYouTubeHost(u)) return 'youtube';
   return 'other';
+}
+
+/**
+ * One YouTube video, as www.youtube.com/watch?v=<id> (tracking and playlist parameters dropped), or
+ * why the link isn't one: a playlist, a channel, a short or a live page.
+ */
+export function youtubeVideo(u: URL): { url: string } | { error: string } {
+  const h = host(u);
+  const id = (x: string | null) => (x && /^[A-Za-z0-9_-]{11}$/.test(x) ? x : null);
+  const parts = u.pathname.split('/').filter(Boolean);
+  let v: string | null = null;
+  if (h === 'youtu.be') v = parts.length === 1 ? id(parts[0]) : null;
+  else if (parts[0] === 'watch') v = id(u.searchParams.get('v'));
+  else if (parts[0] === 'shorts') return { error: 'a link to one video, not a short' };
+  else if (parts[0] === 'live') return { error: 'a link to one video, not a live page' };
+  else if (parts[0] === 'playlist') return { error: 'a link to one video, not a playlist' };
+  else if (parts[0]?.startsWith('@') || ['channel', 'c', 'user'].includes(parts[0] ?? '')) return { error: 'a link to one video, not a channel' };
+  return v ? { url: `https://www.youtube.com/watch?v=${v}` } : { error: 'a link to one YouTube video (youtube.com/watch?v=… or youtu.be/…)' };
 }
 
 /** A SoundCloud link to one track: soundcloud.com/<user>/<track> or an on.soundcloud.com short link; never a set or a page. */
@@ -127,10 +143,12 @@ export function validateRequest(body: unknown): Validated {
   else if (audio.value) {
     const k = linkKind(audio.value);
     const sc = k === 'soundcloud' ? soundcloudTrack(new URL(audio.value)) : null;
-    if (k === 'youtube') out.youtubeUrl = audio.value;
+    const yt = k === 'youtube' ? youtubeVideo(new URL(audio.value)) : null;
+    if (yt && 'error' in yt) add(bad('audioUrl', yt.error));
+    else if (yt) out.audioUrl = yt.url;
     else if (k === 'soundcloud' && sc) add(bad('audioUrl', sc));
     else if (k === 'soundcloud') out.audioUrl = audio.value;
-    else add(bad('audioUrl', 'a recording link must be on SoundCloud (or drop an audio file instead)'));
+    else add(bad('audioUrl', 'a recording link is one YouTube video or one SoundCloud track (or drop an audio file)'));
   }
 
   if (b.audioUpload !== undefined && b.audioUpload !== null && b.audioUpload !== '') {
@@ -149,7 +167,7 @@ export function validateRequest(body: unknown): Validated {
 
 /** The same request, written one way: two requests that are this alike are one request. */
 export function requestKey(r: Omit<SongRequest, 'artist' | 'title'>): string {
-  return JSON.stringify([r.chordsUrl ?? '', r.tabUrl ?? '', r.audioUrl ?? '', r.youtubeUrl ?? '', r.audioUpload ?? '', [...r.refresh].sort()]);
+  return JSON.stringify([r.chordsUrl ?? '', r.tabUrl ?? '', r.audioUrl ?? '', r.audioUpload ?? '', [...r.refresh].sort()]);
 }
 
 /** Whether a request asks for anything beyond "this song": a new link, a file, or a part to choose again. */

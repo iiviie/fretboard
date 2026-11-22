@@ -55,7 +55,7 @@ const kick = () => {
 /** A job as the page sees it (no pid, no upload token). */
 export function jobView(j: Job, all: Job[]) {
   const { pid: _p, request, ...rest } = j;
-  const req = request ? { chordsUrl: request.chordsUrl, tabUrl: request.tabUrl, audioUrl: request.audioUrl ?? request.youtubeUrl, audioUpload: !!request.audioUpload, refresh: request.refresh } : undefined;
+  const req = request ? { chordsUrl: request.chordsUrl, tabUrl: request.tabUrl, audioUrl: request.audioUrl, audioUpload: !!request.audioUpload, refresh: request.refresh } : undefined;
   return { ...rest, request: req, position: position(j, all), song: readSong(SONGS, j.songId) ? j.songId : null };
 }
 
@@ -282,7 +282,7 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const id = trackIdFor(r.artist, r.title);
       const existing = readSong(SONGS, id);
       const all = store.list();
-      if (existing && !asksForChange(r) && !r.youtubeUrl) return send(res, 200, { song: id, existing: true }), true;
+      if (existing && !asksForChange(r)) return send(res, 200, { song: id, existing: true }), true;
       const { artist, title, ...request } = r;
       const pending = pendingFor(all, id, 'request');
       // The same request again joins it; a different one waits until it ends (its links are never dropped silently).

@@ -41,7 +41,8 @@ export function plainError(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e)).replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…').replace(/\s+/g, ' ').trim();
   if (/older version of the pipeline and can't be read/.test(m)) return 'this song was made by an older version of the pipeline · request it again';
   if (/pinned recording .* can't be downloaded any more|recording was a file the requester supplied/.test(m)) return 'this song’s recording can no longer be fetched · add one';
-  if (/YouTube refused/.test(m)) return "YouTube's audio can't be fetched here · paste a SoundCloud link or drop an audio file";
+  // The pipeline's own words when YouTube refuses this network (a VPN): kept as they are.
+  if (/YouTube is refusing/.test(m)) return m.replace(/^Error: /, '').slice(0, 200);
   if (/Couldn't download/.test(m)) return `that recording couldn't be downloaded · ${m.replace(/^Couldn't download \S+: /, '').slice(0, 120)}`;
   if (/Not a Songsterr or flat\.io link/.test(m)) return 'that tab link isn’t a Songsterr or flat.io song';
   if (/Upstream returned 404/.test(m)) return 'a linked page doesn’t exist (404)';
