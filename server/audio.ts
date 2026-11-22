@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, copyFileSync, createReadStream, existsSync, openSync, writeSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
@@ -96,15 +97,26 @@ interface RunOpts {
   env?: Record<string, string>;
   /** Every chunk of stdout / stderr as it arrives (for progress). */
   onData?: (chunk: string) => void;
+  /** Run in its own process group (so it and its children can be killed together); told its pid. */
+  group?: (pid: number) => void;
 }
 
 /** Run a command; its stdout, or an Error carrying the real message (a Python traceback's last error line). */
 export function run(cmd: string, args: string[], input?: string, timeout = 15 * 60_000, opts: RunOpts = {}): Promise<string> {
   return new Promise((ok, fail) => {
-    const p = spawn(cmd, args, { env: { ...process.env, PATH: BIN_PATH, ...opts.env }, cwd: resolve('.') });
+    const p = spawn(cmd, args, { env: { ...process.env, PATH: BIN_PATH, ...opts.env }, cwd: resolve('.'), detached: !!opts.group });
+    if (opts.group && p.pid) opts.group(p.pid);
     let out = '';
     let err = '';
-    const timer = setTimeout(() => p.kill('SIGKILL'), timeout);
+    const kill = () => {
+      try {
+        if (opts.group && p.pid) process.kill(-p.pid, 'SIGKILL');
+        else p.kill('SIGKILL');
+      } catch {
+        /* gone */
+      }
+    };
+    const timer = setTimeout(kill, timeout);
     p.stdout.on('data', (d) => {
       out += d;
       opts.onData?.(String(d));
@@ -149,11 +161,14 @@ export async function searchSoundCloud(artist: string, title: string, n = 15): P
 }
 
 /**
- * One Demucs run at a time on this machine, across processes (the dev server's split button and a
- * song job's worker): `.cache/demucs.lock` holds the running process's pid and start time. A lock
- * whose process is gone, or older than DEMUCS_LOCK_STALE_MS, is taken over.
+ * One Demucs run at a time on this machine, across processes and caches (the dev server's split
+ * button, a song job's worker, a verify building in a temporary cache): one lock file per user,
+ * outside any cache. It holds the owner's pid, the Demucs process group's pid and the start time.
+ * A lock whose owner is gone (or older than DEMUCS_LOCK_STALE_MS) is taken over: its Demucs, if
+ * still running, is killed first, and the lock is moved aside by rename (atomic), never removed
+ * and re-created, so two waiters can't both take it.
  */
-const DEMUCS_LOCK = join(CACHE, 'demucs.lock');
+export const DEMUCS_LOCK = join(tmpdir(), 'fretboard-demucs.lock');
 export const DEMUCS_LOCK_STALE_MS = 2 * 3600_000;
 const alive = (pid: number) => {
   try {
@@ -163,7 +178,15 @@ const alive = (pid: number) => {
     return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
-export async function withDemucsLock<T>(fn: () => Promise<T>, lockFile = DEMUCS_LOCK, waitMs = 2000): Promise<T> {
+type LockBody = { pid?: number; child?: number; at?: number };
+const readLock = (f: string): LockBody | null => {
+  try {
+    return JSON.parse(readFileSync(f, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+export async function withDemucsLock<T>(fn: (child: (pid: number) => void) => Promise<T>, lockFile = DEMUCS_LOCK, waitMs = 2000): Promise<T> {
   mkdirSync(join(lockFile, '..'), { recursive: true });
   for (;;) {
     try {
@@ -173,25 +196,34 @@ export async function withDemucsLock<T>(fn: () => Promise<T>, lockFile = DEMUCS_
       break;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      let held: { pid?: number; at?: number } = {};
-      try {
-        held = JSON.parse(readFileSync(lockFile, 'utf8'));
-      } catch {
-        /* being written: wait */
-      }
-      const stale = (held.pid !== undefined && !alive(held.pid)) || (held.at !== undefined && Date.now() - held.at > DEMUCS_LOCK_STALE_MS);
-      if (stale) rmSync(lockFile, { force: true });
-      else await new Promise((r) => setTimeout(r, waitMs));
+      const held = readLock(lockFile);
+      const stale = !!held && ((held.pid !== undefined && !alive(held.pid)) || (held.at !== undefined && Date.now() - held.at > DEMUCS_LOCK_STALE_MS));
+      if (stale) {
+        // The owner died (or hung): stop its Demucs, then move the lock aside atomically.
+        if (held!.child && alive(held!.child)) {
+          try {
+            process.kill(-held!.child, 'SIGKILL');
+          } catch {
+            /* already gone */
+          }
+        }
+        try {
+          renameSync(lockFile, `${lockFile}.stale-${process.pid}-${Date.now()}`);
+        } catch {
+          /* someone else moved it first */
+        }
+      } else await new Promise((r) => setTimeout(r, waitMs));
     }
   }
+  const child = (pid: number) => {
+    const held = readLock(lockFile);
+    if (held?.pid === process.pid) writeFileSync(lockFile, JSON.stringify({ ...held, child: pid }));
+  };
   try {
-    return await fn();
+    return await fn(child);
   } finally {
-    try {
-      if (JSON.parse(readFileSync(lockFile, 'utf8')).pid === process.pid) rmSync(lockFile, { force: true });
-    } catch {
-      /* already gone */
-    }
+    if (readLock(lockFile)?.pid === process.pid) rmSync(lockFile, { force: true });
+    for (const f of readdirSync(join(lockFile, '..')).filter((x) => x.startsWith(`${lockFile.split('/').pop()}.stale-`))) rmSync(join(lockFile, '..', f), { force: true });
   }
 }
 
@@ -414,16 +446,16 @@ export function ensureStems(id: string): Promise<string[]> {
   if (stemsOf(id).length === 4) return Promise.resolve(stemsOf(id));
   return once('stems:' + id, async () => {
     const t0 = Date.now();
-    const demucs = (dev: string) =>
-      run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
+    const demucs = (dev: string, child: (pid: number) => void) =>
+      run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
     let device = 'mps';
-    await withDemucsLock(async () => {
+    await withDemucsLock(async (child) => {
       try {
-        await demucs('mps');
+        await demucs('mps', child);
       } catch (e) {
         console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
         device = 'cpu';
-        await demucs('cpu');
+        await demucs('cpu', child);
       }
     });
     writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
@@ -515,22 +547,23 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       let device = 'mps';
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
-      const demucs = (dev: string) =>
+      const demucs = (dev: string, child: (pid: number) => void) =>
         run('uv', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
           env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' },
+          group: child,
           onData: (d) => {
             const p = demucsProgress(d);
             if (p !== null) progress(0.02 + 0.88 * p);
           },
         });
-      await withDemucsLock(async () => {
+      await withDemucsLock(async (child) => {
         try {
           // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
-          await demucs('mps');
+          await demucs('mps', child);
         } catch (e) {
           console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
           device = 'cpu';
-          await demucs('cpu');
+          await demucs('cpu', child);
         }
       });
       writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));

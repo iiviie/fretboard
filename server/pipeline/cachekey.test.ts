@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -41,8 +41,18 @@ describe('the Demucs lock', () => {
     }, lock, 5);
     await Promise.all([job('a'), job('b')]);
     expect(order).toEqual(['a in', 'a out', 'b in', 'b out']);
-    writeFileSync(lock, JSON.stringify({ pid: 999999, at: Date.now() }));
-    await withDemucsLock(async () => order.push('c'), lock, 5);
+    // An owner that is gone: its Demucs (a process group) is killed and the lock taken over.
+    const { spawn } = await import('node:child_process');
+    const orphan = spawn('sleep', ['30'], { detached: true });
+    writeFileSync(lock, JSON.stringify({ pid: 999999, child: orphan.pid, at: Date.now() }));
+    const exited = new Promise((r) => orphan.on('exit', r));
+    await withDemucsLock(async (child) => {
+      child(12345);
+      order.push('c');
+      expect(JSON.parse(readFileSync(lock, 'utf8'))).toMatchObject({ pid: process.pid, child: 12345 });
+    }, lock, 5);
+    await exited;
     expect(order.at(-1)).toBe('c');
+    expect(existsSync(lock)).toBe(false);
   });
 });
