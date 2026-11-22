@@ -44,14 +44,38 @@ export function withFields(objText: string, fields: Record<string, unknown>): st
   return `${head}${empty ? '' : ','}${extra}}`;
 }
 
-/** A JSON body, at most `max` bytes; ApiError 400 / 413 otherwise. */
+/**
+ * A JSON body, at most `max` bytes, never more buffered: Content-Length is required (411) and
+ * checked (413), and the stream is read only up to `max` bytes (cancelled past that, 413).
+ */
 export async function readJson(req: Request, max = 20_000): Promise<unknown> {
-  const declared = Number(req.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > max) throw new ApiError(413, 'that request is too large');
-  const text = await req.text();
-  if (text.length > max) throw new ApiError(413, 'that request is too large');
+  const raw = req.headers.get('content-length');
+  const declared = Number(raw);
+  if (raw === null || raw.trim() === '' || !Number.isFinite(declared) || declared < 0) throw new ApiError(411, 'the request’s size is missing (Content-Length)');
+  if (declared > max) throw new ApiError(413, 'that request is too large');
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (req.body) {
+    const reader = req.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => {});
+        throw new ApiError(413, 'that request is too large');
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.byteLength;
+  }
   try {
-    return JSON.parse(text);
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     throw new ApiError(400, 'expected a JSON body', { field: 'body', errors: [{ field: 'body', error: 'expected a JSON body' }] });
   }

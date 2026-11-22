@@ -5,7 +5,7 @@ import { sign, verify } from './cookies';
 import { fakeD1 } from './d1fake';
 import type { Env } from './env';
 import { isRunner, refuseOrigin, sameSecret } from './guard';
-import { withFields } from './http';
+import { readJson, withFields } from './http';
 import { catalogJobs, claim, GAVE_UP, LEASE_MS, type JobRow } from './jobs';
 import { stemStatusOf } from './media';
 import { keyTrack, MEDIA_KEY } from './runner';
@@ -95,6 +95,30 @@ describe('request rules', () => {
     expect(MEDIA_KEY.test('uploads/0123')).toBe(false);
     expect(MEDIA_KEY.test('audio/x.0123456789abcdef.webm')).toBe(false);
     expect(keyTrack('audio/chris-isaak-wicked-game.0123456789abcdef.m4a')).toBe('chris-isaak-wicked-game');
+  });
+});
+
+describe('JSON bodies', () => {
+  const post = (body: BodyInit | null, headers: Record<string, string>) => new Request('https://x/api/songs', { method: 'POST', body, headers, duplex: 'half' } as RequestInit);
+  it('need a Content-Length, and are never read past their limit', async () => {
+    await expect(readJson(post('{"a":1}', { 'content-length': '7' }))).resolves.toEqual({ a: 1 });
+    await expect(readJson(post('{"a":1}', {}))).rejects.toMatchObject({ status: 411 });
+    await expect(readJson(post('{"a":1}', { 'content-length': '99' }), 10)).rejects.toMatchObject({ status: 413 });
+    // A body that says it is small but goes on: the read stops at the limit and the stream is cancelled.
+    let pulled = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled++;
+        c.enqueue(new Uint8Array(1000).fill(32));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await expect(readJson(post(endless, { 'content-length': '5' }), 4000)).rejects.toMatchObject({ status: 413 });
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(10);
   });
 });
 
@@ -211,7 +235,10 @@ async function call(env: Env, method: string, path: string, opts: { body?: unkno
   const headers: Record<string, string> = { origin: 'https://app.example' };
   if (opts.sid) headers.cookie = `fb_h=${await sign({ sid: opts.sid, exp: Date.now() + 60_000 }, SECRET)}`;
   if (opts.runner) headers.authorization = 'Bearer runner-token-for-tests';
-  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  if (opts.body !== undefined) {
+    headers['content-type'] = 'application/json';
+    headers['content-length'] = String(new TextEncoder().encode(JSON.stringify(opts.body)).length);
+  }
   const res = await worker.fetch(new Request(`https://app.example${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env, ctx);
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };

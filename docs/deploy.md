@@ -144,6 +144,9 @@ jobView = the stored `view` (the local `Job` minus `pid` and `request`, with the
 when it is in the catalog, else null). `position` counts every running job and every older queued
 one, stems jobs included (the runner works through one queue).
 
+A JSON body (every JSON route, the runner's included) needs a `Content-Length` (411 otherwise) and
+is read only up to its route's limit (413 past it, the stream cancelled), never buffered whole first.
+
 State-changing requests (POST/PUT/DELETE) on the public routes must carry `Origin` equal to
 `APP_ORIGIN` (`http://localhost:8787` is also accepted when the request is to localhost, for
 `wrangler dev`). Errors are `{ error }` in plain words; a crash is 500 `something went wrong here ·
