@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { audioFile, CACHE, fileSha256, startStems, stemStatus, trackInfo, type TrackInfo } from '../audio';
 import { SONGS } from '../pipeline/song';
-import { detailOf, entryOf, readSong, type Song } from '../songs/catalog';
+import { detailOf, entryOf, readSong, usable, type Song } from '../songs/catalog';
 import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
 import { pinnedTrackReady, gatedChords, gatedTab, partOnGrid } from '../songs/pinned';
 import { promoting } from '../songs/promote';
@@ -228,7 +228,9 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
   } else if (song.recipe.recording) {
     notes.push('its recording isn’t the one the recipe pins (nothing follows); published without audio');
   }
-  for (const [k, p] of Object.entries(plays)) if (p.follow === 'none' && p.why && p.track) notes.push(`${k} doesn’t follow: ${p.why}`);
+  // A view the report says follows, but whose play here doesn't: worth saying (an unsynced verdict is the report's own).
+  const verdicts = detailOf(song.recipe, song.report).verdicts;
+  for (const [k, p] of Object.entries(plays)) if (p.follow === 'none' && usable(verdicts[k.startsWith('tab') ? 'tab' : 'chords'])) notes.push(`${k} doesn’t follow here: ${p.why ?? 'no reason given'}`);
 
   let track: TrackPut | null = null;
   const media: Media[] = [];

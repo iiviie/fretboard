@@ -156,3 +156,26 @@ describe('a new request with an upload', () => {
     expect(P.localJobs().read('feedfacefeedface')).toBeNull();
   });
 });
+
+describe('a play that asks for a build first', () => {
+  it('waits for that local build job, then computes again; never keeps a `preparing` answer', async () => {
+    const id = 'chris-isaak-wicked-game';
+    const build = { ...J.newJob('build', { id, artist: 'Chris Isaak', title: 'Wicked Game' }, undefined, 1, 'b0b0b0b0b0b0b0b0'), state: 'running' as const };
+    P.localJobs().write(build);
+    let asked = 0;
+    const deps = {
+      ...P.playDeps,
+      track: async () => null,
+      // The first answers: the build job is running; once it has ended, plain words.
+      prepare: () => (asked++ === 0 ? { job: { id: build.id } as never } : { why: 'the checked alignment can’t be made on this machine · build the song again' }),
+    };
+    setTimeout(() => P.localJobs().write({ ...build, state: 'done', endedAt: Date.now() }), 300);
+    const { plays } = await P.computePlays(id, () => {}, deps);
+    expect(Object.keys(plays)[0]).toBe('chords');
+    for (const p of Object.values(plays)) {
+      expect(p.preparing).toBeUndefined();
+      expect(p.why).toMatch(/can’t be made on this machine/);
+    }
+    expect(asked).toBeGreaterThan(1);
+  }, 10_000);
+});
