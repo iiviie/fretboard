@@ -1,0 +1,125 @@
+/**
+ * Requests in a scratch space. A request for a song that is already in the catalog must not touch
+ * the live song while it runs (its recording, stems, mixes, alignments): the job runner decides
+ * afterwards whether to keep the result. So the request runs in a child process with its own cache
+ * folder (FRETBOARD_CACHE, inside the live cache so moves are renames on one disk) and writes its
+ * recipe and report to that folder (FRETBOARD_SONGS_OUT). Then exactly one of:
+ * - promoteSong(scratch): the result replaces the live song (cache entries renamed into place,
+ *   recipe and report written atomically, the old mixes dropped);
+ * - discardSong(scratch): the scratch folder is removed; the live song is byte-identical.
+ */
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { CACHE, trackIdFor } from '../audio';
+import type { BuildOptions } from './build';
+import type { Recipe } from './recipe';
+import type { Report } from './report';
+import { SONGS, writeSong, type RequestOptions } from './song';
+
+export interface Scratch {
+  /** The scratch folder: <cache>/scratch/<id>-<nonce>. */
+  dir: string;
+  id: string;
+}
+const cacheOf = (s: Scratch) => join(s.dir, 'cache');
+const songsOf = (s: Scratch) => join(s.dir, 'songs');
+
+/**
+ * requestSong in a scratch space (a child process): nothing of the live song is touched. Progress
+ * comes through `onStage` as it does in-process. On failure the scratch folder is removed and the
+ * error thrown.
+ */
+export async function requestSongScratch(
+  artist: string,
+  title: string,
+  opts: RequestOptions = {},
+  log: (s: string) => void = () => {},
+  onStage?: BuildOptions['onStage'],
+): Promise<{ scratch: Scratch; recipe: Recipe; report: Report }> {
+  const id = trackIdFor(artist, title);
+  const scratch: Scratch = { dir: join(CACHE, 'scratch', `${id}-${randomBytes(6).toString('hex')}`), id };
+  mkdirSync(cacheOf(scratch), { recursive: true });
+  mkdirSync(songsOf(scratch), { recursive: true });
+  try {
+    await new Promise<void>((ok, fail) => {
+      const p = spawn(resolve('node_modules/.bin/vite-node'), ['-c', 'scripts/song.config.ts', 'scripts/song.ts', 'request-scratch'], {
+        env: { ...process.env, FRETBOARD_CACHE: cacheOf(scratch), FRETBOARD_SONGS_OUT: songsOf(scratch), FRETBOARD_PROGRESS: '1' },
+        stdio: ['pipe', 'ignore', 'pipe'],
+      });
+      let tail = '';
+      let buf = '';
+      p.stderr.on('data', (d) => {
+        buf += d;
+        const lines = buf.split('\n');
+        buf = lines.pop() ?? '';
+        for (const l of lines) {
+          const m = /^@@stage (\w+)\t(.*)$/.exec(l);
+          if (m) onStage?.(m[1] as Parameters<NonNullable<BuildOptions['onStage']>>[0], m[2]);
+          else if (l.trim()) {
+            log(l.trim());
+            tail = l.trim();
+          }
+        }
+      });
+      p.on('error', fail);
+      p.on('close', (code) => (code === 0 ? ok() : fail(new Error(tail.replace(/^Error: /, '') || `the request failed (${code})`))));
+      p.stdin.end(JSON.stringify({ artist, title, opts }));
+    });
+    const recipe = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.recipe.json`), 'utf8')) as Recipe;
+    const report = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.report.json`), 'utf8')) as Report;
+    return { scratch, recipe, report };
+  } catch (e) {
+    discardSong(scratch);
+    throw e;
+  }
+}
+
+/** Throw the scratch result away: the live song stays exactly as it was. */
+export function discardSong(scratch: Scratch) {
+  rmSync(scratch.dir, { recursive: true, force: true });
+}
+
+/** Replace a folder by another, by renames (the old one moved aside first, then removed). */
+function swapDir(from: string, to: string) {
+  const old = `${to}.old-${process.pid}-${Date.now()}`;
+  if (existsSync(to)) renameSync(to, old);
+  if (existsSync(from)) {
+    mkdirSync(join(to, '..'), { recursive: true });
+    renameSync(from, to);
+  }
+  rmSync(old, { recursive: true, force: true });
+}
+
+/**
+ * Make the scratch result the live song: its recording, both splits, its alignments and probes
+ * renamed into the live cache (the old ones and the old mixes dropped), then its recipe and report
+ * written to data/songs. `roots`: for tests.
+ */
+export function promoteSong(scratch: Scratch, roots: { cache?: string; songs?: string } = {}) {
+  const live = roots.cache ?? CACHE;
+  const songs = roots.songs ?? SONGS;
+  const from = cacheOf(scratch);
+  const id = scratch.id;
+  const recipe = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.recipe.json`), 'utf8')) as Recipe;
+  const report = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.report.json`), 'utf8')) as Report;
+  for (const ext of ['m4a', 'json']) {
+    const f = join(from, 'audio', `${id}.${ext}`);
+    const t = join(live, 'audio', `${id}.${ext}`);
+    mkdirSync(join(live, 'audio'), { recursive: true });
+    if (existsSync(f)) renameSync(f, t);
+    else rmSync(t, { force: true });
+  }
+  for (const d of [['stems', 'htdemucs'], ['stems', 'htdemucs_6s']]) swapDir(join(from, ...d, id), join(live, ...d, id));
+  rmSync(join(from, 'pipeline', id, 'candidates'), { recursive: true, force: true });
+  swapDir(join(from, 'pipeline', id), join(live, 'pipeline', id));
+  rmSync(join(live, 'mix', id), { recursive: true, force: true });
+  const mine = (f: string) => f.startsWith(`${id}-chords-`) || f.startsWith(`${id}-notes-`);
+  mkdirSync(join(live, 'sync'), { recursive: true });
+  for (const f of readdirSync(join(live, 'sync')).filter(mine)) rmSync(join(live, 'sync', f), { force: true });
+  if (existsSync(join(from, 'sync'))) for (const f of readdirSync(join(from, 'sync')).filter(mine)) renameSync(join(from, 'sync', f), join(live, 'sync', f));
+  writeSong(recipe, report, songs);
+  discardSong(scratch);
+  return { recipe, report };
+}

@@ -14,6 +14,12 @@ import { resolveSong, type RefreshPart, type ResolveOptions } from './resolve';
 import { toolVersions } from './tools';
 
 export const SONGS = resolve('data/songs');
+/**
+ * Where writeSong writes: data/songs, or a scratch run's own folder (FRETBOARD_SONGS_OUT), whose
+ * result is promoted to data/songs only if the caller keeps it (server/pipeline/scratch.ts).
+ * Existing recipes are always read from data/songs (their pins).
+ */
+export const SONGS_OUT = process.env.FRETBOARD_SONGS_OUT ? resolve(process.env.FRETBOARD_SONGS_OUT) : SONGS;
 export const recipeFile = (id: string) => join(SONGS, `${id}.recipe.json`);
 export const reportFile = (id: string) => join(SONGS, `${id}.report.json`);
 type Log = (s: string) => void;
@@ -40,9 +46,9 @@ export function readReport(id: string): Report | null {
 }
 
 /** Recipe then report, each atomically (the report last: a report always has its recipe). */
-export function writeSong(recipe: Recipe, report: Report) {
-  writeAtomic(recipeFile(recipe.canonical.id), recipe);
-  writeAtomic(reportFile(recipe.canonical.id), report);
+export function writeSong(recipe: Recipe, report: Report, dir = SONGS_OUT) {
+  writeAtomic(join(dir, `${recipe.canonical.id}.recipe.json`), recipe);
+  writeAtomic(join(dir, `${recipe.canonical.id}.report.json`), report);
 }
 
 export interface RequestOptions extends Omit<ResolveOptions, 'existing' | 'log' | 'refresh' | 'onStage'> {

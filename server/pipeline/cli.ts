@@ -53,6 +53,17 @@ export async function main(argv: string[]) {
     console.log(`  tab         ${r.tab ? `${r.tab.source} ${r.tab.id} part ${r.tab.partIndex} "${r.tab.partName}" (${r.tab.melody}, stems ${r.tab.alignerStems})` : 'none'}`);
     return;
   }
+  if (cmd === 'request-scratch') {
+    // The child of requestSongScratch: a request on stdin, written to FRETBOARD_SONGS_OUT.
+    const { artist, title, opts: o } = JSON.parse(await new Promise<string>((ok) => {
+      let s = '';
+      process.stdin.on('data', (d) => (s += d));
+      process.stdin.on('end', () => ok(s));
+    }));
+    const stage = (st: string, line: string) => process.env.FRETBOARD_PROGRESS && console.error(`@@stage ${st}\t${line.replace(/\n/g, ' ')}`);
+    await requestSong(artist, title, { ...o, dryRun: false }, log, stage);
+    return;
+  }
   if (cmd === 'repair') {
     if (!pos.length) throw new Error('usage: repair <id>…');
     for (const id of pos) {
