@@ -30,7 +30,13 @@ export function StatusNote({ shown }: { shown: Shown }) {
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(line);
-    return () => ro.disconnect();
+    // The rest of the line can grow without the line changing size (the key arrives with the sheet): measure again then.
+    const mo = new MutationObserver(fit);
+    mo.observe(line, { childList: true, subtree: true, characterData: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
   }, [shown.status, shown.statusShort]);
   if (!shown.status) return null;
   const text = (
