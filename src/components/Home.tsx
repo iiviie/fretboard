@@ -97,7 +97,7 @@ function Remove({ id, title, onDone }: { id: string; title: string; onDone: () =
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (!asking) return;
-    const t = setTimeout(() => setAsking(false), 4000);
+    const t = setTimeout(() => setAsking(false), 8000);
     return () => clearTimeout(t);
   }, [asking]);
   const go = () => {
