@@ -27,6 +27,6 @@ export async function placePartOnGrid(recipe: Recipe, partIndex: number): Promis
     pinned = (await syncWithStems<NoteSync>(body, appAlignerStems(id))).result;
   }
   if (partIndex === recipe.tab.partIndex) return pinned;
-  const { score } = await loadScore(recipe, partIndex);
-  return placeOnGrid(score, pinned.bars, pinned.secondsPerBeat);
+  const [{ score }, { score: grid }] = await Promise.all([loadScore(recipe, partIndex), loadScore(recipe)]);
+  return placeOnGrid(score, pinned.bars, pinned.secondsPerBeat, grid.measures);
 }

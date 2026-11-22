@@ -18,5 +18,8 @@ describe('one grid for every part', () => {
   });
   it("refuses a part that doesn't share the grid's bars", () => {
     expect(() => placeOnGrid(score(3), [10, 12], 0.5)).toThrow(/not the same transcription/);
+    // Same bar count, other bar lengths: refused, not stretched.
+    expect(() => placeOnGrid(score(2), [10, 12], 0.5, [{ beats: 4 }, { beats: 3 }])).toThrow(/Bar 2 has 4 beats in this part and 3/);
+    expect(placeOnGrid(score(2), [10, 12], 0.5, [{ beats: 4 }, { beats: 4 }]).times).toHaveLength(4);
   });
 });
