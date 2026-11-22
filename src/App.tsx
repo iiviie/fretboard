@@ -121,8 +121,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     const request: Item[] = mine
       ? []
       : go?.startsWith('#/search')
-      ? [{ title: `request “${q.trim()}”`, sub: 'line it up · 3–4 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
-      : [{ title: 'request a song', sub: 'line it up · 3–4 min', href: hrefFor.request() }];
+      ? [{ title: `request “${q.trim()}”`, sub: 'line it up · about 5 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
+      : [{ title: 'request a song', sub: 'line it up · about 5 min', href: hrefFor.request() }];
     // What you already know comes first; a fresh search, then a request, always last.
     return [...local.slice(0, 7), ...search, ...request];
   }, [q, known, songs]);

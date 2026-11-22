@@ -2,7 +2,7 @@
  * Request a song (#/request): artist, title and, if you have them, the links (a chord sheet, a
  * tab, a recording or an audio file dropped anywhere on the page). Then the five stages as they
  * happen, and at the end the views to open, or what couldn't be done and what would fix it, with
- * the form still there to give it. A request takes 3–4 minutes; the page can be left and come
+ * the form still there to give it. A request takes about 5 minutes; the page can be left and come
  * back to (#/request?job=<id>).
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -307,8 +307,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <p className="req-end">
             {working &&
               (job.state === 'queued' && job.position > 0
-                ? `waiting · ${job.position} song${job.position > 1 ? 's' : ''} ahead · ~${(job.position + 1) * 4} min · you can leave and come back`
-                : '3–4 min · you can leave this page and come back')}
+                ? `waiting · ${job.position} song${job.position > 1 ? 's' : ''} ahead · ~${(job.position + 1) * 5} min · you can leave and come back`
+                : 'about 5 min · you can leave this page and come back')}
             {failed && <span className="req-bad">couldn’t be finished · {job.error}</span>}
             {job.state === 'done' && entry && (
               <>

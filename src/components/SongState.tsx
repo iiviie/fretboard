@@ -144,9 +144,9 @@ export function anotherSheetHref(artist: string, title: string) {
   return requestHref({ artist, title, focus: 'chords' });
 }
 
-/** How long a request will take from now: "3–4 min", or with a queue "after 6 others, ~25 min". */
+/** How long a request will take from now: "about 5 min" (a new song, measured), or with a queue "after 6 others, ~35 min". */
 export function waitFor(ahead: number): string {
-  return ahead > 0 ? `after ${ahead} other${ahead > 1 ? 's' : ''}, ~${(ahead + 1) * 4} min` : '3–4 min';
+  return ahead > 0 ? `after ${ahead} other${ahead > 1 ? 's' : ''}, ~${(ahead + 1) * 5} min` : 'about 5 min';
 }
 
 /** The queue as it is now (requests running or waiting), in words for a time promise. */
