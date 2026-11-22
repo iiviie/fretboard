@@ -1,0 +1,425 @@
+{
+  "pipeline": 2,
+  "requested": {
+    "artist": "Arctic Monkeys",
+    "title": "Do I Wanna Know?"
+  },
+  "canonical": {
+    "artist": "Arctic Monkeys",
+    "title": "Do I Wanna Know?",
+    "id": "arctic-monkeys-do-i-wanna-know"
+  },
+  "reference": {
+    "durationSec": 264.3,
+    "bpm": 85,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 383929 \"Do I Wanna Know?\" tempo map (part 5, revision 10497439, 1 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s383929",
+        "durationSec": 262.6,
+        "bpm": 85
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Arctic Monkeys Do I Wanna Know?\": 1 \"official\" upload(s) of the song agree (of 10 results)",
+        "durationSec": 266,
+        "values": [
+          266
+        ],
+        "items": [
+          {
+            "durationSec": 266,
+            "kind": "official video",
+            "label": "https://www.youtube.com/watch?v=bpOSxM0rNPM"
+          },
+          {
+            "durationSec": 277,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=PUL2mVdt3xo"
+          },
+          {
+            "durationSec": 295,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=Er6eC5J324M"
+          },
+          {
+            "durationSec": 274,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=_7zixMgmjWc"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 1 recording(s) of this title by this artist on official releases, live ones left out (of 24 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Do%20I%20Wanna%20Know%3F%22%20AND%20artist%3A%22Arctic%20Monkeys%22&fmt=json&limit=100",
+        "durationSec": null,
+        "values": [
+          272
+        ],
+        "items": [
+          {
+            "durationSec": 272,
+            "kind": "recording (album version)",
+            "label": "AM"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://soundcloud.com/senpai-need-me/do-i-wanna-know-arctic-monkeys",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A182350782",
+    "title": "Do I Wanna Know - Arctic Monkeys",
+    "uploader": "Senpai need me",
+    "durationSec": 266.077,
+    "sha256": "d8e5da0c599631a05906d04a8ee62a2d3c7823a5c504c5c9e06e529ebf2add8e",
+    "chosenBecause": "rank 1 of 2 SoundCloud candidates (its listed length matched a known version); probe: 266.1 s matches the youtube official video 266 s (+0%), in tune (0.02)",
+    "candidatesConsidered": [
+      {
+        "title": "Do I Wanna Know - Arctic Monkeys",
+        "uploader": "Senpai need me",
+        "url": "https://soundcloud.com/senpai-need-me/do-i-wanna-know-arctic-monkeys",
+        "durationSec": 266.077,
+        "score": 1.5,
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official video",
+          "durationSec": 266,
+          "off": 0
+        },
+        "probe": {
+          "sha256": "d8e5da0c599631a05906d04a8ee62a2d3c7823a5c504c5c9e06e529ebf2add8e",
+          "durationSec": 266.077,
+          "tuningOffsetSemitones": 0.02,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "official video",
+            "durationSec": 266,
+            "off": 0
+          },
+          "nearestOff": 0,
+          "passes": true
+        },
+        "decision": "chosen: 266.1 s matches the youtube official video 266 s (+0%), in tune (0.02)"
+      },
+      {
+        "title": "Do I Wanna Know? - Arctic Monkeys",
+        "uploader": "Teenage Kicks.",
+        "url": "https://soundcloud.com/teenage-kicks-1/do-i-wanna-know-arctic-monkeys",
+        "durationSec": 273.046,
+        "score": 1.5,
+        "chosen": false,
+        "rank": 2,
+        "versionMatch": {
+          "source": "musicbrainz",
+          "kind": "recording (album version)",
+          "durationSec": 272,
+          "off": 0.004
+        },
+        "decision": "not tried: rank 1 was taken"
+      },
+      {
+        "title": "Arctic Monkeys - Do I Wanna Know (Guitar Cover)",
+        "uploader": "César Silva 17",
+        "url": "https://soundcloud.com/c-sar-silva-6/arctic-monkeys-do-i-wanna-know",
+        "durationSec": 266.948,
+        "score": 1.5,
+        "rejected": "cover: \"cover\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official video",
+          "durationSec": 266,
+          "off": 0.004
+        },
+        "decision": "not tried: cover: \"cover\""
+      },
+      {
+        "title": "Do I Wanna Know? - Acoustic - Arctic Monkeys",
+        "uploader": "Sam",
+        "url": "https://soundcloud.com/sam-tamalli/do-i-wanna-know-acoustic",
+        "durationSec": 239.577,
+        "score": 1.5,
+        "rejected": "version: \"acoustic\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: version: \"acoustic\""
+      },
+      {
+        "title": "Do I Wanna Know (sped up to walking speed) - Arctic Monkeys",
+        "uploader": "timelordpillbug",
+        "url": "https://soundcloud.com/timelordpillbug/do-i-wanna-know-sped-up-to-walking-speed-arctic-monkeys",
+        "durationSec": 231.334,
+        "score": 1.5,
+        "rejected": "speed: \"sped\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"sped\""
+      },
+      {
+        "title": "Do I Wanna Know?  (Acoustic) - Arctic Monkeys",
+        "uploader": "alx estar",
+        "url": "https://soundcloud.com/alxestar/do-i-wanna-know-acoustic",
+        "durationSec": 223.106,
+        "score": 1.5,
+        "rejected": "version: \"acoustic\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: version: \"acoustic\""
+      },
+      {
+        "title": "arctic monkeys - do i wanna know (slowed)",
+        "uploader": "matt",
+        "url": "https://soundcloud.com/slowner/arctic-monkeys-do-i-wanna-know-slowed",
+        "durationSec": 332.834,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Arctic Monkeys - Do I Wanna Know (YDG Remix)",
+        "uploader": "YDG",
+        "url": "https://soundcloud.com/itsydg/do-i-wanna-know-ydg-remix",
+        "durationSec": 166.446,
+        "score": 1.5,
+        "rejected": "remix: \"remix\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: remix: \"remix\""
+      },
+      {
+        "title": "Arctic Monkeys - Do I Wanna Know (BEST PART PERFECT SLOWED)",
+        "uploader": "maxedlooks",
+        "url": "https://soundcloud.com/maxedlooks/arctic-monkeys-do-i-wanna-know",
+        "durationSec": 148.944,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Arctic Monkeys - Do I Wanna Know (BEST PART PERFECT SLOWED)",
+        "uploader": "klozy4",
+        "url": "https://soundcloud.com/klozy4/arctic-monkeys-do-i-wanna-know",
+        "durationSec": 148.944,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Arctic Monkeys - Do I Wanna Know? (BEST PART) x Sentry",
+        "uploader": "Zhor",
+        "url": "https://soundcloud.com/zhoredits/arctic-monkeys-do-i-wanna-know",
+        "durationSec": 137.27,
+        "score": 1.5,
+        "rejected": "mashup: \"x\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: mashup: \"x\""
+      },
+      {
+        "title": "Arctic Monkeys - Do I Wanna Know? (BEST PART + PERFECT SLOWED)",
+        "uploader": "Empty",
+        "url": "https://soundcloud.com/empty_00/arctic-monkeys-do-i-wanna-know",
+        "durationSec": 135.883,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "do i wanna know - arctic monkeys (slowed, looped best part)",
+        "uploader": "wanhuten",
+        "url": "https://soundcloud.com/wanhuten/do-i-wanna-know-arctic-monkeys",
+        "durationSec": 73.792,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: short"
+      },
+      {
+        "title": "Do I Wanna Know? Best Part-Slowed",
+        "uploader": "gs mermoo",
+        "url": "https://soundcloud.com/y9gykga0mzvq/do-i-wanna-know-best-part-1",
+        "durationSec": 101.841,
+        "score": 1,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Do I Wanna Know",
+        "uploader": "Rappers169",
+        "url": "https://soundcloud.com/rappers169/do-i-wanna-know",
+        "durationSec": 797.695,
+        "score": 1,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: listed length 797.695 s is +189.5% from the nearest known version: it can't be the song or an unlisted cut"
+      }
+    ],
+    "origin": "search"
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/arctic-monkeys/do-i-wanna-know-chords-1418189",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.892,
+    "votes": 3783,
+    "contentSha256": "b67f2716c1a79883e857475b427cdcecc744b1a8740a83d9472a36a839bab5e8",
+    "chosenBecause": "the version the app opens: UG search \"Arctic Monkeys Do I Wanna Know?\", group \"arctic monkeys|do i wanna know\", best of 8 chords version(s) by rating × votes (score 17.492)",
+    "capo": 3,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 3,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG capo field: 3",
+      "sheet header capo: 0",
+      "disagreement: UG capo 3 vs header 0 (UG field used)",
+      "sheet header tuning (Standard tuning): 0"
+    ],
+    "chroma": "harmonic",
+    "repairs": []
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "383929",
+    "revision": "10497439",
+    "partIndex": 5,
+    "partName": "Jamie Cook | Gibson ES-335 | Lead Guitar",
+    "parts": [
+      {
+        "index": 0,
+        "name": "Alex Turner | Lead Vocals",
+        "instrument": "Baritone Sax",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Alex Turner | Backing Vocals 3",
+        "instrument": "Baritone Sax",
+        "vocal": true
+      },
+      {
+        "index": 2,
+        "name": "Matt Helders | Backing Vocals 1",
+        "instrument": "Tenor Sax",
+        "vocal": true
+      },
+      {
+        "index": 3,
+        "name": "Nick O'Malley | Backing Vocals 2",
+        "instrument": "Baritone Sax",
+        "vocal": true
+      },
+      {
+        "index": 4,
+        "name": "Alex Turner | Gibson J-200 | Acoustic Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "Jamie Cook | Gibson ES-335 | Lead Guitar",
+        "instrument": "Overdriven Guitar",
+        "vocal": false
+      },
+      {
+        "index": 6,
+        "name": "Jamie Cook | Lead Overdubs",
+        "instrument": "Overdriven Guitar",
+        "vocal": false
+      },
+      {
+        "index": 7,
+        "name": "Alex Turner | Vox Starstream XII | Rhythm Guitar",
+        "instrument": "Overdriven Guitar",
+        "vocal": false
+      },
+      {
+        "index": 8,
+        "name": "Jamie Cook | Extra Guitars",
+        "instrument": "Overdriven Guitar",
+        "vocal": false
+      },
+      {
+        "index": 9,
+        "name": "Nick O'Malley | Fender Precision Bass",
+        "instrument": "Electric Bass (pick)",
+        "vocal": false
+      },
+      {
+        "index": 10,
+        "name": "Alex Turner | Yamaha CP70 | Piano",
+        "instrument": "Bright Acoustic Piano",
+        "vocal": false
+      },
+      {
+        "index": 11,
+        "name": "James Ford | Tambourine",
+        "instrument": "Drums",
+        "vocal": false
+      },
+      {
+        "index": 12,
+        "name": "Matt Helders | Ludwig Classic Oak Kit | Drums",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s383929t5",
+    "chosenBecause": "Songsterr search \"Arctic Monkeys Do I Wanna Know?\": \"Arctic Monkeys – Do I Wanna Know?\" (same artist and title), its default guitar part (part 5: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.036), 1/2: unsynced, 2: unsynced (0.048); the notated tempo is kept"
+    ]
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "numba": "0.68.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+    "demucsDevice": "mps",
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T04:29:58.461Z"
+}
