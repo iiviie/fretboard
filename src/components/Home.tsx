@@ -125,14 +125,17 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
       <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={j.state === 'running'} />
       <span className="row-views">
         <a href={hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
-        {!working && (
-          <Hint text="Take it off the list." side="bottom">
-            <button className="text-btn row-x" onClick={() => dismissJob(j.id).then(reload, reload)} aria-label={`Dismiss the request for ${j.title}`}>
-              ×
-            </button>
-          </Hint>
-        )}
       </span>
+      {/* In the last column, where a song's "remove" is: the views line up on every row. */}
+      {!working ? (
+        <Hint text="Take it off the list." side="bottom">
+          <button className="text-btn row-x" onClick={() => dismissJob(j.id).then(reload, reload)} aria-label={`Dismiss the request for ${j.title}`}>
+            dismiss
+          </button>
+        </Hint>
+      ) : (
+        <span />
+      )}
     </div>
   );
 }
