@@ -384,7 +384,8 @@ def tabcheck(req):
         # second-best score over the same candidate shifts, N times with a fixed seed.
         null = []
         nshuf = int(req.get('nullShuffles') or 0)
-        if nshuf and req.get('barStarts'):
+        # No other feasible placement (the tab fills the recording or doesn't fit it): no null.
+        if nshuf and req.get('barStarts') and len(req.get('shifts', [])) >= 1:
             starts = [int(round(x)) for x in req['barStarts']] + [nb]
             bars = [(starts[i], starts[i + 1]) for i in range(len(starts) - 1)]
             Afull = np.stack([a if a is not None else np.zeros(12) for a in aud])

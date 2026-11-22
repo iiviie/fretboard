@@ -409,7 +409,10 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   // failing is 'synced-approx' (drum part required).
   let checks: TabCheck | null = null;
   let checksNote: string | null = null;
-  if (t.source === 'songsterr' && !ctx.opts.audio && ctx.durationSec) {
+  const inside = gates.find((g) => g.name === 'tab inside the recording');
+  if (t.source === 'songsterr' && !ctx.opts.audio && ctx.durationSec && inside?.ok !== true)
+    checksNote = "the tab doesn't fit inside the recording: there is no placement to check";
+  else if (t.source === 'songsterr' && !ctx.opts.audio && ctx.durationSec) {
     try {
       checks = await placementChecks(ctx, score, bars, s.result.secondsPerBeat, placed.firstBar, end);
     } catch (e) {
@@ -445,7 +448,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
       cached: s.cached,
       barTimes: bars,
       placementChecks: checks ? { ...summarizeChecks(checks), ...(checksNote ? { note: checksNote } : {}) } : checksNote,
-      noteAttacks: await noteAttacks(ctx, bars, s.result.secondsPerBeat).catch((e) => `couldn't measure: ${(e as Error).message.slice(0, 160)}`),
+      noteAttacks: await noteAttacks(ctx, bars, s.result.secondsPerBeat, score.measures).catch((e) => `couldn't measure: ${(e as Error).message.slice(0, 160)}`),
     },
     gates,
     message:
@@ -497,7 +500,7 @@ async function placementChecks(ctx: Ctx, score: Score, bars: number[], spb: numb
  * stem, a voice on the vocals, drums on the drums, anything else on "other"). Note attacks of
  * each part, for a page's part picker; not a placement test.
  */
-async function noteAttacks(ctx: Ctx, bars: number[], spb: number) {
+async function noteAttacks(ctx: Ctx, bars: number[], spb: number, grid: { beats: number }[]) {
   const t = ctx.recipe.tab!;
   if (ctx.opts.audio) return null;
   const parts = t.parts ?? [{ index: t.partIndex, name: t.partName, instrument: '', vocal: t.melody === 'voice' }];
@@ -511,8 +514,14 @@ async function noteAttacks(ctx: Ctx, bars: number[], spb: number) {
     } catch {
       continue;
     }
-    if (sc.measures.length !== bars.length || !existsSync(stem(p))) continue;
-    req.push({ index: p.index, stem: stem(p), times: placeOnGrid(sc, bars, spb).times });
+    if (!existsSync(stem(p))) continue;
+    let times: number[];
+    try {
+      times = placeOnGrid(sc, bars, spb, grid).times;
+    } catch {
+      continue; // not on this grid (another bar count or bar lengths)
+    }
+    req.push({ index: p.index, stem: stem(p), times });
   }
   if (!req.length) return null;
   const { result } = await probe<{ parts: { index: number; notes: number; stemOnsets: number; within60ms: number | null }[] }>(ctx.id, { kind: 'attacks', parts: req }, ctx.audioSha!);
