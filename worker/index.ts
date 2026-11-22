@@ -19,7 +19,15 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   const p = u.pathname;
   const m = req.method;
 
-  if (p.startsWith('/__media/') && m === 'GET') return devMedia(req, env, decodeURIComponent(p.slice('/__media/'.length)));
+  if (p.startsWith('/__media/') && m === 'GET') {
+    let key: string;
+    try {
+      key = decodeURIComponent(p.slice('/__media/'.length));
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+    return devMedia(req, env, key);
+  }
   if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
 
   if (p.startsWith('/api/runner/')) {

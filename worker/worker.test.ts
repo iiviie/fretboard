@@ -9,7 +9,7 @@ import { readJson, withFields } from './http';
 import { catalogJobs, claim, GAVE_UP, LEASE_MS, type JobRow } from './jobs';
 import { stemStatusOf } from './media';
 import { keyTrack, MEDIA_KEY } from './runner';
-import { idClaims, safeReturn } from './session';
+import { idClaims, locationPath, safeReturn } from './session';
 import { playKey } from './songs';
 import worker from './index';
 
@@ -70,6 +70,16 @@ describe('request rules', () => {
     expect(safeReturn('https://evil.example')).toBe('/');
     expect(safeReturn('/\\evil.example')).toBe('/');
     expect(safeReturn(null)).toBe('/');
+    // Into a Location header: non-ASCII encoded, the rest (escapes included) kept.
+    expect(locationPath('/#/song/x?q=a%2Fb')).toBe('/#/song/x?q=a%2Fb');
+    expect(locationPath('/#/search?q=Sigur Rós ☃')).toBe('/#/search?q=Sigur%20R%C3%B3s%20%E2%98%83');
+    expect(() => new Headers({ Location: `https://x${locationPath('/#/q=日本')}` })).not.toThrow();
+    expect(locationPath('/\ud800')).toBe('/');
+  });
+  it('answers 404 for a malformed escape under /__media', async () => {
+    const env = { ...testEnv(), APP_ORIGIN: 'http://localhost:8787' };
+    const res = await worker.fetch(new Request('http://localhost:8787/__media/audio/%E0%A4%A.m4a'), env, ctx);
+    expect(res.status).toBe(404);
   });
   it('reads Google’s id_token claims only for this client and issuer', () => {
     const tok = (c: object) => `h.${btoa(JSON.stringify(c)).replace(/=+$/, '')}.s`;

@@ -111,6 +111,19 @@ export function safeReturn(raw: string | null): string {
   return raw;
 }
 
+/**
+ * A return path as a Location header can carry it: anything outside printable ASCII is
+ * percent-encoded (encodeURI), so a non-Latin-1 path can't make the header throw; the rest,
+ * existing %-escapes included, is kept as it is. A path that can't be encoded (a lone surrogate) is `/`.
+ */
+export function locationPath(path: string): string {
+  try {
+    return path.replace(/[^\x21-\x7e]+/g, (s) => encodeURI(s));
+  } catch {
+    return '/';
+  }
+}
+
 export async function googleStart(req: Request, env: Env, now = Date.now()): Promise<Response> {
   if (!loginEnabled(env) || !env.SESSION_SECRET) throw new ApiError(404, 'signing in isn’t set up here');
   const ret = safeReturn(new URL(req.url).searchParams.get('return'));
@@ -172,7 +185,7 @@ export async function googleCallback(req: Request, env: Env, now = Date.now()): 
     .first<{ id: string }>();
   if (!row) throw new ApiError(500, 'signing in didn’t work · try again');
   const cookie = await sign({ uid: row.id, exp: now + LOGIN_S * 1000 }, env.SESSION_SECRET);
-  const h = new Headers({ Location: `${env.APP_ORIGIN}${safeReturn(saved.ret)}`, 'Cache-Control': 'no-store' });
+  const h = new Headers({ Location: `${env.APP_ORIGIN}${locationPath(safeReturn(saved.ret))}`, 'Cache-Control': 'no-store' });
   h.append('Set-Cookie', setCookie('fb_u', cookie, { maxAge: LOGIN_S }));
   h.append('Set-Cookie', clearCookie('fb_o', '/api/auth'));
   return new Response(null, { status: 302, headers: h });

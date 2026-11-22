@@ -87,7 +87,8 @@ Session (no human cookie needed):
   10-minute signed `fb_o` cookie on `/api/auth`); `GET /api/auth/google/callback` → checks the state,
   reads the `id_token` from Google's token endpoint (aud, iss, exp checked) → upserts `users` → sets
   `fb_u` (30 days, signed `{uid, exp}`) → 302 to `APP_ORIGIN` + `return`. `return` is kept as given
-  (query and hash too) when it starts with a single `/` (not `//`, not `/\`); else `/`.
+  (query and hash too) when it starts with a single `/` (not `//`, not `/\`); else `/`. In the
+  Location header anything outside printable ASCII is percent-encoded (existing escapes kept).
   `POST /api/auth/logout` clears `fb_u`. Without both Google secrets these answer 404.
 
 Needs the human cookie (401 `{ error: 'please confirm you’re human first', verify: true }` otherwise):
@@ -194,7 +195,7 @@ and `TURNSTILE_SITE_KEY=1x00000000000000000000AA` (Cloudflare's always-pass pair
 `SESSION_SECRET`, `RUNNER_TOKEN`, `APP_ORIGIN=http://localhost:8787` and
 `MEDIA_BASE=http://localhost:8787/__media`. With `APP_ORIGIN` on localhost the Worker serves R2
 objects under `/__media/<key>` (Range included), standing in for R2's public domain; in production
-that path is a 404. `wrangler.jsonc`'s `dev.host` keeps requests' localhost URL and Origin
+that path is a 404 (as is a key with a malformed %-escape). `wrangler.jsonc`'s `dev.host` keeps requests' localhost URL and Origin
 (otherwise wrangler dev rewrites both to the route's host).
 
 ```
