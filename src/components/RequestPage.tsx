@@ -29,6 +29,22 @@ const PLACEHOLDERS: Record<Field, string> = {
   audioUrl: 'a soundcloud link, or drop an audio file · optional',
 };
 const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab' };
+/** Which field a request's failure is about, so the form marks it there (its words stay as given). */
+export function fieldOfError(error: string | undefined): Field | null {
+  if (!error) return null;
+  if (/chord sheet|Ultimate Guitar|readable text/i.test(error)) return 'chordsUrl';
+  if (/tab link|Songsterr|flat\.io/i.test(error)) return 'tabUrl';
+  if (/recording|YouTube|download|upload|audio|file/i.test(error)) return 'audioUrl';
+  return null;
+}
+
+/** A failure's few words under its field (the whole sentence is on the line above). */
+function shortError(e: string): string {
+  if (/is ".*", not ".*"/.test(e)) return 'that link is another song · not used';
+  if (/different song/i.test(e)) return 'that recording looks like another song';
+  return e.length > 70 ? 'this one couldn’t be used · see above' : e;
+}
+
 /** What requesting a song that's already in the list does, in its own case. */
 function knownLine(note: string | null): string {
   if (note === 'no recording') return 'already in your songs, without a recording · add one below';
@@ -214,7 +230,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
   const field = (f: Field) => {
     const isAudio = f === 'audioUrl';
-    const err = problems.find((p) => p.field === f || (isAudio && p.field === 'audioUpload'))?.error ?? (isAudio && upload?.error ? upload.error : null);
+    // A finished request's failure about this field is said here too (until something is tried again).
+    const jobErr = failed && !problems.length && fieldOfError(job?.error) === f ? shortError(job!.error!) : null;
+    const err = problems.find((p) => p.field === f || (isAudio && p.field === 'audioUpload'))?.error ?? (isAudio && upload?.error ? upload.error : null) ?? jobErr;
     // A finished request's fields that wouldn't help: quiet, and out of the tab order.
     const off = !lit(f);
     const errId = `req-err-${f}`;
