@@ -51,6 +51,8 @@ export interface RecordingCandidate {
   /** Who uploaded it, and the uploader's account slug. */
   provenance?: 'artist' | 'label' | 'requester' | 'third-party';
   uploaderSlug?: string;
+  /** Where it was found (absent: SoundCloud). */
+  source?: 'soundcloud' | 'youtube';
 }
 
 export interface CandidateProbe {
@@ -104,6 +106,14 @@ export interface RecipeRecording {
    * recording's `provenance` stays 'requester', and this says whose upload it is.
    */
   youtube?: YouTubePin;
+  /** How each search went when it was chosen ('refused': YouTube's bot check on this network). */
+  sources?: RecordingSources;
+}
+
+export interface RecordingSources {
+  youtube: 'ok' | 'refused' | 'failed' | 'off';
+  soundcloud: 'ok' | 'failed';
+  notes?: string[];
 }
 
 export interface YouTubePin {
@@ -120,6 +130,7 @@ export interface YouTubePin {
 export interface RecordingNone {
   message: string;
   candidatesConsidered: RecordingCandidate[];
+  sources?: RecordingSources;
 }
 
 export interface RecipeChords {
@@ -224,6 +235,7 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   additionalProperties: extra,
 });
 
+const SOURCES = obj({ youtube: { enum: ['ok', 'refused', 'failed', 'off'] }, soundcloud: { enum: ['ok', 'failed'] }, notes: { type: 'array', items: { type: 'string' } } }, ['youtube', 'soundcloud']);
 const YOUTUBE_PIN = obj({
   videoId: str,
   channel: str,
@@ -254,6 +266,7 @@ const CANDIDATE = obj(
     keyCheck: KEY_CHECK,
     provenance: { enum: ['artist', 'label', 'requester', 'third-party'] },
     uploaderSlug: str,
+    source: { enum: ['soundcloud', 'youtube'] },
   },
   ['title', 'uploader', 'url', 'durationSec', 'score', 'chosen'],
 );
@@ -302,9 +315,10 @@ export const RECIPE_SCHEMA: Schema = {
         origin: { enum: ['search', 'requester', 'cache'] },
         requesterFile: obj({ name: str, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
         youtube: YOUTUBE_PIN,
+        sources: SOURCES,
       }, ['url', 'title', 'uploader', 'durationSec', 'sha256', 'chosenBecause', 'candidatesConsidered']),
     ),
-    recordingNone: obj({ message: str, candidatesConsidered: { type: 'array', items: CANDIDATE } }),
+    recordingNone: obj({ message: str, candidatesConsidered: { type: 'array', items: CANDIDATE }, sources: SOURCES }, ['message', 'candidatesConsidered']),
     chords: nullable(
       obj({
         url: { type: 'string', pattern: '^https://tabs\\.ultimate-guitar\\.com/tab/' },

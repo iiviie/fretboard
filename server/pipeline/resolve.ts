@@ -8,9 +8,11 @@ import { normalizeUgUrl } from '../../src/lib/api';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
 import { parseRoute } from '../../src/lib/routes';
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
-import { installTrack, trackIdFor, YouTubeRefused } from '../audio';
+import { readFileSync } from 'node:fs';
+import { installTrack, trackIdFor, YOUTUBE_REFUSED_MESSAGE, YouTubeRefused, type YouTubeSource } from '../audio';
+import { youtubeChannelProvenance } from '../sourcePick';
 import { buildSong } from './build';
-import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps } from './recording';
+import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
 import { flatScore, search, songsterrSearch } from '../ug';
 import { getTab, songsterr } from './net';
 import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
@@ -190,19 +192,34 @@ async function resolveRecording(
       },
     };
   }
-  log('finding a recording: SoundCloud search, ranked by the known versions, at most 4 probed…');
-  let ranked: Awaited<ReturnType<typeof rankedSearch>> = [];
+  // YouTube as a searched source is on only with FRETBOARD_YOUTUBE=on until the evaluation set has
+  // been run with it and the result accepted; SoundCloud alone otherwise, as before.
+  const youtube = process.env.FRETBOARD_YOUTUBE === 'on';
+  log(`finding a recording: ${youtube ? 'YouTube and SoundCloud' : 'SoundCloud'} search, ranked by the known versions, at most 4 probed…`);
+  let ranked: Awaited<ReturnType<typeof rankedSearch>>['ranked'] = [];
+  let sources: SearchSources;
   try {
-    ranked = await rankedSearch(artist, title, versions);
+    ({ ranked, sources } = await rankedSearch(artist, title, versions, { youtube }));
   } catch (e) {
-    log(`SoundCloud search failed: ${(e as Error).message}`);
+    log(`search failed: ${(e as Error).message}`);
     return { recording: null, none: { message: `The search for a recording failed (${(e as Error).message.slice(0, 160)}); nothing was chosen. Run resolve again, or supply a recording with --audio.`, candidatesConsidered: [] } };
   }
+  if (sources.youtube === 'refused') log(YOUTUBE_REFUSED_MESSAGE);
   const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, ...keyDeps, log }, undefined, song);
-  if (!c.chosen) return { recording: null, none: { message: c.message!, candidatesConsidered: c.candidates } };
+  // A refusal met while downloading counts too (the search may have gone through).
+  if (c.candidates.some((x) => /^not tried: YouTube is refusing/.test(x.decision ?? ''))) sources = { ...sources, youtube: 'refused' };
+  if (!c.chosen) return { recording: null, none: { message: `${c.message!}${sources.youtube === 'refused' ? ` (${YOUTUBE_REFUSED_MESSAGE}.)` : ''}`, candidatesConsidered: c.candidates, sources } };
   const h = c.chosen.hit;
   await installTrack(id, c.chosen.file, { duration: h.durationSec ?? c.chosen.probe.durationSec, ...song, source: { title: h.title, uploader: h.uploader, url: h.url } });
-  return { recording: recipeRecording(c, h, 'search') };
+  const rec = recipeRecording(c, h, 'search');
+  if (h.source === 'youtube') {
+    // The video, its channel (as its own page names it) and the format taken, as downloadYouTube recorded them.
+    const y = JSON.parse(readFileSync(c.chosen.file.replace(/\.m4a$/, '.json'), 'utf8')).youtube as YouTubeSource;
+    const cp = youtubeChannelProvenance(y.channel, artist);
+    const { url: _u, title: _t, durationSec: _d, ...pin } = y;
+    Object.assign(rec, { uploader: y.channel || rec.uploader, provenance: cp.provenance, uploaderSlug: y.channelId, youtube: { ...pin, channelProvenance: cp.provenance, channelKind: cp.kind } });
+  }
+  return { recording: { ...rec, sources } };
 }
 
 /* ---------------- chords ---------------- */

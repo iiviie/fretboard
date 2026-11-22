@@ -347,3 +347,58 @@ describe('YouTube', () => {
     expect(isYouTube('https://soundcloud.com/a/b')).toBe(false);
   });
 });
+
+describe('YouTube as a searched source', () => {
+  const yt = (url: string, uploader: string, title: string, duration: number, description = '') => ({ source: 'youtube' as const, url, webpage_url: url, uploader, title, duration, description, channel_id: `c-${uploader}` });
+  const sc = (url: string, uploader: string, title: string, duration: number) => ({ url, uploader, title, duration });
+  const versions = [V(200, 'musicbrainz'), V(201, 'youtube'), V(230, 'musicbrainz')];
+  it("ranks the artist's release audio, own audio and official video before anyone else's upload", () => {
+    const hits = [
+      sc('sc-fan', 'fan', 'Made Up Song', 200),
+      yt('yt-fan', 'Some Fan', 'The Testers - Made Up Song (lyrics)', 200),
+      yt('yt-video', 'The Testers', 'The Testers - Made Up Song (Official Music Video)', 230),
+      yt('yt-audio', 'TheTestersVEVO', 'The Testers - Made Up Song (Official Audio)', 200),
+      yt('yt-topic', 'The Testers - Topic', 'Made Up Song', 200, 'Provided to YouTube by Made Up Records Made Up Song · The Testers'),
+    ];
+    const r = rankCandidates(scoreCandidates(hits, A, T), versions);
+    expect(r.slice(0, 3).map((h) => h.url)).toEqual(['yt-topic', 'yt-audio', 'yt-video']);
+    // Third parties on either site rank together (here by score: the YouTube title names the artist).
+    expect(r.slice(3).map((h) => h.url).sort()).toEqual(['sc-fan', 'yt-fan']);
+    expect(r.map((h) => h.sourceTier)).toEqual([0, 1, 2, 3, 3]);
+    expect(r.find((h) => h.url === 'yt-video')?.versionMatch?.primary).toBe(false); // the video's own cut
+  });
+  it("screens a third party's YouTube upload by its description too, the artist's own by its title only", () => {
+    const s = scoreCandidates([yt('a', 'The Testers', 'Made Up Song', 200, 'Also listen to the remix and our live cover of another song'), yt('b', 'Some Fan', 'Made Up Song', 200, 'my acoustic cover')], A, T);
+    expect(s.find((h) => h.url === 'a')?.rejected).toBeUndefined();
+    expect(s.find((h) => h.url === 'b')?.rejected).toMatch(/cover/);
+    expect(scoreCandidates([yt('c', 'The Testers', 'Made Up Song (Live)', 200)], A, T)[0].rejected).toMatch(/live/);
+  });
+  it("falls back to SoundCloud when YouTube refuses the network, without using up the downloads", async () => {
+    const { YouTubeRefused } = await import('../audio');
+    const r = rankCandidates(scoreCandidates([yt('yt1', 'The Testers - Topic', 'Made Up Song', 200, 'Provided to YouTube by X'), yt('yt2', 'TheTestersVEVO', 'Made Up Song (Official Audio)', 200), sc('sc1', 'fan', 'Made Up Song', 200)], A, T), versions);
+    const fetched: string[] = [];
+    const c = await chooseRecording(r, versions, {
+      fetch: async (h) => {
+        fetched.push(h.url);
+        if (h.url.startsWith('yt')) throw new YouTubeRefused('Sign in to confirm you’re not a bot');
+        return { file: h.url, sha256: h.url };
+      },
+      probe: async () => probe(200),
+    }, 1);
+    expect(fetched).toEqual(['yt1', 'sc1']);
+    expect(c.chosen?.hit.url).toBe('sc1');
+    expect(c.candidates.find((x) => x.url === 'yt1')?.decision).toMatch(/YouTube is refusing downloads from this network/);
+    expect(c.candidates.find((x) => x.url === 'yt2')?.decision).toMatch(/YouTube is refusing/);
+  });
+});
+
+describe('official videos', () => {
+  it('are told by their title in other languages too, or a description that opens by saying so', async () => {
+    const { sourceTierOf } = await import('../sourcePick');
+    const y = (title: string, description = '') => sourceTierOf({ source: 'youtube', title, description, uploader: 'The Testers' }, 'artist');
+    expect(y('The Testers | Made Up Song [1983] [Offizielles HD Musikvideo]')).toBe(2);
+    expect(y('The Testers - Made Up Song', 'REMASTERED IN HD! Official Music Video for Made Up Song')).toBe(2);
+    expect(y('The Testers - Made Up Song (Official Audio)', 'Listen now. Watch the official music video: https://…')).toBe(1);
+    expect(y('Made Up Song', 'Provided to YouTube by Made Up Records')).toBe(0);
+  });
+});

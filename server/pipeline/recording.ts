@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { downloadTrack, downloadYouTube, isYouTube, run, searchSoundCloud, TRANSCODE_ARGS, type YouTubeSource } from '../audio';
+import { downloadTrack, downloadYouTube, isYouTube, run, searchSoundCloud, searchYouTube, TRANSCODE_ARGS, YouTubeRefused, type YouTubeSource } from '../audio';
 import { rankCandidates, scoreCandidates, youtubeChannelProvenance, type RankedHit } from '../sourcePick';
 import type { CandidateProbe, RecipeRecording, RecordingCandidate, RecordingNone } from './recipe';
 import { round } from './report';
@@ -130,6 +130,7 @@ const toCandidate = (h: RankedHit): RecordingCandidate => ({
   versionMatch: h.versionMatch,
   provenance: h.provenance,
   uploaderSlug: h.uploaderSlug,
+  ...(h.source === 'youtube' ? { source: 'youtube' as const } : {}),
 });
 
 /**
@@ -142,6 +143,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
   const tried: { i: number; file: string; j: ReturnType<typeof judgeProbe> }[] = [];
   const keySuspects: { i: number; file: string; j: ReturnType<typeof judgeProbe>; kc: KeyCheck; primary: boolean }[] = [];
   let attempts = 0;
+  let youtubeRefused = false;
   let chosen: Choice['chosen'] = null;
   for (let i = 0; i < ranked.length; i++) {
     const h = ranked[i];
@@ -152,6 +154,10 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
     }
     if (chosen) {
       c.decision = `not tried: rank ${chosen.hit.rank} was taken`;
+      continue;
+    }
+    if (youtubeRefused && h.source === 'youtube') {
+      c.decision = 'not tried: YouTube is refusing downloads from this network';
       continue;
     }
     if (attempts >= maxProbed) {
@@ -167,6 +173,13 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       p = await deps.probe(got.file, got.sha256);
     } catch (e) {
       const m = (e as Error).message;
+      if (e instanceof YouTubeRefused) {
+        // The network's bot check: no YouTube candidate can be fetched now. Doesn't use up a download.
+        attempts--;
+        youtubeRefused = true;
+        c.decision = `not tried: ${e.message}`;
+        continue;
+      }
       if (/DRM|protected/i.test(m)) {
         // A protected upload (often the label's or the artist's own) can't be fetched at all: it
         // doesn't use up one of the downloads.
@@ -325,9 +338,16 @@ const urlKey = (u: string) => createHash('sha1').update(u).digest('hex').slice(0
 export const candidateDir = (id: string) => join(PROBES, id, 'candidates');
 
 /** Download a candidate to the song's scratch folder (once). */
-export async function fetchCandidate(id: string, h: { url: string; apiUrl?: string; title: string; uploader: string; durationSec: number | null }): Promise<{ file: string; sha256: string }> {
+export async function fetchCandidate(id: string, h: { url: string; apiUrl?: string; title: string; uploader: string; durationSec: number | null; source?: 'soundcloud' | 'youtube' }): Promise<{ file: string; sha256: string }> {
   const dir = candidateDir(id);
   const key = urlKey(h.url);
+  if (h.source === 'youtube' || isYouTube(h.url)) {
+    // By the pinned format rule and transcode (downloadYouTube); its .json keeps the video, channel and format.
+    const file = join(dir, `yt-${key}.m4a`);
+    if (existsSync(file) && existsSync(file.replace(/\.m4a$/, '.json'))) return { file, sha256: await sha256File(file) };
+    const y = await downloadYouTube(h.url, dir, `yt-${key}`);
+    return { file: y.file, sha256: y.sha256 };
+  }
   const file = join(dir, `${key}.m4a`);
   if (!existsSync(file)) await downloadTrack(key, h.apiUrl || h.url, { duration: h.durationSec, source: { title: h.title, uploader: h.uploader, url: h.url } }, dir);
   return { file, sha256: await sha256File(file) };
@@ -335,9 +355,38 @@ export async function fetchCandidate(id: string, h: { url: string; apiUrl?: stri
 
 export const probeFile = (id: string) => async (file: string, sha: string) => (await probe<RecProbe>(id, { kind: 'recording', audio: file }, sha)).result;
 
-/** SoundCloud's results for the song, filtered, scored and ranked against the known versions. */
-export async function rankedSearch(artist: string, title: string, versions: KnownVersion[]): Promise<RankedHit[]> {
-  return rankCandidates(scoreCandidates(await searchSoundCloud(artist, title), artist, title), versions);
+/** How each search went: YouTube's 'refused' is the network's bot check (reported once, never got around). */
+export interface SearchSources {
+  youtube: 'ok' | 'refused' | 'failed' | 'off';
+  soundcloud: 'ok' | 'failed';
+  /** What went wrong, when something did. */
+  notes?: string[];
+}
+
+/**
+ * YouTube's and SoundCloud's results for the song, filtered, scored and ranked together against
+ * the known versions (rankCandidates: the artist's release audio, own audio and official video
+ * before anyone else's). YouTube refusing this network leaves SoundCloud's results, as before.
+ * `youtube: false`: SoundCloud only.
+ */
+export async function rankedSearch(artist: string, title: string, versions: KnownVersion[], opts: { youtube?: boolean } = {}): Promise<{ ranked: RankedHit[]; sources: SearchSources }> {
+  const sources: SearchSources = { youtube: opts.youtube === false ? 'off' : 'ok', soundcloud: 'ok' };
+  const notes: string[] = [];
+  const yt =
+    opts.youtube === false
+      ? []
+      : await searchYouTube(artist, title).catch((e) => {
+          sources.youtube = e instanceof YouTubeRefused ? 'refused' : 'failed';
+          notes.push(`YouTube: ${e instanceof YouTubeRefused ? e.message : (e as Error).message.slice(0, 160)}`);
+          return [];
+        });
+  const sc = await searchSoundCloud(artist, title).catch((e) => {
+    sources.soundcloud = 'failed';
+    notes.push(`SoundCloud: ${(e as Error).message.slice(0, 160)}`);
+    return [];
+  });
+  if (sources.youtube !== 'ok' && sources.soundcloud === 'failed') throw new Error(notes.join('; '));
+  return { ranked: rankCandidates(scoreCandidates([...yt, ...sc], artist, title), versions), sources: notes.length ? { ...sources, notes } : sources };
 }
 
 /* ---------------- the requester's recording ---------------- */

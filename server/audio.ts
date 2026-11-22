@@ -161,6 +161,53 @@ export async function searchSoundCloud(artist: string, title: string, n = 15): P
 }
 
 /**
+ * YouTube's results for the song, metadata only, as ScHit (source 'youtube'): the plain search
+ * "<artist> <title>" (10) and "<artist> <title> topic" (5), which surfaces the artist's
+ * auto-generated release audio; deduplicated by video id. A result without a channel (YouTube's
+ * flat search leaves it out for some release-audio videos) is looked up once on its own page, at
+ * most `lookups` of them. A bot check or consent gate throws YouTubeRefused.
+ */
+export async function searchYouTube(artist: string, title: string, lookups = 6): Promise<ScHit[]> {
+  const q = async (query: string) => {
+    try {
+      return await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', query], undefined, 120_000);
+    } catch (e) {
+      const m = (e as Error).message;
+      if (REFUSAL.test(m)) throw new YouTubeRefused(m.replace(/^[\s\S]*ERROR: /, '').slice(0, 200));
+      throw e;
+    }
+  };
+  const rows: any[] = [];
+  for (const query of [`ytsearch10:${artist} ${title}`, `ytsearch5:${artist} ${title} topic`])
+    for (const l of (await q(query)).trim().split('\n').filter(Boolean)) {
+      const j = JSON.parse(l);
+      if (j.id && !rows.some((r) => r.id === j.id) && j.live_status !== 'is_live') rows.push(j);
+    }
+  let looked = 0;
+  for (const r of rows) {
+    if (r.channel || looked >= lookups) continue;
+    looked++;
+    try {
+      const full = JSON.parse(await q(`https://www.youtube.com/watch?v=${r.id}`));
+      Object.assign(r, { channel: full.channel ?? full.uploader, channel_id: full.channel_id, description: r.description ?? full.description, duration: r.duration ?? full.duration });
+    } catch (e) {
+      if (e instanceof YouTubeRefused) throw e;
+    }
+  }
+  return rows.map((j) => ({
+    source: 'youtube' as const,
+    title: String(j.title ?? ''),
+    uploader: String(j.channel ?? j.uploader ?? ''),
+    duration: typeof j.duration === 'number' ? j.duration : Number(j.duration) || undefined,
+    url: `https://www.youtube.com/watch?v=${j.id}`,
+    webpage_url: `https://www.youtube.com/watch?v=${j.id}`,
+    description: j.description ?? null,
+    channel_id: String(j.channel_id ?? ''),
+    uploader_url: j.channel_id ? `https://www.youtube.com/channel/${j.channel_id}` : undefined,
+  }));
+}
+
+/**
  * One Demucs run at a time on this machine, across processes and caches (the dev server's split
  * button, a song job's worker, a verify building in a temporary cache): one lock file per user,
  * outside any cache. It holds the owner's pid, the Demucs process group's pid and the start time.

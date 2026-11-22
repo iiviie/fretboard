@@ -695,6 +695,9 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
   };
   await step('reference', true, '', () => referenceStage(ctx));
   await step('recording', !!recipe.recording, recipe.recordingNone?.message ?? 'No recording was found for this song.', () => recordingStage(ctx));
+  // How each search went (YouTube refusing this network is said once, here).
+  const sources = recipe.recording?.sources ?? recipe.recordingNone?.sources;
+  if (sources && stages.recording) stages.recording.measurements = { ...stages.recording.measurements, sources };
   const haveAudio = stages.recording.status !== 'skipped' && !!ctx.audioSha;
   // Without a recording the chords and tab are still there to play with the synth: unsynced, not none.
   const noRec = 'There is no recording to line them up with, so they play with the synth only.';

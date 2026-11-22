@@ -177,6 +177,10 @@ export interface ScHit {
   tags?: string[] | null;
   /** The uploader's page (its last path segment is the account slug). */
   uploader_url?: string;
+  /** Where the hit comes from (absent: SoundCloud). */
+  source?: 'soundcloud' | 'youtube';
+  /** A YouTube hit's channel id. */
+  channel_id?: string;
 }
 
 export interface ScoredHit {
@@ -194,6 +198,24 @@ export interface ScoredHit {
   /** Who uploaded it: the artist, or someone else (whose upload no gate can prove to be the original). */
   provenance: 'artist' | 'third-party';
   uploaderSlug: string;
+  source: 'soundcloud' | 'youtube';
+  /**
+   * Whose upload, by kind, for the download order (sourceTier): 0 the artist's release audio on
+   * YouTube ("Provided to YouTube by …" on the artist's or its "- Topic" channel), 1 the artist's
+   * own audio (YouTube official audio / lyric video, or the artist's SoundCloud account), 2 the
+   * artist's official video, 3 anyone else's upload on either site.
+   */
+  sourceTier: 0 | 1 | 2 | 3;
+}
+
+/** The download-order tier of a hit (ScoredHit.sourceTier). */
+export function sourceTierOf(h: ScHit, provenance: 'artist' | 'third-party'): 0 | 1 | 2 | 3 {
+  if (provenance !== 'artist') return 3;
+  if (h.source !== 'youtube') return 1;
+  if (/^\s*provided to youtube by\b/i.test(h.description ?? '') || /\s-\s*topic\s*$/i.test(h.uploader ?? '')) return 0;
+  // An official video (its own cut: intros, effects): by its title, or a description that opens by saying so.
+  if (/\b(?:official (?:music |hd )?video|music ?video|musikvideo|official hd|video oficial|clip officiel)|\(mv\)|\[mv\]/i.test(h.title ?? '') || /^(?:[^.!?\n]{0,30}[.!?]\s*)?official (?:music |hd )?video\b/i.test(h.description ?? '')) return 2;
+  return 1;
 }
 
 /** Below this score a hit isn't taken to be the song at all (findSource's rule). */
@@ -216,11 +238,16 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
       // is inside most artist names: neither counts.
       if (a && up.length >= 3 && (up.includes(a) || a.includes(up))) score += 1;
       else if (a && norm(t).includes(a)) score += 0.5;
+      // Whose upload: a YouTube channel by youtubeChannelProvenance, a SoundCloud account by provenanceOf.
+      const prov = h.source === 'youtube' ? { provenance: youtubeChannelProvenance(h.uploader ?? '', artist).provenance, uploaderSlug: h.channel_id ?? '' } : provenanceOf(h, artist);
+      // The artist's own YouTube channel is judged by the title only (its descriptions advertise
+      // remixes, live dates and covers of other songs); everyone else's upload, on either site,
+      // by title and metadata.
+      const ownYouTube = h.source === 'youtube' && prov.provenance === 'artist';
       const rejected =
         (h.duration ?? 0) <= 90
           ? 'short'
-          : titleRejection(h.title ?? '', artist, title) ?? otherPerformer(h.title ?? '', artist, title, h.uploader ?? '') ?? metadataRejection(h, artist, title) ?? undefined;
-      const prov = provenanceOf(h, artist);
+          : titleRejection(h.title ?? '', artist, title) ?? otherPerformer(h.title ?? '', artist, title, h.uploader ?? '') ?? (ownYouTube ? null : metadataRejection(h, artist, title)) ?? undefined;
       return {
         title: h.title ?? '',
         uploader: h.uploader ?? '',
@@ -231,6 +258,8 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
         ...(rejected ? { rejected } : {}),
         provenance: prov.provenance,
         uploaderSlug: prov.uploaderSlug,
+        source: h.source ?? 'soundcloud',
+        sourceTier: sourceTierOf(h, prov.provenance),
       };
     })
     .sort((x, y) => Number(!!x.rejected) - Number(!!y.rejected) || y.score - x.score);
@@ -279,8 +308,18 @@ export function rankCandidates(scored: ScoredHit[], versions: KnownVersion[], un
   });
   const tier = (x: { versionMatch: { primary?: boolean } | null }) => (!x.versionMatch ? 0 : x.versionMatch.primary ? 2 : 1);
   const near = (x: { off: number | null }) => (x.off === null ? Infinity : Math.abs(x.off));
+  // A listed length matching some known version first; among those, whose upload (the artist's
+  // release audio, own audio, official video, then anyone's), then the primary version before a
+  // secondary one, then score, then closeness.
   const order = withMatch.sort(
-    (x, y) => Number(y.eligible) - Number(x.eligible) || tier(y) - tier(x) || y.h.score - x.h.score || near(x) - near(y) || x.i - y.i,
+    (x, y) =>
+      Number(y.eligible) - Number(x.eligible) ||
+      Number(!!y.versionMatch) - Number(!!x.versionMatch) ||
+      (x.h.sourceTier ?? 3) - (y.h.sourceTier ?? 3) ||
+      tier(y) - tier(x) ||
+      y.h.score - x.h.score ||
+      near(x) - near(y) ||
+      x.i - y.i,
   );
   let n = 0;
   return order.map((x) => ({
