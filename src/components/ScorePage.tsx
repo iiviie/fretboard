@@ -93,6 +93,9 @@ const VOICE_GAP = 10;
 /** About how wide a chord name is (mono, 14.5px, with its chip's 3px either side), for keeping neighbours apart. */
 const chordWidth = (name: string) => name.length * 8.8 + 12;
 
+/** Where the page was when its part was switched, by Songsterr song id: the next part starts there. */
+const partHandoff = new Map<string, { beat: number; playing: boolean }>();
+
 /** The bar times (and voice) of every part lined up this session, by song: another part shows on them while it lines up. */
 const linedUp = new Map<string, { bars: number[]; secondsPerBeat: number; contour: NoteSync['contour'] }>();
 
@@ -175,7 +178,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // And of every bar line, on the same map: the bar the playhead is in is the bar the player names.
   const barStarts = useMemo(() => (tapeClock ? barTimes(score, tapeClock.toTime) : null), [tapeClock, score]);
 
-  const [cue, setCueAt] = useState(0);
+  // Coming from another part of the same song: the same place (parts share their bars).
+  const handoff = useRef(partHandoff.get(score.id.split('-')[1]) ?? null);
+  useEffect(() => void partHandoff.delete(score.id.split('-')[1]), [score.id]);
+  const [cue, setCueAt] = useState(handoff.current?.beat ?? 0);
   // A loop starts at the cue's bar and follows it (click a note, ← →), except while swiping inside it:
   // then it holds where it is (`loopAt`), so the swipe can't carry the loop along with it.
   const [loopAt, setLoopAt] = useState<number | null>(null);
@@ -425,6 +431,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     rec.seek(clock.toTime(cue));
     last.current = '';
     show(cue, clock.toTime(cue));
+    // It was playing when the part changed: it plays on.
+    if (handoff.current?.playing) {
+      handoff.current = null;
+      rec.play();
+    }
   }, [useRec, clock, rec.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = useCallback(
@@ -651,7 +662,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
   const key = sheetSong?.key ? transposeKey(sheetSong.key, sheetSong.capo) : null;
-  const tuning = score.tuning.map((m) => pcName(m)).join(' ');
+  // Spelled as chord sheets spell tunings (Eb, not D#), as the chords page shows them.
+  const tuning = score.tuning.map((m) => pcName(m, true)).join(' ');
   const facts = [
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     useRec && sync ? `${Math.round(sheet?.sync.tempo ?? 60 / sync.secondsPerBeat)} bpm` : `${bpm} bpm`,
@@ -742,14 +754,18 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       names={picks.map((p) => p.name)}
       values={picks.map((p) => p.index)}
       value={score.part ?? 0}
-      onChange={(v) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v))}
+      onChange={(v) => {
+        // Another part goes on from the same moment, playing if this one was.
+        partHandoff.set(score.id.split('-')[1], { beat: useRec && clock && playing ? Math.max(0, clock.toBeat(rec.now())) : cue, playing });
+        location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v);
+      }}
     />
   );
   const setup = (
     <div className="setup">
       <Group label="view" aside={wide ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined}>
         {partSelect && (
-          <Row label="part" wide hint={<>Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass… Now: {partNow}.</>}>
+          <Row label="part" wide side="bottom" hint={<>Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass… Now: {score.tracks?.find((t) => t.index === score.part)?.name ?? partNow}.</>}>
             {partSelect}
           </Row>
         )}

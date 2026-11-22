@@ -189,10 +189,13 @@ export function Row({
   label,
   hint,
   wide = false,
+  side,
   children,
 }: {
   label: string;
   hint?: React.ReactNode;
+  /** Where the hint opens (beside the panel by default). */
+  side?: Side;
   /** The control takes the row's free width (a select with long names), right edge still aligned. */
   wide?: boolean;
   children: React.ReactNode;
@@ -204,7 +207,7 @@ export function Row({
     </div>
   );
   return hint ? (
-    <Hint title={label} text={hint} block>
+    <Hint title={label} text={hint} block side={side}>
       {row}
     </Hint>
   ) : (

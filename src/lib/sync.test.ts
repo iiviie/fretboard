@@ -143,12 +143,13 @@ describe('part names', () => {
   });
   // Wicked Game's parts on Songsterr, as partNames gives them.
   const wicked = ['lead vocals', 'backing vocals', 'acoustic guitar (left)', 'acoustic guitar (right)', 'lead guitar 1', 'lead guitar 2', 'fender precision bass', 'synth pad', 'drums'];
-  it('show whole when they fit, cut only at the end otherwise', () => {
+  it('show whole when they fit, cut at the end otherwise (between words when that keeps half the room)', () => {
     expect(endCut('lead guitar 1', 20)).toBe('lead guitar 1');
     expect(endCut('fender precision bass', 16)).toBe('fender precisio…');
     expect(closedNames(wicked, 30)).toEqual(wicked);
-    // 20 characters: "acoustic guitar (le…" and "(ri…" still differ, so nothing changes.
-    expect(closedNames(wicked, 20)).toEqual(wicked);
+    // 20 characters: cut between words both would read "acoustic guitar…", so their shared words are shortened.
+    expect(closedNames(wicked, 20).slice(2, 4)).toEqual(['ac. gtr (left)', 'ac. gtr (right)']);
+    expect(endCut('acoustic guitar (left)', 20)).toBe('acoustic guitar…');
   });
   it('shorten the words two parts share when the end cut would make them alike', () => {
     const out = closedNames(wicked, 16);

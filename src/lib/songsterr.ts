@@ -39,8 +39,13 @@ export function partNames(names: string[]): string[] {
   });
 }
 
-/** What a closed select shows of `s` in `fit` characters (CSS `text-overflow: ellipsis`): its start, then "…". */
-export const endCut = (s: string, fit: number) => (s.length <= fit ? s : `${s.slice(0, Math.max(0, fit - 1))}…`);
+/** What a closed select shows of `s` in `fit` characters: its start, then "…", cut between words when that keeps at least half of the room. */
+export function endCut(s: string, fit: number): string {
+  if (s.length <= fit) return s;
+  const head = s.slice(0, Math.max(0, fit - 1));
+  const sp = head.lastIndexOf(' ');
+  return `${sp >= fit / 2 ? head.slice(0, sp) : head}…`;
+}
 
 /** Short forms of the words part names share ("acoustic guitar" → "ac. gtr"). */
 const SHORT: Record<string, string> = {
