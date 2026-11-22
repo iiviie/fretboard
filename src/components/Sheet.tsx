@@ -108,8 +108,9 @@ function Sheet(props: Props) {
               let prev = 0;
               return (
                 <div key={li} className="line chord-row">
-                  {l.chords.map((c) => {
-                    const gap = Math.min(10, Math.max(0, c.col - prev));
+                  {l.chords.map((c, ci) => {
+                    // Never run two chords together: at least a space between neighbours.
+                    const gap = Math.min(10, Math.max(ci ? 1 : 0, c.col - prev));
                     prev = c.col + c.chord.length;
                     return (
                       <span key={c.id} style={{ marginLeft: `${gap * 0.45}ch` }}>

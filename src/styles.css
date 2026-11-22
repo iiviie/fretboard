@@ -3339,3 +3339,9 @@ button.step-val:hover {
 .songs .row.empty {
   display: block;
 }
+
+/* Two chords over neighbouring syllables never run together ("BbDm"): a chord keeps a little air
+   after it, pushing the next one right when its words are shorter than its name. */
+.p.has .c {
+  padding-right: 0.45em;
+}

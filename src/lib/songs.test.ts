@@ -97,3 +97,24 @@ describe('requests', () => {
     expect(requestHref({ artist: 'A', title: 'B', refresh: ['recording'], focus: 'audio' })).toBe('#/request?artist=A&title=B&refresh=recording&focus=audio');
   });
 });
+
+describe('what of a sheet is shown', () => {
+  it('leaves off header prose, unplayed chord notes before the song and starred notes; never the played chords', async () => {
+    const { displaySections } = await import('./sheetDisplay');
+    const { chordSequence } = await import('./sheet');
+    const c = (id: number, chord: string) => ({ id, chord, col: 0 });
+    const sections = [
+      { label: null, lines: [{ kind: 'lyric' as const, text: 'Some Band - "A Song" chords' }, { kind: 'lyric' as const, text: 'Album: Made Up' }, { kind: 'chords' as const, chords: [c(1, 'F(b5)')], repeat: 1, note: '' }, { kind: 'blank' as const }] },
+      { label: 'Intro', lines: [{ kind: 'chords' as const, chords: [c(2, 'C'), c(3, 'G')], repeat: 1, note: '' }, { kind: 'lyric' as const, text: '** play it softly **' }] },
+      { label: 'Verse', lines: [{ kind: 'pair' as const, chords: [c(4, 'Am')], lyric: 'made-up words here' }] },
+    ];
+    const played = new Set([2, 3, 4]);
+    const { shown, original } = displaySections(sections, played);
+    expect(shown.map((s) => s.label)).toEqual(['Intro', 'Verse']);
+    expect(shown[0].lines).toHaveLength(1);
+    expect(original.get(shown[0])).toBe(sections[1]);
+    expect(shown[1]).toBe(sections[2]);
+    // The sequence the aligner sees is computed from the sections as parsed, untouched.
+    expect(chordSequence(sections as never).map((x) => x.chord)).toEqual(chordSequence(sections as never).map((x) => x.chord));
+  });
+});

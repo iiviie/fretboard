@@ -8,6 +8,7 @@ import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, 
 import { PlayAlong } from '../lib/practice';
 import { hrefFor } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
+import { displaySections } from '../lib/sheetDisplay';
 import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
 import { chordPlayFrom, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
@@ -202,6 +203,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   );
 
   const sequence = useMemo(() => chordSequence(song.sections), [song]);
+  // What the page shows: the sheet without its header prose and notes (the sequence above is untouched).
+  const shownSheet = useMemo(() => displaySections(song.sections, new Set(sequence.map((c) => c.id))), [song.sections, sequence]);
   const shown = useMemo(() => [...new Set(sequence.map((c) => display(c.chord)))], [sequence, display]);
   const tabCount = useMemo(() => song.sections.reduce((n, s) => n + s.lines.filter((l) => l.kind === 'tab').length, 0), [song]);
   // A tab page is about the tab: chords mentioned in it are only labels.
@@ -501,10 +504,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
   );
   const onSection = useCallback(
     (sec: Section) => {
-      const id = sectionStart(song.sections, song.sections.indexOf(sec));
+      const id = sectionStart(song.sections, song.sections.indexOf(shownSheet.original.get(sec) ?? sec));
       if (id !== null) jumpTo(Math.max(0, seqIndexOf(id)));
     },
-    [song.sections, seqIndexOf, jumpTo],
+    [song.sections, shownSheet, seqIndexOf, jumpTo],
   );
 
   // For checking where clicks land from the console while developing: chord ids in playing order and their times.
@@ -950,11 +953,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
       </div>
 
       {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={song.sections} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
+        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
         <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
           <Sheet
-            sections={song.sections}
+            sections={shownSheet.shown}
             display={display}
             shapeFor={shapeFor}
             activeId={activeId}
@@ -1000,7 +1003,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
           <span className="now">
             <b className={counting ? 'count' : ''}>{counting ? (beat ?? 0) + 1 : current ?? '–'}</b>
             {next && !counting && <span className="next">→ {next}</span>}
-            <span className="beats" aria-hidden="true">
+            {/* Not following the recording: no beat is known, so no dots (their room is kept). */}
+            <span className="beats" aria-hidden="true" style={free ? { visibility: 'hidden' } : undefined}>
               {Array.from({ length: song.beatsPerBar }, (_, i) => (
                 <i key={i} className={playing && beat === i ? 'on' : ''} />
               ))}

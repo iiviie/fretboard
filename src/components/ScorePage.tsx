@@ -873,7 +873,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             bar {bar >= 0 ? barName(score, bar) : '–'}
             <small> / {barTotal(score)}</small>
           </b>
-          <span className="beats" aria-hidden="true">
+          {/* Not following the recording: no beat is known, so no dots (their room is kept). */}
+          <span className="beats" aria-hidden="true" style={free ? { visibility: 'hidden' } : undefined}>
             {Array.from({ length: score.beatsPerBar }, (_, i) => (
               <i key={i} className={playing && now?.beat === i && (!useRec || shownState.beats) ? 'on' : ''} />
             ))}
