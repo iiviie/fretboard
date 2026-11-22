@@ -23,9 +23,10 @@ export interface Gate {
    * band of a two-level gate: usable, but closer to failing than a good song is), 'requester' (the
    * requester supplied this recording: it is used as they asked, labelled unverified), 'sheet' (the
    * sheet's capo / tuning note disagrees with the recording; the scan's shift is used), 'cut' (the
-   * recording is another cut than the transcription's own, so its span may differ).
+   * recording is another cut than the transcription's own, so its span may differ), 'approx' (the
+   * part's own onset gate is blind; independent drum and pitch checks place it: timing approximate).
    */
-  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet' | 'cut';
+  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet' | 'cut' | 'approx';
 }
 
 export interface StageReport {
@@ -42,7 +43,8 @@ export interface StageReport {
 export const STAGES = ['reference', 'recording', 'chords', 'tab', 'stems'] as const;
 export type StageName = (typeof STAGES)[number];
 
-export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'unsynced' | 'none';
+/** synced-approx: placed by independent checks (drum part, pitch, kick/snare) where the part's own onset gate is blind: "timing approximate". */
+export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'synced-approx' | 'unsynced' | 'none';
 
 export interface Overall {
   chords: SyncVerdict;
@@ -149,7 +151,7 @@ export function overallOf(stages: Record<StageName, StageReport>): Overall {
     }
     if (!usable) return 'unsynced';
     if (notOk.length) caveats[name] = notOk.map((g) => `${g.name}: ${g.value ?? 'unverified'}`);
-    return notOk.some((g) => g.caveat === 'beats') ? 'synced-beats-unreliable' : 'synced';
+    return notOk.some((g) => g.caveat === 'approx') ? 'synced-approx' : notOk.some((g) => g.caveat === 'beats') ? 'synced-beats-unreliable' : 'synced';
   };
   return {
     chords: verdict('chords'),

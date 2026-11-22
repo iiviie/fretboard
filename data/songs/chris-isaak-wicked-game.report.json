@@ -3,7 +3,7 @@
   "id": "chris-isaak-wicked-game",
   "artist": "Chris Isaak",
   "title": "Wicked Game",
-  "builtAt": "2026-11-22T04:03:00.127Z",
+  "builtAt": "2026-11-22T04:33:05.048Z",
   "recipeHash": "ff86312545e1fa6d",
   "stages": {
     "reference": {
@@ -198,7 +198,7 @@
         },
         "sha256": "2953a2781a3623da5c062a0aceed7cb1ad3e0af36e0f7d454ff2ce2097408666",
         "fileBytes": 3534481,
-        "cached": true,
+        "cached": false,
         "verdict": "ok"
       },
       "gates": [
@@ -253,7 +253,7 @@
         }
       ],
       "message": "The recording is the tab tempo map cut (290 s) and sits in tune.",
-      "seconds": 0
+      "seconds": 2.9
     },
     "stems": {
       "status": "pass",
@@ -297,7 +297,7 @@
           "seconds": 51
         },
         "splitThisBuild": false,
-        "cached": true,
+        "cached": false,
         "aligner4": [
           "vocals",
           "drums",
@@ -355,7 +355,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0.1
+      "seconds": 3.4
     },
     "chords": {
       "status": "pass",
@@ -399,7 +399,7 @@
           "bestShift": 0,
           "secondShift": 7,
           "margin": 0.056,
-          "cached": true
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -590,7 +590,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.4
+      "seconds": 5.5
     },
     "tab": {
       "status": "pass",
@@ -765,7 +765,126 @@
           279.963,
           282.099,
           284.235
-        ]
+        ],
+        "placementChecks": {
+          "drumTempoRatio": 1.984,
+          "pitch": "margin 0.0753 vs null p99 0.0176 (16 shifts)",
+          "kickSnareZ": 10.11,
+          "passes": [
+            {
+              "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+              "ok": true
+            },
+            {
+              "name": "pitch: placement beats every feasible shift, above its null",
+              "ok": true
+            },
+            {
+              "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+              "ok": true
+            }
+          ],
+          "drums": {
+            "notes": 1089,
+            "onsets": 794,
+            "within60ms": {
+              "true": 0.7144,
+              "x0.98": 0.3361,
+              "x1.02": 0.36,
+              "-3 beats": 0.7156,
+              "-2 beats": 0.7115,
+              "-1 beats": 0.7148,
+              "+1 beats": 0.7172,
+              "+2 beats": 0.7071,
+              "+3 beats": 0.7062,
+              "+4 beats": 0.7043,
+              "+5 beats": 0.7043,
+              "+6 beats": 0.7025,
+              "+7 beats": 0.7016,
+              "+8 beats": 0.6997,
+              "+9 beats": 0.7016,
+              "+10 beats": 0.6961,
+              "+11 beats": 0.6961,
+              "+12 beats": 0.6951,
+              "+13 beats": 0.6961
+            }
+          },
+          "kickSnare": {
+            "kicks": 387,
+            "snares": 313,
+            "lowOnsets": 720,
+            "midOnsets": 744,
+            "byShift": {
+              "0": {
+                "kick": 0.9948,
+                "snare": 0.9137,
+                "both": 0.9543
+              },
+              "-3": {
+                "kick": 0.658,
+                "snare": 0.835,
+                "both": 0.7465,
+                "b": 162,
+                "c": 8,
+                "z": 11.81
+              },
+              "-2": {
+                "kick": 0.7649,
+                "snare": 0.8188,
+                "both": 0.7918,
+                "b": 119,
+                "c": 1,
+                "z": 10.77
+              },
+              "-1": {
+                "kick": 0.6253,
+                "snare": 0.9453,
+                "both": 0.7853,
+                "b": 153,
+                "c": 20,
+                "z": 10.11
+              },
+              "+1": {
+                "kick": 0.6589,
+                "snare": 0.869,
+                "both": 0.764,
+                "b": 154,
+                "c": 10,
+                "z": 11.24
+              },
+              "+2": {
+                "kick": 0.7623,
+                "snare": 0.8083,
+                "both": 0.7853,
+                "b": 124,
+                "c": 1,
+                "z": 11
+              },
+              "+3": {
+                "kick": 0.6227,
+                "snare": 0.9042,
+                "both": 0.7634,
+                "b": 162,
+                "c": 15,
+                "z": 11.05
+              }
+            }
+          },
+          "pitchTranspositions": {
+            "0": 0.8542,
+            "1": 0.2085,
+            "2": 0.2387,
+            "3": 0.2515,
+            "4": 0.2989,
+            "5": 0.5282,
+            "6": 0.2075,
+            "7": 0.4542,
+            "8": 0.322,
+            "9": 0.29,
+            "10": 0.2251,
+            "11": 0.2642
+          }
+        }
       },
       "gates": [
         {
@@ -811,7 +930,7 @@
         }
       ],
       "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
-      "seconds": 1
+      "seconds": 2.5
     }
   },
   "overall": {

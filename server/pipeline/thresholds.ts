@@ -112,6 +112,34 @@ export const THRESHOLDS = {
      * transcriptions (Songsterr), whose tempo map is meant to be the record's.
      */
     lengthTolerance: 0.1,
+    /**
+     * The 'synced-approx' tier ("timing approximate") for an instrument part whose onset gate is
+     * blind (distorted guitars give the onset detector almost no attacks). All of these must hold,
+     * with the grid locked and the tab inside the recording and its span gate passing. Evidence
+     * (milestone 2b, docs/song-pipeline.md): on Wicked Game, Nirvana and Aerials (known synced).
+     */
+    approx: {
+      /**
+       * The transcription's drum part on the drums stem: share within 60 ms at the placement over
+       * the better of the same placement time-scaled ×0.98 / ×1.02. Known songs 1.82–1.98; the
+       * same ratio for deliberately mis-scaled placements (×0.92–×1.08) at most 1.165.
+       */
+      drumTempoRatioMin: 1.5,
+      /**
+       * The tab's pitched notes per beat against the harmonic stems' chroma: the placement must be
+       * the best of every shift that keeps the tab inside the recording, by more than this
+       * percentile of the song's own null (the same margin for bar-shuffled tabs). A-priori rule;
+       * the known songs' margins sit 2.8–9.8× above their p99.
+       */
+      pitchNullShuffles: 300,
+      pitchNullPercentile: 99,
+      /**
+       * Kick notes on the drums stem's low band, snare notes on its mid band: the placement against
+       * it shifted ±1 beat (a one-beat error swaps downbeat and backbeat), paired McNemar z on the
+       * same notes. A-priori one-sided p ≈ 0.001; known songs z 5.1–15.4.
+       */
+      kickSnareZMin: 3,
+    },
   },
   stems: {
     /**

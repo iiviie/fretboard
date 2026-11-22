@@ -4,6 +4,7 @@
  * tab's own evidence.
  */
 import { check, gate, round, stageStatus, type Gate, type StageReport } from './report';
+import type { TabCheck } from './tabcheck';
 import { THRESHOLDS } from './thresholds';
 
 /* ---------------- tab ---------------- */
@@ -103,4 +104,52 @@ export function finalizeRecording(rec: StageReport, chords: StageReport | undefi
   else verdict = 'ok';
   rec.measurements.verdict = verdict;
   return verdict;
+}
+
+/* ---------------- the synced-approx tier ---------------- */
+
+const percentile = (xs: number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  if (!s.length) return null;
+  const i = (p / 100) * (s.length - 1);
+  const lo = Math.floor(i);
+  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
+};
+
+/**
+ * The independent placement checks a blind onset gate can be replaced by (THRESHOLDS.tab.approx):
+ * the drum part confirms tempo and grid, the pitched notes the offset, kick and snare the beat.
+ * Each gate is hard: all must pass for the tier. A song without a drum part, or without kick and
+ * snare notes, can't be checked (ok null: no tier).
+ */
+export function approxTabGates(c: TabCheck, t = THRESHOLDS.tab.approx): Gate[] {
+  const gates: Gate[] = [];
+  const w = c.drums?.within60ms;
+  const ratio = w && w.true != null && w['x0.98'] != null && w['x1.02'] != null && Math.max(w['x0.98'], w['x1.02']) > 0 ? w.true / Math.max(w['x0.98'], w['x1.02']) : null;
+  gates.push(gate('drum part confirms the tempo (vs ×0.98, ×1.02)', ratio, '>=', t.drumTempoRatioMin, "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."));
+  const sc = c.pitch?.score ?? {};
+  const others = Object.entries(sc).filter(([k, v]) => k !== '0' && v != null).map(([, v]) => v as number);
+  const margin = sc['0'] != null && others.length ? sc['0'] - Math.max(...others) : null;
+  const p = percentile(c.pitch?.nullMargins ?? [], t.pitchNullPercentile);
+  gates.push(
+    check(
+      'pitch: placement beats every feasible shift, above its null',
+      margin === null || p === null ? null : `margin ${round(margin, 4)} vs null p${t.pitchNullPercentile} ${round(p, 4)} (${others.length} shifts)`,
+      margin === null || p === null ? null : margin > 0 && margin > p,
+      `> 0 and > p${t.pitchNullPercentile} of ${t.pitchNullShuffles} bar-shuffles`,
+      "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled).",
+    ),
+  );
+  const ks = c.kickSnare?.byShift;
+  const z = ks && ks['-1']?.z !== undefined && ks['+1']?.z !== undefined ? Math.min(ks['-1'].z!, ks['+1'].z!) : null;
+  gates.push(
+    gate(
+      'kick/snare prefer the placement over ±1 beat (McNemar z)',
+      c.kickSnare && (c.kickSnare.kicks || c.kickSnare.snares) ? z : null,
+      '>=',
+      t.kickSnareZMin,
+      'Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat).',
+    ),
+  );
+  return gates;
 }

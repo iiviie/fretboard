@@ -3,7 +3,7 @@
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T04:03:02.050Z",
+  "builtAt": "2026-11-22T04:33:27.465Z",
   "recipeHash": "31b8c4460968a79e",
   "stages": {
     "reference": {
@@ -122,7 +122,7 @@
         },
         "sha256": "6d3377537e2af5e1248b931190ea67e0aa632338fb8bf6e9e775b1ceac2958c8",
         "fileBytes": 2965743,
-        "cached": true,
+        "cached": false,
         "verdict": "ok"
       },
       "gates": [
@@ -177,7 +177,7 @@
         }
       ],
       "message": "The recording is the official video cut (244 s) and sits in tune.",
-      "seconds": 0
+      "seconds": 1.8
     },
     "stems": {
       "status": "pass",
@@ -221,7 +221,7 @@
           "seconds": 44
         },
         "splitThisBuild": false,
-        "cached": true,
+        "cached": false,
         "aligner4": [
           "vocals",
           "drums",
@@ -279,7 +279,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0.1
+      "seconds": 2.4
     },
     "chords": {
       "status": "pass",
@@ -323,7 +323,7 @@
           "bestShift": 3,
           "secondShift": 8,
           "margin": 0.137,
-          "cached": true
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -629,7 +629,7 @@
         }
       ],
       "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 0.3
+      "seconds": 5.3
     },
     "tab": {
       "status": "pass",
@@ -823,7 +823,157 @@
           236.193,
           237.679,
           239.166
-        ]
+        ],
+        "placementChecks": {
+          "drumTempoRatio": 1.82,
+          "pitch": "margin 0.1056 vs null p99 0.0108 (47 shifts)",
+          "kickSnareZ": 14.52,
+          "passes": [
+            {
+              "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+              "ok": true
+            },
+            {
+              "name": "pitch: placement beats every feasible shift, above its null",
+              "ok": true
+            },
+            {
+              "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+              "ok": true
+            }
+          ],
+          "drums": {
+            "notes": 867,
+            "onsets": 590,
+            "within60ms": {
+              "true": 0.6747,
+              "x0.98": 0.3472,
+              "x1.02": 0.3707,
+              "-34 beats": 0.5525,
+              "-33 beats": 0.5363,
+              "-32 beats": 0.609,
+              "-31 beats": 0.5594,
+              "-30 beats": 0.5617,
+              "-29 beats": 0.5652,
+              "-28 beats": 0.5363,
+              "-27 beats": 0.5606,
+              "-26 beats": 0.5675,
+              "-25 beats": 0.5433,
+              "-24 beats": 0.6101,
+              "-23 beats": 0.5652,
+              "-22 beats": 0.5675,
+              "-21 beats": 0.579,
+              "-20 beats": 0.5433,
+              "-19 beats": 0.5652,
+              "-18 beats": 0.5698,
+              "-17 beats": 0.5548,
+              "-16 beats": 0.6205,
+              "-15 beats": 0.5767,
+              "-14 beats": 0.5698,
+              "-13 beats": 0.579,
+              "-12 beats": 0.5433,
+              "-11 beats": 0.5709,
+              "-10 beats": 0.5732,
+              "-9 beats": 0.5617,
+              "-8 beats": 0.6332,
+              "-7 beats": 0.5744,
+              "-6 beats": 0.5767,
+              "-5 beats": 0.5894,
+              "-4 beats": 0.5502,
+              "-3 beats": 0.5894,
+              "-2 beats": 0.579,
+              "-1 beats": 0.5686,
+              "+1 beats": 0.5871,
+              "+2 beats": 0.5825,
+              "+3 beats": 0.5905,
+              "+4 beats": 0.5502,
+              "+5 beats": 0.5825,
+              "+6 beats": 0.5802,
+              "+7 beats": 0.5582,
+              "+8 beats": 0.6355,
+              "+9 beats": 0.5663,
+              "+10 beats": 0.5732,
+              "+11 beats": 0.5825,
+              "+12 beats": 0.5439,
+              "+13 beats": 0.5693
+            }
+          },
+          "kickSnare": {
+            "kicks": 273,
+            "snares": 146,
+            "lowOnsets": 495,
+            "midOnsets": 556,
+            "byShift": {
+              "0": {
+                "kick": 1,
+                "snare": 0.8425,
+                "both": 0.9213
+              },
+              "-3": {
+                "kick": 0.5897,
+                "snare": 0.5342,
+                "both": 0.5619,
+                "b": 160,
+                "c": 3,
+                "z": 12.3
+              },
+              "-2": {
+                "kick": 0.3846,
+                "snare": 0.7877,
+                "both": 0.5861,
+                "b": 187,
+                "c": 11,
+                "z": 12.51
+              },
+              "-1": {
+                "kick": 0.3663,
+                "snare": 0.3767,
+                "both": 0.3715,
+                "b": 243,
+                "c": 2,
+                "z": 15.4
+              },
+              "+1": {
+                "kick": 0.2271,
+                "snare": 0.6712,
+                "both": 0.4491,
+                "b": 250,
+                "c": 14,
+                "z": 14.52
+              },
+              "+2": {
+                "kick": 0.4066,
+                "snare": 0.6644,
+                "both": 0.5355,
+                "b": 201,
+                "c": 13,
+                "z": 12.85
+              },
+              "+3": {
+                "kick": 0.6447,
+                "snare": 0.6438,
+                "both": 0.6442,
+                "b": 129,
+                "c": 3,
+                "z": 10.97
+              }
+            }
+          },
+          "pitchTranspositions": {
+            "0": 0.7409,
+            "1": 0.2592,
+            "2": 0.283,
+            "3": 0.2241,
+            "4": 0.2676,
+            "5": 0.3307,
+            "6": 0.246,
+            "7": 0.4737,
+            "8": 0.2289,
+            "9": 0.2432,
+            "10": 0.243,
+            "11": 0.3094
+          }
+        }
       },
       "gates": [
         {
@@ -869,7 +1019,7 @@
         }
       ],
       "message": "The tab (Daron Malakian | Jackson Randy Rhoads V | Lead Guitar) lines up with the recording.",
-      "seconds": 0.3
+      "seconds": 2.5
     }
   },
   "overall": {

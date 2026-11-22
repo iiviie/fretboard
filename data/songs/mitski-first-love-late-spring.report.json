@@ -3,7 +3,7 @@
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T04:03:01.356Z",
+  "builtAt": "2026-11-22T04:33:15.518Z",
   "recipeHash": "cae4c5fe7ea8fe1a",
   "stages": {
     "reference": {
@@ -110,7 +110,7 @@
         },
         "sha256": "4d035c5c8a14a6713d8675c811377e6d61d7992ea55aa91f84ec49cbce3ff3ad",
         "fileBytes": 5657325,
-        "cached": true,
+        "cached": false,
         "verdict": "ok"
       },
       "gates": [
@@ -165,7 +165,7 @@
         }
       ],
       "message": "The recording is the official audio cut (280 s) and sits in tune.",
-      "seconds": 0
+      "seconds": 1.8
     },
     "stems": {
       "status": "warn",
@@ -209,7 +209,7 @@
           "seconds": 50
         },
         "splitThisBuild": false,
-        "cached": true,
+        "cached": false,
         "aligner4": [
           "vocals",
           "drums",
@@ -268,7 +268,7 @@
         }
       ],
       "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.9 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
-      "seconds": 0.1
+      "seconds": 2.7
     },
     "chords": {
       "status": "pass",
@@ -312,7 +312,7 @@
           "bestShift": 0,
           "secondShift": 5,
           "margin": 0.169,
-          "cached": true
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -522,7 +522,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.3
+      "seconds": 5.1
     },
     "tab": {
       "status": "pass",
@@ -588,7 +588,8 @@
           125,
           127.65,
           130.25
-        ]
+        ],
+        "placementChecks": null
       },
       "gates": [
         {

@@ -3,7 +3,7 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T04:03:03.573Z",
+  "builtAt": "2026-11-22T04:33:48.493Z",
   "recipeHash": "0442c084ca0db51b",
   "stages": {
     "reference": {
@@ -117,7 +117,7 @@
         },
         "sha256": "c73573c76224f2bdc7e404870b504248c7474e1659e493717e8329b0f50935ea",
         "fileBytes": 4156016,
-        "cached": true,
+        "cached": false,
         "verdict": "ok"
       },
       "gates": [
@@ -172,7 +172,7 @@
         }
       ],
       "message": "The recording is the tab tempo map cut (206 s) and sits in tune.",
-      "seconds": 0
+      "seconds": 1.7
     },
     "stems": {
       "status": "pass",
@@ -216,7 +216,7 @@
           "seconds": 38
         },
         "splitThisBuild": false,
-        "cached": true,
+        "cached": false,
         "aligner4": [
           "vocals",
           "drums",
@@ -274,7 +274,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0.1
+      "seconds": 2.1
     },
     "chords": {
       "status": "fail",
@@ -318,7 +318,7 @@
           "bestShift": 0,
           "secondShift": 10,
           "margin": 0.041,
-          "cached": true
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -532,7 +532,7 @@
         }
       ],
       "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: bass right (share)).",
-      "seconds": 0.3
+      "seconds": 4.6
     },
     "tab": {
       "status": "fail",
@@ -701,7 +701,119 @@
           201.34,
           202.873,
           204.452
-        ]
+        ],
+        "placementChecks": {
+          "drumTempoRatio": 1.836,
+          "pitch": "margin 0.0214 vs null p99 0.006 (9 shifts)",
+          "kickSnareZ": 1.52,
+          "passes": [
+            {
+              "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+              "ok": true
+            },
+            {
+              "name": "pitch: placement beats every feasible shift, above its null",
+              "ok": true
+            },
+            {
+              "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+              "ok": false
+            }
+          ],
+          "drums": {
+            "notes": 589,
+            "onsets": 312,
+            "within60ms": {
+              "true": 0.3243,
+              "x0.98": 0.1766,
+              "x1.02": 0.1715,
+              "-5 beats": 0.2988,
+              "-4 beats": 0.2954,
+              "-3 beats": 0.2954,
+              "-2 beats": 0.3005,
+              "-1 beats": 0.3107,
+              "+1 beats": 0.3158,
+              "+2 beats": 0.309,
+              "+3 beats": 0.2954,
+              "+4 beats": 0.3039
+            }
+          },
+          "kickSnare": {
+            "kicks": 220,
+            "snares": 150,
+            "lowOnsets": 716,
+            "midOnsets": 294,
+            "byShift": {
+              "0": {
+                "kick": 0.4773,
+                "snare": 0.4,
+                "both": 0.4386
+              },
+              "-3": {
+                "kick": 0.4727,
+                "snare": 0.2867,
+                "both": 0.3797,
+                "b": 85,
+                "c": 67,
+                "z": 1.46
+              },
+              "-2": {
+                "kick": 0.5091,
+                "snare": 0.2067,
+                "both": 0.3579,
+                "b": 79,
+                "c": 57,
+                "z": 1.89
+              },
+              "-1": {
+                "kick": 0.5136,
+                "snare": 0.16,
+                "both": 0.3368,
+                "b": 87,
+                "c": 59,
+                "z": 2.32
+              },
+              "+1": {
+                "kick": 0.4682,
+                "snare": 0.2933,
+                "both": 0.3808,
+                "b": 79,
+                "c": 61,
+                "z": 1.52
+              },
+              "+2": {
+                "kick": 0.5136,
+                "snare": 0.1933,
+                "both": 0.3534,
+                "b": 83,
+                "c": 60,
+                "z": 1.92
+              },
+              "+3": {
+                "kick": 0.5227,
+                "snare": 0.2,
+                "both": 0.3614,
+                "b": 78,
+                "c": 58,
+                "z": 1.71
+              }
+            }
+          },
+          "pitchTranspositions": {
+            "0": 0.4977,
+            "1": 0.3325,
+            "2": 0.3591,
+            "3": 0.3389,
+            "4": 0.3559,
+            "5": 0.3896,
+            "6": 0.3054,
+            "7": 0.4486,
+            "8": 0.367,
+            "9": 0.3608,
+            "10": 0.401,
+            "11": 0.3435
+          }
+        }
       },
       "gates": [
         {
@@ -744,10 +856,34 @@
           "ok": true,
           "severity": "soft",
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        },
+        {
+          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+          "value": 1.836,
+          "threshold": "≥ 1.5",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+        },
+        {
+          "name": "pitch: placement beats every feasible shift, above its null",
+          "value": "margin 0.0214 vs null p99 0.006 (9 shifts)",
+          "threshold": "> 0 and > p99 of 300 bar-shuffles",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
+        },
+        {
+          "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+          "value": 1.52,
+          "threshold": "≥ 3",
+          "ok": false,
+          "severity": "soft",
+          "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
       "message": "The tab doesn't line up with this recording (onsetWithin60ms).",
-      "seconds": 0.3
+      "seconds": 2.4
     }
   },
   "overall": {

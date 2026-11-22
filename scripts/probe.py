@@ -222,7 +222,209 @@ def stems(req):
     return out
 
 
-KINDS = {'versions': versions, 'recording': recording, 'chordscan': chordscan, 'stems': stems}
+# ---------------------------------------------------------------- tab placement checks
+# Independent checks of where a tab's bars were placed, for parts whose own onset gate is blind
+# (distorted guitars): the transcription's DRUM part against the drums stem (confirms the tempo
+# and grid), and the tab's pitched notes against the harmonic stems' chroma (supports the beat /
+# bar offset). Every check is compared with deliberately wrong placements.
+
+def onsets_of(path):
+    S = sync_module()
+    librosa = S.librosa
+    y = S.load(path)
+    oe = librosa.onset.onset_strength(y=y, sr=S.SR, hop_length=S.HOP)
+    return librosa.onset.onset_detect(onset_envelope=oe, sr=S.SR, hop_length=S.HOP, units='time'), len(y) / S.SR
+
+
+def band_onsets(path, lo_hz, hi_hz):
+    """Onsets of one frequency band of a stem (kick: below ~150 Hz; snare: the mid band)."""
+    S = sync_module()
+    librosa = S.librosa
+    y = S.load(path)
+    D = np.abs(librosa.stft(y, n_fft=2048, hop_length=S.HOP)) ** 2
+    f = librosa.fft_frequencies(sr=S.SR, n_fft=2048)
+    band = librosa.power_to_db(D[(f >= lo_hz) & (f < hi_hz)])
+    oe = librosa.onset.onset_strength(S=band, sr=S.SR, hop_length=S.HOP)
+    return librosa.onset.onset_detect(onset_envelope=oe, sr=S.SR, hop_length=S.HOP, units='time'), len(y) / S.SR
+
+
+def share_near(times, on, dur, tol):
+    t = np.array([x for x in times if 0 <= x <= dur])
+    if not len(t) or not len(on):
+        return None
+    j = np.searchsorted(on, t)
+    d = np.minimum(np.abs(on[np.clip(j, 0, len(on) - 1)] - t), np.abs(on[np.clip(j - 1, 0, len(on) - 1)] - t))
+    return round(float(np.mean(d < tol)), 4)
+
+
+def tabcheck(req):
+    """
+    req: beatTimes (time of every notated beat 0..N, s), drumBeats (beats of the drum part's
+    notes), pitched ([[beat, dur, [midi...], isBass], ...]), drums (drums stem), harmonic
+    (harmonic stems file), beatsPerBar, shifts (beats to test, e.g. [-8,-4,-2,-1,1,2,4,8]).
+    """
+    S = sync_module()
+    librosa = S.librosa
+    bt = np.array(req['beatTimes'], dtype=float)
+    spb = float(np.median(np.diff(bt))) if len(bt) > 1 else 0.5
+
+    def time_of(b):
+        i = int(np.floor(b))
+        if i < 0:
+            return float(bt[0] + b * spb)
+        if i >= len(bt) - 1:
+            return float(bt[-1] + (b - (len(bt) - 1)) * spb)
+        return float(bt[i] + (b - i) * (bt[i + 1] - bt[i]))
+
+    out = {}
+    # Drums: the drum part's notes where this placement puts them, vs the drums stem's onsets.
+    if req.get('drums') and req.get('drumBeats'):
+        on, dur = onsets_of(req['drums'])
+        true = [time_of(b) for b in req['drumBeats']]
+        t0 = time_of(0)
+        variants = {'true': true, 'x0.98': [t0 + (t - t0) * 0.98 for t in true], 'x1.02': [t0 + (t - t0) * 1.02 for t in true]}
+        for f in req.get('scales', []):
+            variants['x%g' % f] = [t0 + (t - t0) * f for t in true]
+        for s in req.get('shifts', []):
+            variants['%+g beats' % s] = [time_of(b + s) for b in req['drumBeats']]
+        out['drums'] = {
+            'notes': len(req['drumBeats']),
+            'onsets': int(len(on)),
+            'within60ms': {k: share_near(v, on, dur, 0.06) for k, v in variants.items()},
+            'within30ms': {k: share_near(v, on, dur, 0.03) for k, v in variants.items()},
+        }
+    # Kick and snare: the drum part's kick notes (GM 35/36) against the low band's onsets and its
+    # snare notes (38/40) against the mid band's, at the placement and shifted by whole beats. A
+    # one-beat error swaps downbeat and backbeat, which the all-onsets share can't see.
+    if req.get('drums') and (req.get('kickBeats') or req.get('snareBeats')):
+        lo_on, dur = band_onsets(req['drums'], 20, 150)
+        mid_on, _ = band_onsets(req['drums'], 150, 4000)
+        def hits(sh):
+            # Per drum note (kicks then snares): is it within 60 ms of an onset of its band?
+            out_h = []
+            for beats, on in ((req.get('kickBeats', []), lo_on), (req.get('snareBeats', []), mid_on)):
+                for b in beats:
+                    t = time_of(b + sh)
+                    if not (0 <= t <= dur) or not len(on):
+                        out_h.append(None)
+                        continue
+                    j = np.searchsorted(on, t)
+                    d = min(abs(on[min(j, len(on) - 1)] - t), abs(on[max(j - 1, 0)] - t))
+                    out_h.append(bool(d < 0.06))
+            return out_h
+
+        ks = {}
+        h0 = hits(0)
+        for sh in [0] + list(req.get('kickSnareShifts', [-3, -2, -1, 1, 2, 3])):
+            k = share_near([time_of(b + sh) for b in req.get('kickBeats', [])], lo_on, dur, 0.06)
+            n = share_near([time_of(b + sh) for b in req.get('snareBeats', [])], mid_on, dur, 0.06)
+            e = {'kick': k, 'snare': n, 'both': None if k is None or n is None else round((k + n) / 2, 4)}
+            if sh:
+                # McNemar on the same notes: hit at the placement but not shifted (b) vs the reverse (c).
+                hs = hits(sh)
+                b = sum(1 for x, y in zip(h0, hs) if x is not None and y is not None and x and not y)
+                c = sum(1 for x, y in zip(h0, hs) if x is not None and y is not None and y and not x)
+                e.update({'b': b, 'c': c, 'z': round((b - c) / np.sqrt(b + c), 2) if b + c else 0.0})
+            ks['%+g' % sh if sh else '0'] = e
+        out['kickSnare'] = {'kicks': len(req.get('kickBeats', [])), 'snares': len(req.get('snareBeats', [])), 'lowOnsets': int(len(lo_on)), 'midOnsets': int(len(mid_on)), 'byShift': ks}
+    # Pitch: per notated beat, the tab's pitch classes (all pitched parts, bass weighted) against
+    # the harmonic stems' chroma over that beat's time, at the placement and shifted by s beats.
+    if req.get('harmonic') and req.get('pitched'):
+        y = S.load(req['harmonic'])
+        hop = S.HOP
+        ch = librosa.feature.chroma_cqt(y=y, sr=S.SR, hop_length=hop, bins_per_octave=36)
+        fps = S.SR / hop
+        nb = len(bt) - 1
+        tab = np.zeros((nb, 12))
+        for b, d, midis, is_bass in req['pitched']:
+            for k in range(max(0, int(np.floor(b))), min(nb, int(np.ceil(b + d)))):
+                ov = min(k + 1, b + d) - max(k, b)
+                if ov > 0:
+                    for m in midis:
+                        tab[k, int(m) % 12] += ov * (1.5 if is_bass else 1.0)
+        has = tab.sum(1) > 0
+        tabn = tab / (np.linalg.norm(tab, axis=1, keepdims=True) + 1e-9)
+
+        def audio_beat(k):
+            a, b = time_of(k), time_of(k + 1)
+            fa, fb = max(0, int(a * fps)), min(ch.shape[1], int(b * fps))
+            if fb <= fa:
+                return None
+            v = ch[:, fa:fb].mean(1)
+            return v / (np.linalg.norm(v) + 1e-9)
+
+        aud = [audio_beat(k) for k in range(-max([abs(x) for x in req.get('shifts', [0])] + [0]), nb + max([abs(x) for x in req.get('shifts', [0])] + [0]))]
+        off = max([abs(x) for x in req.get('shifts', [0])] + [0])
+
+        def score(s):
+            vals = []
+            for k in range(nb):
+                if not has[k]:
+                    continue
+                a = aud[k + s + off] if 0 <= k + s + off < len(aud) else None
+                if a is not None:
+                    vals.append(float(tabn[k] @ a))
+            return round(float(np.mean(vals)), 4) if vals else None
+
+        def self_sim(s):
+            vals = [float(tabn[k] @ tabn[k + s]) for k in range(nb) if 0 <= k + s < nb and has[k] and has[k + s]]
+            return round(float(np.mean(vals)), 4) if vals else None
+
+        shifts = [0] + list(req.get('shifts', []))
+        # Every transposition of the tab at the placement: 0 should win clearly (else the tab's
+        # tuning or capo was read wrong).
+        A0 = np.stack([aud[k + off] if aud[k + off] is not None else np.zeros(12) for k in range(nb)])
+        trans = {}
+        for t in range(12):
+            r = np.roll(tabn, t, axis=1)
+            v = (r * A0).sum(1)[has]
+            trans[str(t)] = round(float(v.mean()), 4) if len(v) else None
+        # Permutation null: the tab's bars shuffled (only bars of equal length swap), best minus
+        # second-best score over the same candidate shifts, N times with a fixed seed.
+        null = []
+        nshuf = int(req.get('nullShuffles') or 0)
+        if nshuf and req.get('barStarts'):
+            starts = [int(round(x)) for x in req['barStarts']] + [nb]
+            bars = [(starts[i], starts[i + 1]) for i in range(len(starts) - 1)]
+            Afull = np.stack([a if a is not None else np.zeros(12) for a in aud])
+            rng = np.random.default_rng(int(req.get('nullSeed') or 0))
+            cand = [0] + list(req.get('shifts', []))
+            for _ in range(nshuf):
+                order = list(range(len(bars)))
+                bylen = {}
+                for i, (a, b) in enumerate(bars):
+                    bylen.setdefault(b - a, []).append(i)
+                for ids in bylen.values():
+                    perm = rng.permutation(ids)
+                    for src, dst in zip(ids, perm):
+                        order[dst] = src
+                rows = np.zeros_like(tabn)
+                hs = np.zeros(nb, dtype=bool)
+                for slot, src in enumerate(order):
+                    a, b = bars[slot]
+                    sa, sb = bars[src]
+                    rows[a:b] = tabn[sa:sb]
+                    hs[a:b] = has[sa:sb]
+                sc = []
+                idx = np.where(hs)[0]
+                for sft in cand:
+                    j = idx + sft + off
+                    ok = (j >= 0) & (j < len(Afull))
+                    sc.append(float((rows[idx[ok]] * Afull[j[ok]]).sum(1).mean()) if ok.any() else -1)
+                sc.sort(reverse=True)
+                null.append(round(sc[0] - sc[1], 5))
+        out['pitch'] = {
+            'transpositions': trans,
+            'nullMargins': null,
+            'beats': int(has.sum()),
+            'score': {('%+g' % s if s else '0'): score(s) for s in shifts},
+            # How alike the tab is to itself shifted: near 1 means that shift can't be told apart.
+            'selfSimilarity': {('%+g' % s): self_sim(s) for s in req.get('shifts', [])},
+        }
+    return out
+
+
+KINDS = {'versions': versions, 'recording': recording, 'chordscan': chordscan, 'stems': stems, 'tabcheck': tabcheck}
 
 if __name__ == '__main__':
     req = json.load(sys.stdin)

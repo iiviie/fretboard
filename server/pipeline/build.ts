@@ -23,7 +23,8 @@ const readJson = (f: string): unknown => {
     return null;
   }
 };
-import { finalizeRecording, tabGates } from './judge';
+import { approxTabGates, finalizeRecording, tabGates } from './judge';
+import { beatTimes, otherParts, type TabCheck } from './tabcheck';
 import type { RecProbe } from './recording';
 import { mod12 } from './sheetShift';
 import { tempoGate } from './tempo';
@@ -369,18 +370,99 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   });
   const { end, span } = placed;
   const gates: Gate[] = [drift(check('same revision as recipe', revision, revision === (t.revision ?? ''), String(t.revision ?? '–'), 'The transcription was edited since the recipe was made.', 'soft')), ...placed.gates];
+  // Independent placement checks (drum part, pitch offset, kick/snare) for every Songsterr tab
+  // with a drum part: informational on a part that passes; for an instrument part whose onset gate
+  // alone fails, all of them passing earns 'synced-approx' (timing approximate).
+  let checks: TabCheck | null = null;
+  let checksNote: string | null = null;
+  if (t.source === 'songsterr' && !ctx.opts.audio && ctx.durationSec) {
+    try {
+      checks = await placementChecks(ctx, score, bars, s.result.secondsPerBeat, placed.firstBar, end);
+      if (!checks) checksNote = 'no drum part in the transcription';
+    } catch (e) {
+      checksNote = `couldn't run: ${(e as Error).message.slice(0, 200)}`;
+    }
+  }
+  const onsetGate = gates.find((g) => g.name === 'onsetWithin60ms');
+  const onlyOnsetFails = !!onsetGate && onsetGate.ok === false && gates.filter((g) => g.ok !== true && g !== onsetGate).every((g) => g.caveat);
+  if (instrument && onlyOnsetFails) {
+    const approx = checks ? approxTabGates(checks) : [check('independent placement checks', checksNote ?? 'not run', null, 'drum part, pitch, kick/snare', "Without the transcription's drum part the placement can't be checked another way.")];
+    if (approx.every((g) => g.ok === true)) {
+      Object.assign(onsetGate, { severity: 'soft', caveat: 'approx', why: `${onsetGate.why} Blind here (few attacks in the stem); the placement is confirmed independently below, so the timing is approximate.` });
+      gates.push(...approx);
+    } else gates.push(...approx.map((g) => ({ ...g, severity: 'soft' as const })));
+  }
   const status = stageStatus(gates);
   return {
     status,
-    measurements: { ...base, quality: q, secondsPerBeat: round(s.result.secondsPerBeat, 4), firstBarSec: round(bars[0], 2), endSec: round(end, 2), spanSec: round(span, 1), stemsUsed: s.stemsUsed, cached: s.cached, barTimes: bars },
+    measurements: {
+      ...base,
+      quality: q,
+      secondsPerBeat: round(s.result.secondsPerBeat, 4),
+      firstBarSec: round(bars[0], 2),
+      endSec: round(end, 2),
+      spanSec: round(span, 1),
+      stemsUsed: s.stemsUsed,
+      cached: s.cached,
+      barTimes: bars,
+      placementChecks: checks ? summarizeChecks(checks) : checksNote,
+    },
     gates,
     message:
-      status === 'pass'
+      gates.some((g) => g.caveat === 'approx')
+        ? `The tab (${t.partName}) lines up with the recording, timing approximate: its own attacks can't be heard in the mix, but the drum part, the notes' pitch and the kick/snare pattern all confirm where it is.`
+        : status === 'pass'
         ? `The tab (${t.partName}) lines up with the recording.`
         : status === 'warn'
           ? doubts('The tab lines up', gates)
           : `The tab doesn't line up with this recording (${gates.filter((g) => g.ok === false && g.severity === 'hard').map((g) => g.name).join(', ')}).`,
     seconds: since(t0),
+  };
+}
+
+/** Run the independent placement checks (scripts/probe.py "tabcheck"); null without a drum part. */
+async function placementChecks(ctx: Ctx, score: Score, bars: number[], spb: number, firstBar: number, end: number): Promise<TabCheck | null> {
+  const t = ctx.recipe.tab!;
+  const o = await otherParts(Number(t.id), t.partIndex);
+  if (!o.drumBeats?.length) return null;
+  const drums = join(STEMS4, ctx.id, 'drums.mp3');
+  const harmonic = stemStatus(ctx.id).state === 'ready' ? await ensureHarmonic(ctx.id) : null;
+  // Every whole-beat shift that keeps the tab inside the recording (the "tab inside" gate's slack).
+  const slack = T.tab.endSlackSec;
+  const lo = -Math.floor((firstBar + slack) / spb);
+  const hi = Math.floor((ctx.durationSec! + slack - end) / spb);
+  const shifts: number[] = [];
+  for (let k = lo; k <= hi; k++) if (k) shifts.push(k);
+  const req = {
+    kind: 'tabcheck',
+    beatTimes: beatTimes(score.measures, bars, spb),
+    drumBeats: o.drumBeats,
+    kickBeats: o.kickBeats,
+    snareBeats: o.snareBeats,
+    pitched: o.pitched,
+    drums: existsSync(drums) ? drums : null,
+    harmonic,
+    beatsPerBar: score.beatsPerBar,
+    shifts,
+    barStarts: score.measures.map((m) => m.start),
+    nullShuffles: T.tab.approx.pitchNullShuffles,
+    nullSeed: 1,
+    kickSnareShifts: [-3, -2, -1, 1, 2, 3],
+  };
+  return (await probe<TabCheck>(ctx.id, req, ctx.audioSha!)).result;
+}
+
+/** The checks' numbers worth keeping in a report (not the null's 300 margins). */
+function summarizeChecks(c: TabCheck) {
+  const g = approxTabGates(c);
+  return {
+    drumTempoRatio: g[0].value,
+    pitch: g[1].value,
+    kickSnareZ: g[2].value,
+    passes: g.map((x) => ({ name: x.name, ok: x.ok })),
+    drums: c.drums ? { notes: c.drums.notes, onsets: c.drums.onsets, within60ms: c.drums.within60ms } : null,
+    kickSnare: c.kickSnare ?? null,
+    pitchTranspositions: c.pitch?.transpositions ?? null,
   };
 }
 
