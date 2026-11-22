@@ -7,7 +7,8 @@ browser ──► fretboard.iiviie.dev ── Worker "fretboard" (worker/)
                │  static assets (dist/, free, no Worker call)
                │  /api/*  → Worker: catalog, plays, requests, sessions, proxies
                │             D1 "fretboard"  (songs, plays, tracks, jobs, users, uploads)
-               │             R2 "fretboard-media" (uploads/ private by unguessable name)
+               │             R2 "fretboard-media" (public: finished media only)
+               │             R2 "fretboard-uploads" (private: people's uploads, read by the runner)
                │
 browser ──► fretboard-media.iiviie.dev ── R2 public custom domain (CDN-cached, immutable keys)
                                           audio/<track>.<sha>.m4a, multi/<track>.<sha>.webm
@@ -43,7 +44,8 @@ Why this shape:
 | zone | `iiviie.dev` (`ca7d5080a550939f2a7e009408e1b788`); the root is a Vercel site, left alone |
 | Worker | `fretboard`, custom domain `fretboard.iiviie.dev` |
 | D1 | `fretboard`, `755aa891-2a8c-4fd9-bbad-c8452f57ef66`, binding `DB` |
-| R2 | `fretboard-media`, binding `MEDIA`, public custom domain `fretboard-media.iiviie.dev` |
+| R2 | `fretboard-media`, binding `MEDIA`, public custom domain `fretboard-media.iiviie.dev` (every key in it is public) |
+| R2 | `fretboard-uploads`, binding `UPLOADS`, private (no public access): uploads only |
 | Turnstile | widget `fretboard`, site key `0x4AAAAAAGNXunyIyYh0ABJn` (managed) |
 
 Worker vars: `MEDIA_BASE=https://fretboard-media.iiviie.dev`, `APP_ORIGIN=https://fretboard.iiviie.dev`,
@@ -105,8 +107,8 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   session per 24 h (429 `that’s 5 songs asked for from here today · ask again tomorrow`; joining
   or an existing song doesn't count). An `audioUpload` must name an upload still in `uploads`
   (400 otherwise). A refresh of an existing song carries the catalog's artist/title.
-- `POST /api/songs/uploads?name=` (audio/*, Content-Length required, ≤ 60 MB) → R2
-  `uploads/<64-hex token>` (customMetadata `{ name, sid }`) → `{ upload, name, durationSec: null }`;
+- `POST /api/songs/uploads?name=` (audio/*, Content-Length required, ≤ 60 MB) → the private
+  `UPLOADS` bucket, `uploads/<64-hex token>` (customMetadata `{ name, sid }`; never in the public media bucket) → `{ upload, name, durationSec: null }`;
   at most 5 per session per 24 h. The runner probes it.
 - `GET /api/songs/jobs/:id` → jobView (request jobs only); `DELETE` → own session's finished job
   (or admin; 403 for anyone else, 409 while it runs).

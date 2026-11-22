@@ -170,11 +170,17 @@ describe('the job queue', () => {
 
 /* ---------------- the routes, through the Worker ---------------- */
 
-function testEnv(): Env & { DB: ReturnType<typeof fakeD1> } {
-  const objects = new Map<string, Uint8Array>();
-  const MEDIA = {
-    async put(k: string, body: ReadableStream | string) {
-      objects.set(k, new Uint8Array(await new Response(body).arrayBuffer()));
+/** An R2 stand-in: put, get (bytes and metadata), head, delete. */
+function fakeBucket() {
+  const objects = new Map<string, { bytes: Uint8Array; contentType?: string; customMetadata?: Record<string, string> }>();
+  return {
+    objects,
+    async put(k: string, body: ReadableStream | string, o: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> } = {}) {
+      objects.set(k, { bytes: new Uint8Array(await new Response(body).arrayBuffer()), contentType: o.httpMetadata?.contentType, customMetadata: o.customMetadata });
+    },
+    async get(k: string) {
+      const o = objects.get(k);
+      return o ? { body: new Response(o.bytes).body, size: o.bytes.length, httpMetadata: { contentType: o.contentType }, customMetadata: o.customMetadata } : null;
     },
     async head(k: string) {
       return objects.has(k) ? {} : null;
@@ -183,9 +189,13 @@ function testEnv(): Env & { DB: ReturnType<typeof fakeD1> } {
       for (const x of [k].flat()) objects.delete(x);
     },
   };
+}
+
+function testEnv(): Env & { DB: ReturnType<typeof fakeD1>; MEDIA: R2Bucket & ReturnType<typeof fakeBucket>; UPLOADS: R2Bucket & ReturnType<typeof fakeBucket> } {
   return {
     DB: fakeD1(),
-    MEDIA: MEDIA as unknown as R2Bucket,
+    MEDIA: fakeBucket() as unknown as R2Bucket & ReturnType<typeof fakeBucket>,
+    UPLOADS: fakeBucket() as unknown as R2Bucket & ReturnType<typeof fakeBucket>,
     ASSETS: { fetch: async () => new Response('asset') } as unknown as Fetcher,
     MEDIA_BASE: 'https://media.example',
     APP_ORIGIN: 'https://app.example',
@@ -289,6 +299,27 @@ describe('the Worker’s routes', () => {
   });
 });
 
+async function upload(env: Env, sid: string, bytes = 'abc', name = 'take.mp3') {
+  const headers = { origin: 'https://app.example', cookie: `fb_h=${await sign({ sid, exp: Date.now() + 60_000 }, SECRET)}`, 'content-type': 'audio/mpeg', 'content-length': String(bytes.length) };
+  const res = await worker.fetch(new Request(`https://app.example/api/songs/uploads?name=${encodeURIComponent(name)}`, { method: 'POST', headers, body: bytes }), env, ctx);
+  return { status: res.status, body: (await res.json()) as { upload?: string; error?: string } };
+}
+
+describe('uploads', () => {
+  it('are kept in the private bucket, never the public one, and the runner reads them from there', async () => {
+    const env = testEnv();
+    const up = await upload(env, 's1', 'hello');
+    expect(up.status).toBe(200);
+    const key = `uploads/${up.body.upload}`;
+    expect(env.UPLOADS.objects.has(key)).toBe(true);
+    expect(env.MEDIA.objects.size).toBe(0);
+    const res = await worker.fetch(new Request(`https://app.example/api/runner/uploads/${up.body.upload}`, { headers: { authorization: 'Bearer runner-token-for-tests' } }), env, ctx);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('hello');
+    expect(res.headers.get('x-upload-name')).toBe('take.mp3');
+  });
+});
+
 describe('the daily sweep', () => {
   it('removes finished jobs and uploads older than 14 days, rows and files', async () => {
     const env = testEnv();
@@ -298,12 +329,12 @@ describe('the daily sweep', () => {
     insert(env.DB, row('0000000000000002', 'b', 'queued', old));
     insert(env.DB, row('0000000000000003', 'c', 'failed', now - 1000));
     env.DB.raw.prepare('UPDATE jobs SET ended_at = created_at').run();
-    await env.MEDIA.put('uploads/old', 'x');
-    await env.MEDIA.put('uploads/new', 'x');
+    await env.UPLOADS.put('uploads/old', 'x');
+    await env.UPLOADS.put('uploads/new', 'x');
     env.DB.raw.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)').run('old', 's', 'n', 1, old, 'new', 's', 'n', 1, now);
     expect(await sweep(env, now)).toEqual({ jobs: 1, uploads: 1 });
     expect(env.DB.raw.prepare('SELECT id FROM jobs ORDER BY id').all().map((r) => r.id)).toEqual(['0000000000000002', '0000000000000003']);
-    expect(await env.MEDIA.head('uploads/old')).toBeNull();
-    expect(await env.MEDIA.head('uploads/new')).not.toBeNull();
+    expect(await env.UPLOADS.head('uploads/old')).toBeNull();
+    expect(await env.UPLOADS.head('uploads/new')).not.toBeNull();
   });
 });

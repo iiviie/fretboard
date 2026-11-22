@@ -24,7 +24,12 @@
       "migrations_dir": "worker/migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "fretboard-media" }],
+  "r2_buckets": [
+    // Public (custom domain fretboard-media.iiviie.dev): finished media only.
+    { "binding": "MEDIA", "bucket_name": "fretboard-media" },
+    // Private (no public access): files people upload, read only by the runner through the Worker.
+    { "binding": "UPLOADS", "bucket_name": "fretboard-uploads" }
+  ],
   "vars": {
     "MEDIA_BASE": "https://fretboard-media.iiviie.dev",
     "APP_ORIGIN": "https://fretboard.iiviie.dev",

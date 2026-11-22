@@ -9,7 +9,7 @@ export async function sweep(env: Env, now = Date.now()): Promise<{ jobs: number;
   for (;;) {
     const old = (await env.DB.prepare('SELECT token FROM uploads WHERE created_at < ? LIMIT 500').bind(before).all<{ token: string }>()).results;
     if (!old.length) break;
-    await env.MEDIA.delete(old.map((r) => `uploads/${r.token}`));
+    await env.UPLOADS.delete(old.map((r) => `uploads/${r.token}`));
     await env.DB.batch(old.map((r) => env.DB.prepare('DELETE FROM uploads WHERE token = ?').bind(r.token)));
     uploads += old.length;
     if (old.length < 500) break;

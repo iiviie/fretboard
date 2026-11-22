@@ -77,14 +77,14 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
 
   const um = /^\/api\/runner\/uploads\/([0-9a-f]{64})$/.exec(path);
   if (um && m === 'GET') {
-    const obj = await env.MEDIA.get(`uploads/${um[1]}`);
+    const obj = await env.UPLOADS.get(`uploads/${um[1]}`);
     if (!obj) return error(404, 'no such upload');
     const h = new Headers({ 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'Content-Length': String(obj.size) });
     h.set('x-upload-name', encodeURIComponent(obj.customMetadata?.name ?? 'uploaded recording'));
     return new Response(obj.body, { headers: h });
   }
   if (um && m === 'DELETE') {
-    await env.MEDIA.delete(`uploads/${um[1]}`);
+    await env.UPLOADS.delete(`uploads/${um[1]}`);
     await env.DB.prepare('DELETE FROM uploads WHERE token = ?').bind(um[1]).run();
     return json({ ok: true });
   }

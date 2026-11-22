@@ -1,7 +1,10 @@
 /** The Worker's bindings, vars and secrets (wrangler.jsonc; secrets via `wrangler secret put`). */
 export interface Env {
   DB: D1Database;
+  /** Public media bucket (served from MEDIA_BASE). */
   MEDIA: R2Bucket;
+  /** Private bucket for uploads (never public). */
+  UPLOADS: R2Bucket;
   ASSETS: Fetcher;
   MEDIA_BASE: string;
   APP_ORIGIN: string;

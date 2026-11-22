@@ -195,7 +195,7 @@ export async function uploadRoute(req: Request, env: Env, who: Who, u: URL, now 
   const token = randomHex(32);
   const name = displayName(u.searchParams.get('name'));
   const type = (req.headers.get('content-type') ?? 'audio/mpeg').split(';')[0].trim().toLowerCase();
-  await env.MEDIA.put(`uploads/${token}`, req.body, { httpMetadata: { contentType: type }, customMetadata: { name, sid: who.sid ?? '' } });
+  await env.UPLOADS.put(`uploads/${token}`, req.body, { httpMetadata: { contentType: type }, customMetadata: { name, sid: who.sid ?? '' } });
   await env.DB.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)').bind(token, who.sid, name, declared, now).run();
   return json({ upload: token, name, durationSec: null });
 }
