@@ -167,7 +167,7 @@ export async function searchSoundCloud(artist: string, title: string, n = 15): P
  * flat search leaves it out for some release-audio videos) is looked up once on its own page, at
  * most `lookups` of them. A bot check or consent gate throws YouTubeRefused.
  */
-export async function searchYouTube(artist: string, title: string, lookups = 6): Promise<ScHit[]> {
+export async function searchYouTube(artist: string, title: string, lookups = 6, queries = [`ytsearch10:${artist} ${title}`, `ytsearch5:${artist} ${title} topic`]): Promise<ScHit[]> {
   const q = async (query: string) => {
     try {
       return await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', query], undefined, 120_000);
@@ -178,7 +178,7 @@ export async function searchYouTube(artist: string, title: string, lookups = 6):
     }
   };
   const rows: any[] = [];
-  for (const query of [`ytsearch10:${artist} ${title}`, `ytsearch5:${artist} ${title} topic`])
+  for (const query of queries)
     for (const l of (await q(query)).trim().split('\n').filter(Boolean)) {
       const j = JSON.parse(l);
       if (j.id && !rows.some((r) => r.id === j.id) && j.live_status !== 'is_live') rows.push(j);
@@ -189,7 +189,7 @@ export async function searchYouTube(artist: string, title: string, lookups = 6):
     looked++;
     try {
       const full = JSON.parse(await q(`https://www.youtube.com/watch?v=${r.id}`));
-      Object.assign(r, { channel: full.channel ?? full.uploader, channel_id: full.channel_id, description: r.description ?? full.description, duration: r.duration ?? full.duration });
+      Object.assign(r, { channel: full.channel ?? full.uploader, channel_id: full.channel_id, channel_is_verified: full.channel_is_verified, description: r.description ?? full.description, duration: r.duration ?? full.duration });
     } catch (e) {
       if (e instanceof YouTubeRefused) throw e;
     }
@@ -203,6 +203,7 @@ export async function searchYouTube(artist: string, title: string, lookups = 6):
     webpage_url: `https://www.youtube.com/watch?v=${j.id}`,
     description: j.description ?? null,
     channel_id: String(j.channel_id ?? ''),
+    channel_is_verified: j.channel_is_verified === true,
     uploader_url: j.channel_id ? `https://www.youtube.com/channel/${j.channel_id}` : undefined,
   }));
 }
@@ -495,6 +496,8 @@ export interface YouTubeSource {
   title: string;
   channel: string;
   channelId: string;
+  /** YouTube marks the channel verified (yt-dlp's channel_is_verified). */
+  channelIsVerified: boolean;
   durationSec: number | null;
   format: { id: string; ext: string; acodec: string; abr: number | null };
   /** The downloaded stream's own sha256, before the transcode (names drift on a re-fetch). */
@@ -545,6 +548,7 @@ export async function downloadYouTube(link: string, dir: string, key: string, fo
     title: String(j.title ?? ''),
     channel: String(j.channel ?? j.uploader ?? ''),
     channelId: String(j.channel_id ?? ''),
+    channelIsVerified: j.channel_is_verified === true,
     durationSec: duration,
     format: { id: fmt, ext, acodec: String(j.acodec ?? ''), abr: typeof j.abr === 'number' ? Math.round(j.abr * 10) / 10 : null },
     sourceSha256,

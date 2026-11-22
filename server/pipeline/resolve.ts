@@ -192,9 +192,8 @@ async function resolveRecording(
       },
     };
   }
-  // YouTube as a searched source is on only with FRETBOARD_YOUTUBE=on until the evaluation set has
-  // been run with it and the result accepted; SoundCloud alone otherwise, as before.
-  const youtube = process.env.FRETBOARD_YOUTUBE === 'on';
+  // YouTube is searched first unless FRETBOARD_YOUTUBE=off (SoundCloud alone, as before PIPELINE 6).
+  const youtube = process.env.FRETBOARD_YOUTUBE !== 'off';
   log(`finding a recording: ${youtube ? 'YouTube and SoundCloud' : 'SoundCloud'} search, ranked by the known versions, at most 4 probed…`);
   let ranked: Awaited<ReturnType<typeof rankedSearch>>['ranked'] = [];
   let sources: SearchSources;
@@ -215,7 +214,7 @@ async function resolveRecording(
   if (h.source === 'youtube') {
     // The video, its channel (as its own page names it) and the format taken, as downloadYouTube recorded them.
     const y = JSON.parse(readFileSync(c.chosen.file.replace(/\.m4a$/, '.json'), 'utf8')).youtube as YouTubeSource;
-    const cp = youtubeChannelProvenance(y.channel, artist);
+    const cp = youtubeChannelProvenance(y.channel, artist, y.channelIsVerified);
     const { url: _u, title: _t, durationSec: _d, ...pin } = y;
     Object.assign(rec, { uploader: y.channel || rec.uploader, provenance: cp.provenance, uploaderSlug: y.channelId, youtube: { ...pin, channelProvenance: cp.provenance, channelKind: cp.kind } });
   }

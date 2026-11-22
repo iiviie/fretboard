@@ -35,7 +35,8 @@ export type Expectation =
   | { kind: 'tab-controls-refused'; controls: ('x1.02' | 'cross-song')[]; why?: string }
   | { kind: 'request-refused'; pattern: string; why?: string }
   | { kind: 'recording-verdict-not'; verdicts: string[]; why?: string }
-  | { kind: 'chords-transpose'; displayTranspose: number; why?: string };
+  | { kind: 'chords-transpose'; displayTranspose: number; why?: string }
+  | { kind: 'recording-not-ok-unless-artist'; why?: string };
 
 export interface Outcome {
   recipe?: Recipe;
@@ -85,6 +86,11 @@ export function checkExpectation(e: Expectation, o: Outcome): { ok: boolean; det
       if (v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx') return { ok: true, detail: `chords ${v}, displayTranspose ${d}` };
       const failed = (o.report?.stages.chords.gates ?? []).filter((g) => g.ok === false).map((g) => g.name);
       return failed.length ? { ok: true, detail: `chords ${v} (${failed.join('; ')}), displayTranspose ${d}` } : { ok: false, detail: `chords ${v} with no chord gate failing, displayTranspose ${d}` };
+    }
+    case 'recording-not-ok-unless-artist': {
+      // Plain ok only on an upload whose identity we can read (the artist's own channel or account).
+      const v = o.report?.overall.recording ?? 'none';
+      return { ok: v !== 'ok' || prov === 'artist', detail: `recording ${v}${rec ? ` (${rec.uploader}, ${prov})` : ''}` };
     }
     case 'recording-verdict-not': {
       const v = o.report?.overall.recording ?? 'none';

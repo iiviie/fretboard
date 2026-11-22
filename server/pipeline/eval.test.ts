@@ -22,6 +22,10 @@ describe('evaluation expectations', () => {
     const plainOk = out({ uploader: 'Some Label', durationSec: 1, url: '' });
     (plainOk.report as unknown as { overall: Record<string, string> }).overall.recording = 'ok';
     expect(checkExpectation({ kind: 'recording-verdict-not', verdicts: ['ok'] }, plainOk).ok).toBe(false);
+    expect(checkExpectation({ kind: 'recording-not-ok-unless-artist' }, plainOk).ok).toBe(false);
+    const artistOk = out({ uploader: 'The Testers', provenance: 'artist', durationSec: 1, url: '' });
+    (artistOk.report as unknown as { overall: Record<string, string> }).overall.recording = 'ok';
+    expect(checkExpectation({ kind: 'recording-not-ok-unless-artist' }, artistOk).ok).toBe(true);
   });
   it('checks the transpose a page shows, the controls and a refused request', () => {
     expect(checkExpectation({ kind: 'chords-when-synced', displayTranspose: -4 }, out(null)).ok).toBe(true);

@@ -21,11 +21,11 @@
     { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "only remixes and covers found so far" }
   ],
   "the-animals-house-of-the-rising-sun": [
-    { "kind": "recording-verdict-not", "verdicts": ["ok"], "why": "nobody knows whether the 248 s upload (the tab's length, a secondary version; ~30 releases sit at 264-272 s) is the original: its identity is unknown, so a secondary-length match (ok-other-cut) is the honest ceiling, never plain ok. Was 'primary or none' until PIPELINE 5's first run, which asserted more than is known" }
+    { "kind": "recording-not-ok-unless-artist", "why": "plain ok only on the artist's own upload (The Animals' channel, 267.8 s at the primary 268 s, since YouTube is searched). A third party's 248 s upload (the tab's length, a secondary version) has no identity we can read: ok-other-cut is its honest ceiling. Was 'primary or none', then 'never plain ok': both asserted more than we meant" }
   ],
   "ben-e-king-stand-by-me": [
     { "kind": "recording-none-message", "pattern": "protected", "allowRecording": true, "why": "the artist's own uploads are DRM-protected: a none must say so" },
-    { "kind": "recording-verdict-not", "verdicts": ["ok"], "why": "the only fetchable full-length uploads are a third party's other cut (Cleopatra Records): ok-other-cut, uploaded by them, is the honest ceiling" }
+    { "kind": "recording-not-ok-unless-artist", "why": "plain ok only on Ben E. King's own upload (found on YouTube, 175.9 s at the primary 176 s); on SoundCloud alone the only fetchable full-length upload is Cleopatra Records' other cut, whose honest ceiling is ok-other-cut. Was 'never plain ok', which said more than we meant" }
   ],
   "foo-fighters-everlong": [
     { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "Foo Fighters' own upload exists" },

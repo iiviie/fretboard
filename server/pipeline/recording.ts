@@ -361,6 +361,8 @@ export interface SearchSources {
   soundcloud: 'ok' | 'failed';
   /** What went wrong, when something did. */
   notes?: string[];
+  /** The one extra YouTube query made for the primary take on an artist channel, when one was. */
+  albumQuery?: string;
 }
 
 /**
@@ -386,7 +388,21 @@ export async function rankedSearch(artist: string, title: string, versions: Know
     return [];
   });
   if (sources.youtube !== 'ok' && sources.soundcloud === 'failed') throw new Error(notes.join('; '));
-  return { ranked: rankCandidates(scoreCandidates([...yt, ...sc], artist, title), versions), sources: notes.length ? { ...sources, notes } : sources };
+  let ranked = rankCandidates(scoreCandidates([...yt, ...sc], artist, title), versions);
+  // No artist upload at the primary length: one more query for it, naming the release the primary
+  // version is on ("<artist> <title> <release>"; release audio on the artist's channel is what it
+  // finds). One query, not a ladder.
+  const album = primaryVersions(versions).find((v) => v.source === 'musicbrainz')?.labels?.find((l) => l && !/^https?:/.test(l));
+  if (sources.youtube === 'ok' && album && !ranked.some((h) => h.rank !== null && h.provenance === 'artist' && h.versionMatch?.primary)) {
+    sources.albumQuery = `${artist} ${title} ${album}`;
+    const more = await searchYouTube(artist, title, 3, [`ytsearch5:${sources.albumQuery}`]).catch((e) => {
+      notes.push(`YouTube (${sources.albumQuery}): ${(e as Error).message.slice(0, 160)}`);
+      return [];
+    });
+    const seen = new Set(yt.map((h) => h.url));
+    ranked = rankCandidates(scoreCandidates([...yt, ...more.filter((h) => !seen.has(h.url)), ...sc], artist, title), versions);
+  }
+  return { ranked, sources: notes.length ? { ...sources, notes } : sources };
 }
 
 /* ---------------- the requester's recording ---------------- */
@@ -428,7 +444,7 @@ export async function ingestRequesterAudio(
   if (isYouTube(link)) {
     const y = await downloadYouTube(link, dir, `yt-${urlKey(link)}`);
     const { url, title, durationSec, ...rest } = y.info;
-    const cp = youtubeChannelProvenance(y.info.channel, artist);
+    const cp = youtubeChannelProvenance(y.info.channel, artist, y.info.channelIsVerified);
     return { file: y.file, sha256: y.sha256, url, title: displayName?.trim() || title, uploader: y.info.channel, durationSec, youtube: { ...rest, channelProvenance: cp.provenance, channelKind: cp.kind } };
   }
   try {

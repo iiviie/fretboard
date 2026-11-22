@@ -125,12 +125,13 @@ export function provenanceOf(h: { uploader?: string; uploader_url?: string }, ar
  * Whose YouTube channel it is. 'artist' when, after folding (case, accents, punctuation, spaces, a
  * leading "the"):
  *   - the channel is "<Artist> - Topic" (YouTube's auto-generated channel of the artist's releases);
- *   - the channel is "<Artist>VEVO";
+ *   - the channel is "<Artist>VEVO" (the label's channel for the artist);
  *   - the channel's name is the artist's, or "<artist> official / music / band", "official <artist>"
- *     (the same forms as a SoundCloud account, provenanceOf).
+ *     (the same forms as a SoundCloud account, provenanceOf), AND YouTube marks the channel
+ *     verified (`channel_is_verified`). A name anyone can take is not enough on its own.
  * Anything else is 'third-party'. `kind` says which rule matched.
  */
-export function youtubeChannelProvenance(channel: string, artist: string): { provenance: 'artist' | 'third-party'; kind: 'topic' | 'vevo' | 'channel' | null } {
+export function youtubeChannelProvenance(channel: string, artist: string, verified?: boolean | null): { provenance: 'artist' | 'third-party'; kind: 'topic' | 'vevo' | 'channel' | null } {
   const fold = (x: string) => loose(x).replace(/^the /, '').replace(/ /g, '');
   const a = fold(artist);
   if (a.length < 2) return { provenance: 'third-party', kind: null };
@@ -138,7 +139,7 @@ export function youtubeChannelProvenance(channel: string, artist: string): { pro
   if (topic) return fold(topic[1]) === a || fold(topic[1]).replace(/^the/, '') === a ? { provenance: 'artist', kind: 'topic' } : { provenance: 'third-party', kind: null };
   const f = fold(channel);
   if (f.endsWith('vevo') && [a, `the${a}`].includes(f.slice(0, -4))) return { provenance: 'artist', kind: 'vevo' };
-  return provenanceOf({ uploader: channel }, artist).provenance === 'artist' ? { provenance: 'artist', kind: 'channel' } : { provenance: 'third-party', kind: null };
+  return verified === true && provenanceOf({ uploader: channel }, artist).provenance === 'artist' ? { provenance: 'artist', kind: 'channel' } : { provenance: 'third-party', kind: null };
 }
 
 /**
@@ -181,6 +182,8 @@ export interface ScHit {
   source?: 'soundcloud' | 'youtube';
   /** A YouTube hit's channel id. */
   channel_id?: string;
+  /** YouTube marks the channel verified. */
+  channel_is_verified?: boolean | null;
 }
 
 export interface ScoredHit {
@@ -239,7 +242,7 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
       if (a && up.length >= 3 && (up.includes(a) || a.includes(up))) score += 1;
       else if (a && norm(t).includes(a)) score += 0.5;
       // Whose upload: a YouTube channel by youtubeChannelProvenance, a SoundCloud account by provenanceOf.
-      const prov = h.source === 'youtube' ? { provenance: youtubeChannelProvenance(h.uploader ?? '', artist).provenance, uploaderSlug: h.channel_id ?? '' } : provenanceOf(h, artist);
+      const prov = h.source === 'youtube' ? { provenance: youtubeChannelProvenance(h.uploader ?? '', artist, h.channel_is_verified).provenance, uploaderSlug: h.channel_id ?? '' } : provenanceOf(h, artist);
       // The artist's own YouTube channel is judged by the title only (its descriptions advertise
       // remixes, live dates and covers of other songs); everyone else's upload, on either site,
       // by title and metadata.

@@ -330,8 +330,11 @@ describe('YouTube', () => {
     expect(youtubeChannelProvenance('Testers - Topic', 'The Testers')).toEqual({ provenance: 'artist', kind: 'topic' });
     expect(youtubeChannelProvenance('TheTestersVEVO', 'The Testers')).toEqual({ provenance: 'artist', kind: 'vevo' });
     expect(youtubeChannelProvenance('testersVEVO', 'The Testers')).toEqual({ provenance: 'artist', kind: 'vevo' });
-    expect(youtubeChannelProvenance('The Testers', 'The Testers')).toEqual({ provenance: 'artist', kind: 'channel' });
-    expect(youtubeChannelProvenance('The Testers Official', 'The Testers')).toEqual({ provenance: 'artist', kind: 'channel' });
+    expect(youtubeChannelProvenance('The Testers', 'The Testers', true)).toEqual({ provenance: 'artist', kind: 'channel' });
+    expect(youtubeChannelProvenance('The Testers Official', 'The Testers', true)).toEqual({ provenance: 'artist', kind: 'channel' });
+    // A name form without YouTube's verified mark: anyone could have taken that name.
+    expect(youtubeChannelProvenance('The Testers', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
+    expect(youtubeChannelProvenance('The Testers Music', 'The Testers', false)).toEqual({ provenance: 'third-party', kind: null });
     expect(youtubeChannelProvenance('Other Band - Topic', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
     expect(youtubeChannelProvenance('Testers Fan Covers', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
     expect(youtubeChannelProvenance('OtherVEVO', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
@@ -349,7 +352,7 @@ describe('YouTube', () => {
 });
 
 describe('YouTube as a searched source', () => {
-  const yt = (url: string, uploader: string, title: string, duration: number, description = '') => ({ source: 'youtube' as const, url, webpage_url: url, uploader, title, duration, description, channel_id: `c-${uploader}` });
+  const yt = (url: string, uploader: string, title: string, duration: number, description = '') => ({ source: 'youtube' as const, url, webpage_url: url, uploader, title, duration, description, channel_id: `c-${uploader}`, channel_is_verified: true });
   const sc = (url: string, uploader: string, title: string, duration: number) => ({ url, uploader, title, duration });
   const versions = [V(200, 'musicbrainz'), V(201, 'youtube'), V(230, 'musicbrainz')];
   it("ranks the artist's release audio, own audio and official video before anyone else's upload", () => {

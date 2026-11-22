@@ -114,12 +114,15 @@ export interface RecordingSources {
   youtube: 'ok' | 'refused' | 'failed' | 'off';
   soundcloud: 'ok' | 'failed';
   notes?: string[];
+  albumQuery?: string;
 }
 
 export interface YouTubePin {
   videoId: string;
   channel: string;
   channelId: string;
+  /** YouTube marks the channel verified (part of the channel rule). */
+  channelIsVerified?: boolean;
   format: { id: string; ext: string; acodec: string; abr: number | null };
   sourceSha256: string;
   channelProvenance: 'artist' | 'third-party';
@@ -235,16 +238,17 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   additionalProperties: extra,
 });
 
-const SOURCES = obj({ youtube: { enum: ['ok', 'refused', 'failed', 'off'] }, soundcloud: { enum: ['ok', 'failed'] }, notes: { type: 'array', items: { type: 'string' } } }, ['youtube', 'soundcloud']);
+const SOURCES = obj({ youtube: { enum: ['ok', 'refused', 'failed', 'off'] }, soundcloud: { enum: ['ok', 'failed'] }, notes: { type: 'array', items: { type: 'string' } }, albumQuery: str }, ['youtube', 'soundcloud']);
 const YOUTUBE_PIN = obj({
   videoId: str,
   channel: str,
   channelId: str,
+  channelIsVerified: { type: 'boolean' },
   format: obj({ id: str, ext: str, acodec: str, abr: nullable(num) }),
   sourceSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
   channelProvenance: { enum: ['artist', 'third-party'] },
   channelKind: { enum: ['topic', 'vevo', 'channel', null] },
-});
+}, ['videoId', 'channel', 'channelId', 'format', 'sourceSha256', 'channelProvenance', 'channelKind']);
 const VERSION_MATCH = nullable(obj({ source: str, kind: str, durationSec: num, off: num, primary: { type: 'boolean' } }, ['source', 'kind', 'durationSec', 'off']));
 const KEY_CHECK = obj({ sheetShift: int, scanShift: int, margin: num, vouchedBy: str, sheetUrl: str }, ['sheetShift', 'scanShift', 'margin']);
 const CANDIDATE = obj(
