@@ -129,7 +129,7 @@ export const THRESHOLDS = {
        * Grid v2 (replaces drumTempoRatioMin in the rule; the drum ratio stays in reports): the drum
        * part's kick and snare share at the placement over the same placement ×0.98 / ×1.02.
        * Controls on 14 songs: right tempo with a kick pattern 1.74–3.28 (House of the Rising Sun
-       * 1.36, the one right-looking tempo below it); every time-scaled placement ≤ 0.83; every
+       * 1.36, the one right-looking tempo below it); every time-scaled copy of a placement at ≥ 1.5 is ≤ 0.83; every
        * song's tab on another song's recording 0.87–1.04. The all-onsets ratio was blind on dense
        * kits (Everlong 1.03 at the placement, 0.95–1.03 at every wrong one).
        */

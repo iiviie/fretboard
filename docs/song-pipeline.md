@@ -32,7 +32,7 @@ Each song has one id, `trackIdFor(artist, title)` from `server/audio.ts`. Its ch
 
 ## Stages and gates
 
-All thresholds live in `server/pipeline/thresholds.ts`, each with the songs that justify it. **They were calibrated on these six songs and are not yet validated out of sample**: the songs that set a number are also judged by it. Every report shows each gate's raw value (`npm run song -- report`), so a new song's numbers can be read against the thresholds directly.
+All thresholds live in `server/pipeline/thresholds.ts`, each with the songs that justify it. **They were calibrated on these six songs and are not yet validated out of sample**: the songs that set a number are also judged by it. Every report shows each gate's raw value (`npm run song -- report`), so a new song's numbers can be read against the thresholds directly. The evaluation set (`data/eval`, `npm run song -- eval`: see *Evaluation set*) checks outcomes on 17 requests, most of them unseen when the rules were written; it is not used to set thresholds.
 
 - A **hard** gate that fails makes the stage fail.
 - A **soft** gate that fails, or any gate that couldn't be measured, makes it warn.
@@ -46,7 +46,7 @@ The evidence column refers to the recon of six songs: Wicked Game, First Love / 
 |---|---|---|
 | independent sources | at least 2 sources know a version (soft) | – |
 
-The stage keeps every **known version** of the song separately: Songsterr's tempo-map length, YouTube uploads (official ones, or a length two uploads share), and MusicBrainz lengths on official releases. A song exists in several cuts (Aerials: album 235 s, video 244 s), so the versions are never averaged.
+The stage keeps every **known version** of the song separately: Songsterr's tempo-map length, YouTube uploads (official ones, or a length two uploads share), and MusicBrainz recording lengths. MusicBrainz' "official" is a release status, not a mark of the original: it covers compilations, radio edits, re-recordings and DJ mixes as well as the album. Live recordings are left out (unless the song asked for is live), and so are recordings that are part of a DJ mix, megamix or remix compilation (their length is the mix's cut: 99 Luftballons had 72, 111 and 142 s from mixes; Fast Car 242 s from "Afro House Pop"). The rest stay, so with many releases almost any length matches *some* version; that is why only the primary version counts as plain evidence (see *Choosing the recording*). A song exists in several cuts (Aerials: album 235 s, video 244 s), so the versions are never averaged.
 
 ### recording
 
@@ -63,16 +63,19 @@ The recording's final verdict is decided after the chords and tab are measured (
 
 - **ok**: matches the primary known version (an offset from concert pitch is only a warning then). With no known version at all: `unverified`.
 - **ok-other-cut**: matches only a secondary known version (a radio edit, a compilation cut): "a shorter or other edit", never plain ok.
-- **ok-unlisted-cut**: matches no known version, but all four of these hold:
+- **ok-unlisted-cut**: matches no known version, but all five of these hold:
+  - the upload is the artist's own (or a label's, or the requester's): `provenance` is not `third-party`;
   - it is in tune;
   - it is within 8% of the nearest version;
   - no other hard gate failed;
   - the chords pass every hard gate at the declared shift, OR the tab passes every hard gate.
 
-  The evidence that cleared it is recorded in `clearedBy`. Nirvana's 209.9 s (−3.2%) is cleared by both. Being in tune and close is not enough on its own.
+  The evidence that cleared it is recorded in `clearedBy`. Being in tune and close is not enough on its own, and neither is content: a faithful cover passes every content gate (see *Nirvana* below). A third-party upload that matches no known length stays `fail` (`unlistedCutRefused` says why). No song has this verdict today.
 - **unverified**: no known version, or only one source; or the requester supplied the recording and it fails its gates (it is used as they asked; the failed gates stay in the report with caveat `requester`).
 - **fail**: anything else.
 - **none**: no recording qualified (`recipe.recordingNone` says what was found). The chords and tab are then `unsynced`: playable with the synth, aligned to nothing.
+
+**Whose upload it is** (`recording.provenance`, also in the recording stage's measurements with `uploader` and `uploaderSlug`): `artist` when the uploader's name or account is the artist's (with or without "the", "official", "music", "band"), `requester` for a link or file the requester gave, otherwise `third-party`. `label` is reserved: there is no sound way yet to tell a label's account (Mitski's First Love is uploaded by her label, Double Double Whammy, and reads `third-party`). The app says "uploaded by <name>" for a third-party upload. **A third-party upload's identity is not proven by anything**: the gates make it likely that it is the record at the right speed and key, not that it is the original artist's recording (see *What the recording gates do NOT prove*).
 
 ### chords
 
@@ -85,7 +88,7 @@ All numbers below are on the **harmonic stems** (see *Chord repairs*), milestone
 | fit − evenlySpread | ≥ 0.12 | Good 0.21–0.36; the remix at its declared shift 0.092; Never Too Late 0.065 |
 | spot checks, every change: chord ranked first (share) | ≥ 0.40 | Good 0.94–1.00 but Aerials 0.48 (look-alike slash chords); wrong 0.22–0.40, Never Too Late 0.47. **This gate barely discriminates**: it rejects a wrong key (0.22–0.26) but not a wrong or badly fitting sheet on a right recording (Never Too Late 0.47 passes it while failing the others; Aerials, synced, is at 0.475). It is kept low on purpose and never decides alone; the bass share and fit − even do the separating. |
 | spot checks, every change: bass right (share) | ≥ 0.50 | Good 0.89–0.99, Aerials 0.82; wrong 0.15–0.22; Never Too Late 0.30 |
-| tempo vs reference bpm | ≈ 1 (±4%) passes; ½, 2, ⅔ or 3⁄2 warns (caveat `beats`); anything else fails | Aerials 107.7 against 159 is ≈ ⅔ before its repair, 161.5 after |
+| tempo vs reference bpm | ≈ 1 (±4%) passes; anything else fails (hard) | Aerials 107.7 against 159 is ≈ ⅔ before its repair, 161.5 after. Since PIPELINE 5 a grid at a simple ratio (½, 2, ⅔, 3⁄2, 4⁄3, ¾) is a hard failure, not a `beats` caveat: see *What a wrong beat grid does to the chords* |
 | pitch read from the harmonic stems | soft; unmeasured (warn) if the stems are missing | the gates above were calibrated on them |
 | sheet's capo / tuning agrees | soft, caveat `sheet`; only when the scan's shift is used | – |
 | sheet unchanged | content sha256 (soft, drift) | – |
@@ -114,15 +117,34 @@ How the chords are measured:
 
    Better on every right recording, and the wrong one stays below every gate, so it was adopted. The app's chord sync uses it too once a song is split.
 2. **Sounding shift.** When the 12-shift scan's best is another shift than the sheet's capo + tuning by a margin ≥ 0.05 (`scanOverrideMargin`), that is evidence against the **recording** first (another performance in another key; see *Choosing the recording*, the key check). The scan's shift is used (`shiftSource: 'scan'`, with a soft gate saying the sheet's note disagrees) only when something independent vouches for the recording's key (`recording.keyCheck.vouchedBy`): the requester supplied it, a second different upload is in the same key, or another version of the sheet declares that shift. Hallelujah: the album cut fits +5, the sheet declares capo 6, another UG version declares capo 5.
-3. **Beat grid.** When the tempo is a simple ratio other than 1 of the reference, the beats are tracked again with the tempo searched only within 8% of the reference (`recipe.chords.beatBpm`; the tempo is still measured, not set). Kept only if the tempo then comes out ≈ 1 and no chord gate gets worse. Aerials: 107.7 → 161.5 (reference 159), bass right 0.70 → 0.82: kept. Never Too Late: 99.4 → 152 (reference 150), kept, but its chords still fail.
+3. **Beat grid.** When the tempo is a simple ratio other than 1 of the reference (½, 2, ⅔, 3⁄2, 4⁄3, ¾), the beats are tracked again with the tempo searched only within 8% of the reference (`recipe.chords.beatBpm`; the tempo is still measured, not set). Kept only if the tempo then comes out ≈ 1 and no chord gate gets worse. The tempo is the grid's own: 60 / the median beat interval, not the tracker's estimate. Aerials: 107.7 → 161.5 (reference 159), bass right 0.70 → 0.82: kept. Never Too Late: 99.4 → 152 (reference 150), kept, but its chords still fail. Wonderwall (4⁄3, added in PIPELINE 5): 86.1 against 88 after the repair. Hallelujah's 99.4 against 95 is not a simple ratio and is not repaired.
 4. **Another version.** If the chords still fail on a recording that didn't, up to 2 more Ultimate Guitar chords versions of the same song (UG's own version list, best by rating × votes, artist and title checked with `src/lib/sheetMatch.ts`) get steps 2–3; the first that comes out synced is kept. Never Too Late: both versions it has (v1 4.88★ × 478, v2 4.81★ × 31) stay unsynced, so the first is kept.
+
+### What a wrong beat grid does to the chords
+
+The chord gates read pitch, not time, so they can't see a wrong grid. Measured by forcing the aligner onto wrong grids on songs whose chords are right (same sheet, same shift; |Δ| is each chord change's time against the right grid):
+
+| song (ref bpm) | grid | tempo | fit − even | chord change \|Δ\| median / p90 | ½ beat |
+|---|---|---|---|---|---|
+| Wicked Game (112) | right | 112.4 | 0.363 | 0 / 0 | 0.27 s |
+| | ×4⁄3 | 152 | 0.121 | 0.14 / 0.40 s | |
+| | ×3⁄2 | 161.5 | 0.130 | 0.16 / 0.28 s | |
+| | ×⅔ | 76 | 0.323 | 0.28 / 1.05 s | |
+| First Love (100) | right | 99.4 | 0.325 | 0 / 0 | 0.30 s |
+| | ×4⁄3 / ×3⁄2 / ×⅔ | 136 / 143.6 / 66.3 | 0.327 / 0.329 / 0.303 | 0.14 / 0.42; 0.19 / 0.47; 0.30 / 0.67 s | |
+| Nirvana (114) | right | 117.5 | 0.234 | 0 / 0 | 0.26 s |
+| | ×4⁄3 / ×3⁄2 / ×⅔ | 161.5 / 184.6 / 78.3 | 0.225 / 0.221 / 0.231 | 0.19 / 0.56; 0.19 / 0.53; 0.28 / 0.77 s | |
+| Aerials (159) | right | 161.5 | 0.221 | 0 / 0 | 0.19 s |
+| | ×4⁄3 / ×3⁄2 / ×⅔ | 198.8 / 234.9 / 107.7 | 0.240 / 0.234 / 0.209 | 0.12 / 0.28; 0.12 / 0.37; 0.19 / 0.56 s | |
+
+On every wrong grid every chord gate still passes (spot checks ranked first 0.46–1.00, bass right 0.70–1.00, as on the right grid), while the chord times move by about half a beat (median) to a beat or more (p90). A grid a little off (×1.125) lands back on the right beats (|Δ| 0). So **the tempo gate is the only guard on the grid, and it stays hard**; "chords synced" means right to about half a beat, on a grid at the song's tempo.
 
 ### tab
 
 | gate | threshold | evidence |
 |---|---|---|
 | instrument part: beat grid locked; onsetWithin60ms | locked; ≥ 0.7 | Wicked Game 0.80, Nirvana 0.81, Aerials 0.74 (on the 4-stem "other"); Never Too Late 0.004 (see below). **This is the note attacks of one part, not a placement test**: aligned on their own, Wicked Game's acoustic and synth parts land 16 bars off and still score 0.72–0.87. |
-| placement evidence (Songsterr; since PIPELINE 3) | with a drum part: drum ratio ≥ 1.5, pitch best feasible and > own null p99, kick/snare z ≥ 3 at ±1 beat; without one: the pitch check | see *Independent placement checks* below |
+| placement evidence (Songsterr; since PIPELINE 3; grid v2 since PIPELINE 5) | with a drum part: kick/snare tempo ≥ 1.5, pitch best feasible and > own null p99, kick/snare z ≥ 3 at ±1 beat; without one: the pitch check | see *Independent placement checks* below |
 | voice part: sungPitchMatch | ≥ 0.6 | First Love 0.73 |
 | tab inside the recording | first bar ≥ −2 s; last bar ends ≤ length + 2 s | Wicked Game's bass part sits at 34–320 s of 290 s and fails |
 | span vs the tab's own tempo-map length | within 10% (soft, Songsterr only; caveat `cut` when the recording is another cut than the transcription's) | Wicked Game 0.025, Aerials 0.027, Never Too Late 0.006 |
@@ -136,10 +158,10 @@ How the tab is measured (`src/lib/track.ts` `notesSyncRequest`, shared with the 
 - **Tempo scale.** Only when a part fails at its notated tempo, 2/3, 3/2, 1/2 and 2 are tried; the one that passes every gate with the best match is kept (`tab.tempoScale`, `tab.repairs`). None of the six needed one; Never Too Late tried all four and none passes.
 - **Parts.** Songsterr's default guitar part stays the default; every part is listed in `tab.parts` for a page to offer. A part that fails its gates is `unsynced`.
 - **Independent placement checks** (`scripts/probe.py` "tabcheck", `server/pipeline/tabcheck.ts`), run for every Songsterr tab with a drum part and recorded in the report (`tab.measurements.placementChecks`):
-  1. *Drum part, tempo:* the transcription's drum part, placed on the same bars, against the drums stem's onsets; the share within 60 ms over the better of the same placement time-scaled ×0.98 / ×1.02.
+  1. *Kick/snare, tempo (grid v2, PIPELINE 5):* the drum part's kick and snare notes, placed on the same bars, against the drums stem's low- and mid-band onsets; their share within 60 ms over the better of the same placement time-scaled ×0.98 / ×1.02 (`kickTempo`). Until PIPELINE 4 this used every drum note against every onset (`drumTempoRatio`, still in reports), which is blind on a dense kit: Everlong 1.03 at the placement and 0.95–1.03 at every wrong one.
   2. *Pitch, offset:* per notated beat, the tab's pitched notes (every pitched part, bass weighted) against the harmonic-stem chroma; the placement must be the best of every whole-beat shift that keeps the tab inside the recording, by more than the 99th percentile of the same margin for 300 bar-shuffled tabs (fixed seed). The feasibility window is what rules out section-length shifts, which repeated harmony makes invisible to pitch.
   3. *Kick/snare, beat:* kick notes (GM 35/36) on the drums stem's low band (20–150 Hz) and snare notes (38/40) on its mid band (150–4000 Hz), the placement against it shifted ±1, ±2, ±3 beats; paired McNemar z on the same notes. A one-beat error swaps downbeat and backbeat.
-- **When a Songsterr tab is `synced`** (PIPELINE 3): its own gates pass (grid locked, onsetWithin60ms, inside, span) **and** the placement evidence passes. With a drum part that is all three checks (drum ratio ≥ 1.5, pitch margin > 0 and > its own null p99, kick/snare z ≥ 3 against both −1 and +1 beat; `THRESHOLDS.tab.approx`); without a drum part it is the pitch check. Missing or failing evidence leaves the tab `unsynced`, and the report names the gate. Wicked Game, Nirvana and Aerials pass all three, so this changed none of their verdicts.
+- **When a Songsterr tab is `synced`** (PIPELINE 3): its own gates pass (grid locked, onsetWithin60ms, inside, span) **and** the placement evidence passes. With a drum part that is all three checks (kick/snare tempo ≥ 1.5, pitch margin > 0 and > its own null p99, kick/snare z ≥ 3 against both −1 and +1 beat; `THRESHOLDS.tab.approx`); without a drum part it is the pitch check. Missing or failing evidence leaves the tab `unsynced`, and the report names the gate. Wicked Game, Nirvana and Aerials pass all three, so this changed none of their verdicts.
 - **`synced-approx`** ("timing approximate"): with a drum part, all three checks pass and the only failing own gate is onsetWithin60ms. Without a drum part there is no such tier.
 - **flat.io sung parts** (First Love) keep their own path: the sung-pitch match is itself placement-sensitive. Measured with the same notes moved by whole beats on the aligned bar times: true 0.734; ±1 beat 0.125 / 0.469; ±2 beats 0.169 / 0.129; ±1 bar 0.214 / 0.141; ±2 bars 0.171 / 0.183.
 - **One bar grid per tab.** Only the pinned part is aligned; every other part is placed on its bar times (`placePartOnGrid(recipe, partIndex)` in `server/pipeline/grid.ts`: notes at their notated beats, linear within each bar, not snapped to attacks; `tabRequestFor` refuses another part). Aligned on their own, parts could land anywhere: Wicked Game's acoustic and synth parts at bar 1 = 34.1 s instead of 0.07 s, Never Too Late's bass 250 beats off.
@@ -154,7 +176,26 @@ How the tab is measured (`src/lib/track.ts` `notesSyncRequest`, shared with the 
   | Aerials | 1.82 (1.06) | 0.106 | 0.009 / 0.011 / 0.012 | 15.4 / 14.5 (11.0–12.9) | yes (0.27) |
   | Never Too Late | 1.84 (1.15) | 0.021 | 0.004 / 0.006 / 0.007 | 2.3 / 1.5 (1.5–1.9) | yes (0.049) |
 
-  The drum check confirms tempo everywhere; the plain all-onsets drum share was blind to Wicked Game's beat offset (true .714 vs ±1 beat .715/.717), which kick/snare decides (z ≥ 10). Never Too Late passes the drum and pitch checks but not kick/snare: its kick share is flat (0.47–0.52 at every shift; 716 low-band onsets, the bass and guitars bleed into the drums stem's low band) and only its snare prefers the placement. **No song has earned `synced-approx` so far.**
+  The drum check confirms tempo everywhere; the plain all-onsets drum share was blind to Wicked Game's beat offset (true .714 vs ±1 beat .715/.717), which kick/snare decides (z ≥ 10). Never Too Late passes the drum and pitch checks but not kick/snare: its kick share is flat (0.47–0.52 at every shift; 716 low-band onsets, the bass and guitars bleed into the drums stem's low band) and only its snare prefers the placement.
+
+  **Grid v2 controls** (PIPELINE 5; 14 songs, the evaluation set's recordings as the grader's run had them, so some are covers). For each tab with a drum part: the placement, the same placement ×0.98 and ×1.02, and the tab placed on **another song's** recording (cross-song):
+
+  | song | kick/snare tempo: placement | ×0.98 / ×1.02 | cross-song | kick/snare z (placement) | known right? |
+  |---|---|---|---|---|---|
+  | Wicked Game | 2.77 | 0.74 / 0.83 | 0.98 | 10.1 | yes |
+  | Nirvana | 2.22 | 0.59 / 0.52 | 0.97 | 5.1 | yes, on that recording (a tribute band's cover, since removed: see *Nirvana*) |
+  | Aerials | 2.83 | 0.47 / 0.54 | 0.97 | 14.5 | yes |
+  | Everlong | 2.02 | 0.72 / 0.78 | 0.99 | 15.9 | consistent, not known right |
+  | Basket Case | 2.03 | 0.76 / 0.76 | 0.98 | 11.0 | not known |
+  | 99 Luftballons | 1.85 | 0.57 / 0.59 | 0.97 | 5.8 | not known (on a cover) |
+  | Never Too Late | 1.74 | 0.70 / 0.67 | 0.92 | 1.5 | not known; z fails |
+  | Do I Wanna Know | 3.28 | 0.42 / 0.52 | 1.04 | 1.2 | not known; z fails |
+  | House of the Rising Sun | **1.36** | 1.03 / 0.93 | 0.87 | −0.8 | looks right, refused |
+  | Wonderwall | 1.07 | 0.96 / 1.04 | 0.95 | −7.3 | no (a beat off: ±1 beat fits far better) |
+
+  Where the placement measures 1.5 or more, every time-scaled copy of it is at most 0.83; where it doesn't (House of the Rising Sun, Wonderwall), the time-scaled copies come out about as high as the placement (0.93–1.04), because there the placement itself doesn't stand out. Every tab on another song's recording is 0.87–1.04, with kick/snare z −1.2 to +1.2. Right tempos with a kick pattern measure 1.74–3.28. **Only Wicked Game, Nirvana and Aerials are known right**; Everlong is consistent on every check but is not known right. House of the Rising Sun (1.36) is the one right-looking tempo the rule refuses. The x1.02 and cross-song controls are part of the evaluation set and must never be confirmed.
+
+  **`synced-approx`**: no catalog song has earned it. Out of sample: Archie, Marry Me (see *Limitations*) and Basket Case on noheronero's upload (third-party, chords synced in the recording's key).
 - **Never Too Late** (distorted guitars): the grid locks at 152 vs 150, the tab spans 0.4–206.4 s of 206 s (0.6% from its own length), but onset detection finds only 118 attacks in 206 s of the "other" stem, so onsetWithin60ms is 0.004 and the tab is honestly `unsynced`. The placement looks right; the gate can't confirm it.
 
 ### stems
@@ -174,32 +215,33 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
   - `synced-approx` (tab only): the part's onset gate is blind, and the independent placement checks confirm it (caveat `approx`; see *tab*). Shown as "timing approximate".
   - `unsynced`: otherwise.
   - `none`: there was nothing to sync (no sheet, no tab). A sheet or tab with no recording to line it up with is `unsynced`.
-- `recording`: `ok`, `ok-unlisted-cut`, `unverified`, `fail` or `none`.
+- `recording`: `ok`, `ok-other-cut`, `ok-unlisted-cut`, `unverified`, `fail` or `none`.
 - `stems`: `ok` or `none`.
 - A failed recording makes everything after it unsynced. Stages that passed on their own are then listed in `overall.blocked`, so a repair redoes the recording, not them.
 
 ### Current verdicts
 
-Milestone 1 → milestone 2 (chords, tab, recording):
+Milestone 1 → today (PIPELINE 5) (chords, tab, recording):
 
-| song | milestone 1 | milestone 2 | what changed it |
+| song | milestone 1 | today | what changed it |
 |---|---|---|---|
 | Wicked Game | synced, synced, ok | synced, synced, ok | – (numbers up: harmonic chroma) |
 | First Love / Late Spring | synced, synced, ok | synced, synced, ok | – |
 | Aerials | synced-beats-unreliable, unsynced (crash), ok | synced, synced, ok | beat-grid repair (107.7 → 161.5 vs 159); tab on the tempo map's main tempo (161 instead of the intro's 74) |
-| The Man Who Sold the World | synced, synced, ok-unlisted-cut | synced, synced, ok-unlisted-cut | – (tab now on the 4-stem split: 0.809) |
+| The Man Who Sold the World | synced, synced, ok-unlisted-cut | unsynced, unsynced, none | the recording was a tribute band's cover (see *Nirvana*); re-resolved, nothing qualifies |
 | Never Too Late | unsynced, unsynced, fail | unsynced, unsynced, ok | the right recording (poisxn, 206.0 s); its chords and tab still fail their gates |
 | Iss Tarah | unsynced, none, fail | unsynced, none, none | the remix is no longer used; no qualifying recording |
-| Do I Wanna Know (added through the app) | – | synced, unsynced, ok | lead tab onset 0.328; placement checks: kick/snare not confirmed (z 1.2) |
-| Hallelujah (added through the app) | – | unsynced, unsynced, ok | the album cut since M2d (it was a cover in another key: see *Limitations*); chords pass every gate but tempo (107.7 vs 95, no simple ratio: a 12/8 song); tab fits (14.2–408.9 of 412.3 s) but its pitch placement check fails (0.0025 vs null p99 0.0081) |
+
+Every recording in the catalog is a **third-party** upload (Wicked Game: 8 Track Man; First Love: Double Double Whammy, Mitski's label; Aerials: bassyt; Never Too Late: poisxn). Each matches the primary version's length, is in tune and in the sheet's key; **none is proven to be the original recording**. Do I Wanna Know and Hallelujah, which were added through the app, moved to the evaluation set in PIPELINE 5 (their last recipes and reports are in `data/eval/previous/`).
 
 Verdict rule for tabs since PIPELINE 3: `synced` = own gates + placement evidence; `synced-approx` = placement evidence with only the attacks gate failing (drum part required); otherwise `unsynced`, naming the missing or failing evidence.
 
 Run `npm run song -- report` for every number.
 
-What it would take to sync the two that aren't:
+What it would take to sync the three that aren't:
 
 - **Never Too Late.** The recording is right (rank 1 of SoundCloud's eligible copies, 206.0 s against the tab's 207.1 s, in tune). The chords fail on it with both Ultimate Guitar versions there are (fit − even 0.065 against 0.12; bass right after a change 0.30 against 0.50), and the tab fails its onset gate (0.004: the distorted guitars give the onset detector almost no attacks, so the gate can neither confirm nor refute a placement that otherwise looks right: grid locked at 152 vs 150, span 0.6% from the tab's own length). Nothing a requester supplies changes the recording's side; a better-matching chord sheet (`--chords <UG url>`) is the only input that could move the chords. A future gate that confirms a tab's bars another way (the drum part's notes against the drums stem confirms its tempo and grid, not yet its bar offset), and chord times read from such a confirmed tab, are measured but not built.
+- **The Man Who Sold the World.** SoundCloud has no upload that passes: the tribute band's is refused by its description, the one other candidate of the right length (ateliermusique, 217.7 s) is in another key than the sheet (scan 0, margin 0.112, sheet −1), and the rest are covers, live takes, slowed or sped copies. A requester's file or link (`--audio`) is the way in.
 - **Iss Tarah.** SoundCloud has no original (a flip, two short clips, an unrelated upload); the original is on YouTube, which can't be downloaded here. The requester can supply it: `npm run song -- resolve "Chaar Diwaari" "Iss Tarah" --audio <audio file or a non-YouTube link>`. It has no Songsterr transcription; a flat.io or Songsterr link (`--tab`) would give it a tab.
 
 ## Adding a song
@@ -214,7 +256,7 @@ npm run song -- verify [<id>…] [--keep]   # rebuild from the recipe in an empt
 npm run song -- build <id> --tab-part <n> --out <file>   # throwaway: another Songsterr part, not saved as the song
 ```
 
-`resolve` runs the whole sequence: choose, repair, validate, build, and writes the recipe and the report together at the end (temporary file, then rename), so a failed run leaves nothing half written. The same sequence is a function for the app's job runner: `requestSong(artist, title, opts, log, onStage)` in `server/pipeline/song.ts`, with `rebuildSong(id)` (build only, writes nothing) and `writeSong(recipe, report)`. Pages send the aligner exactly what the stages send: `chordsRequestFor(recipe, harmonicPath)` and `tabRequestFor(recipe, partIndex?)` in `build.ts`. Demucs runs one at a time per machine, across processes (`.cache/demucs.lock`).
+`resolve` runs the whole sequence: choose, repair, validate, build, and writes the recipe and the report together at the end (temporary file, then rename), so a failed run leaves nothing half written. The same sequence is a function for the app's job runner: `requestSong(artist, title, opts, log, onStage)` in `server/pipeline/song.ts`, with `rebuildSong(id)` (build only, writes nothing) and `writeSong(recipe, report)`. Pages send the aligner exactly what the stages send: `chordsRequestFor(recipe, harmonicPath)` and `tabRequestFor(recipe, partIndex?)` in `build.ts`. Demucs runs one at a time per user account on the machine, across the pipeline's and the app's processes: the lock is a file in the OS temporary folder (`fretboard-demucs.lock`; on macOS that folder is per user), records Demucs' process group, and is taken over by rename when its holder is dead. A Demucs started by hand, or by another user, isn't counted. It matters for determinism: two Demucs runs at once on the Apple GPU gave stems that differ from each other and from a run alone (see *Determinism and verify*).
 
 Commit both files under `data/songs/`. A song that already has a recipe keeps everything it pins: `resolve` re-chooses only what `--refresh` names (or what a new `--chords` / `--tab` / `--audio` link replaces), and `build` never searches. `resolve` uses these rules:
 
@@ -224,6 +266,24 @@ Commit both files under `data/songs/`. A song that already has a recipe keeps ev
 - **Reference:** Songsterr's tempo map, YouTube search metadata (never audio: YouTube blocks downloads here, and nothing tries to get around that), and MusicBrainz (with a generic User-Agent).
 
 Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share the app's `.cache/sync/`, keyed by the content (sha256) of every file a request names, the scripts and the pinned Python environment, never by a path. `FRETBOARD_CACHE=<dir>` moves the whole cache. A rebuild after a threshold change takes seconds; a song from nothing takes a few minutes (see *Determinism and verify*).
+
+## Evaluation set
+
+`data/eval/requests.json` holds 17 requests: the grader's 11 unseen songs (Good Riddance requested with the link of another song's sheet, as the grader did), Basket Case again with a chord sheet written in other shapes (link 158367), Hallelujah, Do I Wanna Know, Archie Marry Me, Nobody and Creep. `data/eval/expectations.json` says what must hold for each, and why:
+
+- uploaders and accounts that must never be chosen (covers and clipped copies found by the grader);
+- recording none, or the artist's own (Hurt, Fast Car, Nobody, Creep, Everlong);
+- a length the recording must have, or none (Basket Case's complete cut, House of the Rising Sun's primary version, Hallelujah's album cut);
+- what a none must say (Stand By Me: the artist's own uploads are DRM-protected), and a verdict it must never have (Stand By Me must never be plain `ok`: its only fetchable full-length upload is Cleopatra Records' other cut, so `ok-other-cut`, uploaded by them, is the honest ceiling);
+- the transpose a page shows when chords sync (Basket Case on sheet 158367: −4);
+- a request that must be refused (Good Riddance with another song's sheet);
+- two controls on every tab with a drum part: the placement time-scaled ×1.02, and the tab placed on another song's recording, must never be confirmed by the placement checks.
+
+```bash
+npm run song -- eval [<id>…]   # requests each from nothing in .cache/eval (its own cache and songs folder), checks every expectation
+```
+
+It never touches the live cache or `data/songs` (`FRETBOARD_CACHE`, `FRETBOARD_SONGS`, `FRETBOARD_SONGS_OUT` point into `.cache/eval`), prints pass or MISS per expectation, and exits non-zero on any miss. Expectations are outcomes, not thresholds: a miss means a rule is wrong, never a number to adjust until it passes.
 
 ## Reproducing from an empty cache
 
@@ -235,27 +295,28 @@ npm run song -- verify                     # all songs: rebuild each from its re
 npm run song -- verify <id> --keep         # one song; keep the fresh cache to look at
 FRETBOARD_CACHE=/tmp/fresh npm run song -- resolve "Artist" "Title"   # an unseen song from nothing (writes data/songs/<id>.*)
 npm run song -- report                     # every gate's raw number, songs side by side
+npm run song -- eval                       # the evaluation set, in its own cache
 ```
 
-Needs `uv` (it fetches Python 3.11.17 and the pinned packages), `ffmpeg` and `yt-dlp` (Homebrew), and network access to SoundCloud, Ultimate Guitar, Songsterr, YouTube search metadata and MusicBrainz. Demucs uses the Apple GPU when it can (the device is recorded). A fresh song takes about 3–4 minutes (Alvvays – Archie, Marry Me from an empty cache: 3 min 23 s; a verify of the six: 160–242 s each).
+Needs `uv` (it fetches Python 3.11.17 and the pinned packages), `ffmpeg` and `yt-dlp` (Homebrew), and network access to SoundCloud, Ultimate Guitar, Songsterr, YouTube search metadata and MusicBrainz. Demucs uses the Apple GPU when it can (the device is recorded). A fresh song took 179–468 s in the runs measured (the grader's and ours), typically about 5 minutes; most of it is the two Demucs splits, and a song waits for any other song's Demucs.
 
 ## Choosing the recording
 
 `server/sourcePick.ts` (pure, shared with the app) and `server/pipeline/recording.ts`:
 
 1. **Search** SoundCloud (15 results, metadata only).
-2. **Filter.** A hit is not the song when it is shorter than 90 s, scores below 0.8 (title words + artist), or its title adds a word that says it is something else. Only what the title adds to the song's own name is judged ("Live Forever" may be the song), as whole words, after Unicode folding (fancy "math" letters, full-width, small capitals, accents), so "Oliver" is not "live" and "edition" is not "edit". The words: remix, flip, remodel, rework, edit, extended, mashup or " x " between titles; sped / speed up / slowed / reverb / nightcore / 8d / bass boosted; cover, tribute, karaoke, instrumental, lo-fi; live, unplugged, session, demo; acoustic, vinyl, "(electric / piano / … version)"; drop tunings; "skip a minute", loops, hours, tutorials; "на русском". Also "Performer - Song (Artist)", another performer credited first. Recon: Wicked Game's "Spyglass - … (Chris Isaak)" is 292 s, the album's length, and would otherwise be ranked first.
-3. **Rank** by evidence available before downloading: a listed length within 2% of the **primary** version first, then one within 2% of a secondary version, then score, then closeness to the nearest version. The primary version is the group of known lengths (within 2% of each other) that the most independent sources agree on (Songsterr's tempo map, YouTube, MusicBrainz); ties go to the group with the tab's own length, then an official YouTube upload, then the most uploads and recordings. With many MusicBrainz lengths (compilations, radio edits, live takes) almost any upload matches *some* version; only the primary one counts as plain evidence. A length more than 8% from every known version can't match and can't be an unlisted cut, so it isn't downloaded (a 12-minute medley).
-4. **Download and probe** at most 4 in rank order (into `.cache/pipeline/<id>/candidates/`). One that matches a known version within 2% and is sane passes the probe (its tuning is recorded; off concert pitch is a warning). With no known version at all, the first sane, in-tune one passes and the build calls it `unverified`.
+2. **Filter.** A hit is not the song when it is shorter than 90 s, scores below 0.8 (title words + artist), or its title adds a word that says it is something else. Only what the title adds to the song's own name is judged ("Live Forever" may be the song), as whole words, after Unicode folding (fancy "math" letters, full-width, small capitals, accents), so "Oliver" is not "live" and "edition" is not "edit". The words: remix, flip, remodel, rework, edit, extended, mashup or " x " between titles; sped / speed up / slowed / reverb / nightcore / 8d / bass boosted; cover, tribute, karaoke, instrumental, lo-fi; live, unplugged, session, demo; acoustic, vinyl, "(electric / piano / … version)"; drop tunings; "skip a minute", loops, hours, tutorials; "на русском". Also "Performer - Song (Artist)", another performer credited first, and "Song (Artist)" uploaded by anyone but the artist (credited the way a cover is). Recon: Wicked Game's "Spyglass - … (Chris Isaak)" is 292 s, the album's length, and would otherwise be ranked first. Since PIPELINE 5 the same words are looked for in the upload's **description, genre, tags and account name** (a cover account, a "tribute" band, "acoustic cover … by …" in the description), and "type beat", "prod by" and "freestyle" mean it is not the song. Measured over the 19 songs' searches (274 hits), the bracket-credit rule refused 7: Hurt (Torben Otten), 99 Luftballons (El Frocco), Someone Like You (Tylerinacoma), Blackbird (Razor Blade Vendors), Hallelujah (Leed, "커버" = cover; billions-and-billions) and The Man Who Sold the World (Old Iscool). Five say or show they are other performances (by description, a cover in another key, or the performer's name leading the track's address), Razor Blade Vendors is a band's account with a 132.5 s take; **one, Tylerinacoma's 291.4 s "Someone Like You (Adele)" from a personal account with no description, could be an honest rip.** The rule costs that.
+3. **Rank** by evidence available before downloading: a listed length within 2% of the **primary** version first, then one within 2% of a secondary version, then score, then closeness to the nearest version. The **primary version** is the group of known lengths (within 2% of each other) with the most releases and uploads behind it: MusicBrainz recordings plus YouTube uploads, counted one by one. Ties go to the group with more independent sources, then the one with the tab's own length, then an official YouTube upload. Songsterr's tempo map carries no weight of its own (a transcription is often of a shorter or longer take: Basket Case's tab says 175.2 s, against 10 releases and 2 uploads at 181.5 s), and a YouTube link the requester gave counts only beside another upload of the same length. With many MusicBrainz lengths (compilations, radio edits, live takes) almost any upload matches *some* version; only the primary one counts as plain evidence. A length more than 8% from every known version can't match and can't be an unlisted cut, so it isn't downloaded (a 12-minute medley).
+4. **Download and probe** at most 4 in rank order (into `.cache/pipeline/<id>/candidates/`). An upload SoundCloud protects with DRM can't be fetched; it doesn't use up one of the 4, and when it was the artist's own, the none message says so (Stand By Me). One that matches a known version within 2% and is sane passes the probe (its tuning is recorded; off concert pitch is a warning). With no known version at all, the first sane, in-tune one passes and the build calls it `unverified`.
 5. **Key check.** A candidate that passes the probe is measured with the chord scan against the sheet's declared shift (capo + tuning). If the scan's best is another shift by ≥ 0.05, it is passed over as probably another performance and the next candidate is tried. If only such candidates remain, one is taken only when something independent vouches for its key (a second, different upload in the same key; another version of the sheet declaring it); otherwise the recording is `none`: "the only recordings found are in a different key from the song's chord sheet: probably other performances; add a link or a file".
-6. **Unlisted cut.** If none passes outright, each probed candidate that is in tune and within 8% of a known version is built (reference, recording, chords, tab) on its own file; one whose chords or tab pass every hard gate qualifies (`clearedBy`). The one with the most evidence, then the closest, is taken.
+6. **Unlisted cut.** If none passes outright, each probed candidate **uploaded by the artist** that is in tune and within 8% of a known version is built (reference, recording, chords, tab) on its own file; one whose chords or tab pass every hard gate qualifies (`clearedBy`). The one with the most evidence, then the closest, is taken. A third-party upload is not eligible ("not eligible as an unlisted cut: a third-party upload that matches no known length"): content can't tell a faithful cover from the record (see *Nirvana*).
 7. **None.** Otherwise `recipe.recording` is null and `recipe.recordingNone.message` says what was found and how to supply a recording.
 
 Every candidate goes into the recipe with its rank, its listed length's version match, its probe numbers (sha256, length, tuning, matched version) and its decision. The chosen file is installed as the track (`installTrack`), which drops the old file's stems, mixes and aligner results.
 
-**Requester's recording (`--audio`).** A link yt-dlp reads, or a local file (ffmpeg → AAC m4a, like the cache's; the recipe keeps its name and sha256, never its path). A YouTube link fails at YouTube's bot check; `resolve` says so and suggests a file or another site; nothing tries to get around it. The requester's recording is probed and judged like any other, but never dropped: when it fails its gates it is used with verdict `unverified` and the reasons shown.
+**Requester's recording (`--audio`).** A link yt-dlp reads, or a local file (ffmpeg → AAC m4a, like the cache's; the recipe keeps its name and sha256, never its path). A YouTube link fails at YouTube's bot check; `resolve` says so and suggests a file or another site; nothing tries to get around it. The requester's recording is probed and judged like any other, and is meant never to be dropped: when it fails its gates it is used with verdict `unverified` and the reasons shown. When both its length and the chord sheet's key disagree with it, the message says it looks like a different song than the chord sheet and tab. (Until 6670cb5 every `--audio` run crashed instead, failing recipe validation on an internal probe flag; the grader found it.)
 
-**The app.** `ensureTrack` plays the recipe's recording when the song has a recipe (downloading the pinned link if the cache holds another file), and none when the recipe found none. A song without a recipe gets the same search, filter, ranking and probe, but no unlisted-cut check (that needs the chords or tab measured): when nothing passes outright, the app finds no recording rather than guessing.
+**The app.** It plays the recipe's recording, and none when the recipe found none. A request from the app runs this same pipeline in a scratch space (`requestSongScratch`, `server/pipeline/scratch.ts`): the live song is untouched until the result is promoted, and the app keeps the old song when the new result is worse.
 
 ### Chord timing from the tab: measured, not enabled
 
@@ -295,9 +356,19 @@ What now catches each kind of wrong recording, and what nothing catches:
 - another performance in the **same** key at the same length (a faithful cover): only the title / uploader filter and ranking (see below);
 - a fractional pitch shift at unchanged length (pitch-shifted without time change, < 2% worth): **nothing**. The tuning offset is now only a warning when the length matches.
 
+### The same, again: Nirvana
+
+The Man Who Sold the World was in the catalog from milestone 1 as `ok-unlisted-cut`: "The Man Who Sold The World" by **Lithium/Nirvana**, 209.9 s (3.2% from the nearest known version), in tune, cleared because **both the chords and the tab passed every gate on it**. The grader opened the upload: its description calls it an acoustic cover "Nirvana Style" by Lithium, a tribute band. The pipeline's own unlisted-cut rule accepted a third-party cover **because** the content passed: content gates measure that the sheet and the tab fit the recording, and a faithful cover fits them as well as the record does. That is the same failure as Hallelujah's, by another door.
+
+Fixes (PIPELINE 5): the description, genre, tags and account are read for cover words (Lithium's is refused by its description); an unlisted cut can be cleared by content only for an upload by the artist, a label or the requester, never a third party's. Re-resolved, the song has no recording (see *Current verdicts*).
+
+**Content gates must never clear a length mismatch on a third-party upload.**
+
 ### What the recording gates do NOT prove
 
-The gates establish "a recording of this song at the right speed and key", not "the original artist's recording". A faithful cover at the same length and pitch passes the length and tuning gates, and can pass the chords gates too. Today's only defences against it are the title / uploader filter (another performer credited first, "cover", "tribute"…) and the ranking (the artist as uploader scores higher). A cover titled exactly like the original, uploaded by someone else, would be taken.
+The gates establish "a recording of this song at the right speed and key", not "the original artist's recording". A faithful cover at the same length and pitch passes the length and tuning gates, and passes the chords and tab gates too (Nirvana). The defences against it are the title and metadata filter (another performer credited, "cover", "tribute", in the title, description, tags or account), the ranking (the artist as uploader scores higher), and `provenance`, which says whose upload it is without proving anything about a third party's. A cover titled exactly like the original, with no telling description, uploaded by someone else at the original's length, would still be taken, and the page would say only "uploaded by <name>".
+
+This is **not an edge case**. In the grader's run of 11 unseen songs, 2 to 4 of the 7 recordings chosen by search were other performances or wrong copies: Hurt (Torben Otten's own cover), 99 Luftballons (El Frocco's cover), Wonderwall (an account named as a cover band's), and Basket Case (a clipped 173.7 s copy chosen when the tab's length outvoted the releases). All four are refused now, by rules written after seeing them; the next unseen song can bring a new kind. Every recording in the catalog today is third-party, and none is proven.
 
 The proper fix is audio fingerprinting: Chromaprint's `fpcalc` on the downloaded file, then an AcoustID lookup, which gives a MusicBrainz recording id to compare with the song's. It needs an AcoustID API key and a system package (`chromaprint`), so it is the owner's decision; it is not built.
 
@@ -316,7 +387,7 @@ What makes two builds of one recipe the same:
 
   `--shifts 0` cost First Love 0.03–0.05 of sung-pitch match, beyond the default's own spread, so 2 seeded shifts were adopted instead. The stems' residual moved within 0.3 dB (Wicked Game −25.66 → −25.41, First Love −14.8 → −14.52 at 0 shifts). The device (Apple GPU, or the CPU when the GPU fails) and the shifts and seed are recorded per split (`separated.json`, `tools.demucsDevice`).
 - **Cache keys** hold the sha256 of every file a request names (a stems folder: its Demucs stems), the scripts and the pinned environment; never a path. A checkout elsewhere, or a fresh cache, computes the same keys.
-- **The aligners themselves** are deterministic: the same files give the same numbers (every re-alignment in this milestone reproduced Wicked Game's and First Love's tab numbers exactly).
+- **The aligners themselves** give the same numbers for the same files (every re-alignment in this milestone reproduced Wicked Game's and First Love's tab numbers exactly). That holds only if the **stems** are the same, and Demucs on the Apple GPU is not bit-stable under contention: Wicked Game split alone (129 s) gave stems byte-identical to the cache's; two splits of it at the same time (186 s) gave stems that differ from each other and from the one alone, in all four files. Hence the machine-wide Demucs lock (one split at a time), and verify comparing the stems' sha256 first, so a difference is traced to the stems before anything downstream.
 
 `npm run song -- verify [<id>…]` rebuilds each song from its recipe in a child process with an empty cache (`FRETBOARD_CACHE` in a temporary folder): the pinned recording downloaded again, the sheet and tab fetched again, both splits made again, everything aligned again. It compares the fresh report with the committed one (`server/pipeline/verify.ts`):
 
@@ -325,7 +396,7 @@ What makes two builds of one recipe the same:
 - every chord change time and tab bar time within 10 ms;
 - an upstream change named as one: the recording downloaded again is another file (re-encoded), the sheet was edited, the transcription moved to another revision. The build then judges what is there now, and verify says why it differs instead of passing a silently different result.
 
-`--keep` leaves the fresh cache in place to inspect.
+`--keep` leaves the fresh cache in place to inspect. verify exits non-zero when any song differs (before 036eb8d it printed DIFFERS and exited 0; the grader found it); an upstream or tools-only difference is named but doesn't count as one.
 
 ### Still not deterministic
 
@@ -368,7 +439,9 @@ The pipeline and the app run the same code, so they can't disagree:
 - `src/lib/ugSearch.ts`: the search page's `score`, `viewLabel` and `groupHits` (which chords version the app opens).
 - `src/lib/track.ts`: `chordSyncRequest` and `notesSyncRequest` (what the chords page and the tab page send to the aligner).
 
-### Not built at all yet
+### Not built
 
-- A request form, and API routes for resolve and build.
-- The app using the verdicts. Today the UI shows every sync as if it were good; it should show `unsynced`, `synced-beats-unreliable` and `ok-unlisted-cut` honestly.
+- Audio fingerprinting (Chromaprint + AcoustID), the only real proof of a recording's identity: see *What the recording gates do NOT prove*.
+- A `label` provenance: nothing tells a label's account from anyone else's yet.
+
+(The request form, its job runner and API, and the app showing every verdict honestly are built by the app: `server/songs/`, `src/`.)
