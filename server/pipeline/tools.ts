@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecipeTools } from './recipe';
-import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SHIFTS } from '../audio';
+import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS } from '../audio';
 import { DEMUCS_ENV, PY, run, sha256, STEMS4, STEMS6 } from './run';
 
 const first = (s: string) => s.trim().split('\n')[0]?.trim() ?? '';
@@ -43,6 +43,7 @@ export function toolVersions(id?: string): Promise<RecipeTools> {
       demucsModel: 'htdemucs_6s (mixer, chords) + htdemucs (tab aligner)',
       demucsDevice: 'mps',
       demucsShifts: DEMUCS_SHIFTS,
+      demucsSeed: DEMUCS_SEED,
       audioEnvLock: lockOf(AUDIO_REQUIREMENTS),
       demucsEnvLock: lockOf(DEMUCS_REQUIREMENTS),
     };
@@ -73,7 +74,7 @@ export function toolMismatches(pinned: RecipeTools, actual: RecipeTools): string
 
 /** What can still make two builds of the same recipe differ (listed in every report). */
 export const NONDETERMINISM = [
-  'Demucs runs with --shifts 0 (no random time shift), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).',
+  'Demucs averages 2 time-shifted passes with its random generators seeded (scripts/demucs_seeded.py), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).',
   'Recordings are downloaded again only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have another sha256 (checked against the recipe; verify says so).',
   'Songsterr and flat.io serve only their latest revision, and UG sheets can be edited: the build checks the revision and the content hash against the recipe but cannot fetch an older one.',
   'ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording and encodes the 4-stem mp3s and a requester file.',

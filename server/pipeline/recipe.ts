@@ -147,6 +147,7 @@ export interface RecipeTools {
   demucsDevice: string;
   demucsShifts: number;
   numba?: string | null;
+  demucsSeed?: number;
   /** sha256 (12 hex) of scripts/requirements-audio.txt / -demucs.txt: the exact Python packages. */
   audioEnvLock?: string;
   demucsEnvLock?: string;
@@ -299,6 +300,7 @@ export const RECIPE_SCHEMA: Schema = {
       demucsDevice: str,
       demucsShifts: int,
       numba: nullable(str),
+      demucsSeed: int,
       audioEnvLock: str,
       demucsEnvLock: str,
     }, ['python', 'librosa', 'numpy', 'scipy', 'demucs', 'torch', 'ffmpeg', 'ytDlp', 'node', 'demucsModel', 'demucsDevice', 'demucsShifts']),

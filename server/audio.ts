@@ -37,12 +37,16 @@ export const DEMUCS_REQUIREMENTS = 'scripts/requirements-demucs.txt';
 export const PY = ['run', '--quiet', '--python', PYTHON, '--with-requirements', AUDIO_REQUIREMENTS, 'python'];
 /** uv arguments for Demucs' Python environment, up to `python` (scripts/requirements-demucs.txt). */
 export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-requirements', DEMUCS_REQUIREMENTS, 'python'];
-const DEMUCS = [...DEMUCS_ENV, '-m', 'demucs'];
 /**
- * Demucs' random time shifts: 0 makes a split repeatable on the same device (its default, 1, shifts
- * the input by a random offset every run). Measured in milestone 2: see docs/song-pipeline.md.
+ * Demucs' time shifts: the average of DEMUCS_SHIFTS passes, each with the input shifted by a random
+ * offset, made repeatable by seeding its generators (scripts/demucs_seeded.py). Its default (1
+ * unseeded shift) gives different stems every run; 0 shifts is repeatable but measured lower on
+ * First Love's sung-pitch match (0.683 vs 0.714–0.738); 2 seeded shifts are repeatable and 0.734,
+ * for ~20% more time. See docs/song-pipeline.md, Determinism.
  */
-export const DEMUCS_SHIFTS = 0;
+export const DEMUCS_SHIFTS = 2;
+export const DEMUCS_SEED = 0;
+const DEMUCS = [...DEMUCS_ENV, 'scripts/demucs_seeded.py', String(DEMUCS_SEED)];
 export const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
 
 export class AudioError extends Error {
@@ -395,7 +399,7 @@ export function ensureStems(id: string): Promise<string[]> {
       device = 'cpu';
       await demucs('cpu');
     }
-    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seconds: Math.round((Date.now() - t0) / 1000) }));
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
   });
 }
@@ -500,7 +504,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
         device = 'cpu';
         await demucs('cpu');
       }
-      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seconds: Math.round((Date.now() - t0) / 1000) }));
+      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
     } finally {
       rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
     }
