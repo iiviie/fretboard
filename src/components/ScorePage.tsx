@@ -1181,7 +1181,7 @@ const Tape = memo(
       );
       return out;
     }, [lyrics, t0, t1]); // eslint-disable-line react-hooks/exhaustive-deps
-    const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m).toLowerCase() : pcName(m)));
+    const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m, true).toLowerCase() : pcName(m, true)));
 
     // Outside the tab's part of the recording, a quiet note on the empty staff says where the tab is.
     const note = useRef<HTMLDivElement>(null);
@@ -1394,7 +1394,7 @@ const ScoreTab = memo(
     const y = (s: number) => top + 8 + (strings - 1 - s) * ROW;
     const staffBottom = y(0);
     const height = staffBottom + 14 + STEM + 10;
-    const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m).toLowerCase() : pcName(m)));
+    const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m, true).toLowerCase() : pcName(m, true)));
 
     // Each chord name in the row where it falls (the one already sounding at the top is carried in).
     const rowChords = useMemo(() => {
