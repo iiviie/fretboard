@@ -47,7 +47,7 @@ export interface RecordingCandidate {
   /** What happened to it: chosen, failed its probe (why), not tried (why). */
   decision?: string;
   /** Its key (chord scan) against the sheet's declared shift. */
-  keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string };
+  keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string; sheetUrl?: string };
   /** Who uploaded it, and the uploader's account slug. */
   provenance?: 'artist' | 'label' | 'requester' | 'third-party';
   uploaderSlug?: string;
@@ -88,7 +88,7 @@ export interface RecipeRecording {
    * independent evidence lets a key that differs from the sheet's stand (the requester; a second
    * upload in that key; another version of the sheet). Without it the scan never overrides the sheet.
    */
-  keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string };
+  keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string; sheetUrl?: string };
   /**
    * Who uploaded it: the artist (uploader or account is the artist's), the requester, or a third
    * party. No gate proves a third-party upload is the original recording: it is only made likely.
@@ -234,7 +234,7 @@ const YOUTUBE_PIN = obj({
   channelKind: { enum: ['topic', 'vevo', 'channel', null] },
 });
 const VERSION_MATCH = nullable(obj({ source: str, kind: str, durationSec: num, off: num, primary: { type: 'boolean' } }, ['source', 'kind', 'durationSec', 'off']));
-const KEY_CHECK = obj({ sheetShift: int, scanShift: int, margin: num, vouchedBy: str }, ['sheetShift', 'scanShift', 'margin']);
+const KEY_CHECK = obj({ sheetShift: int, scanShift: int, margin: num, vouchedBy: str, sheetUrl: str }, ['sheetShift', 'scanShift', 'margin']);
 const CANDIDATE = obj(
   {
     title: str,

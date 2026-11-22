@@ -73,6 +73,10 @@ export function writeSong(recipe: Recipe, report: Report, dir = SONGS_OUT) {
   writeAtomic(join(dir, `${recipe.canonical.id}.report.json`), report);
 }
 
+/** Whether a request keeps the song's chord sheet through the repairs: it had one, and the chords aren't chosen again. */
+export const keepsSheet = (existing: Recipe | null, refresh: RefreshPart[], resolved: Recipe) =>
+  !!existing?.chords && !refresh.includes('chords') && resolved.chords?.url === existing.chords.url;
+
 export interface RequestOptions extends Omit<ResolveOptions, 'existing' | 'log' | 'refresh' | 'onStage'> {
   /** Choose these again even though the song's recipe pins them ('all': everything). */
   refresh?: (RefreshPart | 'all')[];
@@ -97,7 +101,9 @@ export async function requestSong(artist: string, title: string, opts: RequestOp
   const parts: RefreshPart[] = ['reference', 'recording', 'chords', 'tab'];
   const refresh = (opts.refresh ?? []).includes('all') ? parts : ((opts.refresh ?? []) as RefreshPart[]);
   const recipe = await resolveSong(artist, title, { ...opts, existing, refresh, log, onStage });
-  await repairSong(recipe, log, onStage);
+  // The song's own chord sheet stays unless the chords are chosen again: a recording-only refresh
+  // never swaps it for another version (Iss Tarah's 6168377 became 6186683 that way).
+  await repairSong(recipe, log, onStage, { keepSheet: keepsSheet(existing, refresh, recipe) });
   recipe.tools = await toolVersions(id);
   const v = validateRecipe(recipe);
   if (!v.ok) throw new Error(`resolve made an invalid recipe:\n  ${v.errors.join('\n  ')}`);

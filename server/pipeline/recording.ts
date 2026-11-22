@@ -103,6 +103,8 @@ export interface KeyCheck {
   scanShift: number;
   margin: number;
   vouchedBy?: string;
+  /** The sheet it was measured against. */
+  sheetUrl?: string;
 }
 
 /** The recording's key disagrees with the sheet's clearly: probably another performance. */

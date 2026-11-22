@@ -159,7 +159,7 @@ async function chordsFor(url: string, because: string): Promise<RecipeChords> {
  * recording that passed, up to 2 more Ultimate Guitar versions of the same song (artist AND title
  * matched), the first that passes every gate. What was tried goes into recipe.chords.
  */
-export async function repairChords(recipe: Recipe, log: Log): Promise<Report | null> {
+export async function repairChords(recipe: Recipe, log: Log, keepSheet = false): Promise<Report | null> {
   if (recipe.chords && !recipe.chords.chroma) {
     recipe.chords.chroma = 'harmonic';
     note((recipe.chords.repairs ??= []), 'pitch read from the harmonic stems (mix − drums − vocals)');
@@ -170,6 +170,12 @@ export async function repairChords(recipe: Recipe, log: Log): Promise<Report | n
   if (chordsUsable(r) || r.overall.recording === 'fail' || r.stages.chords.status === 'skipped') return r;
   if (recipe.requesterLinks.chords) {
     note(recipe.chords.repairs!, 'other versions not tried: the requester linked this sheet');
+    return r;
+  }
+  if (keepSheet) {
+    // A request that refreshes the recording only keeps the song's chord sheet: another version is
+    // chosen only when the chords are chosen again (refresh chords), never as a side effect.
+    note(recipe.chords.repairs!, 'other versions not tried: the song keeps its sheet (request with the chords refreshed to choose another)');
     return r;
   }
   const first = recipe.chords;
@@ -262,9 +268,9 @@ export async function repairTab(recipe: Recipe, log: Log): Promise<Report | null
  * Every repair, in order, on a recipe (changed in place); then the caller builds as usual.
  * `progress`: called with each measuring build's stage and lines.
  */
-export async function repairSong(recipe: Recipe, log: (s: string) => void, progress?: BuildOptions['onStage']): Promise<Recipe> {
+export async function repairSong(recipe: Recipe, log: (s: string) => void, progress?: BuildOptions['onStage'], opts: { keepSheet?: boolean } = {}): Promise<Recipe> {
   const l: Log = Object.assign((s: string) => log(s), { onStage: progress });
-  await repairChords(recipe, l);
+  await repairChords(recipe, l, opts.keepSheet);
   await repairTab(recipe, l);
   return recipe;
 }

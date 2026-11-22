@@ -412,7 +412,8 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     };
     const r = await buildSong(prov, (l) => log0(`    ${l}`), { audio: file, only: ['reference', 'recording', 'chords'], onStage: opts.onStage });
     const scan = r.stages.chords.measurements.scan as { bestShift: number; margin: number } | undefined;
-    return scan ? { sheetShift, scanShift: scan.bestShift > 6 ? scan.bestShift - 12 : scan.bestShift, margin: scan.margin } : null;
+    // Which sheet it was measured against: a later chord repair may choose another version.
+    return scan ? { sheetShift, scanShift: scan.bestShift > 6 ? scan.bestShift - 12 : scan.bestShift, margin: scan.margin, sheetUrl: base.chords.url } : null;
   };
   // Another version of the sheet that SOUNDS in the key the recording is in vouches for it: each
   // sheet's chords moved by its own declared shift and compared as pitch-class profiles (shift

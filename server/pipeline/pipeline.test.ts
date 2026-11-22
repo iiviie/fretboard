@@ -468,3 +468,18 @@ describe('the transpose a page shows', () => {
     expect(displayTranspose(6, 0)).toBe(6);
   });
 });
+
+describe('a recording-only request keeps the chord sheet', () => {
+  it('lets the repairs try other sheet versions only when the chords are chosen again', async () => {
+    const { keepsSheet } = await import('./song');
+    const old = recipe();
+    if (!old.chords) return; // the fixture always has a sheet
+    const same = recipe();
+    expect(keepsSheet(old, ['recording'], same)).toBe(true);
+    expect(keepsSheet(old, ['recording', 'chords'], same)).toBe(false);
+    expect(keepsSheet(null, ['recording'], same)).toBe(false);
+    // A new link for the sheet is a new choice.
+    const linked = { ...same, chords: { ...same.chords!, url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-2' } };
+    expect(keepsSheet(old, ['recording'], linked)).toBe(false);
+  });
+});
