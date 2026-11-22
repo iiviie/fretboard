@@ -58,24 +58,96 @@
       }
     ]
   },
-  "recording": null,
+  "recording": {
+    "url": "https://www.youtube.com/watch?v=s4fYA_wkta8",
+    "title": "Chaar Diwaari ft. Sonu Nigam - Iss Tarah | Parvana EP | Def Jam India",
+    "uploader": "Chaar Diwaari",
+    "durationSec": 324,
+    "sha256": "eeee9b87c8bfe3d77458826c859a571692a1d2b5a31304dd0c662130ed108495",
+    "chosenBecause": "the requester supplied it; probe: 323.5 s matches the youtube lyric upload / upload 324 s (-0.2%), in tune (-0.01)",
+    "candidatesConsidered": [
+      {
+        "title": "Chaar Diwaari ft. Sonu Nigam - Iss Tarah | Parvana EP | Def Jam India",
+        "uploader": "Chaar Diwaari",
+        "url": "https://www.youtube.com/watch?v=s4fYA_wkta8",
+        "durationSec": 324,
+        "score": 0,
+        "chosen": true,
+        "rank": null,
+        "probe": {
+          "sha256": "eeee9b87c8bfe3d77458826c859a571692a1d2b5a31304dd0c662130ed108495",
+          "durationSec": 323.512,
+          "tuningOffsetSemitones": -0.01,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "lyric upload / upload",
+            "durationSec": 324,
+            "off": -0.002,
+            "primary": true
+          },
+          "nearestOff": -0.002,
+          "passes": true
+        },
+        "decision": "chosen: the requester supplied it"
+      }
+    ],
+    "origin": "requester",
+    "provenance": "requester",
+    "keyCheck": {
+      "sheetShift": 4,
+      "scanShift": 4,
+      "margin": 0.041,
+      "vouchedBy": "the requester supplied this recording"
+    },
+    "youtube": {
+      "videoId": "s4fYA_wkta8",
+      "channel": "Chaar Diwaari",
+      "channelId": "UChcQJLK_3KJzU0Ye7l1LQ9A",
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 140.5
+      },
+      "sourceSha256": "0f80ce80fbef2a387e6724be03b2f67dda0548d3a28a79ad5671ebaa8989a816",
+      "channelProvenance": "artist",
+      "channelKind": "channel"
+    }
+  },
   "chords": {
-    "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
-    "version": 1,
+    "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6186683",
+    "version": 2,
     "type": "Chords",
-    "rating": 3.934,
-    "votes": 6,
-    "contentSha256": "8a166b078e72a462b7174dd7c0b480f7656a9e56b8e5a144177b24af7a9fc331",
-    "chosenBecause": "the version the app opens: UG search \"Chaar Diwaari Iss Tarah\", group \"chaar diwaari|iss tarah\", best of 3 chords version(s) by rating × votes (score 4.798)",
-    "capo": 4,
+    "rating": 0,
+    "votes": 0,
+    "contentSha256": "c5b56a06c0782bfe8d0f344e1c2f7615d01108f43dcd621a0e3bcf4748a79874",
+    "chosenBecause": "the version the app opens: UG search \"Chaar Diwaari Iss Tarah\", group \"chaar diwaari|iss tarah\", best of 3 chords version(s) by rating × votes (score 4.798); version 1 failed its gates, this is the next best by rating × votes (score 4)",
+    "capo": 0,
     "tuning": "E A D G B E",
     "tuningOffsetSemitones": 0,
-    "soundingShift": 4,
+    "soundingShift": 0,
     "shiftSource": "sheet",
     "shiftEvidence": [
-      "UG capo field: 4"
+      "no capo, standard tuning"
     ],
-    "chroma": "harmonic"
+    "chroma": "harmonic",
+    "repairs": [],
+    "versionsTried": [
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6168377",
+        "version": 1,
+        "rating": 3.934,
+        "votes": 6,
+        "outcome": "chords unsynced"
+      },
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/chaar-diwaari/iss-tarah-chords-6186683",
+        "version": 2,
+        "rating": 0,
+        "votes": 0,
+        "outcome": "chords synced-beats-unreliable"
+      }
+    ]
   },
   "tab": null,
   "tools": {
@@ -96,58 +168,8 @@
     "audioEnvLock": "93b290532178",
     "demucsEnvLock": "b93e7172a4c3"
   },
-  "requesterLinks": {},
-  "resolvedAt": "2026-11-22T02:23:15.813Z",
-  "recordingNone": {
-    "message": "No recording of this song matching its known lengths (5:23, 5:24) was found: SoundCloud had 4 results; 3 of them are not the original (short, remix); none was close enough to try. YouTube lists the song, but downloads from YouTube are blocked here. The chords and tab can still be played with the synth. To line them up with the record, supply a recording: `npm run song -- resolve \"Chaar Diwaari\" \"Iss Tarah\" --audio <audio file or link>`.",
-    "candidatesConsidered": [
-      {
-        "title": "Iss Tarah (cover) Chaar Diwaari ft. Sonu Nigam - kya maine koi mangi dua",
-        "uploader": "Subrat Kumar Pattanaik",
-        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-cover-chaar-diwaari",
-        "durationSec": 34.62,
-        "score": 1.5,
-        "rejected": "short",
-        "chosen": false,
-        "rank": null,
-        "versionMatch": null,
-        "decision": "not tried: short"
-      },
-      {
-        "title": "crush iss tarah - 2hollis 4diwaari",
-        "uploader": "k0nkankanya",
-        "url": "https://soundcloud.com/k0nkankanya/crush-iss-tarah-2hollis",
-        "durationSec": 255.278,
-        "score": 1,
-        "chosen": false,
-        "rank": null,
-        "versionMatch": null,
-        "decision": "not tried: listed length 255.278 s is -21% from the nearest known version: it can't be the song or an unlisted cut"
-      },
-      {
-        "title": "Iss Tarah (T-Raj Flip)",
-        "uploader": "T-Raj",
-        "url": "https://soundcloud.com/musicbytraj/isstarahflip",
-        "durationSec": 202.481,
-        "score": 1,
-        "rejected": "remix: \"flip\"",
-        "chosen": false,
-        "rank": null,
-        "versionMatch": null,
-        "decision": "not tried: remix: \"flip\""
-      },
-      {
-        "title": "Iss Tarah (from Chaar Diwari) - acoustic (female) - kya maine koi maangi dua",
-        "uploader": "Subrat Kumar Pattanaik",
-        "url": "https://soundcloud.com/subrat-patnaik-5949901/iss-tarah-from-chaar-diwari",
-        "durationSec": 60.232,
-        "score": 1,
-        "rejected": "short",
-        "chosen": false,
-        "rank": null,
-        "versionMatch": null,
-        "decision": "not tried: short"
-      }
-    ]
-  }
+  "requesterLinks": {
+    "audio": "https://www.youtube.com/watch?v=s4fYA_wkta8"
+  },
+  "resolvedAt": "2026-11-22T10:34:55.880Z"
 }
