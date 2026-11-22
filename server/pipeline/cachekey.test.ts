@@ -28,3 +28,21 @@ describe('cache keys', () => {
     expect(await contentKeyOf({ dir: d })).not.toEqual(before);
   });
 });
+
+describe('the Demucs lock', () => {
+  it('runs one at a time and takes over a lock whose process is gone', async () => {
+    const { withDemucsLock } = await import('../audio');
+    const lock = join(mkdtempSync(join(tmpdir(), 'lock-')), 'demucs.lock');
+    const order: string[] = [];
+    const job = (name: string) => withDemucsLock(async () => {
+      order.push(`${name} in`);
+      await new Promise((r) => setTimeout(r, 30));
+      order.push(`${name} out`);
+    }, lock, 5);
+    await Promise.all([job('a'), job('b')]);
+    expect(order).toEqual(['a in', 'a out', 'b in', 'b out']);
+    writeFileSync(lock, JSON.stringify({ pid: 999999, at: Date.now() }));
+    await withDemucsLock(async () => order.push('c'), lock, 5);
+    expect(order.at(-1)).toBe('c');
+  });
+});

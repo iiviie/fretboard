@@ -4,7 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, createReadStream, existsSync, openSync, writeSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
@@ -143,6 +143,53 @@ export async function searchSoundCloud(artist: string, title: string, n = 15): P
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l));
+}
+
+/**
+ * One Demucs run at a time on this machine, across processes (the dev server's split button and a
+ * song job's worker): `.cache/demucs.lock` holds the running process's pid and start time. A lock
+ * whose process is gone, or older than DEMUCS_LOCK_STALE_MS, is taken over.
+ */
+const DEMUCS_LOCK = join(CACHE, 'demucs.lock');
+export const DEMUCS_LOCK_STALE_MS = 2 * 3600_000;
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+export async function withDemucsLock<T>(fn: () => Promise<T>, lockFile = DEMUCS_LOCK, waitMs = 2000): Promise<T> {
+  mkdirSync(join(lockFile, '..'), { recursive: true });
+  for (;;) {
+    try {
+      const fd = openSync(lockFile, 'wx');
+      writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      closeSync(fd);
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      let held: { pid?: number; at?: number } = {};
+      try {
+        held = JSON.parse(readFileSync(lockFile, 'utf8'));
+      } catch {
+        /* being written: wait */
+      }
+      const stale = (held.pid !== undefined && !alive(held.pid)) || (held.at !== undefined && Date.now() - held.at > DEMUCS_LOCK_STALE_MS);
+      if (stale) rmSync(lockFile, { force: true });
+      else await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      if (JSON.parse(readFileSync(lockFile, 'utf8')).pid === process.pid) rmSync(lockFile, { force: true });
+    } catch {
+      /* already gone */
+    }
+  }
 }
 
 const inflight = new Map<string, Promise<unknown>>();
@@ -402,13 +449,15 @@ export function ensureStems(id: string): Promise<string[]> {
     const demucs = (dev: string) =>
       run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
     let device = 'mps';
-    try {
-      await demucs('mps');
-    } catch (e) {
-      console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
-      device = 'cpu';
-      await demucs('cpu');
-    }
+    await withDemucsLock(async () => {
+      try {
+        await demucs('mps');
+      } catch (e) {
+        console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
+        device = 'cpu';
+        await demucs('cpu');
+      }
+    });
     writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
   });
@@ -506,14 +555,16 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
             if (p !== null) progress(0.02 + 0.88 * p);
           },
         });
-      try {
-        // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
-        await demucs('mps');
-      } catch (e) {
-        console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
-        device = 'cpu';
-        await demucs('cpu');
-      }
+      await withDemucsLock(async () => {
+        try {
+          // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
+          await demucs('mps');
+        } catch (e) {
+          console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
+          device = 'cpu';
+          await demucs('cpu');
+        }
+      });
       writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
     } finally {
       rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
