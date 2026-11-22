@@ -3365,3 +3365,40 @@ button.step-val:hover {
   text-decoration-color: var(--line-strong);
   text-underline-offset: 3px;
 }
+
+/* A pulse that never fades below 3:1 against the page (dim text at 80%). */
+.pulse-soft {
+  animation: pulse-soft 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* One quiet line in the list: "6 waiting", "2 more couldn't be finished". */
+.row-line {
+  margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  flex: none;
+}
+
+.songs > .job-row {
+  flex: none;
+}
+
+.req-queue {
+  margin-top: 36px;
+  max-height: 36vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.req-queue .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 20px;
+}

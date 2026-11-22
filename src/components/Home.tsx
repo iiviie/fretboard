@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
-import { destinationFor, hrefFor } from '../lib/routes';
+import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
 import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, type CatalogEntry, type JobView } from '../lib/songs';
 import { getRecent } from '../lib/storage';
 import { Hint } from './Controls';
@@ -65,7 +65,8 @@ export function jobNote(j: JobView): string {
 
 /** What a song's row says beside it, dim; nothing at all for a song that follows its recording. */
 function Note({ text, hint, pending }: { text: string | null; hint?: string; pending?: boolean }) {
-  const span = <span className={`row-note ${pending ? 'pulse' : ''}`}>{text ?? ''}</span>;
+  // Pulsing, its dimmest frame still reads (≥ 3:1): a gentler pulse than elsewhere.
+  const span = <span className={`row-note ${pending ? 'pulse-soft' : ''}`}>{text ?? ''}</span>;
   return hint ? (
     <Hint text={hint} side="bottom">
       {span}
@@ -83,6 +84,37 @@ const NOTE_HINTS: Record<string, string> = {
   'recording looks wrong': 'The recording found doesn’t match the song, so nothing follows it. Its page says how to add another.',
 };
 
+/** What was typed, as the request form's names. */
+function typed(q: string): Record<string, string> {
+  if (!q.trim()) return {};
+  const { artist, title } = splitQuery(q);
+  return artist ? { artist, title } : { title };
+}
+
+/** A request's row: where it is, a way to it, and (finished) a way to dismiss it. */
+function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
+  const working = j.state === 'queued' || j.state === 'running';
+  return (
+    <div className="row job-row">
+      <a className="row-main" href={hrefFor.request({ job: j.id })}>
+        <span className="row-title">{j.title}</span>
+        <span className="row-sub">{j.artist}</span>
+      </a>
+      <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={j.state === 'running'} />
+      <span className="row-views">
+        <a href={hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
+        {!working && (
+          <Hint text="Take it off the list." side="bottom">
+            <button className="text-btn row-x" onClick={() => dismissJob(j.id).then(reload, reload)} aria-label={`Dismiss the request for ${j.title}`}>
+              ×
+            </button>
+          </Hint>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export default function Home() {
   const [q, setQ] = useState('');
   const { cat, offline, reload } = useCatalog();
@@ -95,7 +127,14 @@ export default function Home() {
     .filter((id): id is string => !!id);
   // Typing filters the list (Enter still searches the web).
   const songs = filterSongs(orderSongs(all, opened), q);
+  // Requests: only the one being worked on gets a row above the songs; the waiting ones are one line;
+  // the ones that couldn't be finished come after the songs, two at most. Songs always come first.
   const jobs = filterSongs((cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId)), q);
+  const allJobs = cat?.jobs ?? [];
+  const running = jobs.find((j) => j.state === 'running') ?? null;
+  const waitingN = allJobs.filter((j) => j.state === 'queued').length;
+  const failed = jobs.filter((j) => j.state === 'failed');
+  const jobState = (id: string | null) => allJobs.find((j) => j.id === id)?.state ?? null;
   // Recent songs that aren't in the list above (another version of one of them is: it's there).
   // Until the catalog is known, which recents are catalog songs isn't: show none rather than flash them.
   const recent = (cat || offline ? getRecent() : [])
@@ -134,34 +173,22 @@ export default function Home() {
       <section className="list songs">
         <h2 className="label">songs</h2>
         {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
+        {running && <JobRow j={running} reload={reload} />}
+        {waitingN > 0 && (
+          <p className="row-line">
+            <a className="link" href={hrefFor.request({ queue: '1' })}>
+              {waitingN} waiting
+            </a>
+          </p>
+        )}
         <div className="song-rows" ref={list}>
-          {jobs.map((j) => {
-            const working = j.state === 'queued' || j.state === 'running';
-            return (
-              <div key={j.id} className="row">
-                <a className="row-main" href={hrefFor.request({ job: j.id })}>
-                  <span className="row-title">{j.title}</span>
-                  <span className="row-sub">{j.artist}</span>
-                </a>
-                <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={working} />
-                <span className="row-views">
-                  <a href={hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
-                  {!working && (
-                    <button className="text-btn row-x" onClick={() => dismissJob(j.id).then(reload, reload)} aria-label={`Dismiss the request for ${j.title}`} title="dismiss">
-                      ×
-                    </button>
-                  )}
-                </span>
-              </div>
-            );
-          })}
           {songs.map((s) => (
             <div key={s.id} className="row">
               <a className="row-main" href={s.views[0]?.href ?? '#/'}>
                 <span className="row-title">{s.title}</span>
                 <span className="row-sub">{s.artist}</span>
               </a>
-              <Note text={s.job ? 'being checked…' : s.note} hint={s.note ? NOTE_HINTS[s.note] : undefined} pending={!!s.job} />
+              <Note text={s.job ? (jobState(s.job) === 'running' ? 'request running' : 'request waiting') : s.note} hint={s.note ? NOTE_HINTS[s.note] : undefined} pending={jobState(s.job) === 'running'} />
               <span className="row-views">
                 {s.views.map((v) => (
                   <a key={v.label} href={v.href}>
@@ -171,6 +198,16 @@ export default function Home() {
               </span>
             </div>
           ))}
+          {failed.slice(0, 2).map((j) => (
+            <JobRow key={j.id} j={j} reload={reload} />
+          ))}
+          {failed.length > 2 && (
+            <p className="row-line">
+              <a className="link" href={hrefFor.request({ queue: '1' })}>
+                {failed.length - 2} more couldn’t be finished
+              </a>
+            </p>
+          )}
           {q.trim() && !songs.length && !jobs.length && (
             <div className="row empty">
               <span className="row-sub">nothing in your songs matches · enter searches the web</span>
@@ -178,7 +215,8 @@ export default function Home() {
           )}
         </div>
         <p className="list-foot">
-          <a className="link" href={hrefFor.request()}>
+          {/* What was typed goes along. */}
+          <a className="link" href={hrefFor.request(typed(q))}>
             not here? request a song
           </a>
           {hidden > 0 && (
@@ -209,15 +247,13 @@ export default function Home() {
         </section>
       )}
 
+      {/* Only what works here. */}
       <footer className="keys">
         <span>
-          <kbd>⌘K</kbd> search
+          <kbd>⌘K</kbd> or <kbd>/</kbd> search anywhere
         </span>
         <span>
-          <kbd>space</kbd> play
-        </span>
-        <span>
-          <kbd>[</kbd> <kbd>]</kbd> transpose
+          <kbd>↵</kbd> search the web
         </span>
       </footer>
     </div>

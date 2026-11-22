@@ -322,6 +322,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
         </section>
       )}
       {jobError && <p className="note">{jobError}</p>}
+      {!job && params.queue && <Queue />}
 
       {showForm && (
         <form className="req-form" onSubmit={send} noValidate>
@@ -376,5 +377,45 @@ export default function RequestPage({ params }: { params: Record<string, string>
         </form>
       )}
     </div>
+  );
+}
+
+/** The requests being worked on, waiting, or that couldn't be finished (home links here). */
+function Queue() {
+  const [jobs, setJobs] = useState<JobView[] | null>(null);
+  useEffect(() => {
+    let stop = false;
+    let t = 0;
+    const get = () =>
+      loadCatalog(true).then(
+        (c) => {
+          if (stop) return;
+          setJobs(c.jobs);
+          if (c.jobs.some((j) => j.state === 'queued' || j.state === 'running')) t = window.setTimeout(get, 3000);
+        },
+        () => {},
+      );
+    get();
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+  }, []);
+  if (!jobs) return null;
+  const order = { running: 0, queued: 1, failed: 2, done: 3 } as const;
+  const list = [...jobs].sort((a, b) => order[a.state] - order[b.state] || a.position - b.position || a.createdAt - b.createdAt);
+  return (
+    <section className="list req-queue" aria-label="Requests">
+      <h2 className="label">{list.length ? 'requests' : 'no requests waiting'}</h2>
+      {list.map((j) => (
+        <div key={j.id} className="row">
+          <a className="row-main" href={hrefFor.request({ job: j.id })}>
+            <span className="row-title">{j.title}</span>
+            <span className="row-sub">{j.artist}</span>
+          </a>
+          <span className={`row-note ${j.state === 'running' ? 'pulse-soft' : ''}`}>{j.state === 'running' ? j.text : j.state === 'queued' ? `waiting · ${j.position} ahead` : 'couldn’t be finished'}</span>
+        </div>
+      ))}
+    </section>
   );
 }
