@@ -6,7 +6,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
 import { songsApi } from './songs/routes';
-import { AudioError, audioFile, ensureStems, ensureTrack, renderMix, serveFile, startStems, stemStatus, sync, trackInfo } from './audio';
+import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
 
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -202,18 +202,6 @@ export async function songsterrSearch(q: string): Promise<{ id: number; artist: 
   });
 }
 
-function body(req: IncomingMessage): Promise<string> {
-  return new Promise((ok, fail) => {
-    let s = '';
-    req.on('data', (d) => {
-      s += d;
-      if (s.length > 2_000_000) fail(new HttpError(413, 'Too large'));
-    });
-    req.on('end', () => ok(s));
-    req.on('error', fail);
-  });
-}
-
 function send(res: ServerResponse, status: number, body: unknown) {
   // Too late for a JSON answer once a file has started streaming: just drop the connection.
   if (res.headersSent) return void res.destroy();
@@ -248,12 +236,6 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       if (!q) return send(res, 400, { error: 'Missing q' });
       return send(res, 200, await songsterrSearch(q));
     }
-    if (u.pathname === '/api/track') {
-      const artist = (u.searchParams.get('artist') ?? '').trim();
-      const title = (u.searchParams.get('title') ?? '').trim();
-      if (!artist || !title) return send(res, 400, { error: 'Missing artist or title' });
-      return send(res, 200, await ensureTrack(artist, title));
-    }
     if (u.pathname.startsWith('/api/audio/')) {
       const [id, stem] = u.pathname.slice(11).split('/');
       const { file, type } = audioFile(id, stem);
@@ -285,9 +267,6 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       const id = u.searchParams.get('id') ?? '';
       if (!trackInfo(id)) return send(res, 404, { error: 'Unknown track' });
       return send(res, 200, { stems: await ensureStems(id) });
-    }
-    if (u.pathname === '/api/sync' && req.method === 'POST') {
-      return send(res, 200, await sync(JSON.parse(await body(req))));
     }
     if (u.pathname === '/api/youtube') {
       const q = (u.searchParams.get('q') ?? '').trim();

@@ -70,20 +70,9 @@ async function json<T>(res: Response): Promise<T> {
 /** What the last track lookup said about each track's stems, so the player can pick its source at once. */
 export const stemsKnownReady = new Map<string, boolean>();
 
-export const findTrack = (artist: string, title: string, signal?: AbortSignal) =>
-  fetch(`/api/track?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, { signal })
-    .then((r) => json<Track>(r))
-    .then((t) => {
-      stemsKnownReady.set(t.id, !!t.stemsReady);
-      return t;
-    });
-
 /** The mixer's stems: status, or start splitting them (returns at once; poll the status). */
 export const stemStatus = (id: string, signal?: AbortSignal) => fetch(`/api/stems/${id}`, { signal }).then((r) => json<StemStatus>(r));
 export const splitStems = (id: string) => fetch(`/api/stems/${id}`, { method: 'POST' }).then((r) => json<StemStatus>(r));
-
-export const syncRequest = <T>(body: object, signal?: AbortSignal) =>
-  fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }).then((r) => json<T>(r));
 
 export const audioUrl = (id: string, stem?: string) => `/api/audio/${id}${stem ? `/${stem}` : ''}`;
 
