@@ -3,8 +3,8 @@
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T03:51:50.594Z",
-  "recipeHash": "1378994946e0b4b1",
+  "builtAt": "2026-11-22T04:03:02.050Z",
+  "recipeHash": "31b8c4460968a79e",
   "stages": {
     "reference": {
       "status": "pass",
@@ -629,7 +629,7 @@
         }
       ],
       "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 0.4
+      "seconds": 0.3
     },
     "tab": {
       "status": "pass",
@@ -869,7 +869,7 @@
         }
       ],
       "message": "The tab (Daron Malakian | Jackson Randy Rhoads V | Lead Guitar) lines up with the recording.",
-      "seconds": 0.4
+      "seconds": 0.3
     }
   },
   "overall": {

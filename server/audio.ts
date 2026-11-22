@@ -281,6 +281,8 @@ export function ensureTrack(artist: string, title: string): Promise<TrackInfo> {
  */
 export interface PinnedRecording {
   url: string;
+  /** A stable address for the same file, tried when `url` fails. */
+  apiUrl?: string;
   sha256: string;
   title: string;
   uploader: string;
@@ -294,7 +296,15 @@ export async function ensurePinnedTrack(id: string, rec: PinnedRecording, song: 
   if (have && (have.source.url === rec.url || (await fileSha256(join(AUDIO, `${id}.m4a`))) === rec.sha256)) return have;
   if (/^file:/.test(rec.url)) throw new AudioError(404, 'This song’s recording was a file the requester supplied; it isn’t in the cache any more.');
   const tmp = join(TMP, 'pinned');
-  const got = await downloadTrack(id, rec.url, { duration: rec.durationSec, artist, title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } }, tmp);
+  const meta = { duration: rec.durationSec, artist, title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } };
+  let got: TrackInfo;
+  try {
+    got = await downloadTrack(id, rec.url, meta, tmp);
+  } catch (e) {
+    // The page may have moved (an uploader renaming their account): the same file by its stable id.
+    if (!rec.apiUrl) throw new Error(`The pinned recording ${rec.url} can't be downloaded any more (${(e as Error).message.replace(/^.*ERROR: /, '').slice(0, 160)})`);
+    got = await downloadTrack(id, rec.apiUrl, meta, tmp);
+  }
   try {
     return await installTrack(id, join(tmp, `${id}.m4a`), { duration: got.duration, artist, title, source: got.source });
   } finally {

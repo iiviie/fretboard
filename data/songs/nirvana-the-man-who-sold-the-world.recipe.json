@@ -88,6 +88,7 @@
   },
   "recording": {
     "url": "https://soundcloud.com/lithiumnirvana/the-man-who-sold-the-world",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A139371664",
     "title": "The Man Who Sold The World",
     "uploader": "Lithium/Nirvana",
     "durationSec": 209.861,

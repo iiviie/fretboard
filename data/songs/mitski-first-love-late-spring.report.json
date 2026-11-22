@@ -3,8 +3,8 @@
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T03:51:49.751Z",
-  "recipeHash": "10dba9ec23d23f04",
+  "builtAt": "2026-11-22T04:03:01.356Z",
+  "recipeHash": "cae4c5fe7ea8fe1a",
   "stages": {
     "reference": {
       "status": "pass",
@@ -522,7 +522,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.4
+      "seconds": 0.3
     },
     "tab": {
       "status": "pass",

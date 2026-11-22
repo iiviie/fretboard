@@ -79,12 +79,13 @@
     ]
   },
   "recording": {
-    "url": "https://soundcloud.com/doubledoublewhammy/mitski-first-love-late-spring",
+    "url": "https://soundcloud.com/double-double-whammy/mitski-first-love-late-spring",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A143470167",
     "title": "Mitski :: First Love / Late Spring",
     "uploader": "Double Double Whammy",
     "durationSec": 280.392,
     "sha256": "4d035c5c8a14a6713d8675c811377e6d61d7992ea55aa91f84ec49cbce3ff3ad",
-    "chosenBecause": "already cached: the recording the app plays for this song today",
+    "chosenBecause": "rank 1 of 1 SoundCloud candidates (its listed length matched a known version); probe: 280.4 s matches the youtube official audio 279.5 s (+0.3%), in tune (0)",
     "candidatesConsidered": [
       {
         "title": "Mitski :: First Love / Late Spring",
@@ -92,31 +93,28 @@
         "url": "https://soundcloud.com/double-double-whammy/mitski-first-love-late-spring",
         "durationSec": 280.392,
         "score": 1.5,
-        "chosen": true
-      },
-      {
-        "title": "Mitski - First love/Late spring(podcast version)",
-        "uploader": "雪",
-        "url": "https://soundcloud.com/qrc7vmdky2js/mitski-first-love-late-spring",
-        "durationSec": 107.879,
-        "score": 1.5,
-        "chosen": false
-      },
-      {
-        "title": "Mitski - First Love Late Spring Acoustic",
-        "uploader": "Draxell Eden",
-        "url": "https://soundcloud.com/user-152667230/mitski-first-love-late-spring-cover",
-        "durationSec": 257.598,
-        "score": 1.5,
-        "chosen": false
-      },
-      {
-        "title": "𝙼𝚒𝚝𝚜𝚔𝚒 - 𝙵𝚒𝚛𝚜𝚝 𝙻𝚘𝚟𝚎 / 𝙻𝚊𝚝𝚎 𝚂𝚙𝚛𝚒𝚗𝚐 𝚜𝚕𝚘𝚠𝚎𝚍",
-        "uploader": "t o u k a",
-        "url": "https://soundcloud.com/touka0/mitski-first-love-late-spring",
-        "durationSec": 307.705,
-        "score": 0.5,
-        "chosen": false
+        "chosen": true,
+        "rank": 1,
+        "versionMatch": {
+          "source": "youtube",
+          "kind": "official audio",
+          "durationSec": 279.5,
+          "off": 0.003
+        },
+        "probe": {
+          "sha256": "4d035c5c8a14a6713d8675c811377e6d61d7992ea55aa91f84ec49cbce3ff3ad",
+          "durationSec": 280.393,
+          "tuningOffsetSemitones": 0,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "official audio",
+            "durationSec": 279.5,
+            "off": 0.003
+          },
+          "nearestOff": 0.003,
+          "passes": true
+        },
+        "decision": "chosen: 280.4 s matches the youtube official audio 279.5 s (+0.3%), in tune (0)"
       },
       {
         "title": "First Love/Late Spring",
@@ -125,79 +123,22 @@
         "durationSec": 30,
         "score": 2,
         "rejected": "short",
-        "chosen": false
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: short"
       },
       {
-        "title": "Live at Brooklyn Magazine Mitski, First Love Late Spring",
-        "uploader": "girlboss",
-        "url": "https://soundcloud.com/user-971906429/live-at-brooklyn-magazine",
-        "durationSec": 235.078,
+        "title": "Mitski - First Love Late Spring Acoustic",
+        "uploader": "Draxell Eden",
+        "url": "https://soundcloud.com/user-152667230/mitski-first-love-late-spring-cover",
+        "durationSec": 257.598,
         "score": 1.5,
-        "rejected": "reject:live",
-        "chosen": false
-      },
-      {
-        "title": "Mitski - First Love Late Spring (sped up)",
-        "uploader": "ezbw",
-        "url": "https://soundcloud.com/ezbw/mitski-first-love-late-spring-sped-up",
-        "durationSec": 224.926,
-        "score": 1.5,
-        "rejected": "reject:sped",
-        "chosen": false
-      },
-      {
-        "title": "Mitski -  First Love  Late Spring  (live)",
-        "uploader": "daughter of Cain",
-        "url": "https://soundcloud.com/xxcalliemariexx-777/mitski-first-love-late-spring",
-        "durationSec": 243.136,
-        "score": 1.5,
-        "rejected": "reject:live",
-        "chosen": false
-      },
-      {
-        "title": "first love / late spring - mitski [slowed n reverbed]",
-        "uploader": "max",
-        "url": "https://soundcloud.com/user-216166417/first-love-late-spring-mitski-slowed-n-reverbed",
-        "durationSec": 327.915,
-        "score": 1.5,
-        "rejected": "reject:slowed",
-        "chosen": false
-      },
-      {
-        "title": "Mitski - First Love Late Spring (Recorded Live for World Cafe)",
-        "uploader": "girlboss",
-        "url": "https://soundcloud.com/user-971906429/mitski-first-love-late-spring",
-        "durationSec": 243.136,
-        "score": 1.5,
-        "rejected": "reject:live",
-        "chosen": false
-      },
-      {
-        "title": "mitski - first love late spring [slowed + reverb]",
-        "uploader": "Frankssss",
-        "url": "https://soundcloud.com/francisco-boy-carrera/mitski-first-love-late-spring",
-        "durationSec": 330.512,
-        "score": 1.5,
-        "rejected": "reject:slowed",
-        "chosen": false
-      },
-      {
-        "title": "First Love / Late Spring (Nightcore / Sped Up) - Mitski",
-        "uploader": "cowkoi5",
-        "url": "https://soundcloud.com/cowkoi5/mitski-first-love-late-spring-nightcore",
-        "durationSec": 214.392,
-        "score": 1.5,
-        "rejected": "reject:nightcore",
-        "chosen": false
-      },
-      {
-        "title": "mitski ⟢ first love, late spring [slowed]",
-        "uploader": "𝖅̲𝐀𝐍𝐃𝐈𝐊.",
-        "url": "https://soundcloud.com/user-290278653/mitski-first-love-late-spring",
-        "durationSec": 307.757,
-        "score": 1.5,
-        "rejected": "reject:slowed",
-        "chosen": false
+        "rejected": "version: \"acoustic\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: version: \"acoustic\""
       },
       {
         "title": "first love/late spring- mitski (sped up)",
@@ -205,8 +146,71 @@
         "url": "https://soundcloud.com/ihrtclxriosongz/first-lovelate-spring-mitski-sped-up",
         "durationSec": 255.86,
         "score": 1.5,
-        "rejected": "reject:sped",
-        "chosen": false
+        "rejected": "speed: \"sped\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"sped\""
+      },
+      {
+        "title": "Mitski -  First Love  Late Spring  (live)",
+        "uploader": "daughter of Cain",
+        "url": "https://soundcloud.com/xxcalliemariexx-777/mitski-first-love-late-spring",
+        "durationSec": 243.136,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Mitski - First Love Late Spring (Recorded Live for World Cafe)",
+        "uploader": "girlboss",
+        "url": "https://soundcloud.com/user-971906429/mitski-first-love-late-spring",
+        "durationSec": 243.136,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "𝙼𝚒𝚝𝚜𝚔𝚒 - 𝙵𝚒𝚛𝚜𝚝 𝙻𝚘𝚟𝚎 / 𝙻𝚊𝚝𝚎 𝚂𝚙𝚛𝚒𝚗𝚐 𝚜𝚕𝚘𝚠𝚎𝚍",
+        "uploader": "t o u k a",
+        "url": "https://soundcloud.com/touka0/mitski-first-love-late-spring",
+        "durationSec": 307.705,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "mitski ⟢ first love, late spring [slowed]",
+        "uploader": "𝖅̲𝐀𝐍𝐃𝐈𝐊.",
+        "url": "https://soundcloud.com/user-290278653/mitski-first-love-late-spring",
+        "durationSec": 307.757,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "Live at Brooklyn Magazine Mitski, First Love Late Spring",
+        "uploader": "girlboss",
+        "url": "https://soundcloud.com/user-971906429/live-at-brooklyn-magazine",
+        "durationSec": 235.078,
+        "score": 1.5,
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: live: \"live\""
       },
       {
         "title": "Mitski ‘First Love/Late Spring’ Live Performance",
@@ -214,10 +218,74 @@
         "url": "https://soundcloud.com/president-of-justice-system/mitski-first-love-late-spring",
         "durationSec": 229.053,
         "score": 1.5,
-        "rejected": "reject:live",
-        "chosen": false
+        "rejected": "live: \"live\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: live: \"live\""
+      },
+      {
+        "title": "Mitski - First Love Late Spring (sped up)",
+        "uploader": "ezbw",
+        "url": "https://soundcloud.com/ezbw/mitski-first-love-late-spring-sped-up",
+        "durationSec": 224.926,
+        "score": 1.5,
+        "rejected": "speed: \"sped\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"sped\""
+      },
+      {
+        "title": "first love / late spring - mitski [slowed n reverbed]",
+        "uploader": "max",
+        "url": "https://soundcloud.com/user-216166417/first-love-late-spring-mitski-slowed-n-reverbed",
+        "durationSec": 327.915,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "mitski - first love late spring [slowed + reverb]",
+        "uploader": "Frankssss",
+        "url": "https://soundcloud.com/francisco-boy-carrera/mitski-first-love-late-spring",
+        "durationSec": 330.512,
+        "score": 1.5,
+        "rejected": "speed: \"slowed\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"slowed\""
+      },
+      {
+        "title": "First Love / Late Spring (Nightcore / Sped Up) - Mitski",
+        "uploader": "cowkoi5",
+        "url": "https://soundcloud.com/cowkoi5/mitski-first-love-late-spring-nightcore",
+        "durationSec": 214.392,
+        "score": 1.5,
+        "rejected": "speed: \"nightcore\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: speed: \"nightcore\""
+      },
+      {
+        "title": "Mitski - First love/Late spring(podcast version)",
+        "uploader": "雪",
+        "url": "https://soundcloud.com/qrc7vmdky2js/mitski-first-love-late-spring",
+        "durationSec": 107.879,
+        "score": 1.5,
+        "rejected": "version: \"podcast version\"",
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: version: \"podcast version\""
       }
-    ]
+    ],
+    "origin": "search"
   },
   "chords": {
     "url": "https://tabs.ultimate-guitar.com/tab/mitski/first-love-late-spring-chords-1752571",
@@ -270,5 +338,5 @@
     "demucsEnvLock": "b93e7172a4c3"
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-22T01:51:58.686Z"
+  "resolvedAt": "2026-11-22T04:02:33.837Z"
 }

@@ -81,6 +81,19 @@ export function compareReports(committed: Report, fresh: Report, tol = VERIFY_TO
                   ? `the transcription moved to revision ${g.value} (recipe ${g.threshold})`
                   : `${g.name}: ${g.value} (recipe ${g.threshold})`,
         });
+  // A stage that couldn't run at all: the recording can't be downloaded any more is upstream;
+  // everything after it is a consequence, not a difference of its own.
+  const crash = (s: (typeof STAGES)[number]) => fresh.stages[s].gates.find((g) => g.name === 'ran' && g.ok === false);
+  const recCrash = crash('recording');
+  if (recCrash) {
+    out.push({ kind: 'upstream', what: `the recording could not be fetched again: ${recCrash.value}` });
+    out.push({ kind: 'verdict', what: `nothing after the recording could be measured (overall: chords ${fresh.overall.chords}, tab ${fresh.overall.tab}, recording ${fresh.overall.recording})` });
+    return out;
+  }
+  for (const s of STAGES) {
+    const c = crash(s);
+    if (c) out.push({ kind: 'status', what: `${s} failed to run in the fresh build: ${c.value}` });
+  }
   if (committed.recipeHash !== fresh.recipeHash) out.push({ kind: 'verdict', what: `recipe hash ${fresh.recipeHash} vs the report's ${committed.recipeHash}: the report is from another recipe` });
   for (const f of ['chords', 'tab', 'recording', 'stems'] as const)
     if (committed.overall[f] !== fresh.overall[f]) out.push({ kind: 'verdict', what: `${f}: ${committed.overall[f]} → ${fresh.overall[f]}` });

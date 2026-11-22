@@ -3,8 +3,8 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T03:51:52.013Z",
-  "recipeHash": "dd5debab5ba3a5c5",
+  "builtAt": "2026-11-22T04:03:03.573Z",
+  "recipeHash": "0442c084ca0db51b",
   "stages": {
     "reference": {
       "status": "pass",
@@ -747,7 +747,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (onsetWithin60ms).",
-      "seconds": 0.4
+      "seconds": 0.3
     }
   },
   "overall": {

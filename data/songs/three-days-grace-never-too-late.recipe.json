@@ -106,6 +106,7 @@
   },
   "recording": {
     "url": "https://soundcloud.com/poisxnn/three-days-grace-never-too",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A108074804",
     "title": "Three Days Grace- Never too Late",
     "uploader": "poisxn",
     "durationSec": 205.982,

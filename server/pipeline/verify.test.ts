@@ -38,4 +38,11 @@ describe('verify', () => {
     expect(compareTimes('t', [1, null], [1, 2])[0].what).toMatch(/skipped in one build only/);
     expect(compareTimes('t', [1], [1, 2])[0].what).toMatch(/1 vs 2/);
   });
+  it('names a recording that cannot be fetched again, instead of listing every consequence', () => {
+    const fresh = report();
+    fresh.stages.recording = st([check('ran', 'The pinned recording https://x can\'t be downloaded any more (HTTP Error 404)', false, 'no error', '')]);
+    const d = compareReports(report(), fresh);
+    expect(d[0]).toMatchObject({ kind: 'upstream', what: expect.stringMatching(/could not be fetched again.*404/) });
+    expect(d).toHaveLength(2);
+  });
 });

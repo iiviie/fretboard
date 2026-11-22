@@ -93,6 +93,7 @@
   },
   "recording": {
     "url": "https://soundcloud.com/bassyt/system-of-a-down-aerials",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A93331133",
     "title": "System Of A Down - Aerials",
     "uploader": "bassyt",
     "durationSec": 243.559,

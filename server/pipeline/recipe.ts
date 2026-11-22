@@ -69,6 +69,11 @@ export interface RecipeRecording {
   sha256: string;
   chosenBecause: string;
   candidatesConsidered: RecordingCandidate[];
+  /**
+   * The host's stable address for the same file (SoundCloud's api.soundcloud.com/tracks/<id>),
+   * tried when `url` stops working (an uploader renaming their account changes the page URL).
+   */
+  apiUrl?: string;
   /** search: resolve's choice; requester: the requester's link or file (judged, never replaced); cache: milestone 1's cached file. */
   origin?: 'search' | 'requester' | 'cache';
   /** A requester's local file: its name and the sha256 of the file as given (the path is not kept). */
@@ -241,6 +246,7 @@ export const RECIPE_SCHEMA: Schema = {
         sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
         chosenBecause: str,
         candidatesConsidered: { type: 'array', items: CANDIDATE },
+        apiUrl: str,
         origin: { enum: ['search', 'requester', 'cache'] },
         requesterFile: obj({ name: str, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       }, ['url', 'title', 'uploader', 'durationSec', 'sha256', 'chosenBecause', 'candidatesConsidered']),

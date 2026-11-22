@@ -168,6 +168,7 @@
   },
   "recording": {
     "url": "https://soundcloud.com/jer_the_bear/chris-isaak-wicked-game",
+    "apiUrl": "https://api.soundcloud.com/tracks/soundcloud%3Atracks%3A139488341",
     "title": "Chris Isaak - Wicked Game",
     "uploader": "8 Track Man",
     "durationSec": 290.286,

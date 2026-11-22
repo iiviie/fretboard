@@ -3,8 +3,8 @@
   "id": "chris-isaak-wicked-game",
   "artist": "Chris Isaak",
   "title": "Wicked Game",
-  "builtAt": "2026-11-22T03:51:48.405Z",
-  "recipeHash": "c712e527b9b671fb",
+  "builtAt": "2026-11-22T04:03:00.127Z",
+  "recipeHash": "ff86312545e1fa6d",
   "stages": {
     "reference": {
       "status": "pass",
@@ -590,7 +590,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.7
+      "seconds": 0.4
     },
     "tab": {
       "status": "pass",
@@ -811,7 +811,7 @@
         }
       ],
       "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
-      "seconds": 0.8
+      "seconds": 1
     }
   },
   "overall": {

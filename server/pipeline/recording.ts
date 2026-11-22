@@ -268,6 +268,7 @@ export async function ingestRequesterAudio(id: string, link: string): Promise<{ 
 export function recipeRecording(c: Choice, h: RankedHit, origin: 'search'): RecipeRecording {
   return {
     url: h.url,
+    ...(h.apiUrl && h.apiUrl !== h.url ? { apiUrl: h.apiUrl } : {}),
     title: h.title,
     uploader: h.uploader,
     durationSec: h.durationSec ?? c.chosen!.probe.durationSec,
