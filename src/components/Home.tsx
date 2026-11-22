@@ -140,12 +140,13 @@ export default function Home() {
   const recent = (cat || offline ? getRecent() : [])
     .filter((r) => !known.has(r.href) && !named.has(`${loose(r.artist)}|${loose(r.title)}`) && !jobs.some((j) => loose(j.artist) === loose(r.artist) && loose(j.title) === loose(r.title)))
     .slice(0, 5);
+  const [tight, setTight] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const listKey = `${songs.length}|${jobs.length}`;
+  // Anything above the list that comes or goes changes its room: size it again then.
+  const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}`;
   useWholeRows(list, listKey);
   const hidden = useHiddenRows(list, listKey);
   // The list takes the room first: with songs hidden, the search field gives up its air.
-  const [tight, setTight] = useState(false);
   useLayoutEffect(() => {
     if (hidden > 0 && !tight) setTight(true);
   }, [hidden, tight]);
@@ -227,7 +228,8 @@ export default function Home() {
         </p>
       </section>
 
-      {recent.length > 0 && (
+      {/* Short of room, your songs come before what you glanced at recently. */}
+      {recent.length > 0 && !tight && (
         <section className="list recent">
           <h2 className="label">recent</h2>
           {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
