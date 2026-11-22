@@ -241,12 +241,16 @@ export function readSong(dir: string, id: string): Song | null {
   const rf = join(dir, `${id}.recipe.json`);
   if (!existsSync(rf)) return null;
   let v;
+  let raw: unknown;
   try {
-    v = validateRecipe(readJson(rf));
+    raw = readJson(rf);
+    v = validateRecipe(raw);
   } catch {
     return null;
   }
-  if (!v.ok) return null;
+  // A recipe from another pipeline version is still the song (its report says what was measured then).
+  if (!v.ok && !v.errors.every((e) => e.startsWith('$.pipeline'))) return null;
+  const recipe = (v.ok ? v.recipe : (raw as Recipe));
   let report: Report | null = null;
   try {
     const pf = join(dir, `${id}.report.json`);
@@ -254,7 +258,7 @@ export function readSong(dir: string, id: string): Song | null {
   } catch {
     report = null;
   }
-  return { recipe: v.recipe, report };
+  return { recipe, report };
 }
 
 export function readCatalog(dir: string): Song[] {

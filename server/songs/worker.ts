@@ -72,6 +72,12 @@ async function main(jobId: string) {
     if (job.kind === 'build') {
       // A catalog song's recipe built again (an empty cache); data/songs is never written.
       const { recipe, previous, report } = await rebuildSong(id, () => {}, onStage);
+      // A committed report from another pipeline version is due a rebuild by the pipeline itself:
+      // its numbers aren't comparable, so this one isn't followed until that lands.
+      if (previous && previous.pipeline !== report.pipeline) {
+        save(failJob(job, Date.now(), `this song's checks are from an older version of the pipeline · it follows again once they're rebuilt`));
+        return;
+      }
       const was = previous ? verdictsOf(recipe, previous) : null;
       const now = verdictsOf(recipe, report);
       const differ = was ? (['chords', 'tab', 'recording', 'stems'] as const).filter((k) => was[k] !== now[k]) : [];
