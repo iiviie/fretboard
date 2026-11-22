@@ -13,8 +13,6 @@ import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION
 import { isPageUrl } from '../src/lib/track';
 import type { ScHit } from './sourcePick';
 
-/** Text compared loosely for track ids (never change it: non-Latin ids are hashes of it). */
-const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** Everything made from recordings. FRETBOARD_CACHE moves it (the pipeline's verify builds into a fresh one). */
 export const CACHE = resolve(process.env.FRETBOARD_CACHE || '.cache');
@@ -59,27 +57,8 @@ export class AudioError extends Error {
   }
 }
 
-export function slug(artist: string, title: string) {
-  return `${artist} ${title}`
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '') // "Rós" → "ros", not "ro-s"
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 80);
-}
-
-
-/**
- * A track's id: its slug, or a stable hash of the name when the slug would drop letters or
- * digits (any non-Latin script: "愛 Love" and "恋 Love" must not share "love"). Latin letters,
- * accented or not, keep the slug, so existing ids never change.
- */
-export function trackIdFor(artist: string, title: string) {
-  const lossy = (x: string) => /[^\p{Script=Latin}0-9]/u.test(x.normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ''));
-  const s = slug(artist, title);
-  return s && isTrackId(s) && !lossy(artist) && !lossy(title) ? s : 't-' + createHash('sha1').update(`${loose(artist)}|${loose(title)}`).digest('hex').slice(0, 12);
-}
+// The track id moved to ./trackId (runtime-neutral, shared with the Worker); re-exported here.
+export { slug, trackIdFor } from './trackId';
 
 export interface TrackInfo {
   id: string;
