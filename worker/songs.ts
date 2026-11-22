@@ -1,0 +1,207 @@
+/**
+ * /api/songs on Cloudflare: the catalog, a song's detail and what it plays (stored answers, made
+ * by the runner), song requests and their jobs, and audio uploads. The rules mirror
+ * server/songs/routes.ts; the answers are stored text with a few fields added, never re-derived.
+ */
+import { newJob, QUEUE_CAP, waiting } from '../server/songs/jobState';
+import { asksForChange, requestKey, validateRequest } from '../server/songs/validate';
+import { trackIdFor } from '../server/trackId';
+import type { Env } from './env';
+import { refuseType } from './guard';
+import { ApiError, error, json, jsonText, randomHex, readJson, withFields } from './http';
+import { catalogJobs, checksOf, jobRow, jobView, pendingRequest, queueJob, toJob, type JobRow } from './jobs';
+import { isAdmin, type Who } from './session';
+
+/** Song requests one session may make in a day. */
+export const REQUESTS_PER_DAY = 5;
+/** Uploads one session may make in a day. */
+export const UPLOADS_PER_DAY = 5;
+export const UPLOAD_MAX = 60 * 1024 * 1024;
+const DAY = 24 * 3600_000;
+
+const SONG_ID = /^[a-z0-9-]{1,100}$/;
+
+/** GET /api/songs */
+export async function catalogRoute(env: Env, who: Who): Promise<Response> {
+  const [songs, requests, active] = await env.DB.batch([
+    env.DB.prepare(`SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title FROM songs`),
+    env.DB.prepare(`SELECT id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts FROM jobs WHERE kind = 'request' ORDER BY created_at, id`),
+    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
+  ]);
+  const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null }[];
+  const activeRows = active.results as JobRow[];
+  // The local order: by artist, then title.
+  rows.sort((a, b) => String(a.artist ?? '').localeCompare(String(b.artist ?? '')) || String(a.title ?? '').localeCompare(String(b.title ?? '')));
+  const ids = new Set(rows.map((r) => r.id));
+  const list = rows.map((r) => withFields(r.entry, { job: pendingRequest(activeRows, r.id)?.id ?? null }));
+  const jobs = catalogJobs(requests.results as JobRow[], activeRows, ids, who.sid);
+  return jsonText(`{"songs":[${list.join(',')}],"jobs":${JSON.stringify(jobs)}}`);
+}
+
+/** GET /api/songs/:id */
+export async function detailRoute(env: Env, id: string): Promise<Response> {
+  const [song, active, done] = await env.DB.batch([
+    env.DB.prepare('SELECT detail FROM songs WHERE id = ?').bind(id),
+    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') AND target = ?`).bind(id),
+    env.DB.prepare(`SELECT * FROM jobs WHERE target = ? AND kind = 'request' AND state = 'done' AND view LIKE '%the song keeps%'`).bind(id),
+  ]);
+  const row = song.results[0] as { detail: string } | undefined;
+  if (!row) return error(404, 'that song isn’t in the catalog');
+  const job = pendingRequest(active.results as JobRow[], id)?.id ?? null;
+  const checks = checksOf((done.results as JobRow[]).map(toJob), id);
+  return jsonText(withFields(row.detail, { job, checks }));
+}
+
+/** Where a track's media is served from: absolute URLs on MEDIA_BASE. */
+export const mediaUrl = (env: Env, key: string) => `${env.MEDIA_BASE.replace(/\/$/, '')}/${key}`;
+
+export interface TrackRow {
+  info: string;
+  audio_key: string;
+  multi_key: string | null;
+}
+
+export function trackOverlay(env: Env, t: TrackRow) {
+  return { ...JSON.parse(t.info), stemsReady: !!t.multi_key, audioSrc: mediaUrl(env, t.audio_key), multiSrc: t.multi_key ? mediaUrl(env, t.multi_key) : null };
+}
+
+/** Which stored play a view asks for, or why it can't be one (the local partCheck's words). */
+export function playKey(view: string | null, part: string | null): { ok: true; key: string; part: number | null } | { ok: false; status: number; error: string } {
+  if (view !== 'chords' && view !== 'tab') return { ok: false, status: 400, error: 'view is chords or tab' };
+  if (part === null || part === '') return { ok: true, key: view, part: null };
+  if (view !== 'tab') return { ok: false, status: 400, error: 'part is for the tab' };
+  if (!/^\d{1,3}$/.test(part)) return { ok: false, status: 400, error: 'part is a whole number, 0 or more' };
+  return { ok: true, key: `tab:${Number(part)}`, part: Number(part) };
+}
+
+/** GET /api/songs/:id/play?view=…[&part=n] */
+export async function playRoute(env: Env, id: string, u: URL): Promise<Response> {
+  const k = playKey(u.searchParams.get('view'), u.searchParams.get('part'));
+  if (!k.ok) return error(k.status, k.error);
+  const [song, play, track] = await env.DB.batch([
+    env.DB.prepare(`SELECT json_extract(detail, '$.chosen.tab.partIndex') AS pinned, json_type(detail, '$.chosen.tab') = 'object' AS hasTab FROM songs WHERE id = ?`).bind(id),
+    env.DB.prepare('SELECT key, body FROM plays WHERE song_id = ?1 AND key IN (?2, ?3)').bind(id, k.key, k.part === null ? k.key : 'tab'),
+    env.DB.prepare('SELECT t.info, t.audio_key, t.multi_key FROM tracks t JOIN songs s ON s.track_id = t.id WHERE s.id = ?').bind(id),
+  ]);
+  const s = song.results[0] as { pinned: number | null; hasTab: number | null } | undefined;
+  if (!s) return error(404, 'that song isn’t in the catalog');
+  const plays = play.results as { key: string; body: string }[];
+  let body = plays.find((p) => p.key === k.key)?.body;
+  // The pinned part asked for by number is the tab itself (the runner may store it only as `tab`).
+  if (!body && k.part !== null && s.pinned === k.part) body = plays.find((p) => p.key === 'tab')?.body;
+  if (!body) {
+    if (k.part !== null && s.hasTab) return error(404, 'this tab has no such part');
+    return error(404, `this song has no ${k.key === 'chords' ? 'chord sheet' : 'tab'}`);
+  }
+  const t = track.results[0] as TrackRow | undefined;
+  return jsonText(t ? withFields(body, { track: trackOverlay(env, t) }) : body);
+}
+
+/** POST /api/songs: the local rules (validate, existing, join, 409, queue cap) plus a daily limit per session. */
+export async function requestRoute(req: Request, env: Env, who: Who, now = Date.now()): Promise<Response> {
+  const no = refuseType(req, 'json');
+  if (no) return error(403, no);
+  const v = validateRequest(await readJson(req));
+  if (!v.ok) return json({ error: v.error, field: v.field, errors: v.errors }, 400);
+  const r = v.value;
+  const id = trackIdFor(r.artist, r.title);
+  const [existing, active, mine] = await env.DB.batch([
+    env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title FROM songs WHERE id = ?`).bind(id),
+    env.DB.prepare(`SELECT id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
+    env.DB.prepare(`SELECT count(*) AS n FROM jobs WHERE sid = ? AND kind = 'request' AND created_at > ?`).bind(who.sid, now - DAY),
+  ]);
+  const song = existing.results[0] as { artist: string | null; title: string | null } | undefined;
+  if (song && !asksForChange(r)) return json({ song: id, existing: true });
+  const { artist, title, ...request } = r;
+  const activeRows = active.results as JobRow[];
+  const all = activeRows.map(queueJob);
+  const pendingRow = activeRows.find((j) => j.target === id && j.kind === 'request');
+  // The same request again joins it; a different one waits until it ends (its links are never dropped silently).
+  if (pendingRow) {
+    if (pendingRow.request_key === requestKey(request)) return json({ job: jobView(toJob(pendingRow), all, !!song), joined: true }, 202);
+    return json({ error: 'a request for this song is already running · try again when it ends', job: pendingRow.id }, 409);
+  }
+  if (((mine.results[0] as { n: number } | undefined)?.n ?? 0) >= REQUESTS_PER_DAY)
+    return error(429, `that’s ${REQUESTS_PER_DAY} songs asked for from here today · ask again tomorrow`);
+  if (waiting(all) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
+  if (request.audioUpload && !(await env.DB.prepare('SELECT 1 FROM uploads WHERE token = ?').bind(request.audioUpload).first()))
+    return json({ error: 'that uploaded file is gone (uploads are kept 14 days) · upload it again', field: 'audioUpload', errors: [{ field: 'audioUpload', error: 'that uploaded file is gone' }] }, 400);
+  // An existing song keeps its names (the catalog's; the runner reads the recipe's own). The same id either way.
+  const names = song?.artist && song?.title ? { artist: song.artist, title: song.title } : { artist, title };
+  const job = newJob('request', { id, ...names }, request, now);
+  const { request: _r, ...view } = job;
+  await env.DB.prepare(
+    `INSERT INTO jobs (id, kind, target, state, sid, uid, request, request_key, view, created_at, attempts) VALUES (?, 'request', ?, 'queued', ?, ?, ?, ?, ?, ?, 0)`,
+  )
+    .bind(job.id, id, who.sid, who.uid, JSON.stringify(request), requestKey(request), JSON.stringify(view), now)
+    .run();
+  return json({ job: jobView(job, [...all, job], !!song) }, 202);
+}
+
+/** GET /api/songs/jobs/:id */
+export async function jobRoute(env: Env, id: string): Promise<Response> {
+  const row = await jobRow(env.DB, id);
+  if (!row || row.kind !== 'request') return error(404, 'no such request (requests are kept 14 days)');
+  const [active, song] = await env.DB.batch([
+    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running')`),
+    env.DB.prepare('SELECT 1 FROM songs WHERE id = ?').bind(row.target),
+  ]);
+  return json(jobView(toJob(row), (active.results as JobRow[]).map(queueJob), song.results.length > 0));
+}
+
+/** DELETE /api/songs/jobs/:id: the asking session's finished request (or any, for an admin). */
+export async function dismissRoute(env: Env, who: Who, id: string): Promise<Response> {
+  const row = await jobRow(env.DB, id);
+  if (!row || row.kind !== 'request') return error(404, 'no such request');
+  if (!(row.sid && row.sid === who.sid) && !(await isAdmin(env, who))) return error(403, 'only the one who asked for it can dismiss it');
+  if (row.state === 'queued' || row.state === 'running') return error(409, 'only a finished request can be dismissed');
+  await env.DB.prepare(`DELETE FROM jobs WHERE id = ? AND state IN ('done', 'failed')`).bind(id).run();
+  return json({ ok: true });
+}
+
+/** DELETE /api/songs/:id: an admin only; never while a request for it runs. */
+export async function removeRoute(env: Env, who: Who, id: string): Promise<Response> {
+  if (!(await isAdmin(env, who))) return error(403, 'only an admin can remove a song');
+  if (!(await env.DB.prepare('SELECT 1 FROM songs WHERE id = ?').bind(id).first())) return error(404, 'that song isn’t in your songs');
+  if (await env.DB.prepare(`SELECT 1 FROM jobs WHERE target = ? AND state IN ('queued', 'running')`).bind(id).first())
+    return error(409, 'it’s being worked on · remove it when that ends');
+  await env.DB.batch([env.DB.prepare('DELETE FROM plays WHERE song_id = ?').bind(id), env.DB.prepare('DELETE FROM songs WHERE id = ?').bind(id)]);
+  return json({ ok: true });
+}
+
+/** A display name for an uploaded file (server/songs/common.ts's displayName: only ever shown, never a path). */
+export function displayName(raw: string | undefined | null): string {
+  const s = (raw ?? '')
+    .normalize('NFC')
+    .split(/[\\/]/)
+    .pop()!
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f"<>|*?]/g, '')
+    .trim()
+    .slice(0, 120);
+  return s || 'uploaded recording';
+}
+
+/** POST /api/songs/uploads?name=: the file itself, streamed to R2 under an unguessable name. The runner probes it. */
+export async function uploadRoute(req: Request, env: Env, who: Who, u: URL, now = Date.now()): Promise<Response> {
+  const no = refuseType(req, 'audio');
+  if (no) return error(403, no);
+  const declared = Number(req.headers.get('content-length'));
+  if (!req.headers.get('content-length') || !Number.isFinite(declared)) return error(411, 'the file’s size is missing (Content-Length)');
+  if (declared > UPLOAD_MAX) return error(413, `that file is over ${UPLOAD_MAX / 1024 / 1024} MB`);
+  if (declared === 0 || !req.body) return error(400, 'the file was empty');
+  const n = await env.DB.prepare('SELECT count(*) AS n FROM uploads WHERE sid = ? AND created_at > ?').bind(who.sid, now - DAY).first<{ n: number }>();
+  if ((n?.n ?? 0) >= UPLOADS_PER_DAY) return error(429, `that’s ${UPLOADS_PER_DAY} files uploaded from here today · upload again tomorrow`);
+  const token = randomHex(32);
+  const name = displayName(u.searchParams.get('name'));
+  const type = (req.headers.get('content-type') ?? 'audio/mpeg').split(';')[0].trim().toLowerCase();
+  await env.MEDIA.put(`uploads/${token}`, req.body, { httpMetadata: { contentType: type }, customMetadata: { name, sid: who.sid ?? '' } });
+  await env.DB.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)').bind(token, who.sid, name, declared, now).run();
+  return json({ upload: token, name, durationSec: null });
+}
+
+/** Thrown for a song id that isn't one. */
+export function songId(raw: string): string {
+  if (!SONG_ID.test(raw)) throw new ApiError(404, 'that song isn’t in the catalog');
+  return raw;
+}

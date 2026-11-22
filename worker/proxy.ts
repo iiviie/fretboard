@@ -1,0 +1,97 @@
+/**
+ * The upstream reads (UG search and tabs, flat.io scores, Songsterr, YouTube search) through
+ * server/sources.ts, each answer kept in Cloudflare's cache (search / YouTube an hour, the rest a
+ * day). Large answers (a score, a Songsterr part) are passed through as text, never parsed and
+ * written out again: the free plan gives a request 10 ms of CPU.
+ */
+import { flatScoreText, getTab, HttpError, search, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { error, jsonText } from './http';
+
+// One isolate serves many requests: the Cache API keeps answers instead of the isolate's memory.
+useMemoryCache(false);
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+
+interface Proxied {
+  /** The cache key's path and query (normalised). */
+  key: string;
+  ttl: number;
+  /** The answer as JSON text. */
+  load: () => Promise<string>;
+}
+
+/** Which upstream read this request is, or an error answer. */
+export function proxied(u: URL): Proxied | Response | null {
+  const q = (u.searchParams.get('q') ?? '').trim();
+  const qs = (o: Record<string, string | number | undefined>) =>
+    new URLSearchParams(Object.entries(o).filter((e): e is [string, string | number] => e[1] !== undefined).map(([k, v]) => [k, String(v)])).toString();
+  switch (u.pathname) {
+    case '/api/search': {
+      if (!q) return error(400, 'Missing q');
+      const page = Number(u.searchParams.get('page')) || 1;
+      return { key: `search?${qs({ q, page })}`, ttl: HOUR, load: async () => JSON.stringify(await search(q, page)) };
+    }
+    case '/api/youtube':
+      if (!q) return error(400, 'Missing q');
+      return { key: `youtube?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(await youtube(q)) };
+    case '/api/songsterr/search':
+      if (!q) return error(400, 'Missing q');
+      return { key: `songsterr-search?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(await songsterrSearch(q)) };
+    case '/api/tab': {
+      const url = u.searchParams.get('url') ?? '';
+      return { key: `tab?${qs({ url })}`, ttl: DAY, load: async () => JSON.stringify(await getTab(url)) };
+    }
+    case '/api/flat': {
+      const id = u.searchParams.get('id') ?? '';
+      const key = u.searchParams.get('key') ?? undefined;
+      return {
+        key: `flat?${qs({ id, key })}`,
+        ttl: DAY,
+        load: async () => {
+          const t = await flatScoreText(id, key);
+          return `{"meta":${jsonObject(t.meta)},"score":${jsonObject(t.score)}}`;
+        },
+      };
+    }
+    case '/api/songsterr': {
+      const id = Number(u.searchParams.get('id'));
+      const p = u.searchParams.get('part');
+      const part = p === null ? undefined : Number(p);
+      return {
+        key: `songsterr?${qs({ id, part })}`,
+        ttl: DAY,
+        load: async () => {
+          const t = await songsterrText(id, part);
+          return `{"meta":${JSON.stringify(t.meta)},"part":${jsonObject(t.part)},"partIndex":${JSON.stringify(t.partIndex)}}`;
+        },
+      };
+    }
+  }
+  return null;
+}
+
+/** Upstream JSON passed through: only checked to be an object or a list (never parsed). */
+function jsonObject(text: string): string {
+  const t = text.trim();
+  if (!((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']')))) throw new HttpError(502, 'Upstream returned something that isn’t JSON');
+  return t;
+}
+
+const CACHE_HOST = 'https://upstream.fretboard.cache/';
+
+export async function proxy(p: Proxied, ctx: ExecutionContext): Promise<Response> {
+  const cache = (caches as unknown as { default: Cache }).default;
+  const key = new Request(CACHE_HOST + p.key);
+  const hit = await cache.match(key);
+  if (hit) return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, max-age=300', 'X-Cache': 'hit' } });
+  let text: string;
+  try {
+    text = await p.load();
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 502;
+    return error(status, e instanceof HttpError ? e.message : 'Request failed');
+  }
+  ctx.waitUntil(cache.put(key, new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${p.ttl}` } })));
+  return jsonText(text, 200, { 'Cache-Control': 'private, max-age=300', 'X-Cache': 'miss' });
+}

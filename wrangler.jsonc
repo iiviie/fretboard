@@ -1,0 +1,38 @@
+// Fretboard on Cloudflare (free tier). docs/deploy.md explains the shape; secrets are set with
+// `wrangler secret put` (TURNSTILE_SECRET, SESSION_SECRET, RUNNER_TOKEN, optional GOOGLE_CLIENT_ID,
+// GOOGLE_CLIENT_SECRET, ADMIN_EMAILS) and, for `wrangler dev`, in .dev.vars (gitignored).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fretboard",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Only the API runs the Worker; every page and file is served as a static asset.
+    // /__media/* serves R2 under wrangler dev only (the Worker answers 404 for it in production).
+    "run_worker_first": ["/api/*", "/__media/*"]
+  },
+  "routes": [{ "pattern": "fretboard.iiviie.dev", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fretboard",
+      "database_id": "755aa891-2a8c-4fd9-bbad-c8452f57ef66",
+      "migrations_dir": "worker/migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "fretboard-media" }],
+  "vars": {
+    "MEDIA_BASE": "https://fretboard-media.iiviie.dev",
+    "APP_ORIGIN": "https://fretboard.iiviie.dev",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGNXunyIyYh0ABJn"
+  },
+  // Daily: finished jobs and uploads older than 14 days.
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": true },
+  // wrangler dev: requests keep their localhost URL and Origin (not rewritten to the route's host).
+  "dev": { "port": 8787, "host": "localhost:8787", "local_protocol": "http" }
+}
