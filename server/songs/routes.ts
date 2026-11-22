@@ -77,21 +77,32 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 type Follow = 'synced' | 'beats-unreliable' | 'approx' | 'none';
 const followOf = (v: SyncVerdict): Follow => (v === 'synced' ? 'synced' : v === 'synced-beats-unreliable' ? 'beats-unreliable' : v === 'synced-approx' ? 'approx' : 'none');
 
-/** A build job for the song (one at a time), unless one just finished or failed: then what it said. */
-function prepare(song: Song, all: Job[]): { job: Job } | { why: string } {
+/** The committed result a build would fill the cache for: the same basis, the same outcome. */
+export const basisOf = (song: Song) => `${song.report?.recipeHash ?? ''}|${song.report?.builtAt ?? ''}`;
+
+/**
+ * A build job for the song (one at a time) — unless one already ran for this very result: then
+ * what it found, for as long as the result stays the same (a dead pinned link, a sheet edited
+ * upstream: building again every few minutes would change nothing).
+ */
+export function prepareWith(song: Song, all: Job[], start: (job: Job) => Job): { job: Job } | { why: string } {
   const id = song.recipe.canonical.id;
   const pending = pendingFor(all, id);
   if (pending) return { job: pending };
-  const last = latestBySong(all, 'build').get(id);
-  if (last && Date.now() - (last.endedAt ?? 0) < 120_000) {
-    if (last.state === 'failed') return { why: last.error ?? 'lining it up failed' };
-    return { why: 'the checked alignment isn’t in this cache, even after building it again' };
-  }
+  const basis = basisOf(song);
+  const last = latestBySong(all.filter((j) => j.basis === basis), 'build').get(id);
+  if (last?.state === 'failed') return { why: last.error ?? 'lining it up failed' };
+  if (last?.state === 'done') return { why: 'the checked alignment can’t be made on this machine · build the song again' };
   if (waiting(all) >= QUEUE_CAP) return { why: 'too many songs are being lined up right now · try again in a few minutes' };
-  const job = newJob('build', { id, artist: song.recipe.canonical.artist, title: song.recipe.canonical.title }, undefined, Date.now());
-  store.write(job);
-  kick();
-  return { job: store.read(job.id) ?? job };
+  return { job: start({ ...newJob('build', { id, artist: song.recipe.canonical.artist, title: song.recipe.canonical.title }, undefined, Date.now()), basis }) };
+}
+
+function prepare(song: Song, all: Job[]): { job: Job } | { why: string } {
+  return prepareWith(song, all, (job) => {
+    store.write(job);
+    kick();
+    return store.read(job.id) ?? job;
+  });
 }
 
 export interface Play {

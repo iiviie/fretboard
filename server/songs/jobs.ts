@@ -40,6 +40,8 @@ export interface Job {
   fixes?: Fix[];
   /** Plain words: why the job couldn't finish. */
   error?: string;
+  /** A build job: which committed result it was building for (recipe hash + when built). */
+  basis?: string;
   /** Said once, beside the result (a YouTube link that was kept as a reference only). */
   notes?: string[];
 }

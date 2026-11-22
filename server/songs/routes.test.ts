@@ -183,3 +183,20 @@ describe('the request routes', () => {
     expect((await call('DELETE', '/api/songs/jobs/ffffffffffffffff')).status).toBe(404);
   });
 });
+
+describe('filling the cache for a song', () => {
+  const s = song();
+  const start = (j: Job) => j;
+  it('queues one build for the song’s result, and joins it while it runs', () => {
+    const first = R.prepareWith(s, [], start);
+    expect(first).toMatchObject({ job: { kind: 'build', basis: R.basisOf(s) } });
+    const running = { ...(first as { job: Job }).job, state: 'running' } as Job;
+    expect(R.prepareWith(s, [running], start)).toMatchObject({ job: { id: running.id } });
+  });
+  it('a build that failed for this very result says why, without building again — until the result changes', () => {
+    const failed = { ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'failed', endedAt: 2, error: 'this song’s recording can no longer be fetched · add one', basis: R.basisOf(s) } as Job;
+    expect(R.prepareWith(s, [failed], start)).toEqual({ why: 'this song’s recording can no longer be fetched · add one' });
+    const rebuilt = song({ ...report(), builtAt: '2027-01-01' } as Report);
+    expect(R.prepareWith(rebuilt, [failed], start)).toMatchObject({ job: { kind: 'build' } });
+  });
+});

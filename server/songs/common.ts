@@ -40,6 +40,7 @@ export function uploadFile(token: string): { file: string; name: string } | null
 export function plainError(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e)).replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…').replace(/\s+/g, ' ').trim();
   if (/\$\.pipeline: this code builds pipeline/.test(m)) return "this song's checks are from another version of the pipeline · it follows again once they're rebuilt";
+  if (/pinned recording .* can't be downloaded any more|recording was a file the requester supplied/.test(m)) return 'this song’s recording can no longer be fetched · add one';
   if (/YouTube refused/.test(m)) return "YouTube's audio can't be fetched here · paste a SoundCloud link or drop an audio file";
   if (/Couldn't download/.test(m)) return `that recording couldn't be downloaded · ${m.replace(/^Couldn't download \S+: /, '').slice(0, 120)}`;
   if (/Not a Songsterr or flat\.io link/.test(m)) return 'that tab link isn’t a Songsterr or flat.io song';
