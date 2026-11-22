@@ -63,7 +63,15 @@ async function me(env: Env, human: boolean, uid: string | null) {
   };
 }
 
-export const meRoute = async (env: Env, who: Who) => json(await me(env, !!who.sid, who.uid));
+/** GET /api/me: always 200 (the page reads a 404 as "an older local server"); a failed user lookup is no user. */
+export async function meRoute(env: Env, who: Who): Promise<Response> {
+  try {
+    return json(await me(env, !!who.sid, who.uid));
+  } catch (e) {
+    console.error('[me]', e);
+    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
+  }
+}
 
 /** Turnstile's answer for this token (Cloudflare's siteverify). */
 export async function turnstileOk(env: Env, token: string, ip: string | null): Promise<boolean> {
@@ -99,7 +107,7 @@ const callbackUrl = (env: Env) => `${env.APP_ORIGIN}/api/auth/google/callback`;
 
 /** Where to go back to: a path on this site only (never another host). */
 export function safeReturn(raw: string | null): string {
-  if (!raw || raw.length > 500 || !raw.startsWith('/') || raw.startsWith('//') || /[\\\u0000-\u001f]/.test(raw)) return '/';
+  if (!raw || raw.length > 2000 || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\') || /[\u0000-\u001f\u007f]/.test(raw)) return '/';
   return raw;
 }
 

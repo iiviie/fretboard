@@ -23,9 +23,9 @@ export async function audioRoute(env: Env, rest: string): Promise<Response> {
 type StemState = 'none' | 'running' | 'ready' | 'error';
 
 /** The mixer's status for a track: ready once the runner uploaded its split, else its stems job's. */
-export function stemStatusOf(multiKey: string | null, job: { state: JobRow['state']; view: string } | null) {
+export function stemStatusOf(multiKey: string | null, job: { state: JobRow['state']; view: string } | null, multiSrc: string | null = null) {
   const stems = [...STEMS];
-  if (multiKey) return { state: 'ready' as StemState, progress: 1, stems };
+  if (multiKey) return { state: 'ready' as StemState, progress: 1, stems, multiSrc };
   if (!job || job.state === 'done') return { state: 'none' as StemState, progress: 0, stems };
   const v = JSON.parse(job.view) as Partial<StemsView>;
   if (job.state === 'failed') return { state: 'error' as StemState, progress: 0, stems, ...(v.error ? { error: v.error } : {}) };
@@ -39,7 +39,8 @@ async function status(env: Env, id: string) {
     env.DB.prepare(`SELECT state, view FROM jobs WHERE kind = 'stems' AND target = ? ORDER BY created_at DESC, id DESC LIMIT 1`).bind(id),
   ]);
   const t = track.results[0] as { info: string; multi_key: string | null } | undefined;
-  return { track: t ?? null, status: stemStatusOf(t?.multi_key ?? null, (job.results[0] as { state: JobRow['state']; view: string }) ?? null) };
+  const multi = t?.multi_key ?? null;
+  return { track: t ?? null, status: stemStatusOf(multi, (job.results[0] as { state: JobRow['state']; view: string }) ?? null, multi ? mediaUrl(env, multi) : null) };
 }
 
 /** GET /api/stems/:track */

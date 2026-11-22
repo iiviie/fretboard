@@ -1,0 +1,309 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { KEEP_MS, newJob } from '../server/songs/jobState';
+import { sweep } from './cron';
+import { sign, verify } from './cookies';
+import { fakeD1 } from './d1fake';
+import type { Env } from './env';
+import { isRunner, refuseOrigin, sameSecret } from './guard';
+import { withFields } from './http';
+import { catalogJobs, claim, GAVE_UP, LEASE_MS, type JobRow } from './jobs';
+import { stemStatusOf } from './media';
+import { keyTrack, MEDIA_KEY } from './runner';
+import { idClaims, safeReturn } from './session';
+import { playKey } from './songs';
+import worker from './index';
+
+const SECRET = 'test-secret-0123456789';
+
+describe('signed cookies', () => {
+  it('round-trips a payload', async () => {
+    const c = await sign({ sid: 'abc', exp: Date.now() + 60_000 }, SECRET);
+    expect(await verify<{ sid: string; exp: number }>(c, SECRET)).toMatchObject({ sid: 'abc' });
+  });
+  it('refuses a changed payload, a changed signature, another secret and no secret', async () => {
+    const c = await sign({ sid: 'abc', exp: Date.now() + 60_000 }, SECRET);
+    const [body, mac] = c.split('.');
+    const forged = btoa(JSON.stringify({ sid: 'evil', exp: Date.now() + 60_000 })).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    expect(await verify(`${forged}.${mac}`, SECRET)).toBeNull();
+    expect(await verify(`${body}.${mac.slice(0, -2)}${mac.endsWith('AA') ? 'BB' : 'AA'}`, SECRET)).toBeNull();
+    expect(await verify(c, 'another-secret')).toBeNull();
+    expect(await verify(c, undefined)).toBeNull();
+    expect(await verify('garbage', SECRET)).toBeNull();
+    expect(await verify('', SECRET)).toBeNull();
+  });
+  it('refuses an expired cookie', async () => {
+    const c = await sign({ sid: 'abc', exp: 1000 }, SECRET);
+    expect(await verify(c, SECRET, 999)).not.toBeNull();
+    expect(await verify(c, SECRET, 1000)).toBeNull();
+  });
+});
+
+describe('request rules', () => {
+  const env = { APP_ORIGIN: 'https://fretboard.iiviie.dev' };
+  const req = (method: string, origin?: string, url = 'https://fretboard.iiviie.dev/api/songs') => new Request(url, { method, headers: origin ? { origin } : {} });
+  it('lets reads through and writes only from the app', () => {
+    expect(refuseOrigin(req('GET'), env)).toBeNull();
+    expect(refuseOrigin(req('POST', 'https://fretboard.iiviie.dev'), env)).toBeNull();
+    expect(refuseOrigin(req('POST'), env)).toMatch(/this app only/);
+    expect(refuseOrigin(req('DELETE', 'https://evil.example'), env)).toMatch(/this app only/);
+    expect(refuseOrigin(req('PUT', 'https://fretboard.iiviie.dev.evil.example'), env)).toMatch(/this app only/);
+  });
+  it('allows wrangler dev’s origin only on localhost', () => {
+    expect(refuseOrigin(req('POST', 'http://localhost:8787', 'http://localhost:8787/api/songs'), env)).toBeNull();
+    expect(refuseOrigin(req('POST', 'http://localhost:8787'), env)).toMatch(/this app only/);
+  });
+  it('knows the runner by its token, and nobody when none is set', () => {
+    const r = (auth?: string) => new Request('https://x/api/runner/claim', { method: 'POST', headers: auth ? { authorization: auth } : {} });
+    expect(isRunner(r('Bearer s3cret-token'), { RUNNER_TOKEN: 's3cret-token' })).toBe(true);
+    expect(isRunner(r('Bearer s3cret-tokem'), { RUNNER_TOKEN: 's3cret-token' })).toBe(false);
+    expect(isRunner(r('Bearer s3cret'), { RUNNER_TOKEN: 's3cret-token' })).toBe(false);
+    expect(isRunner(r(), { RUNNER_TOKEN: 's3cret-token' })).toBe(false);
+    expect(isRunner(r('Bearer '), { RUNNER_TOKEN: '' })).toBe(false);
+    expect(isRunner(r('Bearer undefined'), {})).toBe(false);
+    expect(sameSecret('a', 'a')).toBe(true);
+    expect(sameSecret('a', 'ab')).toBe(false);
+  });
+  it('sends a login only back to a path on this site', () => {
+    expect(safeReturn('/#/song/x')).toBe('/#/song/x');
+    expect(safeReturn('/#/tab?x=1&y=%2F')).toBe('/#/tab?x=1&y=%2F');
+    expect(safeReturn('//evil.example')).toBe('/');
+    expect(safeReturn('https://evil.example')).toBe('/');
+    expect(safeReturn('/\\evil.example')).toBe('/');
+    expect(safeReturn(null)).toBe('/');
+  });
+  it('reads Google’s id_token claims only for this client and issuer', () => {
+    const tok = (c: object) => `h.${btoa(JSON.stringify(c)).replace(/=+$/, '')}.s`;
+    const good = { aud: 'cid', iss: 'https://accounts.google.com', sub: '42', email: 'a@b.c', email_verified: true, exp: 2e9 };
+    expect(idClaims(tok(good), 'cid', 1e12)).toMatchObject({ sub: '42', email: 'a@b.c' });
+    expect(idClaims(tok({ ...good, aud: 'other' }), 'cid', 1e12)).toBeNull();
+    expect(idClaims(tok({ ...good, iss: 'https://evil.example' }), 'cid', 1e12)).toBeNull();
+    expect(idClaims(tok({ ...good, exp: 1 }), 'cid', 1e12)).toBeNull();
+    expect(idClaims(tok({ ...good, email_verified: false }), 'cid', 1e12)?.email).toBeNull();
+  });
+  it('names a play by view and part, in the local words', () => {
+    expect(playKey('chords', null)).toEqual({ ok: true, key: 'chords', part: null });
+    expect(playKey('tab', '3')).toEqual({ ok: true, key: 'tab:3', part: 3 });
+    expect(playKey('tab', '')).toEqual({ ok: true, key: 'tab', part: null });
+    expect(playKey('chords', '1')).toMatchObject({ ok: false, status: 400, error: 'part is for the tab' });
+    expect(playKey('tab', '-1')).toMatchObject({ ok: false, status: 400 });
+    expect(playKey('x', null)).toMatchObject({ ok: false, status: 400, error: 'view is chords or tab' });
+  });
+  it('takes only content-hashed media keys of their own track', () => {
+    expect(MEDIA_KEY.test('audio/chris-isaak-wicked-game.0123456789abcdef.m4a')).toBe(true);
+    expect(MEDIA_KEY.test('multi/t-0123456789ab.0123456789abcdef.webm')).toBe(true);
+    expect(MEDIA_KEY.test('audio/../uploads/x.0123456789abcdef.m4a')).toBe(false);
+    expect(MEDIA_KEY.test('uploads/0123')).toBe(false);
+    expect(MEDIA_KEY.test('audio/x.0123456789abcdef.webm')).toBe(false);
+    expect(keyTrack('audio/chris-isaak-wicked-game.0123456789abcdef.m4a')).toBe('chris-isaak-wicked-game');
+  });
+});
+
+describe('stored answers', () => {
+  it('adds fields to JSON text, the added value winning', () => {
+    expect(JSON.parse(withFields('{"a":1,"track":null}', { track: { id: 't' }, job: null }))).toEqual({ a: 1, track: { id: 't' }, job: null });
+    expect(JSON.parse(withFields('{}', { job: 'x' }))).toEqual({ job: 'x' });
+    expect(JSON.parse(withFields('{ "a": [1, {"b": 2}] }\n', { c: 3 }))).toEqual({ a: [1, { b: 2 }], c: 3 });
+  });
+  it('says how a split is going', () => {
+    expect(stemStatusOf('multi/x.0123456789abcdef.webm', null, 'https://m/multi/x.0123456789abcdef.webm')).toMatchObject({ state: 'ready', multiSrc: 'https://m/multi/x.0123456789abcdef.webm' });
+    expect(stemStatusOf(null, null).state).toBe('none');
+    expect(stemStatusOf(null, { state: 'queued', view: '{"progress":0}' })).toMatchObject({ state: 'running', progress: 0 });
+    expect(stemStatusOf(null, { state: 'running', view: '{"progress":0.5,"state":"running"}' })).toMatchObject({ state: 'running', progress: 0.5 });
+    expect(stemStatusOf(null, { state: 'failed', view: '{"error":"out of memory"}' })).toMatchObject({ state: 'error', error: 'out of memory' });
+  });
+});
+
+/* ---------------- the queue, against SQLite ---------------- */
+
+function row(id: string, target: string, state: JobRow['state'], at: number, sid: string | null = null): JobRow {
+  const v = newJob('request', { id: target, artist: 'A', title: target }, undefined, at, id);
+  delete v.request;
+  return { id, kind: 'request', target, state, sid, uid: null, request: JSON.stringify({ refresh: [] }), request_key: null, view: JSON.stringify(v), created_at: at, started_at: null, ended_at: null, lease_until: null, attempts: 0 };
+}
+
+function insert(db: D1Database & { raw: import('node:sqlite').DatabaseSync }, r: JobRow) {
+  db.raw
+    .prepare('INSERT INTO jobs (id, kind, target, state, sid, uid, request, request_key, view, created_at, attempts, lease_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(r.id, r.kind, r.target, r.state, r.sid, r.uid, r.request, r.request_key, r.view, r.created_at, r.attempts, r.lease_until);
+}
+
+describe('the job queue', () => {
+  it('shapes the catalog’s jobs like the local server: pending ones, and own failures for songs not in the catalog', () => {
+    const rows = [row('0000000000000001', 'a', 'running', 1), row('0000000000000002', 'b', 'queued', 2), row('0000000000000003', 'c', 'failed', 3, 'me'), row('0000000000000004', 'd', 'failed', 4, 'other'), row('0000000000000005', 'e', 'failed', 5, 'me')];
+    const active = rows.filter((r) => r.state === 'queued' || r.state === 'running');
+    const jobs = catalogJobs(rows, active, new Set(['e']), 'me');
+    expect(jobs.map((j) => [j.id, j.position, j.song])).toEqual([
+      ['0000000000000003', 0, null],
+      ['0000000000000002', 1, null],
+      ['0000000000000001', 0, null],
+    ]);
+    expect(jobs[0]).not.toHaveProperty('pid');
+    expect(jobs[0].request).toEqual({ chordsUrl: undefined, tabUrl: undefined, audioUrl: undefined, audioUpload: false, refresh: [] });
+  });
+
+  it('claims the oldest queued job once, and a running one again only when its lease ran out', async () => {
+    const db = fakeD1();
+    insert(db, row('0000000000000002', 'b', 'queued', 20));
+    insert(db, row('0000000000000001', 'a', 'queued', 10));
+    const now = 1_000_000;
+    const a = await claim(db, now);
+    expect(a).toMatchObject({ id: '0000000000000001', state: 'running', attempts: 1, lease_until: now + LEASE_MS, started_at: now });
+    expect(JSON.parse(a!.view)).toMatchObject({ state: 'running', startedAt: now, text: 'starting' });
+    expect((await claim(db, now))?.id).toBe('0000000000000002');
+    expect(await claim(db, now)).toBeNull();
+    // The first runner went away: its lease runs out and the job is claimed again.
+    const again = await claim(db, now + LEASE_MS + 1);
+    expect(again).toMatchObject({ id: '0000000000000001', attempts: 2 });
+  });
+
+  it('fails a job tried three times with plain words, and claims the next', async () => {
+    const db = fakeD1();
+    insert(db, { ...row('0000000000000001', 'a', 'running', 10), attempts: 3, lease_until: 5 });
+    insert(db, row('0000000000000002', 'b', 'queued', 20));
+    const next = await claim(db, 100);
+    expect(next?.id).toBe('0000000000000002');
+    const dead = (await db.prepare('SELECT * FROM jobs WHERE id = ?').bind('0000000000000001').first()) as unknown as JobRow;
+    expect(dead.state).toBe('failed');
+    expect(JSON.parse(dead.view)).toMatchObject({ state: 'failed', error: GAVE_UP, text: GAVE_UP });
+  });
+});
+
+/* ---------------- the routes, through the Worker ---------------- */
+
+function testEnv(): Env & { DB: ReturnType<typeof fakeD1> } {
+  const objects = new Map<string, Uint8Array>();
+  const MEDIA = {
+    async put(k: string, body: ReadableStream | string) {
+      objects.set(k, new Uint8Array(await new Response(body).arrayBuffer()));
+    },
+    async head(k: string) {
+      return objects.has(k) ? {} : null;
+    },
+    async delete(k: string | string[]) {
+      for (const x of [k].flat()) objects.delete(x);
+    },
+  };
+  return {
+    DB: fakeD1(),
+    MEDIA: MEDIA as unknown as R2Bucket,
+    ASSETS: { fetch: async () => new Response('asset') } as unknown as Fetcher,
+    MEDIA_BASE: 'https://media.example',
+    APP_ORIGIN: 'https://app.example',
+    TURNSTILE_SITE_KEY: 'site',
+    SESSION_SECRET: SECRET,
+    RUNNER_TOKEN: 'runner-token-for-tests',
+  };
+}
+
+const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+
+async function call(env: Env, method: string, path: string, opts: { body?: unknown; sid?: string; runner?: boolean } = {}) {
+  const headers: Record<string, string> = { origin: 'https://app.example' };
+  if (opts.sid) headers.cookie = `fb_h=${await sign({ sid: opts.sid, exp: Date.now() + 60_000 }, SECRET)}`;
+  if (opts.runner) headers.authorization = 'Bearer runner-token-for-tests';
+  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  const res = await worker.fetch(new Request(`https://app.example${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env, ctx);
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+describe('the Worker’s routes', () => {
+  it('asks for the human check first', async () => {
+    const env = testEnv();
+    expect(await call(env, 'GET', '/api/songs')).toEqual({ status: 401, body: { error: 'please confirm you’re human first', verify: true } });
+    expect((await call(env, 'GET', '/api/me')).body).toMatchObject({ human: false, loginEnabled: false, turnstileSiteKey: 'site' });
+    expect((await call(env, 'GET', '/api/runner/state')).status).toBe(401);
+    expect((await call(env, 'GET', '/api/nope', { sid: 's' })).status).toBe(404);
+    expect((await call(env, 'GET', '/api/mix/x', { sid: 's' })).status).toBe(410);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('takes song requests by the local rules, five a day per session', async () => {
+    // Every request a few ms apart (jobs made in the same millisecond share a queue place, as locally).
+    let t = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => (t += 7));
+    const env = testEnv();
+    const first = await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'Radiohead', title: 'Creep' } });
+    expect(first.status).toBe(202);
+    expect(first.body.job).toMatchObject({ songId: 'radiohead-creep', state: 'queued', position: 0, song: null });
+    expect(first.body.job).not.toHaveProperty('request.audioUpload', expect.any(String));
+    const joined = await call(env, 'POST', '/api/songs', { sid: 's2', body: { artist: 'radiohead', title: 'creep' } });
+    expect(joined).toMatchObject({ status: 202, body: { joined: true, job: { id: first.body.job.id } } });
+    expect((await call(env, 'POST', '/api/songs', { sid: 's2', body: { artist: 'Radiohead', title: 'Creep', refresh: ['tab'] } })).status).toBe(409);
+    expect((await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: '' } })).status).toBe(400);
+    for (let i = 2; i <= 5; i++) expect((await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: `Song ${i}` } })).status).toBe(202);
+    const sixth = await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: 'Song 6' } });
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.error).toMatch(/today · /);
+    // The queue's own cap (8 waiting) for everyone else.
+    for (let i = 0; i < 3; i++) expect((await call(env, 'POST', '/api/songs', { sid: `t${i}`, body: { artist: 'B', title: `Song ${i}` } })).status).toBe(202);
+    expect((await call(env, 'POST', '/api/songs', { sid: 'u', body: { artist: 'C', title: 'Song' } })).status).toBe(429);
+    const cat = await call(env, 'GET', '/api/songs', { sid: 's1' });
+    expect(cat.body.jobs.map((j: { position: number }) => j.position)).toEqual([7, 6, 5, 4, 3, 2, 1, 0]);
+  });
+
+  it('serves a song the runner uploaded, with the track overlaid and the request’s job and checks', async () => {
+    const env = testEnv();
+    const track = { id: 'a-b', duration: 100, source: { title: 't', uploader: 'u', url: 'https://x' }, stems: [], stemsReady: false };
+    await env.MEDIA.put('audio/a-b.0123456789abcdef.m4a', 'x');
+    expect((await call(env, 'PUT', '/api/runner/tracks/a-b', { runner: true, body: { info: track, audioKey: 'audio/a-b.0123456789abcdef.m4a', multiKey: null } })).status).toBe(200);
+    const detail = { id: 'a-b', artist: 'A', title: 'B', chosen: { tab: { partIndex: 2, parts: [{ index: 2 }, { index: 3 }] } } };
+    const play = (v: string) => ({ recording: 'ok', track, sync: { v }, follow: 'synced', why: null });
+    const put = await call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: { id: 'a-b', artist: 'A', title: 'B' }, detail, trackId: 'a-b', plays: { chords: play('c'), tab: JSON.stringify(play('t')), 'tab:3': play('t3') } } });
+    expect(put).toMatchObject({ status: 200, body: { plays: 3 } });
+    expect((await call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: {}, detail: {}, plays: { 'chords;drop': {} } } })).status).toBe(400);
+
+    const cat = await call(env, 'GET', '/api/songs', { sid: 's' });
+    expect(cat.body).toEqual({ songs: [{ id: 'a-b', artist: 'A', title: 'B', job: null }], jobs: [] });
+    const d = await call(env, 'GET', '/api/songs/a-b', { sid: 's' });
+    expect(d.body).toMatchObject({ id: 'a-b', job: null, checks: [] });
+
+    const p = await call(env, 'GET', '/api/songs/a-b/play?view=chords', { sid: 's' });
+    expect(p.body.track).toEqual({ ...track, stemsReady: false, audioSrc: 'https://media.example/audio/a-b.0123456789abcdef.m4a', multiSrc: null });
+    expect(p.body.sync).toEqual({ v: 'c' });
+    expect((await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=3', { sid: 's' })).body.sync).toEqual({ v: 't3' });
+    expect((await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=2', { sid: 's' })).body.sync).toEqual({ v: 't' });
+    expect(await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=7', { sid: 's' })).toEqual({ status: 404, body: { error: 'this tab has no such part' } });
+    expect((await call(env, 'GET', '/api/songs/zz/play?view=tab', { sid: 's' })).status).toBe(404);
+
+    // A request for it that was measured but kept out shows as a check.
+    const req = await call(env, 'POST', '/api/songs', { sid: 's', body: { artist: 'A', title: 'B', chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1' } });
+    expect(req.status).toBe(202);
+    expect((await call(env, 'GET', '/api/songs', { sid: 's' })).body.songs[0].job).toBe(req.body.job.id);
+    const claimed = await call(env, 'POST', '/api/runner/claim', { runner: true });
+    expect(claimed.body.job).toMatchObject({ id: req.body.job.id, target: 'a-b', artist: 'A', title: 'B', request: { chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1' } });
+    const view = { ...claimed.body.job.view, notes: ['the song keeps its chords: this sheet lined up worse'] };
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view } })).status).toBe(200);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/finish`, { runner: true, body: { state: 'done', view } })).status).toBe(200);
+    expect((await call(env, 'POST', `/api/runner/jobs/${req.body.job.id}/progress`, { runner: true, body: { view } })).status).toBe(409);
+    const d2 = await call(env, 'GET', '/api/songs/a-b', { sid: 's' });
+    expect(d2.body.checks).toEqual([{ chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1', tabUrl: null, note: 'the song keeps its chords: this sheet lined up worse', at: expect.any(Number) }]);
+    const jv = await call(env, 'GET', `/api/songs/jobs/${req.body.job.id}`, { sid: 's' });
+    expect(jv.body).toMatchObject({ state: 'done', song: 'a-b', position: 0 });
+    // Dismissed by the session that asked; nobody else.
+    expect((await call(env, 'DELETE', `/api/songs/jobs/${req.body.job.id}`, { sid: 'other' })).status).toBe(403);
+    expect((await call(env, 'DELETE', `/api/songs/jobs/${req.body.job.id}`, { sid: 's' })).status).toBe(200);
+    // Removing a song is for an admin only.
+    expect((await call(env, 'DELETE', '/api/songs/a-b', { sid: 's' })).status).toBe(403);
+  });
+});
+
+describe('the daily sweep', () => {
+  it('removes finished jobs and uploads older than 14 days, rows and files', async () => {
+    const env = testEnv();
+    const now = 100 * 24 * 3600_000;
+    const old = now - KEEP_MS - 1;
+    insert(env.DB, { ...row('0000000000000001', 'a', 'done', old), ended_at: old } as JobRow);
+    insert(env.DB, row('0000000000000002', 'b', 'queued', old));
+    insert(env.DB, row('0000000000000003', 'c', 'failed', now - 1000));
+    env.DB.raw.prepare('UPDATE jobs SET ended_at = created_at').run();
+    await env.MEDIA.put('uploads/old', 'x');
+    await env.MEDIA.put('uploads/new', 'x');
+    env.DB.raw.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)').run('old', 's', 'n', 1, old, 'new', 's', 'n', 1, now);
+    expect(await sweep(env, now)).toEqual({ jobs: 1, uploads: 1 });
+    expect(env.DB.raw.prepare('SELECT id FROM jobs ORDER BY id').all().map((r) => r.id)).toEqual(['0000000000000002', '0000000000000003']);
+    expect(await env.MEDIA.head('uploads/old')).toBeNull();
+    expect(await env.MEDIA.head('uploads/new')).not.toBeNull();
+  });
+});
