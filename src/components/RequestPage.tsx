@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { hrefFor } from '../lib/routes';
 import { jobStatus, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
+import { useWait } from './SongState';
 
 type Field = 'artist' | 'title' | 'chordsUrl' | 'tabUrl' | 'audioUrl';
 interface Upload {
@@ -35,7 +36,7 @@ function knownLine(note: string | null): string {
   if (note === 'tab not lined up') return 'already in your songs; its tab isn’t lined up · another tab below might be';
   if (note === 'chords not lined up') return 'already in your songs; its chords aren’t lined up · another sheet below might be';
   if (note === 'not lined up') return 'already in your songs, not lined up · another sheet or tab below might be';
-  return 'already in your songs · a link below replaces the one it has';
+  return 'already in your songs · a link below is tried in its place, and kept only if it lines up better';
 }
 const mmss = (secs: number) => {
   const s = Math.round(secs);
@@ -81,7 +82,12 @@ export default function RequestPage({ params }: { params: Record<string, string>
   });
   const refresh = (params.refresh ?? '').split(',').filter(Boolean);
   const [upload, setUpload] = useState<Upload | null>(null);
-  const [problem, setProblem] = useState<{ field?: string; error: string } | null>(null);
+  // Every field that's wrong at once (and a problem with no field, under the submit line).
+  const [problems, setProblems] = useState<{ field?: string; error: string }[]>([]);
+  const setProblem = (p: { field?: string; error: string } | null) => setProblems(p ? [p] : []);
+  const problem = problems.find((p) => !p.field) ?? null;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const waitWords = useWait();
   const [sending, setSending] = useState(false);
   const [existing, setExisting] = useState<CatalogEntry | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -169,9 +175,12 @@ export default function RequestPage({ params }: { params: Record<string, string>
           setExisting(c.songs.find((s) => s.id === r.song) ?? null);
         }
       })
-      .catch((err: Error & { field?: string }) => {
-        setProblem({ field: err.field, error: err.message });
-        if (err.field && err.field in LABELS) inputs.current[err.field as Field]?.focus();
+      .catch((err: Error & { field?: string; errors?: { field: string; error: string }[]; status?: number }) => {
+        const list = err.errors?.length ? err.errors : [{ field: err.field, error: err.message }];
+        // A field the form doesn't show (the body, an unknown one) is said under the submit line.
+        setProblems(list.map((p) => (p.field && p.field in LABELS ? p : { error: p.error })));
+        const first = list.find((p) => p.field && p.field in LABELS);
+        if (first) inputs.current[first.field as Field]?.focus();
       })
       .finally(() => setSending(false));
   };
@@ -192,6 +201,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
     return () => clearTimeout(t);
   }, [values.artist, values.title, job]);
   const working = !!job && (job.state === 'queued' || job.state === 'running');
+  // Measured, but kept out of the song: it keeps what it had (server: keepsOld).
+  const kept = (job?.notes ?? []).find((n) => /the song keeps/.test(n)) ?? null;
   // After a finished request, "try with these" waits for something to try.
   const anything = !!(values.chordsUrl.trim() || values.tabUrl.trim() || values.audioUrl.trim() || upload?.token);
   const needs = new Set((job?.fixes ?? []).map((f) => f.needs));
@@ -202,9 +213,12 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
   const field = (f: Field) => {
     const isAudio = f === 'audioUrl';
-    const err = problem?.field === f ? problem.error : isAudio && upload?.error ? upload.error : null;
+    const err = problems.find((p) => p.field === f || (isAudio && p.field === 'audioUpload'))?.error ?? (isAudio && upload?.error ? upload.error : null);
+    // A finished request's fields that wouldn't help: quiet, and out of the tab order.
+    const off = !lit(f);
+    const errId = `req-err-${f}`;
     return (
-      <label key={f} className={`req-row ${lit(f) ? '' : 'quiet'} ${err ? 'bad' : ''} ${isAudio && dragging ? 'drop' : ''}`}>
+      <label key={f} className={`req-row ${off ? 'quiet' : ''} ${err ? 'bad' : ''} ${isAudio && dragging ? 'drop' : ''}`}>
         <span className="req-label">{LABELS[f]}</span>
         {isAudio && upload && !upload.error ? (
           <span className="req-file">
@@ -225,9 +239,21 @@ export default function RequestPage({ params }: { params: Record<string, string>
             autoComplete="off"
             maxLength={f === 'artist' || f === 'title' ? 120 : 500}
             aria-invalid={!!err}
+            aria-describedby={err ? errId : isAudio ? 'req-audio-help' : undefined}
+            tabIndex={off ? -1 : undefined}
           />
         )}
-        <span className="req-err">{err ?? ''}</span>
+        <span className="req-err" id={errId} role={err ? 'alert' : undefined}>
+          {err ?? (isAudio && !upload && !off ? (
+            <span id="req-audio-help" className="req-help">
+              or{' '}
+              <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>
+                choose a file
+              </button>
+              {' '}· 20 s – 20 min, up to 60 MB
+            </span>
+          ) : '')}
+        </span>
       </label>
     );
   };
@@ -262,8 +288,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <p className="req-end">
             {working &&
               (job.state === 'queued' && job.position > 0
-                ? `waiting · ${job.position} song${job.position > 1 ? 's' : ''} ahead · about 4 minutes each`
-                : 'takes 3–4 minutes · you can leave this page and come back')}
+                ? `waiting · ${job.position} song${job.position > 1 ? 's' : ''} ahead · ~${(job.position + 1) * 4} min · you can leave and come back`
+                : '3–4 min · you can leave this page and come back')}
             {failed && <span className="req-bad">couldn’t be finished · {job.error}</span>}
             {job.state === 'done' && entry && (
               <>
@@ -275,16 +301,19 @@ export default function RequestPage({ params }: { params: Record<string, string>
                     </a>
                   </span>
                 ))}
-                <span className="dim-note"> · what each step found stays with the song</span>
+                <span className="dim-note">{kept ? ' · checked · the song keeps what it had, which lines up better' : ' · what each step found stays with the song'}</span>
               </>
             )}
             {job.state === 'done' && !entry && job.song === null && <span className="dim-note">done</span>}
           </p>
-          {job.notes?.map((n) => (
+          {job.notes?.filter((n) => !/the song keeps/.test(n)).map((n) => (
             <p key={n} className="req-note">
               {n}
             </p>
           ))}
+          {kept && (
+            <p className="req-note">{kept}</p>
+          )}
           {job.state === 'done' && (job.fixes ?? []).map((f) => (
             <p key={f.stage} className="req-note">
               {f.text}
@@ -296,6 +325,18 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
       {showForm && (
         <form className="req-form" onSubmit={send} noValidate>
+          {/* The keyboard / touch way to give a file (dropping one anywhere works too). */}
+          <input
+            ref={fileInput}
+            type="file"
+            accept="audio/*,video/mp4,.m4a,.mp3,.wav,.flac,.ogg,.aiff"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) take(f);
+              e.target.value = '';
+            }}
+          />
           {!job && field('artist')}
           {!job && field('title')}
           {field('chordsUrl')}
@@ -312,7 +353,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
                 </button>
               </Hint>
             )}
-            <span className="req-hint">{problem && !problem.field ? problem.error : !job ? 'takes 3–4 minutes · you can leave and come back' : ''}</span>
+            <span className="req-hint" role={problem ? 'alert' : undefined}>{problem ? problem.error : !job ? `${waitWords} · you can leave and come back` : ''}</span>
           </div>
           {known && !existing && (
             <p className="req-note req-known">

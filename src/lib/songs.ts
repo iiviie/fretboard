@@ -95,7 +95,7 @@ export interface Play {
 
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({ error: 'Bad response from server' }));
-  if (!res.ok) throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { field: body.field as string | undefined, status: res.status });
+  if (!res.ok) throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { field: body.field as string | undefined, errors: body.errors as { field: string; error: string }[] | undefined, status: res.status });
   return body as T;
 }
 
@@ -134,6 +134,8 @@ export function uploadAudio(file: File, progress: (f: number) => void): Promise<
   return new Promise((ok, fail) => {
     const x = new XMLHttpRequest();
     x.open('POST', `/api/songs/uploads?name=${encodeURIComponent(file.name.slice(0, 200))}`);
+    // The server takes audio only (and checks it with ffprobe): a file the browser can't type is sent as audio all the same.
+    x.setRequestHeader('Content-Type', file.type.startsWith('audio/') ? file.type : 'audio/unknown');
     x.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total);
     x.onload = () => {
       let body: any = {};

@@ -3204,12 +3204,15 @@ button.step-val:hover {
   opacity: 0.6;
 }
 
-.req-row.quiet {
-  opacity: 0.45;
+.req-row.quiet input,
+.req-row.quiet .req-file {
+  opacity: 0.55;
+  border-bottom-style: dashed;
 }
 
-.req-row.quiet:focus-within {
-  opacity: 1;
+/* Its name stays readable (the dim colour, 5:1). */
+.req-row.quiet .req-label {
+  color: var(--sub);
 }
 
 .req-row.drop input,
@@ -3349,4 +3352,16 @@ button.step-val:hover {
 /* Giving way, the recent list still keeps its heading and one row. */
 .page.home > .list.recent {
   min-height: 76px;
+}
+
+.req-help {
+  color: var(--sub);
+}
+
+.req-choose {
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
 }

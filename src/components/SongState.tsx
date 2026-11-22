@@ -2,8 +2,8 @@
  * The few words a song page says about its recording (src/lib/songs.ts shownFor): the status in
  * the facts line, and the setup's recording line with what can be done about it.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
-import { requestHref, type Shown } from '../lib/songs';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { loadCatalog, requestHref, type Shown } from '../lib/songs';
 import { isPageUrl, type Track } from '../lib/track';
 import { Hint } from './Controls';
 
@@ -77,6 +77,7 @@ export function RecordingLine({
   view: 'chords' | 'tab';
   onLineUp: (links: { chordsUrl?: string; tabUrl?: string }, refresh?: string[]) => void;
 }) {
+  const waitWords = useWait();
   if (shown.plays && track && isPageUrl(track.source.url))
     return (
       <Hint text={<>The recording that plays: {track.source.title}{track.source.uploader && <> · {track.source.uploader}</>}{shown.recordingNote === 'another cut' && <>. No source lists this cut of the song; it was taken because the chords or the tab line up with it.</>}{shown.recordingNote === 'unverified' && <>. No known length of the song was found to check it against.</>}</>} side="right">
@@ -87,15 +88,15 @@ export function RecordingLine({
     );
   if (shown.offer === 'line-up')
     return (
-      <Hint text={<>Finds the recording on SoundCloud, lines this {view === 'chords' ? 'sheet' : 'tab'} up with it and checks it (3–4 minutes). Until then the synth plays it. You can leave the page meanwhile.</>} side="right">
+      <Hint text={<>Finds the recording on SoundCloud, lines this {view === 'chords' ? 'sheet' : 'tab'} up with it and checks it ({waitWords}). Until then the synth plays it. You can leave the page meanwhile.</>} side="right">
         <button className="link text-btn" onClick={() => onLineUp(links)}>
-          recording · line it up <span className="dim-note">(3–4 min)</span>
+          line it up <span className="dim-note">· {waitWords}</span>
         </button>
       </Hint>
     );
   if (shown.offer === 'check')
     return (
-      <Hint text={<>This {view === 'chords' ? 'version of the sheet' : 'part'} hasn’t been lined up with the recording and checked. Checking it makes it the song’s {view === 'chords' ? 'sheet' : 'tab'} (3–4 minutes).</>} side="right">
+      <Hint text={<>Measures this version against the recording; it becomes the song’s sheet only if it lines up better than the one it has ({waitWords}).</>} side="right">
         <button className="link text-btn" onClick={() => onLineUp(links, [view])}>
           not checked · check this one
         </button>
@@ -115,4 +116,22 @@ export function RecordingLine({
 /** The "another version?" offer after "not lined up": a request with another sheet. */
 export function anotherSheetHref(artist: string, title: string) {
   return requestHref({ artist, title, focus: 'chords' });
+}
+
+/** How long a request will take from now: "3–4 min", or with a queue "after 6 others, ~25 min". */
+export function waitFor(ahead: number): string {
+  return ahead > 0 ? `after ${ahead} other${ahead > 1 ? 's' : ''}, ~${(ahead + 1) * 4} min` : '3–4 min';
+}
+
+/** The queue as it is now (requests running or waiting), in words for a time promise. */
+export function useWait(): string {
+  const [ahead, setAhead] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    loadCatalog().then((c) => !stop && setAhead(c.jobs.filter((j) => j.state === 'queued' || j.state === 'running').length), () => {});
+    return () => {
+      stop = true;
+    };
+  }, []);
+  return waitFor(ahead);
 }
