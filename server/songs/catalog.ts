@@ -83,7 +83,21 @@ export function viewsOf(r: Recipe): View[] {
 
 /* ---------------- words ---------------- */
 
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const mmss = (secs: number) => {
+  const s = Math.round(secs);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/** "the official video", "a release": what a recording's length matched, in a musician's words. */
+export function matchPhrase(kind: string | undefined): string {
+  if (!kind) return 'a known length';
+  if (/official video/.test(kind)) return 'the official video';
+  if (/official audio/.test(kind)) return 'the official audio';
+  if (/video/.test(kind)) return 'a video of it';
+  if (/tab tempo map/.test(kind)) return 'the transcription';
+  if (/upload/.test(kind)) return 'its uploads';
+  return 'a release';
+}
 
 /** What each failing gate means, for a person. */
 const GATE_WORDS: Record<string, string> = {
@@ -132,7 +146,7 @@ function recordingReason(rec: Recipe, rep: Report | null): string {
   const m = rep.stages.recording.measurements as { durationSec?: number; matchedVersion?: { kind: string } | null; nearestVersion?: { off: number } | null; clearedBy?: string[] };
   const len = m.durationSec ? mmss(m.durationSec) : rec.recording.durationSec ? mmss(rec.recording.durationSec) : '';
   if (v === 'fail') return sentence(`this recording looks wrong for the song: ${gateReason(rep.stages.recording.gates, 'it failed its checks')}`);
-  if (v === 'ok') return sentence(`${len}, matches the ${m.matchedVersion?.kind ?? 'known'} length, in tune`);
+  if (v === 'ok') return sentence(`${len}, matches ${matchPhrase(m.matchedVersion?.kind)}, in tune`);
   if (v === 'ok-unlisted-cut')
     return sentence(`${len}, a cut no source lists (${Math.round(Math.abs((m.nearestVersion?.off ?? 0) * 100))}% from the nearest), taken because the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'} line${(m.clearedBy ?? []).length > 1 ? '' : 's'} up with it`);
   if (v === 'unverified')
@@ -323,7 +337,7 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
       : v.recording === 'fail'
         ? { state: 'failed' as const, line: `${len} · looks wrong for the song` }
         : v.recording === 'ok'
-          ? { state: 'done' as const, line: `${len} · matches the ${m.matchedVersion?.kind ?? 'known'} length` }
+          ? { state: 'done' as const, line: `${len} · matches ${matchPhrase(m.matchedVersion?.kind)}`, ...(m.matchedVersion ? { hint: `It matches the length of: ${m.matchedVersion.kind}.` } : {}) }
           : v.recording === 'ok-unlisted-cut'
             ? { state: 'done' as const, line: `${len} · a cut no source lists, confirmed by the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'}` }
             : { state: 'done' as const, line: `${len} · unverified${rec.recording?.origin === 'requester' ? ' (yours)' : ''}` };

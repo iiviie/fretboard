@@ -268,7 +268,7 @@ describe('distilling a song for the app', () => {
     const d = detailOf(recipe(), rep);
     expect(d.reasons.chords).toBe("The chords aren’t lined up with this recording: they don't follow it closely enough to trust; the bass under the changes often isn't the chord's.");
     expect(d.reasons.tab).toMatch(/^The tab \(lead guitar\) isn’t lined up with this recording: too few/);
-    expect(d.reasons.recording).toBe('3:26, matches the official audio length, in tune.');
+    expect(d.reasons.recording).toBe('3:26, matches the official audio, in tune.');
     expect(d.fixes.map((f) => f.needs)).toEqual(['chords', 'tab']);
   });
 
@@ -302,7 +302,7 @@ describe('distilling a song for the app', () => {
     const l = stageLines(recipe(), report({ tab: 'unsynced' }));
     expect(l.reference.line).toBe('found · 3:27 audio, 3:26 release');
     expect(l.reference.hint).toMatch(/musicbrainz, youtube/);
-    expect(l.recording).toEqual({ state: 'done', line: '3:26 · matches the official audio length' });
+    expect(l.recording).toMatchObject({ state: 'done', line: '3:26 · matches the official audio' });
     expect(l.chords.line).toBe('follows the recording');
     expect(l.tab).toEqual({ state: 'failed', line: 'lead guitar · not lined up with this recording' });
     expect(l.stems.line).toBe('split into five parts');

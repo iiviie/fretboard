@@ -37,7 +37,10 @@ function knownLine(note: string | null): string {
   if (note === 'not lined up') return 'already in your songs, not lined up · another sheet or tab below might be';
   return 'already in your songs · a link below replaces the one it has';
 }
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const mmss = (secs: number) => {
+  const s = Math.round(secs);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 function useJob(id: string | null) {
   const [job, setJob] = useState<JobView | null>(null);
