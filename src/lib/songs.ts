@@ -152,7 +152,7 @@ export const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[
 
 export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string } | { kind: 'other' };
 
-/** The catalog song a page shows, and whether it shows the pinned sheet / part (the one the gates measured). */
+/** The catalog song a page shows, and whether it shows its checked sheet or tab (any part of it: they share one grid). */
 export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string, title: string): { entry: CatalogEntry; pinned: boolean } | null {
   for (const e of songs) {
     for (const v of e.views) {
@@ -160,7 +160,8 @@ export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string
       if (src.kind === 'ug' && v.label === 'chords' && r === `#/tab?url=${encodeURIComponent(src.url)}`) return { entry: e, pinned: true };
       if (src.kind === 'songsterr' && v.label === 'tab') {
         const m = /^#\/songsterr\/(\d+)(?:\?part=(\d+))?$/.exec(r);
-        if (m && Number(m[1]) === src.id) return { entry: e, pinned: src.part === undefined || Number(m[2]) === src.part };
+        // Every part of the song's own transcription: one bar grid per tab, so they all follow as it does.
+        if (m && Number(m[1]) === src.id) return { entry: e, pinned: true };
       }
       if (src.kind === 'flat' && v.label === 'tab' && r.startsWith(`#/score/${src.id}`)) return { entry: e, pinned: true };
     }

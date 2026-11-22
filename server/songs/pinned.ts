@@ -13,7 +13,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ChordSync, NoteSync } from '../../src/lib/track';
 import { appAlignerStems, CACHE, fileSha256, stemStatus, syncCached, trackInfo, type TrackInfo } from '../audio';
-import { chordsRequestFor, tabRequestFor } from '../pipeline/build';
+import { chordsRequestFor, loadScore, tabRequestFor } from '../pipeline/build';
+import { placeOnGrid, type GridSync } from '../pipeline/gridPlace';
 import type { Recipe } from '../pipeline/recipe';
 
 const AUDIO = join(CACHE, 'audio');
@@ -43,10 +44,23 @@ export async function gatedChords(recipe: Recipe): Promise<Prepared<ChordSync>> 
   return s ? { ok: true, sync: s } : { ok: false, missing: 'the chords alignment' };
 }
 
-export async function gatedTab(recipe: Recipe, part?: number): Promise<Prepared<NoteSync>> {
+export async function gatedTab(recipe: Recipe): Promise<Prepared<NoteSync>> {
   const id = recipe.canonical.id;
   const stems = recipe.tab!.alignerStems === 'htdemucs' ? appAlignerStems(id) : {};
   if (recipe.tab!.alignerStems === 'htdemucs' && Object.keys(stems).length < 3) return { ok: false, missing: 'the aligner’s stems' };
-  const s = await syncCached<NoteSync>(await tabRequestFor(recipe, part), stems);
+  const s = await syncCached<NoteSync>(await tabRequestFor(recipe), stems);
   return s ? { ok: true, sync: s } : { ok: false, missing: 'the tab alignment' };
+}
+
+/**
+ * Another part of the tab, on the pinned part's grid (one bar grid per tab: a part is never aligned
+ * on its own). Pure once the pinned alignment is known: its notes at their notated beats.
+ */
+export async function partOnGrid(recipe: Recipe, pinned: NoteSync, part: number): Promise<{ ok: true; sync: GridSync } | { ok: false; why: string }> {
+  const { score } = await loadScore(recipe, part);
+  try {
+    return { ok: true, sync: placeOnGrid(score, pinned.bars, pinned.secondsPerBeat) };
+  } catch {
+    return { ok: false, why: 'this part doesn’t match the tab’s bars' };
+  }
 }

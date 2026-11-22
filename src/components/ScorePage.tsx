@@ -706,12 +706,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
   const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
-  // A catalog song's parts as its recipe lists them: the checked one first, the others saying they aren't.
+  // A catalog song's parts: the one its tab was lined up with first (the others are placed on its bar grid).
   const picks = useMemo(() => {
     const all = (score.tracks ?? []).map((t, k) => ({ index: t.index, name: parts[k] }));
-    const checked = detail?.chosen.tab?.source === 'songsterr' ? detail.chosen.tab.partIndex : null;
-    if (checked === null || !all.some((p) => p.index === checked)) return all;
-    return [...all.filter((p) => p.index === checked), ...all.filter((p) => p.index !== checked).map((p) => ({ ...p, name: `${p.name} · unchecked` }))];
+    const pinned = detail?.chosen.tab?.source === 'songsterr' ? detail.chosen.tab.partIndex : null;
+    if (pinned === null || !all.some((p) => p.index === pinned)) return all;
+    return [...all.filter((p) => p.index === pinned), ...all.filter((p) => p.index !== pinned)];
   }, [score.tracks, parts, detail]);
   const partSelect = score.tracks && score.tracks.length > 1 && (
     <PartSelect
@@ -823,7 +823,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           events={events}
           times={eventTimes}
           bars={barStarts}
-          contour={score.melody === 'instrument' || !timing ? null : timing.contour}
+          contour={score.melody === 'instrument' || !timing || !timing.contour?.midi?.length ? null : timing.contour}
           onSeek={seek}
           loop={tapeLoop}
           chords={chords}

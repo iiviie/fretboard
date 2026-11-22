@@ -8,7 +8,8 @@ import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, readCatalog, readSong, usable, type Song, type SyncVerdict } from './catalog';
 import { UPLOADS } from './common';
 import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, waiting, type Job } from './jobs';
-import { gatedChords, gatedTab, pinnedTrackReady } from './pinned';
+import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
+import type { NoteSync } from '../../src/lib/track';
 import { receiveUpload, UploadError } from './upload';
 import { asksForChange, validateRequest } from './validate';
 
@@ -93,8 +94,6 @@ export interface Play {
   follow: Follow;
   /** Plain words when it doesn't follow (or follows with a caveat). */
   why: string | null;
-  /** A part or version no gate measured. */
-  unchecked?: boolean;
   /** The song's cache is being filled: follow this job, then ask again. */
   preparing?: ReturnType<typeof jobView>;
   recording: string;
@@ -116,18 +115,24 @@ async function play(song: Song, view: 'chords' | 'tab', part: number | undefined
     const p = prepare(song, all);
     return 'job' in p ? { ...base, track, sync: null, follow: 'none', why: null, preparing: jobView(p.job, store.list()) } : { ...base, track, sync: null, follow: 'none', why: p.why };
   };
-  const unchecked = view === 'tab' && part !== undefined && recipe.tab && part !== recipe.tab.partIndex;
-  if (unchecked) return track ? { ...base, track, sync: null, follow: 'none', why: 'this part isn’t checked against the recording', unchecked: true } : ask();
+  // Another part of the tab: placed on the pinned part's grid, following as the tab does.
+  const other = view === 'tab' && part !== undefined && recipe.tab && part !== recipe.tab.partIndex ? part : null;
   if (!usable(verdict)) return track ? { ...base, track, sync: null, follow: 'none', why } : ask();
   if (disagrees) return { ...base, track, sync: null, follow: 'none', why: disagrees };
   if (!track) return ask();
   const g = view === 'chords' ? await gatedChords(recipe) : await gatedTab(recipe);
   if (!g.ok) return ask();
-  // Exactly what the gates judged: the same change / bar times the report holds.
+  let sync: unknown = g.sync;
+  if (other !== null) {
+    const placed = await partOnGrid(recipe, g.sync as NoteSync, other);
+    if (!placed.ok) return { ...base, track, sync: null, follow: 'none', why: placed.why };
+    sync = placed.sync;
+  }
+  // Exactly what the gates judged: the same change / bar times the report holds (a grid-placed part shares the tab's bars).
   const m = report!.stages[view].measurements;
-  const ok = view === 'chords' ? same((g.sync as { changes: unknown }).changes, m.changeTimes) : same((g.sync as { bars: unknown }).bars, m.barTimes);
+  const ok = view === 'chords' ? same((sync as { changes: unknown }).changes, m.changeTimes) : same((sync as { bars: unknown }).bars, m.barTimes);
   if (!ok) return { ...base, track, sync: null, follow: 'none', why: 'the alignment here isn’t the one that was checked · build the song again' };
-  return { ...base, track, sync: g.sync, follow: followOf(verdict), why: verdict === 'synced' ? null : why };
+  return { ...base, track, sync, follow: followOf(verdict), why: verdict === 'synced' ? null : why };
 }
 
 /* ---------------- the routes ---------------- */
@@ -175,12 +180,6 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const existing = readSong(SONGS, id);
       const all = store.list();
       if (existing && !asksForChange(r) && !r.youtubeUrl) return send(res, 200, { song: id, existing: true }), true;
-      // Another part of the song's own transcription isn't checked on its own: alone, a part can
-      // land bars away and still pass (the pipeline will place every part on the tab's one grid).
-      const ss = r.tabUrl ? /-s(\d+)(?:t(\d+))?\/?$/.exec(new URL(r.tabUrl).pathname) : null;
-      const pinned = existing?.recipe.tab;
-      if (ss && pinned?.source === 'songsterr' && pinned.id === ss[1])
-        return send(res, 400, { error: 'that is a part of the song’s own tab · parts are lined up together with it, not checked one by one', field: 'tabUrl' }), true;
       const pending = pendingFor(all, id, 'request');
       if (pending) return send(res, 202, { job: jobView(pending, all), joined: true }), true;
       if (waiting(all) >= QUEUE_CAP) return send(res, 429, { error: `${QUEUE_CAP} songs are already waiting · try again in a few minutes` }), true;

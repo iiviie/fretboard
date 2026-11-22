@@ -25,8 +25,10 @@ describe('which catalog song a page is', () => {
     expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-1' }, 'x', 'y')).toMatchObject({ pinned: true });
     expect(matchPage(songs, { kind: 'songsterr', id: 12, part: 2 }, 'x', 'y')).toMatchObject({ pinned: true });
   });
-  it('another version or part of a catalog song is the song, unchecked', () => {
-    expect(matchPage(songs, { kind: 'songsterr', id: 12, part: 0 }, 'x', 'y')).toMatchObject({ pinned: false });
+  it('every part of the checked tab is the checked tab (one bar grid per tab)', () => {
+    expect(matchPage(songs, { kind: 'songsterr', id: 12, part: 0 }, 'x', 'y')).toMatchObject({ pinned: true });
+  });
+  it('another sheet version of a catalog song is the song, unchecked', () => {
     expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-2' }, 'some band', 'A  song!')).toMatchObject({ pinned: false });
   });
   it('anything else is not in the catalog', () => {
