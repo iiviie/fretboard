@@ -170,6 +170,12 @@ Every candidate goes into the recipe with its rank, its listed length's version 
 
 **The app.** `ensureTrack` plays the recipe's recording when the song has a recipe (downloading the pinned link if the cache holds another file), and none when the recipe found none. A song without a recipe gets the same search, filter, ranking and probe, but no unlisted-cut check (that needs the chords or tab measured): when nothing passes outright, the app finds no recording rather than guessing.
 
+### What the recording gates do NOT prove
+
+The gates establish "a recording of this song at the right speed and key", not "the original artist's recording". A faithful cover at the same length and pitch passes the length and tuning gates, and can pass the chords gates too. Today's only defences against it are the title / uploader filter (another performer credited first, "cover", "tribute"…) and the ranking (the artist as uploader scores higher). A cover titled exactly like the original, uploaded by someone else, would be taken.
+
+The proper fix is audio fingerprinting: Chromaprint's `fpcalc` on the downloaded file, then an AcoustID lookup, which gives a MusicBrainz recording id to compare with the song's. It needs an AcoustID API key and a system package (`chromaprint`), so it is the owner's decision; it is not built.
+
 ## Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
