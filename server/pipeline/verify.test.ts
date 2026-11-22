@@ -45,4 +45,12 @@ describe('verify', () => {
     expect(d[0]).toMatchObject({ kind: 'upstream', what: expect.stringMatching(/could not be fetched again.*404/) });
     expect(d).toHaveLength(2);
   });
+  it('treats the same stage failure in both builds as the same result', () => {
+    const failing = () => {
+      const r = report();
+      r.stages.tab = st([check('ran', 'AlignError: no tempo fits', false, 'no error', '')]);
+      return r;
+    };
+    expect(compareReports(failing(), failing())).toEqual([]);
+  });
 });

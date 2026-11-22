@@ -92,7 +92,9 @@ export function compareReports(committed: Report, fresh: Report, tol = VERIFY_TO
   }
   for (const s of STAGES) {
     const c = crash(s);
-    if (c) out.push({ kind: 'status', what: `${s} failed to run in the fresh build: ${c.value}` });
+    // The same failure as the committed report's is the same result, not a difference.
+    const before = committed.stages[s].gates.find((g) => g.name === 'ran' && g.ok === false);
+    if (c && before?.value !== c.value) out.push({ kind: 'status', what: `${s} failed to run in the fresh build: ${c.value}` });
   }
   if (committed.recipeHash !== fresh.recipeHash) out.push({ kind: 'verdict', what: `recipe hash ${fresh.recipeHash} vs the report's ${committed.recipeHash}: the report is from another recipe` });
   for (const f of ['chords', 'tab', 'recording', 'stems'] as const)
