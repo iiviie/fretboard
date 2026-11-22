@@ -127,3 +127,43 @@ npm run cf:deploy         # build the app and deploy the Worker + assets
 npm run runner            # process the queue on this machine (Ctrl-C to stop)
 npm run runner -- publish --all   # upload every catalog song in data/songs
 ```
+
+## Runner (server/cloud/, scripts/runner.ts)
+
+```
+npm run runner                        # claim → process → repeat; idle polls every 5 s
+npm run runner -- once                # at most one job, then exit
+npm run runner -- publish <id>… | --all [--dry]   # --dry: .cache/publish-dry/<id>/{song,track,media}.json, no API calls
+npm run runner -- unpublish <id>
+npm run runner -- status              # the cloud's songs and tracks vs the local catalog and media keys
+```
+
+- **Config:** `FRETBOARD_API` (default `https://fretboard.iiviie.dev`) and `FRETBOARD_RUNNER_TOKEN`, from the
+  environment or from `.env.runner` at the repo root (KEY=value lines, gitignored); the environment wins.
+  Network errors and 5xx are retried with backoff (1, 2, 4, 8 s); a 4xx never is.
+- **One supervisor:** the runner imports `server/songs/routes.ts`, which starts the local job supervisor in
+  its process (once per process, `globalThis.__fretboardJobPump`). A dev server running in the same checkout
+  has its own; both take `.cache/jobs/pump.lock` for each pass and start a job only when none is running, so
+  jobs still run one at a time.
+- **A request** becomes a local job with the same id (a cloud id that isn't 16 hex is mapped to a stable 16-hex
+  one: sha256 of it) and runs through the local supervisor (`server/songs/worker.ts`). An `audioUpload` is
+  downloaded into `.cache/uploads/<token>.<container>` + `<token>.json`, judged with the same ffprobe check
+  (`judgeProbe`) as a local upload, and the job finished failed with its words if it isn't usable audio.
+  The view (the local `Job` minus `pid` and `request`, `id` = the cloud id) is sent on every change, looked
+  at every 2 s, and at least once a minute to renew the lease. When the local job ends: done → publish, then
+  `finish(done)` (a request whose notes say "the song keeps what it had" is not published again, unless the
+  cloud lacks the song); failed → `finish(failed)`. While it publishes, the view says `running`, "putting the
+  song online". The cloud upload is deleted once the job has ended.
+- **Restart:** a job claimed again whose local job exists is picked up where it is: queued/running → mirror,
+  done → publish + finish, failed → finish failed. A 4xx on progress means the job isn't this runner's any more:
+  it is left alone (never finished).
+- **A stems job** (`target` = track id): `startStems` here, views `{ state: 'running', progress, text }`, then
+  the multi webm (and the m4a, if the cloud lacks that key) uploaded, `PUT tracks/:id` with `multiKey`, and
+  `finish(done, { state: 'ready', progress: 1, text: 'ready' })`; a failure: `{ state: 'error', progress, text, error }`.
+- **Publish** computes `entryOf`, `detailOf` and routes.ts's `play()` for `chords`, `tab` and `tab:<n>` for every
+  part the tab lists (the pinned one included; a tab without a list: its pinned part). A play with `preparing`
+  waits for that local build job, then is computed again; one is never uploaded. The mixer's split is made
+  first if missing (a failed split: published without `multiKey`, said in the log). Every string is cleared of
+  absolute local paths. Media keys: `audio/<track>.<sha256 16 hex>.m4a`, `multi/<track>.<…>.webm`, skipped
+  when `/api/runner/state` already lists the key.
+- **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
