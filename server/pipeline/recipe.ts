@@ -96,6 +96,24 @@ export interface RecipeRecording {
    */
   provenance?: 'artist' | 'label' | 'requester' | 'third-party';
   uploaderSlug?: string;
+  /**
+   * A YouTube recording: the video, its channel, the audio format taken (by the rule
+   * YOUTUBE_FORMAT in server/audio.ts) and the downloaded stream's sha256 before the pinned
+   * transcode. verify fetches the same video id and format again. `channelProvenance`: whose
+   * channel it is by youtubeChannelProvenance (server/sourcePick.ts) — for a requester's link the
+   * recording's `provenance` stays 'requester', and this says whose upload it is.
+   */
+  youtube?: YouTubePin;
+}
+
+export interface YouTubePin {
+  videoId: string;
+  channel: string;
+  channelId: string;
+  format: { id: string; ext: string; acodec: string; abr: number | null };
+  sourceSha256: string;
+  channelProvenance: 'artist' | 'third-party';
+  channelKind: 'topic' | 'vevo' | 'channel' | null;
 }
 
 /** No recording qualified: what was found, and what the requester can supply. */
@@ -206,6 +224,15 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   additionalProperties: extra,
 });
 
+const YOUTUBE_PIN = obj({
+  videoId: str,
+  channel: str,
+  channelId: str,
+  format: obj({ id: str, ext: str, acodec: str, abr: nullable(num) }),
+  sourceSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  channelProvenance: { enum: ['artist', 'third-party'] },
+  channelKind: { enum: ['topic', 'vevo', 'channel', null] },
+});
 const VERSION_MATCH = nullable(obj({ source: str, kind: str, durationSec: num, off: num, primary: { type: 'boolean' } }, ['source', 'kind', 'durationSec', 'off']));
 const KEY_CHECK = obj({ sheetShift: int, scanShift: int, margin: num, vouchedBy: str }, ['sheetShift', 'scanShift', 'margin']);
 const CANDIDATE = obj(
@@ -274,6 +301,7 @@ export const RECIPE_SCHEMA: Schema = {
         uploaderSlug: str,
         origin: { enum: ['search', 'requester', 'cache'] },
         requesterFile: obj({ name: str, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
+        youtube: YOUTUBE_PIN,
       }, ['url', 'title', 'uploader', 'durationSec', 'sha256', 'chosenBecause', 'candidatesConsidered']),
     ),
     recordingNone: obj({ message: str, candidatesConsidered: { type: 'array', items: CANDIDATE } }),

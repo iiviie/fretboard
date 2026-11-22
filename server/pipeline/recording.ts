@@ -12,8 +12,8 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { downloadTrack, run, searchSoundCloud } from '../audio';
-import { rankCandidates, scoreCandidates, type RankedHit } from '../sourcePick';
+import { downloadTrack, downloadYouTube, isYouTube, run, searchSoundCloud, TRANSCODE_ARGS, type YouTubeSource } from '../audio';
+import { rankCandidates, scoreCandidates, youtubeChannelProvenance, type RankedHit } from '../sourcePick';
 import type { CandidateProbe, RecipeRecording, RecordingCandidate, RecordingNone } from './recipe';
 import { round } from './report';
 import { matchVersion, primaryVersions, type KnownVersion } from './reference';
@@ -340,14 +340,23 @@ export async function rankedSearch(artist: string, title: string, versions: Know
 
 /* ---------------- the requester's recording ---------------- */
 
-export const isYouTube = (link: string) => /(^|\/\/|\.)(youtube\.com|youtu\.be|music\.youtube\.com)\//i.test(link);
+export { isYouTube };
+
+/** A requester's YouTube recording as the recipe pins it (RecipeRecording.youtube). */
+export type RequesterYouTube = Omit<YouTubeSource, 'url' | 'title' | 'durationSec'> & { channelProvenance: 'artist' | 'third-party'; channelKind: 'topic' | 'vevo' | 'channel' | null };
 
 /**
  * The requester's link or local file, brought into the song's scratch folder as an m4a like the
- * cache's (a local file through ffmpeg, AAC). A YouTube link fails at YouTube's bot check; that is
- * said plainly, and nothing tries to get around it.
+ * cache's (TRANSCODE_ARGS). A YouTube link: its audio by the pinned format rule (downloadYouTube),
+ * with its video id, channel and format recorded. A YouTube bot check or consent gate throws
+ * YouTubeRefused (from ../audio): reported, and nothing tries to get around it.
  */
-export async function ingestRequesterAudio(id: string, link: string, displayName?: string): Promise<{ file: string; sha256: string; url: string; title: string; uploader: string; durationSec: number | null; requesterFile?: { name: string; sha256: string } }> {
+export async function ingestRequesterAudio(
+  id: string,
+  link: string,
+  displayName?: string,
+  artist = '',
+): Promise<{ file: string; sha256: string; url: string; title: string; uploader: string; durationSec: number | null; requesterFile?: { name: string; sha256: string }; youtube?: RequesterYouTube }> {
   const dir = candidateDir(id);
   mkdirSync(dir, { recursive: true });
   if (existsSync(link)) {
@@ -355,7 +364,7 @@ export async function ingestRequesterAudio(id: string, link: string, displayName
     const file = join(dir, `requester-${srcSha.slice(0, 12)}.m4a`);
     if (!existsSync(file)) {
       // AAC in an m4a, as yt-dlp leaves SoundCloud downloads; no video, metadata dropped.
-      await run('ffmpeg', ['-v', 'error', '-y', '-i', link, '-vn', '-map_metadata', '-1', '-c:a', 'aac', '-b:a', '256k', '-ar', '44100', `${file}.part.m4a`], undefined, 300_000);
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', link, ...TRANSCODE_ARGS, `${file}.part.m4a`], undefined, 300_000);
       copyFileSync(`${file}.part.m4a`, file);
       (await import('node:fs')).rmSync(`${file}.part.m4a`, { force: true });
     }
@@ -365,6 +374,12 @@ export async function ingestRequesterAudio(id: string, link: string, displayName
     return { file, sha256: await sha256File(file), url: `file:${displayName?.trim() || name}`, title: shown, uploader: 'requester (local file)', durationSec: dur, requesterFile: { name: displayName?.trim() || name, sha256: srcSha } };
   }
   if (!/^https?:\/\//i.test(link)) throw new Error(`--audio: "${link}" is neither a file on this machine nor an http(s) link.`);
+  if (isYouTube(link)) {
+    const y = await downloadYouTube(link, dir, `yt-${urlKey(link)}`);
+    const { url, title, durationSec, ...rest } = y.info;
+    const cp = youtubeChannelProvenance(y.info.channel, artist);
+    return { file: y.file, sha256: y.sha256, url, title: displayName?.trim() || title, uploader: y.info.channel, durationSec, youtube: { ...rest, channelProvenance: cp.provenance, channelKind: cp.kind } };
+  }
   try {
     const got = await fetchCandidate(id, { url: link, title: '', uploader: '', durationSec: null });
     const meta = JSON.parse(readFileSync(got.file.replace(/\.m4a$/, '.json'), 'utf8'));
@@ -380,10 +395,6 @@ export async function ingestRequesterAudio(id: string, link: string, displayName
     return { ...got, url: meta.source?.url || link, title: displayName?.trim() || title, uploader, durationSec: null };
   } catch (e) {
     const m = (e as Error).message;
-    if (isYouTube(link))
-      throw new Error(
-        `YouTube refused the download (${/sign in|bot/i.test(m) ? 'it asks to sign in to confirm this is not a bot' : m.slice(0, 120)}). This pipeline doesn't get around YouTube's block. Supply the recording as a file (--audio /path/to/song.m4a) or as a link on another site yt-dlp can read (SoundCloud, Bandcamp…).`,
-      );
     throw new Error(`Couldn't download ${link}: ${m.slice(0, 200)}`);
   }
 }

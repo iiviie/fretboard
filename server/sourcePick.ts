@@ -122,6 +122,26 @@ export function provenanceOf(h: { uploader?: string; uploader_url?: string }, ar
 }
 
 /**
+ * Whose YouTube channel it is. 'artist' when, after folding (case, accents, punctuation, spaces, a
+ * leading "the"):
+ *   - the channel is "<Artist> - Topic" (YouTube's auto-generated channel of the artist's releases);
+ *   - the channel is "<Artist>VEVO";
+ *   - the channel's name is the artist's, or "<artist> official / music / band", "official <artist>"
+ *     (the same forms as a SoundCloud account, provenanceOf).
+ * Anything else is 'third-party'. `kind` says which rule matched.
+ */
+export function youtubeChannelProvenance(channel: string, artist: string): { provenance: 'artist' | 'third-party'; kind: 'topic' | 'vevo' | 'channel' | null } {
+  const fold = (x: string) => loose(x).replace(/^the /, '').replace(/ /g, '');
+  const a = fold(artist);
+  if (a.length < 2) return { provenance: 'third-party', kind: null };
+  const topic = channel.match(/^(.*?)\s*-\s*topic\s*$/i);
+  if (topic) return fold(topic[1]) === a || fold(topic[1]).replace(/^the/, '') === a ? { provenance: 'artist', kind: 'topic' } : { provenance: 'third-party', kind: null };
+  const f = fold(channel);
+  if (f.endsWith('vevo') && [a, `the${a}`].includes(f.slice(0, -4))) return { provenance: 'artist', kind: 'vevo' };
+  return provenanceOf({ uploader: channel }, artist).provenance === 'artist' ? { provenance: 'artist', kind: 'channel' } : { provenance: 'third-party', kind: null };
+}
+
+/**
  * "Performer - Song (Artist)": a title naming another performer first and the artist only in
  * brackets is a cover ("Spyglass - Song (Original Artist)"). Null when it isn't one.
  */

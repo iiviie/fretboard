@@ -8,7 +8,7 @@ import { normalizeUgUrl } from '../../src/lib/api';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
 import { parseRoute } from '../../src/lib/routes';
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
-import { installTrack, trackIdFor } from '../audio';
+import { installTrack, trackIdFor, YouTubeRefused } from '../audio';
 import { buildSong } from './build';
 import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps } from './recording';
 import { flatScore, search, songsterrSearch } from '../ug';
@@ -156,7 +156,19 @@ async function resolveRecording(
   const song = { artist, title };
   if (link) {
     log(`the requester's recording: ${link}`);
-    const got = await ingestRequesterAudio(id, link, linkName);
+    let got: Awaited<ReturnType<typeof ingestRequesterAudio>>;
+    try {
+      got = await ingestRequesterAudio(id, link, linkName, artist);
+    } catch (e) {
+      // YouTube refusing this network: said plainly, and the request goes on without a recording
+      // (as for any recording that can't be used). Nothing tries to get around the refusal.
+      if (!(e instanceof YouTubeRefused)) throw e;
+      log(`YouTube refused: ${e.detail}`);
+      return {
+        recording: null,
+        none: { message: e.message, candidatesConsidered: [{ title: '', uploader: '', url: link, durationSec: null, score: 0, chosen: false, rank: null, decision: `not used: ${e.message} (${e.detail.slice(0, 120)})` }] },
+      };
+    }
     const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
     const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, secondary: _s, why, ...pr } = p;
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
@@ -174,6 +186,7 @@ async function resolveRecording(
         provenance: 'requester',
         ...(kc ? { keyCheck: { ...kc, vouchedBy: 'the requester supplied this recording' } } : {}),
         ...(got.requesterFile ? { requesterFile: got.requesterFile } : {}),
+        ...(got.youtube ? { youtube: got.youtube } : {}),
       },
     };
   }

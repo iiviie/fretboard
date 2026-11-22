@@ -322,3 +322,28 @@ describe('known versions', () => {
     expect(v.map((x) => x.durationSec)).toEqual([200.5]);
   });
 });
+
+describe('YouTube', () => {
+  it("says whose channel it is: Topic, VEVO, or the artist's own name; anything else is third-party", async () => {
+    const { youtubeChannelProvenance } = await import('../sourcePick');
+    expect(youtubeChannelProvenance('The Testers - Topic', 'The Testers')).toEqual({ provenance: 'artist', kind: 'topic' });
+    expect(youtubeChannelProvenance('Testers - Topic', 'The Testers')).toEqual({ provenance: 'artist', kind: 'topic' });
+    expect(youtubeChannelProvenance('TheTestersVEVO', 'The Testers')).toEqual({ provenance: 'artist', kind: 'vevo' });
+    expect(youtubeChannelProvenance('testersVEVO', 'The Testers')).toEqual({ provenance: 'artist', kind: 'vevo' });
+    expect(youtubeChannelProvenance('The Testers', 'The Testers')).toEqual({ provenance: 'artist', kind: 'channel' });
+    expect(youtubeChannelProvenance('The Testers Official', 'The Testers')).toEqual({ provenance: 'artist', kind: 'channel' });
+    expect(youtubeChannelProvenance('Other Band - Topic', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
+    expect(youtubeChannelProvenance('Testers Fan Covers', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
+    expect(youtubeChannelProvenance('OtherVEVO', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
+    expect(youtubeChannelProvenance('Made Up Label', 'The Testers')).toEqual({ provenance: 'third-party', kind: null });
+  });
+  it("tells YouTube refusing the network from a video that's gone", async () => {
+    const { isYouTubeRefusal, isYouTube } = await import('../audio');
+    expect(isYouTubeRefusal("ERROR: [youtube] abc: Sign in to confirm you’re not a bot. Use --cookies-from-browser")).toBe(true);
+    expect(isYouTubeRefusal("ERROR: [youtube] abc: Sign in to confirm you're not a bot")).toBe(true);
+    expect(isYouTubeRefusal('ERROR: [youtube] abc: Video unavailable. This video has been removed by the uploader')).toBe(false);
+    expect(isYouTubeRefusal('ERROR: [youtube] abc: Private video')).toBe(false);
+    for (const u of ['https://www.youtube.com/watch?v=abc', 'https://youtu.be/abc', 'https://music.youtube.com/watch?v=abc']) expect(isYouTube(u)).toBe(true);
+    expect(isYouTube('https://soundcloud.com/a/b')).toBe(false);
+  });
+});

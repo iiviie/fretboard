@@ -203,7 +203,9 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
       // Who uploaded it (the page says "uploaded by …" for a third party: its identity is not proven).
       provenance: rec.origin === 'requester' ? 'requester' : rec.provenance ?? provenanceOf({ uploader: rec.uploader, uploader_url: accountUrl(rec.url) }, ctx.recipe.canonical.artist).provenance,
       uploader: rec.uploader,
-      uploaderSlug: rec.uploaderSlug ?? provenanceOf({ uploader_url: accountUrl(rec.url) }, '').uploaderSlug,
+      uploaderSlug: rec.uploaderSlug ?? (rec.youtube ? rec.youtube.channelId : provenanceOf({ uploader_url: accountUrl(rec.url) }, '').uploaderSlug),
+      // A YouTube recording: whose channel it is (for a requester's link too: provenance stays 'requester').
+      ...(rec.youtube ? { youtube: { videoId: rec.youtube.videoId, channel: rec.youtube.channel, channelProvenance: rec.youtube.channelProvenance, channelKind: rec.youtube.channelKind, format: rec.youtube.format.id } } : {}),
       matchedVersion: m ? { ...m.version, off: m.off, primary: !secondary } : null,
       primaryVersions: primary.map((v) => ({ source: v.source, durationSec: v.durationSec })),
       nearestVersion: nearest ? { ...nearest, off: round((p.durationSec - nearest.durationSec) / nearest.durationSec) } : null,

@@ -327,6 +327,8 @@ export interface PinnedRecording {
   title: string;
   uploader: string;
   durationSec: number;
+  /** A YouTube recording: fetched again by its video id and pinned format, then the same transcode. */
+  youtube?: { videoId: string; format: { id: string } };
 }
 
 export async function ensurePinnedTrack(id: string, rec: PinnedRecording, song: { artist?: string; title?: string } = {}): Promise<TrackInfo> {
@@ -337,6 +339,15 @@ export async function ensurePinnedTrack(id: string, rec: PinnedRecording, song: 
   if (/^file:/.test(rec.url)) throw new AudioError(404, 'This song’s recording was a file the requester supplied; it isn’t in the cache any more.');
   const tmp = join(TMP, 'pinned');
   const meta = { duration: rec.durationSec, artist, title, source: { title: rec.title, uploader: rec.uploader, url: rec.url } };
+  if (rec.youtube) {
+    const y = await downloadYouTube(`https://www.youtube.com/watch?v=${rec.youtube.videoId}`, tmp, id, rec.youtube.format.id);
+    try {
+      return await installTrack(id, y.file, { duration: rec.durationSec, artist, title, source: meta.source });
+    } finally {
+      rmSync(y.file, { force: true });
+      rmSync(y.file.replace(/\.m4a$/, '.json'), { force: true });
+    }
+  }
   let got: TrackInfo;
   try {
     got = await downloadTrack(id, rec.url, meta, tmp);
@@ -396,6 +407,103 @@ export async function downloadTrack(
 export function pageUrl(...candidates: (string | null | undefined)[]): string {
   const all = candidates.flatMap((c) => (c ?? '').split('\n')).map((s) => s.trim()).filter(Boolean);
   return all.find(isPageUrl) ?? all[all.length - 1] ?? '';
+}
+
+/* ---------------- YouTube ---------------- */
+
+/** A YouTube video link (one video): youtube.com/watch?v=, youtu.be/, music.youtube.com/watch?v=, /shorts/. */
+export const isYouTube = (link: string) => /(^|\/\/|\.)(youtube\.com|youtu\.be|music\.youtube\.com)\//i.test(link);
+
+/** What the requester and the page are told when YouTube refuses this network (a bot check, a consent gate). */
+export const YOUTUBE_REFUSED_MESSAGE = 'YouTube is refusing downloads from this network right now (a VPN often causes this) · try again later, or drop the audio file';
+
+/** YouTube asked to sign in / confirm this isn't a bot, or put up a consent gate: reported, never got around. */
+export class YouTubeRefused extends Error {
+  constructor(public detail: string) {
+    super(YOUTUBE_REFUSED_MESSAGE);
+  }
+}
+/** yt-dlp's error text for YouTube refusing this network (not for a video that is gone or private). */
+export const isYouTubeRefusal = (m: string) => REFUSAL.test(m);
+const REFUSAL = /sign in to confirm|not a bot|confirm you.{0,3}re not a bot|before you continue|consent|this content isn.t available.*try again later/i;
+
+/**
+ * The audio taken from a YouTube video: format 251 (Opus in WebM, ~130–160 kbps) when the video
+ * offers it, else the best audio-only format, else the best audio. The chosen format id is pinned
+ * in the recipe, so a re-fetch asks for exactly that one.
+ */
+export const YOUTUBE_FORMAT = '251/bestaudio[vcodec=none]/bestaudio';
+
+/**
+ * How a downloaded or dropped file becomes the cache's recording: AAC 256 kbps, 44.1 kHz, no video,
+ * no metadata, bit-exact (no encoder version or creation time in the file), so the same source
+ * bytes and the same ffmpeg give the same sha256.
+ */
+export const TRANSCODE_ARGS = ['-vn', '-map_metadata', '-1', '-c:a', 'aac', '-b:a', '256k', '-ar', '44100', '-fflags', '+bitexact', '-flags:a', '+bitexact'];
+
+export interface YouTubeSource {
+  videoId: string;
+  /** The page: https://www.youtube.com/watch?v=<id>. */
+  url: string;
+  title: string;
+  channel: string;
+  channelId: string;
+  durationSec: number | null;
+  format: { id: string; ext: string; acodec: string; abr: number | null };
+  /** The downloaded stream's own sha256, before the transcode (names drift on a re-fetch). */
+  sourceSha256: string;
+}
+
+/**
+ * One YouTube video's audio, as `<dir>/<key>.m4a` (+ .json like downloadTrack's): metadata first
+ * (so a refusal is seen before anything is written), then exactly that format, then the pinned
+ * transcode. `formatId`: the pinned format to ask for again (verify). One video, under 22 minutes,
+ * at most 300 MB. A bot check or consent gate throws YouTubeRefused; nothing tries to get around it.
+ */
+export async function downloadYouTube(link: string, dir: string, key: string, formatId?: string): Promise<{ file: string; sha256: string; info: YouTubeSource }> {
+  mkdirSync(dir, { recursive: true });
+  const ytdlp = async (args: string[], timeout: number) => {
+    try {
+      return await run('yt-dlp', ['--no-update', '--no-playlist', ...args], undefined, timeout);
+    } catch (e) {
+      const m = (e as Error).message;
+      if (REFUSAL.test(m)) throw new YouTubeRefused(m.replace(/^[\s\S]*ERROR: /, '').slice(0, 200));
+      throw e;
+    }
+  };
+  const j = JSON.parse(await ytdlp(['-j', '--skip-download', '-f', formatId ?? YOUTUBE_FORMAT, link], 120_000));
+  const duration = typeof j.duration === 'number' ? j.duration : null;
+  if (duration !== null && duration >= MAX_TRACK_SEC) throw new Error(`The video is ${Math.round(duration / 60)} minutes long: one song is under ${Math.round(MAX_TRACK_SEC / 60)}.`);
+  const fmt = String(j.format_id ?? '');
+  if (!fmt || /\+/.test(fmt)) throw new Error(`YouTube offered no audio-only format for ${link} (got "${fmt}")`);
+  const ext = String(j.ext ?? 'webm');
+  const src = join(dir, `${key}.src.${ext}`);
+  const part = join(dir, `${key}.part.m4a`);
+  const file = join(dir, `${key}.m4a`);
+  try {
+    await ytdlp(['-q', '--no-simulate', '--max-filesize', '300M', '-f', fmt, '-o', src, link], 300_000);
+    if (!existsSync(src)) throw new Error(`yt-dlp skipped ${link}: bigger than 300 MB`);
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', src, ...TRANSCODE_ARGS, part], undefined, 300_000);
+    renameSync(part, file);
+  } catch (e) {
+    for (const f of [part]) rmSync(f, { force: true });
+    rmSync(src, { force: true });
+    throw e;
+  }
+  const sourceSha256 = await fileSha256(src);
+  rmSync(src, { force: true });
+  const info: YouTubeSource = {
+    videoId: String(j.id),
+    url: `https://www.youtube.com/watch?v=${j.id}`,
+    title: String(j.title ?? ''),
+    channel: String(j.channel ?? j.uploader ?? ''),
+    channelId: String(j.channel_id ?? ''),
+    durationSec: duration,
+    format: { id: fmt, ext, acodec: String(j.acodec ?? ''), abr: typeof j.abr === 'number' ? Math.round(j.abr * 10) / 10 : null },
+    sourceSha256,
+  };
+  writeFileSync(join(dir, `${key}.json`), JSON.stringify({ duration, source: { title: info.title, uploader: info.channel, url: info.url }, youtube: info }));
+  return { file, sha256: await fileSha256(file), info };
 }
 
 /**
