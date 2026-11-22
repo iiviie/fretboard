@@ -28,21 +28,4 @@ export const fetchTab = (url: string, signal?: AbortSignal) => get<RawTab>(`/api
 export const findVideo = (q: string, signal?: AbortSignal) =>
   get<{ videoId: string | null }>(`/api/youtube?q=${encodeURIComponent(q)}`, signal);
 
-export function isUgUrl(s: string): boolean {
-  try {
-    const u = new URL(s.trim());
-    return /(^|\.)ultimate-guitar\.com$/.test(u.hostname) && u.pathname.startsWith('/tab/');
-  } catch {
-    return false;
-  }
-}
-
-/** UG sometimes links via www.ultimate-guitar.com/tab/...; the data lives on tabs.ultimate-guitar.com. */
-export function normalizeUgUrl(s: string): string {
-  const u = new URL(s.trim());
-  u.hostname = 'tabs.ultimate-guitar.com';
-  u.protocol = 'https:';
-  u.search = '';
-  u.hash = '';
-  return u.toString();
-}
+export { isUgUrl, normalizeUgUrl } from './ugUrl';

@@ -4,7 +4,7 @@
  * records why.
  */
 import { LEARNING } from '../../src/data/library';
-import { normalizeUgUrl } from '../../src/lib/api';
+import { normalizeUgUrl } from '../../src/lib/ugUrl';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
 import { parseRoute } from '../../src/lib/routes';
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';

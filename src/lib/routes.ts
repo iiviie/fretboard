@@ -1,4 +1,4 @@
-import { isUgUrl, normalizeUgUrl } from './api';
+import { isUgUrl, normalizeUgUrl } from './ugUrl';
 import { parseFlatUrl } from './flat';
 
 export type Route =

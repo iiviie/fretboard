@@ -3,7 +3,7 @@
  * anything is fetched or run. Links are accepted only for the hosts the pipeline understands; a
  * recording link is one YouTube video or one SoundCloud track.
  */
-import { normalizeUgUrl } from '../../src/lib/api';
+import { normalizeUgUrl } from '../../src/lib/ugUrl';
 import { parseFlatUrl } from '../../src/lib/flat';
 
 export const LIMITS = { name: 120, link: 500 } as const;
