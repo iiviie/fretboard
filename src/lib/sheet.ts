@@ -78,14 +78,70 @@ function headerLabel(line: string): string | null {
   return null;
 }
 
+const ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“',
+  hellip: '…', ndash: '–', mdash: '—', laquo: '«', raquo: '»', deg: '°', middot: '·', bull: '•', times: '×',
+};
+
+/** HTML entities some sheets carry as text ("we&rsquo;re", "&#039;", "&amp;"), decoded. */
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+/**
+ * A chord-definition line: chord names with their fingerings ("C#  x4666x", "F(b5) = 1x1211",
+ * "Am: x 0 2 2 1 0"), not chords that are played. `rest`: the line with its chords blanked out.
+ */
+export function isChordDefinition(rest: string): boolean {
+  const words = rest.replace(/[=:()[\]]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return false;
+  const finger = /^(?:[x0-9]-?){4,6}$/i;
+  if (words.every((w) => finger.test(w.replace(/-$/, '')) || DECOR.test(w))) return words.some((w) => finger.test(w.replace(/-$/, '')));
+  // Fingering written one string at a time: "x 4 6 6 6 x".
+  const singles = words.filter((w) => /^[x0-9]{1,2}$/i.test(w));
+  return singles.length >= 4 && singles.length <= 6 && singles.length === words.length && singles.some((w) => /x/i.test(w) || /\d/.test(w));
+}
+
+/** A note set off from the music ("** play … instead **", "(… capo …)"), not a lyric. */
+const isNote = (s: string) => /^\s*(\*.*\*|\(.*\))\s*$/.test(s) || /^\s*_{2,}/.test(s);
+
+/**
+ * Chord names written in a case that can only be a typo given the rest of the sheet ("AM" once
+ * among 41 "Am"), mapped to the form the sheet uses: same letters, at most a tenth as often as a
+ * form used at least 5 times.
+ */
+export function caseTypos(names: string[]): Map<string, string> {
+  const count = new Map<string, number>();
+  for (const n of names) count.set(n, (count.get(n) ?? 0) + 1);
+  const groups = new Map<string, string[]>();
+  for (const n of count.keys()) groups.set(n.toLowerCase(), [...(groups.get(n.toLowerCase()) ?? []), n]);
+  const out = new Map<string, string>();
+  for (const forms of groups.values()) {
+    if (forms.length < 2) continue;
+    const [top, ...rest] = [...forms].sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b));
+    const n = count.get(top)!;
+    if (n < 5) continue;
+    for (const f of rest) if (count.get(f)! * 10 <= n) out.set(f, top);
+  }
+  return out;
+}
+
 /** Parse UG wiki markup or plain "chords over lyrics" text into sections. */
 export function parseSheet(input: string): Section[] {
-  const text = input.replace(/\r\n?/g, '\n').replace(/\[\/?tab\]/g, '');
+  const text = decodeEntities(input.replace(/\r\n?/g, '\n').replace(/\[\/?tab\]/g, ''));
   const raw = text.split('\n');
   const sections: Section[] = [{ label: null, lines: [] }];
   let id = 0;
   const cur = () => sections[sections.length - 1];
   const mk = (tokens: RawToken[]): ChordAt[] => tokens.map((t) => ({ ...t, id: id++ }));
+  // Before the first section heading: where chord definitions and notes about the chords live.
+  let inHeader = true;
 
   for (let i = 0; i < raw.length; i++) {
     const line = raw[i].replace(/\t/g, '    ').replace(/\s+$/, '');
@@ -97,6 +153,7 @@ export function parseSheet(input: string): Section[] {
     }
 
     const label = headerLabel(line.replace(/\[\/?ch\]/g, ''));
+    if (label) inHeader = false;
     if (label) {
       trimBlank(cur());
       sections.push({ label, lines: [] });
@@ -125,6 +182,11 @@ export function parseSheet(input: string): Section[] {
     const marked = line.includes('[ch]') ? extractMarked(line) : null;
     let chordTokens: RawToken[] | null = null;
     let leftover = '';
+    if (marked && isChordDefinition(removeChords(marked.text, marked.chords))) {
+      // "C#  x4666x": how to play a chord, not a chord that is played.
+      cur().lines.push({ kind: 'lyric', text: marked.text });
+      continue;
+    }
     if (marked) {
       // A marked line is a chord line if what's left (besides chords) is decoration.
       const rest = removeChords(marked.text, marked.chords);
@@ -151,6 +213,12 @@ export function parseSheet(input: string): Section[] {
         !detectChordLine(next) &&
         !headerLabel(next) &&
         !isTabLine(next);
+      if (nextIsLyric && inHeader && isNote(next.replace(/\[\/?tab\]/g, ''))) {
+        // Chords named in a note before the song starts ("** play these instead of … **"): not played.
+        i++;
+        cur().lines.push({ kind: 'lyric', text: removeMarks(line) }, { kind: 'lyric', text: decodeEntities(next) });
+        continue;
+      }
       if (nextIsLyric) {
         i++;
         cur().lines.push({ kind: 'pair', chords: mk(chordTokens), lyric: next.replace(/\t/g, '    ') });
@@ -170,8 +238,14 @@ export function parseSheet(input: string): Section[] {
   }
 
   sections.forEach(trimBlank);
-  return sections.filter((s) => s.lines.length || s.label);
+  const out = sections.filter((s) => s.lines.length || s.label);
+  const typos = caseTypos(chordSequence(out).map((c) => c.chord));
+  if (typos.size)
+    for (const s of out) for (const l of s.lines) if (l.kind === 'pair' || l.kind === 'chords') for (const c of l.chords) c.chord = typos.get(c.chord) ?? c.chord;
+  return out;
 }
+
+const removeMarks = (line: string) => line.replace(/\[\/?ch\]/g, '');
 
 function trimBlank(s: Section) {
   while (s.lines.length && s.lines[s.lines.length - 1].kind === 'blank') s.lines.pop();

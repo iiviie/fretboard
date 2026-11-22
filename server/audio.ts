@@ -483,6 +483,26 @@ const mixInputs = (id: string) => [...['vocals', 'drums', 'bass', 'guitar'].flat
  */
 const OTHER = (c: number) => `c${8 + c}-c${c}-c${2 + c}-c${4 + c}-c${6 + c}`;
 
+/**
+ * The harmonic part of the recording, for reading pitch content (chords) without drums and
+ * vocals: original − vocals − drums from the mixer's split (so guitar + bass + piano + other +
+ * whatever Demucs left in no stem), lossless, sample-aligned. Made once, after the split.
+ */
+export async function ensureHarmonic(id: string): Promise<string> {
+  const out = join(stemDir(id), 'harmonic.flac');
+  if (existsSync(out)) return out;
+  if (!separated(id)) throw new AudioError(409, 'Split the song into parts first');
+  const part = join(stemDir(id), 'harmonic.part.flac');
+  try {
+    await run('ffmpeg', ['-v', 'error', '-y', ...mixInputs(id), '-filter_complex', 'amerge=inputs=5,pan=stereo|c0=c8-c0-c2|c1=c9-c1-c3', '-c:a', 'flac', '-sample_fmt', 's32', part], undefined, 5 * 60_000);
+  } catch (e) {
+    rmSync(part, { force: true });
+    throw e;
+  }
+  renameSync(part, out);
+  return out;
+}
+
 const HOUR = 3600_000;
 /**
  * Leftovers of jobs that died with the server (a crash, a restart mid-render): partial mixes and
@@ -622,6 +642,8 @@ export function appAlignerStems(id: string): AlignerStems {
 export async function sync(body: any): Promise<unknown> {
   const id = String(body.track ?? '');
   if (!trackInfo(id)) throw new AudioError(404, 'Unknown track');
+  // Chords read their pitch from the harmonic stems once the song is split (as the song pipeline does).
+  if (body.kind === 'chords' && mixerReady(id) && !body.chroma) body = { ...body, chroma: await ensureHarmonic(id) };
   return (await syncWithStems(body, body.kind === 'notes' ? appAlignerStems(id) : {})).result;
 }
 

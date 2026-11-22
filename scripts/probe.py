@@ -91,27 +91,31 @@ def chordscan(req):
     librosa = S.librosa
     SR, HOP = S.SR, S.HOP
     y = S.load(req['audio'])
+    # The pitch content: the harmonic stems when asked for (beats and loudness stay the mix's).
+    yh = y
+    if req.get('chroma'):
+        yh = S.load(req['chroma'])
+        yh = np.pad(yh, (0, max(0, len(y) - len(yh))))[:len(y)]
     # Memoize the heavy features so 12 aligner runs cost one (same inputs, same numbers).
     S.load = lambda p: y
-    bg = S.beat_grid(y)
-    S.beat_grid = lambda yy: bg
-    chroma = librosa.feature.chroma_cqt(y=y, sr=SR, hop_length=HOP, bins_per_octave=36)
-    orig = librosa.feature.chroma_cqt
-    librosa.feature.chroma_cqt = lambda **kw: chroma if kw.get('hop_length') == HOP and len(kw.get('y')) == len(y) else orig(**kw)
+    bg = S.beat_grid(y, req.get('beatBpm'))
+    S.beat_grid = lambda yy, near=None: bg
+    chroma = S.chroma_of(yh)
+    S.chroma_of = lambda yy: chroma
 
     def shifted(s):
         return [{'pcs': [(p + s) % 12 for p in c['pcs']], 'bass': None if c.get('bass') is None else (c['bass'] + s) % 12} for c in req['chords']]
 
     runs = []
     for s in range(12):
-        full = S.align_chords({'kind': 'chords', 'audio': req['audio'], 'beatsPerBar': req.get('beatsPerBar'), 'chords': shifted(s)})
+        full = S.align_chords({'kind': 'chords', 'audio': req['audio'], 'beatsPerBar': req.get('beatsPerBar'), 'chords': shifted(s), 'chroma': req.get('chroma'), 'beatBpm': req.get('beatBpm')})
         runs.append(full)
     fits = [r['quality']['fit'] for r in runs]
     order = sorted(range(12), key=lambda s: (-fits[s], s))
     best, second = order[0], order[1]
 
     fps = SR / HOP
-    C = np.abs(librosa.cqt(y, sr=SR, hop_length=HOP, fmin=librosa.note_to_hz('C1'), n_bins=36, bins_per_octave=12))
+    C = np.abs(librosa.cqt(yh, sr=SR, hop_length=HOP, fmin=librosa.note_to_hz('C1'), n_bins=36, bins_per_octave=12))
     bass_pc = np.zeros((12, C.shape[1]))
     for i in range(36):
         bass_pc[i % 12] += C[i]

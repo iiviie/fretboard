@@ -3,18 +3,18 @@
  * or reads the clock to decide anything. It measures what the recipe's choices produce and judges
  * each stage with the gates in thresholds.ts. Milestone 1 repairs nothing.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scoreFromFlat, type Score } from '../../src/lib/flat';
 import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
-import { ensurePinnedTrack, startStems, stemStatus } from '../audio';
+import { ensureHarmonic, ensurePinnedTrack, startStems, stemStatus } from '../audio';
 import { flatScore, getTab, songsterr } from '../ug';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
 import { knownVersions, matchVersion, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
-import { AUDIO, probe, run, runSync, sha256, sha256File, since, STEMS6 } from './run';
+import { AUDIO, probe, PROBES, run, runSync, sha256, sha256File, since, STEMS6 } from './run';
 import { finalizeRecording, tabGates } from './judge';
 import type { RecProbe } from './recording';
 import { mod12 } from './sheetShift';
@@ -179,16 +179,23 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
   const c = ctx.recipe.chords!;
   const raw = await getTab(c.url);
   const contentSha = sha256(raw.content);
+  // Cached locally (never committed) so the sheet-cleaning tests can check the parsed chords.
+  mkdirSync(join(PROBES, ctx.id), { recursive: true });
+  writeFileSync(join(PROBES, ctx.id, 'sheet.json'), JSON.stringify({ url: c.url, contentSha256: contentSha, content: raw.content }));
   const song = songFromUG(raw);
   const req = chordSyncRequest(song);
   const shift = c.soundingShift;
   const shifted = { ...req, chords: req.chords.map((x) => ({ pcs: x.pcs.map((p) => mod12(p + shift)), bass: x.bass === null ? null : mod12(x.bass + shift) })) };
   const unparsed = req.chords.filter((x) => !x.pcs.length).length;
+  // Pitch content from the harmonic stems (mix − drums − vocals) when the recipe says so and the
+  // split exists; beats and loudness always from the mix. A repaired beat grid starts near beatBpm.
+  const harmonic = c.chroma === 'harmonic' && !ctx.opts.audio && stemStatus(ctx.id).state === 'ready' ? await ensureHarmonic(ctx.id) : null;
+  const extra = { ...(harmonic ? { chroma: harmonic } : {}), ...(c.beatBpm ? { beatBpm: c.beatBpm } : {}) };
 
   // The app's aligner at the declared sounding shift, and at 0 (what the app does today).
-  const atShift = await runSync<ChordSync>(ctx.id, { track: ctx.id, ...shifted }, 'none', ctx.opts.audio);
-  const atZero = mod12(shift) === 0 ? atShift : await runSync<ChordSync>(ctx.id, { track: ctx.id, ...req }, 'none', ctx.opts.audio);
-  const { result: scan, cached } = await probe<Scan>(ctx.id, { kind: 'chordscan', audio: ctx.audio, beatsPerBar: req.beatsPerBar, chords: req.chords, spotShifts: [mod12(shift), 0], spotCount: T.chords.spotCount }, ctx.audioSha!);
+  const atShift = await runSync<ChordSync>(ctx.id, { track: ctx.id, ...shifted, ...extra }, 'none', ctx.opts.audio);
+  const atZero = mod12(shift) === 0 ? atShift : await runSync<ChordSync>(ctx.id, { track: ctx.id, ...req, ...extra }, 'none', ctx.opts.audio);
+  const { result: scan, cached } = await probe<Scan>(ctx.id, { kind: 'chordscan', audio: ctx.audio, beatsPerBar: req.beatsPerBar, chords: req.chords, spotShifts: [mod12(shift), 0], spotCount: T.chords.spotCount, ...extra }, ctx.audioSha!);
 
   const q = atShift.result.quality;
   const spots = scan.spots[String(mod12(shift))]?.summary;
@@ -208,10 +215,14 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
     ),
     banded('scan margin', scan.margin, true, T.chords.scanMargin, T.chords.scanMarginFail, 'A clear winner: when two transpositions fit about as well, neither is trustworthy.'),
     gate('fit − evenlySpread', q.fit - q.evenlySpread, '>=', T.chords.fitOverEven, 'The alignment must explain the audio much better than chords spread evenly over the song.'),
-    gate(`spot checks: chord ranked first (of ${spots?.n ?? 0})`, spots?.rank1 ?? null, '>=', T.chords.spotRankMin, 'Right after a change, the sheet\'s chord should be the best match among the song\'s chords.'),
-    gate(`spot checks: bass right (of ${spots?.n ?? 0})`, spots?.bassMatch ?? null, '>=', T.chords.spotBassMin, 'Right after a change, the loudest low note should be the chord\'s bass.'),
+    gate('spot checks: chord ranked first (share)', spots?.n ? spots.rank1 / spots.n : null, '>=', T.chords.spotRankMin, `Right after each change (${spots?.n ?? 0} checked), the sheet's chord should be the best match among the song's chords.`),
+    gate('spot checks: bass right (share)', spots?.n ? spots.bassMatch / spots.n : null, '>=', T.chords.spotBassMin, `Right after each change (${spots?.n ?? 0} checked), the loudest low note should be the chord's bass.`),
     tempoG,
   ];
+  if (c.chroma === 'harmonic')
+    gates.push(check('pitch read from the harmonic stems', harmonic ? 'yes' : 'no (stems missing): read from the mix', harmonic ? true : null, 'harmonic stems', 'The gates were calibrated on the harmonic stems (mix − drums − vocals); on the full mix the same chords score lower.', 'soft'));
+  if (c.shiftSource === 'scan')
+    gates.push({ ...check("sheet's capo / tuning agrees", `sheet ${signed(c.capo + c.tuningOffsetSemitones)}, used ${signed(shift)}`, false, 'sheet = used shift', "The sheet's capo or tuning note disagrees with the recording; the chords are shifted to where the recording fits them clearly best.", 'soft'), caveat: 'sheet' });
   const status = stageStatus(gates);
   const failed = gates.filter((g) => g.ok === false && g.severity === 'hard').map((g) => g.name);
   return {
@@ -227,7 +238,8 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
       // The scan runs the same aligner with features computed once; it must agree with the real run.
       scanVsAlignerAtDeclared: round(Math.abs(scanAtShift.fit - q.fit)),
       spots: Object.fromEntries(Object.entries(scan.spots).map(([k, v]) => [k, v.summary])),
-      tempo: { aligner: tempo, reference: ctx.refBpm, ratio, nearest },
+      tempo: { aligner: tempo, reference: ctx.refBpm, ratio, nearest, beatBpm: c.beatBpm ?? null },
+      chroma: harmonic ? 'harmonic' : 'mix',
     },
     gates,
     message:
@@ -397,9 +409,10 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
   const haveAudio = stages.recording.status !== 'skipped' && !!ctx.audioSha;
   // Without a recording the chords and tab are still there to play with the synth: unsynced, not none.
   const noRec = 'There is no recording to line them up with, so they play with the synth only.';
+  // Stems before chords: the chords read their pitch from the harmonic stems.
+  await step('stems', haveAudio && !opts.audio, 'No recording to split.', () => stemsStage(ctx));
   await step('chords', !!recipe.chords && haveAudio, recipe.chords ? `The chords are here, but not lined up: ${noRec}` : 'No chord sheet for this song.', () => chordsStage(ctx), !!recipe.chords);
   await step('tab', !!recipe.tab && haveAudio, recipe.tab ? `The tab is here, but not lined up: ${noRec}` : 'No tab for this song.', () => tabStage(ctx), !!recipe.tab);
-  await step('stems', haveAudio && !opts.audio, 'No recording to split.', () => stemsStage(ctx));
   // The recording's final verdict may rest on the content: an unlisted cut whose chords or tab pass.
   finalizeRecording(stages.recording, stages.chords, stages.tab, undefined, recipe.recording?.origin === 'requester');
   const actual = await toolVersions(id);

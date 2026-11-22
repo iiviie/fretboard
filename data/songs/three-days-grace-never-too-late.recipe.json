@@ -341,6 +341,27 @@
     "shiftSource": "sheet",
     "shiftEvidence": [
       "no capo, standard tuning"
+    ],
+    "chroma": "harmonic",
+    "repairs": [
+      "beat grid re-tracked near 150 bpm: tempo 99.38 → 152 (≈ 1), no chord gate worse"
+    ],
+    "beatBpm": 150,
+    "versionsTried": [
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/three-days-grace/never-too-late-chords-383493",
+        "version": 1,
+        "rating": 4.88,
+        "votes": 478,
+        "outcome": "chords unsynced"
+      },
+      {
+        "url": "https://tabs.ultimate-guitar.com/tab/three-days-grace/never-too-late-chords-1844758",
+        "version": 2,
+        "rating": 4.80599,
+        "votes": 31,
+        "outcome": "chords unsynced"
+      }
     ]
   },
   "tab": {

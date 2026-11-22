@@ -217,6 +217,7 @@ async function resolveChords(artist: string, title: string, link: string | undef
     soundingShift: shift.soundingShift,
     shiftSource: 'sheet',
     shiftEvidence: shift.evidence,
+    chroma: 'harmonic',
   };
 }
 

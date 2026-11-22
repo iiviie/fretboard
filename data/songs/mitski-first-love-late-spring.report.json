@@ -3,8 +3,8 @@
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T01:59:41.020Z",
-  "recipeHash": "d75b575aa4180f89",
+  "builtAt": "2026-11-22T02:37:42.285Z",
+  "recipeHash": "089ead4d673e2688",
   "stages": {
     "reference": {
       "status": "pass",
@@ -167,188 +167,6 @@
       "message": "The recording is the official audio cut (280 s) and sits in tune.",
       "seconds": 0
     },
-    "chords": {
-      "status": "pass",
-      "measurements": {
-        "declaredShift": 0,
-        "chordCount": 119,
-        "uniqueChords": 11,
-        "unparsedChords": 0,
-        "atDeclaredShift": {
-          "fit": 0.692,
-          "evenlySpread": 0.463,
-          "bestPossible": 0.701,
-          "skipped": 0,
-          "fitOverEven": 0.229,
-          "tempo": 99.38,
-          "cached": true
-        },
-        "atShiftZero": {
-          "fit": 0.692,
-          "evenlySpread": 0.463,
-          "bestPossible": 0.701,
-          "skipped": 0,
-          "fitOverEven": 0.229,
-          "cached": true
-        },
-        "scan": {
-          "fits": [
-            0.692,
-            0.503,
-            0.487,
-            0.501,
-            0.499,
-            0.581,
-            0.47,
-            0.562,
-            0.538,
-            0.496,
-            0.505,
-            0.49
-          ],
-          "bestShift": 0,
-          "secondShift": 5,
-          "margin": 0.111,
-          "cached": true
-        },
-        "scanVsAlignerAtDeclared": 0,
-        "spots": {
-          "0": {
-            "rank1": 8,
-            "bassMatch": 8,
-            "visibleChange": 8,
-            "n": 8
-          }
-        },
-        "tempo": {
-          "aligner": 99.38,
-          "reference": 100,
-          "ratio": 0.994,
-          "nearest": "1"
-        }
-      },
-      "gates": [
-        {
-          "name": "sheet unchanged",
-          "value": "3890d912f6a7",
-          "threshold": "sha256 3890d912f6a7…",
-          "ok": true,
-          "severity": "soft",
-          "why": "The sheet on UG was edited since the recipe was made.",
-          "caveat": "drift"
-        },
-        {
-          "name": "scan best = declared shift",
-          "value": "0 vs 0",
-          "threshold": "== (mod 12)",
-          "ok": true,
-          "severity": "hard",
-          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
-        },
-        {
-          "name": "scan margin",
-          "value": 0.111,
-          "threshold": "≥ 0.03 (warn ≥ 0.02)",
-          "ok": true,
-          "severity": "soft",
-          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
-        },
-        {
-          "name": "fit − evenlySpread",
-          "value": 0.229,
-          "threshold": "≥ 0.12",
-          "ok": true,
-          "severity": "hard",
-          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
-        },
-        {
-          "name": "spot checks: chord ranked first (of 8)",
-          "value": 8,
-          "threshold": "≥ 6",
-          "ok": true,
-          "severity": "hard",
-          "why": "Right after a change, the sheet's chord should be the best match among the song's chords."
-        },
-        {
-          "name": "spot checks: bass right (of 8)",
-          "value": 8,
-          "threshold": "≥ 6",
-          "ok": true,
-          "severity": "hard",
-          "why": "Right after a change, the loudest low note should be the chord's bass."
-        },
-        {
-          "name": "tempo vs reference",
-          "value": "99.4/100 ≈ 1",
-          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
-          "ok": true,
-          "severity": "hard",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
-        }
-      ],
-      "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.3
-    },
-    "tab": {
-      "status": "pass",
-      "measurements": {
-        "notes": 120,
-        "bars": 29,
-        "notatedBpm": 80,
-        "tempoIsReal": false,
-        "melody": "voice",
-        "revision": "2022-01-19T01:31:13.366Z",
-        "ownLengthSec": null,
-        "quality": {
-          "warpCost": 0.148,
-          "beatGrid": null,
-          "snappedToOnset": 0.717,
-          "sungPitchMatch": 0.73,
-          "notesWhileSinging": 63,
-          "onSungNote": 0.605,
-          "onsetWithin60ms": 0.36
-        },
-        "secondsPerBeat": 0.95,
-        "firstBarSec": 49.1,
-        "endSec": 133.95,
-        "spanSec": 84.9,
-        "stemsUsed": [
-          "vocals",
-          "other",
-          "bass"
-        ],
-        "cached": true
-      },
-      "gates": [
-        {
-          "name": "same revision as recipe",
-          "value": "2022-01-19T01:31:13.366Z",
-          "threshold": "2022-01-19T01:31:13.366Z",
-          "ok": true,
-          "severity": "soft",
-          "why": "The transcription was edited since the recipe was made.",
-          "caveat": "drift"
-        },
-        {
-          "name": "sungPitchMatch",
-          "value": 0.73,
-          "threshold": "≥ 0.6",
-          "ok": true,
-          "severity": "hard",
-          "why": "A sung melody must match the pitch being sung."
-        },
-        {
-          "name": "tab inside the recording",
-          "value": "49.1–134 of 280.4 s",
-          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
-          "ok": true,
-          "severity": "hard",
-          "why": "A tab that runs off either end of the recording is placed wrong."
-        }
-      ],
-      "message": "The tab (Classical Guitar) lines up with the recording.",
-      "seconds": 0.8
-    },
     "stems": {
       "status": "warn",
       "measurements": {
@@ -428,6 +246,198 @@
       ],
       "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.8 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
       "seconds": 0
+    },
+    "chords": {
+      "status": "pass",
+      "measurements": {
+        "declaredShift": 0,
+        "chordCount": 119,
+        "uniqueChords": 11,
+        "unparsedChords": 0,
+        "atDeclaredShift": {
+          "fit": 0.749,
+          "evenlySpread": 0.424,
+          "bestPossible": 0.761,
+          "skipped": 0,
+          "fitOverEven": 0.325,
+          "tempo": 99.38,
+          "cached": true
+        },
+        "atShiftZero": {
+          "fit": 0.749,
+          "evenlySpread": 0.424,
+          "bestPossible": 0.761,
+          "skipped": 0,
+          "fitOverEven": 0.325,
+          "cached": true
+        },
+        "scan": {
+          "fits": [
+            0.749,
+            0.494,
+            0.465,
+            0.496,
+            0.483,
+            0.581,
+            0.432,
+            0.572,
+            0.532,
+            0.474,
+            0.496,
+            0.465
+          ],
+          "bestShift": 0,
+          "secondShift": 5,
+          "margin": 0.168,
+          "cached": true
+        },
+        "scanVsAlignerAtDeclared": 0,
+        "spots": {
+          "0": {
+            "rank1": 104,
+            "bassMatch": 107,
+            "visibleChange": 110,
+            "n": 111
+          }
+        },
+        "tempo": {
+          "aligner": 99.38,
+          "reference": 100,
+          "ratio": 0.994,
+          "nearest": "1",
+          "beatBpm": null
+        },
+        "chroma": "harmonic"
+      },
+      "gates": [
+        {
+          "name": "sheet unchanged",
+          "value": "3890d912f6a7",
+          "threshold": "sha256 3890d912f6a7…",
+          "ok": true,
+          "severity": "soft",
+          "why": "The sheet on UG was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "scan best = declared shift",
+          "value": "0 vs 0",
+          "threshold": "== (mod 12)",
+          "ok": true,
+          "severity": "hard",
+          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
+        },
+        {
+          "name": "scan margin",
+          "value": 0.168,
+          "threshold": "≥ 0.03 (warn ≥ 0.02)",
+          "ok": true,
+          "severity": "soft",
+          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
+        },
+        {
+          "name": "fit − evenlySpread",
+          "value": 0.325,
+          "threshold": "≥ 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
+        },
+        {
+          "name": "spot checks: chord ranked first (share)",
+          "value": 0.937,
+          "threshold": "≥ 0.4",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after each change (111 checked), the sheet's chord should be the best match among the song's chords."
+        },
+        {
+          "name": "spot checks: bass right (share)",
+          "value": 0.964,
+          "threshold": "≥ 0.5",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after each change (111 checked), the loudest low note should be the chord's bass."
+        },
+        {
+          "name": "tempo vs reference",
+          "value": "99.4/100 ≈ 1",
+          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "ok": true,
+          "severity": "hard",
+          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+        },
+        {
+          "name": "pitch read from the harmonic stems",
+          "value": "yes",
+          "threshold": "harmonic stems",
+          "ok": true,
+          "severity": "soft",
+          "why": "The gates were calibrated on the harmonic stems (mix − drums − vocals); on the full mix the same chords score lower."
+        }
+      ],
+      "message": "The chords line up with the recording at the written pitch.",
+      "seconds": 0.3
+    },
+    "tab": {
+      "status": "pass",
+      "measurements": {
+        "notes": 120,
+        "bars": 29,
+        "notatedBpm": 80,
+        "tempoIsReal": false,
+        "melody": "voice",
+        "revision": "2022-01-19T01:31:13.366Z",
+        "ownLengthSec": null,
+        "quality": {
+          "warpCost": 0.148,
+          "beatGrid": null,
+          "snappedToOnset": 0.717,
+          "sungPitchMatch": 0.73,
+          "notesWhileSinging": 63,
+          "onSungNote": 0.605,
+          "onsetWithin60ms": 0.36
+        },
+        "secondsPerBeat": 0.95,
+        "firstBarSec": 49.1,
+        "endSec": 133.95,
+        "spanSec": 84.9,
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": false
+      },
+      "gates": [
+        {
+          "name": "same revision as recipe",
+          "value": "2022-01-19T01:31:13.366Z",
+          "threshold": "2022-01-19T01:31:13.366Z",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "sungPitchMatch",
+          "value": 0.73,
+          "threshold": "≥ 0.6",
+          "ok": true,
+          "severity": "hard",
+          "why": "A sung melody must match the pitch being sung."
+        },
+        {
+          "name": "tab inside the recording",
+          "value": "49.1–134 of 280.4 s",
+          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+          "ok": true,
+          "severity": "hard",
+          "why": "A tab that runs off either end of the recording is placed wrong."
+        }
+      ],
+      "message": "The tab (Classical Guitar) lines up with the recording.",
+      "seconds": 35.7
     }
   },
   "overall": {

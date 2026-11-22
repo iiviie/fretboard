@@ -54,25 +54,41 @@ export const THRESHOLDS = {
     scanMargin: 0.03,
     scanMarginFail: 0.02,
     /**
+     * The repair takes the scan's best shift over the sheet's declared capo + tuning only when it
+     * wins by at least this. Correct songs' declared shift wins by 0.036–0.111; the wrong
+     * (sped-up) Never Too Late copy preferred +1 by 0.087, but its recording failed so no repair
+     * ran; Iss Tarah's remix preferred −1 by 0.011 (no clear winner: kept). Set above the pass
+     * margin so a close call never overrides what the sheet says.
+     */
+    scanOverrideMargin: 0.05,
+    /**
      * fit − evenlySpread at the shift used. Polished songs 0.23–0.25; correct rock (Aerials +3,
      * Nirvana −1) 0.13–0.14; wrong key or recording ≤ 0.10 (Aerials at 0: 0.075, Nirvana at 0: 0.10,
      * the right Never Too Late copy at 0: 0.038, Iss Tarah 0.06).
      */
     fitOverEven: 0.12,
-    /** How many chord changes are spot-checked (spread evenly over the song). */
-    spotCount: 8,
     /**
-     * Of the spot checks, how many must have the sheet's chord ranked first among the song's chords
-     * right after the change. Good: Wicked Game 7, First Love 8, Aerials +3 7, Nirvana −1 8. Bad: ≤ 4
-     * (Aerials at 0: 1, Nirvana at 0: 1, Iss Tarah 4, Never Too Late's right copy at 0: 4).
+     * Spot checks: every chord change the aligner placed (milestone 1 checked 8, spread evenly; on
+     * Aerials, whose sheet has near-identical slash chords, 8 samples gave 5 or 7 "ranked first"
+     * depending only on which 8 were picked, while over all ~200 changes it is 47–48% either way).
+     * 999 = all of them.
      */
-    spotRankMin: 6,
+    spotCount: 999,
     /**
-     * Of the spot checks, how many must have the loudest bass pitch class (32–130 Hz) equal the
-     * chord's bass. Good: 7, 8, 7, 7. Bad: 0–3 (the sped-up Never Too Late at +1 scored 6, so this
-     * alone does not catch a wrong recording).
+     * Share of the changes where the sheet's chord is ranked first among the song's chords right
+     * after the change (harmonic-stem chroma). Correct: Wicked Game 1.00, First Love 0.94, Nirvana
+     * (−1) 0.98, Aerials (+3) 0.48 (slash chords sharing notes: C, Em/B, Am, Am/E, G/B). Wrong:
+     * Aerials at 0 0.22, Nirvana at 0 0.26, Iss Tarah's remix 0.40, Never Too Late (right copy,
+     * sheet unconfirmed) 0.46. A weak test on sheets with look-alike chords, so set low; the bass
+     * share below does the separating.
      */
-    spotBassMin: 6,
+    spotRankMin: 0.4,
+    /**
+     * Share of the changes whose loudest bass pitch class (32–130 Hz, harmonic stems) is the
+     * chord's bass. Correct: 0.99, 0.96, 0.89, Aerials 0.70 (0.82 on the repaired beat grid).
+     * Wrong: Aerials at 0 0.17, Nirvana at 0 0.15, Iss Tarah's remix 0.22, Never Too Late 0.30.
+     */
+    spotBassMin: 0.5,
     /** The aligner's tempo must be within this fraction of a simple ratio of the reference bpm. */
     tempoTolerance: 0.04,
     /** Ratios a beat tracker can lock onto (half / double time, 3:2 for shuffles and 6/8 feels). */

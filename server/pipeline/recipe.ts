@@ -100,6 +100,17 @@ export interface RecipeChords {
   shiftSource: ShiftSource;
   /** How the shift was read (UG fields, header phrases), and any disagreement between them. */
   shiftEvidence: string[];
+  /**
+   * The beat tracker is started near this tempo (the reference bpm) instead of finding its own;
+   * set by the beat-grid repair when the free tracker locked onto 2/3, 1/2… of the song's tempo.
+   */
+  beatBpm?: number | null;
+  /** Where the aligner reads the pitch content: the harmonic stems (mix − drums − vocals) or the mix. Absent: the mix. */
+  chroma?: 'harmonic' | 'mix';
+  /** What the repairs tried and decided, in order. */
+  repairs?: string[];
+  /** Ultimate Guitar versions tried when the first failed (the first included), and how each did. */
+  versionsTried?: { url: string; version: number | null; rating: number; votes: number; outcome: string }[];
 }
 
 export interface RecipeTab {
@@ -241,7 +252,11 @@ export const RECIPE_SCHEMA: Schema = {
         soundingShift: { type: 'integer', minimum: -24, maximum: 36 },
         shiftSource: { enum: ['sheet', 'scan', 'requester'] },
         shiftEvidence: { type: 'array', items: str },
-      }),
+        beatBpm: nullable(num),
+        chroma: { enum: ['harmonic', 'mix'] },
+        repairs: { type: 'array', items: str },
+        versionsTried: { type: 'array', items: obj({ url: str, version: nullable(int), rating: num, votes: int, outcome: str }) },
+      }, ['url', 'version', 'type', 'rating', 'votes', 'contentSha256', 'chosenBecause', 'capo', 'tuning', 'tuningOffsetSemitones', 'soundingShift', 'shiftSource', 'shiftEvidence']),
     ),
     tab: nullable(
       obj(

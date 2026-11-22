@@ -5,7 +5,11 @@ Line a song's chords (or tab notes) up with its real recording.
 
 Request (JSON on stdin):
     {"kind": "chords", "audio": "path.m4a", "beatsPerBar": 4,
-     "chords": [{"pcs": [11, 2, 6], "bass": 11}, ...]}          # in playing order
+     "chords": [{"pcs": [11, 2, 6], "bass": 11}, ...],          # in playing order
+     "chroma": "harmonic.flac",                                 # optional: the pitch content is read
+                                                                # from this file (the harmonic stems),
+                                                                # beats and loudness from "audio"
+     "beatBpm": 159}                                            # optional: track beats near this tempo
     {"kind": "notes", "audio": "path.m4a", "vocals": "stem.mp3",
      "notes": [{"t": 0, "dur": 1.5, "midi": [55]}, ...]}         # t, dur in score beats
 
@@ -34,9 +38,19 @@ def load(path):
     return np.frombuffer(raw, dtype=np.float32).copy()
 
 
-def beat_grid(y):
+def beat_grid(y, near=None):
+    """
+    Beats of the recording. `near` (bpm): look for the tempo only within 8% of it (the reference
+    tempo, when the free tracker locked onto 2/3 or 1/2 of it); the tempo is still measured, not set.
+    """
     oenv = librosa.onset.onset_strength(y=y, sr=SR, hop_length=HOP)
-    tempo, beats = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=HOP, units='frames', tightness=120)
+    if near:
+        import scipy.stats
+        prior = scipy.stats.uniform(loc=float(near) * 0.92, scale=float(near) * 0.16)
+        bpm = float(librosa.feature.tempo(onset_envelope=oenv, sr=SR, hop_length=HOP, prior=prior)[0])
+        tempo, beats = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=HOP, units='frames', tightness=120, bpm=bpm)
+    else:
+        tempo, beats = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=HOP, units='frames', tightness=120)
     onsets = librosa.onset.onset_detect(onset_envelope=oenv, sr=SR, hop_length=HOP, backtrack=False, units='time')
     return float(np.atleast_1d(tempo)[0]), beats, oenv, onsets
 
@@ -52,10 +66,19 @@ def chord_template(pcs, bass):
     return t / (np.linalg.norm(t) + 1e-9)
 
 
+def chroma_of(y):
+    return librosa.feature.chroma_cqt(y=y, sr=SR, hop_length=HOP, bins_per_octave=36)
+
+
 def align_chords(req):
     y = load(req['audio'])
-    tempo, beats, oenv, onsets = beat_grid(y)
-    chroma = librosa.feature.chroma_cqt(y=y, sr=SR, hop_length=HOP, bins_per_octave=36)
+    tempo, beats, oenv, onsets = beat_grid(y, req.get('beatBpm'))
+    if req.get('chroma'):
+        h = load(req['chroma'])
+        h = np.pad(h, (0, max(0, len(y) - len(h))))[:len(y)]
+        chroma = chroma_of(h)
+    else:
+        chroma = chroma_of(y)
     rms = librosa.feature.rms(y=y, hop_length=HOP)[0]
     bounds = np.concatenate([[0], beats, [chroma.shape[1]]])
     # One chroma vector and loudness per beat.

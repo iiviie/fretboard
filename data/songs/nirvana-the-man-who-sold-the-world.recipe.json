@@ -238,7 +238,9 @@
     "shiftSource": "sheet",
     "shiftEvidence": [
       "UG tuning field \"Eb Ab Db Gb Bb Eb\": -1"
-    ]
+    ],
+    "chroma": "harmonic",
+    "repairs": []
   },
   "tab": {
     "source": "songsterr",

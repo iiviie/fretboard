@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { noGateWorse, otherVersions, shiftDecision } from './repair';
+import { banded, check, gate } from './report';
+
+describe('sounding shift repair', () => {
+  it("keeps the sheet's shift when the scan agrees or only narrowly disagrees", () => {
+    expect(shiftDecision(3, { bestShift: 3, margin: 0.1 })).toMatchObject({ shift: 3, source: 'sheet' });
+    expect(shiftDecision(-1, { bestShift: 11, margin: 0.1 })).toMatchObject({ shift: -1, source: 'sheet' });
+    expect(shiftDecision(0, { bestShift: 1, margin: 0.049 })).toMatchObject({ shift: 0, source: 'sheet' });
+  });
+  it("takes the scan's shift when it wins clearly, and says the sheet disagrees", () => {
+    const d = shiftDecision(4, { bestShift: 11, margin: 0.08 });
+    expect(d).toMatchObject({ shift: -1, source: 'scan' });
+    expect(d.why).toMatch(/capo \/ tuning note disagrees/);
+    expect(shiftDecision(0, { bestShift: 2, margin: 0.05 }).shift).toBe(2);
+  });
+});
+
+describe('keeping a repair', () => {
+  const before = [gate('fit − evenlySpread', 0.14, '>=', 0.12, ''), banded('scan margin', 0.04, true, 0.03, 0.02, ''), check('tempo vs reference', '2/3', false, '', '', 'soft')];
+  it('keeps a change that makes nothing worse', () => {
+    const after = [gate('fit − evenlySpread', 0.13, '>=', 0.12, ''), banded('scan margin', 0.05, true, 0.03, 0.02, ''), check('tempo vs reference', '1', true, '', '')];
+    expect(noGateWorse(before, after)).toEqual({ ok: true, worse: [] });
+  });
+  it('drops a change that turns a passing gate into a warning or a failure', () => {
+    const after = [gate('fit − evenlySpread', 0.1, '>=', 0.12, ''), banded('scan margin', 0.025, true, 0.03, 0.02, ''), check('tempo vs reference', '1', true, '', '')];
+    const r = noGateWorse(before, after);
+    expect(r.ok).toBe(false);
+    expect(r.worse).toHaveLength(2);
+    expect(noGateWorse(before, after, ['fit − evenlySpread', 'scan margin']).ok).toBe(true);
+  });
+});
+
+describe('other versions of a sheet', () => {
+  const v = (url: string, type: string, rating: number, votes: number, version = 1) => ({ url, type, rating, votes, version });
+  it('tries chords versions only, best rated × voted first, at most two, never the current one', () => {
+    const list = [v('a', 'Chords', 4.8, 900), v('b', 'Chords', 4.9, 30, 2), v('c', 'Tabs', 5, 500), v('d', 'Chords', 4.5, 300, 3), v('e', 'Chords', 3, 2, 4)];
+    expect(otherVersions(list, 'a').map((x) => x.url)).toEqual(['d', 'b']);
+    expect(otherVersions(list, 'd', 5).map((x) => x.url)).toEqual(['a', 'b', 'e']);
+  });
+});

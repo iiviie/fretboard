@@ -234,7 +234,9 @@
     "shiftSource": "sheet",
     "shiftEvidence": [
       "no capo, standard tuning"
-    ]
+    ],
+    "chroma": "harmonic",
+    "repairs": []
   },
   "tab": {
     "source": "flat",

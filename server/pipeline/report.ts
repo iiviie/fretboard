@@ -21,9 +21,10 @@ export interface Gate {
    * the wrong metrical level or unverified: chords line up, the beat display may not), 'drift' (the
    * source changed since the recipe: the build judged what is there now), 'weak' (in the warning
    * band of a two-level gate: usable, but closer to failing than a good song is), 'requester' (the
-   * requester supplied this recording: it is used as they asked, labelled unverified).
+   * requester supplied this recording: it is used as they asked, labelled unverified), 'sheet' (the
+   * sheet's capo / tuning note disagrees with the recording; the scan's shift is used).
    */
-  caveat?: 'beats' | 'drift' | 'weak' | 'requester';
+  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet';
 }
 
 export interface StageReport {

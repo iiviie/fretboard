@@ -3,8 +3,8 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T02:24:25.764Z",
-  "recipeHash": "cff6666a58c63396",
+  "builtAt": "2026-11-22T02:38:02.470Z",
+  "recipeHash": "9e21f8014ae32966",
   "stages": {
     "reference": {
       "status": "pass",
@@ -174,201 +174,6 @@
       "message": "The recording is the tab tempo map cut (206 s) and sits in tune.",
       "seconds": 0
     },
-    "chords": {
-      "status": "fail",
-      "measurements": {
-        "declaredShift": 0,
-        "chordCount": 123,
-        "uniqueChords": 5,
-        "unparsedChords": 0,
-        "atDeclaredShift": {
-          "fit": 0.569,
-          "evenlySpread": 0.531,
-          "bestPossible": 0.597,
-          "skipped": 0,
-          "fitOverEven": 0.038,
-          "tempo": 99.38,
-          "cached": true
-        },
-        "atShiftZero": {
-          "fit": 0.569,
-          "evenlySpread": 0.531,
-          "bestPossible": 0.597,
-          "skipped": 0,
-          "fitOverEven": 0.038,
-          "cached": true
-        },
-        "scan": {
-          "fits": [
-            0.569,
-            0.485,
-            0.506,
-            0.47,
-            0.479,
-            0.537,
-            0.453,
-            0.528,
-            0.514,
-            0.488,
-            0.515,
-            0.446
-          ],
-          "bestShift": 0,
-          "secondShift": 5,
-          "margin": 0.032,
-          "cached": true
-        },
-        "scanVsAlignerAtDeclared": 0,
-        "spots": {
-          "0": {
-            "rank1": 4,
-            "bassMatch": 2,
-            "visibleChange": 3,
-            "n": 8
-          }
-        },
-        "tempo": {
-          "aligner": 99.38,
-          "reference": 150,
-          "ratio": 0.663,
-          "nearest": "2/3"
-        }
-      },
-      "gates": [
-        {
-          "name": "sheet unchanged",
-          "value": "add41130928b",
-          "threshold": "sha256 add41130928b…",
-          "ok": true,
-          "severity": "soft",
-          "why": "The sheet on UG was edited since the recipe was made.",
-          "caveat": "drift"
-        },
-        {
-          "name": "scan best = declared shift",
-          "value": "0 vs 0",
-          "threshold": "== (mod 12)",
-          "ok": true,
-          "severity": "hard",
-          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
-        },
-        {
-          "name": "scan margin",
-          "value": 0.032,
-          "threshold": "≥ 0.03 (warn ≥ 0.02)",
-          "ok": true,
-          "severity": "soft",
-          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
-        },
-        {
-          "name": "fit − evenlySpread",
-          "value": 0.038,
-          "threshold": "≥ 0.12",
-          "ok": false,
-          "severity": "hard",
-          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
-        },
-        {
-          "name": "spot checks: chord ranked first (of 8)",
-          "value": 4,
-          "threshold": "≥ 6",
-          "ok": false,
-          "severity": "hard",
-          "why": "Right after a change, the sheet's chord should be the best match among the song's chords."
-        },
-        {
-          "name": "spot checks: bass right (of 8)",
-          "value": 2,
-          "threshold": "≥ 6",
-          "ok": false,
-          "severity": "hard",
-          "why": "Right after a change, the loudest low note should be the chord's bass."
-        },
-        {
-          "name": "tempo vs reference",
-          "value": "99.4/150 ≈ 2/3: beat grid at the wrong metrical level",
-          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
-          "ok": false,
-          "severity": "soft",
-          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong.",
-          "caveat": "beats"
-        }
-      ],
-      "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: chord ranked first (of 8), spot checks: bass right (of 8)).",
-      "seconds": 0.3
-    },
-    "tab": {
-      "status": "fail",
-      "measurements": {
-        "notes": 325,
-        "bars": 129,
-        "notatedBpm": 150,
-        "tempoIsReal": true,
-        "melody": "instrument",
-        "revision": "10468267",
-        "ownLengthSec": 207.1,
-        "quality": {
-          "warpCost": 0.146,
-          "beatGrid": null,
-          "snappedToOnset": 0.037,
-          "sungPitchMatch": 0,
-          "notesWhileSinging": 0,
-          "onSungNote": 0,
-          "onsetWithin60ms": 0.043
-        },
-        "secondsPerBeat": 0.412,
-        "firstBarSec": 13.8,
-        "endSec": 146.55,
-        "spanSec": 132.7,
-        "stemsUsed": [],
-        "cached": true
-      },
-      "gates": [
-        {
-          "name": "same revision as recipe",
-          "value": "10468267",
-          "threshold": "10468267",
-          "ok": true,
-          "severity": "soft",
-          "why": "The transcription was edited since the recipe was made.",
-          "caveat": "drift"
-        },
-        {
-          "name": "beat grid locked",
-          "value": "no",
-          "threshold": "locked",
-          "ok": false,
-          "severity": "hard",
-          "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
-        },
-        {
-          "name": "onsetWithin60ms",
-          "value": 0.043,
-          "threshold": "≥ 0.7",
-          "ok": false,
-          "severity": "hard",
-          "why": "Notes must start where the instrument stem has an attack."
-        },
-        {
-          "name": "tab inside the recording",
-          "value": "13.8–146.5 of 206 s",
-          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
-          "ok": true,
-          "severity": "hard",
-          "why": "A tab that runs off either end of the recording is placed wrong."
-        },
-        {
-          "name": "span vs tab's own length",
-          "value": 0.359,
-          "threshold": "≤ 0.1",
-          "ok": false,
-          "severity": "soft",
-          "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
-        }
-      ],
-      "message": "The tab doesn't line up with this recording (beat grid locked, onsetWithin60ms).",
-      "seconds": 0.3
-    },
     "stems": {
       "status": "pass",
       "measurements": {
@@ -447,6 +252,210 @@
       ],
       "message": "The stems are split and add back up to the recording.",
       "seconds": 0
+    },
+    "chords": {
+      "status": "fail",
+      "measurements": {
+        "declaredShift": 0,
+        "chordCount": 123,
+        "uniqueChords": 5,
+        "unparsedChords": 0,
+        "atDeclaredShift": {
+          "fit": 0.587,
+          "evenlySpread": 0.522,
+          "bestPossible": 0.633,
+          "skipped": 0,
+          "fitOverEven": 0.065,
+          "tempo": 152,
+          "cached": true
+        },
+        "atShiftZero": {
+          "fit": 0.587,
+          "evenlySpread": 0.522,
+          "bestPossible": 0.633,
+          "skipped": 0,
+          "fitOverEven": 0.065,
+          "cached": true
+        },
+        "scan": {
+          "fits": [
+            0.587,
+            0.497,
+            0.5,
+            0.485,
+            0.462,
+            0.54,
+            0.445,
+            0.544,
+            0.532,
+            0.483,
+            0.547,
+            0.436
+          ],
+          "bestShift": 0,
+          "secondShift": 10,
+          "margin": 0.04,
+          "cached": true
+        },
+        "scanVsAlignerAtDeclared": 0,
+        "spots": {
+          "0": {
+            "rank1": 56,
+            "bassMatch": 37,
+            "visibleChange": 45,
+            "n": 122
+          }
+        },
+        "tempo": {
+          "aligner": 152,
+          "reference": 150,
+          "ratio": 1.013,
+          "nearest": "1",
+          "beatBpm": 150
+        },
+        "chroma": "harmonic"
+      },
+      "gates": [
+        {
+          "name": "sheet unchanged",
+          "value": "add41130928b",
+          "threshold": "sha256 add41130928b…",
+          "ok": true,
+          "severity": "soft",
+          "why": "The sheet on UG was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "scan best = declared shift",
+          "value": "0 vs 0",
+          "threshold": "== (mod 12)",
+          "ok": true,
+          "severity": "hard",
+          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
+        },
+        {
+          "name": "scan margin",
+          "value": 0.04,
+          "threshold": "≥ 0.03 (warn ≥ 0.02)",
+          "ok": true,
+          "severity": "soft",
+          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
+        },
+        {
+          "name": "fit − evenlySpread",
+          "value": 0.065,
+          "threshold": "≥ 0.12",
+          "ok": false,
+          "severity": "hard",
+          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
+        },
+        {
+          "name": "spot checks: chord ranked first (share)",
+          "value": 0.459,
+          "threshold": "≥ 0.4",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after each change (122 checked), the sheet's chord should be the best match among the song's chords."
+        },
+        {
+          "name": "spot checks: bass right (share)",
+          "value": 0.303,
+          "threshold": "≥ 0.5",
+          "ok": false,
+          "severity": "hard",
+          "why": "Right after each change (122 checked), the loudest low note should be the chord's bass."
+        },
+        {
+          "name": "tempo vs reference",
+          "value": "152/150 ≈ 1",
+          "threshold": "≈ 1 (±4%); 1/2, 2, 2/3, 3/2 warn",
+          "ok": true,
+          "severity": "hard",
+          "why": "The beat grid the chords sit on should run at the song's tempo; at half, double or 2/3 of it the chords can still line up but the beat and strum display is wrong."
+        },
+        {
+          "name": "pitch read from the harmonic stems",
+          "value": "yes",
+          "threshold": "harmonic stems",
+          "ok": true,
+          "severity": "soft",
+          "why": "The gates were calibrated on the harmonic stems (mix − drums − vocals); on the full mix the same chords score lower."
+        }
+      ],
+      "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: bass right (share)).",
+      "seconds": 0.3
+    },
+    "tab": {
+      "status": "fail",
+      "measurements": {
+        "notes": 325,
+        "bars": 129,
+        "notatedBpm": 150,
+        "tempoIsReal": true,
+        "melody": "instrument",
+        "revision": "10468267",
+        "ownLengthSec": 207.1,
+        "quality": {
+          "warpCost": 0.146,
+          "beatGrid": null,
+          "snappedToOnset": 0.037,
+          "sungPitchMatch": 0,
+          "notesWhileSinging": 0,
+          "onSungNote": 0,
+          "onsetWithin60ms": 0.043
+        },
+        "secondsPerBeat": 0.412,
+        "firstBarSec": 13.8,
+        "endSec": 146.55,
+        "spanSec": 132.7,
+        "stemsUsed": [],
+        "cached": false
+      },
+      "gates": [
+        {
+          "name": "same revision as recipe",
+          "value": "10468267",
+          "threshold": "10468267",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription was edited since the recipe was made.",
+          "caveat": "drift"
+        },
+        {
+          "name": "beat grid locked",
+          "value": "no",
+          "threshold": "locked",
+          "ok": false,
+          "severity": "hard",
+          "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
+        },
+        {
+          "name": "onsetWithin60ms",
+          "value": 0.043,
+          "threshold": "≥ 0.7",
+          "ok": false,
+          "severity": "hard",
+          "why": "Notes must start where the instrument stem has an attack."
+        },
+        {
+          "name": "tab inside the recording",
+          "value": "13.8–146.5 of 206 s",
+          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+          "ok": true,
+          "severity": "hard",
+          "why": "A tab that runs off either end of the recording is placed wrong."
+        },
+        {
+          "name": "span vs tab's own length",
+          "value": 0.359,
+          "threshold": "≤ 0.1",
+          "ok": false,
+          "severity": "soft",
+          "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        }
+      ],
+      "message": "The tab doesn't line up with this recording (beat grid locked, onsetWithin60ms).",
+      "seconds": 6.4
     }
   },
   "overall": {

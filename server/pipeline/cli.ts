@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { buildSong } from './build';
 import { validateRecipe, type Recipe } from './recipe';
 import { comparisonTable, reportTable, type Report } from './report';
+import { repairSong } from './repair';
 import { resolveSong, type RefreshPart } from './resolve';
 import { trackIdFor } from '../audio';
 
@@ -57,6 +58,7 @@ export async function main(argv: string[]) {
       refresh: (refresh.includes('all') ? parts : refresh) as RefreshPart[],
       log,
     });
+    await repairSong(recipe, log);
     const v = validateRecipe(recipe);
     if (!v.ok) throw new Error(`resolve made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
     write(recipeFile(recipe.canonical.id), recipe);
@@ -68,6 +70,18 @@ export async function main(argv: string[]) {
       if (c.probe || c.chosen) console.log(`    ${c.chosen ? '*' : ' '} #${c.rank ?? '-'} ${c.durationSec ?? '?'} s "${c.title}" (${c.uploader}): ${c.decision ?? ''}`);
     console.log(`  chords      ${r.chords ? `${r.chords.url} shift ${r.chords.soundingShift} (capo ${r.chords.capo}, tuning ${r.chords.tuningOffsetSemitones})` : 'none'}`);
     console.log(`  tab         ${r.tab ? `${r.tab.source} ${r.tab.id} part ${r.tab.partIndex} "${r.tab.partName}" (${r.tab.melody}, stems ${r.tab.alignerStems})` : 'none'}`);
+    return;
+  }
+  if (cmd === 'repair') {
+    if (!pos.length) throw new Error('usage: repair <id>…');
+    for (const id of pos) {
+      console.error(`${id}: repairing`);
+      const recipe = await repairSong(readRecipe(id), log);
+      const v = validateRecipe(recipe);
+      if (!v.ok) throw new Error(`repair made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
+      write(recipeFile(id), recipe);
+      console.log(`${id}: recipe written; repairs: ${[...(recipe.chords?.repairs ?? [])].join('; ') || 'none'}`);
+    }
     return;
   }
   if (cmd === 'build') {

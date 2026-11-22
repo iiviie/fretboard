@@ -243,7 +243,12 @@
     "shiftSource": "sheet",
     "shiftEvidence": [
       "UG capo field: 3"
-    ]
+    ],
+    "chroma": "harmonic",
+    "repairs": [
+      "beat grid re-tracked near 159 bpm: tempo 107.67 → 161.5 (≈ 1), no chord gate worse"
+    ],
+    "beatBpm": 159
   },
   "tab": {
     "source": "songsterr",
