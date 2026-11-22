@@ -71,6 +71,8 @@ export interface BuildOptions {
   audio?: string;
   /** Only these stages (the others are skipped). */
   only?: StageName[];
+  /** Called as each stage starts, and with every progress line inside it (for a job's progress). */
+  onStage?: (stage: StageName, line: string) => void;
 }
 
 /* ---------------- reference ---------------- */
@@ -182,6 +184,27 @@ interface Scan {
   spots: Record<string, { summary: { rank1: number; bassMatch: number; visibleChange: number; n: number } }>;
 }
 
+/** The chords' aligner requests for a fetched sheet: at the sounding shift (`body`), and unshifted. */
+function chordsBodies(recipe: Recipe, raw: Awaited<ReturnType<typeof getTab>>, harmonicPath: string | null) {
+  const c = recipe.chords!;
+  const plain = chordSyncRequest(songFromUG(raw));
+  const shift = c.soundingShift;
+  const extra = { ...(harmonicPath ? { chroma: harmonicPath } : {}), ...(c.beatBpm ? { beatBpm: c.beatBpm } : {}) };
+  const shifted = { ...plain, chords: plain.chords.map((x) => ({ pcs: x.pcs.map((p) => mod12(p + shift)), bass: x.bass === null ? null : mod12(x.bass + shift) })) };
+  return { body: { track: recipe.canonical.id, ...shifted, ...extra }, plain, extra };
+}
+
+/**
+ * The exact request the chords stage sends to the aligner (server/audio.ts syncWithStems, no
+ * stems) for a recipe: its sheet at the sounding shift, its beat-grid repair, and the harmonic
+ * stems file when given (`ensureHarmonic(id)`; the recipe's `chroma: 'harmonic'` asks for it).
+ * A page that plays the song's chords sends this, so it shows exactly what the gates judged.
+ */
+export async function chordsRequestFor(recipe: Recipe, harmonicPath: string | null): Promise<Record<string, unknown>> {
+  if (!recipe.chords) throw new Error(`${recipe.canonical.id} has no chord sheet`);
+  return chordsBodies(recipe, await getTab(recipe.chords.url), recipe.chords.chroma === 'harmonic' ? harmonicPath : null).body;
+}
+
 async function chordsStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();
   const c = ctx.recipe.chords!;
@@ -190,18 +213,16 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
   // Cached locally (never committed) so the sheet-cleaning tests can check the parsed chords.
   mkdirSync(join(PROBES, ctx.id), { recursive: true });
   writeFileSync(join(PROBES, ctx.id, 'sheet.json'), JSON.stringify({ url: c.url, contentSha256: contentSha, content: raw.content }));
-  const song = songFromUG(raw);
-  const req = chordSyncRequest(song);
   const shift = c.soundingShift;
-  const shifted = { ...req, chords: req.chords.map((x) => ({ pcs: x.pcs.map((p) => mod12(p + shift)), bass: x.bass === null ? null : mod12(x.bass + shift) })) };
-  const unparsed = req.chords.filter((x) => !x.pcs.length).length;
   // Pitch content from the harmonic stems (mix − drums − vocals) when the recipe says so and the
   // split exists; beats and loudness always from the mix. A repaired beat grid starts near beatBpm.
   const harmonic = c.chroma === 'harmonic' && !ctx.opts.audio && stemStatus(ctx.id).state === 'ready' ? await ensureHarmonic(ctx.id) : null;
-  const extra = { ...(harmonic ? { chroma: harmonic } : {}), ...(c.beatBpm ? { beatBpm: c.beatBpm } : {}) };
+  const { body, plain, extra } = chordsBodies(ctx.recipe, raw, harmonic);
+  const req = plain;
+  const unparsed = req.chords.filter((x) => !x.pcs.length).length;
 
-  // The app's aligner at the declared sounding shift, and at 0 (what the app does today).
-  const atShift = await runSync<ChordSync>(ctx.id, { track: ctx.id, ...shifted, ...extra }, 'none', ctx.opts.audio);
+  // The app's aligner at the sounding shift (exactly what a page sends: chordsRequestFor), and at 0.
+  const atShift = await runSync<ChordSync>(ctx.id, body, 'none', ctx.opts.audio);
   const atZero = mod12(shift) === 0 ? atShift : await runSync<ChordSync>(ctx.id, { track: ctx.id, ...req, ...extra }, 'none', ctx.opts.audio);
   const { result: scan, cached } = await probe<Scan>(ctx.id, { kind: 'chordscan', audio: ctx.audio, beatsPerBar: req.beatsPerBar, chords: req.chords, spotShifts: [mod12(shift), 0], spotCount: T.chords.spotCount, ...extra }, ctx.audioSha!);
 
@@ -267,11 +288,11 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
 
 /* ---------------- tab ---------------- */
 
-async function loadScore(ctx: Ctx): Promise<{ score: Score; revision: string; part: any }> {
-  const t = ctx.recipe.tab!;
+async function loadScore(recipe: Recipe, partIndex = recipe.tab!.partIndex): Promise<{ score: Score; revision: string; part: any }> {
+  const t = recipe.tab!;
   if (t.source === 'songsterr') {
-    const { meta, part, partIndex } = (await songsterr(Number(t.id), t.partIndex)) as { meta: any; part: any; partIndex: number };
-    return { score: scoreFromSongsterr(meta, part, partIndex), revision: String(meta.revisionId), part };
+    const { meta, part, partIndex: i } = (await songsterr(Number(t.id), partIndex)) as { meta: any; part: any; partIndex: number };
+    return { score: scoreFromSongsterr(meta, part, i), revision: String(meta.revisionId), part };
   }
   const { meta, score } = (await flatScore(t.id)) as { meta: any; score: any };
   return { score: scoreFromFlat(t.id, meta, score), revision: String(meta.modificationDate ?? ''), part: null };
@@ -280,11 +301,23 @@ async function loadScore(ctx: Ctx): Promise<{ score: Score; revision: string; pa
 /** The note request exactly as the tab page builds it (src/lib/track.ts), with the recipe's tempo scale. */
 export const notesRequest = notesSyncRequest;
 
+/**
+ * The exact request the tab stage sends to the aligner for a recipe (another part of the same
+ * Songsterr transcription with `partIndex`): the tab page sends this, with the 4-stem split as
+ * its stems (server/audio.ts `appAlignerStems`), so it shows exactly what the gates judged.
+ */
+export async function tabRequestFor(recipe: Recipe, partIndex?: number): Promise<Record<string, unknown>> {
+  if (!recipe.tab) throw new Error(`${recipe.canonical.id} has no tab`);
+  const { score } = await loadScore(recipe, partIndex);
+  return { track: recipe.canonical.id, ...notesSyncRequest(score, recipe.tab.tempoScale) };
+}
+
 async function tabStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();
   const t = ctx.recipe.tab!;
-  const { score, revision, part } = await loadScore(ctx);
+  const { score, revision, part } = await loadScore(ctx.recipe);
   const req = notesRequest(score, t.tempoScale);
+  const body = { track: ctx.id, ...req }; // = tabRequestFor(recipe)
   const own =
     t.source === 'songsterr'
       ? tempoMapLength(
@@ -313,7 +346,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   };
   let s: Awaited<ReturnType<typeof runSync<NoteSync>>>;
   try {
-    s = await runSync<NoteSync>(ctx.id, { track: ctx.id, ...req }, t.alignerStems, ctx.opts.audio);
+    s = await runSync<NoteSync>(ctx.id, body, t.alignerStems, ctx.opts.audio);
   } catch (e) {
     // An aligner crash is this stage's failure, with the real message, not the build's.
     const r = crashed(e, since(t0), base);
@@ -434,11 +467,19 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
 
 export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: BuildOptions = {}): Promise<Report> {
   const id = recipe.canonical.id;
+  let current: StageName = 'reference';
+  const outer = log;
+  // Every line goes to the log and, with the stage it belongs to, to onStage.
+  log = (line: string) => {
+    outer(line);
+    opts.onStage?.(current, line);
+  };
   const ctx: Ctx = { recipe, id, audio: opts.audio ?? join(AUDIO, `${id}.m4a`), audioSha: null, durationSec: null, versions: [], matched: null, refBpm: null, log, opts };
   const stages = {} as Record<StageName, StageReport>;
   const step = async (name: StageName, applies: boolean, why: string, fn: () => Promise<StageReport> | StageReport, available = false) => {
     const t0 = Date.now();
     if (opts.only && !opts.only.includes(name)) return (stages[name] = skipped('Not measured in this run.'));
+    current = name;
     log(`${name}…`);
     if (!applies) return (stages[name] = skipped(why, available));
     try {

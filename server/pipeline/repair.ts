@@ -12,14 +12,13 @@ import { getTab, songsterr } from '../ug';
 import { songsterrTracks } from '../../src/lib/songsterr';
 import { matchSong } from '../../src/lib/sheetMatch';
 import { score as ugScore, viewLabel } from '../../src/lib/ugSearch';
-import { buildSong } from './build';
+import { buildSong, type BuildOptions } from './build';
 import type { Recipe, RecipeChords } from './recipe';
 import { round, type Gate, type Report, type StageName } from './report';
 import { declaredShift, mod12 } from './sheetShift';
 import { sha256 } from './run';
 import { THRESHOLDS } from './thresholds';
 
-type Log = (s: string) => void;
 /** Record what a repair did, once (running the repairs again adds nothing new). */
 const note = (list: string[], s: string) => void (list.includes(s) || list.push(s));
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
@@ -62,7 +61,10 @@ export const chordsUsable = (r: Report) => r.overall.chords === 'synced' || r.ov
 
 /* ---------------- measuring ---------------- */
 
-const measure = (recipe: Recipe, stages: StageName[], log: Log) => buildSong(recipe, () => {}, { only: stages }).then((r) => (log(`  measured: chords ${r.overall.chords}, tab ${r.overall.tab}`), r));
+/** A repair's log, and where its measuring builds report each stage's progress. */
+type Log = ((s: string) => void) & { onStage?: BuildOptions['onStage'] };
+const measure = (recipe: Recipe, stages: StageName[], log: Log) =>
+  buildSong(recipe, (l) => log(`    ${l}`), { only: stages, onStage: log.onStage }).then((r) => (log(`  measured: chords ${r.overall.chords}, tab ${r.overall.tab}`), r));
 const CHORD_STAGES: StageName[] = ['reference', 'recording', 'stems', 'chords'];
 
 const chordsGates = (r: Report) => r.stages.chords.gates;
@@ -248,9 +250,13 @@ export async function repairTab(recipe: Recipe, log: Log): Promise<Report | null
   return trials.find((x) => x.scale === pick)!.report;
 }
 
-/** Every repair, in order, on a recipe (changed in place); then the caller builds as usual. */
-export async function repairSong(recipe: Recipe, log: Log): Promise<Recipe> {
-  await repairChords(recipe, log);
-  await repairTab(recipe, log);
+/**
+ * Every repair, in order, on a recipe (changed in place); then the caller builds as usual.
+ * `progress`: called with each measuring build's stage and lines.
+ */
+export async function repairSong(recipe: Recipe, log: (s: string) => void, progress?: BuildOptions['onStage']): Promise<Recipe> {
+  const l: Log = Object.assign((s: string) => log(s), { onStage: progress });
+  await repairChords(recipe, l);
+  await repairTab(recipe, l);
   return recipe;
 }
