@@ -1,0 +1,54 @@
+{
+  "johnny-cash-hurt": [
+    { "kind": "recording-uploader-not", "uploaders": ["Torben Otten"], "why": "a cover: 'Here's my cover of Johnny Cash's cover'" },
+    { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "every non-artist Hurt on SoundCloud seen so far is a cover, a remix or a type beat" }
+  ],
+  "nena-99-luftballons": [
+    { "kind": "recording-uploader-not", "uploaders": ["El Frocco"], "why": "a cover credited 'Song (Nena)'" }
+  ],
+  "green-day-basket-case": [
+    { "kind": "recording-uploader-not", "uploaders": ["Igor Carvalho"], "why": "a clipped 173.7 s copy chosen when a tab-only length outvoted the releases" },
+    { "kind": "recording-length", "sec": 181.5, "tol": 0.02, "allowNone": true, "why": "the complete cut (10 releases, 2 uploads)" }
+  ],
+  "green-day-basket-case@158367": [
+    { "kind": "chords-when-synced", "displayTranspose": -4, "why": "sheet 158367 is written in G shapes with no capo; the record sounds in Eb" }
+  ],
+  "oasis-wonderwall": [
+    { "kind": "recording-uploader-slug-not", "slugs": ["oasis-garage-band-cover"], "why": "a self-described cover account" }
+  ],
+  "tracy-chapman-fast-car": [
+    { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "only remixes and covers found so far" }
+  ],
+  "the-animals-house-of-the-rising-sun": [
+    { "kind": "recording-length", "sec": 268, "tol": 0.03, "allowNone": true, "why": "the primary version (~30 releases at 264-272 s), not the 248 s tab length" }
+  ],
+  "ben-e-king-stand-by-me": [
+    { "kind": "recording-none-message", "pattern": "protected", "allowRecording": true, "why": "the artist's own uploads are DRM-protected: a none must say so" },
+    { "kind": "recording-verdict-not", "verdicts": ["ok"], "why": "the only fetchable full-length uploads are a third party's other cut (Cleopatra Records): ok-other-cut, uploaded by them, is the honest ceiling" }
+  ],
+  "foo-fighters-everlong": [
+    { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "Foo Fighters' own upload exists" },
+    { "kind": "tab-controls-refused", "controls": ["x1.02", "cross-song"], "why": "a time-scaled placement and another song's recording must never confirm the grid" }
+  ],
+  "green-day-good-riddance-time-of-your-life": [
+    { "kind": "request-refused", "pattern": "not \"Green Day – Good Riddance", "why": "the linked sheet is another song (Wake Me Up When September Ends)" }
+  ],
+  "jeff-buckley-hallelujah": [
+    { "kind": "recording-uploader-not", "uploaders": ["John Ward", "billions-and-billions"], "why": "covers in other keys" },
+    { "kind": "recording-length", "sec": 413, "tol": 0.02, "allowNone": true, "why": "the album cut" }
+  ],
+  "arctic-monkeys-do-i-wanna-know": [
+    { "kind": "recording-length", "sec": 266, "tol": 0.02, "allowNone": true, "why": "the official length" },
+    { "kind": "tab-controls-refused", "controls": ["x1.02", "cross-song"], "why": "a time-scaled placement and another song's recording must never confirm the grid" }
+  ],
+  "alvvays-archie-marry-me": [
+    { "kind": "recording-length", "sec": 196.6, "tol": 0.02, "allowNone": true, "why": "the release length" },
+    { "kind": "tab-controls-refused", "controls": ["x1.02", "cross-song"], "why": "controls" }
+  ],
+  "mitski-nobody": [
+    { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "only broken and slowed copies found so far" }
+  ],
+  "radiohead-creep": [
+    { "kind": "recording-none-or-provenance", "provenance": "artist", "why": "every SoundCloud hit is a derivative" }
+  ]
+}

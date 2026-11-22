@@ -13,7 +13,8 @@ import type { Report } from './report';
 import { resolveSong, type RefreshPart, type ResolveOptions } from './resolve';
 import { toolVersions } from './tools';
 
-export const SONGS = resolve('data/songs');
+/** The catalog's recipes and reports (FRETBOARD_SONGS moves it: the evaluation set uses its own). */
+export const SONGS = resolve(process.env.FRETBOARD_SONGS || 'data/songs');
 /**
  * Where writeSong writes: data/songs, or a scratch run's own folder (FRETBOARD_SONGS_OUT), whose
  * result is promoted to data/songs only if the caller keeps it (server/pipeline/scratch.ts).

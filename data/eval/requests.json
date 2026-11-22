@@ -1,0 +1,19 @@
+[
+  { "id": "johnny-cash-hurt", "artist": "Johnny Cash", "title": "Hurt" },
+  { "id": "nena-99-luftballons", "artist": "Nena", "title": "99 Luftballons" },
+  { "id": "green-day-basket-case", "artist": "Green Day", "title": "Basket Case" },
+  { "id": "green-day-basket-case@158367", "artist": "Green Day", "title": "Basket Case", "chords": "https://tabs.ultimate-guitar.com/tab/green-day/basket-case-chords-158367" },
+  { "id": "oasis-wonderwall", "artist": "Oasis", "title": "Wonderwall" },
+  { "id": "tracy-chapman-fast-car", "artist": "Tracy Chapman", "title": "Fast Car" },
+  { "id": "the-animals-house-of-the-rising-sun", "artist": "The Animals", "title": "House of the Rising Sun" },
+  { "id": "adele-someone-like-you", "artist": "Adele", "title": "Someone Like You" },
+  { "id": "ben-e-king-stand-by-me", "artist": "Ben E. King", "title": "Stand By Me" },
+  { "id": "foo-fighters-everlong", "artist": "Foo Fighters", "title": "Everlong" },
+  { "id": "the-beatles-blackbird", "artist": "The Beatles", "title": "Blackbird" },
+  { "id": "green-day-good-riddance-time-of-your-life", "artist": "Green Day", "title": "Good Riddance (Time of Your Life)", "chords": "https://tabs.ultimate-guitar.com/tab/green-day/wake-me-up-when-september-ends-chords-953997" },
+  { "id": "jeff-buckley-hallelujah", "artist": "Jeff Buckley", "title": "Hallelujah" },
+  { "id": "arctic-monkeys-do-i-wanna-know", "artist": "Arctic Monkeys", "title": "Do I Wanna Know?" },
+  { "id": "alvvays-archie-marry-me", "artist": "Alvvays", "title": "Archie, Marry Me" },
+  { "id": "mitski-nobody", "artist": "Mitski", "title": "Nobody" },
+  { "id": "radiohead-creep", "artist": "Radiohead", "title": "Creep" }
+]

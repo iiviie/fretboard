@@ -12,6 +12,7 @@ import { repairSong } from './repair';
 import { type RefreshPart } from './resolve';
 import { readRecipe, recipeFile, reportFile, requestSong, SONGS, writeAtomic, writeSong } from './song';
 import { compareReports, freshBuild } from './verify';
+import { evalInChild, runEval } from './eval';
 import { toolVersions } from './tools';
 
 export { SONGS };
@@ -51,6 +52,16 @@ export async function main(argv: string[]) {
     console.log(reportTable(report));
     console.log(`  chords      ${r.chords ? `${r.chords.url} shift ${r.chords.soundingShift} (capo ${r.chords.capo}, tuning ${r.chords.tuningOffsetSemitones})` : 'none'}`);
     console.log(`  tab         ${r.tab ? `${r.tab.source} ${r.tab.id} part ${r.tab.partIndex} "${r.tab.partName}" (${r.tab.melody}, stems ${r.tab.alignerStems})` : 'none'}`);
+    return;
+  }
+  if (cmd === 'eval') {
+    const code = await evalInChild(pos);
+    if (code) process.exitCode = code;
+    return;
+  }
+  if (cmd === 'eval-child') {
+    const misses = await runEval(pos, log);
+    if (misses) process.exitCode = 1;
     return;
   }
   if (cmd === 'request-scratch') {
