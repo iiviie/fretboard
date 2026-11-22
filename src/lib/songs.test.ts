@@ -172,3 +172,17 @@ describe('whose upload the recording is', () => {
     expect(shownFor('chords', { kind: 'checked', play: play({ provenance: { kind: 'third-party', uploader: 'x', file: false }, offPitch: true }) }).recordingNote).toBe('uploaded by x · a little off pitch');
   });
 });
+
+describe('a recording dropped on a song’s page', () => {
+  it('makes the request the form would, which the server takes', async () => {
+    const { recordingRequest } = await import('./songs');
+    const { validateRequest } = await import('../../server/songs/validate');
+    const body = recordingRequest({ artist: 'Nirvana', title: 'The Man Who Sold the World' }, 'a'.repeat(64));
+    expect(body).toEqual({ artist: 'Nirvana', title: 'The Man Who Sold the World', audioUpload: 'a'.repeat(64), refresh: ['recording'] });
+    expect(validateRequest(body)).toMatchObject({ ok: true, value: { audioUpload: 'a'.repeat(64), refresh: ['recording'] } });
+  });
+  it('a song with no recording shows the request’s progress while it runs; the synth plays meanwhile', () => {
+    const job = { id: 'a', kind: 'request', state: 'running', text: 'splitting the recording into parts', position: 0 } as never;
+    expect(shownFor('chords', { kind: 'checked', play: play({ track: null, sync: null, follow: 'none', recording: 'none' }), request: job })).toMatchObject({ plays: false, pending: true, status: 'request · splitting the recording into parts' });
+  });
+});

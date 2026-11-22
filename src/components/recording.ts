@@ -41,7 +41,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
 import * as M from '../lib/stems';
 import { STEMS, type Levels, type Mix, type MixFormat, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
+import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { audioUrl, splitStems, stemsKnownReady, stemStatus, trackIdOf } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
@@ -145,7 +145,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       if (!e) return;
       setOutcome('sending the file…');
       uploadAudio(file, (f) => setOutcome(`sending the file · ${Math.round(f * 100)}%`))
-        .then((u) => requestSong({ artist: e.artist, title: e.title, audioUpload: u.upload, refresh: ['recording'] }))
+        .then((u) => requestSong(recordingRequest(e, u.upload)))
         .then((r) => {
           setOutcome(null);
           if (r.job) rememberJob(r.job);

@@ -351,3 +351,8 @@ export function filterSongs<T extends { artist: string; title: string }>(songs: 
     return words.every((w) => hay.includes(w));
   });
 }
+
+/** The request a file dropped on a catalog song's page makes: that song, its recording chosen again, the upload. */
+export function recordingRequest(e: { artist: string; title: string }, upload: string): RequestBody {
+  return { artist: e.artist, title: e.title, audioUpload: upload, refresh: ['recording'] };
+}
