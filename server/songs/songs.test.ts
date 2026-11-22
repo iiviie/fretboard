@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { detailOf, entryOf, fixesOf, foundLine, keepsOld, listNote, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
-import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, type Job } from './jobs';
+import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, withPumpLock, workerState, type Job } from './jobs';
 import { judgeProbe, UPLOAD } from './upload';
 import { asksForChange, cleanName, linkKind, validateRequest } from './validate';
 import { forward } from './worker';
@@ -196,14 +196,51 @@ describe('the queue', () => {
     store.write(j('1', 'queued', 2));
     store.write({ ...j('2', 'running', 1), pid: 999999, startedAt: 0 });
     const started: string[] = [];
-    const r = pump(store, (job) => (started.push(job.id), 4242), 100_000, () => false);
+    const r = pump(store, (job) => (started.push(job.id), 4242), 100_000, () => 'gone');
     expect(store.read('2'.padStart(16, '0'))).toMatchObject({ state: 'failed', error: /stopped before it finished/ });
     expect(started).toEqual(['1'.padStart(16, '0')]);
     expect(r).toMatchObject({ state: 'running', pid: 4242 });
     // nothing else starts while it runs
-    pump(store, (job) => (started.push(job.id), 1), 100_001, () => true);
+    pump(store, (job) => (started.push(job.id), 1), 100_001, () => 'ok');
     expect(started).toHaveLength(1);
     expect(store.read('../../x')).toBeNull();
+  });
+
+  it('fails a stuck worker (no progress for 30 minutes) and starts the next', () => {
+    dir = mkdtempSync(join(tmpdir(), 'jobs-'));
+    const store = new JobStore(dir);
+    store.write({ ...j('1', 'running', 1), pid: 2147480000, startedAt: 0 });
+    store.write(j('2', 'queued', 2));
+    const started: string[] = [];
+    pump(store, (job) => (started.push(job.id), 7), 100_000, () => 'stalled');
+    expect(store.read('1'.padStart(16, '0'))).toMatchObject({ state: 'failed', error: /no progress for 30 minutes/ });
+    expect(started).toEqual(['2'.padStart(16, '0')]);
+  });
+
+  it('never lets two servers start jobs at once: the queue’s lock', () => {
+    dir = mkdtempSync(join(tmpdir(), 'jobs-'));
+    const store = new JobStore(dir);
+    store.write(j('1', 'queued', 1));
+    store.write(j('2', 'queued', 2));
+    const started: string[] = [];
+    // Another pass holds the lock (a second server in the middle of its pass): this one does nothing.
+    const held = withPumpLock(dir, () => pump(store, (job) => (started.push(job.id), 9), 50_000, () => 'ok'), 50_000);
+    expect(held).toBeNull();
+    expect(started).toEqual([]);
+    // A lock left by a pass that crashed is taken over after 30 s.
+    writeFileSync(join(dir, 'pump.lock'), '');
+    utimesSync(join(dir, 'pump.lock'), new Date(0), new Date(0));
+    expect(pump(store, (job) => (started.push(job.id), 9), Date.now(), () => 'ok')).toMatchObject({ state: 'running' });
+    expect(started).toHaveLength(1);
+  });
+
+  it('knows a running job’s worker is gone when its pid is no process at all', () => {
+    dir = mkdtempSync(join(tmpdir(), 'jobs-'));
+    const store = new JobStore(dir);
+    const job = { ...j('3', 'running', 1), pid: 2147480001, startedAt: Date.now() };
+    store.write(job);
+    expect(workerState(job, store)).toBe('gone');
+    expect(workerState({ ...job, pid: process.pid, startedAt: Date.now() }, store)).toBe('ok');
   });
 });
 

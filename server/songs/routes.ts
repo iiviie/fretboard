@@ -7,7 +7,9 @@ import { CACHE, trackIdFor, type TrackInfo } from '../audio';
 import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, readCatalog, readSong, usable, type Song, type SyncVerdict } from './catalog';
 import { UPLOADS } from './common';
-import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, waiting, type Job } from './jobs';
+import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, sweepScratch, waiting, type Job } from './jobs';
+import { join } from 'node:path';
+import { promoting } from './promote';
 import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
 import type { NoteSync } from '../../src/lib/track';
 import { receiveUpload, UploadError } from './upload';
@@ -30,6 +32,8 @@ if (!process.env.VITEST) {
         store.sweep();
         sweepOld(UPLOADS);
       }
+      // Every minute: scratch folders a dead worker left behind.
+      if (n % 30 === 0) sweepScratch(join(CACHE, 'scratch'), store.list());
     } catch (e) {
       console.error('[jobs]', e);
     }
@@ -111,6 +115,7 @@ export interface PlayDeps {
   tab: typeof gatedTab;
   grid: typeof partOnGrid;
   prepare: (song: Song, all: Job[]) => { job: ReturnType<typeof jobView> } | { why: string };
+  promoting: (id: string) => boolean;
 }
 
 const realDeps: PlayDeps = {
@@ -119,6 +124,7 @@ const realDeps: PlayDeps = {
   chords: gatedChords,
   tab: gatedTab,
   grid: partOnGrid,
+  promoting,
   prepare: (song, all) => {
     const p = prepare(song, all);
     return 'job' in p ? { job: jobView(p.job, store.list()) } : p;
@@ -141,6 +147,11 @@ export async function play(song: Song, view: 'chords' | 'tab', part: number | un
   // A rebuild here disagreed with the committed result: nothing follows until that's resolved.
   const lastBuild = latestBySong(all, 'build').get(recipe.canonical.id);
   const disagrees = lastBuild?.state === 'failed' && /result differs/.test(lastBuild.error ?? '') ? lastBuild.error! : null;
+  // Its request's result is being moved into place: nothing of it is served half-moved.
+  if (deps.promoting(recipe.canonical.id)) {
+    const p = pendingFor(all, recipe.canonical.id);
+    return { ...base, track: null, sync: null, follow: 'none', why: p ? null : 'being updated · a moment', ...(p ? { preparing: jobView(p, all) } : {}) };
+  }
   const track = await deps.track(recipe);
   const ask = (): Play => {
     const p = deps.prepare(song, all);

@@ -10,7 +10,7 @@
  * that starts workers are the only parts that touch the disk or processes.
  */
 import { randomBytes } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Fix, Verdicts } from './catalog';
@@ -183,6 +183,15 @@ export class JobStore {
   }
 
   /** Jobs (and their logs) that ended more than KEEP_MS ago. Never throws. */
+  /** When the job's file was last written (its worker's last progress), or null. */
+  touched(id: string): number | null {
+    try {
+      return statSync(this.file(id)).mtimeMs;
+    } catch {
+      return null;
+    }
+  }
+
   /** A finished job's record, gone (a failed request dismissed from the list). Never a running one. */
   remove(id: string): boolean {
     const j = this.read(id);
@@ -204,34 +213,115 @@ export class JobStore {
 
 /* ---------------- the supervisor ---------------- */
 
-const alive = (pid: number | undefined) => {
-  if (!pid) return false;
+/** A running job's worker is stuck when its job file hasn't changed for this long (no progress line). */
+export const STALL_MS = 30 * 60_000;
+
+/** When a process started (ms), or null if there is none / it can't be told. */
+function processStart(pid: number): number | null {
   try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
+    const out = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000 }).trim();
+    const t = Date.parse(out);
+    return Number.isFinite(t) ? t : null;
+  } catch {
+    return null;
   }
-};
+}
+
+export type WorkerState = 'ok' | 'gone' | 'stalled';
 
 /**
- * One pass: a running job whose worker died is failed; if nothing runs, the oldest queued job's
- * worker is started. `start` spawns a worker and returns its pid (a parameter, for tests).
+ * Is a running job's worker still doing it: its pid alive and started no later than the job (a
+ * reused pid after a reboot is another process), and its job file written within STALL_MS.
  */
-export function pump(store: JobStore, start: (job: Job) => number | undefined, now = Date.now(), isAlive = alive) {
-  const jobs = store.list();
-  for (const j of jobs)
-    if (j.state === 'running' && !isAlive(j.pid) && now - (j.startedAt ?? 0) > 5000) {
-      // Read again: the worker may have finished between the listing and now.
-      const fresh = store.read(j.id);
-      if (fresh && fresh.state === 'running') store.write(failJob(fresh, now, 'stopped before it finished · retry'));
+export function workerState(job: Job, store: JobStore, now = Date.now()): WorkerState {
+  const pid = job.pid;
+  if (!pid) return 'gone';
+  try {
+    process.kill(pid, 0);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EPERM') return 'gone';
+  }
+  const started = processStart(pid);
+  // ps gives whole seconds: a little slack before calling it another process.
+  if (started !== null && job.startedAt && started > job.startedAt + 5000) return 'gone';
+  const touched = store.touched(job.id);
+  if (touched !== null && now - touched > STALL_MS) return 'stalled';
+  return 'ok';
+}
+
+/** Stop a worker and everything it started (it leads its own process group: it was spawned detached). */
+export function killWorker(pid: number | undefined) {
+  if (!pid) return;
+  for (const target of [-pid, pid])
+    try {
+      process.kill(target, 'SIGKILL');
+    } catch {
+      /* gone */
     }
-  const next = nextToRun(store.list());
-  if (!next) return null;
-  const pid = start(next);
-  const started: Job = { ...next, state: 'running', pid, startedAt: now, text: next.kind === 'build' ? 'lining it up' : 'starting' };
-  store.write(pid ? started : failJob(started, now, 'couldn’t start the worker'));
-  return started;
+}
+
+/**
+ * Run `fn` holding the queue's lock (an O_EXCL file), so two servers sharing a checkout never pick
+ * and start jobs at the same time. A lock older than 30 s is a crashed pass's: taken over. Null when
+ * another pass holds it.
+ */
+export function withPumpLock<T>(dir: string, fn: () => T, now = Date.now()): T | null {
+  mkdirSync(dir, { recursive: true });
+  const lock = join(dir, 'pump.lock');
+  let fd: number;
+  try {
+    fd = openSync(lock, 'wx');
+  } catch {
+    try {
+      if (now - statSync(lock).mtimeMs <= 30_000) return null;
+      rmSync(lock, { force: true });
+      fd = openSync(lock, 'wx');
+    } catch {
+      return null;
+    }
+  }
+  closeSync(fd);
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+/**
+ * One pass, under the queue's lock: a running job whose worker is gone or stuck is failed (a stuck
+ * one is killed); if nothing runs, the oldest queued job's worker is started and the job marked
+ * running before the lock is let go. `start` spawns a worker and returns its pid; `check` says how
+ * a running job's worker is (both parameters, for tests).
+ */
+export function pump(
+  store: JobStore,
+  start: (job: Job) => number | undefined,
+  now = Date.now(),
+  check: (job: Job) => WorkerState = (j) => workerState(j, store, now),
+): Job | null {
+  return withPumpLock(
+    store.dir,
+    () => {
+      for (const j of store.list()) {
+        if (j.state !== 'running' || now - (j.startedAt ?? 0) <= 5000) continue;
+        const st = check(j);
+        if (st === 'ok') continue;
+        // Read again: the worker may have finished between the listing and now.
+        const fresh = store.read(j.id);
+        if (!fresh || fresh.state !== 'running') continue;
+        if (st === 'stalled') killWorker(fresh.pid);
+        store.write(failJob(fresh, now, st === 'stalled' ? 'stopped: no progress for 30 minutes · retry' : 'stopped before it finished · retry'));
+      }
+      const next = nextToRun(store.list());
+      if (!next) return null;
+      const pid = start(next);
+      const started: Job = { ...next, state: 'running', pid, startedAt: now, text: next.kind === 'build' ? 'lining it up' : 'starting' };
+      store.write(pid ? started : failJob(started, now, 'couldn’t start the worker'));
+      return started;
+    },
+    now,
+  );
 }
 
 /** The real worker: a detached vite-node process, argv only, its output in .cache/jobs/<id>.log. */
@@ -272,3 +362,31 @@ export function sweepOld(dir: string, now = Date.now()) {
 }
 
 export const jobsDir = (cache: string) => process.env.FRETBOARD_JOBS || join(cache, 'jobs');
+
+/**
+ * Scratch folders (a request's own cache, server/pipeline/scratch.ts) whose request is no longer
+ * running: a worker that died leaves one. Ones younger than 10 minutes are left (a job just started).
+ */
+export function sweepScratch(scratchDir: string, jobs: Job[], now = Date.now()): string[] {
+  const running = new Set(jobs.filter((j) => j.state === 'running' || j.state === 'queued').map((j) => j.songId));
+  const gone: string[] = [];
+  let names: string[] = [];
+  try {
+    names = readdirSync(scratchDir);
+  } catch {
+    return gone;
+  }
+  for (const n of names) {
+    const m = /^(.+)-[0-9a-f]{12}$/.exec(n);
+    if (m && running.has(m[1])) continue;
+    const p = join(scratchDir, n);
+    try {
+      if (now - statSync(p).mtimeMs < 10 * 60_000) continue;
+      rmSync(p, { recursive: true, force: true });
+      gone.push(n);
+    } catch {
+      /* gone already */
+    }
+  }
+  return gone;
+}

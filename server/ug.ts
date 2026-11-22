@@ -6,6 +6,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
 import { refuse, songsApi } from './songs/routes';
+import { promoting } from './songs/promote';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
 
 const UA =
@@ -238,6 +239,8 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
     }
     if (u.pathname.startsWith('/api/audio/')) {
       const [id, stem] = u.pathname.slice(11).split('/');
+      // A request's result being moved into place: never a half-moved file.
+      if (promoting(id)) return send(res, 503, { error: 'being updated · a moment' });
       const { file, type } = audioFile(id, stem);
       return serveFile(req, res, file, type);
     }

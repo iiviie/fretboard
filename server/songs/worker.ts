@@ -2,11 +2,15 @@
  * One song job, in its own process (started detached by the dev server's supervisor, see jobs.ts):
  *   vite-node -c scripts/song.config.ts server/songs/worker.ts <jobId>
  * It owns its job file while it runs and leaves it done or failed. The work itself is the
- * pipeline's: `requestSong` (writes data/songs only at the very end) or `rebuildSong` (writes nothing).
+ * pipeline's: `requestSongScratch` (a scratch space: the live song is untouched until the result is
+ * promoted, or discarded when keepsOld says the song keeps what it had) or `rebuildSong` (writes nothing).
+ * Every progress line and any error (with its stack) goes to stdout/stderr, which is the job's log.
  */
 import '../pipeline/quiet';
-import { CACHE, stemStatus } from '../audio';
-import { rebuildSong, requestSong, SONGS, writeSong } from '../pipeline/song';
+import { CACHE } from '../audio';
+import { discardSong, requestSongScratch } from '../pipeline/scratch';
+import { rebuildSong, SONGS } from '../pipeline/song';
+import { promoteLocked } from './promote';
 import type { RefreshPart } from '../pipeline/resolve';
 import { detailOf, keepsOld, readSong, stageLines, verdictsOf } from './catalog';
 import { plainError, uploadFile } from './common';
@@ -57,21 +61,20 @@ async function main(jobId: string) {
   };
   save({ ...job, state: 'running', pid: process.pid, startedAt: job.startedAt ?? Date.now() });
   const id = job.songId;
-  const onStage = (stage: StageName, line: string) => save(forward(job!, stage, line), false);
-
-  // While the parts split, say how far along it is.
-  const poll = setInterval(() => {
-    const j = job!;
-    if (j.stages.stems.state !== 'active') return;
-    const st = stemStatus(id);
-    if (st.state === 'running') save({ ...j, text: `splitting the recording into parts · ${Math.round(st.progress * 100)}%` }, false);
-  }, 1500);
+  // The job's log (.cache/jobs/<id>.log): every line, stamped, so a failure can be read afterwards.
+  const t0 = Date.now();
+  const logLine = (s: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s ${s}`);
+  logLine(`${job.kind} ${job.songId} (${job.artist} – ${job.title})${job.request ? ` ${JSON.stringify({ ...job.request, audioUpload: job.request.audioUpload ? 'yes' : undefined })}` : ''}`);
+  const onStage = (stage: StageName, line: string) => {
+    logLine(`[${stage}] ${line}`);
+    save(forward(job!, stage, line), false);
+  };
 
   try {
     save(activate(job, 'reference', job.kind === 'build' ? 'downloading the recording' : 'looking up the song’s known lengths'));
     if (job.kind === 'build') {
       // A catalog song's recipe built again (an empty cache); data/songs is never written.
-      const { recipe, previous, report } = await rebuildSong(id, () => {}, onStage);
+      const { recipe, previous, report } = await rebuildSong(id, logLine, onStage);
       // A committed report from another pipeline version is due a rebuild by the pipeline itself:
       // its numbers aren't comparable, so this one isn't followed until that lands.
       if (previous && previous.pipeline !== report.pipeline) {
@@ -95,7 +98,8 @@ async function main(jobId: string) {
     const before = readSong(SONGS, id);
     const upload = r.audioUpload ? uploadFile(r.audioUpload) : null;
     if (r.audioUpload && !upload) throw new Error('the uploaded file is gone (uploads are kept 14 days) · drop it again');
-    const { recipe, report } = await requestSong(
+    // In a scratch space: the live song (its recording, stems, alignments) is untouched while this runs.
+    const { scratch, recipe, report } = await requestSongScratch(
       job.artist,
       job.title,
       {
@@ -105,32 +109,33 @@ async function main(jobId: string) {
         audioName: upload?.name,
         referenceLinks: r.youtubeUrl ? [r.youtubeUrl] : undefined,
         refresh: r.refresh as RefreshPart[],
-        // Written below, and only when there is something to learn from.
-        dryRun: true,
       },
-      () => {},
+      logLine,
       onStage,
     );
     const kept = before ? keepsOld(before, { recipe, report }) : null;
     if (kept) {
-      // Measured and shown, not written: the committed song stays as it was.
+      // Measured and shown, not kept: the scratch result goes, the song stays byte for byte as it was.
+      discardSong(scratch);
+      logLine(`kept out: ${kept}`);
       const d = detailOf(recipe, report);
       save({ ...finish(job, Date.now(), d.verdicts, stageLines(recipe, report), []), notes: [...(job.notes ?? []), kept] });
       return;
     }
     if (!recipe.chords && !recipe.tab) {
+      discardSong(scratch);
       const lines = stageLines(recipe, report);
       save(failJob(finish(job, Date.now(), verdictsOf(recipe, report), lines, []), Date.now(), 'no chord sheet or tab found · paste a link to one'));
       return;
     }
-    writeSong(recipe, report);
+    promoteLocked(scratch);
+    logLine('promoted to the live song');
     const detail = detailOf(recipe, report);
     save(finish(job, Date.now(), detail.verdicts, stageLines(recipe, report), detail.fixes));
   } catch (e) {
-    console.error(e);
+    logLine('failed:');
+    console.error(e instanceof Error ? e.stack ?? e.message : e);
     save(failJob(job, Date.now(), plainError(e)));
-  } finally {
-    clearInterval(poll);
   }
 }
 

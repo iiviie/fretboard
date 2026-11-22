@@ -59,6 +59,7 @@ const deps = (o: Partial<import('./routes').PlayDeps> = {}): import('./routes').
   tab: async () => ({ ok: true, sync: { times: [], bars: [0.1, 2.1], contour: { dt: 0.05, midi: [] }, secondsPerBeat: 0.5, quality: {} } }),
   grid: async (_r, pinned) => ({ ok: true, sync: { ...pinned, placement: 'grid' } as never }),
   prepare: () => ({ job: { id: 'j', kind: 'build', state: 'queued', text: 'waiting' } as never }),
+  promoting: () => false,
   ...o,
 });
 const song = (rep: Report | null = report()): Song => ({ recipe: recipe(), report: rep });
@@ -97,6 +98,10 @@ describe('play: a page follows only what was gated', () => {
   it('a grid-placed part must keep the tab’s bar times too', async () => {
     const p = await R.play(song(), 'tab', 0, deps({ grid: async (_r, pinned) => ({ ok: true, sync: { ...pinned, bars: [0.1, 2.2], placement: 'grid' } as never }) }));
     expect(p).toMatchObject({ follow: 'none', sync: null });
+  });
+  it('serves nothing while the song’s new result is being moved into place', async () => {
+    const p = await R.play(song(), 'chords', undefined, deps({ promoting: () => true }));
+    expect(p).toMatchObject({ track: null, sync: null, follow: 'none' });
   });
   it('a song with no recording is synth only', async () => {
     const s = song(report({ recording: 'none', chords: 'unsynced' }));
