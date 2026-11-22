@@ -118,7 +118,7 @@ export function validateRequest(body: unknown): Validated {
   if (!tab.ok) add(tab);
   else if (tab.value) {
     const k = linkKind(tab.value);
-    if (k !== 'songsterr' && k !== 'flat') add(bad('tabUrl', 'a tab comes from Songsterr or flat.io: a songsterr.com/a/wsa/…-s<number> or flat.io/score/… link'));
+    if (k !== 'songsterr' && k !== 'flat') add(bad('tabUrl', 'a tab comes from Songsterr or flat.io: a link to one song there'));
     else out.tabUrl = tab.value;
   }
 

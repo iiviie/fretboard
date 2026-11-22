@@ -33,10 +33,10 @@ const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: '
 function knownLine(note: string | null): string {
   if (note === 'no recording') return 'already in your songs, without a recording · add one below';
   if (note === 'recording looks wrong') return 'already in your songs, with a recording that looks wrong · add another below';
-  if (note === 'tab not lined up') return 'already in your songs; its tab isn’t lined up · another tab below might be';
-  if (note === 'chords not lined up') return 'already in your songs; its chords aren’t lined up · another sheet below might be';
-  if (note === 'not lined up') return 'already in your songs, not lined up · another sheet or tab below might be';
-  return 'already in your songs · a link below is tried in its place, and kept only if it lines up better';
+  if (note === 'tab not lined up') return 'already in your songs, its tab not lined up · another tab might be';
+  if (note === 'chords not lined up') return 'already in your songs, its chords not lined up · another sheet might be';
+  if (note === 'not lined up') return 'already in your songs, not lined up · another sheet or tab might be';
+  return 'already in your songs · a link here is tried, and kept only if it lines up better';
 }
 const mmss = (secs: number) => {
   const s = Math.round(secs);
