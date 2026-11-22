@@ -1,0 +1,228 @@
+{
+  "pipeline": 1,
+  "requested": {
+    "artist": "System of a Down",
+    "title": "Aerials"
+  },
+  "canonical": {
+    "artist": "System of a Down",
+    "title": "Aerials",
+    "id": "system-of-a-down-aerials"
+  },
+  "reference": {
+    "durationSec": 235.6,
+    "bpm": 159,
+    "sources": [
+      {
+        "source": "songsterr",
+        "what": "songsterr 3709 \"Aerials\" tempo map (part 1, revision 10363473, 9 tempo markers)",
+        "url": "https://www.songsterr.com/a/wsa/song-tab-s3709",
+        "durationSec": 236,
+        "bpm": 159,
+        "note": "tempo changes: bar 1 74, bar 5 162, bar 21 159, bar 49 160, bar 65 159, bar 93 162, bar 97 168, bar 105 164, bar 121 163"
+      },
+      {
+        "source": "youtube",
+        "what": "YouTube search \"System of a Down Aerials\": 1 \"official\" upload(s) of the song agree (of 10 results)",
+        "durationSec": 244,
+        "values": [
+          244
+        ],
+        "note": "https://www.youtube.com/watch?v=L-iepu3EtyE"
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 3 recording(s) of this title by this artist on official releases, live ones left out (of 24 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Aerials%22%20AND%20artist%3A%22System%20of%20a%20Down%22&fmt=json&limit=100",
+        "durationSec": 235.1,
+        "values": [
+          237,
+          234.9,
+          235.1
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://soundcloud.com/bassyt/system-of-a-down-aerials",
+    "title": "System Of A Down - Aerials",
+    "uploader": "bassyt",
+    "durationSec": 243.559,
+    "sha256": "6d3377537e2af5e1248b931190ea67e0aa632338fb8bf6e9e775b1ceac2958c8",
+    "chosenBecause": "already cached: the recording the app plays for this song today",
+    "candidatesConsidered": [
+      {
+        "title": "System Of A Down - Aerials",
+        "uploader": "bassyt",
+        "url": "https://soundcloud.com/bassyt/system-of-a-down-aerials",
+        "durationSec": 243.559,
+        "score": 1.5,
+        "chosen": true
+      },
+      {
+        "title": "System Of A Down - Aerials",
+        "uploader": "A strange lifter (3rd account)",
+        "url": "https://soundcloud.com/astrangelifter3/ppasidiasqq",
+        "durationSec": 210.827,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "System of a Down - Aerials (Drop B)",
+        "uploader": "NicoCingox",
+        "url": "https://soundcloud.com/user-65775589/system-of-a-down-aerials-drop-b",
+        "durationSec": 236.566,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Aerials (MANSHN Remodel)",
+        "uploader": "MANSHN",
+        "url": "https://soundcloud.com/manshn/manshn-aerials-dnb",
+        "durationSec": 262.817,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "AERIALS X FOR THE LAST TIME // SYSTEM OF A DOWN X $UICIDEBOY$",
+        "uploader": "Reggie Doza",
+        "url": "https://soundcloud.com/reggie-mendoza-61599020/aerials-x-for-the-last-time-system-of-a-down-x-uicideboy",
+        "durationSec": 167.098,
+        "score": 1.5,
+        "chosen": false
+      },
+      {
+        "title": "System of a down - Chop Suey",
+        "uploader": "Patrick Drummer",
+        "url": "https://soundcloud.com/patrick-drummer/system-of-a-down-chop-suey",
+        "durationSec": 212.091,
+        "score": 0.5,
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Toxicity",
+        "uploader": "Charll",
+        "url": "https://soundcloud.com/char2l/system-of-a-down-toxicity",
+        "durationSec": 229.14,
+        "score": 0.5,
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Chop Suey",
+        "uploader": "Charll",
+        "url": "https://soundcloud.com/char2l/system-of-a-down-chop-suey",
+        "durationSec": 208.66,
+        "score": 0.5,
+        "chosen": false
+      },
+      {
+        "title": "System of a Down - Aerials (Amateur Remix)",
+        "uploader": "System Of A Down Live",
+        "url": "https://soundcloud.com/systemofadownlive/system-of-a-down-aerials",
+        "durationSec": 214.663,
+        "score": 2,
+        "rejected": "reject:remix",
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Aerials (Slowed Down)",
+        "uploader": "Shallow",
+        "url": "https://soundcloud.com/shallow_444/system-of-a-down-aerials-slowed-down",
+        "durationSec": 418.237,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Aerials SuperSlowed (BassBoosted)",
+        "uploader": "7svnl✞",
+        "url": "https://soundcloud.com/tren-mtr/system-of-a-down-aerials",
+        "durationSec": 251.413,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Aerials (Slowed + Reverb)",
+        "uploader": "Geraldo Manoel",
+        "url": "https://soundcloud.com/geraldo-manoel-503333938/system-of-a-down-aerials-slowed-128k",
+        "durationSec": 295.984,
+        "score": 1.5,
+        "rejected": "reject:slowed",
+        "chosen": false
+      },
+      {
+        "title": "System of a Down - Aerials (Grey Flip)",
+        "uploader": "grey",
+        "url": "https://soundcloud.com/grey/system-of-a-down-aerials-grey-flip",
+        "durationSec": 75.796,
+        "score": 1.5,
+        "rejected": "short",
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Aerials (Instrumental Studio)",
+        "uploader": "Salvador Melgar",
+        "url": "https://soundcloud.com/salvador-melgar/system-of-a-down-aerials-instrumental-studio",
+        "durationSec": 234.991,
+        "score": 1.5,
+        "rejected": "reject:instrumental",
+        "chosen": false
+      },
+      {
+        "title": "System Of A Down - Aerials (Ukrainian Cover By Grandma's Smuzi Кавер Українською)",
+        "uploader": "✠",
+        "url": "https://soundcloud.com/paleboyy/system-of-a-down-aerials-kaver-ukranskoyu-by-grandmas-smuzi",
+        "durationSec": 216.137,
+        "score": 1.5,
+        "rejected": "reject:cover",
+        "chosen": false
+      }
+    ]
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/system-of-a-down/aerials-chords-2132765",
+    "version": 2,
+    "type": "Chords",
+    "rating": 4.854,
+    "votes": 698,
+    "contentSha256": "6f6c958a8c873405e709e34c33ffbdf9b513071dbf47e30ddbd68cfad0c9b9a7",
+    "chosenBecause": "the version the app opens: UG search \"System of a Down Aerials\", group \"system of a down|aerials\", best of 3 chords version(s) by rating × votes (score 13.765)",
+    "capo": 3,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 3,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "UG capo field: 3"
+    ]
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "3709",
+    "revision": "10363473",
+    "partIndex": 1,
+    "partName": "Daron Malakian | Jackson Randy Rhoads V | Lead Guitar",
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s3709t1",
+    "chosenBecause": "Songsterr search \"System of a Down Aerials\": \"System of a Down – Aerials\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); the 4-stem split exists for this song, so the app aligns with it"
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s",
+    "demucsDevice": "mps",
+    "demucsShifts": 1
+  },
+  "requesterLinks": {},
+  "resolvedAt": "2026-11-22T01:45:16.786Z"
+}

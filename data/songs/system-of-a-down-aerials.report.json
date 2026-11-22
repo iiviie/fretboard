@@ -1,0 +1,420 @@
+{
+  "pipeline": 1,
+  "id": "system-of-a-down-aerials",
+  "artist": "System of a Down",
+  "title": "Aerials",
+  "builtAt": "2026-11-22T01:45:38.172Z",
+  "recipeHash": "d50d95ec1633db59",
+  "stages": {
+    "reference": {
+      "status": "pass",
+      "measurements": {
+        "durationSec": 235.55,
+        "bpm": 159,
+        "agreement": "agree",
+        "used": [
+          "songsterr#0",
+          "musicbrainz#2"
+        ],
+        "outliers": [
+          {
+            "source": "youtube#1",
+            "value": 244,
+            "off": 0.036
+          }
+        ],
+        "sources": [
+          {
+            "source": "songsterr",
+            "durationSec": 236,
+            "bpm": 159
+          },
+          {
+            "source": "youtube",
+            "durationSec": 244,
+            "bpm": null
+          },
+          {
+            "source": "musicbrainz",
+            "durationSec": 235.1,
+            "bpm": null
+          }
+        ]
+      },
+      "gates": [
+        {
+          "name": "reference length",
+          "value": 235.6,
+          "threshold": "two sources agree (±3%), or one",
+          "ok": true,
+          "severity": "soft",
+          "why": "Without an independent length, a wrong recording (sped up, a remix) cannot be told from the right one."
+        },
+        {
+          "name": "sources agree",
+          "value": "agree",
+          "threshold": "agree",
+          "ok": true,
+          "severity": "soft",
+          "why": "One source alone can be wrong too."
+        }
+      ],
+      "message": "The song is about 236 s long (2 sources agree).",
+      "seconds": 0
+    },
+    "recording": {
+      "status": "fail",
+      "measurements": {
+        "durationSec": 243.56,
+        "tuningOffsetSemitones": 0.06,
+        "rmsDb": -13.78,
+        "peak": 1.3994,
+        "clipFraction": 0.000051,
+        "silentFraction": 0.0135,
+        "longestInnerSilenceSec": 0,
+        "referenceSec": 235.55,
+        "durationOff": 0.034,
+        "sha256": "6d3377537e2af5e1248b931190ea67e0aa632338fb8bf6e9e775b1ceac2958c8",
+        "fileBytes": 2965743,
+        "cached": false
+      },
+      "gates": [
+        {
+          "name": "same file as recipe",
+          "value": "6d3377537e2a",
+          "threshold": "sha256 6d3377537e2a…",
+          "ok": true,
+          "severity": "soft",
+          "why": "Every measurement and sync time refers to one exact file."
+        },
+        {
+          "name": "duration vs reference",
+          "value": 0.034,
+          "threshold": "≤ 0.03",
+          "ok": false,
+          "severity": "hard",
+          "why": "A sped-up copy, a remix or an edit is a different length from the song."
+        },
+        {
+          "name": "tuning offset |semitones|",
+          "value": 0.06,
+          "threshold": "< 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "A sped-up or pitch-shifted copy sits between semitones."
+        },
+        {
+          "name": "loudness (dBFS RMS)",
+          "value": -13.78,
+          "threshold": "≥ -35",
+          "ok": true,
+          "severity": "hard",
+          "why": "Silence or a broken download."
+        },
+        {
+          "name": "clipped samples",
+          "value": 0,
+          "threshold": "≤ 0.01",
+          "ok": true,
+          "severity": "hard",
+          "why": "A broken or badly made file."
+        },
+        {
+          "name": "longest gap inside (s)",
+          "value": 0,
+          "threshold": "≤ 10",
+          "ok": true,
+          "severity": "hard",
+          "why": "A download with a hole in it."
+        }
+      ],
+      "message": "This recording looks wrong for the song: duration vs reference out of range (244 s vs 236 s expected).",
+      "seconds": 2.2
+    },
+    "chords": {
+      "status": "pass",
+      "measurements": {
+        "declaredShift": 3,
+        "chordCount": 211,
+        "uniqueChords": 10,
+        "unparsedChords": 0,
+        "atDeclaredShift": {
+          "fit": 0.665,
+          "evenlySpread": 0.521,
+          "bestPossible": 0.714,
+          "skipped": 5,
+          "fitOverEven": 0.144,
+          "tempo": 107.67,
+          "cached": false
+        },
+        "atShiftZero": {
+          "fit": 0.537,
+          "evenlySpread": 0.462,
+          "bestPossible": 0.628,
+          "skipped": 0,
+          "fitOverEven": 0.075,
+          "cached": true
+        },
+        "scan": {
+          "fits": [
+            0.537,
+            0.481,
+            0.475,
+            0.665,
+            0.441,
+            0.532,
+            0.458,
+            0.509,
+            0.533,
+            0.446,
+            0.557,
+            0.448
+          ],
+          "bestShift": 3,
+          "secondShift": 10,
+          "margin": 0.108,
+          "cached": false
+        },
+        "scanVsAlignerAtDeclared": 0,
+        "spots": {
+          "0": {
+            "rank1": 1,
+            "bassMatch": 2,
+            "visibleChange": 1,
+            "n": 8
+          },
+          "3": {
+            "rank1": 7,
+            "bassMatch": 7,
+            "visibleChange": 4,
+            "n": 8
+          }
+        },
+        "tempo": {
+          "aligner": 107.67,
+          "reference": 159,
+          "ratio": 0.677,
+          "nearest": "2/3"
+        }
+      },
+      "gates": [
+        {
+          "name": "sheet unchanged",
+          "value": "6f6c958a8c87",
+          "threshold": "sha256 6f6c958a8c87…",
+          "ok": true,
+          "severity": "soft",
+          "why": "The sheet on UG was edited since the recipe was made."
+        },
+        {
+          "name": "scan best = declared shift",
+          "value": "+3 vs +3",
+          "threshold": "== (mod 12)",
+          "ok": true,
+          "severity": "hard",
+          "why": "Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong."
+        },
+        {
+          "name": "scan margin",
+          "value": 0.108,
+          "threshold": "≥ 0.03",
+          "ok": true,
+          "severity": "hard",
+          "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
+        },
+        {
+          "name": "fit − evenlySpread",
+          "value": 0.144,
+          "threshold": "≥ 0.12",
+          "ok": true,
+          "severity": "hard",
+          "why": "The alignment must explain the audio much better than chords spread evenly over the song."
+        },
+        {
+          "name": "spot checks: chord ranked first (of 8)",
+          "value": 7,
+          "threshold": "≥ 6",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after a change, the sheet's chord should be the best match among the song's chords."
+        },
+        {
+          "name": "spot checks: bass right (of 8)",
+          "value": 7,
+          "threshold": "≥ 6",
+          "ok": true,
+          "severity": "hard",
+          "why": "Right after a change, the loudest low note should be the chord's bass."
+        },
+        {
+          "name": "tempo vs reference",
+          "value": "107.7/159 ≈ 2/3",
+          "threshold": "within 4% of 1, 3/2, 2, 1/2 or 2/3",
+          "ok": true,
+          "severity": "soft",
+          "why": "The beat grid the chords sit on should run at the song's tempo (or a simple multiple of it)."
+        }
+      ],
+      "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
+      "seconds": 7.7
+    },
+    "tab": {
+      "status": "fail",
+      "measurements": {
+        "notes": 905,
+        "bars": 154,
+        "notatedBpm": 74,
+        "tempoIsReal": true,
+        "melody": "instrument",
+        "revision": "10363473",
+        "ownLengthSec": 236,
+        "error": "uv sync.py failed: TypeError: cannot unpack non-iterable NoneType object"
+      },
+      "gates": [
+        {
+          "name": "same revision as recipe",
+          "value": "10363473",
+          "threshold": "10363473",
+          "ok": true,
+          "severity": "soft",
+          "why": "The transcription was edited since the recipe was made."
+        },
+        {
+          "name": "ran",
+          "value": "uv sync.py failed: TypeError: cannot unpack non-iterable NoneType object",
+          "threshold": "no error",
+          "ok": false,
+          "severity": "hard",
+          "why": "The stage must run to the end."
+        }
+      ],
+      "message": "The tab couldn't be lined up: the aligner failed (TypeError: cannot unpack non-iterable NoneType object).",
+      "seconds": 5.6
+    },
+    "stems": {
+      "status": "pass",
+      "measurements": {
+        "present": [
+          "vocals",
+          "drums",
+          "bass",
+          "guitar",
+          "piano",
+          "other"
+        ],
+        "origSamples": 10740992,
+        "stemSampleRates": [
+          44100
+        ],
+        "stemSamples": {
+          "vocals": 10740992,
+          "drums": 10740992,
+          "bass": 10740992,
+          "guitar": 10740992,
+          "piano": 10740992,
+          "other": 10740992
+        },
+        "residualDb": -20.45,
+        "lagSamples": 0,
+        "rmsShare": {
+          "vocals": 0.522,
+          "drums": 0.263,
+          "bass": 0.208,
+          "guitar": 0.603,
+          "piano": 0.016,
+          "other": 0.084
+        },
+        "multiChannels": 10,
+        "separated": {
+          "model": "htdemucs_6s",
+          "device": "mps",
+          "seconds": 26
+        },
+        "splitThisBuild": false,
+        "cached": false
+      },
+      "gates": [
+        {
+          "name": "stems present",
+          "value": "6/6 flac, multi 10ch",
+          "threshold": "6 Demucs stems + 10-channel mixer file",
+          "ok": true,
+          "severity": "hard",
+          "why": "The mixer plays five parts (vocals, drums, bass, guitar, other = original − those four) from one file."
+        },
+        {
+          "name": "same length as original",
+          "value": 10740992,
+          "threshold": "== original sample count",
+          "ok": true,
+          "severity": "hard",
+          "why": "Stems must line up with the recording sample for sample."
+        },
+        {
+          "name": "lag (samples)",
+          "value": 0,
+          "threshold": "== 0",
+          "ok": true,
+          "severity": "hard",
+          "why": "An offset would put every synced time off by it."
+        },
+        {
+          "name": "residual of the sum (dB)",
+          "value": -20.45,
+          "threshold": "≤ -15",
+          "ok": true,
+          "severity": "hard",
+          "why": "Six stems should add back up to the original."
+        }
+      ],
+      "message": "The stems are split and add back up to the recording.",
+      "seconds": 2.3
+    }
+  },
+  "overall": {
+    "chords": "unsynced",
+    "tab": "unsynced",
+    "recording": "unverified",
+    "stems": "ok"
+  },
+  "tools": {
+    "recipe": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s",
+      "demucsDevice": "mps",
+      "demucsShifts": 1
+    },
+    "actual": {
+      "python": "3.11.17",
+      "librosa": "0.10.2.post1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "demucs": "4.0.1",
+      "torch": "2.2.2",
+      "ffmpeg": "9.0.2",
+      "ytDlp": "2026.08.19",
+      "node": "v26.12.0",
+      "demucsModel": "htdemucs_6s",
+      "demucsDevice": "mps",
+      "demucsShifts": 1
+    },
+    "mismatches": [],
+    "nondeterminism": [
+      "Demucs runs with --shifts 1 (its default): one random time shift per split, so stems differ slightly between splits; and stems are only re-split when missing.",
+      "Demucs on Apple GPU (MPS) vs CPU (the fallback when MPS fails) gives slightly different stems; the device is recorded per split (separated.json).",
+      "The uv environments pin librosa 0.10.2.post1, demucs 4.0.1 and torch 2.2.2, but numpy (librosa env), scipy, numba, soundfile and Python 3.11.x patch versions float to whatever uv resolves.",
+      "Recordings are re-downloaded only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have a different sha256 (checked against the recipe).",
+      "Songsterr and flat.io serve the latest revision; the build checks it against the pinned revision but cannot fetch an older one. UG sheets can be edited (content hash checked).",
+      "The aligner cache key includes the absolute path of the audio file, so a checkout elsewhere recomputes (same numbers, different cache files).",
+      "ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded)."
+    ]
+  }
+}

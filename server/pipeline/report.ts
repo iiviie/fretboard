@@ -1,0 +1,153 @@
+/**
+ * A build's report: every measurement, each gate's verdict and one plain sentence per stage.
+ * Written to data/songs/<id>.report.json and committed (numbers and verdicts only).
+ */
+
+export type Status = 'pass' | 'warn' | 'fail' | 'skipped';
+export type Value = number | string | boolean | null;
+
+export interface Gate {
+  name: string;
+  value: Value;
+  /** How the value is judged, readable: "≤ 0.03", "== 3 (mod 12)". */
+  threshold: string;
+  /** null: couldn't be measured (counts as a warning, never as a pass). */
+  ok: boolean | null;
+  /** A failed hard gate fails the stage; a failed soft gate only warns. */
+  severity: 'hard' | 'soft';
+  why: string;
+}
+
+export interface StageReport {
+  status: Status;
+  measurements: Record<string, unknown>;
+  gates: Gate[];
+  /** One plain sentence a user could read. */
+  message: string;
+  seconds: number;
+}
+
+export const STAGES = ['reference', 'recording', 'chords', 'tab', 'stems'] as const;
+export type StageName = (typeof STAGES)[number];
+
+export interface Overall {
+  chords: 'synced' | 'unsynced' | 'none';
+  tab: 'synced' | 'unsynced' | 'none';
+  recording: 'ok' | 'unverified' | 'none';
+  stems: 'ok' | 'none';
+}
+
+export interface Report {
+  pipeline: number;
+  id: string;
+  artist: string;
+  title: string;
+  builtAt: string;
+  recipeHash: string;
+  stages: Record<StageName, StageReport>;
+  overall: Overall;
+  tools: { recipe: Record<string, unknown>; actual: Record<string, unknown>; mismatches: string[]; nondeterminism: string[] };
+}
+
+/* ---------------- gates ---------------- */
+
+type Cmp = '<=' | '>=' | '<' | '>' | '==';
+
+/** A gate comparing a number with a threshold. A missing value can't pass: ok is null. */
+export function gate(name: string, value: number | null | undefined, cmp: Cmp, threshold: number, why: string, severity: 'hard' | 'soft' = 'hard'): Gate {
+  const v = value === undefined || value === null || Number.isNaN(value) ? null : value;
+  const ok =
+    v === null
+      ? null
+      : cmp === '<='
+        ? v <= threshold
+        : cmp === '>='
+          ? v >= threshold
+          : cmp === '<'
+            ? v < threshold
+            : cmp === '>'
+              ? v > threshold
+              : v === threshold;
+  return { name, value: v === null ? null : round(v), threshold: `${cmp.replace('<=', '≤').replace('>=', '≥')} ${round(threshold)}`, ok, severity, why };
+}
+
+/** A gate whose verdict was worked out elsewhere (a match, a presence check). */
+export function check(name: string, value: Value, ok: boolean | null, threshold: string, why: string, severity: 'hard' | 'soft' = 'hard'): Gate {
+  return { name, value: typeof value === 'number' ? round(value) : value, threshold, ok, severity, why };
+}
+
+export const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
+
+/** fail if a hard gate failed; warn if a soft gate failed or anything couldn't be measured; else pass. */
+export function stageStatus(gates: Gate[]): Status {
+  if (gates.some((g) => g.ok === false && g.severity === 'hard')) return 'fail';
+  if (gates.some((g) => g.ok === false || g.ok === null)) return 'warn';
+  return 'pass';
+}
+
+export const skipped = (message: string): StageReport => ({ status: 'skipped', measurements: {}, gates: [], message, seconds: 0 });
+
+/** A stage that threw: a failure with the real message, never a crash of the build. */
+export const crashed = (e: unknown, seconds: number, measurements: Record<string, unknown> = {}): StageReport => {
+  const m = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim().slice(0, 400);
+  return { status: 'fail', measurements: { ...measurements, error: m }, gates: [check('ran', m, false, 'no error', 'The stage must run to the end.')], message: `This stage failed to run: ${m}`, seconds };
+};
+
+/**
+ * What the app may claim. Chords / tab are "synced" only when their stage and the recording's
+ * passed (a warning is not good enough: a bad result shown as good is the worst outcome).
+ */
+export function overallOf(stages: Record<StageName, StageReport>): Overall {
+  const rec = stages.recording.status;
+  const recOk = rec === 'pass' || rec === 'warn';
+  const synced = (s: StageReport) => (s.status === 'skipped' ? 'none' : s.status === 'pass' && recOk ? 'synced' : 'unsynced');
+  return {
+    chords: synced(stages.chords),
+    tab: synced(stages.tab),
+    recording: rec === 'skipped' ? 'none' : rec === 'pass' ? 'ok' : 'unverified',
+    stems: stages.stems.status === 'pass' ? 'ok' : 'none',
+  };
+}
+
+/* ---------------- tables ---------------- */
+
+const mark = (g: Gate) => (g.ok === null ? '?' : g.ok ? 'ok' : g.severity === 'hard' ? 'FAIL' : 'warn');
+const show = (v: Value) => (v === null ? '–' : typeof v === 'number' ? String(round(v)) : String(v));
+
+/** Fixed-width text table. */
+export function textTable(rows: string[][]): string {
+  const w = rows[0].map((_, c) => Math.max(...rows.map((r) => (r[c] ?? '').length)));
+  return rows.map((r) => r.map((x, c) => (x ?? '').padEnd(w[c])).join('  ').trimEnd()).join('\n');
+}
+
+/** One song: a row per gate. */
+export function reportTable(r: Report): string {
+  const rows = [['stage', 'gate', 'value', 'threshold', 'verdict']];
+  for (const s of STAGES) {
+    const st = r.stages[s];
+    rows.push([s, `[${st.status}]`, '', '', `${st.seconds}s`]);
+    for (const g of st.gates) rows.push(['', g.name, show(g.value), g.threshold, mark(g)]);
+  }
+  const o = r.overall;
+  return `${r.artist} – ${r.title} (${r.id})\n${textTable(rows)}\noverall: chords ${o.chords}, tab ${o.tab}, recording ${o.recording}, stems ${o.stems}`;
+}
+
+/** Several songs: a row per gate, a column per song ("value verdict"). */
+export function comparisonTable(reports: Report[], label: (r: Report) => string = (r) => r.id): string {
+  const keys: string[] = [];
+  for (const s of STAGES)
+    for (const r of reports)
+      for (const g of r.stages[s].gates) {
+        const k = `${s}.${g.name}`;
+        if (!keys.includes(k)) keys.push(k);
+      }
+  const rows = [['gate', 'threshold', ...reports.map(label)]];
+  for (const s of STAGES) rows.push([`${s} (status)`, '', ...reports.map((r) => r.stages[s].status)]);
+  for (const k of keys) {
+    const [s, name] = [k.slice(0, k.indexOf('.')), k.slice(k.indexOf('.') + 1)];
+    const any = reports.map((r) => r.stages[s as StageName].gates.find((g) => g.name === name));
+    rows.push([k, any.find(Boolean)?.threshold ?? '', ...any.map((g) => (g ? `${show(g.value)} ${mark(g)}` : '·'))]);
+  }
+  for (const f of ['chords', 'tab', 'recording', 'stems'] as const) rows.push([`overall.${f}`, '', ...reports.map((r) => r.overall[f])]);
+  return textTable(rows);
+}
