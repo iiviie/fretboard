@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T04:33:48.493Z",
-  "recipeHash": "0442c084ca0db51b",
+  "builtAt": "2026-11-22T05:07:48.602Z",
+  "recipeHash": "33537a108979cfed",
   "stages": {
     "reference": {
       "status": "pass",
@@ -172,7 +172,7 @@
         }
       ],
       "message": "The recording is the tab tempo map cut (206 s) and sits in tune.",
-      "seconds": 1.7
+      "seconds": 1.6
     },
     "stems": {
       "status": "pass",
@@ -274,7 +274,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2.1
+      "seconds": 2
     },
     "chords": {
       "status": "fail",
@@ -532,7 +532,7 @@
         }
       ],
       "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: bass right (share)).",
-      "seconds": 4.6
+      "seconds": 4.8
     },
     "tab": {
       "status": "fail",
@@ -813,7 +813,81 @@
             "10": 0.401,
             "11": 0.3435
           }
-        }
+        },
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 401,
+            "stemOnsets": 417,
+            "within60ms": 0.4638,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 255,
+            "stemOnsets": 109,
+            "within60ms": 0.3176,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 417,
+            "stemOnsets": 109,
+            "within60ms": 0.036,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 325,
+            "stemOnsets": 109,
+            "within60ms": 0.0215,
+            "stem": "other",
+            "pinned": true,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 6,
+            "stemOnsets": 109,
+            "within60ms": 0,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 5,
+            "notes": 238,
+            "stemOnsets": 109,
+            "within60ms": 0.0084,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 6,
+            "notes": 419,
+            "stemOnsets": 511,
+            "within60ms": 0.4391,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 7,
+            "notes": 589,
+            "stemOnsets": 312,
+            "within60ms": 0.3243,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          }
+        ]
       },
       "gates": [
         {
@@ -862,7 +936,7 @@
           "value": 1.836,
           "threshold": "≥ 1.5",
           "ok": true,
-          "severity": "soft",
+          "severity": "hard",
           "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
         },
         {
@@ -870,7 +944,7 @@
           "value": "margin 0.0214 vs null p99 0.006 (9 shifts)",
           "threshold": "> 0 and > p99 of 300 bar-shuffles",
           "ok": true,
-          "severity": "soft",
+          "severity": "hard",
           "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
         },
         {
@@ -878,12 +952,12 @@
           "value": 1.52,
           "threshold": "≥ 3",
           "ok": false,
-          "severity": "soft",
+          "severity": "hard",
           "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
-      "message": "The tab doesn't line up with this recording (onsetWithin60ms).",
-      "seconds": 2.4
+      "message": "The tab doesn't line up with this recording (onsetWithin60ms, kick/snare prefer the placement over ±1 beat (McNemar z)).",
+      "seconds": 9.3
     }
   },
   "overall": {

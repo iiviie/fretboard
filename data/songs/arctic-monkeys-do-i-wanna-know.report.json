@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "arctic-monkeys-do-i-wanna-know",
   "artist": "Arctic Monkeys",
   "title": "Do I Wanna Know?",
-  "builtAt": "2026-11-22T04:41:34.200Z",
-  "recipeHash": "735e85d2216bad07",
+  "builtAt": "2026-11-22T05:06:09.809Z",
+  "recipeHash": "67c6e441b2d26332",
   "stages": {
     "reference": {
       "status": "pass",
@@ -114,7 +114,7 @@
         },
         "sha256": "d8e5da0c599631a05906d04a8ee62a2d3c7823a5c504c5c9e06e529ebf2add8e",
         "fileBytes": 3240057,
-        "cached": true,
+        "cached": false,
         "verdict": "ok"
       },
       "gates": [
@@ -169,7 +169,7 @@
         }
       ],
       "message": "The recording is the official video cut (266 s) and sits in tune.",
-      "seconds": 0
+      "seconds": 1.7
     },
     "stems": {
       "status": "pass",
@@ -213,7 +213,7 @@
           "seconds": 47
         },
         "splitThisBuild": false,
-        "cached": true,
+        "cached": false,
         "aligner4": [
           "vocals",
           "drums",
@@ -271,7 +271,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0.1
+      "seconds": 2.5
     },
     "chords": {
       "status": "pass",
@@ -315,7 +315,7 @@
           "bestShift": 3,
           "secondShift": 8,
           "margin": 0.127,
-          "cached": true
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -496,7 +496,7 @@
         }
       ],
       "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 0.4
+      "seconds": 4.9
     },
     "tab": {
       "status": "fail",
@@ -743,7 +743,126 @@
             "10": 0.2576,
             "11": 0.2601
           }
-        }
+        },
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 443,
+            "stemOnsets": 607,
+            "within60ms": 0.5124,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 24,
+            "stemOnsets": 607,
+            "within60ms": 0.3333,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 211,
+            "stemOnsets": 607,
+            "within60ms": 0.4218,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 211,
+            "stemOnsets": 607,
+            "within60ms": 0.4218,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 193,
+            "stemOnsets": 231,
+            "within60ms": 0.2073,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 5,
+            "notes": 511,
+            "stemOnsets": 231,
+            "within60ms": 0.274,
+            "stem": "other",
+            "pinned": true,
+            "placement": "grid"
+          },
+          {
+            "index": 6,
+            "notes": 1138,
+            "stemOnsets": 231,
+            "within60ms": 0.0712,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 7,
+            "notes": 390,
+            "stemOnsets": 231,
+            "within60ms": 0.3205,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 8,
+            "notes": 1143,
+            "stemOnsets": 231,
+            "within60ms": 0.0717,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 9,
+            "notes": 278,
+            "stemOnsets": 516,
+            "within60ms": 0.464,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 10,
+            "notes": 104,
+            "stemOnsets": 231,
+            "within60ms": 0.0673,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 11,
+            "notes": 87,
+            "stemOnsets": 410,
+            "within60ms": 0.5977,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 12,
+            "notes": 390,
+            "stemOnsets": 410,
+            "within60ms": 0.7846,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          }
+        ]
       },
       "gates": [
         {
@@ -792,7 +911,7 @@
           "value": 3.768,
           "threshold": "≥ 1.5",
           "ok": true,
-          "severity": "soft",
+          "severity": "hard",
           "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
         },
         {
@@ -800,7 +919,7 @@
           "value": "margin 0.138 vs null p99 0.0412 (11 shifts)",
           "threshold": "> 0 and > p99 of 300 bar-shuffles",
           "ok": true,
-          "severity": "soft",
+          "severity": "hard",
           "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
         },
         {
@@ -808,12 +927,12 @@
           "value": 1.22,
           "threshold": "≥ 3",
           "ok": false,
-          "severity": "soft",
+          "severity": "hard",
           "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
-      "message": "The tab doesn't line up with this recording (onsetWithin60ms).",
-      "seconds": 7.5
+      "message": "The tab doesn't line up with this recording (onsetWithin60ms, kick/snare prefer the placement over ±1 beat (McNemar z)).",
+      "seconds": 12.3
     }
   },
   "overall": {

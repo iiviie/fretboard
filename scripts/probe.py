@@ -424,7 +424,22 @@ def tabcheck(req):
     return out
 
 
-KINDS = {'versions': versions, 'recording': recording, 'chordscan': chordscan, 'stems': stems, 'tabcheck': tabcheck}
+def attacks(req):
+    """
+    Note attacks per part: the share of each part's notes (times on the shared bar grid) within
+    60 ms of an onset of its stem. req: parts [{index, stem, times}].
+    """
+    cache = {}
+    out = []
+    for p in req['parts']:
+        if p['stem'] not in cache:
+            cache[p['stem']] = onsets_of(p['stem'])
+        on, dur = cache[p['stem']]
+        out.append({'index': p['index'], 'notes': len(p['times']), 'stemOnsets': int(len(on)), 'within60ms': share_near(p['times'], on, dur, 0.06)})
+    return {'parts': out}
+
+
+KINDS = {'versions': versions, 'recording': recording, 'chordscan': chordscan, 'stems': stems, 'tabcheck': tabcheck, 'attacks': attacks}
 
 if __name__ == '__main__':
     req = json.load(sys.stdin)

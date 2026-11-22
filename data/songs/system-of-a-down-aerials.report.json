@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T04:33:27.465Z",
-  "recipeHash": "31b8c4460968a79e",
+  "builtAt": "2026-11-22T05:07:30.963Z",
+  "recipeHash": "6e9b697443f01671",
   "stages": {
     "reference": {
       "status": "pass",
@@ -177,7 +177,7 @@
         }
       ],
       "message": "The recording is the official video cut (244 s) and sits in tune.",
-      "seconds": 1.8
+      "seconds": 1.7
     },
     "stems": {
       "status": "pass",
@@ -279,7 +279,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2.4
+      "seconds": 2.3
     },
     "chords": {
       "status": "pass",
@@ -973,7 +973,81 @@
             "10": 0.243,
             "11": 0.3094
           }
-        }
+        },
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 405,
+            "stemOnsets": 395,
+            "within60ms": 0.5901,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 905,
+            "stemOnsets": 714,
+            "within60ms": 0.6343,
+            "stem": "other",
+            "pinned": true,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 401,
+            "stemOnsets": 714,
+            "within60ms": 0.4489,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 533,
+            "stemOnsets": 692,
+            "within60ms": 0.7373,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 375,
+            "stemOnsets": 714,
+            "within60ms": 0.7307,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 5,
+            "notes": 182,
+            "stemOnsets": 714,
+            "within60ms": 0.522,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 6,
+            "notes": 6,
+            "stemOnsets": 714,
+            "within60ms": 0.5,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 7,
+            "notes": 867,
+            "stemOnsets": 590,
+            "within60ms": 0.6747,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          }
+        ]
       },
       "gates": [
         {
@@ -1016,10 +1090,34 @@
           "ok": true,
           "severity": "soft",
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        },
+        {
+          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+          "value": 1.82,
+          "threshold": "≥ 1.5",
+          "ok": true,
+          "severity": "hard",
+          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+        },
+        {
+          "name": "pitch: placement beats every feasible shift, above its null",
+          "value": "margin 0.1056 vs null p99 0.0108 (47 shifts)",
+          "threshold": "> 0 and > p99 of 300 bar-shuffles",
+          "ok": true,
+          "severity": "hard",
+          "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
+        },
+        {
+          "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+          "value": 14.52,
+          "threshold": "≥ 3",
+          "ok": true,
+          "severity": "hard",
+          "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
       "message": "The tab (Daron Malakian | Jackson Randy Rhoads V | Lead Guitar) lines up with the recording.",
-      "seconds": 2.5
+      "seconds": 9.6
     }
   },
   "overall": {

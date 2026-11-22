@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "jeff-buckley-hallelujah",
   "artist": "Jeff Buckley",
   "title": "Hallelujah",
-  "builtAt": "2026-11-22T04:59:39.235Z",
-  "recipeHash": "da7907beb757c218",
+  "builtAt": "2026-11-22T05:06:44.360Z",
+  "recipeHash": "f260485d76b13a62",
   "stages": {
     "reference": {
       "status": "pass",
@@ -171,7 +171,7 @@
         },
         "sha256": "dd28de6927a690827ea1a02792e64ee3d288cd989e235d770dab7a0225f98e8d",
         "fileBytes": 5199169,
-        "cached": true,
+        "cached": false,
         "verdict": "ok"
       },
       "gates": [
@@ -226,7 +226,7 @@
         }
       ],
       "message": "The recording is the recording / recording (part of a “Ministry of Sound: Legends” DJ‐mix) / recording (radio edit) cut (258 s) and sits in tune.",
-      "seconds": 0
+      "seconds": 1.7
     },
     "stems": {
       "status": "pass",
@@ -270,7 +270,7 @@
           "seconds": 81
         },
         "splitThisBuild": false,
-        "cached": true,
+        "cached": false,
         "aligner4": [
           "vocals",
           "drums",
@@ -328,7 +328,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0
+      "seconds": 2.4
     },
     "chords": {
       "status": "warn",
@@ -372,7 +372,7 @@
           "bestShift": 2,
           "secondShift": 7,
           "margin": 0.086,
-          "cached": true
+          "cached": false
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -644,7 +644,7 @@
         }
       ],
       "message": "The chords line up, but sheet's capo / tuning agrees is unverified.",
-      "seconds": 0
+      "seconds": 5.1
     },
     "tab": {
       "status": "fail",
@@ -683,7 +683,7 @@
         }
       ],
       "message": "The tab couldn't be lined up: the aligner failed (AlignError: no tempo fits: at every tempo tried the tab (420 s at 95.0 bpm) is longer than the recording (258 s)).",
-      "seconds": 4.9
+      "seconds": 5.6
     }
   },
   "overall": {

@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "chris-isaak-wicked-game",
   "artist": "Chris Isaak",
   "title": "Wicked Game",
-  "builtAt": "2026-11-22T04:33:05.048Z",
-  "recipeHash": "ff86312545e1fa6d",
+  "builtAt": "2026-11-22T05:06:29.658Z",
+  "recipeHash": "0db9f5b0b66d8c90",
   "stages": {
     "reference": {
       "status": "pass",
@@ -253,7 +253,7 @@
         }
       ],
       "message": "The recording is the tab tempo map cut (290 s) and sits in tune.",
-      "seconds": 2.9
+      "seconds": 1.8
     },
     "stems": {
       "status": "pass",
@@ -355,7 +355,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 3.4
+      "seconds": 2.7
     },
     "chords": {
       "status": "pass",
@@ -590,7 +590,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 5.5
+      "seconds": 5.1
     },
     "tab": {
       "status": "pass",
@@ -884,7 +884,90 @@
             "10": 0.2251,
             "11": 0.2642
           }
-        }
+        },
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 330,
+            "stemOnsets": 337,
+            "within60ms": 0.3758,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 146,
+            "stemOnsets": 337,
+            "within60ms": 0.2192,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 778,
+            "stemOnsets": 657,
+            "within60ms": 0.7326,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 779,
+            "stemOnsets": 657,
+            "within60ms": 0.733,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 516,
+            "stemOnsets": 657,
+            "within60ms": 0.7112,
+            "stem": "other",
+            "pinned": true,
+            "placement": "grid"
+          },
+          {
+            "index": 5,
+            "notes": 115,
+            "stemOnsets": 657,
+            "within60ms": 0.9478,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 6,
+            "notes": 574,
+            "stemOnsets": 499,
+            "within60ms": 0.6655,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 7,
+            "notes": 129,
+            "stemOnsets": 657,
+            "within60ms": 0.9612,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 8,
+            "notes": 1089,
+            "stemOnsets": 794,
+            "within60ms": 0.7144,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          }
+        ]
       },
       "gates": [
         {
@@ -927,10 +1010,34 @@
           "ok": true,
           "severity": "soft",
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        },
+        {
+          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+          "value": 1.984,
+          "threshold": "≥ 1.5",
+          "ok": true,
+          "severity": "hard",
+          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+        },
+        {
+          "name": "pitch: placement beats every feasible shift, above its null",
+          "value": "margin 0.0753 vs null p99 0.0176 (16 shifts)",
+          "threshold": "> 0 and > p99 of 300 bar-shuffles",
+          "ok": true,
+          "severity": "hard",
+          "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
+        },
+        {
+          "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+          "value": 10.11,
+          "threshold": "≥ 3",
+          "ok": true,
+          "severity": "hard",
+          "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
       "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
-      "seconds": 2.5
+      "seconds": 10.3
     }
   },
   "overall": {

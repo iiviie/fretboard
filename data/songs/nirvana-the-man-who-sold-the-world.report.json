@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "nirvana-the-man-who-sold-the-world",
   "artist": "Nirvana",
   "title": "The Man Who Sold the World",
-  "builtAt": "2026-11-22T04:33:37.731Z",
-  "recipeHash": "438dfdf1e794ac34",
+  "builtAt": "2026-11-22T05:07:12.174Z",
+  "recipeHash": "2a4fa9f7ac75b085",
   "stages": {
     "reference": {
       "status": "pass",
@@ -478,7 +478,7 @@
         }
       ],
       "message": "The chords line up with the recording at -1 semitones (capo / tuning).",
-      "seconds": 4.5
+      "seconds": 4.3
     },
     "tab": {
       "status": "pass",
@@ -732,7 +732,63 @@
             "10": 0.3174,
             "11": 0.334
           }
-        }
+        },
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 210,
+            "stemOnsets": 242,
+            "within60ms": 0.5333,
+            "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 758,
+            "stemOnsets": 626,
+            "within60ms": 0.6715,
+            "stem": "other",
+            "pinned": true,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 645,
+            "stemOnsets": 626,
+            "within60ms": 0.6682,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 597,
+            "stemOnsets": 573,
+            "within60ms": 0.7052,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 167,
+            "stemOnsets": 626,
+            "within60ms": 0.7784,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 5,
+            "notes": 720,
+            "stemOnsets": 558,
+            "within60ms": 0.7181,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          }
+        ]
       },
       "gates": [
         {
@@ -775,10 +831,34 @@
           "ok": true,
           "severity": "soft",
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        },
+        {
+          "name": "drum part confirms the tempo (vs ×0.98, ×1.02)",
+          "value": 1.981,
+          "threshold": "≥ 1.5",
+          "ok": true,
+          "severity": "hard",
+          "why": "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."
+        },
+        {
+          "name": "pitch: placement beats every feasible shift, above its null",
+          "value": "margin 0.0386 vs null p99 0.0139 (9 shifts)",
+          "threshold": "> 0 and > p99 of 300 bar-shuffles",
+          "ok": true,
+          "severity": "hard",
+          "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
+        },
+        {
+          "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+          "value": 5.07,
+          "threshold": "≥ 3",
+          "ok": true,
+          "severity": "hard",
+          "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
       "message": "The tab (Kurt Cobain | Martin D-18E 1959 | Lead Guitar) lines up with the recording.",
-      "seconds": 2
+      "seconds": 8
     }
   },
   "overall": {

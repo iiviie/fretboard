@@ -1,10 +1,10 @@
 {
-  "pipeline": 2,
+  "pipeline": 3,
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T04:33:15.518Z",
-  "recipeHash": "cae4c5fe7ea8fe1a",
+  "builtAt": "2026-11-22T05:06:56.085Z",
+  "recipeHash": "7ac623c4544f6998",
   "stages": {
     "reference": {
       "status": "pass",
@@ -268,7 +268,7 @@
         }
       ],
       "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.9 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
-      "seconds": 2.7
+      "seconds": 2.6
     },
     "chords": {
       "status": "pass",
@@ -522,7 +522,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 5.1
+      "seconds": 5
     },
     "tab": {
       "status": "pass",
@@ -589,7 +589,18 @@
           127.65,
           130.25
         ],
-        "placementChecks": null
+        "placementChecks": null,
+        "noteAttacks": [
+          {
+            "index": 0,
+            "notes": 120,
+            "stemOnsets": 394,
+            "within60ms": 0.2583,
+            "stem": "vocals",
+            "pinned": true,
+            "placement": "grid"
+          }
+        ]
       },
       "gates": [
         {
@@ -619,7 +630,7 @@
         }
       ],
       "message": "The tab (Classical Guitar) lines up with the recording.",
-      "seconds": 0.8
+      "seconds": 2.4
     }
   },
   "overall": {
