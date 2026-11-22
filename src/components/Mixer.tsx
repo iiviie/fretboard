@@ -246,30 +246,41 @@ function Level({ label, value, on, onPreview, onChange }: { label: string; value
 }
 
 /**
- * "save mix ↓": the mix as a file (m4a; shift- or alt-click for wav). It sits on the sound
- * group's title line: beside the setup's links it would wrap them onto a second line.
- * Not there for a silent mix (nothing to save) or when the parts can't play here.
+ * "save mix ↓": the mix as a WAV file, put together here in the browser from the parts. It sits
+ * on the sound group's title line: beside the setup's links it would wrap them onto a second
+ * line. Not there for a silent mix (nothing to save) or when the parts can't play here.
  */
 export function MixLink({ stems }: { stems: Stems }) {
-  const m4a = stems.downloadUrl('m4a');
-  if (!m4a || !stems.active) return null;
+  const [busy, setBusy] = useState<'saving' | { error: string } | null>(null);
+  // A failure is said a while, then the link comes back.
+  useEffect(() => {
+    if (!busy || busy === 'saving') return;
+    const t = setTimeout(() => setBusy(null), 8000);
+    return () => clearTimeout(t);
+  }, [busy]);
+  const save = stems.saveMix;
+  if (!save || !stems.active) return null;
+  const saving = busy === 'saving';
+  const error = busy && busy !== 'saving' ? busy.error : null;
+  const go = () => {
+    if (saving) return;
+    setBusy('saving');
+    save().then(
+      () => setBusy(null),
+      (e: Error) => {
+        console.error('Could not save the mix', e);
+        setBusy({ error: e.message || 'it couldn’t be put together' });
+      },
+    );
+  };
   return (
-    <Hint text={<>The mix you hear now, as a file — a backing track to record over. m4a; shift-click for wav.</>} side="right">
-      <a
-        className="link"
-        href={m4a}
-        download
-        onClick={(e) => {
-          if (!e.shiftKey && !e.altKey) return;
-          e.preventDefault();
-          const a = document.createElement('a');
-          a.href = stems.downloadUrl('wav')!;
-          a.download = '';
-          a.click();
-        }}
-      >
-        save mix ↓
-      </a>
+    <Hint
+      text={error ? <>Couldn’t save the mix: {error}. Click to try again.</> : <>The mix you hear now, as a WAV file — a backing track to record over. Put together here, in a few seconds.</>}
+      side="right"
+    >
+      <button className={`link ${saving ? 'pulse-soft' : ''}`} onClick={go} aria-busy={saving}>
+        {saving ? 'saving mix…' : error ? 'couldn’t save' : 'save mix ↓'}
+      </button>
     </Hint>
   );
 }

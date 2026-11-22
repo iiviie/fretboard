@@ -1,7 +1,7 @@
 /**
  * The real recording, played the same way on the chords page and the tab page.
  *
- *   const rec = useRecording(audioUrl(track.id))   // or null while there is no track
+ *   const rec = useRecording(audioUrl(track.id))   // or null while there is no track (the CDN's copy when known)
  *   rec.ready / playing / duration / rate, play() pause() seek(t) setRate(r) now()
  *   rec.stems                                       // the stem mixer, below
  *
@@ -29,8 +29,8 @@
  *   preset(name), presets       'full' | 'no guitar' | 'no vocals' | 'drums only' | 'backing'
  *   mixName: string             "full", "no guitar", "drums only", "no vocals, no guitar",
  *                               "custom"… for labels
- *   downloadUrl(format = 'm4a') link that downloads the current mix as a file
- *                               ('m4a' | 'wav'), or null until state is 'ready' (and for a
+ *   saveMix()                   renders the current mix in the browser and saves it as a WAV;
+ *                               null until state is 'ready' (and for a
  *                               silent mix, which has no file)
  *
  * Level changes are smoothed over ~15 ms, so switching parts mid-song never clicks. When the
@@ -40,9 +40,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
 import * as M from '../lib/stems';
-import { STEMS, type Levels, type Mix, type MixFormat, type PresetName, type Stem, type StemState } from '../lib/stems';
+import { renderMixWav, saveFile } from '../lib/mixdown';
+import { STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
 import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
-import { audioUrl, splitStems, stemsKnownReady, stemStatus, trackIdOf } from '../lib/track';
+import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 
@@ -173,7 +174,11 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   const shown = shownFor(view, state);
   const play = state.kind === 'checked' ? state.play : null;
   const track = play?.track ?? (state.kind === 'unchecked' ? state.track ?? null : null);
-  if (track) stemsKnownReady.set(track.id, !!track.stemsReady);
+  if (track) {
+    stemsKnownReady.set(track.id, !!track.stemsReady);
+    // Where its media is (the CDN on the public site), before the player asks.
+    rememberTrack(track);
+  }
   const sync = (shown.follows ? (play?.sync as T) : null) ?? null;
   const status: SyncStatus = shown.plays && track ? 'ready' : shown.pending ? 'finding' : 'none';
   // What a request for this song came to (or a file on its way): the status slot says it while nothing else is said.
@@ -204,7 +209,8 @@ export interface Stems {
   preset: (name: PresetName) => void;
   presets: readonly PresetName[];
   mixName: string;
-  downloadUrl: (format?: MixFormat) => string | null;
+  /** Render the mix you hear in the browser and save it as a WAV; null when there's nothing to save. */
+  saveMix: (() => Promise<void>) | null;
 }
 
 interface Status {
@@ -303,8 +309,8 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
       preset,
       presets: M.PRESET_NAMES,
       mixName: M.mixName(mix),
-      // A silent mix has no file: the server refuses it.
-      downloadUrl: (format: MixFormat = 'm4a') => (ready && trackId && !M.isSilent(mix) ? M.mixUrl(trackId, mix, format) : null),
+      // A silent mix has no file.
+      saveMix: ready && trackId && !M.isSilent(mix) ? () => renderMixWav(multiUrl(trackId), M.gains(mix), trackTitle(trackId)).then((f) => saveFile(f.blob, f.name)) : null,
     }),
     [status.state, status.known, status.progress, status.error, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
   );
@@ -389,7 +395,9 @@ function levelTap(c: AudioContext, merge: AudioNode): AudioNode[] {
   return [split, ...sides];
 }
 
-const isMulti = (a: HTMLMediaElement) => /\/multi(\?|$)/.test(a.src);
+/** Elements playing the stems file, and the address each was made for (to compare with `multi`). */
+const multiEls = new WeakMap<HTMLMediaElement, string>();
+const isMulti = (a: HTMLMediaElement) => multiEls.has(a);
 
 // Web Audio's own latency, for comparing highlight timing with and without stems (dev only).
 if (import.meta.env.DEV)
@@ -408,8 +416,8 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
   const stems = useStems(trackId, live);
   // A stems file this browser couldn't play: fall back to the plain recording for it.
   const [failed, setFailed] = useState<string | null>(null);
-  // Versioned, so a browser never plays a cached stems file from before a format change.
-  const multi = trackId ? `${audioUrl(trackId, 'multi')}?v=${M.STEMS_VERSION}` : null;
+  // The CDN's copy when known; else the server's, versioned (see multiUrl).
+  const multi = trackId ? multiUrl(trackId) : null;
   const failedHere = stems.state === 'ready' && !!multi && failed === multi;
   const active = !!src && !!trackId && stems.state === 'ready' && !failedHere;
   const actual = !src ? null : active ? multi : src;
@@ -443,8 +451,7 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
         // the plain recording, as when the file itself won't play, and start that instead.
         console.warn('Stem mixer unavailable, playing the plain recording:', e);
         playWanted.current = true;
-        const u = new URL(a.src);
-        setFailed(u.pathname + u.search);
+        setFailed(multiEls.get(a) ?? null);
         return;
       }
     } else if (stateRef.current === 'running') audioContext(); // a split is on its way: see split()
@@ -461,7 +468,13 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
       setPlaying(false);
       return;
     }
-    const a = new Audio(actual);
+    const a = new Audio();
+    if (actual === multi) {
+      multiEls.set(a, actual);
+      // Web Audio reads the stems: media from another origin (the CDN) must come with CORS, or it plays silence.
+      if (crossOriginUrl(actual)) a.crossOrigin = 'anonymous';
+    }
+    a.src = actual;
     a.preload = 'auto';
     a.preservesPitch = true;
     a.defaultPlaybackRate = a.playbackRate = rateRef.current;
@@ -485,8 +498,7 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
     const error = () => {
       if (!isMulti(a)) return;
       console.error('Could not play the stems file, using the plain recording', a.error);
-      const u = new URL(a.src);
-      setFailed(u.pathname + u.search);
+      setFailed(multiEls.get(a) ?? null);
     };
     a.addEventListener('seeking', seeking);
     a.addEventListener('play', on);

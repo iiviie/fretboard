@@ -16,7 +16,8 @@ interface Upload {
   name: string;
   progress: number;
   token?: string;
-  durationSec?: number;
+  /** Null when the server can't measure the file (the public site). */
+  durationSec?: number | null;
   error?: string;
 }
 
@@ -254,7 +255,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
         {isAudio && upload && !upload.error ? (
           <span className="req-file">
             {upload.name}
-            <span className="dim-note">{upload.token ? ` · ${mmss(upload.durationSec ?? 0)}` : ` · going up ${Math.round(upload.progress * 100)}%`}</span>
+            <span className="dim-note">{upload.token ? (typeof upload.durationSec === 'number' ? ` · ${mmss(upload.durationSec)}` : ' · sent') : ` · going up ${Math.round(upload.progress * 100)}%`}</span>
             <button type="button" className="text-btn" onClick={() => setUpload(null)} aria-label="Remove the file">
               ×
             </button>

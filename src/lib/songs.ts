@@ -3,6 +3,7 @@
  * claim about following the recording, and song requests. `shownFor` is the one place a verdict
  * becomes behaviour and words on a page.
  */
+import { apiFetch, needHuman, wantsHuman } from './session';
 import type { Track } from './track';
 
 
@@ -47,7 +48,7 @@ export interface SongDetail extends CatalogEntry {
   builtAt: string | null;
   reasons: { recording: string; chords: string; tab: string; stems: string };
   chosen: {
-    recording: { title: string; uploader: string; url: string; durationSec: number; why: string; origin: string } | null;
+    recording: { title: string; uploader: string; url: string; durationSec: number | null; why: string; origin: string } | null;
     chords: { url: string; version: number | null; capo: number; soundingShift: number; why: string } | null;
     tab: { source: 'songsterr' | 'flat'; id: string; partIndex: number; partName: string; url: string; tempoScale: number; why: string; parts: PartInfo[] } | null;
   };
@@ -122,19 +123,19 @@ let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
 /** The catalog (fetched once; `fresh` asks again, after a request finishes). */
 export function loadCatalog(fresh = false) {
   if (!catalogP || fresh) {
-    catalogP = fetch('/api/songs').then((r) => json<{ songs: CatalogEntry[]; jobs: JobView[] }>(r));
+    catalogP = apiFetch('/api/songs').then((r) => json<{ songs: CatalogEntry[]; jobs: JobView[] }>(r));
     catalogP.catch(() => (catalogP = null));
   }
   return catalogP;
 }
-export const songDetail = (id: string, signal?: AbortSignal) => fetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
+export const songDetail = (id: string, signal?: AbortSignal) => apiFetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
 export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal) =>
-  fetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}`, { signal }).then((r) => json<Play>(r));
+  apiFetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}`, { signal }).then((r) => json<Play>(r));
 /** Take a song out of your songs (its files and everything cached for it). */
-export const removeSongById = (id: string) => fetch(`/api/songs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
+export const removeSongById = (id: string) => apiFetch(`/api/songs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
 /** Take a finished request off the list. */
-export const dismissJob = (id: string) => fetch(`/api/songs/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
-export const jobStatus = (id: string, signal?: AbortSignal) => fetch(`/api/songs/jobs/${id}`, { signal }).then((r) => json<JobView>(r));
+export const dismissJob = (id: string) => apiFetch(`/api/songs/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
+export const jobStatus = (id: string, signal?: AbortSignal) => apiFetch(`/api/songs/jobs/${id}`, { signal }).then((r) => json<JobView>(r));
 
 export interface RequestBody {
   artist: string;
@@ -146,13 +147,16 @@ export interface RequestBody {
   refresh?: string[];
 }
 export const requestSong = (b: RequestBody) =>
-  fetch('/api/songs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) =>
+  apiFetch('/api/songs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) =>
     json<{ job?: JobView; song?: string; existing?: boolean }>(r),
   );
 
-/** Send a dropped file; `progress` 0..1 as it goes up. */
-export function uploadAudio(file: File, progress: (f: number) => void): Promise<{ upload: string; name: string; durationSec: number }> {
-  return new Promise((ok, fail) => {
+/**
+ * Send a dropped file; `progress` 0..1 as it goes up. `durationSec` is null when the server
+ * can't measure the file itself (the public site: it is measured when the request runs).
+ */
+export function uploadAudio(file: File, progress: (f: number) => void): Promise<{ upload: string; name: string; durationSec: number | null }> {
+  return new Promise<{ status: number; body: any; text: string }>((ok, fail) => {
     const x = new XMLHttpRequest();
     x.open('POST', `/api/songs/uploads?name=${encodeURIComponent(file.name.slice(0, 200))}`);
     // The server takes audio only (and checks it with ffprobe): a file the browser can't type is sent as audio all the same.
@@ -165,11 +169,18 @@ export function uploadAudio(file: File, progress: (f: number) => void): Promise<
       } catch {
         /* not JSON */
       }
-      if (x.status >= 200 && x.status < 300) ok(body);
-      else fail(new Error(body.error || `upload failed (${x.status})`));
+      ok({ status: x.status, body, text: x.responseText });
     };
     x.onerror = () => fail(new Error('the upload was cut off'));
     x.send(file);
+  }).then(async ({ status, body }) => {
+    if (status >= 200 && status < 300) return { ...body, durationSec: typeof body.durationSec === 'number' ? body.durationSec : null };
+    // The human check lapsed: pass it again, then send the file again.
+    if (await wantsHuman(new Response(JSON.stringify(body), { status }))) {
+      await needHuman();
+      return uploadAudio(file, progress);
+    }
+    throw new Error(body.error || `upload failed (${status})`);
   });
 }
 

@@ -1,8 +1,9 @@
 import type { Score } from './flat';
 import { parseChord } from './music';
+import { apiFetch } from './session';
 import { chordSequence } from './sheet';
 import type { Song } from './song';
-import type { StemStatus } from './stems';
+import { STEMS_VERSION, type StemStatus } from './stems';
 
 /**
  * The real recording of a song, and the timing that lines the sheet up with it.
@@ -18,8 +19,12 @@ export interface Track {
   source: { title: string; uploader: string; url: string };
   /** The aligner's 4 Demucs stems (not the mixer's). */
   stems: string[];
-  /** The mixer's stems are ready: play `audioUrl(id, 'multi')`. */
+  /** The mixer's stems are ready: play `multiUrl(id)`. */
   stemsReady?: boolean;
+  /** The recording on the media CDN (the public site); absent locally, where /api/audio serves it. */
+  audioSrc?: string | null;
+  /** The mixer's multichannel stems file on the CDN, once split. */
+  multiSrc?: string | null;
 }
 
 export interface ChordSync {
@@ -71,10 +76,40 @@ async function json<T>(res: Response): Promise<T> {
 export const stemsKnownReady = new Map<string, boolean>();
 
 /** The mixer's stems: status, or start splitting them (returns at once; poll the status). */
-export const stemStatus = (id: string, signal?: AbortSignal) => fetch(`/api/stems/${id}`, { signal }).then((r) => json<StemStatus>(r));
-export const splitStems = (id: string) => fetch(`/api/stems/${id}`, { method: 'POST' }).then((r) => json<StemStatus>(r));
+export const stemStatus = (id: string, signal?: AbortSignal) => apiFetch(`/api/stems/${id}`, { signal }).then((r) => json<StemStatus>(r));
+export const splitStems = (id: string) => apiFetch(`/api/stems/${id}`, { method: 'POST' }).then((r) => json<StemStatus>(r));
 
-export const audioUrl = (id: string, stem?: string) => `/api/audio/${id}${stem ? `/${stem}` : ''}`;
+/**
+ * Where each track's media is, as its play answer said (the CDN on the public site), and its
+ * title for naming a saved mix. Filled by `rememberTrack` whenever a play answer is read.
+ */
+const media = new Map<string, { audio: string | null; multi: string | null; title: string }>();
+
+export function rememberTrack(t: Track) {
+  const old = media.get(t.id);
+  media.set(t.id, { audio: t.audioSrc || old?.audio || null, multi: t.multiSrc || old?.multi || null, title: t.title || t.source?.title || old?.title || '' });
+}
+
+/** The plain recording (or a stem of it, locally): the CDN's copy when known, else the server's. */
+export const audioUrl = (id: string, stem?: string) => (!stem && media.get(id)?.audio) || (stem === 'multi' && media.get(id)?.multi) || `/api/audio/${id}${stem ? `/${stem}` : ''}`;
+
+/**
+ * The mixer's multichannel file. The server's address is versioned, so a browser never plays a
+ * cached stems file from before a format change; the CDN's keys carry their content's hash.
+ */
+export const multiUrl = (id: string) => media.get(id)?.multi ?? `/api/audio/${id}/multi?v=${STEMS_VERSION}`;
+
+/** The track's title as the server named it (for a saved mix's file name). */
+export const trackTitle = (id: string) => media.get(id)?.title || '';
+
+/** Is this media on another origin (the CDN)? Then Web Audio needs it fetched with CORS. */
+export function crossOriginUrl(url: string): boolean {
+  try {
+    return new URL(url, location.href).origin !== location.origin;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * A link a person can open: http(s), and not an API address (SoundCloud search results only
@@ -89,8 +124,15 @@ export function isPageUrl(url: string | null | undefined): url is string {
   }
 }
 
-/** The track id in a plain recording URL from `audioUrl(id)`, or null. */
-export const trackIdOf = (url: string | null) => (url && /^\/api\/audio\/([a-z0-9-]+)$/.exec(url)?.[1]) || null;
+/** The track id of a plain recording URL from `audioUrl(id)` (the server's or the CDN's), or null. */
+export function trackIdOf(url: string | null): string | null {
+  if (!url) return null;
+  const local = /^\/api\/audio\/([a-z0-9-]+)$/.exec(url)?.[1];
+  if (local) return local;
+  for (const [id, m] of media) if (m.audio === url) return id;
+  // A CDN key: audio/<track>.<hash>.m4a.
+  return /\/audio\/([a-z0-9-]+)\.[0-9a-f]+\.\w+$/.exec(url)?.[1] ?? null;
+}
 
 /** Index of the last time ≤ t (times in order, nulls skipped), or -1. Lists are a few hundred long. */
 export function indexAt(times: (number | null)[], t: number): number {

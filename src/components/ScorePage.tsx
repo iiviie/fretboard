@@ -13,6 +13,7 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
 import { songDetail, type SongDetail } from '../lib/songs';
+import { apiFetch } from '../lib/session';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
@@ -43,7 +44,7 @@ function useScore(source: ScoreSource) {
       source.kind === 'flat'
         ? `/api/flat?id=${encodeURIComponent(source.id)}${source.key ? `&key=${encodeURIComponent(source.key)}` : ''}`
         : `/api/songsterr?id=${source.id}${source.part !== undefined ? `&part=${source.part}` : ''}`;
-    fetch(url, { signal: ctl.signal })
+    apiFetch(url, { signal: ctl.signal })
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok) throw new Error(body.error || `request failed (${r.status})`);

@@ -1,3 +1,4 @@
+import { apiFetch } from './session';
 import type { RawTab } from './song';
 
 export interface SearchHit {
@@ -13,7 +14,7 @@ export interface SearchHit {
 }
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal });
+  const res = await apiFetch(path, { signal });
   const body = await res.json().catch(() => ({ error: 'Bad response from server' }));
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
   return body as T;
