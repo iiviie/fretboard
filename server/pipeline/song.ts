@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join, resolve } from 'node:path';
 import { trackIdFor } from '../audio';
 import { buildSong, type BuildOptions } from './build';
-import { validateRecipe, type Recipe } from './recipe';
+import { PIPELINE, validateRecipe, type Recipe } from './recipe';
 import { repairSong } from './repair';
 import type { Report } from './report';
 import { resolveSong, type RefreshPart, type ResolveOptions } from './resolve';
@@ -41,6 +41,27 @@ export function readRecipe(id: string): Recipe {
   return v.recipe;
 }
 
+/**
+ * A recipe written by an older pipeline version, read as this version: every field the pipeline
+ * added since is optional, so a recipe of the same shape validates once its version is bumped.
+ * Null when there is no recipe or it doesn't validate even so.
+ */
+export function migrateRecipe(id: string): { recipe: Recipe; from: number } | null {
+  if (!existsSync(recipeFile(id))) return null;
+  const raw = JSON.parse(readFileSync(recipeFile(id), 'utf8'));
+  if (typeof raw?.pipeline !== 'number') return null;
+  const v = validateRecipe({ ...raw, pipeline: PIPELINE });
+  return v.ok ? { recipe: v.recipe, from: raw.pipeline } : null;
+}
+
+/** The current recipe if valid at this pipeline version; an older one only through `older`. */
+function existingRecipe(id: string): { current: Recipe | null; older: Recipe | null } {
+  if (!existsSync(recipeFile(id))) return { current: null, older: null };
+  const raw = JSON.parse(readFileSync(recipeFile(id), 'utf8'));
+  if (raw?.pipeline === PIPELINE) return { current: readRecipe(id), older: null };
+  return { current: null, older: migrateRecipe(id)?.recipe ?? null };
+}
+
 export function readReport(id: string): Report | null {
   return existsSync(reportFile(id)) ? (JSON.parse(readFileSync(reportFile(id), 'utf8')) as Report) : null;
 }
@@ -65,7 +86,13 @@ export interface RequestOptions extends Omit<ResolveOptions, 'existing' | 'log' 
  */
 export async function requestSong(artist: string, title: string, opts: RequestOptions = {}, log: Log = () => {}, onStage?: OnStage): Promise<{ recipe: Recipe; report: Report }> {
   const id = trackIdFor(artist, title);
-  const existing = existsSync(recipeFile(id)) ? readRecipe(id) : null;
+  // A recipe from an older pipeline version is no existing choice: everything is resolved again,
+  // keeping only the links the requester gave (not a local file: it is gone).
+  const { current: existing, older } = existingRecipe(id);
+  if (older) {
+    const l = older.requesterLinks;
+    opts = { ...opts, chords: opts.chords ?? l.chords, tab: opts.tab ?? l.tab, audio: opts.audio ?? (l.audio && /^https?:/i.test(l.audio) ? l.audio : undefined) };
+  }
   const parts: RefreshPart[] = ['reference', 'recording', 'chords', 'tab'];
   const refresh = (opts.refresh ?? []).includes('all') ? parts : ((opts.refresh ?? []) as RefreshPart[]);
   const recipe = await resolveSong(artist, title, { ...opts, existing, refresh, log, onStage });
@@ -82,8 +109,15 @@ export async function requestSong(artist: string, title: string, opts: RequestOp
  * Build an existing recipe again (no search, no repair). Writes nothing: returns the committed
  * report (if any) beside the new one, and the caller decides (`writeSong`).
  */
-export async function rebuildSong(id: string, log: Log = () => {}, onStage?: OnStage): Promise<{ recipe: Recipe; previous: Report | null; report: Report }> {
-  const recipe = readRecipe(id);
+export async function rebuildSong(id: string, log: Log = () => {}, onStage?: OnStage): Promise<{ recipe: Recipe; previous: Report | null; report: Report; migratedFrom?: number }> {
+  // A recipe from an older pipeline version is migrated when it has the same shape; otherwise the
+  // song has to be requested again, said plainly.
+  const { current, older } = existingRecipe(id);
+  const recipe = current ?? older;
+  if (!recipe) {
+    if (!existsSync(recipeFile(id))) throw new Error(`No recipe for ${id}: request the song first.`);
+    throw new Error(`${id}'s recipe is from an older version of the pipeline and can't be read by this one: request the song again.`);
+  }
   const report = await buildSong(recipe, log, { onStage });
-  return { recipe, previous: readReport(id), report };
+  return { recipe, previous: readReport(id), report, ...(older ? { migratedFrom: migrateRecipe(id)!.from } : {}) };
 }

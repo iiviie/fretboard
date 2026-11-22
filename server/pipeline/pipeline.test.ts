@@ -428,3 +428,21 @@ describe('another cut than the tab', () => {
     expect(isOtherCut(200, null)).toBe(false);
   });
 });
+
+describe('a recipe from an older pipeline version', () => {
+  it('is migrated when its shape still validates, and refused clearly when not', async () => {
+    const { migrateRecipe } = await import('./song');
+    const { writeFileSync, rmSync } = await import('node:fs');
+    const id = 'zz-test-made-up-older';
+    const f = `data/songs/${id}.recipe.json`;
+    try {
+      const r = { ...recipe(), canonical: { ...recipe().canonical, id }, pipeline: PIPELINE - 1 };
+      writeFileSync(f, JSON.stringify(r));
+      expect(migrateRecipe(id)).toMatchObject({ from: PIPELINE - 1, recipe: { pipeline: PIPELINE } });
+      writeFileSync(f, JSON.stringify({ ...r, recording: { url: 'x' } }));
+      expect(migrateRecipe(id)).toBeNull();
+    } finally {
+      rmSync(f, { force: true });
+    }
+  });
+});
