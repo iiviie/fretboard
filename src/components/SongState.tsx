@@ -86,6 +86,8 @@ export function RecordingLine({
           <>
             The recording that plays: {track.source.title}
             {track.source.uploader && <> · {track.source.uploader}</>}.
+            {shown.provenance?.kind === 'requester' && !shown.provenance.file && shown.provenance.uploader && <> The recording you linked, from {shown.provenance.uploader}’s channel.</>}
+            {shown.provenance?.kind === 'requester' && shown.provenance.file && <> The recording you gave as a file.</>}
             {/(^| · )(uploaded )?by /.test(shown.recordingNote ?? '') && <> Someone else’s upload: it lines up with the sheet, but nothing proves it is the original recording rather than a faithful cover. Follow the link to hear whose it is.</>}
             {shown.recordingNote?.includes('another cut') && <> Another cut of the song than the main release.</>}
             {shown.recordingNote?.includes('a little off pitch') && <> It sits a little off concert pitch.</>}
@@ -100,7 +102,7 @@ export function RecordingLine({
       </Hint>
     ) : null;
   // Each of its notes is a word group of its own: the line may break between them, never inside one.
-  const notes = link && shown.recordingNote ? shown.recordingNote.split(' · ').map((n) => <span key={n} className="dim-note rec-note">{n}</span>) : null;
+  const notes = link ? (shown.recordingNotes ?? (shown.recordingNote ? shown.recordingNote.split(' · ') : [])).map((n) => <span key={n} className="dim-note rec-note">{n}</span>) : null;
   const linkAndNotes = link ? (
     <>
       {link}
@@ -122,7 +124,7 @@ export function RecordingLine({
     );
   if (shown.offer === 'line-up')
     return (
-      <Hint text={<>Finds the recording on SoundCloud, lines this {view === 'chords' ? 'sheet' : 'tab'} up with it and checks it ({waitWords}). Until then the synth plays it. You can leave the page meanwhile.</>} side="right">
+      <Hint text={<>Finds the recording (YouTube, SoundCloud), lines this {view === 'chords' ? 'sheet' : 'tab'} up with it and checks it ({waitWords}). Until then the synth plays it. You can leave the page meanwhile.</>} side="right">
         <button className="link text-btn" onClick={() => onLineUp(links)}>
           line it up <span className="dim-note">· {waitWords}</span>
         </button>
@@ -138,7 +140,7 @@ export function RecordingLine({
     );
   if (shown.offer === 'add-recording')
     return (
-      <Hint text={<>No recording of this song could be used{shown.statusHint ? <>: {shown.statusHint}</> : '.'} Give one (a SoundCloud link or an audio file) and it is lined up and checked, or drop an audio file on this page.</>} side="right">
+      <Hint text={<>No recording of this song could be used{shown.statusHint ? <>: {shown.statusHint}</> : '.'} Give one (a YouTube or SoundCloud link, or an audio file) and it is lined up and checked, or drop an audio file on this page.</>} side="right">
         <a className="link" href={requestHref({ artist, title, refresh: ['recording'], focus: 'audio' })}>
           no recording · add one
         </a>

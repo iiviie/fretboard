@@ -105,7 +105,8 @@ export function provenanceWords(p: Play['provenance']): string | null {
     if (n.length <= 16) return `uploaded by ${n}`;
     return `by ${n.length > 26 ? `${n.slice(0, 25).trimEnd()}…` : n}`;
   }
-  if (p.kind === 'requester') return p.file ? 'your file' : 'your link';
+  // A link's channel (YouTube) or uploader, cut like an uploader's name so the line never wraps.
+  if (p.kind === 'requester') return p.file ? 'your file' : p.uploader ? `your link · ${p.uploader.length > 16 ? `${p.uploader.slice(0, 15).trimEnd()}…` : p.uploader}` : 'your link';
   return null;
 }
 
@@ -234,6 +235,10 @@ export interface Shown {
   pending: boolean;
   /** Beside "recording ↗" in the setup. */
   recordingNote: string | null;
+  /** The same, as word groups each kept whole on its line ("your link · <channel>" is one). */
+  recordingNotes?: string[];
+  /** Whose upload: for the hint. */
+  provenance?: Play['provenance'];
   /** An unverified recording's reason, for its hint. */
   recordingWhy?: string | null;
   /** What the setup's recording line offers. */
@@ -267,6 +272,7 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
       const p = s.play;
       const notes = [provenanceWords(p.provenance), p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter(Boolean);
       const recordingNote = notes.length ? notes.join(' · ') : null;
+      const recordingNotes = notes as string[];
       if (p.preparing) return { ...NOTHING, status: p.preparing.state === 'queued' && p.preparing.position > 0 ? `waiting to line it up · ${p.preparing.position} ahead` : p.preparing.text, pending: true, recordingNote };
       if (!p.track) {
         // A recording being added (a file dropped here): the request's words; the synth plays meanwhile.
@@ -281,12 +287,12 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
             ? 'not lined up with this recording · try another version'
             : 'not lined up with this recording · the tab won’t follow it';
         const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · the tab won’t follow';
-        return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, recordingWhy: p.recordingWhy ?? null, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
+        return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, recordingNotes, provenance: p.provenance, recordingWhy: p.recordingWhy ?? null, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
       }
       const meta = p.follow === 'beats-unreliable' ? 'beats unchecked' : p.follow === 'approx' ? 'timing approximate' : null;
       // A request for this song being worked on: a quiet word, and the page goes on following.
       const status = s.request ? requestWords(s.request) : null;
-      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote, recordingWhy: p.recordingWhy ?? null };
+      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote, recordingNotes, provenance: p.provenance, recordingWhy: p.recordingWhy ?? null };
     }
   }
 }

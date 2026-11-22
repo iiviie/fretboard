@@ -26,7 +26,7 @@ const PLACEHOLDERS: Record<Field, string> = {
   title: '',
   chordsUrl: 'an ultimate guitar link · optional',
   tabUrl: 'a songsterr or flat.io link · optional',
-  audioUrl: 'a soundcloud link, or drop an audio file · optional',
+  audioUrl: 'a youtube or soundcloud link, or drop an audio file · optional',
 };
 const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab' };
 /** Which field a request's failure is about, so the form marks it there (its words stay as given). */
@@ -42,6 +42,7 @@ export function fieldOfError(error: string | undefined): Field | null {
 function shortError(e: string): string {
   if (/is ".*", not ".*"/.test(e)) return 'that link is another song · not used';
   if (/different song/i.test(e)) return 'that recording looks like another song';
+  if (/YouTube is refusing/i.test(e)) return 'YouTube is refusing this network · see above';
   return e.length > 70 ? 'this one couldn’t be used · see above' : e;
 }
 
@@ -112,8 +113,14 @@ export default function RequestPage({ params }: { params: Record<string, string>
   // A request being followed: its names fill the form (for a retry of one part).
   useEffect(() => {
     if (!job) return;
-    setValues((v) => ({ ...v, artist: job.artist, title: job.title }));
-  }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    // A request that couldn't be finished keeps its links in the form, ready to try again.
+    setValues((v) => ({
+      ...v,
+      artist: job.artist,
+      title: job.title,
+      ...(job.state === 'failed' && job.request ? { chordsUrl: job.request.chordsUrl ?? '', tabUrl: job.request.tabUrl ?? '', audioUrl: job.request.audioUrl ?? '' } : {}),
+    }));
+  }, [job?.id, job?.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The field a link here was meant for (the song page's "add one") takes the focus.
   useEffect(() => {
@@ -179,7 +186,12 @@ export default function RequestPage({ params }: { params: Record<string, string>
       ...(values.tabUrl.trim() ? { tabUrl: values.tabUrl.trim() } : {}),
       ...(values.audioUrl.trim() ? { audioUrl: values.audioUrl.trim() } : {}),
       ...(upload?.token ? { audioUpload: upload.token } : {}),
-      ...([...refresh, ...extraRefresh].length ? { refresh: [...new Set([...refresh, ...extraRefresh])] } : {}),
+      // Trying a failed request again re-runs only what failed when that was the recording.
+      ...(() => {
+        const again = failed && fieldOfError(job?.error) === 'audioUrl' ? ['recording'] : [];
+        const all = [...new Set([...refresh, ...extraRefresh, ...again])];
+        return all.length ? { refresh: all } : {};
+      })(),
     };
     requestSong(body)
       .then(async (r) => {
@@ -374,7 +386,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
               {failed ? 'try again' : job ? 'try with these' : 'request'}
             </button>
             {job?.state === 'done' && needs.has('audio') && (
-              <Hint text="Look on SoundCloud again, in case a copy that matches has appeared." side="bottom">
+              <Hint text="Look for a recording again, in case a copy that matches has appeared." side="bottom">
                 <button type="button" className="text-btn" onClick={() => send(undefined, ['recording'])} disabled={sending}>
                   search again
                 </button>

@@ -186,3 +186,14 @@ describe('a recording dropped on a song’s page', () => {
     expect(shownFor('chords', { kind: 'checked', play: play({ track: null, sync: null, follow: 'none', recording: 'none' }), request: job })).toMatchObject({ plays: false, pending: true, status: 'request · splitting the recording into parts' });
   });
 });
+
+describe('a recording from a link the requester gave', () => {
+  it('says "your link · <channel>" as one word group, cut so it never wraps', async () => {
+    const { provenanceWords } = await import('./songs');
+    expect(provenanceWords({ kind: 'requester', uploader: 'Some Channel', file: false })).toBe('your link · Some Channel');
+    expect(provenanceWords({ kind: 'requester', uploader: 'A Very Long Channel Name Here', file: false })).toBe('your link · A Very Long Cha…');
+    const s = shownFor('chords', { kind: 'checked', play: play({ provenance: { kind: 'requester', uploader: 'Some Channel', file: false } }) });
+    expect(s.recordingNotes).toEqual(['your link · Some Channel']);
+    expect(shownFor('chords', { kind: 'checked', play: play({ provenance: { kind: 'artist', uploader: 'The Band', file: false } }) }).recordingNotes).toEqual([]);
+  });
+});

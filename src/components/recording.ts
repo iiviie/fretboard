@@ -177,7 +177,8 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   const sync = (shown.follows ? (play?.sync as T) : null) ?? null;
   const status: SyncStatus = shown.plays && track ? 'ready' : shown.pending ? 'finding' : 'none';
   // What a request for this song came to (or a file on its way): the status slot says it while nothing else is said.
-  const shownWithOutcome = outcome && !shown.status ? { ...shown, status: outcome, statusHint: outcome, statusShort: outcome.split(' · ')[0], pending: /^sending/.test(outcome) } : shown;
+  const short = outcome && /YouTube is refusing/.test(outcome) ? 'YouTube is refusing this network · try again later' : outcome?.split(' · ')[0] ?? null;
+  const shownWithOutcome = outcome && !shown.status ? { ...shown, status: outcome, statusHint: outcome, statusShort: short, pending: /^sending/.test(outcome) } : shown;
   return { track, sync, status, state, shown: shownWithOutcome, entry: match?.entry ?? null, pinned: !!match?.pinned, lineUp, addRecording, error: state.kind === 'error' ? state.message : null };
 }
 
