@@ -116,7 +116,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
     const h = ranked[i];
     const c = cands[i];
     if (h.rank === null) {
-      c.decision = h.rejected ? `not tried: ${h.rejected}` : `not tried: doesn't look like the song (score ${h.score})`;
+      c.decision = h.rejected ? `not tried: ${h.rejected}` : h.skipped ? `not tried: ${h.skipped}` : `not tried: doesn't look like the song (score ${h.score})`;
       continue;
     }
     if (chosen) {

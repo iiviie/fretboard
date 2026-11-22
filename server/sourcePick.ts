@@ -13,6 +13,7 @@
  *    the back, not out (it may be an unlisted cut).
  */
 import { matchVersion, type KnownVersion } from './pipeline/reference';
+import { THRESHOLDS } from './pipeline/thresholds';
 
 /** Small capitals NFKC leaves alone ("ꜱʟᴏᴡᴇᴅ"), mapped to plain letters. */
 const SMALL_CAPS: Record<string, string> = {
@@ -123,8 +124,9 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
       const t = loose(h.title ?? '');
       let score = words.filter((w) => t.includes(w)).length / Math.max(1, words.length);
       const up = norm(h.uploader ?? '');
-      // An empty name on either side matches everything: it must not count.
-      if (a && up && (up.includes(a) || a.includes(up))) score += 1;
+      // An empty name on either side matches everything, and a one- or two-letter uploader ("A")
+      // is inside most artist names: neither counts.
+      if (a && up.length >= 3 && (up.includes(a) || a.includes(up))) score += 1;
       else if (a && norm(t).includes(a)) score += 0.5;
       const rejected = (h.duration ?? 0) <= 90 ? 'short' : titleRejection(h.title ?? '', artist, title) ?? otherPerformer(h.title ?? '', artist, title) ?? undefined;
       return {
@@ -145,24 +147,50 @@ export interface RankedHit extends ScoredHit {
   versionMatch: { source: string; kind: string; durationSec: number; off: number } | null;
   /** Position in the download order (1 = first), or null when it won't be tried. */
   rank: number | null;
+  /** Listed length vs the nearest known version (fraction), or null when either is unknown. */
+  nearestOff: number | null;
+  /** Why an otherwise eligible hit isn't tried (its listed length can't qualify), or absent. */
+  skipped?: string;
 }
 
 /**
  * The download order: hits that are the song (not rejected, score ≥ MIN_SCORE), those whose listed
  * length matches a known version first, then by score, then by how close the length is to the
- * nearest version. The rest follow with rank null.
+ * nearest version. A listed length further than `unlistedCutMax` from every known version can
+ * neither match nor be an unlisted cut, so it isn't downloaded (a 12-minute medley, an hour loop).
+ * The rest follow with rank null.
  */
-export function rankCandidates(scored: ScoredHit[], versions: KnownVersion[]): RankedHit[] {
-  const nearestOff = (d: number | null) => (d === null || !versions.length ? Infinity : Math.min(...versions.map((v) => Math.abs(d / v.durationSec - 1))));
+export function rankCandidates(scored: ScoredHit[], versions: KnownVersion[], unlistedCutMax = THRESHOLDS.recording.unlistedCutMax): RankedHit[] {
+  const nearestOff = (d: number | null) => {
+    if (d === null || !versions.length) return null;
+    return versions.map((v) => d / v.durationSec - 1).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+  };
   const withMatch = scored.map((h, i) => {
     const m = h.durationSec === null ? null : matchVersion(h.durationSec, versions);
-    return { h, i, eligible: !h.rejected && h.score >= MIN_SCORE, versionMatch: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off } : null, near: nearestOff(h.durationSec) };
+    const off = nearestOff(h.durationSec);
+    const song = !h.rejected && h.score >= MIN_SCORE;
+    const tooFar = song && off !== null && Math.abs(off) > unlistedCutMax;
+    return {
+      h,
+      i,
+      eligible: song && !tooFar,
+      skipped: tooFar ? `listed length ${h.durationSec} s is ${off! >= 0 ? '+' : ''}${Math.round(off! * 1000) / 10}% from the nearest known version: it can't be the song or an unlisted cut` : undefined,
+      versionMatch: m ? { source: m.version.source, kind: m.version.kind, durationSec: m.version.durationSec, off: m.off } : null,
+      off,
+    };
   });
+  const near = (x: { off: number | null }) => (x.off === null ? Infinity : Math.abs(x.off));
   const order = withMatch.sort(
-    (x, y) => Number(y.eligible) - Number(x.eligible) || Number(!!y.versionMatch) - Number(!!x.versionMatch) || y.h.score - x.h.score || x.near - y.near || x.i - y.i,
+    (x, y) => Number(y.eligible) - Number(x.eligible) || Number(!!y.versionMatch) - Number(!!x.versionMatch) || y.h.score - x.h.score || near(x) - near(y) || x.i - y.i,
   );
   let n = 0;
-  return order.map((x) => ({ ...x.h, versionMatch: x.versionMatch, rank: x.eligible ? ++n : null }));
+  return order.map((x) => ({
+    ...x.h,
+    versionMatch: x.versionMatch,
+    rank: x.eligible ? ++n : null,
+    nearestOff: x.off === null ? null : Math.round(x.off * 1000) / 1000,
+    ...(x.skipped ? { skipped: x.skipped } : {}),
+  }));
 }
 
 /** findSource's pick without known versions: the best-scoring hit not rejected, if it scores ≥ MIN_SCORE. */

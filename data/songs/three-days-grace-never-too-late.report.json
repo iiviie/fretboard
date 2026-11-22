@@ -3,7 +3,7 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T02:17:46.140Z",
+  "builtAt": "2026-11-22T02:24:25.764Z",
   "recipeHash": "cff6666a58c63396",
   "stages": {
     "reference": {
@@ -117,7 +117,7 @@
         },
         "sha256": "c73573c76224f2bdc7e404870b504248c7474e1659e493717e8329b0f50935ea",
         "fileBytes": 4156016,
-        "cached": false,
+        "cached": true,
         "verdict": "ok"
       },
       "gates": [
@@ -172,7 +172,7 @@
         }
       ],
       "message": "The recording is the tab tempo map cut (206 s) and sits in tune.",
-      "seconds": 1.6
+      "seconds": 0
     },
     "chords": {
       "status": "fail",
@@ -188,7 +188,7 @@
           "skipped": 0,
           "fitOverEven": 0.038,
           "tempo": 99.38,
-          "cached": false
+          "cached": true
         },
         "atShiftZero": {
           "fit": 0.569,
@@ -196,7 +196,7 @@
           "bestPossible": 0.597,
           "skipped": 0,
           "fitOverEven": 0.038,
-          "cached": false
+          "cached": true
         },
         "scan": {
           "fits": [
@@ -216,7 +216,7 @@
           "bestShift": 0,
           "secondShift": 5,
           "margin": 0.032,
-          "cached": false
+          "cached": true
         },
         "scanVsAlignerAtDeclared": 0,
         "spots": {
@@ -295,7 +295,7 @@
         }
       ],
       "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: chord ranked first (of 8), spot checks: bass right (of 8)).",
-      "seconds": 6.8
+      "seconds": 0.3
     },
     "tab": {
       "status": "fail",
@@ -321,7 +321,7 @@
         "endSec": 146.55,
         "spanSec": 132.7,
         "stemsUsed": [],
-        "cached": false
+        "cached": true
       },
       "gates": [
         {
@@ -367,7 +367,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (beat grid locked, onsetWithin60ms).",
-      "seconds": 6.2
+      "seconds": 0.3
     },
     "stems": {
       "status": "pass",
@@ -408,8 +408,8 @@
           "device": "mps",
           "seconds": 26
         },
-        "splitThisBuild": true,
-        "cached": false
+        "splitThisBuild": false,
+        "cached": true
       },
       "gates": [
         {
@@ -446,7 +446,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 38.1
+      "seconds": 0
     }
   },
   "overall": {

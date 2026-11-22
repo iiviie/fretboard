@@ -3,8 +3,8 @@
   "id": "chaar-diwaari-iss-tarah",
   "artist": "Chaar Diwaari",
   "title": "Iss Tarah",
-  "builtAt": "2026-11-22T02:17:46.144Z",
-  "recipeHash": "4e2f8f02ef25b3e4",
+  "builtAt": "2026-11-22T02:24:25.766Z",
+  "recipeHash": "ab3d9c7576f35fd3",
   "stages": {
     "reference": {
       "status": "pass",
@@ -64,7 +64,7 @@
       "status": "skipped",
       "measurements": {},
       "gates": [],
-      "message": "No recording of this song matching its known lengths (5:23, 5:24) was found: SoundCloud had 4 results; 3 of them are not the original (short, remix); 1 was downloaded and it isn't the song as released (\"crush iss tarah - 2hollis 4diwaari\": 255.3 s matches no known version (nearest -21%)). YouTube lists the song, but downloads from YouTube are blocked here. The chords and tab can still be played with the synth. To line them up with the record, supply a recording: `npm run song -- resolve \"Chaar Diwaari\" \"Iss Tarah\" --audio <audio file or link>`.",
+      "message": "No recording of this song matching its known lengths (5:23, 5:24) was found: SoundCloud had 4 results; 3 of them are not the original (short, remix); none was close enough to try. YouTube lists the song, but downloads from YouTube are blocked here. The chords and tab can still be played with the synth. To line them up with the record, supply a recording: `npm run song -- resolve \"Chaar Diwaari\" \"Iss Tarah\" --audio <audio file or link>`.",
       "seconds": 0
     },
     "chords": {

@@ -58,14 +58,16 @@ describe('ranking before download', () => {
     const r = rankCandidates(scoreCandidates(hits, A, T), [V(200)]);
     expect(r.map((h) => [h.url, h.rank])).toEqual([
       ['p/2', 1],
-      ['p/4', 2],
-      ['p/1', 3],
+      ['p/1', 2],
       ['p/3', null],
       ['p/5', null],
+      ['p/4', null],
     ]);
+    // 230 s is 15% from the only known version: neither the song nor an unlisted cut, not downloaded.
+    expect(r.find((h) => h.url === 'p/4')?.skipped).toMatch(/\+15%/);
     expect(r[0].versionMatch).toMatchObject({ durationSec: 200, off: 0.005 });
   });
-  it('falls back to the score with no known versions', () => {
+  it('falls back to the score with no known versions, and tries any length', () => {
     const r = rankCandidates(scoreCandidates(hits, A, T), []);
     expect(r[0].url).toBe('p/4');
   });

@@ -60,7 +60,7 @@ The stage keeps every **known version** of the song separately: Songsterr's temp
 
 The recording's final verdict is decided after the chords and tab are measured (`server/pipeline/judge.ts`, `finalizeRecording`):
 
-- **ok**: matches a known version and is in tune.
+- **ok**: matches a known version and is in tune (or, with no known version at all, `unverified`).
 - **ok-unlisted-cut**: matches no known version, but all four of these hold:
   - it is in tune;
   - it is within 8% of the nearest version;
@@ -68,8 +68,9 @@ The recording's final verdict is decided after the chords and tab are measured (
   - the chords pass every hard gate at the declared shift, OR the tab passes every hard gate.
 
   The evidence that cleared it is recorded in `clearedBy`. Nirvana's 209.9 s (−3.2%) is cleared by both. Being in tune and close is not enough on its own.
-- **unverified**: no known version, or only one source.
+- **unverified**: no known version, or only one source; or the requester supplied the recording and it fails its gates (it is used as they asked; the failed gates stay in the report with caveat `requester`).
 - **fail**: anything else.
+- **none**: no recording qualified (`recipe.recordingNone` says what was found). The chords and tab are then `unsynced`: playable with the synth, aligned to nothing.
 
 ### chords
 
@@ -115,7 +116,7 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
   - `synced`: the stage passed, or only caveated gates warned, and the recording didn't fail.
   - `synced-beats-unreliable`: as `synced`, but one of the caveats is `beats`.
   - `unsynced`: otherwise.
-  - `none`: there was nothing to sync.
+  - `none`: there was nothing to sync (no sheet, no tab). A sheet or tab with no recording to line it up with is `unsynced`.
 - `recording`: `ok`, `ok-unlisted-cut`, `unverified`, `fail` or `none`.
 - `stems`: `ok` or `none`.
 - A failed recording makes everything after it unsynced. Stages that passed on their own are then listed in `overall.blocked`, so a repair redoes the recording, not them.
@@ -128,28 +129,46 @@ The mixer's "other" is the original minus the four named stems, so its full mix 
 | First Love / Late Spring | synced | synced | ok |
 | Aerials | synced-beats-unreliable | unsynced (sync.py crash) | ok |
 | The Man Who Sold the World | synced | synced | ok-unlisted-cut |
-| Never Too Late | unsynced | unsynced | fail |
-| Iss Tarah | unsynced | none | fail |
+| Never Too Late | unsynced | unsynced | ok (since R1: the right copy) |
+| Iss Tarah | unsynced (no recording) | none | none |
 
 Run `npm run song -- report` for every number.
 
 ## Adding a song
 
 ```bash
-npm run song -- resolve "Artist" "Title" [--chords <UG url>] [--tab <songsterr or flat.io url>]
+npm run song -- resolve "Artist" "Title" [--chords <UG url>] [--tab <songsterr or flat.io url>] [--audio <link or file>]
+npm run song -- resolve "Artist" "Title" --refresh recording   # choose again on purpose (also chords, tab, reference, all)
 npm run song -- build <id>          # prints the gate table; writes data/songs/<id>.report.json
 npm run song -- report [<id>…]      # songs side by side, one row per gate
 npm run song -- build <id> --tab-part <n> --out <file>   # throwaway: another Songsterr part, not saved as the song
 ```
 
-Commit both files under `data/songs/`. `resolve` uses today's rules:
+Commit both files under `data/songs/`. A song that already has a recipe keeps everything it pins: `resolve` re-chooses only what `--refresh` names (or what a new `--chords` / `--tab` / `--audio` link replaces), and `build` never searches. `resolve` uses these rules:
 
-- **Recording:** the cached one, else `findSource`'s pick.
+- **Recording:** see *Choosing the recording* below.
 - **Chords:** the UG search row that is this artist and title (`src/lib/sheetMatch.ts`), best version by rating × votes. The learning list's links win for its songs.
 - **Tab:** Songsterr's same-artist, same-title song and its popular guitar part.
 - **Reference:** Songsterr's tempo map, YouTube search metadata (never audio: YouTube blocks downloads here, and nothing tries to get around that), and MusicBrainz (with a generic User-Agent).
 
 Probe results are cached in `.cache/pipeline/<id>/`, and aligner results share the app's `.cache/sync/`. A rebuild after a threshold change takes seconds; a first build takes about 20 s per song, plus about 30 s if Demucs has to split.
+
+## Choosing the recording
+
+`server/sourcePick.ts` (pure, shared with the app) and `server/pipeline/recording.ts`:
+
+1. **Search** SoundCloud (15 results, metadata only).
+2. **Filter.** A hit is not the song when it is shorter than 90 s, scores below 0.8 (title words + artist), or its title adds a word that says it is something else. Only what the title adds to the song's own name is judged ("Live Forever" may be the song), as whole words, after Unicode folding (fancy "math" letters, full-width, small capitals, accents), so "Oliver" is not "live" and "edition" is not "edit". The words: remix, flip, remodel, rework, edit, extended, mashup or " x " between titles; sped / speed up / slowed / reverb / nightcore / 8d / bass boosted; cover, tribute, karaoke, instrumental, lo-fi; live, unplugged, session, demo; acoustic, vinyl, "(electric / piano / … version)"; drop tunings; "skip a minute", loops, hours, tutorials; "на русском". Also "Performer - Song (Artist)", another performer credited first. Recon: Wicked Game's "Spyglass - … (Chris Isaak)" is 292 s, the album's length, and would otherwise be ranked first.
+3. **Rank** by evidence available before downloading: a listed length within 2% of a known version first, then score, then closeness to the nearest version. A length more than 8% from every known version can't match and can't be an unlisted cut, so it isn't downloaded (a 12-minute medley).
+4. **Download and probe** at most 4 in rank order (into `.cache/pipeline/<id>/candidates/`). The first that matches a known version within 2%, is in tune (|offset| < 0.12) and sane is taken. With no known version at all, the first sane, in-tune one is taken and the build calls it `unverified`.
+5. **Unlisted cut.** If none passes outright, each probed candidate that is in tune and within 8% of a known version is built (reference, recording, chords, tab) on its own file; one whose chords or tab pass every hard gate qualifies (`clearedBy`). The one with the most evidence, then the closest, is taken.
+6. **None.** Otherwise `recipe.recording` is null and `recipe.recordingNone.message` says what was found and how to supply a recording.
+
+Every candidate goes into the recipe with its rank, its listed length's version match, its probe numbers (sha256, length, tuning, matched version) and its decision. The chosen file is installed as the track (`installTrack`), which drops the old file's stems, mixes and aligner results.
+
+**Requester's recording (`--audio`).** A link yt-dlp reads, or a local file (ffmpeg → AAC m4a, like the cache's; the recipe keeps its name and sha256, never its path). A YouTube link fails at YouTube's bot check; `resolve` says so and suggests a file or another site; nothing tries to get around it. The requester's recording is probed and judged like any other, but never dropped: when it fails its gates it is used with verdict `unverified` and the reasons shown.
+
+**The app.** `ensureTrack` plays the recipe's recording when the song has a recipe (downloading the pinned link if the cache holds another file), and none when the recipe found none. A song without a recipe gets the same search, filter, ranking and probe, but no unlisted-cut check (that needs the chords or tab measured): when nothing passes outright, the app finds no recording rather than guessing.
 
 ## Still not deterministic
 
@@ -174,13 +193,7 @@ Rules for every repair:
 
 ### By failing gate
 
-**recording: matches a known version / tuning**
-
-- Try the other SoundCloud candidates in the order findSource ranked them.
-- Pre-filter by duration against `reference.knownVersions`: candidate durations are known before downloading. Then download, probe, and keep the first that passes.
-- Already exposed: `recipe.recording.candidatesConsidered` (title, uploader, URL, duration, score, rejection), `knownVersions()` / `matchVersion()` in `server/pipeline/reference.ts`, and the `recording` probe kind.
-- Missing: a download-to-a-temporary-id step, and the `--audio` requester link (rejected unless already cached today).
-- Expected outcomes: Never Too Late's recon candidate #8 (206 s, tuning 0.04) should pass. Iss Tarah has only remixes on SoundCloud and should end as "couldn't sync this".
+**recording: matches a known version / tuning** — done in milestone 2 (*Choosing the recording*). Never Too Late now has poisxn's 206.0 s copy (tuning +0.04); Iss Tarah has none.
 
 **chords: scan best = declared shift**
 

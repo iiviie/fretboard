@@ -92,29 +92,10 @@
     "demucsShifts": 1
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-22T02:16:35.159Z",
+  "resolvedAt": "2026-11-22T02:23:15.813Z",
   "recordingNone": {
-    "message": "No recording of this song matching its known lengths (5:23, 5:24) was found: SoundCloud had 4 results; 3 of them are not the original (short, remix); 1 was downloaded and it isn't the song as released (\"crush iss tarah - 2hollis 4diwaari\": 255.3 s matches no known version (nearest -21%)). YouTube lists the song, but downloads from YouTube are blocked here. The chords and tab can still be played with the synth. To line them up with the record, supply a recording: `npm run song -- resolve \"Chaar Diwaari\" \"Iss Tarah\" --audio <audio file or link>`.",
+    "message": "No recording of this song matching its known lengths (5:23, 5:24) was found: SoundCloud had 4 results; 3 of them are not the original (short, remix); none was close enough to try. YouTube lists the song, but downloads from YouTube are blocked here. The chords and tab can still be played with the synth. To line them up with the record, supply a recording: `npm run song -- resolve \"Chaar Diwaari\" \"Iss Tarah\" --audio <audio file or link>`.",
     "candidatesConsidered": [
-      {
-        "title": "crush iss tarah - 2hollis 4diwaari",
-        "uploader": "k0nkankanya",
-        "url": "https://soundcloud.com/k0nkankanya/crush-iss-tarah-2hollis",
-        "durationSec": 255.278,
-        "score": 1,
-        "chosen": false,
-        "rank": 1,
-        "versionMatch": null,
-        "probe": {
-          "sha256": "0b6d1c03e0797fd1af537570d60b8800523126ea3f0ef5a8e06fdc26ae9ade2f",
-          "durationSec": 255.278,
-          "tuningOffsetSemitones": 0.02,
-          "matchedVersion": null,
-          "nearestOff": -0.21,
-          "passes": false
-        },
-        "decision": "probe failed: 255.3 s matches no known version (nearest -21%)"
-      },
       {
         "title": "Iss Tarah (cover) Chaar Diwaari ft. Sonu Nigam - kya maine koi mangi dua",
         "uploader": "Subrat Kumar Pattanaik",
@@ -126,6 +107,17 @@
         "rank": null,
         "versionMatch": null,
         "decision": "not tried: short"
+      },
+      {
+        "title": "crush iss tarah - 2hollis 4diwaari",
+        "uploader": "k0nkankanya",
+        "url": "https://soundcloud.com/k0nkankanya/crush-iss-tarah-2hollis",
+        "durationSec": 255.278,
+        "score": 1,
+        "chosen": false,
+        "rank": null,
+        "versionMatch": null,
+        "decision": "not tried: listed length 255.278 s is -21% from the nearest known version: it can't be the song or an unlisted cut"
       },
       {
         "title": "Iss Tarah (T-Raj Flip)",
