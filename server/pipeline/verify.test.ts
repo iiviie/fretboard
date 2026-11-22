@@ -59,6 +59,9 @@ describe('verify', () => {
     a.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'x' };
     b.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'x' };
     expect(compareReports(a, b).find((d) => d.kind === 'time')?.what).toMatch(/on identical stems: the aligner itself differs/);
+    // harmonic.flac (made from the stems later) present in one report only is no difference.
+    a.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'x', 'htdemucs_6s/harmonic.flac': 'h' };
+    expect(compareReports(a, b).some((d) => d.kind === 'stems')).toBe(false);
     b.stages.stems.measurements.stemSha256 = { 'htdemucs/other.mp3': 'y' };
     const d = compareReports(a, b);
     expect(d[0]).toMatchObject({ kind: 'stems', what: expect.stringMatching(/htdemucs\/other.mp3/) });

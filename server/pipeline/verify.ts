@@ -100,7 +100,11 @@ export function compareReports(committed: Report, fresh: Report, tol = VERIFY_TO
   // The stems first: a difference after different stems is the stems', not the aligner's.
   const sa = committed.stages.stems.measurements.stemSha256 as Record<string, string> | undefined;
   const sb = fresh.stages.stems.measurements.stemSha256 as Record<string, string> | undefined;
-  const stemsDiffer = sa && sb ? Object.keys({ ...sa, ...sb }).filter((k) => sa[k] !== sb[k]) : [];
+  // Demucs' own output only: harmonic.flac is made from the stems and the recording later (by the
+  // chords stage), so a build from an empty cache measures the stems before it exists, while a
+  // rebuild on a warm cache finds it. It follows from the stems; it is never a difference itself.
+  const demucs = (k: string) => !k.endsWith('/harmonic.flac');
+  const stemsDiffer = sa && sb ? Object.keys({ ...sa, ...sb }).filter((k) => demucs(k) && sa[k] !== sb[k]) : [];
   if (stemsDiffer.length) out.push({ kind: 'stems', what: `the stems differ (${stemsDiffer.join(', ')}): any difference below follows from that, not from the aligner` });
   else if (sa && sb) stemsSame = true;
   if (committed.recipeHash !== fresh.recipeHash) out.push({ kind: 'verdict', what: `recipe hash ${fresh.recipeHash} vs the report's ${committed.recipeHash}: the report is from another recipe` });
