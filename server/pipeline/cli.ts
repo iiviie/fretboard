@@ -3,32 +3,19 @@
  * npm run song -- build <id>… [--tab-part <n> --out <file>]   (a throwaway variant: another Songsterr part)
  * npm run song -- report [<id>…]
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { buildSong } from './build';
-import { validateRecipe, type Recipe } from './recipe';
+import { validateRecipe } from './recipe';
 import { comparisonTable, reportTable, type Report } from './report';
 import { repairSong } from './repair';
-import { resolveSong, type RefreshPart } from './resolve';
+import { type RefreshPart } from './resolve';
+import { readRecipe, recipeFile, reportFile, requestSong, SONGS, writeAtomic, writeSong } from './song';
 import { compareReports, freshBuild } from './verify';
 import { toolVersions } from './tools';
-import { trackIdFor } from '../audio';
 
-export const SONGS = resolve('data/songs');
-const recipeFile = (id: string) => join(SONGS, `${id}.recipe.json`);
-const reportFile = (id: string) => join(SONGS, `${id}.report.json`);
-const write = (f: string, v: unknown) => {
-  mkdirSync(SONGS, { recursive: true });
-  writeFileSync(f, JSON.stringify(v, null, 2) + '\n');
-};
+export { SONGS };
 const log = (s: string) => console.error(`  ${s}`);
-
-function readRecipe(id: string): Recipe {
-  if (!existsSync(recipeFile(id))) throw new Error(`No recipe for ${id}: run resolve first (data/songs/${id}.recipe.json).`);
-  const v = validateRecipe(JSON.parse(readFileSync(recipeFile(id), 'utf8')));
-  if (!v.ok) throw new Error(`${id}.recipe.json is invalid:\n  ${v.errors.join('\n  ')}`);
-  return v.recipe;
-}
 
 function flags(args: string[]) {
   const pos: string[] = [];
@@ -48,30 +35,20 @@ export async function main(argv: string[]) {
   if (cmd === 'resolve') {
     const [artist, title] = pos;
     if (!artist || !title) throw new Error('usage: resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url-or-file] [--refresh recording,chords,tab,reference|all]');
-    const id = trackIdFor(artist, title);
-    const existing = existsSync(recipeFile(id)) ? readRecipe(id) : null;
     const refresh = (opt.refresh ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     const parts = ['reference', 'recording', 'chords', 'tab'];
     const bad = refresh.filter((p) => p !== 'all' && !parts.includes(p));
     if (bad.length) throw new Error(`--refresh takes ${parts.join(', ')} or all (comma-separated), not ${bad.join(', ')}`);
-    const recipe = await resolveSong(artist, title, {
-      chords: opt.chords,
-      tab: opt.tab,
-      audio: opt.audio,
-      existing,
-      refresh: (refresh.includes('all') ? parts : refresh) as RefreshPart[],
-      log,
-    });
-    await repairSong(recipe, log);
-    const v = validateRecipe(recipe);
-    if (!v.ok) throw new Error(`resolve made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
-    write(recipeFile(recipe.canonical.id), recipe);
+    // resolve → repair → build, recipe and report written together at the end.
+    const { recipe, report } = await requestSong(artist, title, { chords: opt.chords, tab: opt.tab, audio: opt.audio, audioName: opt['audio-name'], refresh: refresh as (RefreshPart | 'all')[] }, log);
+    console.log(`${recipe.canonical.id}: recipe and report written (data/songs/${recipe.canonical.id}.*.json)`);
     const r = recipe;
     console.log(`${r.canonical.id}: recipe written (data/songs/${r.canonical.id}.recipe.json)`);
     console.log(`  reference   ${r.reference.durationSec ?? '–'} s, ${r.reference.bpm ?? '–'} bpm (${r.reference.sources.map((s) => `${s.source} ${s.durationSec ?? '–'}`).join(', ')})`);
     console.log(`  recording   ${r.recording ? `${r.recording.durationSec} s "${r.recording.title}" (${r.recording.uploader}) ${r.recording.url}\n              ${r.recording.chosenBecause}` : `none: ${r.recordingNone?.message ?? 'not searched'}`}`);
     for (const c of r.recording?.candidatesConsidered ?? r.recordingNone?.candidatesConsidered ?? [])
       if (c.probe || c.chosen) console.log(`    ${c.chosen ? '*' : ' '} #${c.rank ?? '-'} ${c.durationSec ?? '?'} s "${c.title}" (${c.uploader}): ${c.decision ?? ''}`);
+    console.log(reportTable(report));
     console.log(`  chords      ${r.chords ? `${r.chords.url} shift ${r.chords.soundingShift} (capo ${r.chords.capo}, tuning ${r.chords.tuningOffsetSemitones})` : 'none'}`);
     console.log(`  tab         ${r.tab ? `${r.tab.source} ${r.tab.id} part ${r.tab.partIndex} "${r.tab.partName}" (${r.tab.melody}, stems ${r.tab.alignerStems})` : 'none'}`);
     return;
@@ -85,7 +62,7 @@ export async function main(argv: string[]) {
       recipe.tools = await toolVersions(id);
       const v = validateRecipe(recipe);
       if (!v.ok) throw new Error(`repair made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
-      write(recipeFile(id), recipe);
+      writeAtomic(recipeFile(id), recipe);
       console.log(`${id}: recipe written; repairs: ${[...(recipe.chords?.repairs ?? []), ...(recipe.tab?.repairs ?? [])].join('; ') || 'none'}`);
     }
     return;
@@ -107,7 +84,7 @@ export async function main(argv: string[]) {
       // --out: a report somewhere else (a variant, or verify's fresh build), never data/songs.
       const out = opt.out ? resolve(opt.out) : variant ? resolve(`${id}.tab-part-${opt['tab-part']}.report.json`) : reportFile(id);
       if (out !== reportFile(id)) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
-      else write(out, report);
+      else writeSong(recipe, report);
       console.log(reportTable(report));
       console.log(`(${Math.round((Date.now() - t0) / 1000)} s; ${out})\n`);
     }
