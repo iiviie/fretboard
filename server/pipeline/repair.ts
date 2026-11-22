@@ -8,7 +8,7 @@
  * Ultimate Guitar version of the same song when the chosen sheet fails on a recording that passed.
  * Tab: see tab repairs below.
  */
-import { getTab, songsterr } from '../ug';
+import { getTab, songsterr } from './net';
 import { songsterrTracks } from '../../src/lib/songsterr';
 import { matchSong } from '../../src/lib/sheetMatch';
 import { score as ugScore, viewLabel } from '../../src/lib/ugSearch';
