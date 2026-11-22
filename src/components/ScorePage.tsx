@@ -18,7 +18,7 @@ import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mi
 import { useFrames, useRecording, useSyncedTrack } from './recording';
 import { lineAt, lyricAt, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
-import { END_SLACK, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
+import { END_SLACK, loopWraps, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
 import { useClickNotDrag } from './clicks';
 import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
 import { clock as fmt, Player, Rate, Tempo, type Timeline } from './Player';
@@ -283,26 +283,21 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   /* recording */
   // The loop turns back where play runs over its end; a jump past it (the timeline, a lyric
   // outside the tab) plays on from there instead of bouncing back.
-  // Ran over, not jumped: the time moved about as far as the wall clock (at the playback rate)
-  // since the last frame, however far apart frames are (a background window gets few).
-  const prevT = useRef<{ t: number; at: number } | null>(null);
+  // Ran over, not jumped (see loopWraps): a seek in between is a jump, anything else is playback.
+  const prevT = useRef<{ t: number; seeks: number } | null>(null);
   useFrames(useRec && rec.playing, () => {
     if (!clock) return;
     const t = rec.now();
-    const at = performance.now();
+    const seeks = rec.seeks();
     const p = prevT.current;
-    prevT.current = { t, at };
+    prevT.current = { t, seeks };
     // Play has reached the moment it was started for: the lead-in is over.
     if (lead.current?.time != null && t >= lead.current.time) lead.current = null;
-    if (loop) {
-      const end = clock.toTime(loop.to);
-      const ranOn = !!p && (p.t < end && Math.abs(t - p.t - ((at - p.at) / 1000) * rec.rate) < 0.35);
-      if (t >= end && ranOn) {
-        const back = clock.toTime(loop.from) - 0.05;
-        rec.seek(back);
-        prevT.current = { t: back, at };
-        return;
-      }
+    if (loop && loopWraps(p, t, seeks, clock.toTime(loop.to))) {
+      const back = clock.toTime(loop.from) - 0.05;
+      rec.seek(back);
+      prevT.current = { t: back, seeks: rec.seeks() };
+      return;
     }
     showTime(t);
   });

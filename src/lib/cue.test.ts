@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chordPlayFrom, cueChord, cueTime, lyricTime, pausedTabCue, recPlayStart, Scrub } from './cue';
+import { chordPlayFrom, cueChord, cueTime, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub } from './cue';
 
 describe('chords page cue', () => {
   it('a chord jump clears a time cue; a time seek keeps the moment', () => {
@@ -112,5 +112,49 @@ describe('scrubbing a playing synth', () => {
     vi.advanceTimersByTime(1000);
     expect(starts).toEqual([]);
     expect(s.active).toBe(false);
+  });
+});
+
+describe('loop wrap', () => {
+  /** Frames of playback at `rate`, `dt` s of wall time apart, from t0; returns the time it wrapped at (or null). */
+  const play = (t0: number, rate: number, dt: number, end: number, frames: number, stallAt?: [number, number]) => {
+    let prev: { t: number; seeks: number } | null = null;
+    let t = t0;
+    for (let i = 0; i < frames; i++) {
+      const stalled = stallAt && i >= stallAt[0] && i < stallAt[1];
+      if (loopWraps(prev, t, 0, end)) return { wrappedAt: t, prevT: prev!.t };
+      prev = { t, seeks: 0 };
+      if (!stalled) t += dt * rate;
+    }
+    return null;
+  };
+
+  it('wraps at the loop end at 1x, 0.75x and 0.5x, never early', () => {
+    for (const rate of [1, 0.75, 0.5]) {
+      const r = play(10, rate, 1 / 60, 12, 2000);
+      expect(r).not.toBeNull();
+      expect(r!.prevT).toBeLessThan(12);
+      expect(r!.wrappedAt).toBeGreaterThanOrEqual(12);
+      expect(r!.wrappedAt - 12).toBeLessThan(rate / 60 + 1e-9);
+    }
+  });
+
+  it('still wraps after a buffering stall, or frames 2 s apart (a background window)', () => {
+    const stall = play(11.9, 1, 1 / 60, 12, 2000, [3, 200]);
+    expect(stall?.wrappedAt).toBeGreaterThanOrEqual(12);
+    const slow = play(10.5, 1, 2, 12, 5);
+    expect(slow).toEqual({ wrappedAt: 12.5, prevT: 10.5 });
+    const halfSlow = play(10.5, 0.5, 2, 12, 5);
+    expect(halfSlow?.wrappedAt).toBe(12.5);
+  });
+
+  it('a seek past the end plays on there; a seek inside the loop wraps again at its end', () => {
+    // A jump from 11 to 30 with a seek in between: no wrap, then playback from 30 never wraps.
+    expect(loopWraps({ t: 11, seeks: 3 }, 30, 4, 12)).toBe(false);
+    expect(loopWraps({ t: 30, seeks: 4 }, 30.02, 4, 12)).toBe(false);
+    // Back inside, then running over the end: wraps.
+    expect(loopWraps({ t: 11.99, seeks: 5 }, 12.01, 5, 12)).toBe(true);
+    // Paused and resumed (no seek): the first frame after has no previous one.
+    expect(loopWraps(null, 12.2, 5, 12)).toBe(false);
   });
 });

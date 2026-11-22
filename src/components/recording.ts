@@ -380,6 +380,7 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
     if (import.meta.env.DEV) (window as unknown as { __rec?: HTMLAudioElement }).__rec = a;
 
     const on = () => setPlaying(!a.paused);
+    const seeking = () => seekCount.current++;
     const meta = () => {
       setDuration(a.duration || 0);
       const c = carry.current;
@@ -392,6 +393,7 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
       const u = new URL(a.src);
       setFailed(u.pathname + u.search);
     };
+    a.addEventListener('seeking', seeking);
     a.addEventListener('play', on);
     a.addEventListener('pause', on);
     a.addEventListener('ended', on);
@@ -406,6 +408,7 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
       // `!a.paused` is already true while a play() is still starting, so a fresh press counts too.
       handoff.current = { track: trackId, time: c ? c.time : a.currentTime, play: (c ? c.play : !a.paused) || playWanted.current };
       playWanted.current = false;
+      a.removeEventListener('seeking', seeking);
       a.removeEventListener('play', on);
       a.removeEventListener('pause', on);
       a.removeEventListener('ended', on);
@@ -431,8 +434,12 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
   };
 
   const pause = useCallback(() => elRef.current?.pause(), []);
+  /** How many times the position was jumped (every seek, counted when it's asked for, and the element's own 'seeking'). */
+  const seekCount = useRef(0);
+  const seeks = useCallback(() => seekCount.current, []);
   const seek = useCallback((t: number) => {
     const a = elRef.current;
+    seekCount.current++;
     carry.current = null;
     if (a) a.currentTime = Math.max(0, t);
   }, []);
@@ -451,8 +458,8 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
 
   // One stable object per state, so callbacks that depend on it don't change every render.
   return useMemo(
-    () => ({ ready: !!el, playing, duration, rate, play, pause, seek, setRate, now, stems: stemsOut }),
-    [el, playing, duration, rate, play, pause, seek, setRate, now, stemsOut],
+    () => ({ ready: !!el, playing, duration, rate, play, pause, seek, seeks, setRate, now, stems: stemsOut }),
+    [el, playing, duration, rate, play, pause, seek, seeks, setRate, now, stemsOut],
   );
 }
 

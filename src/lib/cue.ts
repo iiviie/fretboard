@@ -63,6 +63,17 @@ export function pausedTabCue(s: { cue: number; from: number | null; pos: number 
 }
 
 /**
+ * A loop turns back when play runs over its end, not when the position jumped past it (the
+ * timeline, a lyric outside the tab: those play on from there). `prev`: the time at the last
+ * frame and the recording's seek count then; `seeks`: the count now. Only a seek tells a jump
+ * from playback, so the playback rate, a buffering stall or frames held back (a background
+ * window) never matter: whatever passes the end without a seek in between wraps.
+ */
+export function loopWraps(prev: { t: number; seeks: number } | null, t: number, seeks: number, end: number): boolean {
+  return !!prev && prev.seeks === seeks && prev.t < end && t >= end;
+}
+
+/**
  * The moment the words describe: during Play's lead-in (the second before the cue) the cued
  * moment, so the line shown is the same one paused and playing; the real time after it.
  */
