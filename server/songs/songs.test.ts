@@ -390,3 +390,22 @@ describe('a rebuild under a newer pipeline', () => {
     expect(worseVerdicts(v({ chords: 'synced-approx' }), v({ chords: 'synced-beats-unreliable' }))).toEqual([]);
   });
 });
+
+describe('why there is no recording, in plain words', () => {
+  it('says other performances or protected uploads plainly; never the pipeline’s file names, keys or commands', () => {
+    const nirvana = 'The only recordings found are in a different key from the song\'s chord sheet ("Some Band - A Song" by someone: 0 vs the sheet\'s -1): probably other performances. Add a link or a file: `npm run song -- resolve "a" "b" --audio <x>`.';
+    expect(plainNone(nirvana)).toBe('The recordings found look like other performances of the song: they are in another key than its chord sheet.');
+    expect(plainNone("No recording matching 3:30 was found: SoundCloud had 3 results; the artist's own upload is protected (DRM) and can't be fetched. The chords and tab can still be played with the synth.")).toMatch(/^The artist’s own uploads are protected/);
+    expect(plainNone('Nothing found. Add a link or a file: `npm run song`.')).toBe('Nothing found.');
+  });
+  it('reads the display transposition from the report’s chords measurements', () => {
+    const rep = report({}, { chords: stage('pass', [], { displayTranspose: -3 }) });
+    expect(detailOf(recipe(), rep).displayTranspose).toBe(-3);
+    expect(detailOf(recipe(), report({})).displayTranspose).toBe(0);
+  });
+  it('a requester’s recording that looks like another song says so on its line', () => {
+    const rep = report({ recording: 'unverified' }, { recording: stage('warn', [], { durationSec: 200 }, 'This is the recording the requester supplied, and it looks like a different song than the chord sheet and tab: …') });
+    expect(stageLines(recipe(), rep).recording).toMatchObject({ state: 'failed', line: '3:20 · looks like a different song · check the link or file' });
+    expect(detailOf(recipe(), rep).reasons.recording).toMatch(/looks like a different song/);
+  });
+});

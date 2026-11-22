@@ -149,7 +149,11 @@ const sentence = (s: string) => cap(s.trim()).replace(/[.;:,\s]*$/, '.');
 /** The recipe's "nothing qualified" message without the command-line advice in it. */
 export function plainNone(message: string | undefined): string {
   if (!message) return 'No recording of this song was found.';
+  // The pipeline's reasons, in a musician's words (its own text names files, keys and commands).
+  if (/different key from the song's chord sheet/i.test(message)) return 'The recordings found look like other performances of the song: they are in another key than its chord sheet.';
+  if (/artist's own uploads? (is|are) protected/i.test(message)) return 'The artist’s own uploads are protected and can’t be fetched, and no other upload is the song as released.';
   return message
+    .replace(/\s*Add a link or a file:.*$/s, '')
     .replace(/\s*The chords and tab can still be played with the synth\..*$/s, '')
     .replace(/\s*To line them up with the record.*$/s, '')
     .replace(/`[^`]*`/g, '')
@@ -267,7 +271,8 @@ export function detailOf(rec: Recipe, rep: Report | null): SongDetail {
     fixes: fixesOf(rec, e.verdicts),
     offPitch: offPitch(rep),
     provenance: provenanceOf(rec, rep),
-    displayTranspose: Number((rec.chords as { displayTranspose?: number } | null)?.displayTranspose) || 0,
+    // Where the pipeline puts it: the report's chords measurements (the recipe's, from older reports, as a fallback).
+    displayTranspose: Number((rep?.stages.chords.measurements as { displayTranspose?: number } | undefined)?.displayTranspose ?? (rec.chords as { displayTranspose?: number } | null)?.displayTranspose) || 0,
   };
 }
 
@@ -363,13 +368,15 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
   const len = m.durationSec ? mmss(m.durationSec) : rec.recording ? mmss(rec.recording.durationSec) : '';
   const recording =
     v.recording === 'none'
-      ? { state: 'failed' as const, line: 'none could be used' }
+      ? { state: 'failed' as const, line: 'none could be used', hint: plainNone(rec.recordingNone?.message) }
       : v.recording === 'fail'
         ? { state: 'failed' as const, line: `${len} · looks wrong for the song` }
         : v.recording === 'ok'
           ? { state: 'done' as const, line: `${len} · matches ${matchPhrase(m.matchedVersion?.kind)}${offPitch(rep) ? ' · a little off pitch' : ''}`, ...(m.matchedVersion ? { hint: `It matches the length of: ${m.matchedVersion.kind}.` } : {}) }
           : v.recording === 'ok-other-cut'
             ? { state: 'done' as const, line: `${len} · another cut of the song${offPitch(rep) ? ' · a little off pitch' : ''}`, ...(m.matchedVersion ? { hint: `It matches the length of: ${m.matchedVersion.kind} (not the main release).` } : {}) }
+          : v.recording === 'unverified' && /different song/i.test(rep.stages.recording.message)
+            ? { state: 'failed' as const, line: `${len} · looks like a different song · check the link or file`, hint: rep.stages.recording.message }
           : v.recording === 'ok-unlisted-cut'
             ? { state: 'done' as const, line: `${len} · a cut no source lists, confirmed by the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'}` }
             : { state: 'done' as const, line: `${len} · unverified${rec.recording?.origin === 'requester' ? ' (yours)' : ''}` };

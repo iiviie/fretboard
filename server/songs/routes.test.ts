@@ -70,6 +70,12 @@ describe('play: a page follows only what was gated', () => {
     expect(p).toMatchObject({ follow: 'synced', why: null });
     expect(p.sync).toBeTruthy();
   });
+  it('a tab whose timing is approximate follows, saying why, end to end to what the page shows', async () => {
+    const { shownFor } = await import('../../src/lib/songs');
+    const p = await R.play(song(report({ tab: 'synced-approx' as never })), 'tab', undefined, deps());
+    expect(p).toMatchObject({ follow: 'approx', why: /timing is approximate/ });
+    expect(shownFor('tab', { kind: 'checked', play: p as never })).toMatchObject({ follows: true, plays: true, meta: 'timing approximate' });
+  });
   it('refuses to follow when the times differ from the report’s by anything', async () => {
     const p = await R.play(song(), 'chords', undefined, deps({ chords: async () => ({ ok: true, sync: { tempo: 120, beats: [], changes: [0.5, 2, 4.001], quality: {} } as never }) }));
     expect(p).toMatchObject({ follow: 'none', sync: null, why: /isn’t the one that was checked/ });
