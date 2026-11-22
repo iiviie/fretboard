@@ -1,0 +1,208 @@
+{
+  "pipeline": 5,
+  "requested": {
+    "artist": "Arijit Singh",
+    "title": "Ilahi"
+  },
+  "canonical": {
+    "artist": "Arijit Singh",
+    "title": "Ilahi",
+    "id": "arijit-singh-ilahi"
+  },
+  "reference": {
+    "durationSec": 203,
+    "bpm": null,
+    "sources": [
+      {
+        "source": "youtube",
+        "what": "YouTube search \"Arijit Singh Ilahi\": 2 upload(s) of the song agree (of 10 results)",
+        "durationSec": 203,
+        "values": [
+          202,
+          204
+        ],
+        "items": [
+          {
+            "durationSec": 202,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=6uHPT_zXdx4"
+          },
+          {
+            "durationSec": 204,
+            "kind": "lyric upload",
+            "label": "https://www.youtube.com/watch?v=06A8HBwdA2k"
+          },
+          {
+            "durationSec": 229,
+            "kind": "upload",
+            "label": "https://www.youtube.com/watch?v=Y8U_3HV7esU"
+          }
+        ]
+      },
+      {
+        "source": "musicbrainz",
+        "what": "MusicBrainz: 2 recording(s) of this title by this artist on official releases, live ones left out (of 2 found)",
+        "url": "https://musicbrainz.org/ws/2/recording?query=recording%3A%22Ilahi%22%20AND%20artist%3A%22Arijit%20Singh%22&fmt=json&limit=100",
+        "durationSec": null,
+        "values": [
+          231,
+          239
+        ],
+        "items": [
+          {
+            "durationSec": 231,
+            "kind": "recording",
+            "label": "Yeh Jawaani Hai Deewani"
+          },
+          {
+            "durationSec": 239,
+            "kind": "recording",
+            "label": "MTV Unplugged - Arijit Singh"
+          }
+        ]
+      }
+    ]
+  },
+  "recording": {
+    "url": "https://www.youtube.com/watch?v=fdubeMFwuGs",
+    "title": "Ilahi Full Video Song | Yeh Jawaani Hai Deewani | Ranbir Kapoor, Deepika Padukone | Pritam",
+    "uploader": "T-Series",
+    "durationSec": 203,
+    "sha256": "db2bf645df562363c586505661ea0fec3fdc7e60e22159952d848d751c1ce135",
+    "chosenBecause": "the requester supplied it; probe: 203.4 s matches the youtube lyric upload 203 s (+0.2%), in tune (0.04)",
+    "candidatesConsidered": [
+      {
+        "title": "Ilahi Full Video Song | Yeh Jawaani Hai Deewani | Ranbir Kapoor, Deepika Padukone | Pritam",
+        "uploader": "T-Series",
+        "url": "https://www.youtube.com/watch?v=fdubeMFwuGs",
+        "durationSec": 203,
+        "score": 0,
+        "chosen": true,
+        "rank": null,
+        "probe": {
+          "sha256": "db2bf645df562363c586505661ea0fec3fdc7e60e22159952d848d751c1ce135",
+          "durationSec": 203.407,
+          "tuningOffsetSemitones": 0.04,
+          "matchedVersion": {
+            "source": "youtube",
+            "kind": "lyric upload",
+            "durationSec": 203,
+            "off": 0.002,
+            "primary": true
+          },
+          "nearestOff": 0.002,
+          "passes": true
+        },
+        "decision": "chosen: the requester supplied it"
+      }
+    ],
+    "origin": "requester",
+    "provenance": "requester",
+    "keyCheck": {
+      "sheetShift": 0,
+      "scanShift": 0,
+      "margin": 0.043,
+      "sheetUrl": "https://tabs.ultimate-guitar.com/tab/misc-soundtrack/yeh-jawaani-hai-deewani-ilahi-chords-5305308",
+      "vouchedBy": "the requester supplied this recording"
+    },
+    "youtube": {
+      "videoId": "fdubeMFwuGs",
+      "channel": "T-Series",
+      "channelId": "UCq-Fj5jknLsUf-MWSy4_brA",
+      "channelIsVerified": true,
+      "format": {
+        "id": "251",
+        "ext": "webm",
+        "acodec": "opus",
+        "abr": 132.9
+      },
+      "sourceSha256": "98c9424eb71d30bec93605c88d082177f985e65c25a077c75e16e14355d6f378",
+      "channelProvenance": "third-party",
+      "channelKind": null
+    }
+  },
+  "chords": {
+    "url": "https://tabs.ultimate-guitar.com/tab/misc-soundtrack/yeh-jawaani-hai-deewani-ilahi-chords-5305308",
+    "version": 1,
+    "type": "Chords",
+    "rating": 4.56,
+    "votes": 12,
+    "contentSha256": "02f354979b7b006f8107f80541de8389eae47b16c3b443fbd6f4e50a73816fea",
+    "chosenBecause": "the requester linked this sheet",
+    "capo": 0,
+    "tuning": "E A D G B E",
+    "tuningOffsetSemitones": 0,
+    "soundingShift": 0,
+    "shiftSource": "sheet",
+    "shiftEvidence": [
+      "no capo, standard tuning"
+    ],
+    "chroma": "harmonic",
+    "repairs": []
+  },
+  "tab": {
+    "source": "songsterr",
+    "id": "1036432",
+    "revision": "1377133",
+    "partIndex": 0,
+    "partName": "",
+    "parts": [
+      {
+        "index": 0,
+        "name": "",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 1,
+        "name": "",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 2,
+        "name": "",
+        "instrument": "Electric Bass (finger)",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
+    "tempoScale": 1,
+    "alignerStems": "htdemucs",
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s1036432t0",
+    "chosenBecause": "the requester linked this tab (part 0: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.679), 1/2: unsynced, 2: unsynced (0.385); the notated tempo is kept"
+    ]
+  },
+  "tools": {
+    "python": "3.11.17",
+    "librosa": "0.10.2.post1",
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "numba": "0.68.1",
+    "demucs": "4.0.1",
+    "torch": "2.2.2",
+    "ffmpeg": "9.0.2",
+    "ytDlp": "2026.08.19",
+    "node": "v26.12.0",
+    "demucsModel": "htdemucs_6s (mixer, chords) + htdemucs (tab aligner)",
+    "demucsDevice": "mps",
+    "demucsShifts": 2,
+    "demucsSeed": 0,
+    "audioEnvLock": "93b290532178",
+    "demucsEnvLock": "b93e7172a4c3"
+  },
+  "requesterLinks": {
+    "chords": "https://tabs.ultimate-guitar.com/tab/misc-soundtrack/yeh-jawaani-hai-deewani-ilahi-chords-5305308",
+    "tab": "https://www.songsterr.com/a/wsa/arijit-singh-illahi-tab-s1036432",
+    "audio": "https://www.youtube.com/watch?v=fdubeMFwuGs"
+  },
+  "resolvedAt": "2026-11-22T16:01:22.609Z"
+}

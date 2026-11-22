@@ -208,11 +208,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   const views = useMemo(() => viewsFor(song, href, synced.entry), [song, href, synced.entry]);
-  // A catalog song keeps its name there, on every view.
+  // A catalog song keeps its name there, on every view (a film song's sheet names "Misc Soundtrack").
   const title = synced.entry?.title ?? song.title;
+  const artist = synced.entry?.artist ?? song.artist;
   useEffect(
-    () => pushRecent({ href, title, artist: song.artist, type: viewLabel(song.type), key: song.key ? keyName(song.key) : undefined }),
-    [href, song, title],
+    () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(song.key) : undefined }),
+    [href, song, title, artist],
   );
   // The recording plays (the default when there is one); the page follows it only when it was lined up and checked.
   const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
@@ -825,8 +826,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
         <RecordingLine
           track={synced.track}
           shown={shownState}
-          artist={song.artist}
-          title={song.title}
+          artist={artist}
+          title={title}
           view="chords"
           links={song.source.kind === 'ug' && viewLabel(song.type) === 'chords' ? { chordsUrl: song.source.url } : {}}
           onLineUp={synced.lineUp}
@@ -895,7 +896,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
       <div className="center" ref={centre}>
       <div className="screen-top">
-        <SongHeader title={title} artist={song.artist} views={views} current={href} />
+        <SongHeader title={title} artist={artist} views={views} current={href} />
 
         {!wide && setup && (
           <div className="config" role="toolbar" aria-label="Song settings">
