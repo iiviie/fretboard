@@ -3,6 +3,7 @@ import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
 import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
+import { useMe } from '../lib/session';
 import { getRecent } from '../lib/storage';
 import { Hint } from './Controls';
 
@@ -113,9 +114,18 @@ function Remove({ id, title, onDone }: { id: string; title: string; onDone: () =
   );
 }
 
+/** Requests dismissed here that the server wouldn't take off its list (someone else's): kept hidden. */
+const hiddenJobs = new Set<string>();
+
 /** A request's row: where it is, a way to it, and (finished) a way to dismiss it. */
 function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
   const working = j.state === 'queued' || j.state === 'running';
+  // Not yours to dismiss (403): it just goes from this list, quietly.
+  const dismiss = () =>
+    dismissJob(j.id).then(reload, (e: { status?: number }) => {
+      if (e.status === 403) hiddenJobs.add(j.id);
+      reload();
+    });
   return (
     <div className="row job-row">
       <a className="row-main" href={hrefFor.request({ job: j.id })}>
@@ -129,7 +139,7 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
       {/* In the last column, where a song's "remove" is: the views line up on every row. */}
       {!working ? (
         <Hint text="Take it off the list." side="bottom">
-          <button className="text-btn row-x" onClick={() => dismissJob(j.id).then(reload, reload)} aria-label={`Dismiss the request for ${j.title}`}>
+          <button className="text-btn row-x" onClick={dismiss} aria-label={`Dismiss the request for ${j.title}`}>
             dismiss
           </button>
         </Hint>
@@ -143,6 +153,8 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
 export default function Home() {
   const [q, setQ] = useState('');
   const { cat, offline, reload } = useCatalog();
+  // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
+  const { admin } = useMe();
   const all: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
   const known = new Set(all.flatMap((s) => s.views.map((v) => v.href)));
   const named = new Set(all.map((s) => `${loose(s.artist)}|${loose(s.title)}`));
@@ -154,7 +166,7 @@ export default function Home() {
   const songs = filterSongs(orderSongs(all, opened), q);
   // Requests: only the one being worked on gets a row above the songs; the waiting ones are one line;
   // the ones that couldn't be finished come after the songs, two at most. Songs always come first.
-  const jobs = filterSongs((cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId)), q);
+  const jobs = filterSongs((cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId) && !hiddenJobs.has(j.id)), q);
   const allJobs = cat?.jobs ?? [];
   const running = jobs.find((j) => j.state === 'running') ?? null;
   const waitingN = allJobs.filter((j) => j.state === 'queued').length;
@@ -222,7 +234,7 @@ export default function Home() {
                   </a>
                 ))}
               </span>
-              {!s.job && cat ? <Remove id={s.id} title={s.title} onDone={reload} /> : <span />}
+              {!s.job && cat && admin ? <Remove id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (

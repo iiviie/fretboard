@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Account from './components/Account';
 import Home from './components/Home';
+import HumanCheck from './components/HumanCheck';
 import ScorePage from './components/ScorePage';
 import RequestPage from './components/RequestPage';
 import SearchPage from './components/SearchPage';
@@ -7,6 +9,7 @@ import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
 import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
 import { loadCatalog, loose, type CatalogEntry } from './lib/songs';
+import { loadMe, useSession } from './lib/session';
 import { getRecent, load, save } from './lib/storage';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
@@ -30,6 +33,13 @@ export default function App() {
   const route = useHashRoute();
   const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', 'dark'));
   const [palette, setPalette] = useState(false);
+  // The public site checks for a person before anything else (the local server never asks).
+  const { me, gate, error } = useSession();
+  useEffect(() => void loadMe(), []);
+  // Once in, the page stays mounted under a later check, and carries on when it has passed.
+  const [entered, setEntered] = useState(false);
+  if (!entered && me?.human && !gate) setEntered(true);
+  const checking = gate || (!me && !!error);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -64,18 +74,25 @@ export default function App() {
           <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
             {theme === 'dark' ? 'light' : 'dark'}
           </button>
+          <Account />
         </nav>
       </header>
       <main>
-        {route.name === 'home' && <Home />}
-        {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
-        {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
-        {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
-        {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
-        {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
-        {route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
+        {checking && <HumanCheck theme={theme} />}
+        {entered && (
+          // No box of its own: the pages lay out in <main> as before; hidden while a check is shown.
+          <div className="routes" style={{ display: checking ? 'none' : 'contents' }}>
+            {route.name === 'home' && <Home />}
+            {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
+            {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
+            {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
+            {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
+            {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
+            {route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
+          </div>
+        )}
       </main>
-      {palette && <Palette onClose={() => setPalette(false)} />}
+      {palette && !checking && <Palette onClose={() => setPalette(false)} />}
     </div>
   );
 }
