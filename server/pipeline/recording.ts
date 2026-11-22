@@ -224,7 +224,7 @@ export const isYouTube = (link: string) => /(^|\/\/|\.)(youtube\.com|youtu\.be|m
  * cache's (a local file through ffmpeg, AAC). A YouTube link fails at YouTube's bot check; that is
  * said plainly, and nothing tries to get around it.
  */
-export async function ingestRequesterAudio(id: string, link: string): Promise<{ file: string; sha256: string; url: string; title: string; uploader: string; durationSec: number | null; requesterFile?: { name: string; sha256: string } }> {
+export async function ingestRequesterAudio(id: string, link: string, displayName?: string): Promise<{ file: string; sha256: string; url: string; title: string; uploader: string; durationSec: number | null; requesterFile?: { name: string; sha256: string } }> {
   const dir = candidateDir(id);
   mkdirSync(dir, { recursive: true });
   if (existsSync(link)) {
@@ -238,7 +238,8 @@ export async function ingestRequesterAudio(id: string, link: string): Promise<{ 
     }
     const name = basename(link);
     const dur = Number((await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file])).trim()) || null;
-    return { file, sha256: await sha256File(file), url: `file:${name}`, title: name.replace(/\.[^.]+$/, ''), uploader: 'requester (local file)', durationSec: dur, requesterFile: { name, sha256: srcSha } };
+    const shown = displayName?.trim() || name.replace(/\.[^.]+$/, '');
+    return { file, sha256: await sha256File(file), url: `file:${displayName?.trim() || name}`, title: shown, uploader: 'requester (local file)', durationSec: dur, requesterFile: { name: displayName?.trim() || name, sha256: srcSha } };
   }
   if (!/^https?:\/\//i.test(link)) throw new Error(`--audio: "${link}" is neither a file on this machine nor an http(s) link.`);
   try {
@@ -253,7 +254,7 @@ export async function ingestRequesterAudio(id: string, link: string): Promise<{ 
     } catch {
       /* the file is what matters */
     }
-    return { ...got, url: meta.source?.url || link, title, uploader, durationSec: null };
+    return { ...got, url: meta.source?.url || link, title: displayName?.trim() || title, uploader, durationSec: null };
   } catch (e) {
     const m = (e as Error).message;
     if (isYouTube(link))

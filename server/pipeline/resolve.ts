@@ -24,6 +24,15 @@ export interface ResolveOptions {
   tab?: string;
   /** The requester's recording: a link yt-dlp reads, or a local audio file. */
   audio?: string;
+  /** What to call the requester's recording (an upload stored by its content hash has no useful name). */
+  audioName?: string;
+  /**
+   * Links the requester gives as references for the song's length (a YouTube upload of it, say):
+   * metadata only, never downloaded. Each counts as one known version.
+   */
+  referenceLinks?: string[];
+  /** Each line of progress with the stage it belongs to (reference, recording, stems, chords, tab). */
+  onStage?: (stage: 'reference' | 'recording' | 'stems' | 'chords' | 'tab', line: string) => void;
   /** The song's current recipe, whose pins are kept unless refreshed. */
   existing?: Recipe | null;
   refresh?: RefreshPart[];
@@ -135,11 +144,12 @@ async function resolveRecording(
   link: string | undefined,
   checkContent: ChooseDeps['content'],
   log: (s: string) => void,
+  linkName?: string,
 ): Promise<{ recording: RecipeRecording | null; none?: RecordingNone }> {
   const song = { artist, title };
   if (link) {
     log(`the requester's recording: ${link}`);
-    const got = await ingestRequesterAudio(id, link);
+    const got = await ingestRequesterAudio(id, link, linkName);
     const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
     const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, why, ...pr } = p;
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
@@ -283,6 +293,20 @@ async function resolveTab(artist: string, title: string, link: string | undefine
 
 /* ---------------- the recipe ---------------- */
 
+/** The requester's reference links: each one's length from its metadata (yt-dlp, never a download). */
+async function requesterReference(links: string[], log: (s: string) => void): Promise<ReferenceSource> {
+  const items: { durationSec: number; kind: string; label: string }[] = [];
+  for (const l of links) {
+    try {
+      const j = JSON.parse(await run('yt-dlp', ['--no-update', '-j', '--skip-download', '--no-playlist', l], undefined, 120_000));
+      if (typeof j.duration === 'number') items.push({ durationSec: j.duration, kind: 'requester link', label: l });
+    } catch (e) {
+      log(`reference link ${l}: no metadata (${(e as Error).message.slice(0, 120)})`);
+    }
+  }
+  return { source: 'youtube', what: `requester link(s): ${items.length} of ${links.length} with a length`, durationSec: items[0]?.durationSec ?? null, values: items.map((i) => i.durationSec), items };
+}
+
 /** Every reference source for the song: Songsterr's tempo map, YouTube metadata, MusicBrainz. */
 export async function referenceSources(artist: string, title: string): Promise<ReferenceSource[]> {
   const ss = await songsterrMatch(artist, title);
@@ -302,7 +326,9 @@ export type RefreshPart = 'reference' | 'recording' | 'chords' | 'tab';
  * accident. `refresh: ['recording']` chooses again on purpose.
  */
 export async function resolveSong(artist: string, title: string, opts: ResolveOptions = {}): Promise<Recipe> {
-  const log = opts.log ?? (() => {});
+  const log0 = opts.log ?? (() => {});
+  const log = (s: string) => (log0(s), opts.onStage?.('reference', s));
+  const recLog = (s: string) => (log0(s), opts.onStage?.('recording', s));
   const id = trackIdFor(artist, title);
   const old = opts.existing ?? null;
   const fresh = (p: RefreshPart) => !old || (opts.refresh ?? []).includes(p);
@@ -312,6 +338,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     log('reference: Songsterr, YouTube metadata, MusicBrainz…');
     sources = await referenceSources(artist, title);
   } else sources = old!.reference.sources;
+  if (opts.referenceLinks?.length) sources = [...sources.filter((s) => !s.what.startsWith('requester link')), await requesterReference(opts.referenceLinks, log)];
   const ref = referenceOf(sources);
   const versions = knownVersions(sources);
   log('chords…');
@@ -343,10 +370,10 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
       ...base,
       recording: { url: h.url, title: h.title, uploader: h.uploader, durationSec: h.durationSec ?? 0, sha256: sha, chosenBecause: 'candidate', candidatesConsidered: [], origin: 'search' },
     };
-    const r = await buildSong(prov, () => {}, { audio: file, only: ['reference', 'recording', 'chords', 'tab'] });
+    const r = await buildSong(prov, (l) => log0(`    ${l}`), { audio: file, only: ['reference', 'recording', 'chords', 'tab'], onStage: opts.onStage });
     return (r.stages.recording.measurements.clearedBy as string[] | undefined) ?? [];
   };
-  const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, log);
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, recLog, opts.audioName);
   base.recording = r.recording;
   if (r.none) base.recordingNone = r.none;
   return base;

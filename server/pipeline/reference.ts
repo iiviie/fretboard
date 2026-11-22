@@ -227,7 +227,8 @@ export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOL
     while (i < items.length) {
       const g = items.filter((x) => x.durationSec >= items[i].durationSec && x.durationSec <= items[i].durationSec * (1 + tol));
       i += g.length;
-      const official = g.filter((x) => /official/.test(x.kind));
+      // An official upload, or a link the requester gave, counts on its own.
+      const official = g.filter((x) => /official|requester link/.test(x.kind));
       if (s.source === 'youtube' && !official.length && g.length < 2) continue;
       const kinds = [...new Set((official.length ? official : g).map((x) => x.kind))];
       out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: g.length, labels: [...new Set(g.map((x) => x.label).filter(Boolean))].slice(0, 3) });
