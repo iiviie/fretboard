@@ -119,7 +119,8 @@ How the chords are measured:
 
 | gate | threshold | evidence |
 |---|---|---|
-| instrument part: beat grid locked; onsetWithin60ms | locked; ≥ 0.7 | Wicked Game 0.80, Nirvana 0.81, Aerials 0.74 (on the 4-stem "other"); Never Too Late 0.004 (see below) |
+| instrument part: beat grid locked; onsetWithin60ms | locked; ≥ 0.7 | Wicked Game 0.80, Nirvana 0.81, Aerials 0.74 (on the 4-stem "other"); Never Too Late 0.004 (see below). **This is the note attacks of one part, not a placement test**: aligned on their own, Wicked Game's acoustic and synth parts land 16 bars off and still score 0.72–0.87. |
+| placement evidence (Songsterr; since PIPELINE 3) | with a drum part: drum ratio ≥ 1.5, pitch best feasible and > own null p99, kick/snare z ≥ 3 at ±1 beat; without one: the pitch check | see *Independent placement checks* below |
 | voice part: sungPitchMatch | ≥ 0.6 | First Love 0.73 |
 | tab inside the recording | first bar ≥ −2 s; last bar ends ≤ length + 2 s | Wicked Game's bass part sits at 34–320 s of 290 s and fails |
 | span vs the tab's own tempo-map length | within 10% (soft, Songsterr only; caveat `cut` when the recording is another cut than the transcription's) | Wicked Game 0.025, Aerials 0.027, Never Too Late 0.006 |
@@ -136,7 +137,11 @@ How the tab is measured (`src/lib/track.ts` `notesSyncRequest`, shared with the 
   1. *Drum part, tempo:* the transcription's drum part, placed on the same bars, against the drums stem's onsets; the share within 60 ms over the better of the same placement time-scaled ×0.98 / ×1.02.
   2. *Pitch, offset:* per notated beat, the tab's pitched notes (every pitched part, bass weighted) against the harmonic-stem chroma; the placement must be the best of every whole-beat shift that keeps the tab inside the recording, by more than the 99th percentile of the same margin for 300 bar-shuffled tabs (fixed seed). The feasibility window is what rules out section-length shifts, which repeated harmony makes invisible to pitch.
   3. *Kick/snare, beat:* kick notes (GM 35/36) on the drums stem's low band (20–150 Hz) and snare notes (38/40) on its mid band (150–4000 Hz), the placement against it shifted ±1, ±2, ±3 beats; paired McNemar z on the same notes. A one-beat error swaps downbeat and backbeat.
-- **`synced-approx`** ("timing approximate"): an instrument part whose only failing gate is onsetWithin60ms gets it when all three pass: drum ratio ≥ 1.5, pitch margin > 0 and > its own null p99, kick/snare z ≥ 3 against both −1 and +1 beat (`THRESHOLDS.tab.approx`). No drum part, or no kick/snare notes: no tier. On a part that passes its own gates the checks are informational only.
+- **When a Songsterr tab is `synced`** (PIPELINE 3): its own gates pass (grid locked, onsetWithin60ms, inside, span) **and** the placement evidence passes. With a drum part that is all three checks (drum ratio ≥ 1.5, pitch margin > 0 and > its own null p99, kick/snare z ≥ 3 against both −1 and +1 beat; `THRESHOLDS.tab.approx`); without a drum part it is the pitch check. Missing or failing evidence leaves the tab `unsynced`, and the report names the gate. Wicked Game, Nirvana and Aerials pass all three, so this changed none of their verdicts.
+- **`synced-approx`** ("timing approximate"): with a drum part, all three checks pass and the only failing own gate is onsetWithin60ms. Without a drum part there is no such tier.
+- **flat.io sung parts** (First Love) keep their own path: the sung-pitch match is itself placement-sensitive. Measured with the same notes moved by whole beats on the aligned bar times: true 0.734; ±1 beat 0.125 / 0.469; ±2 beats 0.169 / 0.129; ±1 bar 0.214 / 0.141; ±2 bars 0.171 / 0.183.
+- **One bar grid per tab.** Only the pinned part is aligned; every other part is placed on its bar times (`placePartOnGrid(recipe, partIndex)` in `server/pipeline/grid.ts`: notes at their notated beats, linear within each bar, not snapped to attacks; `tabRequestFor` refuses another part). Aligned on their own, parts could land anywhere: Wicked Game's acoustic and synth parts at bar 1 = 34.1 s instead of 0.07 s, Never Too Late's bass 250 beats off.
+- **Note attacks per part** (`tab.measurements.noteAttacks`): every part on the shared grid, the share of its notes within 60 ms of an onset of its own stem (bass on the bass stem, a voice on the vocals, drums on the drums, the rest on "other"). For a part picker; not a gate. Bass parts on the known songs: 0.67–0.74 on the grid; on Do I Wanna Know 0.46.
 
   Evidence (the three known-synced songs, plus Never Too Late):
 
@@ -184,6 +189,9 @@ Milestone 1 → milestone 2 (chords, tab, recording):
 | Never Too Late | unsynced, unsynced, fail | unsynced, unsynced, ok | the right recording (poisxn, 206.0 s); its chords and tab still fail their gates |
 | Iss Tarah | unsynced, none, fail | unsynced, none, none | the remix is no longer used; no qualifying recording |
 | Do I Wanna Know (added through the app) | – | synced, unsynced, ok | lead tab onset 0.328; placement checks: kick/snare not confirmed (z 1.2) |
+| Hallelujah (added through the app) | – | synced (scan shift +2 over the sheet's +6), unsynced, ok | the recording chosen is the radio edit (258 s, a MusicBrainz-listed cut); the tab is the album version (420 s at 95 bpm), which can't fit: AlignError |
+
+Verdict rule for tabs since PIPELINE 3: `synced` = own gates + placement evidence; `synced-approx` = placement evidence with only the attacks gate failing (drum part required); otherwise `unsynced`, naming the missing or failing evidence.
 
 Run `npm run song -- report` for every number.
 
@@ -258,6 +266,8 @@ The sheet's chords can be aligned to the tab's per-beat pitch classes (symbol to
 Not enabled: on Aerials one chord in three lands more than half a beat from the audio alignment, Wicked Game's agreement can't tell its sheet from the same loop rotated, and the only song it was meant for (Never Too Late) has no tab placement it could use. The code was removed; nothing in a recipe refers to it.
 
 ### Limitations
+
+- **Recommendations not acted on (need more unseen songs and listening):** promoting a tab whose grid is confirmed by drums + pitch + kick/snare but whose attacks gate fails from "timing approximate" to plain `synced` (Archie passes all checks; Do I Wanna Know shows the checks can disagree); loosening the 0.12-semitone tuning gate, which rejected one Mitski – Nobody candidate at exactly 0.12; preferring the album cut when a recording matches a radio edit and the tab is the album version (Hallelujah).
 
 - **Never Too Late** stays unsynced: a dense distorted mix, where the low-band drum onsets are flat (the kick bleeds into bass and guitar) and power chords blur pitch (its tab beats its own fifth-transposed copy by only 0.049), so neither the chords nor the tab can be confirmed. The recording itself is right.
 - **`synced-approx` has been earned by none of the six songs.** It was calibrated on three songs that didn't need it. Its first out-of-sample run, frozen rule, nothing adjusted afterwards: Alvvays – Archie, Marry Me (not committed as a song), whose lead-guitar tab fails onsetWithin60ms at 0.24 with the grid locked and placement 7–195.3 of 196.6 s, came out `synced-approx`: drum ratio 2.12, pitch margin 0.071 vs its null p99 0.011 (23 feasible shifts), kick/snare z 7.88. That is one song; nobody has listened to check it. The second out-of-sample run, Arctic Monkeys – Do I Wanna Know (requested through the app's job runner; lead-guitar tab at onsetWithin60ms 0.328, grid locked, span 0.3% off), stays `unsynced`: drum ratio 3.77 and pitch margin 0.138 vs its null p99 0.041 pass, but kick/snare z is 1.22 at +1 beat and 1.62 at −1 (its kicks fall on most eighths, 0.81–0.85 at every shift, and its 68 snare notes fit −1 beat slightly better than the placement: 0.56 vs 0.49), so the beat offset is not confirmed.
