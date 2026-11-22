@@ -1,10 +1,10 @@
 {
-  "pipeline": 3,
+  "pipeline": 4,
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T05:06:56.085Z",
-  "recipeHash": "7ac623c4544f6998",
+  "builtAt": "2026-11-22T05:57:48.422Z",
+  "recipeHash": "42c9df7e344833b8",
   "stages": {
     "reference": {
       "status": "pass",
@@ -94,8 +94,19 @@
             "https://www.youtube.com/watch?v=Enk-Lp5179M",
             "https://www.youtube.com/watch?v=QtWXe-9KPNw"
           ],
-          "off": 0.003
+          "off": 0.003,
+          "primary": true
         },
+        "primaryVersions": [
+          {
+            "source": "musicbrainz",
+            "durationSec": 278.6
+          },
+          {
+            "source": "youtube",
+            "durationSec": 279.5
+          }
+        ],
         "nearestVersion": {
           "source": "youtube",
           "kind": "official audio",
@@ -136,8 +147,8 @@
           "value": 0,
           "threshold": "< 0.12",
           "ok": true,
-          "severity": "hard",
-          "why": "A sped-up or pitch-shifted copy sits between semitones."
+          "severity": "soft",
+          "why": "The length matches a known version, so an offset is the recording's own pitch (it sits off concert pitch), not a doctored copy; the chroma is computed at the measured tuning."
         },
         {
           "name": "loudness (dBFS RMS)",
@@ -522,7 +533,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 5
+      "seconds": 5.4
     },
     "tab": {
       "status": "pass",

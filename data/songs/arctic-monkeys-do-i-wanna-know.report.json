@@ -1,10 +1,10 @@
 {
-  "pipeline": 3,
+  "pipeline": 4,
   "id": "arctic-monkeys-do-i-wanna-know",
   "artist": "Arctic Monkeys",
   "title": "Do I Wanna Know?",
-  "builtAt": "2026-11-22T05:06:09.809Z",
-  "recipeHash": "67c6e441b2d26332",
+  "builtAt": "2026-11-22T05:57:13.914Z",
+  "recipeHash": "1d633f4f40f3ded0",
   "stages": {
     "reference": {
       "status": "pass",
@@ -100,8 +100,19 @@
           "labels": [
             "https://www.youtube.com/watch?v=bpOSxM0rNPM"
           ],
-          "off": 0
+          "off": 0,
+          "primary": true
         },
+        "primaryVersions": [
+          {
+            "source": "songsterr",
+            "durationSec": 262.6
+          },
+          {
+            "source": "youtube",
+            "durationSec": 266
+          }
+        ],
         "nearestVersion": {
           "source": "youtube",
           "kind": "official video",
@@ -140,8 +151,8 @@
           "value": 0.02,
           "threshold": "< 0.12",
           "ok": true,
-          "severity": "hard",
-          "why": "A sped-up or pitch-shifted copy sits between semitones."
+          "severity": "soft",
+          "why": "The length matches a known version, so an offset is the recording's own pitch (it sits off concert pitch), not a doctored copy; the chroma is computed at the measured tuning."
         },
         {
           "name": "loudness (dBFS RMS)",
@@ -496,7 +507,7 @@
         }
       ],
       "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 4.9
+      "seconds": 5.1
     },
     "tab": {
       "status": "fail",
@@ -932,7 +943,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (onsetWithin60ms, kick/snare prefer the placement over ±1 beat (McNemar z)).",
-      "seconds": 12.3
+      "seconds": 10.9
     }
   },
   "overall": {

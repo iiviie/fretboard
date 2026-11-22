@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 
 /** Bump when a recipe or report changes shape or a stage changes what it measures. */
-export const PIPELINE = 3;
+export const PIPELINE = 4;
 
 export type ShiftSource = 'sheet' | 'scan' | 'requester';
 

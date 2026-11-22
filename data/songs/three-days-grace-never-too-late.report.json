@@ -1,10 +1,10 @@
 {
-  "pipeline": 3,
+  "pipeline": 4,
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T05:07:48.602Z",
-  "recipeHash": "33537a108979cfed",
+  "builtAt": "2026-11-22T05:58:40.764Z",
+  "recipeHash": "365bd38c5cc5d3f7",
   "stages": {
     "reference": {
       "status": "pass",
@@ -103,8 +103,23 @@
           "labels": [
             "songsterr 452 \"Never Too Late\" tempo map (part 3, revision 10468267, 2 tempo markers)"
           ],
-          "off": -0.005
+          "off": -0.005,
+          "primary": true
         },
+        "primaryVersions": [
+          {
+            "source": "songsterr",
+            "durationSec": 207.1
+          },
+          {
+            "source": "youtube",
+            "durationSec": 210
+          },
+          {
+            "source": "musicbrainz",
+            "durationSec": 211
+          }
+        ],
         "nearestVersion": {
           "source": "songsterr",
           "kind": "tab tempo map",
@@ -143,8 +158,8 @@
           "value": 0.04,
           "threshold": "< 0.12",
           "ok": true,
-          "severity": "hard",
-          "why": "A sped-up or pitch-shifted copy sits between semitones."
+          "severity": "soft",
+          "why": "The length matches a known version, so an offset is the recording's own pitch (it sits off concert pitch), not a doctored copy; the chroma is computed at the measured tuning."
         },
         {
           "name": "loudness (dBFS RMS)",
@@ -532,7 +547,7 @@
         }
       ],
       "message": "The chords don't line up with this recording (fit − evenlySpread, spot checks: bass right (share)).",
-      "seconds": 4.8
+      "seconds": 4.7
     },
     "tab": {
       "status": "fail",
@@ -957,7 +972,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (onsetWithin60ms, kick/snare prefer the placement over ±1 beat (McNemar z)).",
-      "seconds": 9.3
+      "seconds": 8.6
     }
   },
   "overall": {

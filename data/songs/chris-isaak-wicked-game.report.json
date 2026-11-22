@@ -1,10 +1,10 @@
 {
-  "pipeline": 3,
+  "pipeline": 4,
   "id": "chris-isaak-wicked-game",
   "artist": "Chris Isaak",
   "title": "Wicked Game",
-  "builtAt": "2026-11-22T05:06:29.658Z",
-  "recipeHash": "0db9f5b0b66d8c90",
+  "builtAt": "2026-11-22T05:57:34.557Z",
+  "recipeHash": "94ee1fb682f6c038",
   "stages": {
     "reference": {
       "status": "pass",
@@ -184,8 +184,19 @@
           "labels": [
             "songsterr 9797 \"Wicked Game\" tempo map (part 4, revision 10473239, 4 tempo markers)"
           ],
-          "off": -0.008
+          "off": -0.008,
+          "primary": true
         },
+        "primaryVersions": [
+          {
+            "source": "musicbrainz",
+            "durationSec": 288
+          },
+          {
+            "source": "songsterr",
+            "durationSec": 292.5
+          }
+        ],
         "nearestVersion": {
           "source": "songsterr",
           "kind": "tab tempo map",
@@ -224,8 +235,8 @@
           "value": 0.01,
           "threshold": "< 0.12",
           "ok": true,
-          "severity": "hard",
-          "why": "A sped-up or pitch-shifted copy sits between semitones."
+          "severity": "soft",
+          "why": "The length matches a known version, so an offset is the recording's own pitch (it sits off concert pitch), not a doctored copy; the chroma is computed at the measured tuning."
         },
         {
           "name": "loudness (dBFS RMS)",
@@ -590,7 +601,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 5.1
+      "seconds": 5.5
     },
     "tab": {
       "status": "pass",
@@ -1037,7 +1048,7 @@
         }
       ],
       "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
-      "seconds": 10.3
+      "seconds": 10.6
     }
   },
   "overall": {

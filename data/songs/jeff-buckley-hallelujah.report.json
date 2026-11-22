@@ -1,10 +1,10 @@
 {
-  "pipeline": 3,
+  "pipeline": 4,
   "id": "jeff-buckley-hallelujah",
   "artist": "Jeff Buckley",
   "title": "Hallelujah",
-  "builtAt": "2026-11-22T05:56:10.770Z",
-  "recipeHash": "fdbe5a0204a7b73c",
+  "builtAt": "2026-11-22T05:57:36.245Z",
+  "recipeHash": "b1c7c7bf2cca5733",
   "stages": {
     "reference": {
       "status": "pass",
@@ -1031,7 +1031,7 @@
         }
       ],
       "message": "The tab doesn't line up with this recording (onsetWithin60ms, pitch: placement beats every feasible shift, above its null).",
-      "seconds": 1.2
+      "seconds": 1.1
     }
   },
   "overall": {

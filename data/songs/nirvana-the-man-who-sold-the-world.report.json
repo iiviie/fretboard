@@ -1,10 +1,10 @@
 {
-  "pipeline": 3,
+  "pipeline": 4,
   "id": "nirvana-the-man-who-sold-the-world",
   "artist": "Nirvana",
   "title": "The Man Who Sold the World",
-  "builtAt": "2026-11-22T05:07:12.174Z",
-  "recipeHash": "2a4fa9f7ac75b085",
+  "builtAt": "2026-11-22T05:58:04.764Z",
+  "recipeHash": "27f5f9471bfffd0c",
   "stages": {
     "reference": {
       "status": "pass",
@@ -103,6 +103,16 @@
         "silentFraction": 0.0002,
         "longestInnerSilenceSec": 0,
         "matchedVersion": null,
+        "primaryVersions": [
+          {
+            "source": "songsterr",
+            "durationSec": 216.8
+          },
+          {
+            "source": "youtube",
+            "durationSec": 218.5
+          }
+        ],
         "nearestVersion": {
           "source": "songsterr",
           "kind": "tab tempo map",
@@ -146,7 +156,7 @@
           "threshold": "< 0.12",
           "ok": true,
           "severity": "hard",
-          "why": "A sped-up or pitch-shifted copy sits between semitones."
+          "why": "With no length match, a recording between semitones is a sped-up or pitch-shifted copy."
         },
         {
           "name": "loudness (dBFS RMS)",
@@ -276,7 +286,7 @@
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 2.2
+      "seconds": 2.1
     },
     "chords": {
       "status": "pass",
@@ -332,7 +342,7 @@
           },
           "11": {
             "rank1": 54,
-            "bassMatch": 50,
+            "bassMatch": 49,
             "visibleChange": 55,
             "n": 56
           }
@@ -454,7 +464,7 @@
         },
         {
           "name": "spot checks: bass right (share)",
-          "value": 0.893,
+          "value": 0.875,
           "threshold": "≥ 0.5",
           "ok": true,
           "severity": "hard",
@@ -478,7 +488,7 @@
         }
       ],
       "message": "The chords line up with the recording at -1 semitones (capo / tuning).",
-      "seconds": 4.3
+      "seconds": 4.5
     },
     "tab": {
       "status": "pass",
@@ -858,7 +868,7 @@
         }
       ],
       "message": "The tab (Kurt Cobain | Martin D-18E 1959 | Lead Guitar) lines up with the recording.",
-      "seconds": 8
+      "seconds": 8.2
     }
   },
   "overall": {
