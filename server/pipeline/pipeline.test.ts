@@ -154,10 +154,12 @@ describe('gates', () => {
     // A warning with no caveat (something unmeasured) is not good enough.
     expect(overallOf({ reference: st([]), recording: st([ok]), chords: st([ok, gate('m', null, '>=', 1, '')]), tab: st([]), stems: st([]) }).chords).toBe('unsynced');
   });
-  it('judges the tempo in three ways', () => {
+  it('passes the song\'s tempo and fails any other grid, naming a simple ratio for the repair', () => {
     expect(tempoGate(150, 152)).toMatchObject({ ok: true, nearest: '1' });
-    expect(tempoGate(107.7, 159)).toMatchObject({ ok: false, severity: 'soft', caveat: 'beats', nearest: '2/3' });
-    expect(tempoGate(76, 152)).toMatchObject({ ok: false, severity: 'soft', nearest: '1/2' });
+    expect(tempoGate(107.7, 159)).toMatchObject({ ok: false, severity: 'hard', nearest: '2/3' });
+    expect(tempoGate(76, 152)).toMatchObject({ ok: false, severity: 'hard', nearest: '1/2' });
+    expect(tempoGate(117.45, 88)).toMatchObject({ ok: false, severity: 'hard', nearest: '4/3' });
+    expect(tempoGate(66, 88)).toMatchObject({ ok: false, severity: 'hard', nearest: '3/4' });
     expect(tempoGate(107.7, 150)).toMatchObject({ ok: false, severity: 'hard', nearest: null });
     expect(tempoGate(120, null)).toMatchObject({ ok: null, caveat: 'beats' });
   });
@@ -384,12 +386,21 @@ describe('the recording verdict', () => {
     const r = recStage(true, 0.06, 0.002);
     expect(finalizeRecording(r, content(false), undefined)).toBe('ok');
   });
-  it('takes an unlisted cut when it is in tune, close, and the content confirms it (Nirvana)', () => {
+  it("takes the artist's own unlisted cut when it is in tune, close, and the content confirms it", () => {
     const r = recStage(false, 0.1, -0.032);
+    r.measurements.provenance = 'artist';
     expect(finalizeRecording(r, content(true), content(true))).toBe('ok-unlisted-cut');
     expect(r.status).toBe('warn');
     expect(r.measurements.clearedBy).toEqual(['chords pass every gate at the declared shift', 'tab passes every gate']);
     expect(overallOf({ reference: content(true), recording: r, chords: content(true), tab: content(true), stems: content(true) }).recording).toBe('ok-unlisted-cut');
+  });
+  it("never clears a third-party upload's length by its content (Nirvana: a tribute band's cover passed every content gate)", () => {
+    for (const provenance of ['third-party', undefined]) {
+      const r = recStage(false, 0.1, -0.032);
+      r.measurements.provenance = provenance;
+      expect(finalizeRecording(r, content(true), content(true))).toBe('fail');
+      expect(r.measurements.unlistedCutRefused).toMatch(/third-party/);
+    }
   });
   it('fails without content evidence, out of tune, or too far off', () => {
     expect(finalizeRecording(recStage(false, 0.1, -0.032), content(false), undefined)).toBe('fail'); // in tune and close is not enough
@@ -444,5 +455,16 @@ describe('a recipe from an older pipeline version', () => {
     } finally {
       rmSync(f, { force: true });
     }
+  });
+});
+
+describe('the transpose a page shows', () => {
+  it('is 0 when the sheet explains the key, else the signed move to the recording', async () => {
+    const { displayTranspose } = await import('./build');
+    expect(displayTranspose(3, 3)).toBe(0);
+    expect(displayTranspose(-4, 0)).toBe(-4);
+    expect(displayTranspose(5, 6)).toBe(-1);
+    expect(displayTranspose(11, 0)).toBe(-1);
+    expect(displayTranspose(6, 0)).toBe(6);
   });
 });

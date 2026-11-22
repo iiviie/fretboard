@@ -11,11 +11,17 @@ import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
 import { installTrack, trackIdFor } from '../audio';
 import { buildSong } from './build';
 import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps } from './recording';
-import { flatScore, getTab, search, songsterr, songsterrSearch } from '../ug';
+import { flatScore, search, songsterrSearch } from '../ug';
+import { getTab, songsterr } from './net';
 import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
 import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
 import { run, sha256 } from './run';
 import { appChordsPick } from './select';
+import { keyAgreement, soundingProfile } from './sheetKey';
+import { THRESHOLDS } from './thresholds';
+import { songFromUG } from '../../src/lib/song';
+import { chordSyncRequest } from '../../src/lib/track';
+import { matchSong } from '../../src/lib/sheetMatch';
 import { declaredShift } from './sheetShift';
 import { toolVersions } from './tools';
 
@@ -165,6 +171,7 @@ async function resolveRecording(
         chosenBecause: `the requester supplied it; probe: ${why}${p.passes ? '' : ' (used as asked, judged by the build and labelled unverified if it fails)'}`,
         candidatesConsidered: [{ title: got.title, uploader: got.uploader, url: got.url, durationSec: got.durationSec, score: 0, chosen: true, rank: null, probe: pr, decision: 'chosen: the requester supplied it' }],
         origin: 'requester',
+        provenance: 'requester',
         ...(kc ? { keyCheck: { ...kc, vouchedBy: 'the requester supplied this recording' } } : {}),
         ...(got.requesterFile ? { requesterFile: got.requesterFile } : {}),
       },
@@ -195,6 +202,10 @@ async function resolveChords(artist: string, title: string, link: string | undef
   if (link) {
     url = normalizeUgUrl(link);
     because = 'the requester linked this sheet';
+    // A linked sheet must be this song: its own artist and title, as the search rows are matched.
+    const linked = await getTab(url);
+    if (!matchSong([{ artist: linked.artist, song: linked.song }], artist, title))
+      throw new Error(`The chord sheet linked is "${linked.artist} – ${linked.song}", not "${artist} – ${title}": that link wasn't used. Link a sheet of this song.`);
   } else if (libChords) {
     const r = parseRoute(libChords.href);
     url = r.name === 'ug' ? r.url : undefined;
@@ -390,15 +401,19 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     const scan = r.stages.chords.measurements.scan as { bestShift: number; margin: number } | undefined;
     return scan ? { sheetShift, scanShift: scan.bestShift > 6 ? scan.bestShift - 12 : scan.bestShift, margin: scan.margin } : null;
   };
-  // Another version of the sheet declaring the key the recording is in vouches for it.
+  // Another version of the sheet that SOUNDS in the key the recording is in vouches for it: each
+  // sheet's chords moved by its own declared shift and compared as pitch-class profiles (shift
+  // numbers alone mean nothing across sheets written in different shapes).
   const sheetVouch: ChooseDeps['sheetVouch'] = async (shift) => {
     if (!base.chords) return null;
     const raw = await getTab(base.chords.url);
+    const ours = soundingProfile(chordSyncRequest(songFromUG(raw)).chords, shift);
     for (const v of raw.versions.filter((x) => x.url !== base.chords!.url && /chord/i.test(x.type)).slice(0, 6)) {
       const o = await getTab(v.url).catch(() => null);
       if (!o) continue;
       const d = declaredShift({ capo: o.capo, tuning: o.tuning }, o.content);
-      if ((((d.soundingShift - shift) % 12) + 12) % 12 === 0) return `${v.url} (capo ${d.capo})`;
+      const k = keyAgreement(ours, soundingProfile(chordSyncRequest(songFromUG(o)).chords, d.soundingShift));
+      if (k.offset === 0 && k.margin >= THRESHOLDS.chords.scanOverrideMargin) return `${v.url} (capo ${d.capo}) sounds in this key (margin ${k.margin})`;
     }
     return null;
   };

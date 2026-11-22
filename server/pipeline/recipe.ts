@@ -48,6 +48,9 @@ export interface RecordingCandidate {
   decision?: string;
   /** Its key (chord scan) against the sheet's declared shift. */
   keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string };
+  /** Who uploaded it, and the uploader's account slug. */
+  provenance?: 'artist' | 'label' | 'requester' | 'third-party';
+  uploaderSlug?: string;
 }
 
 export interface CandidateProbe {
@@ -86,6 +89,13 @@ export interface RecipeRecording {
    * upload in that key; another version of the sheet). Without it the scan never overrides the sheet.
    */
   keyCheck?: { sheetShift: number; scanShift: number; margin: number; vouchedBy?: string };
+  /**
+   * Who uploaded it: the artist (uploader or account is the artist's), the requester, or a third
+   * party. No gate proves a third-party upload is the original recording: it is only made likely.
+   * ('label' is reserved: there is no sound way yet to tell a label's account.)
+   */
+  provenance?: 'artist' | 'label' | 'requester' | 'third-party';
+  uploaderSlug?: string;
 }
 
 /** No recording qualified: what was found, and what the requester can supply. */
@@ -215,6 +225,8 @@ const CANDIDATE = obj(
     ),
     decision: str,
     keyCheck: KEY_CHECK,
+    provenance: { enum: ['artist', 'label', 'requester', 'third-party'] },
+    uploaderSlug: str,
   },
   ['title', 'uploader', 'url', 'durationSec', 'score', 'chosen'],
 );
@@ -258,6 +270,8 @@ export const RECIPE_SCHEMA: Schema = {
         candidatesConsidered: { type: 'array', items: CANDIDATE },
         apiUrl: str,
         keyCheck: KEY_CHECK,
+        provenance: { enum: ['artist', 'label', 'requester', 'third-party'] },
+        uploaderSlug: str,
         origin: { enum: ['search', 'requester', 'cache'] },
         requesterFile: obj({ name: str, sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       }, ['url', 'title', 'uploader', 'durationSec', 'sha256', 'chosenBecause', 'candidatesConsidered']),

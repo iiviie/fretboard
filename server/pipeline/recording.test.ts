@@ -27,6 +27,7 @@ describe('recording titles', () => {
     expect(titleRejection('Made Up Song (Electric Version)', A, T)).toMatch(/^version/);
     expect(titleRejection('made up song (skip a minute)', A, T)).toMatch(/^not the song/);
     expect(titleRejection('Made Up Song (Nightcore)', A, T)).toMatch(/^speed/);
+    expect(titleRejection('The Testers made up song type beat - Some Producer', A, T)).toMatch(/^not the song/);
     // Words that merely contain a rejected word are fine.
     expect(titleRejection('Made Up Song (Oliver Edition) discover', A, T)).toBeNull();
     expect(titleRejection('The Testers - Made Up Song', A, T)).toBeNull();
@@ -144,17 +145,22 @@ describe('choosing the recording', () => {
     expect(c.message).toMatch(/No recording of this song matching its known length \(3:20\)/);
     expect(c.message).toMatch(/--audio/);
   });
-  it('takes an unlisted cut only when its content passes, the best evidence first', async () => {
+  it("takes the artist's own unlisted cut only when its content passes, the best evidence first", async () => {
     const m = { u2: probe(193), u5: probe(207), u1: probe(150), u3: probe(150) };
-    const none = await chooseRecording(ranked, [V(200)], deps(m, {}).deps);
+    // Third-party uploads (fan accounts) are never unlisted cuts, whatever their content.
+    const fans = await chooseRecording(ranked, [V(200)], deps(m, { u2: ['chords pass', 'tab passes'], u5: ['tab passes'] }).deps);
+    expect(fans.chosen).toBeNull();
+    expect(fans.candidates.find((x) => x.url === 'u2')?.decision).toMatch(/not eligible as an unlisted cut: a third-party upload/);
+    const own = ranked.map((h) => ({ ...h, provenance: 'artist' as const }));
+    const none = await chooseRecording(own, [V(200)], deps(m, {}).deps);
     expect(none.chosen).toBeNull();
-    const one = await chooseRecording(ranked, [V(200)], deps(m, { u5: ['tab passes every gate'] }).deps);
+    const one = await chooseRecording(own, [V(200)], deps(m, { u5: ['tab passes every gate'] }).deps);
     expect(one.chosen?.hit.url).toBe('u5');
-    const two = await chooseRecording(ranked, [V(200)], deps(m, { u2: ['chords pass', 'tab passes'], u5: ['tab passes'] }).deps);
+    const two = await chooseRecording(own, [V(200)], deps(m, { u2: ['chords pass', 'tab passes'], u5: ['tab passes'] }).deps);
     expect(two.chosen?.hit.url).toBe('u2');
     expect(two.candidates.find((x) => x.url === 'u5')?.decision).toMatch(/also an unlisted cut/);
     // Without a content check (the app's findSource), no unlisted cut is taken.
-    expect((await chooseRecording(ranked, [V(200)], deps(m).deps)).chosen).toBeNull();
+    expect((await chooseRecording(own, [V(200)], deps(m).deps)).chosen).toBeNull();
   });
   it('says plainly what was found when nothing qualifies', () => {
     const msg = noneMessage([{ title: 'Made Up Song (Flip)', uploader: 'x', url: 'u', durationSec: 120, score: 1, chosen: false, rejected: 'remix: "flip"' }], [V(324, 'youtube'), V(323, 'musicbrainz')]);
@@ -178,6 +184,11 @@ describe('verdicts without a recording, or with the requester\'s', () => {
     expect(finalizeRecording(b, undefined, undefined, undefined, true)).toBe('unverified');
     expect(b.gates.every((g) => g.ok === false && g.severity === 'soft' && g.caveat === 'requester')).toBe(true);
     expect(b.message).toMatch(/requester supplied/);
+    // With the sheet's key not fitting either: most likely another song, said so.
+    const c2 = rec();
+    const wrongKey = st([check('scan best = sounding shift', '+5 vs 0', false, '', '')]);
+    finalizeRecording(c2, wrongKey, undefined, undefined, true);
+    expect(c2.message).toMatch(/looks like a different song than the chord sheet and tab/);
     const chords = st([check('scan best', 0, true, '', '')]);
     expect(overallOf({ reference: st([]), recording: b, chords, tab: skipped('x'), stems: skipped('x') }).chords).toBe('synced');
   });
@@ -230,5 +241,61 @@ describe('protected uploads', () => {
     expect(fetched).toEqual(['u1', 'u2', 'u3', 'u4', 'u5']);
     expect(c.message).toMatch(/the artist's own uploads are protected \(DRM\)/);
     expect(c.message).not.toMatch(/none was close enough/);
+  });
+});
+
+describe('what an upload says about itself', () => {
+  it('reads description, genre, tags and slugs with the title vocabulary', async () => {
+    const { metadataRejection, provenanceOf } = await import('../sourcePick');
+    const base = { title: 'Made Up Song', uploader: 'Someone', duration: 200, url: 'api/1', webpage_url: 'https://soundcloud.com/someone/made-up-song' };
+    expect(metadataRejection({ ...base, description: "Here's my cover of a favourite" }, A, T)).toMatch(/^cover \(description\)/);
+    expect(metadataRejection({ ...base, genre: 'Cover' }, A, T)).toMatch(/^cover \(genre\)/);
+    expect(metadataRejection({ ...base, tags: ['Indie', 'Testers Covers'] }, A, T)).toMatch(/^cover \(tags\)/);
+    expect(metadataRejection({ ...base, uploader_url: 'https://soundcloud.com/acoustic-covers-daily' }, A, T)).toMatch(/^cover \(account\)/);
+    expect(metadataRejection({ ...base, webpage_url: 'https://soundcloud.com/x/made-up-song-nightcore' }, A, T)).toMatch(/^speed \(permalink\)/);
+    // Words merely containing a rejected word, and the song's own words, are fine.
+    expect(metadataRejection({ ...base, description: 'Discover the new album', genre: 'Rock', tags: ['Covered Bridge Records'.replace('Covered', 'Coverage')] }, A, T)).toBeNull();
+    expect(provenanceOf({ uploader: 'The Testers', uploader_url: 'https://soundcloud.com/x' }, A).provenance).toBe('artist');
+    expect(provenanceOf({ uploader: 'Some Label', uploader_url: 'https://soundcloud.com/thetestersofficial' }, A).provenance).toBe('artist');
+    expect(provenanceOf({ uploader: 'Some Label', uploader_url: 'https://soundcloud.com/some-label' }, A)).toEqual({ provenance: 'third-party', uploaderSlug: 'some-label' });
+    expect(provenanceOf({ uploader: 'Theory Band', uploader_url: 'https://soundcloud.com/theoryband' }, 'Theory').provenance).toBe('artist');
+  });
+  it('treats "Song (Artist)" by someone else as another performer', () => {
+    const s = scoreCandidates(
+      [
+        { title: 'Made Up Song (The Testers)', uploader: 'A Fan', duration: 200, url: 'a' },
+        { title: 'Made Up Song (The Testers)', uploader: 'The Testers', duration: 200, url: 'b' },
+      ],
+      A,
+      T,
+    );
+    expect(s.find((x) => x.url === 'a')?.rejected).toMatch(/another performer/);
+    expect(s.find((x) => x.url === 'b')?.rejected).toBeUndefined();
+  });
+});
+
+describe('known versions', () => {
+  it('weighs releases, not sources: a tab length alone never outvotes many releases', async () => {
+    const { primaryVersions } = await import('./reference');
+    const v = [V(175.2, 'songsterr'), { ...V(175, 'musicbrainz'), count: 1 }, { ...V(181.5, 'musicbrainz'), count: 10 }, { ...V(181, 'youtube'), count: 2 }];
+    expect(primaryVersions(v).map((x) => x.durationSec).sort()).toEqual([181, 181.5]);
+  });
+  it('leaves out DJ-mix and remix-compilation lengths, and a lone requester link', async () => {
+    const { knownVersions } = await import('./reference');
+    const v = knownVersions([
+      {
+        source: 'musicbrainz',
+        what: '',
+        durationSec: 200,
+        items: [
+          { durationSec: 200, kind: 'recording', label: 'Album' },
+          { durationSec: 201, kind: 'recording', label: 'Best Of' },
+          { durationSec: 72, kind: 'recording (part of “Hits” DJ‐mix)', label: 'Hits' },
+          { durationSec: 242, kind: 'recording', label: 'Afro House Pop, Vol.25' },
+        ],
+      },
+      { source: 'youtube', what: '', durationSec: 300, items: [{ durationSec: 300, kind: 'requester link', label: 'x' }] },
+    ]);
+    expect(v.map((x) => x.durationSec)).toEqual([200.5]);
   });
 });

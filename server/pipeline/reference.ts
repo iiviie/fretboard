@@ -222,13 +222,19 @@ export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOL
       if (s.durationSec) out.push({ source: 'songsterr', kind: 'tab tempo map', durationSec: s.durationSec, count: 1, labels: [s.what] });
       continue;
     }
-    const items = [...(s.items ?? (s.values ?? []).map((v) => ({ durationSec: v, kind: s.source === 'youtube' ? 'upload' : 'recording', label: '' })))].sort((a, b) => a.durationSec - b.durationSec);
+    // A MusicBrainz recording that is part of a DJ mix, a megamix or a remix compilation is cut to
+    // the mix, not the song: its length is no version of the song (99 Luftballons' 72, 111, 142 s;
+    // Fast Car's 242 s on "Afro House Pop").
+    const items = [...(s.items ?? (s.values ?? []).map((v) => ({ durationSec: v, kind: s.source === 'youtube' ? 'upload' : 'recording', label: '' })))]
+      .filter((x) => !(s.source === 'musicbrainz' && isMixRelease(x.kind, x.label)))
+      .sort((a, b) => a.durationSec - b.durationSec);
     let i = 0;
     while (i < items.length) {
       const g = items.filter((x) => x.durationSec >= items[i].durationSec && x.durationSec <= items[i].durationSec * (1 + tol));
       i += g.length;
-      // An official upload, or a link the requester gave, counts on its own.
-      const official = g.filter((x) => /official|requester link/.test(x.kind));
+      // An official upload counts on its own; a link the requester gave is one soft source: it
+      // counts only beside another upload of the same length, never alone.
+      const official = g.filter((x) => /official/.test(x.kind));
       if (s.source === 'youtube' && !official.length && g.length < 2) continue;
       const kinds = [...new Set((official.length ? official : g).map((x) => x.kind))];
       out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: g.length, labels: [...new Set(g.map((x) => x.label).filter(Boolean))].slice(0, 3) });
@@ -237,20 +243,26 @@ export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOL
   return out;
 }
 
+/** A MusicBrainz recording that is part of a DJ mix, megamix, non-stop or remix compilation. */
+export const isMixRelease = (kind: string, label: string) =>
+  /\bpart of\b/i.test(kind) || /\b(?:dj[‐ -]?mix|mixed by|megamix|mix|remix(?:es)?|non[‐ -]?stop|afro house|deep house|house pop|dance hits)\b/i.test(label);
+
 /**
- * The song's primary version: the group of known versions within `tol` of each other that the most
- * independent sources agree on (Songsterr's tempo map, YouTube, MusicBrainz); ties go to the group
- * with the tab's own length, then an official YouTube upload, then the most uploads / recordings.
- * Everything else (a radio edit, a compilation cut, a live take) is a secondary version.
+ * The song's primary version: the group of known versions within `tol` of each other with the
+ * most releases and uploads behind it (MusicBrainz recordings + YouTube uploads); ties go to the
+ * group with more independent sources, then the tab's own length, then an official YouTube upload.
+ * A tab's tempo map carries no weight of its own: a length only Songsterr gives (Basket Case's
+ * 175.2 s against 10 releases and 2 uploads at 181.5 s) never outvotes releases. Everything else
+ * (a radio edit, a compilation cut, a live take) is a secondary version.
  */
 export function primaryVersions(versions: KnownVersion[], tol: number = THRESHOLDS.recording.versionTolerance): KnownVersion[] {
   const sorted = [...versions].sort((a, b) => a.durationSec - b.durationSec);
   let best: KnownVersion[] = [];
   const score = (g: KnownVersion[]) => [
+    g.filter((v) => v.source !== 'songsterr').reduce((a, v) => a + v.count, 0),
     new Set(g.map((v) => v.source)).size,
     Number(g.some((v) => v.source === 'songsterr')),
     Number(g.some((v) => v.source === 'youtube' && /official/.test(v.kind))),
-    g.reduce((a, v) => a + v.count, 0),
   ];
   const better = (a: number[], b: number[]) => {
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];

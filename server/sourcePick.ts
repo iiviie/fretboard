@@ -43,11 +43,11 @@ export const loose = (s: string) =>
 const NOT_THE_RECORDING: [RegExp, string][] = [
   [/\b(?:remix|rmx|remixed|bootleg|vip mix|flip|flipped|remodel|rework|reworked|refix|mashup|mash up|medley|edit|extended|re edit)\b/, 'remix'],
   [/\b(?:sped|speed|spedup|speedup|nightcore|daycore|slowed|slow down|slowed down|reverb|reverbed|chopped|screwed|8d|bass boosted|bassboosted|pitched|pitch shifted)\b/, 'speed'],
-  [/\b(?:cover|covered|tribute|parody|karaoke|instrumental|acapella|a cappella|backing track|minus one|music box|lullaby|8 bit|lofi|lo fi)\b/, 'cover'],
+  [/\b(?:cover|covers|covered|tribute|parody|karaoke|instrumental|acapella|a cappella|backing track|minus one|music box|lullaby|8 bit|lofi|lo fi)\b/, 'cover'],
   [/\b(?:live|unplugged|session|sessions|concert|rehearsal|demo|bbc)\b/, 'live'],
   [/\b(?:(?:electric|acoustic|piano|orchestral|stripped|podcast|alternate|alt|guitar|drum|bass|violin|cello|russian|spanish|female|male|tiktok) version|acoustic|vinyl|vinyl rip)\b/, 'version'],
   [/\b(?:drop [a-g](?: sharp| flat)?|[a-g] standard|half step down|tuned down)\b/, 'retuned'],
-  [/\b(?:skip a minute|1 hour|\d+ hours?|loop|looped|reaction|tutorial|lesson|playthrough|how to play)\b/, 'not the song'],
+  [/\b(?:skip a minute|1 hour|\d+ hours?|loop|looped|reaction|tutorial|lesson|playthrough|how to play|type beat|prod by|freestyle)\b/, 'not the song'],
   [/(?:^| )x(?: |$)/, 'mashup'],
   [/на русском|\bin russian\b/, 'cover'],
 ];
@@ -64,16 +64,76 @@ export function titleRejection(hitTitle: string, artist: string, title: string):
   return null;
 }
 
+/** The categories that also apply to a description, genre, tags and URL slugs (not mashup / length words). */
+const META_KINDS = new Set(['remix', 'speed', 'cover', 'live']);
+
+/**
+ * What the upload's own metadata says it is: its description, genre, tags, track permalink and
+ * account slug, judged with the same vocabulary as titles (whole words, after removing the song's
+ * and the artist's own words once). "Here's my cover of …", genre "Cover", tag "… Cover", an
+ * account called "…-covers": not the recording. Null when nothing says so.
+ */
+export function metadataRejection(h: ScHit, artist: string, title: string): string | null {
+  const slug = (u?: string, i = -1) => {
+    try {
+      const parts = new URL(u ?? '').pathname.split('/').filter(Boolean);
+      return parts.at(i) ?? '';
+    } catch {
+      return '';
+    }
+  };
+  const fields: [string, string][] = [
+    ['description', h.description ?? ''],
+    ['genre', h.genre ?? ''],
+    ['tags', Array.isArray(h.tags) ? h.tags.join(' · ') : ''],
+    ['permalink', slug(h.webpage_url).replace(/[-_]+/g, ' ')],
+    ['account', slug(h.uploader_url).replace(/[-_]+/g, ' ')],
+  ];
+  for (const [field, text] of fields) {
+    if (!text.trim()) continue;
+    let rest = ` ${loose(text)} `;
+    for (const w of [...loose(title).split(' '), ...loose(artist).split(' ')]) if (w) rest = rest.replace(` ${w} `, ' ');
+    for (const [re, why] of NOT_THE_RECORDING) {
+      if (!META_KINDS.has(why)) continue;
+      const m = re.exec(rest);
+      if (m) return `${why} (${field}): "${m[0].trim()}"`;
+    }
+  }
+  return null;
+}
+
+/** Who uploaded it: the artist (uploader name or account slug is the artist's, after folding), or someone else. */
+export function provenanceOf(h: { uploader?: string; uploader_url?: string }, artist: string): { provenance: 'artist' | 'third-party'; uploaderSlug: string } {
+  const fold = (x: string) => loose(x).replace(/^the /, '').replace(/ /g, '');
+  let slug = '';
+  try {
+    slug = new URL(h.uploader_url ?? '').pathname.split('/').filter(Boolean)[0] ?? '';
+  } catch {
+    slug = '';
+  }
+  const a = fold(artist);
+  const same = (x: string) => {
+    const ok = [a, `${a}official`, `${a}music`, `official${a}`, `${a}band`];
+    // An account may write the artist's leading "the" without a space ("thetesters").
+    const f = fold(x);
+    return f.length >= 3 && a.length >= 3 && (ok.includes(f) || ok.includes(f.replace(/^the/, '')));
+  };
+  return { provenance: same(h.uploader ?? '') || same(slug.replace(/[-_]+/g, ' ')) ? 'artist' : 'third-party', uploaderSlug: slug };
+}
+
 /**
  * "Performer - Song (Artist)": a title naming another performer first and the artist only in
  * brackets is a cover ("Spyglass - Song (Original Artist)"). Null when it isn't one.
  */
-export function otherPerformer(hitTitle: string, artist: string, title: string): string | null {
+export function otherPerformer(hitTitle: string, artist: string, title: string, uploader?: string): string | null {
   const a = loose(artist).replace(/^the /, '');
   const t = loose(title);
   const parts = hitTitle.split(/\s+[-–—|:]+\s*|\s*[-–—|:]+\s+|\/\//).map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2 || !a) return null;
   const inBrackets = (s: string) => [...s.matchAll(/\(([^)]*)\)|\[([^\]]*)\]/g)].some((m) => loose(m[1] ?? m[2] ?? '').includes(a));
+  // "Song (Artist)" uploaded by someone who isn't the artist: credited the way a cover is.
+  if (parts.length < 2 && a && uploader !== undefined && loose(hitTitle.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')) === t && inBrackets(hitTitle) && provenanceOf({ uploader }, artist).provenance !== 'artist')
+    return `another performer: "${uploader}" credits the artist in brackets`;
+  if (parts.length < 2 || !a) return null;
   const withoutBrackets = (s: string) => loose(s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '));
   const songSide = parts.findIndex((p) => withoutBrackets(p).includes(t));
   if (songSide < 0) return null;
@@ -92,6 +152,11 @@ export interface ScHit {
   url?: string;
   /** The page a person can open. */
   webpage_url?: string;
+  description?: string | null;
+  genre?: string | null;
+  tags?: string[] | null;
+  /** The uploader's page (its last path segment is the account slug). */
+  uploader_url?: string;
 }
 
 export interface ScoredHit {
@@ -106,6 +171,9 @@ export interface ScoredHit {
   score: number;
   /** Why it is skipped ("short", "remix: \"flip\""), or absent. */
   rejected?: string;
+  /** Who uploaded it: the artist, or someone else (whose upload no gate can prove to be the original). */
+  provenance: 'artist' | 'third-party';
+  uploaderSlug: string;
 }
 
 /** Below this score a hit isn't taken to be the song at all (findSource's rule). */
@@ -128,7 +196,11 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
       // is inside most artist names: neither counts.
       if (a && up.length >= 3 && (up.includes(a) || a.includes(up))) score += 1;
       else if (a && norm(t).includes(a)) score += 0.5;
-      const rejected = (h.duration ?? 0) <= 90 ? 'short' : titleRejection(h.title ?? '', artist, title) ?? otherPerformer(h.title ?? '', artist, title) ?? undefined;
+      const rejected =
+        (h.duration ?? 0) <= 90
+          ? 'short'
+          : titleRejection(h.title ?? '', artist, title) ?? otherPerformer(h.title ?? '', artist, title, h.uploader ?? '') ?? metadataRejection(h, artist, title) ?? undefined;
+      const prov = provenanceOf(h, artist);
       return {
         title: h.title ?? '',
         uploader: h.uploader ?? '',
@@ -137,6 +209,8 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
         durationSec: typeof h.duration === 'number' ? h.duration : null,
         score: Math.round(score * 100) / 100,
         ...(rejected ? { rejected } : {}),
+        provenance: prov.provenance,
+        uploaderSlug: prov.uploaderSlug,
       };
     })
     .sort((x, y) => Number(!!x.rejected) - Number(!!y.rejected) || y.score - x.score);

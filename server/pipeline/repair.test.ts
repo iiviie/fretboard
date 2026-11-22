@@ -48,3 +48,16 @@ describe('tab tempo scale', () => {
     expect(chooseTempoScale([{ scale: 2, usable: false, match: 0.9 }])).toBeNull();
   });
 });
+
+describe('two sheets sounding in the same key', () => {
+  it('compares chords moved by each one\'s own shift, not shift numbers', async () => {
+    const { keyAgreement, soundingProfile } = await import('./sheetKey');
+    // Made-up progression in G shapes (G C D Em) with capo 1, and the same in Ab shapes, no capo.
+    const g = [{ pcs: [7, 11, 2], bass: 7 }, { pcs: [0, 4, 7], bass: 0 }, { pcs: [2, 6, 9], bass: 2 }, { pcs: [4, 7, 11], bass: 4 }];
+    const ab = g.map((c) => ({ pcs: c.pcs.map((p) => (p + 1) % 12), bass: (c.bass + 1) % 12 }));
+    expect(keyAgreement(soundingProfile(g, 1), soundingProfile(ab, 0))).toMatchObject({ offset: 0 });
+    expect(keyAgreement(soundingProfile(g, 1), soundingProfile(ab, 0)).margin).toBeGreaterThan(0.05);
+    // Same shift number, different shapes: not the same key.
+    expect(keyAgreement(soundingProfile(g, 0), soundingProfile(ab, 0)).offset).toBe(-1);
+  });
+});

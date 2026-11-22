@@ -126,6 +126,8 @@ const toCandidate = (h: RankedHit): RecordingCandidate => ({
   chosen: false,
   rank: h.rank,
   versionMatch: h.versionMatch,
+  provenance: h.provenance,
+  uploaderSlug: h.uploaderSlug,
 });
 
 /**
@@ -219,7 +221,15 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
   }
   if (!chosen && deps.content) {
     // No outright pass: an unlisted cut whose chords or tab pass every hard gate, the best of them.
-    const near = tried.filter((x) => x.j.couldBeUnlistedCut);
+    // Only the artist's own upload (or a label's) may be cleared as an unlisted cut by its content:
+    // a faithful cover passes every content gate (Nirvana's "Lithium" tribute did), so for a
+    // third-party upload no length match means not eligible.
+    const near = tried.filter((x) => {
+      if (!x.j.couldBeUnlistedCut) return false;
+      if (ranked[x.i].provenance === 'artist') return true;
+      cands[x.i].decision += '; not eligible as an unlisted cut: a third-party upload that matches no known length';
+      return false;
+    });
     const cleared: { i: number; file: string; j: ReturnType<typeof judgeProbe>; ev: string[] }[] = [];
     for (const x of near) {
       log(`measuring chords / tab on candidate ${ranked[x.i].rank} as a possible unlisted cut…`);
@@ -366,6 +376,8 @@ export function recipeRecording(c: Choice, h: RankedHit, origin: 'search'): Reci
     chosenBecause: c.chosen!.because,
     candidatesConsidered: c.candidates,
     ...(c.chosen!.keyCheck ? { keyCheck: c.chosen!.keyCheck } : {}),
+    provenance: h.provenance,
+    uploaderSlug: h.uploaderSlug,
     origin,
   };
 }

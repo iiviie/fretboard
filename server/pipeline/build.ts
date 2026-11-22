@@ -10,7 +10,8 @@ import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
 import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, startStems, stemStatus } from '../audio';
-import { flatScore, getTab, songsterr } from '../ug';
+import { flatScore } from '../ug';
+import { getTab, songsterr } from './net';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
 import { knownVersions, matchVersion, primaryVersions, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
@@ -23,7 +24,18 @@ const readJson = (f: string): unknown => {
     return null;
   }
 };
-import { approxTabGates, finalizeRecording, isOtherCut, tabGates } from './judge';
+import { approxTabGates, drumRatio, finalizeRecording, isOtherCut, tabGates } from './judge';
+import { provenanceOf } from '../sourcePick';
+
+/** The uploader's page for a recording page URL (soundcloud.com/<account>/<track>). */
+const accountUrl = (u: string) => {
+  try {
+    const x = new URL(u);
+    return `${x.origin}/${x.pathname.split('/').filter(Boolean)[0] ?? ''}`;
+  } catch {
+    return '';
+  }
+};
 import { beatTimes, otherParts, type TabCheck } from './tabcheck';
 import { placeOnGrid } from './gridPlace';
 import type { RecProbe } from './recording';
@@ -50,6 +62,11 @@ function doubts(head: string, gates: Gate[]) {
   return `${head}, but ${parts.join('; ')}.`;
 }
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+/** The used sounding shift against the sheet's own (capo + tuning), as a signed semitone move −5…+6. */
+export const displayTranspose = (used: number, sheet: number) => {
+  const d = (((used - sheet) % 12) + 12) % 12;
+  return d > 6 ? d - 12 : d;
+};
 
 interface Ctx {
   recipe: Recipe;
@@ -183,6 +200,10 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
     status,
     measurements: {
       ...p,
+      // Who uploaded it (the page says "uploaded by …" for a third party: its identity is not proven).
+      provenance: rec.origin === 'requester' ? 'requester' : rec.provenance ?? provenanceOf({ uploader: rec.uploader, uploader_url: accountUrl(rec.url) }, ctx.recipe.canonical.artist).provenance,
+      uploader: rec.uploader,
+      uploaderSlug: rec.uploaderSlug ?? provenanceOf({ uploader_url: accountUrl(rec.url) }, '').uploaderSlug,
       matchedVersion: m ? { ...m.version, off: m.off, primary: !secondary } : null,
       primaryVersions: primary.map((v) => ({ source: v.source, durationSec: v.durationSec })),
       nearestVersion: nearest ? { ...nearest, off: round((p.durationSec - nearest.durationSec) / nearest.durationSec) } : null,
@@ -285,6 +306,12 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
     status,
     measurements: {
       declaredShift: shift,
+      /**
+       * Semitones the sheet's written chords must move so their names match the recording, played
+       * with the sheet's own capo / tuning: 0 when they explain the key; otherwise the page shows the
+       * chords transposed and says so ("transposed to match the recording").
+       */
+      displayTranspose: displayTranspose(shift, c.capo + c.tuningOffsetSemitones),
       chordCount: req.chords.length,
       uniqueChords: new Set(req.chords.map((x) => JSON.stringify(x))).size,
       unparsedChords: unparsed,
@@ -532,7 +559,8 @@ async function noteAttacks(ctx: Ctx, bars: number[], spb: number, grid: { beats:
 function summarizeChecks(c: TabCheck) {
   const g = approxTabGates(c);
   return {
-    drumTempoRatio: g[0].value,
+    kickTempo: g[0].value,
+    drumTempoRatio: drumRatio(c),
     pitch: g[1].value,
     kickSnareZ: g[2].value,
     passes: g.map((x) => ({ name: x.name, ok: x.ok })),
