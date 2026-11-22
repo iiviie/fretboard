@@ -350,3 +350,32 @@ export function stageLines(rec: Recipe, rep: Report): StageLines {
     tab: sync('tab'),
   };
 }
+
+/* ---------------- a request for a song already in the catalog ---------------- */
+
+const recordingOk = (v: RecordingVerdict) => v === 'ok' || v === 'ok-unlisted-cut' || v === 'unverified';
+
+/**
+ * Whether a request's result may replace the song's committed one. Null: it may. Otherwise why
+ * not, in words for the request page: a request never makes a song worse (a view that followed
+ * its recording stops following, a usable recording is lost), and never switches a song's checked
+ * sheet or tab part to another that also lines up — which one a song is learned from is the
+ * owner's choice, not a click's.
+ */
+export function keepsOld(prev: Song, next: { recipe: Recipe; report: Report }): string | null {
+  const was = verdictsOf(prev.recipe, prev.report);
+  const now = verdictsOf(next.recipe, next.report);
+  if (recordingOk(was.recording) && !recordingOk(now.recording)) return 'the recording found isn’t usable · the song keeps its own';
+  for (const k of ['chords', 'tab'] as const) {
+    if (usable(was[k]) && !usable(now[k])) {
+      const what = k === 'tab' && next.recipe.tab ? `${shortPart(next.recipe.tab.partName)} isn’t lined up` : `that ${k === 'chords' ? 'sheet' : 'tab'} isn’t lined up`;
+      return `${what} · the song keeps its checked ${k === 'chords' ? 'sheet' : 'tab'}`;
+    }
+  }
+  const pt = prev.recipe.tab;
+  const nt = next.recipe.tab;
+  if (pt && nt && usable(was.tab) && (pt.id !== nt.id || pt.partIndex !== nt.partIndex))
+    return `${shortPart(nt.partName)} lines up too · the song keeps ${shortPart(pt.partName)} as its checked tab`;
+  if (prev.recipe.chords && next.recipe.chords && usable(was.chords) && prev.recipe.chords.url !== next.recipe.chords.url) return 'that sheet lines up too · the song keeps its checked sheet';
+  return null;
+}

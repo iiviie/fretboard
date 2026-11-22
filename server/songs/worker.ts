@@ -6,9 +6,9 @@
  */
 import '../pipeline/quiet';
 import { CACHE, stemStatus } from '../audio';
-import { rebuildSong, requestSong, writeSong } from '../pipeline/song';
+import { rebuildSong, requestSong, SONGS, writeSong } from '../pipeline/song';
 import type { RefreshPart } from '../pipeline/resolve';
-import { detailOf, stageLines, verdictsOf } from './catalog';
+import { detailOf, keepsOld, readSong, stageLines, verdictsOf } from './catalog';
 import { plainError, uploadFile } from './common';
 import { activate, failJob, finish, jobsDir, JobStore, progressText, STAGES, type Job, type StageName } from './jobs';
 
@@ -91,6 +91,8 @@ async function main(jobId: string) {
     }
 
     const r = job.request ?? { refresh: [] };
+    // The song as it is now, if it's in the catalog: a request may not make it worse (keepsOld).
+    const before = readSong(SONGS, id);
     const upload = r.audioUpload ? uploadFile(r.audioUpload) : null;
     if (r.audioUpload && !upload) throw new Error('the uploaded file is gone (uploads are kept 14 days) · drop it again');
     const { recipe, report } = await requestSong(
@@ -109,6 +111,13 @@ async function main(jobId: string) {
       () => {},
       onStage,
     );
+    const kept = before ? keepsOld(before, { recipe, report }) : null;
+    if (kept) {
+      // Measured and shown, not written: the committed song stays as it was.
+      const d = detailOf(recipe, report);
+      save({ ...finish(job, Date.now(), d.verdicts, stageLines(recipe, report), []), notes: [...(job.notes ?? []), kept] });
+      return;
+    }
     if (!recipe.chords && !recipe.tab) {
       const lines = stageLines(recipe, report);
       save(failJob(finish(job, Date.now(), verdictsOf(recipe, report), lines, []), Date.now(), 'no chord sheet or tab found · paste a link to one'));

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { detailOf, entryOf, fixesOf, foundLine, listNote, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
+import { detailOf, entryOf, fixesOf, foundLine, keepsOld, listNote, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
 import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, type Job } from './jobs';
 import { judgeProbe, UPLOAD } from './upload';
@@ -323,5 +323,22 @@ describe('distilling a song for the app', () => {
       expect(d.views.length).toBeGreaterThan(0);
       for (const r of Object.values(d.reasons)) expect(r).not.toMatch(/npm run|`/);
     }
+  });
+});
+
+describe('a request for a song already in the catalog', () => {
+  const song = (o: Partial<Report['overall']> = {}, r: Partial<Recipe> = {}) => ({ recipe: recipe(r), report: report(o) });
+  it('may improve it', () => {
+    expect(keepsOld(song({ tab: 'unsynced' }), song({}, { tab: { ...recipe().tab!, partIndex: 0, partName: 'Vocals' } }))).toBeNull();
+    expect(keepsOld(song({ recording: 'none', chords: 'unsynced' }, { recording: null }), song())).toBeNull();
+  });
+  it('never makes it worse: a view that followed stops following, a usable recording is lost', () => {
+    expect(keepsOld(song(), song({ tab: 'unsynced' }, { tab: { ...recipe().tab!, partIndex: 0, partName: 'Vocals' } }))).toBe('vocals isn’t lined up · the song keeps its checked tab');
+    expect(keepsOld(song(), song({ chords: 'unsynced' }))).toMatch(/keeps its checked sheet/);
+    expect(keepsOld(song(), song({ recording: 'fail' }))).toMatch(/keeps its own/);
+  });
+  it('never switches a checked part or sheet that lines up for another that also does', () => {
+    expect(keepsOld(song(), song({}, { tab: { ...recipe().tab!, partIndex: 0, partName: 'Vocals' } }))).toBe('vocals lines up too · the song keeps lead guitar as its checked tab');
+    expect(keepsOld(song(), song({}, { chords: { ...recipe().chords!, url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-2' } }))).toMatch(/keeps its checked sheet/);
   });
 });
