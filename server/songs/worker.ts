@@ -111,7 +111,7 @@ async function main(jobId: string) {
     );
     if (!recipe.chords && !recipe.tab) {
       const lines = stageLines(recipe, report);
-      save(failJob(finish(job, Date.now(), verdictsOf(recipe, report), lines, []), Date.now(), 'no chord sheet or tab was found for it · check the names, or paste a link to one'));
+      save(failJob(finish(job, Date.now(), verdictsOf(recipe, report), lines, []), Date.now(), 'no chord sheet or tab found · paste a link to one'));
       return;
     }
     writeSong(recipe, report);

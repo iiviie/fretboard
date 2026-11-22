@@ -230,7 +230,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <ol className="stages">
             {STAGES.map((s) => {
               const st = job.stages[s];
-              const line = st.line || (st.state === 'active' ? job.text : '');
+              const line = st.line || (st.state === 'active' ? job.text : st.state === 'done' ? 'done' : '');
               return (
                 <li key={s} className={`st ${st.state}`}>
                   <span className="st-name">{STAGE_WORDS[s]}</span>
