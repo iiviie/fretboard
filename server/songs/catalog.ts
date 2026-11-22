@@ -169,12 +169,12 @@ function stemsReason(rep: Report | null): string {
 
 /** The quiet words a list row carries. A song that follows its recording everywhere says nothing. */
 export function listNote(v: Verdicts, hasRecipeRecording: boolean): string | null {
-  if (v.recording === 'none' || !hasRecipeRecording) return 'no recording · synth only';
-  if (v.recording === 'fail') return 'recording looks wrong · synth only';
+  if (v.recording === 'none' || !hasRecipeRecording) return 'no recording';
+  if (v.recording === 'fail') return 'recording looks wrong';
   const views = (['chords', 'tab'] as const).filter((k) => v[k] !== 'none');
   const off = views.filter((k) => !usable(v[k]));
-  if (views.length && off.length === views.length) return 'not lined up with its recording';
-  if (off.length) return `${off.join(', ')} not lined up`;
+  if (views.length && off.length === views.length) return 'not lined up';
+  if (off.length) return `${off[0]} not lined up`;
   return null;
 }
 

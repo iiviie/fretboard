@@ -6,7 +6,7 @@
  */
 import '../pipeline/quiet';
 import { CACHE, stemStatus } from '../audio';
-import { rebuildSong, requestSong } from '../pipeline/song';
+import { rebuildSong, requestSong, writeSong } from '../pipeline/song';
 import type { RefreshPart } from '../pipeline/resolve';
 import { detailOf, stageLines, verdictsOf } from './catalog';
 import { plainError, uploadFile } from './common';
@@ -103,10 +103,18 @@ async function main(jobId: string) {
         audioName: upload?.name,
         referenceLinks: r.youtubeUrl ? [r.youtubeUrl] : undefined,
         refresh: r.refresh as RefreshPart[],
+        // Written below, and only when there is something to learn from.
+        dryRun: true,
       },
       () => {},
       onStage,
     );
+    if (!recipe.chords && !recipe.tab) {
+      const lines = stageLines(recipe, report);
+      save(failJob(finish(job, Date.now(), verdictsOf(recipe, report), lines, []), Date.now(), 'no chord sheet or tab was found for it · check the names, or paste a link to one'));
+      return;
+    }
+    writeSong(recipe, report);
     const detail = detailOf(recipe, report);
     save(finish(job, Date.now(), detail.verdicts, stageLines(recipe, report), detail.fixes));
   } catch (e) {

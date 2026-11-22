@@ -252,9 +252,9 @@ describe('distilling a song for the app', () => {
     const all = (o: Partial<Verdicts>): Verdicts => ({ chords: 'synced', tab: 'synced', recording: 'ok', stems: 'ok', ...o });
     expect(listNote(all({}), true)).toBeNull();
     expect(listNote(all({ chords: 'synced-beats-unreliable', tab: 'synced-approx' }), true)).toBeNull();
-    expect(listNote(all({ chords: 'unsynced', tab: 'unsynced' }), true)).toBe('not lined up with its recording');
+    expect(listNote(all({ chords: 'unsynced', tab: 'unsynced' }), true)).toBe('not lined up');
     expect(listNote(all({ tab: 'unsynced' }), true)).toBe('tab not lined up');
-    expect(listNote(all({ recording: 'none', chords: 'unsynced', tab: 'none' }), false)).toBe('no recording · synth only');
+    expect(listNote(all({ recording: 'none', chords: 'unsynced', tab: 'none' }), false)).toBe('no recording');
   });
 
   it('gives each stage a plain reason, from the gate that failed', () => {
@@ -287,7 +287,7 @@ describe('distilling a song for the app', () => {
     expect(d.reasons.recording).toBe('No recording matching 5:23 was found: SoundCloud had 4 results.');
     expect(d.reasons.chords).toMatch(/synth only/);
     expect(fixesOf(r, d.verdicts).map((f) => f.needs)).toEqual(['audio', 'tab']);
-    expect(entryOf(r, rep).note).toBe('no recording · synth only');
+    expect(entryOf(r, rep).note).toBe('no recording');
     expect(plainNone(undefined)).toMatch(/No recording/);
   });
 

@@ -1,0 +1,319 @@
+/**
+ * Request a song (#/request): artist, title and, if you have them, the links (a chord sheet, a
+ * tab, a recording or an audio file dropped anywhere on the page). Then the five stages as they
+ * happen, and at the end the views to open, or what couldn't be done and what would fix it, with
+ * the form still there to give it. A request takes 3–4 minutes; the page can be left and come
+ * back to (#/request?job=<id>).
+ */
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { hrefFor } from '../lib/routes';
+import { jobStatus, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
+import { Hint } from './Controls';
+
+type Field = 'artist' | 'title' | 'chordsUrl' | 'tabUrl' | 'audioUrl';
+interface Upload {
+  name: string;
+  progress: number;
+  token?: string;
+  durationSec?: number;
+  error?: string;
+}
+
+const LABELS: Record<Field, string> = { artist: 'artist', title: 'title', chordsUrl: 'chords', tabUrl: 'tab', audioUrl: 'recording' };
+const PLACEHOLDERS: Record<Field, string> = {
+  artist: '',
+  title: '',
+  chordsUrl: 'an ultimate guitar link · optional',
+  tabUrl: 'a songsterr or flat.io link · optional',
+  audioUrl: 'a soundcloud link, or drop an audio file · optional',
+};
+const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab' };
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+function useJob(id: string | null) {
+  const [job, setJob] = useState<JobView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setJob(null);
+    setError(null);
+    if (!id) return;
+    let stop = false;
+    let timer = 0;
+    const get = () =>
+      jobStatus(id)
+        .then((j) => {
+          if (stop) return;
+          setJob(j);
+          if (j.state === 'queued' || j.state === 'running') timer = window.setTimeout(get, 1500);
+          else void loadCatalog(true);
+        })
+        .catch((e) => !stop && setError(e.message));
+    get();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [id]);
+  return { job, error };
+}
+
+export default function RequestPage({ params }: { params: Record<string, string> }) {
+  const jobId = params.job && /^[0-9a-f]{16}$/.test(params.job) ? params.job : null;
+  const { job, error: jobError } = useJob(jobId);
+  const [values, setValues] = useState<Record<Field, string>>({
+    artist: params.artist ?? '',
+    title: params.title ?? '',
+    chordsUrl: params.chords ?? '',
+    tabUrl: params.tab ?? '',
+    audioUrl: '',
+  });
+  const refresh = (params.refresh ?? '').split(',').filter(Boolean);
+  const [upload, setUpload] = useState<Upload | null>(null);
+  const [problem, setProblem] = useState<{ field?: string; error: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [existing, setExisting] = useState<CatalogEntry | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const inputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({});
+
+  // A request being followed: its names fill the form (for a retry of one part).
+  useEffect(() => {
+    if (!job) return;
+    setValues((v) => ({ ...v, artist: job.artist, title: job.title }));
+  }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The field a link here was meant for (the song page's "add one") takes the focus.
+  useEffect(() => {
+    const f: Field | undefined = params.focus === 'audio' ? 'audioUrl' : params.focus === 'chords' ? 'chordsUrl' : params.focus === 'tab' ? 'tabUrl' : undefined;
+    const first: Field = f ?? (!values.artist ? 'artist' : !values.title ? 'title' : 'chordsUrl');
+    if (!jobId || f) inputs.current[first]?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---------- an audio file dropped anywhere on the page ---------- */
+  const take = useCallback((file: File) => {
+    setUpload({ name: file.name, progress: 0 });
+    setValues((v) => ({ ...v, audioUrl: '' }));
+    uploadAudio(file, (p) => setUpload((u) => (u ? { ...u, progress: p } : u))).then(
+      (r) => setUpload({ name: r.name, progress: 1, token: r.upload, durationSec: r.durationSec }),
+      (e) => setUpload({ name: file.name, progress: 0, error: e.message }),
+    );
+  }, []);
+  useEffect(() => {
+    let depth = 0;
+    const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    const enter = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      depth++;
+      setDragging(true);
+    };
+    const over = (e: DragEvent) => files(e) && e.preventDefault();
+    const leave = () => {
+      depth = Math.max(0, depth - 1);
+      if (!depth) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      const f = e.dataTransfer?.files?.[0];
+      if (f) take(f);
+    };
+    addEventListener('dragenter', enter);
+    addEventListener('dragover', over);
+    addEventListener('dragleave', leave);
+    addEventListener('drop', drop);
+    return () => {
+      removeEventListener('dragenter', enter);
+      removeEventListener('dragover', over);
+      removeEventListener('dragleave', leave);
+      removeEventListener('drop', drop);
+    };
+  }, [take]);
+
+  const send = (e?: FormEvent, extraRefresh: string[] = []) => {
+    e?.preventDefault();
+    if (sending) return;
+    if (upload && !upload.token && !upload.error) return setProblem({ field: 'audioUrl', error: 'the file is still going up' });
+    setProblem(null);
+    setExisting(null);
+    setSending(true);
+    const body = {
+      artist: values.artist,
+      title: values.title,
+      ...(values.chordsUrl.trim() ? { chordsUrl: values.chordsUrl.trim() } : {}),
+      ...(values.tabUrl.trim() ? { tabUrl: values.tabUrl.trim() } : {}),
+      ...(values.audioUrl.trim() ? { audioUrl: values.audioUrl.trim() } : {}),
+      ...(upload?.token ? { audioUpload: upload.token } : {}),
+      ...([...refresh, ...extraRefresh].length ? { refresh: [...new Set([...refresh, ...extraRefresh])] } : {}),
+    };
+    requestSong(body)
+      .then(async (r) => {
+        if (r.job) {
+          rememberJob(r.job);
+          location.hash = hrefFor.request({ job: r.job.id });
+        } else if (r.song) {
+          const c = await loadCatalog(true);
+          setExisting(c.songs.find((s) => s.id === r.song) ?? null);
+        }
+      })
+      .catch((err: Error & { field?: string }) => {
+        setProblem({ field: err.field, error: err.message });
+        if (err.field && err.field in LABELS) inputs.current[err.field as Field]?.focus();
+      })
+      .finally(() => setSending(false));
+  };
+
+  /* ---------- the five stages ---------- */
+  const [entry, setEntry] = useState<CatalogEntry | null>(null);
+  useEffect(() => {
+    if (job?.state !== 'done' || !job.song) return setEntry(null);
+    loadCatalog(true).then((c) => setEntry(c.songs.find((s) => s.id === job.song) ?? null), () => {});
+  }, [job?.state, job?.song]);
+  // A song already in the list: say so, and what giving links here does.
+  const [known, setKnown] = useState<CatalogEntry | null>(null);
+  useEffect(() => {
+    if (job) return setKnown(null);
+    const t = setTimeout(() => {
+      loadCatalog().then((c) => setKnown(c.songs.find((s) => loose(s.artist) === loose(values.artist) && loose(s.title) === loose(values.title)) ?? null), () => {});
+    }, 250);
+    return () => clearTimeout(t);
+  }, [values.artist, values.title, job]);
+  const working = !!job && (job.state === 'queued' || job.state === 'running');
+  const needs = new Set((job?.fixes ?? []).map((f) => f.needs));
+  const failed = job?.state === 'failed';
+  // After a request: the form stays for what would fix it (or a retry), with only those fields lit.
+  const showForm = !job || failed || needs.size > 0;
+  const lit = (f: Field) => !job || failed || (f === 'audioUrl' && needs.has('audio')) || (f === 'chordsUrl' && needs.has('chords')) || (f === 'tabUrl' && needs.has('tab'));
+
+  const field = (f: Field) => {
+    const isAudio = f === 'audioUrl';
+    const err = problem?.field === f ? problem.error : isAudio && upload?.error ? upload.error : null;
+    return (
+      <label key={f} className={`req-row ${lit(f) ? '' : 'quiet'} ${err ? 'bad' : ''} ${isAudio && dragging ? 'drop' : ''}`}>
+        <span className="req-label">{LABELS[f]}</span>
+        {isAudio && upload && !upload.error ? (
+          <span className="req-file">
+            {upload.name}
+            <span className="dim-note">{upload.token ? ` · ${mmss(upload.durationSec ?? 0)}` : ` · going up ${Math.round(upload.progress * 100)}%`}</span>
+            <button type="button" className="text-btn" onClick={() => setUpload(null)} aria-label="Remove the file">
+              ×
+            </button>
+          </span>
+        ) : (
+          <input
+            ref={(el) => (inputs.current[f] = el)}
+            value={isAudio && dragging ? '' : values[f]}
+            placeholder={isAudio && dragging ? 'drop it here' : PLACEHOLDERS[f]}
+            onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
+            disabled={!!job && (f === 'artist' || f === 'title')}
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={f === 'artist' || f === 'title' ? 120 : 500}
+            aria-invalid={!!err}
+          />
+        )}
+        <span className="req-err">{err ?? ''}</span>
+      </label>
+    );
+  };
+
+  return (
+    <div className="page request">
+      <h1 className="label">{job ? 'request' : 'request a song'}</h1>
+
+      {job && (
+        <section className="req-job" aria-live="polite">
+          <p className="req-song">
+            <span className="row-title">{job.title}</span> <span className="row-sub">{job.artist}</span>
+          </p>
+          <ol className="stages">
+            {STAGES.map((s) => {
+              const st = job.stages[s];
+              const line = st.line || (st.state === 'active' ? job.text : '');
+              return (
+                <li key={s} className={`st ${st.state}`}>
+                  <span className="st-name">{STAGE_WORDS[s]}</span>
+                  <span className={`st-line ${st.state === 'active' ? 'pulse' : ''}`}>{line}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="req-end">
+            {working &&
+              (job.state === 'queued' && job.position > 0
+                ? `waiting · ${job.position} song${job.position > 1 ? 's' : ''} ahead · about 4 minutes each`
+                : 'takes 3–4 minutes · you can leave this page and come back')}
+            {failed && <span className="req-bad">couldn’t be finished · {job.error}</span>}
+            {job.state === 'done' && entry && (
+              <>
+                {entry.views.map((v, i) => (
+                  <span key={v.label}>
+                    {i > 0 && ' · '}
+                    <a className="link accent" href={v.href}>
+                      open {v.label}
+                    </a>
+                  </span>
+                ))}
+                <span className="dim-note"> · what each step found stays with the song</span>
+              </>
+            )}
+            {job.state === 'done' && !entry && job.song === null && <span className="dim-note">done</span>}
+          </p>
+          {job.notes?.map((n) => (
+            <p key={n} className="req-note">
+              {n}
+            </p>
+          ))}
+          {job.state === 'done' && (job.fixes ?? []).map((f) => (
+            <p key={f.stage} className="req-note">
+              {f.text}
+            </p>
+          ))}
+        </section>
+      )}
+      {jobError && <p className="note">{jobError}</p>}
+
+      {showForm && (
+        <form className="req-form" onSubmit={send} noValidate>
+          {!job && field('artist')}
+          {!job && field('title')}
+          {field('chordsUrl')}
+          {field('tabUrl')}
+          {field('audioUrl')}
+          <div className="req-actions">
+            <button className="text-btn req-go" type="submit" disabled={sending || working || !values.artist.trim() || !values.title.trim()}>
+              {failed ? 'try again' : job ? 'try with these' : 'request'}
+            </button>
+            {job?.state === 'done' && needs.has('audio') && (
+              <Hint text="Look on SoundCloud again, in case a copy that matches has appeared." side="bottom">
+                <button type="button" className="text-btn" onClick={() => send(undefined, ['recording'])} disabled={sending}>
+                  search again
+                </button>
+              </Hint>
+            )}
+            <span className="req-hint">{problem && !problem.field ? problem.error : !job ? 'takes 3–4 minutes · you can leave and come back' : ''}</span>
+          </div>
+          {known && !existing && (
+            <p className="req-note req-known">
+              in your songs{known.note ? ` · ${known.note}` : ''} · a link given here replaces its own
+            </p>
+          )}
+          {existing && (
+            <p className="req-note">
+              already here ·{' '}
+              {existing.views.map((v, i) => (
+                <span key={v.label}>
+                  {i > 0 && ' · '}
+                  <a className="link accent" href={v.href}>
+                    open {v.label}
+                  </a>
+                </span>
+              ))}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}

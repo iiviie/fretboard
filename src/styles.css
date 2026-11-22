@@ -2984,3 +2984,319 @@ button.step-val:hover {
   padding: 0;
   text-align: left;
 }
+
+/* ---------- home: the catalog ---------- */
+
+/* The songs list takes the room the window has; rows that don't fit scroll inside it. */
+.page.home > .list.songs {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 40px;
+}
+
+.song-rows {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.song-rows::-webkit-scrollbar {
+  display: none;
+}
+
+.song-rows.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+/* Title and artist, then one fixed column of dim words (empty for a song that follows its
+   recording), then the views: every row lines up, whatever it says. */
+.songs .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22ch auto;
+  column-gap: 20px;
+}
+
+.row-note {
+  font: 12px var(--mono);
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.songs .row-views {
+  min-width: 72px;
+  justify-content: flex-end;
+}
+
+.list-foot {
+  margin: 12px 0 0;
+  flex: none;
+}
+
+@media (max-width: 600px) {
+  .songs .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .songs .row-note {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-top: 4px;
+  }
+
+  .songs .row-note:empty,
+  .songs .hint-anchor:has(.row-note:empty) {
+    display: none;
+  }
+}
+
+/* ---------- request a song ---------- */
+
+.page.request {
+  padding-bottom: 40px;
+}
+
+.req-song {
+  margin: 0 0 18px;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+/* The five stages: dim while waiting, lit while working, plain when done. */
+.stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font: 13px var(--mono);
+}
+
+.st {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 16px;
+  height: 30px;
+  align-items: center;
+  color: var(--sub);
+  opacity: 0.55;
+  transition: opacity 0.3s, color 0.3s;
+}
+
+.st-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st.active {
+  opacity: 1;
+  color: var(--text-hi);
+}
+
+.st.active .st-name {
+  color: var(--accent-text);
+}
+
+.st.done,
+.st.skipped {
+  opacity: 1;
+}
+
+.st.done .st-line {
+  color: var(--text);
+}
+
+.st.failed {
+  opacity: 1;
+}
+
+.st.failed .st-line {
+  color: var(--text);
+}
+
+.st-line::before {
+  display: inline-block;
+  width: 2ch;
+  color: var(--sub);
+}
+
+.st.done .st-line::before {
+  content: '✓';
+}
+
+.st.failed .st-line::before {
+  content: '×';
+}
+
+.st.skipped .st-line::before {
+  content: '–';
+}
+
+.st.active .st-line::before {
+  content: '›';
+  color: var(--accent-text);
+}
+
+.req-end,
+.req-note {
+  margin: 14px 0 0;
+  min-height: 20px;
+  font: 13px var(--mono);
+  color: var(--sub);
+}
+
+.req-note {
+  margin-top: 6px;
+}
+
+.req-bad {
+  color: var(--text);
+}
+
+/* The form: a name on the left, a bare underline to write on. */
+.req-form {
+  margin-top: 28px;
+}
+
+.req-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: auto 18px;
+  column-gap: 16px;
+  align-items: end;
+}
+
+.req-label {
+  font: 12px var(--mono);
+  color: var(--sub);
+  padding-bottom: 9px;
+}
+
+.req-row input,
+.req-file {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 8px 0;
+  font: 14px var(--mono);
+  color: var(--text);
+  caret-color: var(--accent);
+  outline: none;
+  transition: border-color 0.2s, opacity 0.2s;
+}
+
+.req-row input:focus {
+  border-bottom-color: var(--sub);
+}
+
+.req-row input::placeholder {
+  color: var(--sub);
+  opacity: 0.8;
+}
+
+.req-row input:disabled {
+  opacity: 0.6;
+}
+
+.req-row.quiet {
+  opacity: 0.45;
+}
+
+.req-row.quiet:focus-within {
+  opacity: 1;
+}
+
+.req-row.drop input,
+.req-row.drop .req-label {
+  border-bottom-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.req-row.bad input {
+  border-bottom-color: var(--accent);
+}
+
+.req-file {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.req-file .text-btn {
+  margin-left: auto;
+  padding: 0 4px;
+}
+
+.req-err {
+  grid-column: 2;
+  font: 12px var(--mono);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  align-self: start;
+  padding-top: 2px;
+}
+
+.req-actions {
+  display: flex;
+  gap: 18px;
+  align-items: baseline;
+  margin-top: 14px;
+  padding-left: 112px;
+  font: 13px var(--mono);
+}
+
+.req-go {
+  height: 28px;
+  font: 600 13px var(--mono);
+  color: var(--accent-text);
+}
+
+.req-go:disabled {
+  color: var(--sub);
+  font-weight: 400;
+}
+
+.req-hint {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .req-row,
+  .st {
+    grid-template-columns: 76px minmax(0, 1fr);
+    column-gap: 10px;
+  }
+
+  .req-actions {
+    padding-left: 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* Short of room, the recent list gives way long before the songs do. */
+.page.home > .list.recent {
+  flex-shrink: 100;
+}
+
+.songs .row-note {
+  text-align: right;
+}
+
+.req-known {
+  padding-left: 112px;
+}
+
+@media (max-width: 600px) {
+  .req-known {
+    padding-left: 0;
+  }
+}

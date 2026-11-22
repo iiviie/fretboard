@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Home from './components/Home';
 import ScorePage from './components/ScorePage';
+import RequestPage from './components/RequestPage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
-import { destinationFor, parseRoute, type Route } from './lib/routes';
+import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
+import { loadCatalog, type CatalogEntry } from './lib/songs';
 import { getRecent, load, save } from './lib/storage';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
@@ -67,6 +69,7 @@ export default function App() {
       <main>
         {route.name === 'home' && <Home />}
         {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
+        {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
         {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
         {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
         {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
@@ -89,24 +92,35 @@ function Palette({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
+  const [songs, setSongs] = useState<CatalogEntry[] | null>(null);
+  useEffect(() => {
+    loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
+  }, []);
   const known: Item[] = useMemo(() => {
     const items: Item[] = [];
-    for (const s of LEARNING) for (const v of s.views) items.push({ title: s.title, sub: `${s.artist} · ${v.label}`, href: v.href });
+    // The catalog's songs (the learning list only when the server can't be reached).
+    const list = songs ?? LEARNING.map((s) => ({ title: s.title, artist: s.artist, views: s.views }));
+    for (const s of list) for (const v of s.views) items.push({ title: s.title, sub: `${s.artist} · ${v.label}`, href: v.href });
     // Recents saved under an older link for the same song and view would repeat it.
     for (const r of getRecent()) {
       const sub = `${r.artist} · ${r.type.toLowerCase()}`;
       if (!items.some((i) => i.href === r.href || (i.title === r.title && i.sub === sub))) items.push({ title: r.title, sub, href: r.href });
     }
     return items;
-  }, []);
+  }, [songs]);
 
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
     const local = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
     const go = destinationFor(q);
     const search: Item[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
-    // What you already know comes first; a fresh search is always last.
-    return [...local.slice(0, 8), ...search];
+    // Not in the catalog: ask for it to be lined up (the request form, prefilled).
+    const named = splitQuery(q);
+    const request: Item[] = go?.startsWith('#/search')
+      ? [{ title: `request “${q.trim()}”`, sub: 'line it up · 3–4 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
+      : [{ title: 'request a song', sub: 'line it up · 3–4 min', href: hrefFor.request() }];
+    // What you already know comes first; a fresh search, then a request, always last.
+    return [...local.slice(0, 7), ...search, ...request];
   }, [q, known]);
 
   useEffect(() => input.current?.focus(), []);

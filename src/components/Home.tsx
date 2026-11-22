@@ -1,15 +1,78 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
-import { destinationFor } from '../lib/routes';
+import { destinationFor, hrefFor } from '../lib/routes';
+import { loadCatalog, loose, type CatalogEntry, type JobView } from '../lib/songs';
 import { getRecent } from '../lib/storage';
+import { Hint } from './Controls';
+
+/** The catalog, asked again every few seconds while a request is being worked on. */
+function useCatalog() {
+  const [cat, setCat] = useState<{ songs: CatalogEntry[]; jobs: JobView[] } | null>(null);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    let timer = 0;
+    const get = (fresh: boolean) =>
+      loadCatalog(fresh)
+        .then((c) => {
+          if (stop) return;
+          setCat(c);
+          setOffline(false);
+          if (c.jobs.some((j) => j.state === 'queued' || j.state === 'running')) timer = window.setTimeout(() => get(true), 3000);
+        })
+        .catch(() => !stop && setOffline(true));
+    get(true);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  return { cat, offline };
+}
+
+const DOING: Record<string, string> = { reference: 'looking it up', recording: 'finding a recording', stems: 'splitting parts', chords: 'lining up chords', tab: 'lining up the tab' };
+/** A request's few words for its row: where it is (the request page says more). */
+export function jobNote(j: JobView): string {
+  if (j.state === 'queued') return j.position > 0 ? `waiting · ${j.position} ahead` : 'starting';
+  if (j.state === 'failed') return 'couldn’t be finished';
+  const active = (Object.keys(j.stages) as (keyof JobView['stages'])[]).find((k) => j.stages[k].state === 'active');
+  return active ? DOING[active] : 'starting';
+}
+
+/** What a song's row says beside it, dim; nothing at all for a song that follows its recording. */
+function Note({ text, hint, pending }: { text: string | null; hint?: string; pending?: boolean }) {
+  const span = <span className={`row-note ${pending ? 'pulse' : ''}`}>{text ?? ''}</span>;
+  return hint ? (
+    <Hint text={hint} side="bottom">
+      {span}
+    </Hint>
+  ) : (
+    span
+  );
+}
+
+const NOTE_HINTS: Record<string, string> = {
+  'no recording': 'No recording of this song could be used, so it plays with the synth. Its page says how to add one.',
+  'not lined up': 'The recording plays, but the sheet and tab are read by hand: they didn’t line up with it closely enough to trust.',
+  'tab not lined up': 'The chords follow the recording; the tab is read by hand or played by the synth in time.',
+  'chords not lined up': 'The tab follows the recording; the chords are read by hand.',
+  'recording looks wrong': 'The recording found doesn’t match the song, so nothing follows it. Its page says how to add another.',
+};
 
 export default function Home() {
   const [q, setQ] = useState('');
-  const learningHrefs = new Set(LEARNING.flatMap((s) => s.views.map((v) => v.href)));
+  const { cat, offline } = useCatalog();
+  const songs = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, verdicts: null })) : []);
+  const jobs = (cat?.jobs ?? []).filter((j) => !songs.some((s) => s.id === j.songId));
+  const known = new Set(songs.flatMap((s) => s.views.map((v) => v.href)));
+  const named = new Set(songs.map((s) => `${loose(s.artist)}|${loose(s.title)}`));
+  // Recent songs that aren't in the list above (another version of one of them is: it's there).
   const recent = getRecent()
-    .filter((r) => !learningHrefs.has(r.href))
+    .filter((r) => !known.has(r.href) && !named.has(`${loose(r.artist)}|${loose(r.title)}`))
     .slice(0, 5);
+  const list = useRef<HTMLDivElement>(null);
+  useWholeRows(list, `${songs.length}|${jobs.length}`);
   const rows = useRef<HTMLDivElement>(null);
   useWholeRows(rows, recent.map((r) => r.href).join());
 
@@ -26,23 +89,47 @@ export default function Home() {
         <span className="home-hint">enter ↵</span>
       </form>
 
-      <section className="list">
-        <h2 className="label">learning</h2>
-        {LEARNING.map((s) => (
-          <div key={s.title} className="row">
-            <a className="row-main" href={s.views[0].href}>
-              <span className="row-title">{s.title}</span>
-              <span className="row-sub">{s.artist}</span>
-            </a>
-            <span className="row-views">
-              {s.views.map((v) => (
-                <a key={v.label} href={v.href}>
-                  {v.label}
+      <section className="list songs">
+        <h2 className="label">songs</h2>
+        {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
+        <div className="song-rows" ref={list}>
+          {jobs.map((j) => {
+            const working = j.state === 'queued' || j.state === 'running';
+            return (
+              <div key={j.id} className="row">
+                <a className="row-main" href={hrefFor.request({ job: j.id })}>
+                  <span className="row-title">{j.title}</span>
+                  <span className="row-sub">{j.artist}</span>
                 </a>
-              ))}
-            </span>
-          </div>
-        ))}
+                <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={working} />
+                <span className="row-views">
+                  <a href={hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
+                </span>
+              </div>
+            );
+          })}
+          {songs.map((s) => (
+            <div key={s.id} className="row">
+              <a className="row-main" href={s.views[0]?.href ?? '#/'}>
+                <span className="row-title">{s.title}</span>
+                <span className="row-sub">{s.artist}</span>
+              </a>
+              <Note text={s.job ? 'being checked…' : s.note} hint={s.note ? NOTE_HINTS[s.note] : undefined} pending={!!s.job} />
+              <span className="row-views">
+                {s.views.map((v) => (
+                  <a key={v.label} href={v.href}>
+                    {v.label}
+                  </a>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="list-foot">
+          <a className="link" href={hrefFor.request()}>
+            not here? request a song
+          </a>
+        </p>
       </section>
 
       {recent.length > 0 && (
