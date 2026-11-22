@@ -31,6 +31,11 @@ describe('which catalog song a page is', () => {
   it('another sheet version of a catalog song is the song, unchecked', () => {
     expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-2' }, 'some band', 'A  song!')).toMatchObject({ pinned: false });
   });
+  it('a flat.io score is matched by its whole id, never a prefix of it', () => {
+    const flat = [entry({ views: [{ label: 'tab', href: hrefFor.flat('61e75489c065e90013fa1480'), from: 'flat.io' }] })];
+    expect(matchPage(flat, { kind: 'flat', id: '61e75489c065e90013fa1480' }, 'x', 'y')).toMatchObject({ pinned: true });
+    expect(matchPage(flat, { kind: 'flat', id: '61e75489c065e90013fa148' }, 'x', 'y')).toBeNull();
+  });
   it('anything else is not in the catalog', () => {
     expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-3' }, 'Other', 'Song')).toBeNull();
   });

@@ -170,7 +170,7 @@ export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string
         // Every part of the song's own transcription: one bar grid per tab, so they all follow as it does.
         if (m && Number(m[1]) === src.id) return { entry: e, pinned: true };
       }
-      if (src.kind === 'flat' && v.label === 'tab' && r.startsWith(`#/score/${src.id}`)) return { entry: e, pinned: true };
+      if (src.kind === 'flat' && v.label === 'tab' && (r === `#/score/${src.id}` || r.startsWith(`#/score/${src.id}?`))) return { entry: e, pinned: true };
     }
   }
   const a = loose(artist);
