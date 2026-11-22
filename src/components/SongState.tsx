@@ -78,13 +78,25 @@ export function RecordingLine({
   onLineUp: (links: { chordsUrl?: string; tabUrl?: string }, refresh?: string[]) => void;
 }) {
   const waitWords = useWait();
-  if (shown.plays && track && isPageUrl(track.source.url))
-    return (
+  const link = shown.plays && track && isPageUrl(track.source.url) ? (
       <Hint text={<>The recording that plays: {track.source.title}{track.source.uploader && <> · {track.source.uploader}</>}{shown.recordingNote === 'another cut' && <>. No source lists this cut of the song; it was taken because the chords or the tab line up with it.</>}{shown.recordingNote === 'unverified' && <>. No known length of the song was found to check it against.</>}</>} side="right">
         <a className="link" href={track.source.url} target="_blank" rel="noreferrer">
           recording ↗{shown.recordingNote && <span className="dim-note"> · {shown.recordingNote}</span>}
         </a>
       </Hint>
+    ) : null;
+  // A version that plays the song's recording can still be checked: both, side by side.
+  if (link && shown.offer !== 'check') return link;
+  if (link)
+    return (
+      <>
+        {link}
+        <Hint text={<>Measures this version against the recording; it becomes the song’s sheet only if it lines up better than the one it has ({waitWords}).</>} side="right">
+          <button className="link text-btn" onClick={() => onLineUp(links, [view])}>
+            check this one
+          </button>
+        </Hint>
+      </>
     );
   if (shown.offer === 'line-up')
     return (
