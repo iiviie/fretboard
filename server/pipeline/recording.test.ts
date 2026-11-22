@@ -214,3 +214,21 @@ describe('the primary version and the key check', () => {
     expect(sheet.chosen?.keyCheck?.vouchedBy).toMatch(/another version of the sheet/);
   });
 });
+
+describe('protected uploads', () => {
+  it("don't use up the downloads and are named in the message", async () => {
+    const ranked = rankCandidates(scoreCandidates([1, 2, 3, 4, 5].map((i) => ({ title: 'Made Up Song', uploader: 'The Testers', duration: 200, url: `u${i}` })), A, T), [V(200)]);
+    const fetched: string[] = [];
+    const c = await chooseRecording(ranked, [V(200)], {
+      fetch: async (h) => {
+        fetched.push(h.url);
+        if (h.url !== 'u5') throw new Error('yt-dlp failed: ERROR: [soundcloud] 1: This video is DRM protected');
+        return { file: h.url, sha256: h.url };
+      },
+      probe: async () => probe(150),
+    });
+    expect(fetched).toEqual(['u1', 'u2', 'u3', 'u4', 'u5']);
+    expect(c.message).toMatch(/the artist's own uploads are protected \(DRM\)/);
+    expect(c.message).not.toMatch(/none was close enough/);
+  });
+});

@@ -135,6 +135,9 @@ function runError(cmd: string, args: string[], err: string, code: number | null)
   return `${cmd}${script ? ` ${script}` : ''} failed: ${last.trim()}`;
 }
 
+/** The longest recording that is downloaded at all (s). */
+export const MAX_TRACK_SEC = 22 * 60;
+
 /** SoundCloud search results for a song (metadata only). */
 export async function searchSoundCloud(artist: string, title: string, n = 15): Promise<ScHit[]> {
   const out = await run('yt-dlp', ['--no-update', '--flat-playlist', '-j', `scsearch${n}:${artist} ${title}`], undefined, 120_000);
@@ -333,7 +336,14 @@ export async function downloadTrack(
   let printed = '';
   try {
     // Also print the track's own page: search results only carry its API address.
-    printed = await run('yt-dlp', ['--no-update', '-q', '--no-simulate', '--print', 'after_move:webpage_url', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, link], undefined, 300_000);
+    // One track only, nothing over 22 minutes or 300 MB (a mix, an hour-long loop).
+    printed = await run(
+      'yt-dlp',
+      ['--no-update', '-q', '--no-playlist', '--match-filter', `duration < ${MAX_TRACK_SEC}`, '--max-filesize', '300M', '--no-simulate', '--print', 'after_move:webpage_url', '-x', '--audio-format', 'm4a', '-o', `${tmp}.%(ext)s`, link],
+      undefined,
+      300_000,
+    );
+    if (!existsSync(`${tmp}.m4a`)) throw new Error(`yt-dlp skipped ${link}: longer than ${Math.round(MAX_TRACK_SEC / 60)} minutes or bigger than 300 MB`);
     renameSync(`${tmp}.m4a`, join(audioDir, `${id}.m4a`));
   } catch (e) {
     for (const f of readdirSync(audioDir)) if (f.startsWith(`${id}.part`)) rmSync(join(audioDir, f), { force: true });

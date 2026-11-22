@@ -162,7 +162,15 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       got = await deps.fetch(h);
       p = await deps.probe(got.file, got.sha256);
     } catch (e) {
-      c.decision = `download or probe failed: ${(e as Error).message.slice(0, 200)}`;
+      const m = (e as Error).message;
+      if (/DRM|protected/i.test(m)) {
+        // A protected upload (often the label's or the artist's own) can't be fetched at all: it
+        // doesn't use up one of the downloads.
+        attempts--;
+        c.decision = 'not tried: protected (DRM), it can\'t be fetched';
+        continue;
+      }
+      c.decision = `download or probe failed: ${m.slice(0, 200)}`;
       continue;
     }
     const j = judgeProbe(p, got.sha256, versions);
@@ -262,11 +270,14 @@ export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[
   const len = known.length ? `its known length${known.length > 1 ? 's' : ''} (${known.map((s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`).join(', ')})` : 'any known length';
   const probed = cands.filter((c) => c.probe);
   const rejected = cands.filter((c) => c.rejected);
+  const drm = cands.filter((c) => /protected \(DRM\)/.test(c.decision ?? ''));
+  const own = drm.filter((c) => c.score >= 2); // the uploader is the artist
   const kinds = [...new Set(rejected.map((c) => c.rejected!.replace(/:.*$/, '')))];
   const bits = [
     !cands.length ? 'SoundCloud had no results for it' : `SoundCloud had ${cands.length} result${cands.length > 1 ? 's' : ''}`,
     rejected.length ? `${rejected.length} of them ${rejected.length > 1 ? 'are' : 'is'} not the original (${kinds.join(', ')})` : '',
-    probed.length ? `${probed.length > 1 ? `${probed.length} were downloaded and none is` : '1 was downloaded and it isn\'t'} the song as released (${probed.map((c) => `"${c.title}": ${c.decision?.replace(/^probe failed: /, '')}`).join('; ')})` : 'none was close enough to try',
+    drm.length ? (own.length ? `the artist's own upload${own.length > 1 ? 's are' : ' is'} protected (DRM) and can't be fetched` : `${drm.length} ${drm.length > 1 ? 'are' : 'is'} protected (DRM) and can't be fetched`) : '',
+    probed.length ? `${probed.length > 1 ? `${probed.length} were downloaded and none is` : '1 was downloaded and it isn\'t'} the song as released (${probed.map((c) => `"${c.title}": ${c.decision?.replace(/^probe failed: /, '')}`).join('; ')})` : drm.length ? '' : 'none was close enough to try',
   ].filter(Boolean);
   const yt = versions.some((v) => v.source === 'youtube') ? ' YouTube lists the song, but downloads from YouTube are blocked here.' : '';
   return `No recording of this song matching ${len} was found: ${bits.join('; ')}.${yt} The chords and tab can still be played with the synth. To line them up with the record, supply a recording: \`npm run song -- resolve "${song.artist}" "${song.title}" --audio <audio file or link>\`.`;
@@ -326,7 +337,7 @@ export async function ingestRequesterAudio(id: string, link: string, displayName
     let title = '';
     let uploader = '';
     try {
-      const info = JSON.parse(await run('yt-dlp', ['--no-update', '-j', '--skip-download', link], undefined, 120_000));
+      const info = JSON.parse(await run('yt-dlp', ['--no-update', '-j', '--skip-download', '--no-playlist', link], undefined, 120_000));
       title = String(info.title ?? '');
       uploader = String(info.uploader ?? info.channel ?? '');
     } catch {
