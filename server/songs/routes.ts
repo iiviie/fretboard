@@ -175,6 +175,12 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const existing = readSong(SONGS, id);
       const all = store.list();
       if (existing && !asksForChange(r) && !r.youtubeUrl) return send(res, 200, { song: id, existing: true }), true;
+      // Another part of the song's own transcription isn't checked on its own: alone, a part can
+      // land bars away and still pass (the pipeline will place every part on the tab's one grid).
+      const ss = r.tabUrl ? /-s(\d+)(?:t(\d+))?\/?$/.exec(new URL(r.tabUrl).pathname) : null;
+      const pinned = existing?.recipe.tab;
+      if (ss && pinned?.source === 'songsterr' && pinned.id === ss[1])
+        return send(res, 400, { error: 'that is a part of the song’s own tab · parts are lined up together with it, not checked one by one', field: 'tabUrl' }), true;
       const pending = pendingFor(all, id, 'request');
       if (pending) return send(res, 202, { job: jobView(pending, all), joined: true }), true;
       if (waiting(all) >= QUEUE_CAP) return send(res, 429, { error: `${QUEUE_CAP} songs are already waiting · try again in a few minutes` }), true;

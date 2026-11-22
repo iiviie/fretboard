@@ -225,7 +225,11 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
     case 'unchecked':
       // Checked on request, and kept out of the song (keepsOld): say what the check found.
       if (s.checked) return { ...NOTHING, status: s.checked, statusShort: s.checked.split(' · ')[0], statusHint: s.checked, offer: null };
-      return { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: `The checked ${view === 'chords' ? 'sheet' : 'part'} is the one the song's list links to; this one hasn't been lined up and checked.`, offer: 'check' };
+      // A sheet version can be checked on request. A tab part can't: checked on its own, a part can
+      // land bars away and still pass (the pipeline will place every part on the tab's one verified grid).
+      return view === 'chords'
+        ? { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The checked sheet is the one the song's list links to; this version hasn't been lined up and checked.", offer: 'check' }
+        : { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own part is lined up with the recording for now; this one plays with the synth in its notated rhythm.", offer: null };
     case 'requesting':
       return { ...NOTHING, status: s.job.state === 'queued' && s.job.position > 0 ? `waiting · ${s.job.position} song${s.job.position > 1 ? 's' : ''} ahead` : s.job.text, pending: true };
     case 'checked': {

@@ -62,8 +62,11 @@ describe('a verdict becomes what the page does and says', () => {
     const job = { id: 'a', kind: 'build', state: 'running', text: 'splitting the recording into parts', position: 0 } as never;
     expect(shownFor('tab', { kind: 'checked', play: play({ preparing: job, sync: null, follow: 'none' }) })).toMatchObject({ plays: false, pending: true, status: 'splitting the recording into parts' });
   });
-  it('an unchecked version or part: readable with the synth, "not checked", and the offer to check it', () => {
-    expect(shownFor('tab', { kind: 'unchecked', entry: entry() })).toMatchObject({ plays: false, follows: false, status: 'not checked against the recording', offer: 'check' });
+  it('an unchecked sheet version: readable with the synth, "not checked", and the offer to check it', () => {
+    expect(shownFor('chords', { kind: 'unchecked', entry: entry() })).toMatchObject({ plays: false, follows: false, status: 'not checked against the recording', offer: 'check' });
+  });
+  it('another tab part: readable with the synth, "not checked", and no offer to check it on its own', () => {
+    expect(shownFor('tab', { kind: 'unchecked', entry: entry() })).toMatchObject({ plays: false, follows: false, status: 'not checked against the recording', offer: null });
   });
   it('a song not in the catalog: the synth, and the offer to line it up; nothing pretends to follow', () => {
     expect(shownFor('chords', { kind: 'new' })).toMatchObject({ plays: false, follows: false, offer: 'line-up', status: null });
