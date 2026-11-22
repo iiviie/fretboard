@@ -209,7 +209,7 @@ export type PageState =
   /** A catalog song's checked sheet / part, with what /play said. */
   | { kind: 'checked'; play: Play; request?: JobView }
   /** A catalog song, but another sheet version or tab part than the one checked. */
-  | { kind: 'unchecked'; entry: CatalogEntry; checked?: string; track?: Track | null; request?: JobView }
+  | { kind: 'unchecked'; entry: CatalogEntry; checked?: string; track?: Track | null; request?: JobView; play?: Play | null }
   /** Not in the catalog: the sheet and the synth, and an offer to line it up. */
   | { kind: 'new' }
   /** A request to line this song up is running. */
@@ -258,21 +258,21 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
     case 'new':
       return { ...NOTHING, offer: 'line-up' };
     case 'unchecked': {
-      // Another sheet version: the song's recording plays, nothing follows it (as when not lined up).
+      // Another sheet version: the song's recording plays, nothing follows it (as when not lined up),
+      // and its line says whose it is as on the song's own page.
       const plays = !!s.track;
-      if (s.request) return { ...NOTHING, plays, status: requestWords(s.request), pending: true };
-      if (s.checked) return { ...NOTHING, plays, status: 'checked · didn’t line up better', statusShort: 'checked', statusHint: s.checked, offer: null };
+      const rw = s.play ? recordingWords(s.play) : {};
+      if (s.request) return { ...NOTHING, ...rw, plays, status: requestWords(s.request), pending: true };
+      if (s.checked) return { ...NOTHING, ...rw, plays, status: 'checked · didn’t line up better', statusShort: 'checked', statusHint: s.checked, offer: null };
       return view === 'chords'
-        ? { ...NOTHING, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The song's own sheet is the one checked against the recording; this version isn't.", offer: 'check' }
-        : { ...NOTHING, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own tab is lined up with the recording.", offer: null };
+        ? { ...NOTHING, ...rw, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The song's own sheet is the one checked against the recording; this version isn't.", offer: 'check' }
+        : { ...NOTHING, ...rw, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own tab is lined up with the recording.", offer: null };
     }
     case 'requesting':
       return { ...NOTHING, status: requestWords(s.job), pending: true };
     case 'checked': {
       const p = s.play;
-      const notes = [provenanceWords(p.provenance), p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter(Boolean);
-      const recordingNote = notes.length ? notes.join(' · ') : null;
-      const recordingNotes = notes as string[];
+      const { recordingNote, recordingNotes } = recordingWords(p);
       if (p.preparing) return { ...NOTHING, status: p.preparing.state === 'queued' && p.preparing.position > 0 ? `waiting to line it up · ${p.preparing.position} ahead` : p.preparing.text, pending: true, recordingNote };
       if (!p.track) {
         // A recording being added (a file dropped here): the request's words; the synth plays meanwhile.
@@ -295,6 +295,12 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
       return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote, recordingNotes, provenance: p.provenance, recordingWhy: p.recordingWhy ?? null };
     }
   }
+}
+
+/** The recording line's words for a play: whose upload, which cut, how in tune (each a word group of its own). */
+export function recordingWords(p: Play): Pick<Shown, 'recordingNote' | 'recordingNotes' | 'provenance' | 'recordingWhy'> {
+  const notes = [provenanceWords(p.provenance), p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter((x): x is string => !!x);
+  return { recordingNote: notes.length ? notes.join(' · ') : null, recordingNotes: notes, provenance: p.provenance, recordingWhy: p.recordingWhy ?? null };
 }
 
 /** A request's few words for a status slot. */

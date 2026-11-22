@@ -114,7 +114,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         if (!alive()) return;
         const link = source.kind === 'ug' ? source.url : null;
         const check = detail?.checks?.find((c) => c.chordsUrl === link) ?? null;
-        const base: PageState = { kind: 'unchecked', entry: m.entry, track: p?.track ?? null, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) ?? check?.note };
+        const base: PageState = { kind: 'unchecked', entry: m.entry, track: p?.track ?? null, play: p, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) ?? check?.note };
         return job ? follow(job, (j) => ({ ...base, request: j })) : setState(base);
       }
       const play = await playFor(m.entry.id, view, part, ctl.signal);
