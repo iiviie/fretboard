@@ -3,7 +3,7 @@
   "id": "chaar-diwaari-iss-tarah",
   "artist": "Chaar Diwaari",
   "title": "Iss Tarah",
-  "builtAt": "2026-11-22T01:55:44.336Z",
+  "builtAt": "2026-11-22T01:59:42.971Z",
   "recipeHash": "bc019d4c9601d969",
   "stages": {
     "reference": {
@@ -71,9 +71,20 @@
         "silentFraction": 0.0057,
         "longestInnerSilenceSec": 0,
         "matchedVersion": null,
+        "nearestVersion": {
+          "source": "musicbrainz",
+          "kind": "recording",
+          "durationSec": 323,
+          "count": 1,
+          "labels": [
+            "Parvana"
+          ],
+          "off": -0.373
+        },
         "sha256": "893053c0ef51cf1483fb84efc5c1742106e85548d1c86e1deb406a230e25a913",
         "fileBytes": 4085780,
-        "cached": true
+        "cached": true,
+        "verdict": "fail"
       },
       "gates": [
         {
@@ -222,7 +233,7 @@
         {
           "name": "scan margin",
           "value": 0.011,
-          "threshold": "≥ 0.03",
+          "threshold": "≥ 0.03 (warn ≥ 0.02)",
           "ok": false,
           "severity": "hard",
           "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
@@ -262,7 +273,7 @@
         }
       ],
       "message": "The chords don't line up: the recording fits the sheet best -1 semitones from what it declares (+4).",
-      "seconds": 0.2
+      "seconds": 0.3
     },
     "tab": {
       "status": "skipped",
@@ -341,10 +352,10 @@
         {
           "name": "residual of the sum (dB)",
           "value": -23.93,
-          "threshold": "≤ -15",
+          "threshold": "≤ -15 (warn ≤ -8)",
           "ok": true,
-          "severity": "hard",
-          "why": "Six stems should add back up to the original."
+          "severity": "soft",
+          "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
         }
       ],
       "message": "The stems are split and add back up to the recording.",
@@ -354,7 +365,7 @@
   "overall": {
     "chords": "unsynced",
     "tab": "none",
-    "recording": "unverified",
+    "recording": "fail",
     "stems": "none",
     "blocked": [],
     "caveats": {}

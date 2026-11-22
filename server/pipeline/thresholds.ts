@@ -22,6 +22,13 @@ export const THRESHOLDS = {
      */
     versionTolerance: 0.02,
     /**
+     * A recording that matches no known version can still be taken as an unlisted cut of the song
+     * when it is in tune, within this of the nearest version, and its chords or tab pass every hard
+     * gate. Nirvana's 209.9 s (−3.2% from Songsterr's 216.8 s; chords at −1 and tab both pass).
+     * Never Too Late's sped-up copy is −5.6% but out of tune (0.19) and its chords fail.
+     */
+    unlistedCutMax: 0.08,
+    /**
      * |librosa.estimate_tuning| in semitones. Right recordings 0.00–0.10 (Nirvana 0.10, Aerials
      * 0.06, the right Never Too Late copy 0.04); the sped-up Never Too Late copy 0.19.
      */
@@ -39,10 +46,13 @@ export const THRESHOLDS = {
   },
   chords: {
     /**
-     * Best-minus-second fit of the 12 transpositions. Right sheet + right recording: Wicked Game
-     * 0.036, First Love 0.111, Aerials (+3) 0.108, Nirvana (−1) 0.087. Iss Tarah's remix 0.011.
+     * Best-minus-second fit of the 12 transpositions. Pass at ≥ scanMargin, warn between, fail below
+     * scanMarginFail. Right sheet + right recording: First Love 0.111, Aerials (+3) 0.108, Nirvana (−1)
+     * 0.087, Wicked Game only 0.036 (its runner-up is a fifth away, +7: related keys share most notes).
+     * This is the gate most likely to false-fail a correct song. Iss Tarah's remix: 0.011.
      */
     scanMargin: 0.03,
+    scanMarginFail: 0.02,
     /**
      * fit − evenlySpread at the shift used. Polished songs 0.23–0.25; correct rock (Aerials +3,
      * Nirvana −1) 0.13–0.14; wrong key or recording ≤ 0.10 (Aerials at 0: 0.075, Nirvana at 0: 0.10,
@@ -85,8 +95,14 @@ export const THRESHOLDS = {
     lengthTolerance: 0.1,
   },
   stems: {
-    /** Sum of Demucs' six stems vs the original. The four split songs: about −24 to −30 dB. */
-    residualMaxDb: -15,
+    /**
+     * Sum of Demucs' six stems vs the original. Warn above residualWarnDb, fail above residualFailDb.
+     * Measured: −20.5 to −25.7 dB on five songs, First Love −14.8 (stems fine in use). The mixer's
+     * "other" is the original minus the four named stems, so the full mix is exact whatever this is:
+     * it measures how cleanly Demucs separated, not whether the mixer works.
+     */
+    residualWarnDb: -15,
+    residualFailDb: -8,
     /** The stems must line up with the original exactly (samples). */
     maxLagSamples: 0,
   },

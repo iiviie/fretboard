@@ -3,7 +3,7 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T01:55:44.060Z",
+  "builtAt": "2026-11-22T01:59:42.659Z",
   "recipeHash": "bd13445aec9a5c7a",
   "stages": {
     "reference": {
@@ -96,9 +96,20 @@
         "silentFraction": 0.0069,
         "longestInnerSilenceSec": 0,
         "matchedVersion": null,
+        "nearestVersion": {
+          "source": "songsterr",
+          "kind": "tab tempo map",
+          "durationSec": 207.1,
+          "count": 1,
+          "labels": [
+            "songsterr 452 \"Never Too Late\" tempo map (part 3, revision 10468267, 2 tempo markers)"
+          ],
+          "off": -0.056
+        },
         "sha256": "9ae3d41c36299ed9bf6c1f7fa0df636566c1df9bb5fb616fad32a68f4e805279",
         "fileBytes": 2380536,
-        "cached": true
+        "cached": true,
+        "verdict": "fail"
       },
       "gates": [
         {
@@ -241,9 +252,9 @@
         {
           "name": "scan margin",
           "value": 0.087,
-          "threshold": "≥ 0.03",
+          "threshold": "≥ 0.03 (warn ≥ 0.02)",
           "ok": true,
-          "severity": "hard",
+          "severity": "soft",
           "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
         },
         {
@@ -428,10 +439,10 @@
         {
           "name": "residual of the sum (dB)",
           "value": -22.93,
-          "threshold": "≤ -15",
+          "threshold": "≤ -15 (warn ≤ -8)",
           "ok": true,
-          "severity": "hard",
-          "why": "Six stems should add back up to the original."
+          "severity": "soft",
+          "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
         }
       ],
       "message": "The stems are split and add back up to the recording.",
@@ -441,7 +452,7 @@
   "overall": {
     "chords": "unsynced",
     "tab": "unsynced",
-    "recording": "unverified",
+    "recording": "fail",
     "stems": "none",
     "blocked": [],
     "caveats": {}

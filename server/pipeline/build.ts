@@ -12,9 +12,10 @@ import { chordSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/t
 import { startStems, stemStatus } from '../audio';
 import { flatScore, getTab, songsterr } from '../ug';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
-import { check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
+import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
 import { knownVersions, matchVersion, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
 import { AUDIO, probe, run, runSync, sha256, sha256File, since, STEMS6 } from './run';
+import { finalizeRecording, tabGates } from './judge';
 import { mod12 } from './sheetShift';
 import { tempoGate } from './tempo';
 import { THRESHOLDS as T } from './thresholds';
@@ -145,7 +146,11 @@ async function recordingStage(ctx: Ctx): Promise<StageReport> {
   const bad = gates.filter((g) => g.ok === false && g.severity === 'hard');
   return {
     status,
-    measurements: { ...p, matchedVersion: m ? { ...m.version, off: m.off } : null, sha256: ctx.audioSha, fileBytes: statSync(ctx.audio).size, cached },
+    measurements: {
+      ...p,
+      matchedVersion: m ? { ...m.version, off: m.off } : null,
+      nearestVersion: nearest ? { ...nearest, off: round((p.durationSec - nearest.durationSec) / nearest.durationSec) } : null,
+      sha256: ctx.audioSha, fileBytes: statSync(ctx.audio).size, cached },
     gates,
     message:
       status === 'fail'
@@ -202,7 +207,7 @@ async function chordsStage(ctx: Ctx): Promise<StageReport> {
       '== (mod 12)',
       'Of the 12 transpositions, the recording must fit the one the sheet declares (capo + tuning) best; otherwise the key, the capo or the recording is wrong.',
     ),
-    gate('scan margin', scan.margin, '>=', T.chords.scanMargin, 'A clear winner: when two transpositions fit about as well, neither is trustworthy.'),
+    banded('scan margin', scan.margin, true, T.chords.scanMargin, T.chords.scanMarginFail, 'A clear winner: when two transpositions fit about as well, neither is trustworthy.'),
     gate('fit − evenlySpread', q.fit - q.evenlySpread, '>=', T.chords.fitOverEven, 'The alignment must explain the audio much better than chords spread evenly over the song.'),
     gate(`spot checks: chord ranked first (of ${spots?.n ?? 0})`, spots?.rank1 ?? null, '>=', T.chords.spotRankMin, 'Right after a change, the sheet\'s chord should be the best match among the song\'s chords.'),
     gate(`spot checks: bass right (of ${spots?.n ?? 0})`, spots?.bassMatch ?? null, '>=', T.chords.spotBassMin, 'Right after a change, the loudest low note should be the chord\'s bass.'),
@@ -292,29 +297,18 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   }
   const q = s.result.quality as Record<string, any>;
   const bars = s.result.bars;
-  const lastLen = (score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar) * s.result.secondsPerBeat;
-  const end = bars[bars.length - 1] + lastLen;
-  const span = end - bars[0];
-  const dur = ctx.durationSec;
   const instrument = t.melody === 'instrument';
-  const gates: Gate[] = [drift(check('same revision as recipe', revision, revision === (t.revision ?? ''), String(t.revision ?? '–'), 'The transcription was edited since the recipe was made.', 'soft'))];
-  if (instrument) {
-    gates.push(
-      check('beat grid locked', q.beatGrid ? `offset ${q.beatGrid.offsetBeats}` : 'no', !!q.beatGrid, 'locked', "An instrument part is placed on the record's beat grid; without it the notes drift."),
-      gate('onsetWithin60ms', q.onsetWithin60ms, '>=', T.tab.onsetWithin60ms, 'Notes must start where the instrument stem has an attack.'),
-    );
-  } else gates.push(gate('sungPitchMatch', q.sungPitchMatch, '>=', T.tab.sungPitchMatch, 'A sung melody must match the pitch being sung.'));
-  gates.push(
-    check(
-      'tab inside the recording',
-      dur === null ? null : `${round(bars[0], 1)}–${round(end, 1)} of ${round(dur, 1)} s`,
-      dur === null ? null : bars[0] >= -T.tab.endSlackSec && end <= dur + T.tab.endSlackSec,
-      `first bar ≥ −${T.tab.endSlackSec} s, last ends ≤ length + ${T.tab.endSlackSec} s`,
-      'A tab that runs off either end of the recording is placed wrong.',
-    ),
-  );
-  if (own && Number.isFinite(own.seconds))
-    gates.push(gate('span vs tab\'s own length', Math.abs(span / own.seconds - 1), '<=', T.tab.lengthTolerance, "A full transcription's tempo map is the record's: the aligned tab should last about as long.", 'soft'));
+  const placed = tabGates({
+    melody: instrument ? 'instrument' : 'voice',
+    quality: q,
+    bars,
+    lastBarBeats: score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar,
+    secondsPerBeat: s.result.secondsPerBeat,
+    durationSec: ctx.durationSec,
+    ownLengthSec: own && Number.isFinite(own.seconds) ? own.seconds : null,
+  });
+  const { end, span } = placed;
+  const gates: Gate[] = [drift(check('same revision as recipe', revision, revision === (t.revision ?? ''), String(t.revision ?? '–'), 'The transcription was edited since the recipe was made.', 'soft')), ...placed.gates];
   const status = stageStatus(gates);
   return {
     status,
@@ -379,14 +373,19 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
     check('stems present', `${p.present.length}/6 flac, multi ${channels ?? 'missing'}ch`, p.present.length === 6 && channels === 10, '6 Demucs stems + 10-channel mixer file', 'The mixer plays five parts (vocals, drums, bass, guitar, other = original − those four) from one file.'),
     check('same length as original', same ? p.origSamples : `${lens.join('/')} vs ${p.origSamples}`, lens.length ? same : null, '== original sample count', 'Stems must line up with the recording sample for sample.'),
     gate('lag (samples)', p.lagSamples ?? null, '==', T.stems.maxLagSamples, 'An offset would put every synced time off by it.'),
-    gate('residual of the sum (dB)', p.residualDb ?? null, '<=', T.stems.residualMaxDb, 'Six stems should add back up to the original.'),
+    banded('residual of the sum (dB)', p.residualDb ?? null, false, T.stems.residualWarnDb, T.stems.residualFailDb, "Six stems should add back up to the original (the mixer's full mix is exact either way)."),
   ];
   const status = stageStatus(gates);
   return {
     status,
     measurements: { ...p, multiChannels: channels, separated, splitThisBuild: ran, cached },
     gates,
-    message: status === 'pass' ? 'The stems are split and add back up to the recording.' : `The stems aren't usable: ${gates.filter((g) => g.ok !== true).map((g) => g.name).join(', ')}.`,
+    message:
+      status === 'pass'
+        ? 'The stems are split and add back up to the recording.'
+        : status === 'warn'
+          ? `The stems are split and usable, but Demucs left more of the song out of its six parts than usual (${p.residualDb} dB); the mixer's full mix is still exact, since "other" takes up whatever the four named parts miss.`
+          : `The stems aren't usable: ${gates.filter((g) => g.ok !== true).map((g) => g.name).join(', ')}.`,
     seconds: since(t0),
   };
 }
@@ -413,6 +412,8 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}): Promise<Re
   await step('chords', !!recipe.chords && haveAudio, recipe.chords ? 'No recording to line the chords up with.' : 'No chord sheet for this song.', () => chordsStage(ctx));
   await step('tab', !!recipe.tab && haveAudio, recipe.tab ? 'No recording to line the tab up with.' : 'No tab for this song.', () => tabStage(ctx));
   await step('stems', haveAudio, 'No recording to split.', () => stemsStage(ctx));
+  // The recording's final verdict may rest on the content: an unlisted cut whose chords or tab pass.
+  finalizeRecording(stages.recording, stages.chords, stages.tab);
   const actual = await toolVersions(id);
   const overall = overallOf(stages);
   for (const b of overall.blocked) stages[b].blockedBy = 'recording';

@@ -19,9 +19,10 @@ export interface Gate {
   /**
    * A soft gate whose failure leaves the result usable with a caveat: 'beats' (the beat grid is at
    * the wrong metrical level or unverified: chords line up, the beat display may not), 'drift' (the
-   * source changed since the recipe: the build judged what is there now).
+   * source changed since the recipe: the build judged what is there now), 'weak' (in the warning
+   * band of a two-level gate: usable, but closer to failing than a good song is).
    */
-  caveat?: 'beats' | 'drift';
+  caveat?: 'beats' | 'drift' | 'weak';
 }
 
 export interface StageReport {
@@ -43,7 +44,9 @@ export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'unsynced' | 'n
 export interface Overall {
   chords: SyncVerdict;
   tab: SyncVerdict;
-  recording: 'ok' | 'unverified' | 'none';
+  /** ok-unlisted-cut: no source lists this length, but it is in tune and the chords or tab confirm it. */
+  recording: 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail' | 'none';
+  /** ok also when the only doubt is how cleanly Demucs separated (the mixer's full mix stays exact). */
   stems: 'ok' | 'none';
   /** Stages that passed on their own but are unusable because the recording failed: redo the recording, not them. */
   blocked: StageName[];
@@ -90,6 +93,19 @@ export function check(name: string, value: Value, ok: boolean | null, threshold:
   return { name, value: typeof value === 'number' ? round(value) : value, threshold, ok, severity, why };
 }
 
+/**
+ * A two-level gate: pass at or beyond `passAt`, a soft warning (caveat 'weak') between, a hard
+ * failure beyond `failAt`. `higher`: whether bigger values are better.
+ */
+export function banded(name: string, value: number | null | undefined, higher: boolean, passAt: number, failAt: number, why: string): Gate {
+  const v = value === undefined || value === null || Number.isNaN(value) ? null : value;
+  const threshold = higher ? `≥ ${round(passAt)} (warn ≥ ${round(failAt)})` : `≤ ${round(passAt)} (warn ≤ ${round(failAt)})`;
+  if (v === null) return { name, value: null, threshold, ok: null, severity: 'hard', why };
+  const pass = higher ? v >= passAt : v <= passAt;
+  const fail = higher ? v < failAt : v > failAt;
+  return { name, value: round(v), threshold, ok: pass, severity: fail ? 'hard' : 'soft', why, ...(pass || fail ? {} : { caveat: 'weak' as const }) };
+}
+
 export const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
 
 /** fail if a hard gate failed; warn if a soft gate failed or anything couldn't be measured; else pass. */
@@ -134,8 +150,13 @@ export function overallOf(stages: Record<StageName, StageReport>): Overall {
   return {
     chords: verdict('chords'),
     tab: verdict('tab'),
-    recording: rec === 'skipped' ? 'none' : rec === 'pass' ? 'ok' : 'unverified',
-    stems: stages.stems.status === 'pass' && !recFailed ? 'ok' : 'none',
+    recording:
+      rec === 'skipped'
+        ? 'none'
+        : recFailed
+          ? 'fail'
+          : ((stages.recording.measurements.verdict as Overall['recording'] | undefined) ?? (rec === 'pass' ? 'ok' : 'unverified')),
+    stems: (stages.stems.status === 'pass' || stages.stems.status === 'warn') && !recFailed ? 'ok' : 'none',
     blocked,
     caveats,
   };

@@ -1,6 +1,6 @@
 /**
  * npm run song -- resolve "<artist>" "<title>" [--chords <UG url>] [--tab <songsterr/flat url>] [--audio <url>]
- * npm run song -- build <id>…
+ * npm run song -- build <id>… [--tab-part <n> --out <file>]   (a throwaway variant: another Songsterr part)
  * npm run song -- report [<id>…]
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -59,10 +59,20 @@ export async function main(argv: string[]) {
     for (const id of pos) {
       const t0 = Date.now();
       console.error(`${id}: building`);
-      const report = await buildSong(readRecipe(id), log);
-      write(reportFile(id), report);
+      const recipe = readRecipe(id);
+      // A throwaway variant: another part of the same tab, reported to --out (never to data/songs).
+      const variant = opt['tab-part'] !== undefined;
+      if (variant) {
+        if (!recipe.tab || recipe.tab.source !== 'songsterr') throw new Error('--tab-part needs a Songsterr tab in the recipe');
+        const n = Number(opt['tab-part']);
+        recipe.tab = { ...recipe.tab, partIndex: n, partName: `part ${n} (variant)`, url: recipe.tab.url.replace(/t\d+$/, `t${n}`), chosenBecause: 'variant from the command line' };
+      }
+      const report = await buildSong(recipe, log);
+      const out = variant ? resolve(opt.out || `${id}.tab-part-${opt['tab-part']}.report.json`) : reportFile(id);
+      if (variant) writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
+      else write(out, report);
       console.log(reportTable(report));
-      console.log(`(${Math.round((Date.now() - t0) / 1000)} s; data/songs/${id}.report.json)\n`);
+      console.log(`(${Math.round((Date.now() - t0) / 1000)} s; ${out})\n`);
     }
     return;
   }

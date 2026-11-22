@@ -3,7 +3,7 @@
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T01:55:40.170Z",
+  "builtAt": "2026-11-22T01:59:38.464Z",
   "recipeHash": "b77a7cc15874405a",
   "stages": {
     "reference": {
@@ -108,9 +108,22 @@
           ],
           "off": -0.002
         },
+        "nearestVersion": {
+          "source": "youtube",
+          "kind": "official video",
+          "durationSec": 244,
+          "count": 3,
+          "labels": [
+            "https://www.youtube.com/watch?v=L-iepu3EtyE",
+            "https://www.youtube.com/watch?v=jtMASLOhLK8",
+            "https://www.youtube.com/watch?v=N-IvW6J2e80"
+          ],
+          "off": -0.002
+        },
         "sha256": "6d3377537e2af5e1248b931190ea67e0aa632338fb8bf6e9e775b1ceac2958c8",
         "fileBytes": 2965743,
-        "cached": true
+        "cached": true,
+        "verdict": "ok"
       },
       "gates": [
         {
@@ -253,9 +266,9 @@
         {
           "name": "scan margin",
           "value": 0.108,
-          "threshold": "≥ 0.03",
+          "threshold": "≥ 0.03 (warn ≥ 0.02)",
           "ok": true,
-          "severity": "hard",
+          "severity": "soft",
           "why": "A clear winner: when two transpositions fit about as well, neither is trustworthy."
         },
         {
@@ -327,7 +340,7 @@
         }
       ],
       "message": "The tab couldn't be lined up: the aligner failed (TypeError: cannot unpack non-iterable NoneType object).",
-      "seconds": 5.8
+      "seconds": 6.2
     },
     "stems": {
       "status": "pass",
@@ -399,10 +412,10 @@
         {
           "name": "residual of the sum (dB)",
           "value": -20.45,
-          "threshold": "≤ -15",
+          "threshold": "≤ -15 (warn ≤ -8)",
           "ok": true,
-          "severity": "hard",
-          "why": "Six stems should add back up to the original."
+          "severity": "soft",
+          "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
         }
       ],
       "message": "The stems are split and add back up to the recording.",

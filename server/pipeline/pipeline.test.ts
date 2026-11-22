@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { canonicalJson, PIPELINE, recipeHash, validateRecipe, type Recipe, type ReferenceSource } from './recipe';
 import { consensus, knownVersions, largestCluster, matchVersion, musicbrainzReference, referenceOf, tempoMapLength, youtubeReference } from './reference';
 import { tempoGate } from './tempo';
-import { check, comparisonTable, gate, overallOf, reportTable, stageStatus, type Report, type StageReport } from './report';
+import { banded, check, comparisonTable, gate, overallOf, reportTable, stageStatus, type Report, type StageReport } from './report';
+import { contentPasses, finalizeRecording, tabGates } from './judge';
 import { appChordsPick, findSourcePick, scoreCandidates } from './select';
 import { declaredShift, headerHints, tuningOffset } from './sheetShift';
 
@@ -139,7 +140,7 @@ describe('gates', () => {
     // A recording with only one source to check against may still carry synced chords.
     expect(all('warn', st('pass'), st('warn', [gate('x', null, '>=', 1, '')]))).toMatchObject({ chords: 'synced', tab: 'unsynced', recording: 'unverified' });
     // A wrong recording poisons everything; stages that were fine on their own are "blocked", not failed.
-    expect(all('fail', st('pass'), st('fail'))).toMatchObject({ chords: 'unsynced', tab: 'unsynced', recording: 'unverified', stems: 'none', blocked: ['chords'] });
+    expect(all('fail', st('pass'), st('fail'))).toMatchObject({ chords: 'unsynced', tab: 'unsynced', recording: 'fail', stems: 'none', blocked: ['chords'] });
     expect(all('skipped', st('skipped'), st('skipped'))).toMatchObject({ chords: 'none', tab: 'none', recording: 'none' });
   });
   it('says "synced, beats unreliable" when only the beat grid is off', () => {
@@ -315,5 +316,87 @@ describe('report tables', () => {
     expect(row).toMatch(/0\.2 ok\s+0\.05 FAIL/);
     expect(t.split('\n').find((l) => l.startsWith('overall.chords'))).toMatch(/synced\s+unsynced/);
     expect(t.split('\n')[0]).toMatch(/gate\s+threshold\s+song-a\s+song-b/);
+  });
+});
+
+describe('two-level gates', () => {
+  it('passes, warns in the band, fails beyond it', () => {
+    expect(banded('margin', 0.036, true, 0.03, 0.02, '')).toMatchObject({ ok: true, severity: 'soft' });
+    expect(banded('margin', 0.025, true, 0.03, 0.02, '')).toMatchObject({ ok: false, severity: 'soft', caveat: 'weak' });
+    expect(banded('margin', 0.011, true, 0.03, 0.02, '')).toMatchObject({ ok: false, severity: 'hard' });
+    expect(banded('residual', -25, false, -15, -8, '')).toMatchObject({ ok: true });
+    expect(banded('residual', -14.8, false, -15, -8, '')).toMatchObject({ ok: false, severity: 'soft' });
+    expect(banded('residual', -6, false, -15, -8, '')).toMatchObject({ ok: false, severity: 'hard' });
+    expect(banded('residual', null, false, -15, -8, '').ok).toBeNull();
+  });
+});
+
+describe('tab placement', () => {
+  const bars = (first: number, n: number, barSec: number) => Array.from({ length: n }, (_, i) => first + i * barSec);
+  it('catches a part shifted off the end of the recording (Wicked Game bass, Songsterr part 6)', () => {
+    // Numbers measured on that part (no tab content): bars from 34.1 s, 135 bars of 4 beats at
+    // 0.5341 s a beat, ending at 319.5 s on a 290.3 s recording; the tab's own length 292.5 s.
+    const r = tabGates({
+      melody: 'instrument',
+      quality: { beatGrid: { offsetBeats: 64 }, onsetWithin60ms: 0.434 },
+      bars: bars(34.11, 135, 4 * 0.5341),
+      lastBarBeats: 4,
+      secondsPerBeat: 0.5341,
+      durationSec: 290.3,
+      ownLengthSec: 292.5,
+    });
+    const g = Object.fromEntries(r.gates.map((x) => [x.name, x]));
+    expect(g['tab inside the recording'].ok).toBe(false);
+    expect(g['onsetWithin60ms'].ok).toBe(false);
+    expect(g['beat grid locked'].ok).toBe(true);
+    // Its length is right, only its place is wrong: the span gate alone would not catch it.
+    expect(g["span vs tab's own length"].ok).toBe(true);
+    expect(stageStatus(r.gates)).toBe('fail');
+  });
+  it('passes a part that sits inside the recording', () => {
+    const r = tabGates({ melody: 'instrument', quality: { beatGrid: { offsetBeats: 0 }, onsetWithin60ms: 0.8 }, bars: bars(0.1, 133, 2.136), lastBarBeats: 4, secondsPerBeat: 0.534, durationSec: 290.3, ownLengthSec: 292.5 });
+    expect(stageStatus(r.gates)).toBe('pass');
+  });
+  it('judges a sung part by its pitch', () => {
+    const r = tabGates({ melody: 'voice', quality: { sungPitchMatch: 0.73 }, bars: bars(49, 29, 3), lastBarBeats: 4, secondsPerBeat: 0.75, durationSec: 280, ownLengthSec: null });
+    expect(r.gates.map((x) => x.name)).toEqual(['sungPitchMatch', 'tab inside the recording']);
+    expect(stageStatus(r.gates)).toBe('pass');
+  });
+});
+
+describe('the recording verdict', () => {
+  const recStage = (lengthOk: boolean, tuning: number, nearestOff: number, extra: StageReport['gates'] = []): StageReport => {
+    const gates = [check('matches a known version', 'x', lengthOk, '', ''), gate('tuning offset |semitones|', tuning, '<', 0.12, ''), ...extra];
+    return { status: stageStatus(gates), measurements: { nearestVersion: { off: nearestOff } }, gates, message: '', seconds: 0 };
+  };
+  const content = (ok: boolean): StageReport => {
+    const gates = [gate('fit − evenlySpread', ok ? 0.2 : 0.05, '>=', 0.12, ''), { ...gate('tempo vs reference', 0, '>=', 1, '', 'soft'), caveat: 'beats' as const }];
+    return { status: stageStatus(gates), measurements: {}, gates, message: '', seconds: 0 };
+  };
+  it('is ok when it matches a known version and is in tune', () => {
+    const r = recStage(true, 0.06, 0.002);
+    expect(finalizeRecording(r, content(false), undefined)).toBe('ok');
+  });
+  it('takes an unlisted cut when it is in tune, close, and the content confirms it (Nirvana)', () => {
+    const r = recStage(false, 0.1, -0.032);
+    expect(finalizeRecording(r, content(true), content(true))).toBe('ok-unlisted-cut');
+    expect(r.status).toBe('warn');
+    expect(r.measurements.clearedBy).toEqual(['chords pass every gate at the declared shift', 'tab passes every gate']);
+    expect(overallOf({ reference: content(true), recording: r, chords: content(true), tab: content(true), stems: content(true) }).recording).toBe('ok-unlisted-cut');
+  });
+  it('fails without content evidence, out of tune, or too far off', () => {
+    expect(finalizeRecording(recStage(false, 0.1, -0.032), content(false), undefined)).toBe('fail'); // in tune and close is not enough
+    expect(finalizeRecording(recStage(false, 0.19, -0.056), content(true), undefined)).toBe('fail'); // Never Too Late: out of tune
+    expect(finalizeRecording(recStage(false, 0.01, -0.373), content(true), undefined)).toBe('fail'); // Iss Tarah: a remix
+    expect(finalizeRecording(recStage(false, 0.05, -0.03, [gate('loudness (dBFS RMS)', -50, '>=', -35, '')]), content(true), undefined)).toBe('fail');
+  });
+  it('is unverified with nothing to check against', () => {
+    const gates = [check('matches a known version', null, null, '', '', 'soft'), gate('tuning offset |semitones|', 0.01, '<', 0.12, '')];
+    expect(finalizeRecording({ status: stageStatus(gates), measurements: {}, gates, message: '', seconds: 0 }, undefined, undefined)).toBe('unverified');
+  });
+  it('counts content evidence only from measured, passing hard gates', () => {
+    expect(contentPasses(content(true))).toBe(true);
+    expect(contentPasses(content(false))).toBe(false);
+    expect(contentPasses({ status: 'skipped', measurements: {}, gates: [], message: '', seconds: 0 })).toBe(false);
   });
 });
