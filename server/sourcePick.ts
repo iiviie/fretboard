@@ -209,6 +209,8 @@ export interface ScoredHit {
    * artist's official video, 3 anyone else's upload on either site.
    */
   sourceTier: 0 | 1 | 2 | 3;
+  /** A YouTube hit's channel is marked verified (from the search). */
+  channelIsVerified?: boolean;
 }
 
 /** The download-order tier of a hit (ScoredHit.sourceTier). */
@@ -263,6 +265,7 @@ export function scoreCandidates(hits: ScHit[], artist: string, title: string): S
         uploaderSlug: prov.uploaderSlug,
         source: h.source ?? 'soundcloud',
         sourceTier: sourceTierOf(h, prov.provenance),
+        ...(h.source === 'youtube' ? { channelIsVerified: h.channel_is_verified === true } : {}),
       };
     })
     .sort((x, y) => Number(!!x.rejected) - Number(!!y.rejected) || y.score - x.score);

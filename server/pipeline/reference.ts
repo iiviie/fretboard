@@ -237,11 +237,18 @@ export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOL
       const official = g.filter((x) => /official/.test(x.kind));
       if (s.source === 'youtube' && !official.length && g.length < 2) continue;
       const kinds = [...new Set((official.length ? official : g).map((x) => x.kind))];
-      out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: g.length, labels: [...new Set(g.map((x) => x.label).filter(Boolean))].slice(0, 3) });
+      out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: g.length, labels: byCount(g.map((x) => x.label).filter(Boolean)).slice(0, 3) });
     }
   }
   return out;
 }
+
+/** Distinct values, the most frequent first (ties in order of first appearance): a group's release titles. */
+const byCount = (xs: string[]) => {
+  const n = new Map<string, number>();
+  for (const x of xs) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)!);
+};
 
 /** A MusicBrainz recording that is part of a DJ mix, megamix, non-stop or remix compilation. */
 export const isMixRelease = (kind: string, label: string) =>

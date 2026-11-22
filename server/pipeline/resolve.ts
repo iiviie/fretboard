@@ -216,9 +216,12 @@ async function resolveRecording(
   if (h.source === 'youtube') {
     // The video, its channel (as its own page names it) and the format taken, as downloadYouTube recorded them.
     const y = JSON.parse(readFileSync(c.chosen.file.replace(/\.m4a$/, '.json'), 'utf8')).youtube as YouTubeSource;
-    const cp = youtubeChannelProvenance(y.channel, artist, y.channelIsVerified);
+    // The verified mark as the video's page gave it, else as the search did (a candidate downloaded
+    // before the mark was recorded has none in its .json).
+    const verified = y.channelIsVerified ?? h.channelIsVerified ?? false;
+    const cp = youtubeChannelProvenance(y.channel, artist, verified);
     const { url: _u, title: _t, durationSec: _d, ...pin } = y;
-    Object.assign(rec, { uploader: y.channel || rec.uploader, provenance: cp.provenance, uploaderSlug: y.channelId, youtube: { ...pin, channelProvenance: cp.provenance, channelKind: cp.kind } });
+    Object.assign(rec, { uploader: y.channel || rec.uploader, provenance: cp.provenance, uploaderSlug: y.channelId, youtube: { ...pin, channelIsVerified: verified, channelProvenance: cp.provenance, channelKind: cp.kind } });
   }
   return { recording: { ...rec, sources } };
 }
