@@ -138,8 +138,8 @@ export function whenHuman(): Promise<void> {
 export function needHuman(): Promise<void> {
   if (!state.gate || state.me?.human) set({ gate: true, me: state.me ? { ...state.me, human: false } : null });
   const wait = whenHuman();
-  // The site key comes with /api/me: ask for it if it isn't known yet.
-  if (!state.me?.turnstileSiteKey) void loadMe(true);
+  // Ask again who this is: the site key comes with it (and the cookie may be fine after all).
+  void loadMe(true);
   return wait;
 }
 

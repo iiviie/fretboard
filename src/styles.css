@@ -173,13 +173,34 @@ kbd {
   gap: 14px;
 }
 
+.top-nav > *,
+.top-nav .link {
+  white-space: nowrap;
+}
+
+/* A phone: no keyboard for ⌘K, a little less air, and "sign out" takes the name's place while offered. */
+@media (max-width: 480px) {
+  .top-nav {
+    gap: 16px;
+  }
+
+  .top-nav kbd {
+    display: none;
+  }
+
+  .account .hint-anchor:has(.link.on) {
+    display: none;
+  }
+}
+
 .link.on {
   color: var(--text-hi);
 }
 
 /* The human check, in place of the page: one dim line, centred, the widget under it when it asks. */
 .human-check {
-  min-height: 60vh;
+  /* The window less the app bar and some air: the line sits about in the middle. */
+  min-height: calc(100dvh - 150px);
   display: flex;
   flex-direction: column;
   align-items: center;

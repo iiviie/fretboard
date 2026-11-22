@@ -146,6 +146,7 @@ export const formatLevels = (g: Levels) => STEMS.map((s) => `${s}:${+g[s].toFixe
 
 export type MixFormat = 'm4a' | 'wav';
 
+/** The local server's mix render (gone on the public site: the app renders mixes itself, src/lib/mixdown.ts). */
 export const mixUrl = (trackId: string, mix: Mix, format: MixFormat = 'm4a') =>
   `/api/mix/${trackId}?levels=${encodeURIComponent(formatLevels(gains(mix)))}&format=${format}`;
 
