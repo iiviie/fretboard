@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { fetchTab, searchTabs } from '../lib/api';
+import { fetchTab } from '../lib/api';
 import { parseRoute } from '../lib/routes';
 import { songFromUG, type Song } from '../lib/song';
-import { chordSyncRequest, syncRequest, type ChordSync } from '../lib/track';
-import { groupHits } from '../lib/ugSearch';
-import { matchSong } from '../lib/sheetMatch';
+import { playFor, type CatalogEntry } from '../lib/songs';
+import type { ChordSync } from '../lib/track';
 
 export interface ChordSheet {
   song: Song;
@@ -12,59 +11,46 @@ export interface ChordSheet {
 }
 
 /**
- * Where the sheet is: 'waiting' for the recording to be found (it's lined up with that), 'pending'
- * while it's fetched and lined up, 'ready', or 'failed' (no sheet, no recording, or the lookup or
- * the alignment went wrong). Space for its chords and words is kept only while it may still come.
+ * Where the sheet is: 'waiting' (the tab doesn't follow the recording yet), 'pending' while it's
+ * fetched, 'ready', or 'failed' (no sheet, or its chords aren't lined up with the recording).
+ * Space for its chords and words is kept only while it may still come.
  */
 export type ChordSheetState = 'waiting' | 'pending' | 'ready' | 'failed';
 
 /**
- * A tab's chord sheet, lined up with the same recording the tab plays: the
- * learning list's chords view when there is one, else the best Ultimate Guitar
- * chords of the same song by the same artist (lib/sheetMatch), else none. It asks the aligner exactly what the chords page asks, so the times
- * agree with that page (and come straight from the server's cache).
- * Nothing found is fine: it stays null, and says so (`state`). `noTrack`: the recording's lookup
- * is over and found nothing, so no sheet can be lined up.
+ * A tab's chord sheet on the same recording: the catalog song's checked sheet with the alignment
+ * its build measured (/api/songs/<id>/play?view=chords), so the chord names and words over the
+ * tab are where the gates checked them. A song whose chords weren't lined up shows none.
+ * `following`: the tab itself follows the recording (otherwise there is nothing to place them on).
  */
-export function useChordSheet(
-  trackId: string | null,
-  artist: string,
-  title: string,
-  chordsHref?: string,
-  noTrack = false,
-): { sheet: ChordSheet | null; state: ChordSheetState } {
+export function useChordSheet(entry: CatalogEntry | null, following: boolean): { sheet: ChordSheet | null; state: ChordSheetState } {
   const [sheet, setSheet] = useState<ChordSheet | null>(null);
   const [state, setState] = useState<ChordSheetState>('waiting');
+  const id = entry?.id ?? null;
+  const chords = entry?.views.find((v) => v.label === 'chords')?.href ?? null;
+  const usable = !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords);
   useEffect(() => {
-    if (!trackId) {
-      setState(noTrack ? 'failed' : 'waiting');
+    if (!id || !chords || !usable) {
+      setSheet(null);
+      setState(entry ? 'failed' : 'waiting');
+      return;
+    }
+    if (!following) {
+      setState('waiting');
       return;
     }
     const ctl = new AbortController();
     setState('pending');
     (async () => {
-      let url: string | undefined;
-      const r = chordsHref ? parseRoute(chordsHref) : null;
-      if (r?.name === 'ug') url = r.url;
-      if (!url) {
-        const { results } = await searchTabs(`${artist} ${title}`, 1, ctl.signal);
-        // The same song by the same artist, or nothing: never another song's chords and words.
-        url = matchSong(groupHits(results), artist, title)?.views.find((v) => v.label === 'chords')?.hit.url;
-      }
-      if (!url) {
-        if (!ctl.signal.aborted) setState('failed');
-        return;
-      }
-      const song = songFromUG(await fetchTab(url, ctl.signal));
-      const sync = await syncRequest<ChordSync>({ track: trackId, ...chordSyncRequest(song) }, ctl.signal);
+      const r = parseRoute(chords);
+      if (r.name !== 'ug') throw new Error('no sheet');
+      const [play, raw] = await Promise.all([playFor(id, 'chords', undefined, ctl.signal), fetchTab(r.url, ctl.signal)]);
       if (ctl.signal.aborted) return;
-      setSheet({ song, sync });
+      if (!play.sync || play.follow === 'none') return setState('failed');
+      setSheet({ song: songFromUG(raw), sync: play.sync as ChordSync });
       setState('ready');
-    })().catch(() => {
-      // No chords is fine: say so, so nothing waits for them.
-      if (!ctl.signal.aborted) setState('failed');
-    });
+    })().catch(() => !ctl.signal.aborted && setState('failed'));
     return () => ctl.abort();
-  }, [trackId, artist, title, chordsHref, noTrack]);
+  }, [id, chords, usable, following]); // eslint-disable-line react-hooks/exhaustive-deps
   return { sheet, state };
 }

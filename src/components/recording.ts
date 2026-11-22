@@ -41,50 +41,92 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../lib/audio';
 import * as M from '../lib/stems';
 import { STEMS, type Levels, type Mix, type MixFormat, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { audioUrl, findTrack, splitStems, stemsKnownReady, stemStatus, syncRequest, trackIdOf, type Track } from '../lib/track';
+import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, requestSong, shownFor, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
+import { audioUrl, splitStems, stemsKnownReady, stemStatus, trackIdOf } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 
-/** Find a song's recording, then ask the server to line `request` up with it. */
-// Recordings already found this session, so another version or part of the same song knows its
-// recording (and its mixer) straight away instead of starting from nothing.
-const found = new Map<string, Track>();
-
-export function useSyncedTrack<T>(artist: string, title: string, request: object | null, enabled = true) {
-  const foundKey = `${artist}\n${title}`;
-  const [track, setTrack] = useState<Track | null>(() => found.get(foundKey) ?? null);
-  const [sync, setSync] = useState<T | null>(null);
-  const [status, setStatus] = useState<SyncStatus>(enabled ? 'finding' : 'none');
-  const [error, setError] = useState<string | null>(null);
-  const key = JSON.stringify(request);
+/**
+ * What a song page plays and follows (src/lib/songs.ts). Only a catalog song's checked sheet or
+ * part follows the recording, with exactly the alignment its build measured (/api/songs/<id>/play).
+ * Anything else shows its sheet and plays with the synth, and can be lined up on request.
+ *
+ *   const s = useSongSync<ChordSync>(source, 'chords', artist, title)
+ *   s.track / s.sync / s.status      as before ('ready': the recording can play; sync may be null)
+ *   s.state / s.shown                the page state and what it may claim (shownFor)
+ *   s.entry / s.pinned               the catalog song, and whether this is its checked view
+ *   s.lineUp(links, refresh?)        request it (the exact sheet / tab looked at); progress in s.shown
+ */
+export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true) {
+  const [state, setState] = useState<PageState>({ kind: 'loading' });
+  const [match, setMatch] = useState<{ entry: CatalogEntry; pinned: boolean } | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const key = `${JSON.stringify(source)}|${view}|${part ?? ''}|${artist}|${title}|${nonce}|${enabled}`;
 
   useEffect(() => {
-    if (!enabled || !request) {
-      setStatus('none');
+    const ctl = new AbortController();
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const alive = () => !ctl.signal.aborted;
+    /** Follow a job until it ends; then look again from the start. */
+    const follow = async (job: JobView, as: (j: JobView) => PageState) => {
+      let j = job;
+      while (alive() && (j.state === 'queued' || j.state === 'running')) {
+        setState(as(j));
+        await wait(2000);
+        if (!alive()) return;
+        j = await jobStatus(j.id, ctl.signal);
+      }
+      if (!alive()) return;
+      if (j.state === 'failed' && j.kind === 'request') return setState({ kind: 'error', message: j.error ?? 'couldn’t be lined up' });
+      await loadCatalog(true);
+      setNonce((n) => n + 1);
+    };
+    if (!enabled) {
+      setState({ kind: 'off' });
       return;
     }
-    const ctl = new AbortController();
-    setStatus('finding');
-    findTrack(artist, title, ctl.signal)
-      .then((t) => {
-        found.set(foundKey, t);
-        setTrack(t);
-        setStatus('syncing');
-        return syncRequest<T>({ track: t.id, ...request }, ctl.signal);
-      })
-      .then((s) => {
-        setSync(s);
-        setStatus('ready');
-      })
-      .catch((e) => {
-        if (ctl.signal.aborted) return;
-        setError(e.message);
-        setStatus('none');
-      });
+    (async () => {
+      setState({ kind: 'loading' });
+      const cat = await loadCatalog();
+      if (!alive()) return;
+      const m = matchPage(cat.songs, source, artist, title);
+      setMatch(m);
+      // A request for this song running (from this page, the request form, or another tab).
+      const running = cat.jobs.find((j) => (j.state === 'queued' || j.state === 'running') && loose(j.artist) === loose(artist) && loose(j.title) === loose(title));
+      const mine = jobFor(artist, title);
+      const job = running ?? (mine ? await jobStatus(mine.id, ctl.signal).catch(() => null) : null);
+      if (job && job.kind === 'request' && (job.state === 'queued' || job.state === 'running')) return follow(job, (j) => ({ kind: 'requesting', job: j }));
+      if (!m) return setState({ kind: 'new' });
+      if (!m.pinned) return setState({ kind: 'unchecked', entry: m.entry });
+      const play = await playFor(m.entry.id, view, part, ctl.signal);
+      if (!alive()) return;
+      if (play.preparing) return follow(play.preparing, (j) => ({ kind: 'checked', play: { ...play, preparing: j } }));
+      setState({ kind: 'checked', play });
+    })().catch((e) => alive() && setState({ kind: 'error', message: e.message }));
     return () => ctl.abort();
-  }, [artist, title, key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { track, sync, status, error };
+  const lineUp = useCallback(
+    (links: { chordsUrl?: string; tabUrl?: string }, refresh?: string[]) => {
+      setState({ kind: 'loading' });
+      requestSong({ artist, title, ...links, refresh })
+        .then((r) => {
+          if (r.job) rememberJob(r.job);
+          return loadCatalog(true);
+        })
+        .then(() => setNonce((n) => n + 1))
+        .catch((e) => setState({ kind: 'error', message: e.message }));
+    },
+    [artist, title],
+  );
+
+  const shown = shownFor(view, state);
+  const play = state.kind === 'checked' ? state.play : null;
+  const track = play?.track ?? null;
+  if (track) stemsKnownReady.set(track.id, !!track.stemsReady);
+  const sync = (shown.follows ? (play?.sync as T) : null) ?? null;
+  const status: SyncStatus = shown.plays && track ? 'ready' : shown.pending ? 'finding' : 'none';
+  return { track, sync, status, state, shown, entry: match?.entry ?? null, pinned: !!match?.pinned, lineUp, error: state.kind === 'error' ? state.message : null };
 }
 
 export interface Stems {

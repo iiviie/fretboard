@@ -95,17 +95,20 @@ export function Seg<T extends string | number>({
   onChange,
   label,
   render,
+  disabled,
 }: {
   options: readonly T[];
   value: T;
   onChange: (v: T) => void;
   label?: string;
   render?: (v: T) => React.ReactNode;
+  /** Words that can't be chosen now (no recording): shown, but quieter and not clickable. */
+  disabled?: readonly T[];
 }) {
   return (
     <div className="opts" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} onClick={() => onChange(o)}>
+        <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} disabled={disabled?.includes(o)} onClick={() => onChange(o)}>
           {render ? render(o) : String(o)}
         </button>
       ))}

@@ -1,0 +1,278 @@
+/**
+ * The song catalog as the app sees it (server/songs): which songs are checked, what a page may
+ * claim about following the recording, and song requests. `shownFor` is the one place a verdict
+ * becomes behaviour and words on a page.
+ */
+import type { Track } from './track';
+
+export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'synced-approx' | 'unsynced' | 'none';
+export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail' | 'none';
+export interface Verdicts {
+  chords: SyncVerdict;
+  tab: SyncVerdict;
+  recording: RecordingVerdict;
+  stems: 'ok' | 'none';
+}
+export interface SongView {
+  label: 'chords' | 'tab';
+  href: string;
+  from: string;
+}
+export interface CatalogEntry {
+  id: string;
+  artist: string;
+  title: string;
+  views: SongView[];
+  verdicts: Verdicts;
+  note: string | null;
+  /** A job working on this song now. */
+  job: string | null;
+}
+export interface PartInfo {
+  index: number;
+  name: string;
+  instrument: string;
+  vocal: boolean;
+  checked: boolean;
+}
+export interface Fix {
+  stage: 'recording' | 'chords' | 'tab';
+  text: string;
+  needs: 'audio' | 'chords' | 'tab';
+}
+export interface SongDetail extends CatalogEntry {
+  builtAt: string | null;
+  reasons: { recording: string; chords: string; tab: string; stems: string };
+  chosen: {
+    recording: { title: string; uploader: string; url: string; durationSec: number; why: string; origin: string } | null;
+    chords: { url: string; version: number | null; capo: number; soundingShift: number; why: string } | null;
+    tab: { source: 'songsterr' | 'flat'; id: string; partIndex: number; partName: string; url: string; tempoScale: number; why: string; parts: PartInfo[] } | null;
+  };
+  fixes: Fix[];
+}
+
+export const STAGES = ['reference', 'recording', 'stems', 'chords', 'tab'] as const;
+export type StageName = (typeof STAGES)[number];
+export interface JobView {
+  id: string;
+  kind: 'request' | 'build';
+  songId: string;
+  artist: string;
+  title: string;
+  state: 'queued' | 'running' | 'done' | 'failed';
+  createdAt: number;
+  stages: Record<StageName, { state: 'waiting' | 'active' | 'done' | 'failed' | 'skipped'; line: string }>;
+  text: string;
+  position: number;
+  verdicts?: Verdicts;
+  fixes?: Fix[];
+  error?: string;
+  notes?: string[];
+  /** The song's id once it is in the catalog. */
+  song: string | null;
+  request?: { chordsUrl?: string; tabUrl?: string; audioUrl?: string; audioUpload: boolean; refresh: string[] };
+}
+
+export type Follow = 'synced' | 'beats-unreliable' | 'approx' | 'none';
+export interface Play {
+  track: Track | null;
+  sync: unknown | null;
+  follow: Follow;
+  why: string | null;
+  unchecked?: boolean;
+  preparing?: JobView;
+  recording: RecordingVerdict;
+}
+
+/* ---------------- requests to the server ---------------- */
+
+async function json<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => ({ error: 'Bad response from server' }));
+  if (!res.ok) throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { field: body.field as string | undefined, status: res.status });
+  return body as T;
+}
+
+let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
+/** The catalog (fetched once; `fresh` asks again, after a request finishes). */
+export function loadCatalog(fresh = false) {
+  if (!catalogP || fresh) {
+    catalogP = fetch('/api/songs').then((r) => json<{ songs: CatalogEntry[]; jobs: JobView[] }>(r));
+    catalogP.catch(() => (catalogP = null));
+  }
+  return catalogP;
+}
+export const songDetail = (id: string, signal?: AbortSignal) => fetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
+export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal) =>
+  fetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}`, { signal }).then((r) => json<Play>(r));
+export const jobStatus = (id: string, signal?: AbortSignal) => fetch(`/api/songs/jobs/${id}`, { signal }).then((r) => json<JobView>(r));
+
+export interface RequestBody {
+  artist: string;
+  title: string;
+  chordsUrl?: string;
+  tabUrl?: string;
+  audioUrl?: string;
+  audioUpload?: string;
+  refresh?: string[];
+}
+export const requestSong = (b: RequestBody) =>
+  fetch('/api/songs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) =>
+    json<{ job?: JobView; song?: string; existing?: boolean }>(r),
+  );
+
+/** Send a dropped file; `progress` 0..1 as it goes up. */
+export function uploadAudio(file: File, progress: (f: number) => void): Promise<{ upload: string; name: string; durationSec: number }> {
+  return new Promise((ok, fail) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/songs/uploads?name=${encodeURIComponent(file.name.slice(0, 200))}`);
+    x.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total);
+    x.onload = () => {
+      let body: any = {};
+      try {
+        body = JSON.parse(x.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (x.status >= 200 && x.status < 300) ok(body);
+      else fail(new Error(body.error || `upload failed (${x.status})`));
+    };
+    x.onerror = () => fail(new Error('the upload was cut off'));
+    x.send(file);
+  });
+}
+
+/* ---------------- which catalog song a page is ---------------- */
+
+/** Names compared loosely, any script (so "Iss Tarah" and "iss  tarah!" match, and Devanagari too). */
+export const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string } | { kind: 'other' };
+
+/** The catalog song a page shows, and whether it shows the pinned sheet / part (the one the gates measured). */
+export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string, title: string): { entry: CatalogEntry; pinned: boolean } | null {
+  for (const e of songs) {
+    for (const v of e.views) {
+      const r = v.href;
+      if (src.kind === 'ug' && v.label === 'chords' && r === `#/tab?url=${encodeURIComponent(src.url)}`) return { entry: e, pinned: true };
+      if (src.kind === 'songsterr' && v.label === 'tab') {
+        const m = /^#\/songsterr\/(\d+)(?:\?part=(\d+))?$/.exec(r);
+        if (m && Number(m[1]) === src.id) return { entry: e, pinned: src.part === undefined || Number(m[2]) === src.part };
+      }
+      if (src.kind === 'flat' && v.label === 'tab' && r.startsWith(`#/score/${src.id}`)) return { entry: e, pinned: true };
+    }
+  }
+  const a = loose(artist);
+  const t = loose(title);
+  const e = songs.find((s) => loose(s.artist) === a && loose(s.title) === t);
+  return e ? { entry: e, pinned: false } : null;
+}
+
+/* ---------------- verdict → what the page does and says ---------------- */
+
+export type PageState =
+  /** Nothing to line up on this page (a UG tab page, a demo). */
+  | { kind: 'off' }
+  | { kind: 'loading' }
+  /** A catalog song's checked sheet / part, with what /play said. */
+  | { kind: 'checked'; play: Play }
+  /** A catalog song, but another sheet version or tab part than the one checked. */
+  | { kind: 'unchecked'; entry: CatalogEntry }
+  /** Not in the catalog: the sheet and the synth, and an offer to line it up. */
+  | { kind: 'new' }
+  /** A request to line this song up is running. */
+  | { kind: 'requesting'; job: JobView }
+  | { kind: 'error'; message: string };
+
+export interface Shown {
+  /** The recording can play. */
+  plays: boolean;
+  /** The page follows it (chord, bar, notes move with it). */
+  follows: boolean;
+  /** Beat dots and the strum arrow light with the beat. */
+  beats: boolean;
+  /** Dim words beside the tempo. */
+  meta: string | null;
+  /** The status slot: short, one line. */
+  status: string | null;
+  /** The same, shorter still, for when the line has no room. */
+  statusShort: string | null;
+  /** The fuller reason, on hover. */
+  statusHint: string | null;
+  /** The status is work in progress (pulses). */
+  pending: boolean;
+  /** Beside "recording ↗" in the setup. */
+  recordingNote: string | null;
+  /** What the setup's recording line offers. */
+  offer: 'line-up' | 'check' | 'add-recording' | 'another-sheet' | null;
+}
+
+const NOTHING: Shown = { plays: false, follows: false, beats: false, meta: null, status: null, statusShort: null, statusHint: null, pending: false, recordingNote: null, offer: null };
+
+export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
+  switch (s.kind) {
+    case 'off':
+      return NOTHING;
+    case 'loading':
+      return { ...NOTHING, status: 'finding the recording…', pending: true };
+    case 'error':
+      return { ...NOTHING, status: s.message, statusHint: s.message };
+    case 'new':
+      return { ...NOTHING, offer: 'line-up' };
+    case 'unchecked':
+      return { ...NOTHING, status: 'not checked against the recording', statusShort: 'not checked', statusHint: `The checked ${view === 'chords' ? 'sheet' : 'part'} is the one the song's list links to; this one hasn't been lined up and checked.`, offer: 'check' };
+    case 'requesting':
+      return { ...NOTHING, status: s.job.state === 'queued' && s.job.position > 0 ? `waiting · ${s.job.position} song${s.job.position > 1 ? 's' : ''} ahead` : s.job.text, pending: true };
+    case 'checked': {
+      const p = s.play;
+      const recordingNote = p.recording === 'ok-unlisted-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null;
+      if (p.preparing) return { ...NOTHING, status: p.preparing.state === 'queued' && p.preparing.position > 0 ? `waiting to line it up · ${p.preparing.position} ahead` : p.preparing.text, pending: true, recordingNote };
+      if (!p.track) {
+        if (p.recording === 'none' || p.recording === 'fail') return { ...NOTHING, statusHint: p.why, offer: 'add-recording' };
+        return { ...NOTHING, status: p.why ?? 'the recording isn’t here', statusHint: p.why };
+      }
+      if (p.follow === 'none') {
+        const status = p.unchecked
+          ? 'not checked against the recording'
+          : view === 'chords'
+            ? 'not lined up with this recording · try another version'
+            : 'not lined up with this recording · synth plays it in time';
+        const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · synth plays it in time';
+        return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
+      }
+      const meta = p.follow === 'beats-unreliable' ? 'beats unchecked' : p.follow === 'approx' ? 'timing approximate' : null;
+      return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, statusHint: p.why, recordingNote };
+    }
+  }
+}
+
+/** A request link prefilled for this song (and the exact sheet / tab being looked at). */
+export function requestHref(o: { artist: string; title: string; chordsUrl?: string; tabUrl?: string; refresh?: string[]; focus?: 'audio' | 'chords' | 'tab' }) {
+  const q = new URLSearchParams({ artist: o.artist, title: o.title });
+  if (o.chordsUrl) q.set('chords', o.chordsUrl);
+  if (o.tabUrl) q.set('tab', o.tabUrl);
+  if (o.refresh?.length) q.set('refresh', o.refresh.join(','));
+  if (o.focus) q.set('focus', o.focus);
+  return `#/request?${q}`;
+}
+
+/* ---------------- jobs this browser started (re-attach after a reload) ---------------- */
+
+const KEY = 'fretboard.jobs';
+export function rememberJob(j: { id: string; artist: string; title: string }) {
+  try {
+    const all = recentJobs().filter((x) => x.id !== j.id);
+    localStorage.setItem(KEY, JSON.stringify([{ id: j.id, artist: j.artist, title: j.title, at: Date.now() }, ...all].slice(0, 12)));
+  } catch {
+    /* storage off */
+  }
+}
+export function recentJobs(): { id: string; artist: string; title: string; at: number }[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.id === 'string' && /^[0-9a-f]{16}$/.test(x.id)) : [];
+  } catch {
+    return [];
+  }
+}
+/** A job this browser started for the song with these names, if any. */
+export const jobFor = (artist: string, title: string) => recentJobs().find((j) => loose(j.artist) === loose(artist) && loose(j.title) === loose(title)) ?? null;

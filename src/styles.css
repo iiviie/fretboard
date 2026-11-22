@@ -2949,3 +2949,38 @@ button.step-val:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- verdicts on a song page (src/lib/songs.ts shownFor) ---------- */
+
+/* A word that can't be chosen now (record, with no recording): there, quieter, not a target. */
+.opts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.opts button:disabled:hover {
+  color: var(--sub);
+}
+
+/* The facts line is one line, always: the status at its end never wraps it to a second. */
+.facts {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.facts .hint-anchor {
+  display: inline;
+}
+
+/* A dim aside after a link ("recording ↗ · another cut"). */
+.dim-note {
+  color: var(--sub);
+  opacity: 0.8;
+}
+
+.setup-links .text-btn.link {
+  font-size: 12px;
+  padding: 0;
+  text-align: left;
+}

@@ -1,21 +1,22 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { learningFor } from '../data/library';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
 import { closedNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
-import { hrefFor } from '../lib/routes';
+import { hrefFor, parseRoute } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
 import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { audioUrl, beatClock, isPageUrl, notesSyncRequest, type NoteSync } from '../lib/track';
+import { audioUrl, beatClock, type NoteSync } from '../lib/track';
+import { songDetail, type SongDetail } from '../lib/songs';
+import { RecordingLine, StatusNote } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
-import { useFrames, useRecording, useSyncedTrack } from './recording';
+import { useFrames, useRecording, useSongSync } from './recording';
 import { lineAt, lyricAt, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
 import { END_SLACK, loopWraps, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
@@ -95,9 +96,23 @@ const chordWidth = (name: string) => name.length * 8.8 + 12;
 const linedUp = new Map<string, { bars: number[]; secondsPerBeat: number; contour: NoteSync['contour'] }>();
 
 function ScoreView({ score, href }: { score: Score; href: string }) {
-  const learning = learningFor(href);
-  const title = learning?.title ?? score.title.replace(/\s+tabs?$/i, '');
-  const artist = learning?.artist ?? score.artist;
+  /* ---------- the recording: only the catalog's checked part follows it, as its build measured ---------- */
+  const route = parseRoute(href);
+  const pageSource = route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
+  const ownTitle = score.title.replace(/\s+tabs?$/i, '');
+  const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, route.name === 'songsterr' ? score.part : undefined);
+  const entry = synced.entry;
+  // A catalog song keeps its name there, on every view.
+  const title = entry?.title ?? ownTitle;
+  const artist = entry?.artist ?? score.artist;
+  const shownState = synced.shown;
+  const [detail, setDetail] = useState<SongDetail | null>(null);
+  useEffect(() => {
+    if (!entry) return setDetail(null);
+    const ctl = new AbortController();
+    songDetail(entry.id, ctl.signal).then(setDetail, () => {});
+    return () => ctl.abort();
+  }, [entry?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [prefs, setPrefs] = useState<Prefs>(() => songPrefs<Prefs>('flat:' + score.id, { bpm: null, click: false, sound: 'recording', chords: true, lyrics: true }));
   useEffect(() => saveSongPrefs('flat:' + score.id, prefs), [score.id, prefs]);
   useEffect(() => pushRecent({ href, title, artist, type: 'tab' }), [href, title, artist]);
@@ -114,15 +129,18 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const sounding = useMemo(() => events.map((e, i) => ({ e, i })).filter((x) => !x.e.rest), [events]);
 
   /* ---------- the recording, with every tab note placed where it's really played ---------- */
-  const notesReq = useMemo(() => notesSyncRequest(score), [score]);
-  const synced = useSyncedTrack<NoteSync>(artist, learning?.title.replace(/\//g, ' ') ?? title, notesReq);
   const sync = synced.sync;
-  const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!sync;
+  /** The recording plays (the default when there is one). */
+  const recOn = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
+  /** …and the tab follows it: lined up and checked. */
+  const useRec = recOn && !!sync;
+  /** The recording plays on its own; the tab is read by hand (not lined up with it). */
+  const free = recOn && !sync;
   // While another part of the same song lines up, the recording's rows (the mixer) hold.
-  const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  const recRows = recOn || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
   // Still looking for the recording: the mixer's row keeps its place meanwhile.
   const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
-  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
+  const rec = useRecording(recOn && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
 
   // While this part lines up (half a minute the first time), the tape stays a tape: on the bar
   // times of a part of the same song already lined up (parts share their bars), else on the
@@ -175,8 +193,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const [now, setNow] = useState<{ bar: number; beat: number; ev: number; line: number; word: number; at: number; sung: boolean; section: string | null } | null>(null);
 
   /* ---------- the song's chord sheet on the same recording: its words, chords and key ---------- */
-  const chordsHref = learning?.views.find((v) => v.label === 'chords')?.href;
-  const { sheet, state: sheetState } = useChordSheet(synced.track?.id ?? null, artist, learning?.title ?? title, chordsHref, synced.status === 'none');
+  const chordsHref = entry?.views.find((v) => v.label === 'chords')?.href;
+  const { sheet, state: sheetState } = useChordSheet(entry, useRec);
   const lyrics = useMemo(() => (sheet ? sheetLyrics(sheet.song.sections, sheet.sync.changes) : null), [sheet]);
   // The sheet's chords at sounding pitch (its capo undone, no transposing): the tab is at real pitch.
   const marks = useMemo(() => {
@@ -369,7 +387,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   useEffect(() => {
     stopSynth();
     rec.pause();
-  }, [useRec]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [useRec, free]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /*
    * With the recording, the paused audio is where the page is: every cue (a clicked note, a bar,
@@ -406,6 +424,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   );
 
   const toggle = useCallback(() => {
+    if (free) {
+      // The record on its own: play / pause where it is; the tab's cue stays where you put it.
+      if (rec.playing) rec.pause();
+      else rec.play();
+      return;
+    }
     if (playing) {
       const l = lead.current;
       lead.current = null;
@@ -423,7 +447,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       }
       if (next !== cue) setCue(next, true);
     } else start(cue);
-  }, [playing, useRec, rec, stopSynth, score, start, cue, clock, inTab, barOf, setCue, scrub]);
+  }, [playing, free, useRec, rec, stopSynth, score, start, cue, clock, inTab, barOf, setCue, scrub]);
 
   const seek = useCallback(
     (e: ScoreEvent) => {
@@ -550,7 +574,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     },
   });
 
-  const mixing = useRec && rec.stems.active;
+  const mixing = recOn && rec.stems.active;
   useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -582,7 +606,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const tapeSpan = useMemo(() => (clock ? { from: clock.start, to: clock.end } : null), [clock]);
   const tapeLoop = useMemo(() => (loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null), [loop, clock]);
 
-  const views = learning?.views ?? [];
+  const views = entry?.views ?? [];
   const rails = useRails();
   const wide = rails !== 'none';
   const [setupOpen, toggleSetup] = useSetupRail(wide);
@@ -597,16 +621,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   useDismiss(!wide && adjust, () => setAdjust(false), panelRef, adjustRef);
   const bar = now ? now.bar : cueBar;
   const sectionNow = now ? now.section : sectionAtBar(cueBar);
-  const status =
-    prefs.sound === 'synth'
-      ? null
-      : synced.status === 'finding'
-        ? 'finding the recording…'
-        : synced.status === 'syncing'
-          ? 'placing every note on the recording (about a minute the first time)…'
-          : synced.status === 'none'
-            ? 'no recording found · synth plays the notation'
-            : null;
+  // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
+  const statusShown = prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
 
   // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
@@ -615,6 +631,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const facts = [
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     useRec && sync ? `${Math.round(sheet?.sync.tempo ?? 60 / sync.secondsPerBeat)} bpm` : `${bpm} bpm`,
+    useRec && shownState.meta,
     score.beatsPerBar !== 4 && `${score.beatsPerBar}/4`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
@@ -635,7 +652,17 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   };
   const dur = rec.duration;
   const timeline: Timeline =
-    useRec && clock
+    free
+      ? {
+          // The record on its own: the line is its time; the tab's cue is moved by hand.
+          duration: dur,
+          ready: dur > 0,
+          at: () => (dur ? rec.now() / dur : 0),
+          seek: (f) => rec.seek(f * dur),
+          describe: (f) => fmt(f * dur),
+          marks: [],
+        }
+      : useRec && clock
       ? {
           duration: dur,
           ready: dur > 0,
@@ -679,10 +706,17 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
   const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
+  // A catalog song's parts as its recipe lists them: the checked one first, the others saying they aren't.
+  const picks = useMemo(() => {
+    const all = (score.tracks ?? []).map((t, k) => ({ index: t.index, name: parts[k] }));
+    const checked = detail?.chosen.tab?.source === 'songsterr' ? detail.chosen.tab.partIndex : null;
+    if (checked === null || !all.some((p) => p.index === checked)) return all;
+    return [...all.filter((p) => p.index === checked), ...all.filter((p) => p.index !== checked).map((p) => ({ ...p, name: `${p.name} · unchecked` }))];
+  }, [score.tracks, parts, detail]);
   const partSelect = score.tracks && score.tracks.length > 1 && (
     <PartSelect
-      names={parts}
-      values={score.tracks.map((t) => t.index)}
+      names={picks.map((p) => p.name)}
+      values={picks.map((p) => p.index)}
       value={score.part ?? 0}
       onChange={(v) => (location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v))}
     />
@@ -716,11 +750,11 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         )}
         <SwipeRow mode={swipe} onChange={setSwipe} unit="note" />
       </Group>
-      <Group label="sound" aside={useRec && <MixLink stems={rec.stems} />}>
+      <Group label="sound" aside={recOn && <MixLink stems={rec.stems} />}>
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
-          <Seg label="Play" options={['recording', 'synth'] as const} value={useRec || synced.status !== 'none' ? prefs.sound : 'synth'} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
+          <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
-        {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
+        {recRows && <Mixer stems={rec.stems} waiting={!recOn} />}
         {!recRows && recPending && <MixPending />}
         {!recRows && !recPending && (
           <Row label="click" hint="A metronome tick on every beat.">
@@ -735,13 +769,15 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             {score.source?.name.toLowerCase() ?? 'tab source'} ↗
           </a>
         </Hint>
-        {synced.track && isPageUrl(synced.track.source.url) && (
-          <Hint text={<>The recording that plays: {synced.track.source.title}{synced.track.source.uploader && <> · {synced.track.source.uploader}</>}</>} side="right">
-            <a className="link" href={synced.track.source.url} target="_blank" rel="noreferrer">
-              recording ↗
-            </a>
-          </Hint>
-        )}
+        <RecordingLine
+          track={synced.track}
+          shown={shownState}
+          artist={score.artist}
+          title={ownTitle}
+          view="tab"
+          links={{ tabUrl: route.name === 'songsterr' ? `https://www.songsterr.com/a/wsa/song-tab-s${route.id}t${score.part ?? 0}` : route.name === 'flat' ? `https://flat.io/score/${route.id}` : undefined }}
+          onLineUp={synced.lineUp}
+        />
       </div>
     </div>
   );
@@ -770,8 +806,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         )}
         <p className="facts">
           {facts.join(' · ')}
-          {status && <span className={synced.status === 'none' ? '' : 'pulse'}> · {status}</span>}
-          {!useRec && !status && <span> · synth plays the notation’s rhythm</span>}
+          {statusShown && <StatusNote shown={statusShown} />}
+          {!recOn && !statusShown && <span> · synth plays the notation’s rhythm</span>}
         </p>
       </div>
 
@@ -816,10 +852,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       )}
 
       <Player
-        playing={playing}
+        playing={free ? rec.playing : playing}
         onToggle={toggle}
         right={
-          useRec ? (
+          recOn ? (
             <>
               <MixTag stems={rec.stems} />
               <Rate rate={rec.rate} onRate={rec.setRate} />
