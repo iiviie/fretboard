@@ -54,21 +54,21 @@ export function headerHints(content: string): HeaderHints {
   let tuning: number | null = null;
   const take = (m: RegExpExecArray | null) => (m ? (phrases.push(m[0].trim().slice(0, 40)), m) : null);
 
-  const noCapo = take(/\bno\s+capo\b|\bcapo\s*[:\-]?\s*(?:none|no|0)\b/i.exec(text));
-  const c = noCapo ? null : take(/\bcapo\b[^\n\d]{0,12}(\d{1,2})(?:st|nd|rd|th)?\b/i.exec(text)) ?? take(/\b(\d{1,2})(?:st|nd|rd|th)\s+fret\b[^\n]{0,10}\bcapo\b/i.exec(text));
+  const noCapo = take(/\bno[ \t]+capo\b|\bcapo[ \t]*[:\-]?[ \t]*(?:none|no|0)\b/i.exec(text));
+  const c = noCapo ? null : take(/\bcapo\b[^\n\d]{0,12}(\d{1,2})(?:st|nd|rd|th)?\b/i.exec(text)) ?? take(/\b(\d{1,2})(?:st|nd|rd|th)[ \t]+fret\b[^\n]{0,10}\bcapo\b/i.exec(text));
   if (noCapo) capo = 0;
   else if (c) capo = Number(c[1]);
 
-  const full = /\b([A-G][b#]?)\s+([A-G][b#]?)\s+([A-G][b#]?)\s+([A-G][b#]?)\s+([A-G][b#]?)\s+([A-G][b#]?)\b/.exec(text);
+  const full = /\b([A-G][b#]?)[ \t]+([A-G][b#]?)[ \t]+([A-G][b#]?)[ \t]+([A-G][b#]?)[ \t]+([A-G][b#]?)[ \t]+([A-G][b#]?)\b/.exec(text);
   const off = full ? tuningOffset(full[0]) : null;
   if (full && off !== null) {
     phrases.push(full[0]);
     tuning = off;
-  } else if (take(/\bdrop\s*d\b/i.exec(text))) tuning = 0;
-  else if (take(/\b(?:half|1\/2|½)[\s-]*step\s+down\b|\bdown\s+(?:a\s+)?(?:half|1\/2|½)[\s-]*step\b|\btuned?\s+down\s+(?:a\s+)?(?:half|1\/2|½)\b|\bE[b♭]\s+(?:standard|tuning)\b|\btuning\s*[:\-]?\s*E[b♭]\b/i.exec(text)))
+  } else if (take(/\bdrop[ \t]*d\b/i.exec(text))) tuning = 0;
+  else if (take(/\b(?:half|1\/2|½)[ \t-]*step[ \t]+down\b|\bdown[ \t]+(?:a[ \t]+)?(?:half|1\/2|½)[ \t-]*step\b|\btuned?[ \t]+down[ \t]+(?:a[ \t]+)?(?:half|1\/2|½)\b|\bE[b♭][ \t]+(?:standard|tuning)\b|\btuning[ \t]*[:\-]?[ \t]*E[b♭]\b/i.exec(text)))
     tuning = -1;
-  else if (take(/\b(?:whole|full|1)[\s-]*step\s+down\b|\bdown\s+(?:a\s+)?(?:whole|full)[\s-]*step\b|\bD\s+standard\b|\btuning\s*[:\-]?\s*D\b(?!\s*drop)/i.exec(text))) tuning = -2;
-  else if (take(/\bstandard\s+tuning\b|\btuning\s*[:\-]?\s*(?:E\s+)?standard\b/i.exec(text))) tuning = 0;
+  else if (take(/\b(?:whole|full|1)[ \t-]*step[ \t]+down\b|\bdown[ \t]+(?:a[ \t]+)?(?:whole|full)[ \t-]*step\b|\bD[ \t]+standard\b|\btuning[ \t]*[:\-]?[ \t]*D\b(?![ \t]*drop)/i.exec(text))) tuning = -2;
+  else if (take(/\bstandard[ \t]+tuning\b|\btuning[ \t]*[:\-]?[ \t]*(?:E[ \t]+)?standard\b/i.exec(text))) tuning = 0;
   return { capo, tuningOffset: tuning, phrases };
 }
 

@@ -407,3 +407,24 @@ describe('the recording verdict', () => {
     expect(contentPasses({ status: 'skipped', measurements: {}, gates: [], message: '', seconds: 0 })).toBe(false);
   });
 });
+
+describe('header phrases stay on their line', () => {
+  it("doesn't read 'standard tuning' followed by a D chord line as D tuning", () => {
+    // Made-up header: the tuning line, blank lines, then a chord line starting with D.
+    const text = 'Standard tuning\r\n\r\nD    A    G\r\nla la';
+    expect(headerHints(text).tuningOffset).toBe(0);
+    expect(headerHints('Tuning: D\nwords').tuningOffset).toBe(-2);
+    expect(headerHints('capo\n3rd fret words').capo).toBeNull();
+    expect(headerHints('half\nstep down').tuningOffset).toBeNull();
+  });
+});
+
+describe('another cut than the tab', () => {
+  it('is another cut only when the recording is not at the tab\'s own length', async () => {
+    const { isOtherCut } = await import('./judge');
+    expect(isOtherCut(232, 232.6)).toBe(false);
+    expect(isOtherCut(244, 236)).toBe(true);
+    expect(isOtherCut(null, 200)).toBe(false);
+    expect(isOtherCut(200, null)).toBe(false);
+  });
+});
