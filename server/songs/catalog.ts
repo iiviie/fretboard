@@ -1,0 +1,315 @@
+/**
+ * The catalog: every song with a recipe and a report in data/songs, distilled for the app. The
+ * distilling is pure (recipe + report in, plain words out) so it can be tested without audio.
+ * What a page may claim comes from here and nowhere else.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { hrefFor } from '../../src/lib/routes';
+import { validateRecipe, type Recipe } from '../pipeline/recipe';
+import type { Gate, Report } from '../pipeline/report';
+
+/** chords / tab verdicts. `synced-approx` is the pipeline's newest ("timing approximate"). */
+export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'synced-approx' | 'unsynced' | 'none';
+export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'unverified' | 'fail' | 'none';
+export interface Verdicts {
+  chords: SyncVerdict;
+  tab: SyncVerdict;
+  recording: RecordingVerdict;
+  stems: 'ok' | 'none';
+}
+
+export interface View {
+  label: 'chords' | 'tab';
+  href: string;
+  from: string;
+}
+
+export interface CatalogEntry {
+  id: string;
+  artist: string;
+  title: string;
+  views: View[];
+  verdicts: Verdicts;
+  /** A few dim words for the list; null when there is nothing to say (everything follows the recording). */
+  note: string | null;
+}
+
+export interface PartInfo {
+  index: number;
+  name: string;
+  instrument: string;
+  vocal: boolean;
+  /** The report measured this part (only the pinned one is). */
+  checked: boolean;
+}
+
+export interface Fix {
+  stage: 'recording' | 'chords' | 'tab';
+  text: string;
+  /** What the requester could give: a recording, another sheet, another tab. */
+  needs: 'audio' | 'chords' | 'tab';
+}
+
+export interface SongDetail extends CatalogEntry {
+  builtAt: string | null;
+  /** One plain sentence per stage. */
+  reasons: { recording: string; chords: string; tab: string; stems: string };
+  chosen: {
+    recording: { title: string; uploader: string; url: string; durationSec: number; why: string; origin: string } | null;
+    chords: { url: string; version: number | null; capo: number; soundingShift: number; why: string } | null;
+    tab: { source: 'songsterr' | 'flat'; id: string; partIndex: number; partName: string; url: string; tempoScale: number; why: string; parts: PartInfo[] } | null;
+  };
+  fixes: Fix[];
+}
+
+export const usable = (v: SyncVerdict) => v === 'synced' || v === 'synced-beats-unreliable' || v === 'synced-approx';
+
+/* ---------------- views ---------------- */
+
+export function viewsOf(r: Recipe): View[] {
+  const out: View[] = [];
+  if (r.chords) out.push({ label: 'chords', href: hrefFor.ug(r.chords.url), from: 'ultimate guitar' });
+  if (r.tab)
+    out.push(
+      r.tab.source === 'songsterr'
+        ? { label: 'tab', href: hrefFor.songsterr(Number(r.tab.id), r.tab.partIndex), from: 'songsterr' }
+        : { label: 'tab', href: hrefFor.flat(r.tab.id), from: 'flat.io' },
+    );
+  return out;
+}
+
+/* ---------------- words ---------------- */
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+
+/** What each failing gate means, for a person. */
+const GATE_WORDS: Record<string, string> = {
+  'scan best = declared shift': 'the recording fits these chords best in another key than the sheet says',
+  'scan margin': 'no key fits these chords clearly better than the others',
+  'fit − evenlySpread': "they don't follow it closely enough to trust",
+  'spot checks: chord ranked first (share)': "right after the changes, the sheet's chord often isn't the one sounding",
+  'spot checks: bass right (share)': "the bass under the changes often isn't the chord's",
+  'tempo vs reference': "the beat found doesn't match the song's tempo",
+  'beat grid locked': "the tab couldn't be locked onto the record's beat",
+  onsetWithin60ms: "too few of the tab's notes start where the instrument plays",
+  sungPitchMatch: "the tab's notes don't match the sung melody closely enough",
+  'tab inside the recording': 'the tab runs off the ends of the recording',
+  'matches a known version': "its length matches no known version of the song (a sped-up copy, a remix or an edit)",
+  'tuning offset |semitones|': 'it sits between semitones, as a sped-up or pitch-shifted copy does',
+  'loudness (dBFS RMS)': 'it is nearly silent',
+  'longest gap inside (s)': 'it has a long silent hole in it',
+};
+
+const failedGates = (gates: Gate[]) => gates.filter((g) => g.ok === false && g.severity === 'hard');
+
+function gateReason(gates: Gate[], fallback: string): string {
+  const ran = gates.find((g) => g.name === 'ran' && g.ok === false);
+  if (ran) return `lining up failed: ${String(ran.value).replace(/^.*failed: /, '').slice(0, 160)}`;
+  const words = failedGates(gates).map((g) => GATE_WORDS[g.name]).filter(Boolean);
+  return words.length ? words.join('; ') : fallback;
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const sentence = (s: string) => cap(s.trim()).replace(/[.;:,\s]*$/, '.');
+
+/** The recipe's "nothing qualified" message without the command-line advice in it. */
+export function plainNone(message: string | undefined): string {
+  if (!message) return 'No recording of this song was found.';
+  return message
+    .replace(/\s*The chords and tab can still be played with the synth\..*$/s, '')
+    .replace(/\s*To line them up with the record.*$/s, '')
+    .replace(/`[^`]*`/g, '')
+    .trim();
+}
+
+function recordingReason(rec: Recipe, rep: Report | null): string {
+  if (!rec.recording) return plainNone(rec.recordingNone?.message);
+  if (!rep) return 'The recording is chosen but not checked yet.';
+  const v = rep.overall.recording as RecordingVerdict;
+  const m = rep.stages.recording.measurements as { durationSec?: number; matchedVersion?: { kind: string } | null; nearestVersion?: { off: number } | null; clearedBy?: string[] };
+  const len = m.durationSec ? mmss(m.durationSec) : rec.recording.durationSec ? mmss(rec.recording.durationSec) : '';
+  if (v === 'fail') return sentence(`this recording looks wrong for the song: ${gateReason(rep.stages.recording.gates, 'it failed its checks')}`);
+  if (v === 'ok') return sentence(`${len}, matches the ${m.matchedVersion?.kind ?? 'known'} length, in tune`);
+  if (v === 'ok-unlisted-cut')
+    return sentence(`${len}, a cut no source lists (${Math.round(Math.abs((m.nearestVersion?.off ?? 0) * 100))}% from the nearest), taken because the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'} line${(m.clearedBy ?? []).length > 1 ? '' : 's'} up with it`);
+  if (v === 'unverified')
+    return rec.recording.origin === 'requester'
+      ? sentence(`${len}, the recording you gave; it couldn't be checked against a known length of the song`)
+      : sentence(`${len}, sounds right, but no known length of the song was found to check it against`);
+  return rep.stages.recording.message;
+}
+
+function syncReason(kind: 'chords' | 'tab', rec: Recipe, rep: Report | null): string {
+  const has = kind === 'chords' ? !!rec.chords : !!rec.tab;
+  const what = kind === 'chords' ? 'chord sheet' : 'tab';
+  if (!has) return `No ${what} was found for this song.`;
+  if (!rep) return `The ${what} is chosen but not checked yet.`;
+  const v = rep.overall[kind] as SyncVerdict;
+  const st = rep.stages[kind];
+  const name = kind === 'chords' ? 'The chords' : `The tab${rec.tab ? ` (${shortPart(rec.tab.partName)})` : ''}`;
+  const [follow, are] = kind === 'chords' ? ['follow', 'aren’t'] : ['follows', 'isn’t'];
+  if (v === 'synced') return `${name} ${follow} the recording.`;
+  if (v === 'synced-beats-unreliable') return `${name} ${follow} the recording, but the beat grid is unchecked, so beat and strum markers are hidden.`;
+  if (v === 'synced-approx') return `${name} ${follow} the recording, but the timing is approximate.`;
+  if (v === 'none') return `No ${what} was found for this song.`;
+  // unsynced
+  if (!rec.recording) return `${name} play${kind === 'chords' ? '' : 's'} with the synth only: there is no recording to line ${kind === 'chords' ? 'them' : 'it'} up with.`;
+  if (rep.overall.recording === 'fail') return `${name} ${are} lined up: the recording itself looks wrong.`;
+  return sentence(`${name} ${are} lined up with this recording: ${gateReason(st.gates, st.message)}`);
+}
+
+/** "Kurt Cobain | Martin D-18E 1959 | Lead Guitar" → "lead guitar". */
+export const shortPart = (name: string) => (name.split('|').pop() ?? name).trim().toLowerCase() || 'part';
+
+function stemsReason(rep: Report | null): string {
+  if (!rep) return 'Not split yet.';
+  return rep.overall.stems === 'ok' ? 'Split into vocals, drums, bass, guitar and other for the mixer.' : 'Not split: there is no recording to split.';
+}
+
+/** The quiet words a list row carries. A song that follows its recording everywhere says nothing. */
+export function listNote(v: Verdicts, hasRecipeRecording: boolean): string | null {
+  if (v.recording === 'none' || !hasRecipeRecording) return 'no recording · synth only';
+  if (v.recording === 'fail') return 'recording looks wrong · synth only';
+  const views = (['chords', 'tab'] as const).filter((k) => v[k] !== 'none');
+  const off = views.filter((k) => !usable(v[k]));
+  if (views.length && off.length === views.length) return 'not lined up with its recording';
+  if (off.length) return `${off.join(', ')} not lined up`;
+  return null;
+}
+
+/** What would fix what didn't work, in the words the request form uses. */
+export function fixesOf(rec: Recipe, v: Verdicts): Fix[] {
+  const out: Fix[] = [];
+  if (!rec.recording || v.recording === 'fail' || v.recording === 'none')
+    out.push({ stage: 'recording', needs: 'audio', text: 'no recording could be used · paste a SoundCloud link or drop an audio file' });
+  else {
+    if (rec.chords && v.chords === 'unsynced') out.push({ stage: 'chords', needs: 'chords', text: 'another chord sheet might line up · paste an Ultimate Guitar link' });
+    if (rec.tab && v.tab === 'unsynced') out.push({ stage: 'tab', needs: 'tab', text: 'another tab might line up · paste a Songsterr or flat.io link' });
+  }
+  if (!rec.chords) out.push({ stage: 'chords', needs: 'chords', text: 'no chord sheet found · paste an Ultimate Guitar link' });
+  if (!rec.tab) out.push({ stage: 'tab', needs: 'tab', text: 'no tab found · paste a Songsterr or flat.io link' });
+  return out;
+}
+
+export function verdictsOf(rec: Recipe, rep: Report | null): Verdicts {
+  if (!rep) return { chords: rec.chords ? 'unsynced' : 'none', tab: rec.tab ? 'unsynced' : 'none', recording: rec.recording ? 'unverified' : 'none', stems: 'none' };
+  const o = rep.overall as unknown as Verdicts;
+  return { chords: o.chords, tab: o.tab, recording: o.recording, stems: o.stems };
+}
+
+export function entryOf(rec: Recipe, rep: Report | null): CatalogEntry {
+  const verdicts = verdictsOf(rec, rep);
+  return { id: rec.canonical.id, artist: rec.canonical.artist, title: rec.canonical.title, views: viewsOf(rec), verdicts, note: listNote(verdicts, !!rec.recording) };
+}
+
+export function detailOf(rec: Recipe, rep: Report | null): SongDetail {
+  const e = entryOf(rec, rep);
+  const r = rec.recording;
+  const t = rec.tab;
+  const parts: PartInfo[] = t
+    ? [
+        { index: t.partIndex, name: t.partName, instrument: t.parts?.find((p) => p.index === t.partIndex)?.instrument ?? '', vocal: t.melody === 'voice', checked: true },
+        ...(t.parts ?? []).filter((p) => p.index !== t.partIndex).map((p) => ({ ...p, checked: false })),
+      ]
+    : [];
+  return {
+    ...e,
+    builtAt: rep?.builtAt ?? null,
+    reasons: { recording: recordingReason(rec, rep), chords: syncReason('chords', rec, rep), tab: syncReason('tab', rec, rep), stems: stemsReason(rep) },
+    chosen: {
+      recording: r ? { title: r.title, uploader: r.uploader, url: r.url, durationSec: r.durationSec, why: r.chosenBecause, origin: r.origin ?? 'search' } : null,
+      chords: rec.chords ? { url: rec.chords.url, version: rec.chords.version, capo: rec.chords.capo, soundingShift: rec.chords.soundingShift, why: rec.chords.chosenBecause } : null,
+      tab: t ? { source: t.source, id: t.id, partIndex: t.partIndex, partName: t.partName, url: t.url, tempoScale: t.tempoScale, why: t.chosenBecause, parts } : null,
+    },
+    fixes: fixesOf(rec, e.verdicts),
+  };
+}
+
+/* ---------------- reading data/songs ---------------- */
+
+export interface Song {
+  recipe: Recipe;
+  report: Report | null;
+}
+
+const readJson = (f: string): unknown => JSON.parse(readFileSync(f, 'utf8'));
+
+/** One song's recipe (validated) and report; null when there is no valid recipe. */
+export function readSong(dir: string, id: string): Song | null {
+  if (!/^[a-z0-9-]{1,100}$/.test(id)) return null;
+  const rf = join(dir, `${id}.recipe.json`);
+  if (!existsSync(rf)) return null;
+  let v;
+  try {
+    v = validateRecipe(readJson(rf));
+  } catch {
+    return null;
+  }
+  if (!v.ok) return null;
+  let report: Report | null = null;
+  try {
+    const pf = join(dir, `${id}.report.json`);
+    if (existsSync(pf)) report = readJson(pf) as Report;
+  } catch {
+    report = null;
+  }
+  return { recipe: v.recipe, report };
+}
+
+export function readCatalog(dir: string): Song[] {
+  let files: string[] = [];
+  try {
+    files = readdirSync(dir).filter((f) => f.endsWith('.recipe.json'));
+  } catch {
+    return [];
+  }
+  return files
+    .map((f) => readSong(dir, f.replace(/\.recipe\.json$/, '')))
+    .filter((s): s is Song => !!s)
+    .sort((a, b) => a.recipe.canonical.artist.localeCompare(b.recipe.canonical.artist) || a.recipe.canonical.title.localeCompare(b.recipe.canonical.title));
+}
+
+/* ---------------- a job's five lines ---------------- */
+
+export type LineState = 'done' | 'failed' | 'skipped';
+export type StageLines = Record<'reference' | 'recording' | 'stems' | 'chords' | 'tab', { state: LineState; line: string }>;
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+/** The one-line result of each stage, for the request page (short: they never wrap). */
+export function stageLines(rec: Recipe, rep: Report): StageLines {
+  const v = verdictsOf(rec, rep);
+  const versions = (rep.stages.reference.measurements.knownVersions as { source: string }[] | undefined) ?? [];
+  const sources = [...new Set(versions.map((x) => x.source))];
+  const m = rep.stages.recording.measurements as { durationSec?: number; matchedVersion?: { kind: string } | null; clearedBy?: string[] };
+  const len = m.durationSec ? mmss(m.durationSec) : rec.recording ? mmss(rec.recording.durationSec) : '';
+  const recording =
+    v.recording === 'none'
+      ? { state: 'failed' as const, line: 'none could be used' }
+      : v.recording === 'fail'
+        ? { state: 'failed' as const, line: `${len} · looks wrong for the song` }
+        : v.recording === 'ok'
+          ? { state: 'done' as const, line: `${len} · matches the ${m.matchedVersion?.kind ?? 'known'} length` }
+          : v.recording === 'ok-unlisted-cut'
+            ? { state: 'done' as const, line: `${len} · a cut no source lists, confirmed by the ${(m.clearedBy ?? []).map((c) => c.split(' ')[0]).join(' and ') || 'content'}` }
+            : { state: 'done' as const, line: `${len} · unverified${rec.recording?.origin === 'requester' ? ' (yours)' : ''}` };
+  const sync = (k: 'chords' | 'tab') => {
+    const has = k === 'chords' ? !!rec.chords : !!rec.tab;
+    const who = k === 'tab' && rec.tab ? `${shortPart(rec.tab.partName)} · ` : '';
+    const x = v[k];
+    if (!has || x === 'none') return { state: 'failed' as const, line: k === 'chords' ? 'no chord sheet found' : 'no tab found' };
+    if (x === 'synced') return { state: 'done' as const, line: `${who}follows the recording` };
+    if (x === 'synced-beats-unreliable') return { state: 'done' as const, line: `${who}follows the recording · beats unchecked` };
+    if (x === 'synced-approx') return { state: 'done' as const, line: `${who}follows the recording · timing approximate` };
+    if (!rec.recording || v.recording === 'none') return { state: 'skipped' as const, line: `${who}synth only · no recording to line up with` };
+    return { state: 'failed' as const, line: `${who}not lined up with this recording` };
+  };
+  return {
+    reference: versions.length ? { state: 'done', line: `${plural(versions.length, 'known length')} · ${sources.join(', ')}` } : { state: 'done', line: 'no known length found' },
+    recording,
+    stems: v.stems === 'ok' ? { state: 'done', line: 'split into five parts' } : { state: 'skipped', line: 'nothing to split' },
+    chords: sync('chords'),
+    tab: sync('tab'),
+  };
+}

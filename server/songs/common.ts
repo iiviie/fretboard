@@ -1,0 +1,49 @@
+/** Where songs, uploads and jobs live, and plain words for pipeline errors (shared by the routes and the worker). */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CACHE } from '../audio';
+
+export const UPLOADS = join(CACHE, 'uploads');
+
+/** A display name for an uploaded file: only ever shown and stored as text, never used as a path. */
+export function displayName(raw: string | undefined | null): string {
+  const s = (raw ?? '')
+    .normalize('NFC')
+    .split(/[\\/]/)
+    .pop()!
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f"<>|*?]/g, '')
+    .trim()
+    .slice(0, 120);
+  return s || 'uploaded recording';
+}
+
+/** An upload token's file (named by its sha256 and the container ffprobe found) and its display name. */
+export function uploadFile(token: string): { file: string; name: string } | null {
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  try {
+    const f = readdirSync(UPLOADS).find((x) => x.startsWith(`${token}.`) && !x.endsWith('.json') && !x.includes('.part'));
+    if (!f) return null;
+    let name = 'uploaded recording';
+    try {
+      name = displayName(JSON.parse(readFileSync(join(UPLOADS, `${token}.json`), 'utf8')).name);
+    } catch {
+      /* no sidecar */
+    }
+    return { file: join(UPLOADS, f), name };
+  } catch {
+    return null;
+  }
+}
+
+/** Plain words for an error the pipeline threw (no paths, no stack). */
+export function plainError(e: unknown): string {
+  const m = (e instanceof Error ? e.message : String(e)).replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…').replace(/\s+/g, ' ').trim();
+  if (/YouTube refused/.test(m)) return "YouTube's audio can't be fetched here · paste a SoundCloud link or drop an audio file";
+  if (/Couldn't download/.test(m)) return `that recording couldn't be downloaded · ${m.replace(/^Couldn't download \S+: /, '').slice(0, 120)}`;
+  if (/Not a Songsterr or flat\.io link/.test(m)) return 'that tab link isn’t a Songsterr or flat.io song';
+  if (/Upstream returned 404/.test(m)) return 'a linked page doesn’t exist (404)';
+  if (/Upstream returned/.test(m)) return `a source site didn’t answer (${m.slice(0, 80)})`;
+  if (/no readable text/.test(m)) return 'that chord sheet has no readable text (a Pro / Official sheet)';
+  return m.slice(0, 200);
+}

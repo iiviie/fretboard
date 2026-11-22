@@ -5,6 +5,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
+import { songsApi } from './songs/routes';
 import { AudioError, audioFile, ensureStems, ensureTrack, renderMix, serveFile, startStems, stemStatus, sync, trackInfo } from './audio';
 
 const UA =
@@ -226,6 +227,7 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
   if (!req.url?.startsWith('/api/')) return next();
   const u = new URL(req.url, 'http://local');
   try {
+    if (await songsApi(req, res, u, send)) return;
     if (u.pathname === '/api/search') {
       const q = (u.searchParams.get('q') ?? '').trim();
       if (!q) return send(res, 400, { error: 'Missing q' });
