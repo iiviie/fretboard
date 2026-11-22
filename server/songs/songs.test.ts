@@ -422,3 +422,10 @@ describe('why there is no recording, in plain words', () => {
     expect(detailOf(recipe(), rep).reasons.recording).toMatch(/looks like a different song/);
   });
 });
+
+describe('the tab’s placement checks, in words', () => {
+  it('a tab whose bar start the drums can’t confirm says so plainly', () => {
+    const rep = report({ tab: 'unsynced' }, { tab: stage('fail', [{ name: 'kick/snare prefer the placement over ±1 beat (McNemar z)', ok: false, severity: 'hard' }], {}, "The tab doesn't line up with this recording (kick/snare prefer the placement over ±1 beat (McNemar z)).") });
+    expect(detailOf(recipe(), rep).reasons.tab).toBe('The tab (lead guitar) isn’t lined up with this recording: the drums can’t confirm where its bars start (it could be a beat off).');
+  });
+});

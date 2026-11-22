@@ -142,12 +142,22 @@ const GATE_WORDS: Record<string, string> = {
   'longest gap inside (s)': 'it has a long silent hole in it',
 };
 
+/** Gates whose names carry numbers or detail (the tab's placement checks): matched by their start. */
+const GATE_PATTERNS: [RegExp, string][] = [
+  [/^kick\/snare prefer the placement/, 'the drums can’t confirm where its bars start (it could be a beat off)'],
+  [/^kick\/snare confirm the tempo/, 'the drums don’t confirm its tempo'],
+  [/^pitch: placement beats every feasible shift/, 'the notes’ pitches don’t confirm where it is placed'],
+  [/^placement evidence/, 'nothing confirms where it is placed'],
+  [/^pitch offset/, 'the notes’ pitches can’t place it'],
+];
+const gateWords = (name: string) => GATE_WORDS[name] ?? GATE_PATTERNS.find(([r]) => r.test(name))?.[1] ?? null;
+
 const failedGates = (gates: Gate[]) => gates.filter((g) => g.ok === false && g.severity === 'hard');
 
 function gateReason(gates: Gate[], fallback: string): string {
   const ran = gates.find((g) => g.name === 'ran' && g.ok === false);
   if (ran) return `lining up failed: ${String(ran.value).replace(/^.*failed: /, '').slice(0, 160)}`;
-  const words = failedGates(gates).map((g) => GATE_WORDS[g.name]).filter(Boolean);
+  const words = failedGates(gates).map((g) => gateWords(g.name)).filter(Boolean);
   return words.length ? words.join('; ') : fallback;
 }
 
