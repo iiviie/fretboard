@@ -4,6 +4,7 @@ import { parseRoute } from '../lib/routes';
 import { songFromUG, type Song } from '../lib/song';
 import { chordSyncRequest, syncRequest, type ChordSync } from '../lib/track';
 import { groupHits } from './SearchPage';
+import { matchSong } from '../lib/sheetMatch';
 
 export interface ChordSheet {
   song: Song;
@@ -20,7 +21,7 @@ export type ChordSheetState = 'waiting' | 'pending' | 'ready' | 'failed';
 /**
  * A tab's chord sheet, lined up with the same recording the tab plays: the
  * learning list's chords view when there is one, else the best Ultimate Guitar
- * match. It asks the aligner exactly what the chords page asks, so the times
+ * chords of the same song by the same artist (lib/sheetMatch), else none. It asks the aligner exactly what the chords page asks, so the times
  * agree with that page (and come straight from the server's cache).
  * Nothing found is fine: it stays null, and says so (`state`). `noTrack`: the recording's lookup
  * is over and found nothing, so no sheet can be lined up.
@@ -47,9 +48,8 @@ export function useChordSheet(
       if (r?.name === 'ug') url = r.url;
       if (!url) {
         const { results } = await searchTabs(`${artist} ${title}`, 1, ctl.signal);
-        const groups = groupHits(results);
-        const g = groups.find((x) => x.artist.toLowerCase() === artist.toLowerCase()) ?? groups[0];
-        url = g?.views.find((v) => v.label === 'chords')?.hit.url;
+        // The same song by the same artist, or nothing: never another song's chords and words.
+        url = matchSong(groupHits(results), artist, title)?.views.find((v) => v.label === 'chords')?.hit.url;
       }
       if (!url) {
         if (!ctl.signal.aborted) setState('failed');
