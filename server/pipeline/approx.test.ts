@@ -5,7 +5,7 @@ import { beatTimes, shiftsFor } from './tabcheck';
 import type { TabCheck } from './tabcheck';
 
 // Made-up measurements only.
-const checks = (o: { ratio?: [number, number, number]; score0?: number; others?: number[]; nulls?: number[]; z?: [number, number]; noKicks?: boolean } = {}): TabCheck => ({
+const checks = (o: { ratio?: [number, number, number]; kickScaled?: number; score0?: number; others?: number[]; nulls?: number[]; z?: [number, number]; noKicks?: boolean } = {}): TabCheck => ({
   drums: { notes: 100, onsets: 90, within60ms: { true: o.ratio?.[0] ?? 0.7, 'x0.98': o.ratio?.[1] ?? 0.35, 'x1.02': o.ratio?.[2] ?? 0.36 }, within30ms: {} },
   pitch: {
     beats: 50,
@@ -13,13 +13,16 @@ const checks = (o: { ratio?: [number, number, number]; score0?: number; others?:
     selfSimilarity: {},
     nullMargins: o.nulls ?? Array.from({ length: 300 }, (_, i) => (i / 300) * 0.02),
   },
-  kickSnare: o.noKicks ? { kicks: 0, snares: 0, lowOnsets: 0, midOnsets: 0, byShift: {} } : { kicks: 50, snares: 40, lowOnsets: 80, midOnsets: 70, byShift: { '0': { kick: 0.9, snare: 0.9, both: 0.9 }, '-1': { kick: 0.6, snare: 0.6, both: 0.6, z: o.z?.[0] ?? 6 }, '+1': { kick: 0.6, snare: 0.6, both: 0.6, z: o.z?.[1] ?? 7 } } },
+  kickSnare: o.noKicks ? { kicks: 0, snares: 0, lowOnsets: 0, midOnsets: 0, byShift: {} } : { kicks: 50, snares: 40, lowOnsets: 80, midOnsets: 70, byShift: { '0': { kick: 0.9, snare: 0.9, both: 0.9 }, '-1': { kick: 0.6, snare: 0.6, both: 0.6, z: o.z?.[0] ?? 6 }, '+1': { kick: 0.6, snare: 0.6, both: 0.6, z: o.z?.[1] ?? 7 } }, scaled: { 'x0.98': { kick: o.kickScaled ?? 0.4, snare: o.kickScaled ?? 0.4 }, 'x1.02': { kick: 0.35, snare: 0.35 } } },
 });
 
 describe('the synced-approx tier', () => {
   it('passes only when the drums, the pitch offset and kick/snare all confirm the placement', () => {
     expect(approxTabGates(checks()).map((g) => g.ok)).toEqual([true, true, true]);
-    expect(approxTabGates(checks({ ratio: [0.4, 0.35, 0.3] }))[0].ok).toBe(false);
+    // The tempo check is kick/snare over the time-scaled placements; the all-onsets drum ratio
+    // (blind on dense kits) no longer decides.
+    expect(approxTabGates(checks({ ratio: [0.4, 0.38, 0.39] }))[0].ok).toBe(true);
+    expect(approxTabGates(checks({ kickScaled: 0.8 }))[0].ok).toBe(false);
     // Another shift fits better, or the margin is within chance.
     expect(approxTabGates(checks({ others: [0.82] }))[1].ok).toBe(false);
     expect(approxTabGates(checks({ score0: 0.76, others: [0.75] }))[1].ok).toBe(false);

@@ -9,7 +9,7 @@
  */
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
 import type { Score } from '../../src/lib/flat';
-import { songsterr } from '../ug';
+import { songsterr } from './net';
 
 /** The time of every notated beat 0..N from the bar times an alignment gave (linear within a bar). */
 export function beatTimes(measures: { start: number; beats: number }[], bars: number[], secondsPerBeat: number): number[] {
@@ -71,7 +71,14 @@ export async function otherParts(songId: number, chosen: number): Promise<{ drum
 export interface TabCheck {
   drums?: { notes: number; onsets: number; within60ms: Record<string, number | null>; within30ms: Record<string, number | null> };
   pitch?: { beats: number; score: Record<string, number | null>; selfSimilarity: Record<string, number | null>; transpositions?: Record<string, number | null>; nullMargins?: number[] };
-  kickSnare?: { kicks: number; snares: number; lowOnsets: number; midOnsets: number; byShift: Record<string, { kick: number | null; snare: number | null; both: number | null; b?: number; c?: number; z?: number }> };
+  kickSnare?: {
+    kicks: number;
+    snares: number;
+    lowOnsets: number;
+    midOnsets: number;
+    byShift: Record<string, { kick: number | null; snare: number | null; both: number | null; b?: number; c?: number; z?: number }>;
+    scaled?: Record<string, { kick: number | null; snare: number | null }>;
+  };
 }
 
 /** True placement over the better of the two time-scaled ones (×0.98, ×1.02). */

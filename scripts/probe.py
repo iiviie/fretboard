@@ -291,6 +291,8 @@ def tabcheck(req):
         out['drums'] = {
             'notes': len(req['drumBeats']),
             'onsets': int(len(on)),
+            # The share a placement would get by chance: onsets this dense cover this much of the time.
+            'chance60ms': round(float(1 - np.exp(-len(on) / max(dur, 1e-9) * 0.12)), 4),
             'within60ms': {k: share_near(v, on, dur, 0.06) for k, v in variants.items()},
             'within30ms': {k: share_near(v, on, dur, 0.03) for k, v in variants.items()},
         }
@@ -327,7 +329,18 @@ def tabcheck(req):
                 c = sum(1 for x, y in zip(h0, hs) if x is not None and y is not None and y and not x)
                 e.update({'b': b, 'c': c, 'z': round((b - c) / np.sqrt(b + c), 2) if b + c else 0.0})
             ks['%+g' % sh if sh else '0'] = e
-        out['kickSnare'] = {'kicks': len(req.get('kickBeats', [])), 'snares': len(req.get('snareBeats', [])), 'lowOnsets': int(len(lo_on)), 'midOnsets': int(len(mid_on)), 'byShift': ks}
+        # Kick and snare at the placement time-scaled ×0.98 / ×1.02 (a tempo check that doesn't
+        # depend on how dense the whole kit is).
+        t0 = time_of(0)
+        scaled = {}
+        for f in (0.98, 1.02):
+            scaled['x%g' % f] = {
+                'kick': share_near([t0 + (time_of(b) - t0) * f for b in req.get('kickBeats', [])], lo_on, dur, 0.06),
+                'snare': share_near([t0 + (time_of(b) - t0) * f for b in req.get('snareBeats', [])], mid_on, dur, 0.06),
+            }
+        out['kickSnare'] = {'kicks': len(req.get('kickBeats', [])), 'snares': len(req.get('snareBeats', [])), 'lowOnsets': int(len(lo_on)), 'midOnsets': int(len(mid_on)),
+                            'lowChance60ms': round(float(1 - np.exp(-len(lo_on) / max(dur, 1e-9) * 0.12)), 4), 'midChance60ms': round(float(1 - np.exp(-len(mid_on) / max(dur, 1e-9) * 0.12)), 4),
+                            'byShift': ks, 'scaled': scaled}
     # Pitch: per notated beat, the tab's pitch classes (all pitched parts, bass weighted) against
     # the harmonic stems' chroma over that beat's time, at the placement and shifted by s beats.
     if req.get('harmonic') and req.get('pitched'):

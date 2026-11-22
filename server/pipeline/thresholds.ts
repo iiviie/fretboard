@@ -95,7 +95,7 @@ export const THRESHOLDS = {
     /** The aligner's tempo must be within this fraction of a simple ratio of the reference bpm. */
     tempoTolerance: 0.04,
     /** Ratios a beat tracker can lock onto (half / double time, 3:2 for shuffles and 6/8 feels). */
-    tempoRatios: [1, 3 / 2, 2, 1 / 2, 2 / 3] as number[],
+    tempoRatios: [1, 3 / 2, 2, 1 / 2, 2 / 3, 4 / 3, 3 / 4] as number[],
   },
   tab: {
     /**
@@ -125,6 +125,15 @@ export const THRESHOLDS = {
        * same ratio for deliberately mis-scaled placements (×0.92–×1.08) at most 1.165.
        */
       drumTempoRatioMin: 1.5,
+      /**
+       * Grid v2 (replaces drumTempoRatioMin in the rule; the drum ratio stays in reports): the drum
+       * part's kick and snare share at the placement over the same placement ×0.98 / ×1.02.
+       * Controls on 14 songs: right tempo with a kick pattern 1.74–3.28 (House of the Rising Sun
+       * 1.36, the one right-looking tempo below it); every time-scaled placement ≤ 0.83; every
+       * song's tab on another song's recording 0.87–1.04. The all-onsets ratio was blind on dense
+       * kits (Everlong 1.03 at the placement, 0.95–1.03 at every wrong one).
+       */
+      kickTempoMin: 1.5,
       /**
        * The tab's pitched notes per beat against the harmonic stems' chroma: the placement must be
        * the best of every shift that keeps the tab inside the recording, by more than this

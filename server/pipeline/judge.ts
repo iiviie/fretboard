@@ -93,7 +93,16 @@ export function finalizeRecording(rec: StageReport, chords: StageReport | undefi
   const length = rec.gates.find((g) => g.name === 'matches a known version');
   const tuning = rec.gates.find((g) => g.name.startsWith('tuning offset'));
   let verdict: RecordingVerdict;
-  if (rec.status === 'fail' && length && length.ok === false && tuning?.ok === true && rec.gates.filter((g) => g.ok === false && g.severity === 'hard').length === 1 && m.nearestVersion && Math.abs(m.nearestVersion.off) <= t.unlistedCutMax) {
+  // Content may clear a length mismatch only on an upload whose identity something else vouches
+  // for (the artist's or a label's own, or the requester's): a faithful cover makes every content
+  // gate pass, so a third-party upload that matches no known length is never an unlisted cut.
+  const provenance = rec.measurements.provenance as string | undefined;
+  const vouched = provenance === 'artist' || provenance === 'label' || provenance === 'requester';
+  const couldBeCut = rec.status === 'fail' && length && length.ok === false && tuning?.ok === true && rec.gates.filter((g) => g.ok === false && g.severity === 'hard').length === 1 && m.nearestVersion && Math.abs(m.nearestVersion.off) <= t.unlistedCutMax;
+  if (couldBeCut && !vouched) {
+    rec.measurements.clearedBy = [];
+    rec.measurements.unlistedCutRefused = 'a third-party upload that matches no known length is not taken as an unlisted cut, however well its content passes';
+  } else if (couldBeCut && length && m.nearestVersion) {
     const evidence = [contentPasses(chords) ? 'chords pass every gate at the declared shift' : '', contentPasses(tab) ? 'tab passes every gate' : ''].filter(Boolean);
     if (evidence.length) {
       length.severity = 'soft';
@@ -108,7 +117,14 @@ export function finalizeRecording(rec: StageReport, chords: StageReport | undefi
     for (const g of bad) Object.assign(g, { severity: 'soft', caveat: 'requester' });
     rec.status = stageStatus(rec.gates);
     rec.measurements.unverifiedBecause = bad.map((g) => `${g.name}: ${g.value}`);
-    rec.message = `This is the recording the requester supplied. It is used as asked, but it doesn't pass ${bad.map((g) => g.name).join(', ')} (${bad.map((g) => g.value).join('; ')}), so it is labelled unverified.`;
+    // Its length matches no version AND the chord sheet's key doesn't fit it: most likely another song.
+    const keyFails = !!chords?.gates.some((g) => g.name.startsWith('scan best') && g.ok === false);
+    const lengthFails = bad.some((g) => g.name === 'matches a known version');
+    rec.measurements.looksLikeAnotherSong = lengthFails && keyFails;
+    rec.message =
+      lengthFails && keyFails
+        ? `This is the recording the requester supplied, and it looks like a different song than the chord sheet and tab: its length matches no version of the song and the sheet's key doesn't fit it. Check the link or file. It is used as asked, labelled unverified, and nothing is lined up on it.`
+        : `This is the recording the requester supplied. It is used as asked, but it doesn't pass ${bad.map((g) => g.name).join(', ')} (${bad.map((g) => g.value).join('; ')}), so it is labelled unverified.`;
     verdict = 'unverified';
   } else if (rec.status === 'fail') verdict = 'fail';
   else if (rec.measurements.clearedBy && (rec.measurements.clearedBy as string[]).length) verdict = 'ok-unlisted-cut';
@@ -129,6 +145,22 @@ const percentile = (xs: number[], p: number) => {
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
 };
 
+/** Kick and snare share at the placement over the better of the same placement ×0.98 / ×1.02. */
+export function kickTempo(c: TabCheck): number | null {
+  const ks = c.kickSnare;
+  if (!ks || !(ks.kicks + ks.snares) || !ks.scaled) return null;
+  const both = (x?: { kick: number | null; snare: number | null }) => (x && x.kick != null && x.snare != null ? (x.kick * ks.kicks + x.snare * ks.snares) / (ks.kicks + ks.snares) : null);
+  const t = both(ks.byShift['0']);
+  const s = Math.max(both(ks.scaled['x0.98']) ?? 0, both(ks.scaled['x1.02']) ?? 0);
+  return t === null || s <= 0 ? null : Math.round((t / s) * 1000) / 1000;
+}
+
+/** All-onsets drum share over the time-scaled placements (informational: blind on dense kits). */
+export function drumRatio(c: TabCheck): number | null {
+  const w = c.drums?.within60ms;
+  return w && w.true != null && w['x0.98'] != null && w['x1.02'] != null && Math.max(w['x0.98'], w['x1.02']) > 0 ? Math.round((w.true / Math.max(w['x0.98'], w['x1.02'])) * 1000) / 1000 : null;
+}
+
 /**
  * The independent placement checks a blind onset gate can be replaced by (THRESHOLDS.tab.approx):
  * the drum part confirms tempo and grid, the pitched notes the offset, kick and snare the beat.
@@ -137,9 +169,8 @@ const percentile = (xs: number[], p: number) => {
  */
 export function approxTabGates(c: TabCheck, t = THRESHOLDS.tab.approx): Gate[] {
   const gates: Gate[] = [];
-  const w = c.drums?.within60ms;
-  const ratio = w && w.true != null && w['x0.98'] != null && w['x1.02'] != null && Math.max(w['x0.98'], w['x1.02']) > 0 ? w.true / Math.max(w['x0.98'], w['x1.02']) : null;
-  gates.push(gate('drum part confirms the tempo (vs ×0.98, ×1.02)', ratio, '>=', t.drumTempoRatioMin, "The transcription's drum part, placed on the same bars, must hit the drums stem's onsets far better than the same placement a little faster or slower."));
+  const tempo = kickTempo(c);
+  gates.push(gate('kick/snare confirm the tempo (vs ×0.98, ×1.02)', tempo, '>=', t.kickTempoMin, "The drum part's kick and snare notes, placed on the same bars, must hit the drums stem's low- and mid-band onsets far better than the same placement a little faster or slower (a share of their own hits: it doesn't depend on how dense the whole kit is)."));
   const sc = c.pitch?.score ?? {};
   const others = Object.entries(sc).filter(([k, v]) => k !== '0' && v != null).map(([, v]) => v as number);
   const margin = sc['0'] != null && others.length ? sc['0'] - Math.max(...others) : null;

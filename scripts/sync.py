@@ -186,7 +186,9 @@ def align_chords(req):
     # Best possible: the best-matching chord of the song on every beat.
     fit_oracle = float(cos[:, ~quiet].max(0).mean())
     return {
-        'tempo': round(tempo, 2),
+        # The grid's own tempo: from the median beat interval, not the tracker's tempo estimate
+        # (a re-tracked grid can keep its beats while the estimate moves).
+        'tempo': round(60.0 / float(np.median(np.diff(librosa.frames_to_time(beats, sr=SR, hop_length=HOP)))) if len(beats) > 2 else tempo, 2),
         'beats': [round(float(x), 3) for x in librosa.frames_to_time(beats, sr=SR, hop_length=HOP)],
         'changes': change_times,
         'quality': {'fit': round(fit, 3), 'evenlySpread': round(fit_even, 3), 'bestPossible': round(fit_oracle, 3), 'skipped': sum(c is None for c in change_times)},
