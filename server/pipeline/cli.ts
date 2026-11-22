@@ -80,7 +80,7 @@ export async function main(argv: string[]) {
       const v = validateRecipe(recipe);
       if (!v.ok) throw new Error(`repair made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
       write(recipeFile(id), recipe);
-      console.log(`${id}: recipe written; repairs: ${[...(recipe.chords?.repairs ?? [])].join('; ') || 'none'}`);
+      console.log(`${id}: recipe written; repairs: ${[...(recipe.chords?.repairs ?? []), ...(recipe.tab?.repairs ?? [])].join('; ') || 'none'}`);
     }
     return;
   }

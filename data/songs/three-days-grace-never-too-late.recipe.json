@@ -374,7 +374,60 @@
     "tempoScale": 1,
     "alignerStems": "htdemucs",
     "url": "https://www.songsterr.com/a/wsa/song-tab-s452t3",
-    "chosenBecause": "Songsterr search \"Three Days Grace Never Too Late\": \"Three Days Grace – Never Too Late\" (same artist and title), its default guitar part (part 3: Songsterr's popular guitar part); the 4-stem split exists for this song, so the app aligns with it"
+    "chosenBecause": "Songsterr search \"Three Days Grace Never Too Late\": \"Three Days Grace – Never Too Late\" (same artist and title), its default guitar part (part 3: Songsterr's popular guitar part); the 4-stem split exists for this song, so the app aligns with it",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.021), 1/2: unsynced, 2: unsynced (0.053); the notated tempo is kept"
+    ],
+    "parts": [
+      {
+        "index": 0,
+        "name": "Adam Gontier / Neil Sanderson | Vocals",
+        "instrument": "Tenor Sax",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Adam Gontier | Guild F-50 | Rhythm Acoustic Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 2,
+        "name": "Barry Stock | Ibanez Destroyer | Lead Guitar",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "Adam Gontier | Gibson Firebird V | Rhythm Guitar",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "Barry Stock | Additional Harmonies",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "Barry Stock | Harmonies",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      },
+      {
+        "index": 6,
+        "name": "Bard Walst | Music Man Stingray | Bass",
+        "instrument": "Electric Bass (pick)",
+        "vocal": false
+      },
+      {
+        "index": 7,
+        "name": "Neil Sanderson | Yamaha Oak Custom Kit | Drums",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ]
   },
   "tools": {
     "python": "3.11.17",

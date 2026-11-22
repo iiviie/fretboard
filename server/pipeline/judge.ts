@@ -20,6 +20,8 @@ export interface TabMeasures {
   durationSec: number | null;
   /** The transcription's own length from its tempo map (Songsterr), or null. */
   ownLengthSec: number | null;
+  /** The recording is another cut than the transcription's own: a different span is expected. */
+  otherCut?: boolean;
 }
 
 /** The tab stage's alignment gates (the revision check is added by the caller). */
@@ -45,8 +47,11 @@ export function tabGates(m: TabMeasures, t = THRESHOLDS.tab): { gates: Gate[]; f
       'A tab that runs off either end of the recording is placed wrong.',
     ),
   );
-  if (m.ownLengthSec && Number.isFinite(m.ownLengthSec))
-    gates.push(gate("span vs tab's own length", Math.abs(span / m.ownLengthSec - 1), '<=', t.lengthTolerance, "A full transcription's tempo map is the record's: the aligned tab should last about as long.", 'soft'));
+  if (m.ownLengthSec && Number.isFinite(m.ownLengthSec)) {
+    const g = gate("span vs tab's own length", Math.abs(span / m.ownLengthSec - 1), '<=', t.lengthTolerance, "A full transcription's tempo map is the record's: the aligned tab should last about as long.", 'soft');
+    // Another cut of the song (an extra intro, a cut chorus): a different span is no sign of a wrong placement.
+    gates.push(m.otherCut && g.ok === false ? { ...g, caveat: 'cut' as const, why: `${g.why} This recording is another cut than the transcription's, so a different span is expected; "tab inside the recording" decides.` } : g);
+  }
   return { gates, firstBar, end, span };
 }
 

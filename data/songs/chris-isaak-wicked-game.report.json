@@ -3,8 +3,8 @@
   "id": "chris-isaak-wicked-game",
   "artist": "Chris Isaak",
   "title": "Wicked Game",
-  "builtAt": "2026-11-22T02:37:06.220Z",
-  "recipeHash": "e942326bd3cd6651",
+  "builtAt": "2026-11-22T02:53:54.677Z",
+  "recipeHash": "5821349664e56d28",
   "stages": {
     "reference": {
       "status": "pass",
@@ -295,7 +295,14 @@
           "seconds": 32
         },
         "splitThisBuild": false,
-        "cached": true
+        "cached": true,
+        "aligner4": [
+          "vocals",
+          "drums",
+          "bass",
+          "other"
+        ],
+        "aligner4Separated": null
       },
       "gates": [
         {
@@ -329,6 +336,14 @@
           "ok": true,
           "severity": "soft",
           "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
+        },
+        {
+          "name": "aligner's 4-stem split",
+          "value": "4/4 (vocals, drums, bass, other)",
+          "threshold": "vocals, drums, bass, other",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
         }
       ],
       "message": "The stems are split and add back up to the recording.",
@@ -472,10 +487,15 @@
         "notes": 516,
         "bars": 135,
         "notatedBpm": 112,
+        "alignerBpm": 112,
+        "tempoMap": 4,
+        "tempoScale": 1,
         "tempoIsReal": true,
         "melody": "instrument",
+        "instrument": "Electric Guitar (clean)",
         "revision": "10473239",
         "ownLengthSec": 292.5,
+        "otherCut": false,
         "quality": {
           "warpCost": 0.111,
           "beatGrid": {
@@ -497,7 +517,7 @@
           "other",
           "bass"
         ],
-        "cached": false
+        "cached": true
       },
       "gates": [
         {
@@ -543,7 +563,7 @@
         }
       ],
       "message": "The tab (James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1) lines up with the recording.",
-      "seconds": 8.9
+      "seconds": 1
     }
   },
   "overall": {

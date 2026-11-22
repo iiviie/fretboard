@@ -3,8 +3,8 @@
   "id": "nirvana-the-man-who-sold-the-world",
   "artist": "Nirvana",
   "title": "The Man Who Sold the World",
-  "builtAt": "2026-11-22T02:37:55.734Z",
-  "recipeHash": "cb330ba7538f4a7e",
+  "builtAt": "2026-11-22T02:53:57.315Z",
+  "recipeHash": "20a1c4c53c86ff89",
   "stages": {
     "reference": {
       "status": "pass",
@@ -216,7 +216,18 @@
           "seconds": 22
         },
         "splitThisBuild": false,
-        "cached": true
+        "cached": true,
+        "aligner4": [
+          "vocals",
+          "drums",
+          "bass",
+          "other"
+        ],
+        "aligner4Separated": {
+          "model": "htdemucs",
+          "device": "mps",
+          "seconds": 75
+        }
       },
       "gates": [
         {
@@ -250,6 +261,14 @@
           "ok": true,
           "severity": "soft",
           "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
+        },
+        {
+          "name": "aligner's 4-stem split",
+          "value": "4/4 (vocals, drums, bass, other)",
+          "threshold": "vocals, drums, bass, other",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
         }
       ],
       "message": "The stems are split and add back up to the recording.",
@@ -391,7 +410,7 @@
         }
       ],
       "message": "The chords line up with the recording at -1 semitones (capo / tuning).",
-      "seconds": 0.5
+      "seconds": 0.3
     },
     "tab": {
       "status": "pass",
@@ -399,28 +418,37 @@
         "notes": 758,
         "bars": 102,
         "notatedBpm": 114,
+        "alignerBpm": 114,
+        "tempoMap": 0,
+        "tempoScale": 1,
         "tempoIsReal": true,
         "melody": "instrument",
+        "instrument": "Acoustic Guitar (steel)",
         "revision": "10234228",
         "ownLengthSec": 216.8,
+        "otherCut": true,
         "quality": {
-          "warpCost": 0.149,
+          "warpCost": 0.114,
           "beatGrid": {
             "offsetBeats": 1,
-            "pitchContrast": 0.187
+            "pitchContrast": 0.319
           },
-          "snappedToOnset": 0.487,
+          "snappedToOnset": 0.596,
           "sungPitchMatch": 0,
           "notesWhileSinging": 0,
           "onSungNote": 0,
-          "onsetWithin60ms": 0.893
+          "onsetWithin60ms": 0.814
         },
         "secondsPerBeat": 0.5108,
         "firstBarSec": 1.09,
         "endSec": 210.09,
         "spanSec": 209,
-        "stemsUsed": [],
-        "cached": false
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": true
       },
       "gates": [
         {
@@ -442,7 +470,7 @@
         },
         {
           "name": "onsetWithin60ms",
-          "value": 0.893,
+          "value": 0.814,
           "threshold": "≥ 0.7",
           "ok": true,
           "severity": "hard",
@@ -466,7 +494,7 @@
         }
       ],
       "message": "The tab (Kurt Cobain | Martin D-18E 1959 | Lead Guitar) lines up with the recording.",
-      "seconds": 6.4
+      "seconds": 0.3
     }
   },
   "overall": {

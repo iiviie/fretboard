@@ -357,6 +357,13 @@ describe('tab placement', () => {
     const r = tabGates({ melody: 'instrument', quality: { beatGrid: { offsetBeats: 0 }, onsetWithin60ms: 0.8 }, bars: bars(0.1, 133, 2.136), lastBarBeats: 4, secondsPerBeat: 0.534, durationSec: 290.3, ownLengthSec: 292.5 });
     expect(stageStatus(r.gates)).toBe('pass');
   });
+  it('expects a different span on another cut of the song, and lets placement decide', () => {
+    const m = { melody: 'instrument' as const, quality: { beatGrid: { offsetBeats: 0 }, onsetWithin60ms: 0.8 }, bars: [10, 200], lastBarBeats: 4, secondsPerBeat: 0.5, durationSec: 244, ownLengthSec: 150 };
+    const same = tabGates(m).gates.find((g) => g.name.startsWith('span'))!;
+    expect([same.ok, same.caveat]).toEqual([false, undefined]);
+    const cut = tabGates({ ...m, otherCut: true }).gates.find((g) => g.name.startsWith('span'))!;
+    expect([cut.ok, cut.severity, cut.caveat]).toEqual([false, 'soft', 'cut']);
+  });
   it('judges a sung part by its pitch', () => {
     const r = tabGates({ melody: 'voice', quality: { sungPitchMatch: 0.73 }, bars: bars(49, 29, 3), lastBarBeats: 4, secondsPerBeat: 0.75, durationSec: 280, ownLengthSec: null });
     expect(r.gates.map((x) => x.name)).toEqual(['sungPitchMatch', 'tab inside the recording']);

@@ -9,12 +9,20 @@ import { scoreFromFlat, type Score } from '../../src/lib/flat';
 import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
-import { ensureHarmonic, ensurePinnedTrack, startStems, stemStatus } from '../audio';
+import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, startStems, stemStatus } from '../audio';
 import { flatScore, getTab, songsterr } from '../ug';
 import { PIPELINE, recipeHash, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
 import { knownVersions, matchVersion, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
-import { AUDIO, probe, PROBES, run, runSync, sha256, sha256File, since, STEMS6 } from './run';
+import { AUDIO, probe, PROBES, run, runSync, sha256, sha256File, since, STEMS4, STEMS6 } from './run';
+
+const readJson = (f: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(f, 'utf8'));
+  } catch {
+    return null;
+  }
+};
 import { finalizeRecording, tabGates } from './judge';
 import type { RecProbe } from './recording';
 import { mod12 } from './sheetShift';
@@ -281,7 +289,25 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
           ((part?.automations?.tempo ?? []) as any[]).map((m) => ({ measure: Number(m.measure), bpm: Number(m.bpm), type: Number(m.type) || 4 }) as TempoMarker),
         )
       : null;
-  const base = { notes: req.notes.length, bars: score.measures.length, notatedBpm: score.bpm, tempoIsReal: !!score.tempoIsReal, melody: score.melody, revision, ownLengthSec: own ? round(own.seconds, 1) : null };
+  // At a tempo scale other than 1 the tab is claimed to run that much faster: its own length too.
+  const ownSec = own && Number.isFinite(own.seconds) ? own.seconds / t.tempoScale : null;
+  // The recording is another cut than the transcription's own when it matched a different known
+  // version (or none): an extra intro or a missing chorus moves the tab, and its span may differ.
+  const otherCut = t.source === 'songsterr' && !!ownSec && !(ctx.matched && ctx.matched.version.source === 'songsterr');
+  const base = {
+    notes: req.notes.length,
+    bars: score.measures.length,
+    notatedBpm: score.bpm,
+    alignerBpm: req.bpm ?? null,
+    tempoMap: (req as { tempoMap?: unknown[] }).tempoMap?.length ?? 0,
+    tempoScale: t.tempoScale,
+    tempoIsReal: !!score.tempoIsReal,
+    melody: score.melody,
+    instrument: score.instrument ?? null,
+    revision,
+    ownLengthSec: ownSec ? round(ownSec, 1) : null,
+    otherCut,
+  };
   let s: Awaited<ReturnType<typeof runSync<NoteSync>>>;
   try {
     s = await runSync<NoteSync>(ctx.id, { track: ctx.id, ...req }, t.alignerStems, ctx.opts.audio);
@@ -302,7 +328,8 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
     lastBarBeats: score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar,
     secondsPerBeat: s.result.secondsPerBeat,
     durationSec: ctx.durationSec,
-    ownLengthSec: own && Number.isFinite(own.seconds) ? own.seconds : null,
+    ownLengthSec: ownSec,
+    otherCut,
   });
   const { end, span } = placed;
   const gates: Gate[] = [drift(check('same revision as recipe', revision, revision === (t.revision ?? ''), String(t.revision ?? '–'), 'The transcription was edited since the recipe was made.', 'soft')), ...placed.gates];
@@ -336,6 +363,17 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();
   const dir = join(STEMS6, ctx.id);
   let ran = false;
+  // The tab aligner's 4-stem split (htdemucs), made here so no song depends on one made by hand.
+  let aligner: string[] = [];
+  let alignerError: string | null = null;
+  if (ctx.recipe.tab) {
+    try {
+      if (appAlignerStems(ctx.id).vocals === undefined) ctx.log('splitting the aligner stems (Demucs htdemucs)…');
+      aligner = await ensureStems(ctx.id);
+    } catch (e) {
+      alignerError = (e as Error).message.slice(0, 200);
+    }
+  }
   if (stemStatus(ctx.id).state !== 'ready') {
     // The existing 6-stem job (server/audio.ts), one at a time, as the mixer's split button runs it.
     ctx.log('splitting stems (Demucs)…');
@@ -372,10 +410,12 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
     gate('lag (samples)', p.lagSamples ?? null, '==', T.stems.maxLagSamples, 'An offset would put every synced time off by it.'),
     banded('residual of the sum (dB)', p.residualDb ?? null, false, T.stems.residualWarnDb, T.stems.residualFailDb, "Six stems should add back up to the original (the mixer's full mix is exact either way)."),
   ];
+  if (ctx.recipe.tab)
+    gates.push(check("aligner's 4-stem split", alignerError ?? `${aligner.length}/4 (${aligner.join(', ')})`, aligner.length === 4, 'vocals, drums, bass, other', 'The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, "other" for instruments.', 'soft'));
   const status = stageStatus(gates);
   return {
     status,
-    measurements: { ...p, multiChannels: channels, separated, splitThisBuild: ran, cached },
+    measurements: { ...p, multiChannels: channels, separated, splitThisBuild: ran, cached, aligner4: aligner, aligner4Separated: readJson(join(STEMS4, ctx.id, 'separated.json')) },
     gates,
     message:
       status === 'pass'

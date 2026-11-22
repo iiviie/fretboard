@@ -248,7 +248,8 @@
     "tempoScale": 1,
     "alignerStems": "htdemucs",
     "url": "https://flat.io/score/61e75489c065e90013fa1480-first-love-late-spring-tabs",
-    "chosenBecause": "the learning list (src/data/library.ts) links this tab; the 4-stem split exists for this song, so the app aligns with it"
+    "chosenBecause": "the learning list (src/data/library.ts) links this tab; the 4-stem split exists for this song, so the app aligns with it",
+    "repairs": []
   },
   "tools": {
     "python": "3.11.17",

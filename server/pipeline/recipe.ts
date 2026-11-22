@@ -123,8 +123,12 @@ export interface RecipeTab {
   melody: 'instrument' | 'voice';
   /** Multiplies the tab's notated tempo before aligning (1 = as notated, today's behaviour). */
   tempoScale: number;
-  /** Which stems the note aligner reads: the 4-stem htdemucs split (as the app does when it exists) or none. */
+  /** Which stems the note aligner reads: the 4-stem htdemucs split (made by the build; the app makes it too) or none (milestone 1, when it didn't exist). */
   alignerStems: 'htdemucs' | 'none';
+  /** Every part of the transcription (Songsterr), so a page can offer them; the chosen one is partIndex. */
+  parts?: { index: number; name: string; instrument: string; vocal: boolean }[];
+  /** What the tab repairs tried and decided, in order. */
+  repairs?: string[];
   url: string;
   chosenBecause: string;
 }
@@ -269,6 +273,8 @@ export const RECIPE_SCHEMA: Schema = {
           melody: { enum: ['instrument', 'voice'] },
           tempoScale: { type: 'number', exclusiveMinimum: 0 },
           alignerStems: { enum: ['htdemucs', 'none'] },
+          parts: { type: 'array', items: obj({ index: int, name: str, instrument: str, vocal: { type: 'boolean' } }) },
+          repairs: { type: 'array', items: str },
           url: str,
           chosenBecause: str,
         },

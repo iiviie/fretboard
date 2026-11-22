@@ -260,7 +260,58 @@
     "tempoScale": 1,
     "alignerStems": "htdemucs",
     "url": "https://www.songsterr.com/a/wsa/song-tab-s3709t1",
-    "chosenBecause": "Songsterr search \"System of a Down Aerials\": \"System of a Down – Aerials\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); the 4-stem split exists for this song, so the app aligns with it"
+    "chosenBecause": "Songsterr search \"System of a Down Aerials\": \"System of a Down – Aerials\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); the 4-stem split exists for this song, so the app aligns with it",
+    "repairs": [],
+    "parts": [
+      {
+        "index": 0,
+        "name": "Serj & Daron | Vocals",
+        "instrument": "Oboe",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Daron Malakian | Jackson Randy Rhoads V | Lead Guitar",
+        "instrument": "Electric Guitar (clean)",
+        "vocal": false
+      },
+      {
+        "index": 2,
+        "name": "Daron Malakian | Jackson Randy Rhoads V | Rhythm Guitar",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "Shavo Odadjian | Gibson Thunderbird IV | Bass",
+        "instrument": "Electric Bass (pick)",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "Daron Malakian | Sitar",
+        "instrument": "Sitar",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "Serj Tankian | String Arrangements",
+        "instrument": "Cello",
+        "vocal": false
+      },
+      {
+        "index": 6,
+        "name": "Serj Tankian | Synthesizer",
+        "instrument": "Pad 5 (bowed)",
+        "vocal": false
+      },
+      {
+        "index": 7,
+        "name": "John Dolmayan | Tama Starclassic Kit | Drums",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ]
   },
   "tools": {
     "python": "3.11.17",

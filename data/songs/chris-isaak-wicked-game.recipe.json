@@ -333,7 +333,64 @@
     "tempoScale": 1,
     "alignerStems": "htdemucs",
     "url": "https://www.songsterr.com/a/wsa/song-tab-s9797t4",
-    "chosenBecause": "the learning list (src/data/library.ts) links this tab; the 4-stem split exists for this song, so the app aligns with it"
+    "chosenBecause": "the learning list (src/data/library.ts) links this tab; the 4-stem split exists for this song, so the app aligns with it",
+    "repairs": [],
+    "parts": [
+      {
+        "index": 0,
+        "name": "Chris Isaak | Sanken CU-41 | Lead Vocals",
+        "instrument": "Bassoon",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Christine Wall, Cynthia Lloyd | Backing Vocals",
+        "instrument": "Ocarina",
+        "vocal": true
+      },
+      {
+        "index": 2,
+        "name": "Chris Isaak | Acoustic Guitar (Left)",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "Chris Isaak | Acoustic Guitar (Right)",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 1",
+        "instrument": "Electric Guitar (clean)",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "James Calvin Wilsey | Fender Stratocaster '62 Reissue | Lead Guitar 2",
+        "instrument": "Electric Guitar (clean)",
+        "vocal": false
+      },
+      {
+        "index": 6,
+        "name": "Rowland Salley | Fender Precision Bass",
+        "instrument": "Electric Bass (finger)",
+        "vocal": false
+      },
+      {
+        "index": 7,
+        "name": "Frank Martin | Synth Pad",
+        "instrument": "Synth Strings 1",
+        "vocal": false
+      },
+      {
+        "index": 8,
+        "name": "Kenney Dale Johnson | Drums",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ]
   },
   "tools": {
     "python": "3.11.17",

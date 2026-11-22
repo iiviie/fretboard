@@ -3,8 +3,8 @@
   "id": "three-days-grace-never-too-late",
   "artist": "Three Days Grace",
   "title": "Never Too Late",
-  "builtAt": "2026-11-22T02:38:02.470Z",
-  "recipeHash": "9e21f8014ae32966",
+  "builtAt": "2026-11-22T02:53:57.906Z",
+  "recipeHash": "8467639a729385e3",
   "stages": {
     "reference": {
       "status": "pass",
@@ -214,7 +214,18 @@
           "seconds": 26
         },
         "splitThisBuild": false,
-        "cached": true
+        "cached": true,
+        "aligner4": [
+          "vocals",
+          "drums",
+          "bass",
+          "other"
+        ],
+        "aligner4Separated": {
+          "model": "htdemucs",
+          "device": "mps",
+          "seconds": 71
+        }
       },
       "gates": [
         {
@@ -248,6 +259,14 @@
           "ok": true,
           "severity": "soft",
           "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
+        },
+        {
+          "name": "aligner's 4-stem split",
+          "value": "4/4 (vocals, drums, bass, other)",
+          "threshold": "vocals, drums, bass, other",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
         }
       ],
       "message": "The stems are split and add back up to the recording.",
@@ -391,25 +410,37 @@
         "notes": 325,
         "bars": 129,
         "notatedBpm": 150,
+        "alignerBpm": 150,
+        "tempoMap": 2,
+        "tempoScale": 1,
         "tempoIsReal": true,
         "melody": "instrument",
+        "instrument": "Distortion Guitar",
         "revision": "10468267",
         "ownLengthSec": 207.1,
+        "otherCut": false,
         "quality": {
-          "warpCost": 0.146,
-          "beatGrid": null,
-          "snappedToOnset": 0.037,
+          "warpCost": 0.156,
+          "beatGrid": {
+            "offsetBeats": 1,
+            "pitchContrast": 0.207
+          },
+          "snappedToOnset": 0,
           "sungPitchMatch": 0,
           "notesWhileSinging": 0,
           "onSungNote": 0,
-          "onsetWithin60ms": 0.043
+          "onsetWithin60ms": 0.004
         },
-        "secondsPerBeat": 0.412,
-        "firstBarSec": 13.8,
-        "endSec": 146.55,
-        "spanSec": 132.7,
-        "stemsUsed": [],
-        "cached": false
+        "secondsPerBeat": 0.3947,
+        "firstBarSec": 0.44,
+        "endSec": 206.42,
+        "spanSec": 206,
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": true
       },
       "gates": [
         {
@@ -423,15 +454,15 @@
         },
         {
           "name": "beat grid locked",
-          "value": "no",
+          "value": "offset 1",
           "threshold": "locked",
-          "ok": false,
+          "ok": true,
           "severity": "hard",
           "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
         },
         {
           "name": "onsetWithin60ms",
-          "value": 0.043,
+          "value": 0.004,
           "threshold": "≥ 0.7",
           "ok": false,
           "severity": "hard",
@@ -439,7 +470,7 @@
         },
         {
           "name": "tab inside the recording",
-          "value": "13.8–146.5 of 206 s",
+          "value": "0.4–206.4 of 206 s",
           "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
           "ok": true,
           "severity": "hard",
@@ -447,15 +478,15 @@
         },
         {
           "name": "span vs tab's own length",
-          "value": 0.359,
+          "value": 0.006,
           "threshold": "≤ 0.1",
-          "ok": false,
+          "ok": true,
           "severity": "soft",
           "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
         }
       ],
-      "message": "The tab doesn't line up with this recording (beat grid locked, onsetWithin60ms).",
-      "seconds": 6.4
+      "message": "The tab doesn't line up with this recording (onsetWithin60ms).",
+      "seconds": 0.3
     }
   },
   "overall": {

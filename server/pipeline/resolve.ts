@@ -3,8 +3,6 @@
  * decision. Milestone 1 uses today's selection rules only (what the app would open / play), and
  * records why.
  */
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { LEARNING } from '../../src/data/library';
 import { normalizeUgUrl } from '../../src/lib/api';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
@@ -16,7 +14,7 @@ import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, prob
 import { flatScore, getTab, search, songsterr, songsterrSearch } from '../ug';
 import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
 import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
-import { run, sha256, STEMS4 } from './run';
+import { run, sha256 } from './run';
 import { appChordsPick } from './select';
 import { declaredShift } from './sheetShift';
 import { toolVersions } from './tools';
@@ -223,9 +221,7 @@ async function resolveChords(artist: string, title: string, link: string | undef
 
 /* ---------------- tab ---------------- */
 
-const stems4Exist = (id: string) => ['vocals', 'drums', 'bass', 'other'].every((s) => existsSync(join(STEMS4, id, `${s}.mp3`)));
-
-async function resolveTab(id: string, artist: string, title: string, link: string | undefined): Promise<RecipeTab | null> {
+async function resolveTab(artist: string, title: string, link: string | undefined): Promise<RecipeTab | null> {
   let src: { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string; key?: string } | null = null;
   let because = '';
   const lib = learning(artist, title)?.views.find((v) => v.label === 'tab');
@@ -248,8 +244,9 @@ async function resolveTab(id: string, artist: string, title: string, link: strin
     because = `Songsterr search "${artist} ${title}": "${m.artist} – ${m.title}" (same artist and title), its default guitar part`;
   }
   if (!src) return null;
-  const alignerStems = stems4Exist(id) ? 'htdemucs' : 'none';
-  const stemsWhy = alignerStems === 'htdemucs' ? 'the 4-stem split exists for this song, so the app aligns with it' : 'no 4-stem split for this song, so the app aligns on the mix';
+  // The aligner reads the 4-stem split, which the build makes (and the app makes before aligning a tab).
+  const alignerStems = 'htdemucs' as const;
+  const stemsWhy = 'aligned on the 4-stem split (htdemucs): vocals for a sung part, "other" for an instrument';
   if (src.kind === 'songsterr') {
     const { meta, part, partIndex } = (await songsterr(src.id, src.part)) as { meta: any; part: any; partIndex: number };
     const score = scoreFromSongsterr(meta, part, partIndex);
@@ -260,6 +257,7 @@ async function resolveTab(id: string, artist: string, title: string, link: strin
       revision: String(meta.revisionId),
       partIndex,
       partName: track?.name ?? `part ${partIndex}`,
+      parts: songsterrTracks(meta).map((p) => ({ index: p.index, name: p.name, instrument: p.instrument, vocal: p.vocal })),
       melody: score.melody ?? 'instrument',
       tempoScale: 1,
       alignerStems,
@@ -319,7 +317,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
   log('chords…');
   const chords = opts.chords || fresh('chords') ? await resolveChords(artist, title, opts.chords) : old!.chords;
   log('tab…');
-  const tab = opts.tab || fresh('tab') ? await resolveTab(id, artist, title, opts.tab) : old!.tab;
+  const tab = opts.tab || fresh('tab') ? await resolveTab(artist, title, opts.tab) : old!.tab;
   const tools = await toolVersions(id);
   const base: Recipe = {
     pipeline: PIPELINE,

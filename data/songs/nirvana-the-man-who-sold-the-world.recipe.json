@@ -250,9 +250,50 @@
     "partName": "Kurt Cobain | Martin D-18E 1959 | Lead Guitar",
     "melody": "instrument",
     "tempoScale": 1,
-    "alignerStems": "none",
+    "alignerStems": "htdemucs",
     "url": "https://www.songsterr.com/a/wsa/song-tab-s7346t1",
-    "chosenBecause": "Songsterr search \"Nirvana The Man Who Sold the World\": \"Nirvana – The Man Who Sold The World (David Bowie)\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); no 4-stem split for this song, so the app aligns on the mix"
+    "chosenBecause": "Songsterr search \"Nirvana The Man Who Sold the World\": \"Nirvana – The Man Who Sold The World (David Bowie)\" (same artist and title), its default guitar part (part 1: Songsterr's popular guitar part); no 4-stem split for this song, so the app aligns on the mix",
+    "repairs": [
+      "aligned on the 4-stem split (htdemucs), which the build now makes"
+    ],
+    "parts": [
+      {
+        "index": 0,
+        "name": "Kurt Cobain | Beyerdynamic M59 | Vocals",
+        "instrument": "Viola",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "Kurt Cobain | Martin D-18E 1959 | Lead Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 2,
+        "name": "Pat Smear | Harmony Buck Owens | Rhythm Guitar",
+        "instrument": "Acoustic Guitar (steel)",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "Krist Novoselic | Guild B30E Semi-Acoustic | Bass",
+        "instrument": "Acoustic Bass",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "Lori Goldston | Anton Schroetter '50s Cello",
+        "instrument": "Cello",
+        "vocal": false
+      },
+      {
+        "index": 5,
+        "name": "Dave Grohl | Vintage Slingerland Drum Kit | Drums",
+        "instrument": "Drums",
+        "vocal": false
+      }
+    ]
   },
   "tools": {
     "python": "3.11.17",

@@ -169,11 +169,16 @@ export function chordSyncRequest(song: Song) {
  */
 export function notesSyncRequest(score: Score, tempoScale = 1) {
   const sounding = score.measures.flatMap((m) => m.events).filter((e) => !e.rest);
+  const map = score.tempoIsReal && score.tempoMap && score.tempoMap.length > 1 ? score.tempoMap : null;
+  // Only a full transcription's tempo is the record's tempo. With tempo changes, the one bpm the
+  // aligner needs is the one the song spends the most time at (not the first marker: Aerials'
+  // 4-bar intro is marked 74, the rest ~160), and the changes go along for the beat → time mapping.
+  const bpm = !score.tempoIsReal ? undefined : (map ? mainBpm(map, score.totalBeats) : score.bpm) * tempoScale;
   return {
     kind: 'notes',
     melody: score.melody ?? 'voice',
-    // Only a full transcription's tempo is the record's tempo.
-    bpm: score.tempoIsReal ? (tempoScale === 1 ? score.bpm : score.bpm * tempoScale) : undefined,
+    bpm: bpm === undefined ? undefined : Math.round(bpm * 1000) / 1000,
+    ...(map ? { tempoMap: map.map((m) => ({ beat: m.beat, bpm: Math.round(m.bpm * tempoScale * 1000) / 1000 })) } : {}),
     barStarts: score.measures.map((m) => m.start),
     beatsPerBar: score.beatsPerBar,
     notes: sounding.map((e) => ({
@@ -183,4 +188,26 @@ export function notesSyncRequest(score: Score, tempoScale = 1) {
       tied: e.notes.every((n) => n.tied),
     })),
   };
+}
+
+/**
+ * A tempo map's main tempo: the bpm the song spends the most time at over `totalBeats` quarter
+ * beats, tempos within 3% of each other counted together (159, 160, 162 are one tempo), as the
+ * time-weighted average of that group.
+ */
+export function mainBpm(map: { beat: number; bpm: number }[], totalBeats: number): number {
+  const m = [...map].sort((a, b) => a.beat - b.beat);
+  const spans = m.map((x, i) => {
+    const from = i === 0 ? 0 : x.beat;
+    const to = i + 1 < m.length ? m[i + 1].beat : totalBeats;
+    return { bpm: x.bpm, secs: to > from ? ((to - from) * 60) / x.bpm : 0 };
+  });
+  let best = { secs: -1, bpm: m[0]?.bpm ?? 0 };
+  for (const s of spans) {
+    const group = spans.filter((o) => Math.abs(o.bpm / s.bpm - 1) <= 0.03);
+    const secs = group.reduce((a, o) => a + o.secs, 0);
+    const beats = group.reduce((a, o) => a + (o.secs * o.bpm) / 60, 0);
+    if (secs > best.secs + 1e-9) best = { secs, bpm: secs > 0 ? (beats * 60) / secs : s.bpm };
+  }
+  return best.bpm;
 }

@@ -39,3 +39,12 @@ describe('other versions of a sheet', () => {
     expect(otherVersions(list, 'd', 5).map((x) => x.url)).toEqual(['a', 'b', 'e']);
   });
 });
+
+describe('tab tempo scale', () => {
+  it('keeps the passing scale with the best match, the scale nearest 1 on a tie', async () => {
+    const { chooseTempoScale } = await import('./repair');
+    expect(chooseTempoScale([{ scale: 2 / 3, usable: false, match: 0.9 }, { scale: 3 / 2, usable: true, match: 0.72 }, { scale: 2, usable: true, match: 0.8 }])).toBe(2);
+    expect(chooseTempoScale([{ scale: 1 / 2, usable: true, match: 0.75 }, { scale: 2 / 3, usable: true, match: 0.75 }])).toBe(2 / 3);
+    expect(chooseTempoScale([{ scale: 2, usable: false, match: 0.9 }])).toBeNull();
+  });
+});

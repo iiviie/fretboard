@@ -323,11 +323,27 @@ if (!gr.__fretboardRepairedUrls && !process.env.VITEST) {
   setTimeout(() => void repairSourceUrls(), 2000).unref?.();
 }
 
-/** Split into vocals / drums / bass / other with Demucs (a minute or two the first time). */
+/**
+ * The aligner's split: vocals / drums / bass / other with Demucs htdemucs (4 stems), which the tab
+ * aligner reads (its vocals are cleaner than the 6-stem model's: First Love's sung-pitch match is
+ * 0.73 on these vs 0.64 on the 6-stem vocals). Apple GPU first, CPU if that fails; the device is
+ * recorded in separated.json. Half a minute on the GPU, minutes on the CPU, once per recording.
+ */
 export function ensureStems(id: string): Promise<string[]> {
   if (stemsOf(id).length === 4) return Promise.resolve(stemsOf(id));
   return once('stems:' + id, async () => {
-    await run('uv', [...DEMUCS, '-n', 'htdemucs', '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000);
+    const t0 = Date.now();
+    const demucs = (dev: string) =>
+      run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
+    let device = 'mps';
+    try {
+      await demucs('mps');
+    } catch (e) {
+      console.warn(`[stems] ${id}: MPS failed, using the CPU:`, e instanceof Error ? e.message : e);
+      device = 'cpu';
+      await demucs('cpu');
+    }
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
   });
 }
@@ -644,6 +660,8 @@ export async function sync(body: any): Promise<unknown> {
   if (!trackInfo(id)) throw new AudioError(404, 'Unknown track');
   // Chords read their pitch from the harmonic stems once the song is split (as the song pipeline does).
   if (body.kind === 'chords' && mixerReady(id) && !body.chroma) body = { ...body, chroma: await ensureHarmonic(id) };
+  // A tab part is aligned on the 4-stem split, made first if it isn't there (the song pipeline's rule).
+  if (body.kind === 'notes') await ensureStems(id);
   return (await syncWithStems(body, body.kind === 'notes' ? appAlignerStems(id) : {})).result;
 }
 

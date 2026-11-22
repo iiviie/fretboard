@@ -11,7 +11,11 @@ Request (JSON on stdin):
                                                                 # beats and loudness from "audio"
      "beatBpm": 159}                                            # optional: track beats near this tempo
     {"kind": "notes", "audio": "path.m4a", "vocals": "stem.mp3",
-     "notes": [{"t": 0, "dur": 1.5, "midi": [55]}, ...]}         # t, dur in score beats
+     "notes": [{"t": 0, "dur": 1.5, "midi": [55]}, ...],         # t, dur in score beats
+     "bpm": 154.2,                                               # optional: the transcription's tempo
+     "tempoMap": [{"beat": 0, "bpm": 74}, {"beat": 16, "bpm": 162}, ...]}
+                                                                # optional: its tempo changes (quarter
+                                                                # beats); bpm is then their average
 
 Response (JSON on stdout): beat grid plus a time for every chord change or note,
 and quality numbers so a result can be judged without listening.
@@ -227,6 +231,29 @@ UNVOICED = float(os.environ.get('UNVOICED', 0.45))
 SLACK = float(os.environ.get('SLACK', 0.5))
 
 
+class AlignError(Exception):
+    pass
+
+
+def uniform_beats(tempo_map, bpm):
+    """
+    Score beat -> beats at a steady `bpm` taking the same time, through the tempo map's changes,
+    so the rest of the aligner can work at one tempo while every section keeps its own length.
+    """
+    marks = sorted((float(m['beat']), float(m['bpm'])) for m in tempo_map if float(m['bpm']) > 0)
+    starts = [b for b, _ in marks]
+    secs = [0.0]
+    for (b0, q0), (b1, _) in zip(marks[:-1], marks[1:]):
+        secs.append(secs[-1] + (b1 - b0) * 60.0 / q0)
+
+    def f(beat):
+        i = max(0, int(np.searchsorted(starts, beat, side='right')) - 1)
+        b0, q0 = marks[i]
+        t = secs[i] + (beat - b0) * 60.0 / q0 if beat >= b0 else (beat - b0) * 60.0 / q0
+        return t * bpm / 60.0
+    return f
+
+
 def align_notes(req):
     """
     Line tab notes up with the recording. The melody is matched against the sung
@@ -234,6 +261,14 @@ def align_notes(req):
     time warp that keeps the tempo smooth. Each note is then snapped to the real
     onset nearby, so the timing is the performer's, not the notation's.
     """
+    orig_req = req
+    if req.get('tempoMap') and req.get('bpm') and len(req['tempoMap']) > 1:
+        # Honour the transcription's tempo changes in the free warp: work in steady beats of the
+        # main tempo, each section keeping its own length. (The beat-grid lock below counts the
+        # notated beats themselves: one notated beat is one beat of the record, whatever its tempo.)
+        u = uniform_beats(req['tempoMap'], float(req['bpm']))
+        notes = [{**n, 't': u(n['t']), 'dur': u(n['t'] + n['dur']) - u(n['t'])} for n in req['notes']]
+        req = {**req, 'notes': notes, 'barStarts': [u(b) for b in req['barStarts']] if req.get('barStarts') else None}
     mix = load(req['audio'])
     instrument = req.get('melody') == 'instrument'
     vocals = None if instrument else stem_or_mix(req, 'vocals')
@@ -327,6 +362,9 @@ def align_notes(req):
         cost = float(D[-1, wp[-1, 1]] / len(idx))
         if best is None or cost < best[0]:
             best = (cost, spb, k, wp, idx, C)
+    if best is None:
+        span = total * 60.0 / float(req['bpm']) if req.get('bpm') else None
+        raise AlignError('no tempo fits: at every tempo tried the tab (%s) is longer than the recording (%.0f s)' % ('%.0f s at %.1f bpm' % (span, float(req['bpm'])) if span else '%d beats' % total, n_a * FR))
     cost, spb, k, wp, idx, C = best
     u, first = np.unique(wp[:, 0], return_index=True)
 
@@ -337,12 +375,15 @@ def align_notes(req):
     # recording's beat grid instead of warping freely (only the offset is searched).
     grid = None
     if req.get('bpm'):
-        tempo, bframes, _, _ = beat_grid(mix)
+        # The transcription's tempo is a reference: look for the beat near it (not at 2/3 or 1/2 of it).
+        tempo, bframes, _, _ = beat_grid(mix, float(req['bpm']))
         bt = librosa.frames_to_time(bframes, sr=SR, hop_length=HOP)
         if len(bt) > 8 and abs(tempo / float(req['bpm']) - 1) < 0.06:
-            nb = int(np.ceil(total))
+            g_notes = orig_req['notes']
+            g_total = max(n['t'] + n['dur'] for n in g_notes)
+            nb = int(np.ceil(g_total))
             beat_pcs = [set() for _ in range(nb)]
-            for n in notes:
+            for n in g_notes:
                 if n['midi']:
                     for bb in range(int(n['t']), min(nb, int(np.ceil(n['t'] + n['dur'])))):
                         beat_pcs[bb].update(x % 12 for x in n['midi'])
@@ -371,6 +412,8 @@ def align_notes(req):
 
             spb = ibi
             grid = {'offsetBeats': int(best_k), 'pitchContrast': round(float(best_s), 3)}
+            # From here on, positions are notated beats again (the grid's warp counts them).
+            notes, total, req = g_notes, g_total, orig_req
 
     # Snap each note to a real onset close to where the warp puts it.
     starts = [s[1] for s in sung]
@@ -442,10 +485,15 @@ def align_notes(req):
 
 if __name__ == '__main__':
     req = json.load(sys.stdin)
-    if req['kind'] == 'chords':
-        out = align_chords(req)
-    elif req['kind'] == 'notes':
-        out = align_notes(req)
-    else:
-        raise SystemExit('unknown kind')
+    try:
+        if req['kind'] == 'chords':
+            out = align_chords(req)
+        elif req['kind'] == 'notes':
+            out = align_notes(req)
+        else:
+            raise AlignError('unknown kind')
+    except AlignError as e:
+        # A clean failure with the reason, never a traceback.
+        print('AlignError: %s' % e, file=sys.stderr)
+        sys.exit(2)
     json.dump(out, sys.stdout)

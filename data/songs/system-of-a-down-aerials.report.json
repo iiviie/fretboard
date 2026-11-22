@@ -3,8 +3,8 @@
   "id": "system-of-a-down-aerials",
   "artist": "System of a Down",
   "title": "Aerials",
-  "builtAt": "2026-11-22T02:37:48.830Z",
-  "recipeHash": "e53b83ff34b5f609",
+  "builtAt": "2026-11-22T02:53:56.724Z",
+  "recipeHash": "a9595233aa616b2a",
   "stages": {
     "reference": {
       "status": "pass",
@@ -219,7 +219,14 @@
           "seconds": 26
         },
         "splitThisBuild": false,
-        "cached": true
+        "cached": true,
+        "aligner4": [
+          "vocals",
+          "drums",
+          "bass",
+          "other"
+        ],
+        "aligner4Separated": null
       },
       "gates": [
         {
@@ -253,10 +260,18 @@
           "ok": true,
           "severity": "soft",
           "why": "Six stems should add back up to the original (the mixer's full mix is exact either way)."
+        },
+        {
+          "name": "aligner's 4-stem split",
+          "value": "4/4 (vocals, drums, bass, other)",
+          "threshold": "vocals, drums, bass, other",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
         }
       ],
       "message": "The stems are split and add back up to the recording.",
-      "seconds": 0.1
+      "seconds": 0
     },
     "chords": {
       "status": "pass",
@@ -394,19 +409,45 @@
         }
       ],
       "message": "The chords line up with the recording at +3 semitones (capo / tuning).",
-      "seconds": 0.4
+      "seconds": 0.3
     },
     "tab": {
-      "status": "fail",
+      "status": "pass",
       "measurements": {
         "notes": 905,
         "bars": 154,
         "notatedBpm": 74,
+        "alignerBpm": 161.033,
+        "tempoMap": 9,
+        "tempoScale": 1,
         "tempoIsReal": true,
         "melody": "instrument",
+        "instrument": "Electric Guitar (clean)",
         "revision": "10363473",
         "ownLengthSec": 236,
-        "error": "uv sync.py failed: TypeError: cannot unpack non-iterable NoneType object"
+        "otherCut": true,
+        "quality": {
+          "warpCost": 0.092,
+          "beatGrid": {
+            "offsetBeats": 29,
+            "pitchContrast": 0.363
+          },
+          "snappedToOnset": 0.591,
+          "sungPitchMatch": 0,
+          "notesWhileSinging": 0,
+          "onSungNote": 0,
+          "onsetWithin60ms": 0.741
+        },
+        "secondsPerBeat": 0.3715,
+        "firstBarSec": 10.98,
+        "endSec": 240.65,
+        "spanSec": 229.7,
+        "stemsUsed": [
+          "vocals",
+          "other",
+          "bass"
+        ],
+        "cached": true
       },
       "gates": [
         {
@@ -419,21 +460,45 @@
           "caveat": "drift"
         },
         {
-          "name": "ran",
-          "value": "uv sync.py failed: TypeError: cannot unpack non-iterable NoneType object",
-          "threshold": "no error",
-          "ok": false,
+          "name": "beat grid locked",
+          "value": "offset 29",
+          "threshold": "locked",
+          "ok": true,
           "severity": "hard",
-          "why": "The stage must run to the end."
+          "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
+        },
+        {
+          "name": "onsetWithin60ms",
+          "value": 0.741,
+          "threshold": "≥ 0.7",
+          "ok": true,
+          "severity": "hard",
+          "why": "Notes must start where the instrument stem has an attack."
+        },
+        {
+          "name": "tab inside the recording",
+          "value": "11–240.7 of 243.6 s",
+          "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+          "ok": true,
+          "severity": "hard",
+          "why": "A tab that runs off either end of the recording is placed wrong."
+        },
+        {
+          "name": "span vs tab's own length",
+          "value": 0.027,
+          "threshold": "≤ 0.1",
+          "ok": true,
+          "severity": "soft",
+          "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
         }
       ],
-      "message": "The tab couldn't be lined up: the aligner failed (TypeError: cannot unpack non-iterable NoneType object).",
-      "seconds": 6.1
+      "message": "The tab (Daron Malakian | Jackson Randy Rhoads V | Lead Guitar) lines up with the recording.",
+      "seconds": 0.3
     }
   },
   "overall": {
     "chords": "synced",
-    "tab": "unsynced",
+    "tab": "synced",
     "recording": "ok",
     "stems": "ok",
     "blocked": [],

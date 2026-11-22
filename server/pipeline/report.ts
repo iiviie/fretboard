@@ -22,9 +22,10 @@ export interface Gate {
    * source changed since the recipe: the build judged what is there now), 'weak' (in the warning
    * band of a two-level gate: usable, but closer to failing than a good song is), 'requester' (the
    * requester supplied this recording: it is used as they asked, labelled unverified), 'sheet' (the
-   * sheet's capo / tuning note disagrees with the recording; the scan's shift is used).
+   * sheet's capo / tuning note disagrees with the recording; the scan's shift is used), 'cut' (the
+   * recording is another cut than the transcription's own, so its span may differ).
    */
-  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet';
+  caveat?: 'beats' | 'drift' | 'weak' | 'requester' | 'sheet' | 'cut';
 }
 
 export interface StageReport {

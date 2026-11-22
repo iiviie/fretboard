@@ -164,6 +164,14 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
     start += length;
   });
   untieOrphans(measures);
+  // Tempo changes at the start of the measure they name (quarter-note bpm: an eighth-note marker
+  // of 120 is 60 quarters a minute).
+  const tempoMap = ((part?.automations?.tempo ?? []) as any[])
+    .map((m) => ({ measure: Number(m.measure), bpm: (Number(m.bpm) * 4) / (Number(m.type) || 4) }))
+    .filter((m) => m.bpm > 0 && measures[m.measure])
+    .sort((a, b) => a.measure - b.measure)
+    .map((m) => ({ beat: measures[m.measure].start, bpm: m.bpm }))
+    .filter((m, i, a) => i === 0 || m.bpm !== a[i - 1].bpm);
 
   return {
     id: `songsterr-${meta?.songId}-${partIndex}`,
@@ -183,5 +191,7 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
     part: partIndex,
     melody: songsterrTracks(meta)[partIndex]?.vocal ? 'voice' : 'instrument',
     tempoIsReal: true,
+    ...(tempoMap.length ? { tempoMap } : {}),
+    instrument: songsterrTracks(meta)[partIndex]?.instrument ?? '',
   };
 }

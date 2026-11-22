@@ -61,6 +61,10 @@ export interface Score {
   melody?: 'voice' | 'instrument';
   /** The notated tempo is the record's real tempo (a full transcription). */
   tempoIsReal?: boolean;
+  /** Every tempo change (score beat where it starts, quarter-note bpm), when the source has them. */
+  tempoMap?: { beat: number; bpm: number }[];
+  /** The part's instrument as the source names it ("Distortion Guitar", "Electric Bass (finger)"). */
+  instrument?: string;
 }
 
 const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

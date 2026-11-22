@@ -3,8 +3,8 @@
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T02:37:42.285Z",
-  "recipeHash": "089ead4d673e2688",
+  "builtAt": "2026-11-22T02:53:56.078Z",
+  "recipeHash": "047d961528db3ff1",
   "stages": {
     "reference": {
       "status": "pass",
@@ -207,7 +207,14 @@
           "seconds": 30
         },
         "splitThisBuild": false,
-        "cached": true
+        "cached": true,
+        "aligner4": [
+          "vocals",
+          "drums",
+          "bass",
+          "other"
+        ],
+        "aligner4Separated": null
       },
       "gates": [
         {
@@ -242,6 +249,14 @@
           "severity": "soft",
           "why": "Six stems should add back up to the original (the mixer's full mix is exact either way).",
           "caveat": "weak"
+        },
+        {
+          "name": "aligner's 4-stem split",
+          "value": "4/4 (vocals, drums, bass, other)",
+          "threshold": "vocals, drums, bass, other",
+          "ok": true,
+          "severity": "soft",
+          "why": "The tab aligner reads the 4-stem split (htdemucs): vocals for sung parts, \"other\" for instruments."
         }
       ],
       "message": "The stems are split and usable, but Demucs left more of the song out of its six parts than usual (-14.8 dB); the mixer's full mix is still exact, since \"other\" takes up whatever the four named parts miss.",
@@ -377,7 +392,7 @@
         }
       ],
       "message": "The chords line up with the recording at the written pitch.",
-      "seconds": 0.3
+      "seconds": 0.5
     },
     "tab": {
       "status": "pass",
@@ -385,10 +400,15 @@
         "notes": 120,
         "bars": 29,
         "notatedBpm": 80,
+        "alignerBpm": null,
+        "tempoMap": 0,
+        "tempoScale": 1,
         "tempoIsReal": false,
         "melody": "voice",
+        "instrument": null,
         "revision": "2022-01-19T01:31:13.366Z",
         "ownLengthSec": null,
+        "otherCut": false,
         "quality": {
           "warpCost": 0.148,
           "beatGrid": null,
@@ -407,7 +427,7 @@
           "other",
           "bass"
         ],
-        "cached": false
+        "cached": true
       },
       "gates": [
         {
@@ -437,7 +457,7 @@
         }
       ],
       "message": "The tab (Classical Guitar) lines up with the recording.",
-      "seconds": 35.7
+      "seconds": 0.9
     }
   },
   "overall": {

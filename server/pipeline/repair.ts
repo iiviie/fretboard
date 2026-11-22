@@ -8,7 +8,8 @@
  * Ultimate Guitar version of the same song when the chosen sheet fails on a recording that passed.
  * Tab: see tab repairs below.
  */
-import { getTab } from '../ug';
+import { getTab, songsterr } from '../ug';
+import { songsterrTracks } from '../../src/lib/songsterr';
 import { matchSong } from '../../src/lib/sheetMatch';
 import { score as ugScore, viewLabel } from '../../src/lib/ugSearch';
 import { buildSong } from './build';
@@ -184,8 +185,70 @@ export async function repairChords(recipe: Recipe, log: Log): Promise<Report | n
   return r;
 }
 
+/* ---------------- tab ---------------- */
+
+/** Tempo scales tried, in this order, only when the tab fails at its notated tempo. */
+export const TEMPO_SCALES = [2 / 3, 3 / 2, 1 / 2, 2];
+const scaleName = (x: number) => ({ [2 / 3]: '2/3', [3 / 2]: '3/2', [1 / 2]: '1/2', 2: '2', 1: '1' })[x] ?? String(round(x));
+
+/**
+ * Of the tempo scales tried, the one to keep: those whose tab passes every gate (synced), the best
+ * match (onsetWithin60ms for an instrument, sungPitchMatch for a voice) first, then the scale
+ * closest to 1. Null when none passes.
+ */
+export function chooseTempoScale(trials: { scale: number; usable: boolean; match: number | null }[]): number | null {
+  const ok = trials.filter((t) => t.usable).sort((a, b) => (b.match ?? 0) - (a.match ?? 0) || Math.abs(Math.log(a.scale)) - Math.abs(Math.log(b.scale)));
+  return ok[0]?.scale ?? null;
+}
+
+const TAB_STAGES: StageName[] = ['reference', 'recording', 'stems', 'tab'];
+const tabUsable = (r: Report) => r.overall.tab === 'synced' || r.overall.tab === 'synced-beats-unreliable';
+const tabMatch = (r: Report) => {
+  const q = (r.stages.tab.measurements.quality ?? {}) as Record<string, number>;
+  return r.stages.tab.measurements.melody === 'voice' ? q.sungPitchMatch ?? null : q.onsetWithin60ms ?? null;
+};
+
+/**
+ * Repair the tab: the aligner reads the 4-stem split; every part of the transcription is listed;
+ * and, only when the part fails at its notated tempo, the tempo scales 2/3, 3/2, 1/2, 2 are tried
+ * and the best that passes every gate is kept.
+ */
+export async function repairTab(recipe: Recipe, log: Log): Promise<Report | null> {
+  const t = recipe.tab;
+  if (!t || !recipe.recording) return null;
+  log('repairing the tab…');
+  const notes = (t.repairs ??= []);
+  if (t.alignerStems !== 'htdemucs') {
+    t.alignerStems = 'htdemucs';
+    note(notes, 'aligned on the 4-stem split (htdemucs), which the build now makes');
+  }
+  if (t.source === 'songsterr' && !t.parts) {
+    const { meta } = (await songsterr(Number(t.id), t.partIndex)) as { meta: any };
+    t.parts = songsterrTracks(meta).map((p) => ({ index: p.index, name: p.name, instrument: p.instrument, vocal: p.vocal }));
+  }
+  const r = await measure(recipe, TAB_STAGES, log);
+  if (tabUsable(r) || r.overall.recording === 'fail' || r.stages.tab.status === 'skipped' || !(t.source === 'songsterr')) return r;
+  if (t.tempoScale !== 1) return r; // a scale chosen before: changed only by a fresh resolve
+  const trials: { scale: number; usable: boolean; match: number | null; report: Report }[] = [];
+  for (const scale of TEMPO_SCALES) {
+    log(`  tab at ${scaleName(scale)} of its notated tempo…`);
+    const rr = await measure({ ...recipe, tab: { ...t, tempoScale: scale } }, TAB_STAGES, log);
+    trials.push({ scale, usable: tabUsable(rr), match: tabMatch(rr), report: rr });
+  }
+  const pick = chooseTempoScale(trials);
+  const summary = trials.map((x) => `${scaleName(x.scale)}: ${x.report.overall.tab}${x.match === null ? '' : ` (${round(x.match)})`}`).join(', ');
+  if (pick === null) {
+    note(notes, `tempo scales tried, none passes every gate: ${summary}; the notated tempo is kept`);
+    return r;
+  }
+  t.tempoScale = pick;
+  note(notes, `tempo scale ${scaleName(pick)} chosen (at 1 the tab is ${r.overall.tab}): ${summary}`);
+  return trials.find((x) => x.scale === pick)!.report;
+}
+
 /** Every repair, in order, on a recipe (changed in place); then the caller builds as usual. */
 export async function repairSong(recipe: Recipe, log: Log): Promise<Recipe> {
   await repairChords(recipe, log);
+  await repairTab(recipe, log);
   return recipe;
 }
