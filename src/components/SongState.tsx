@@ -78,6 +78,8 @@ export function RecordingLine({
   onLineUp: (links: { chordsUrl?: string; tabUrl?: string }, refresh?: string[]) => void;
 }) {
   const waitWords = useWait();
+  // A check reuses the song's recording and parts: measured at 15 s on Wicked Game; a queue goes first.
+  const queued = /^after/.test(waitWords) ? waitWords.replace(/, ~.*$/, '') : '';
   const link = shown.plays && track && isPageUrl(track.source.url) ? (
       <Hint
         text={
@@ -103,7 +105,7 @@ export function RecordingLine({
     return (
       <>
         {link}
-        <Hint text={<>Measures this version against the recording; it becomes the song’s sheet only if it lines up better than the one it has ({waitWords}).</>} side="right">
+        <Hint text={<>Measures this version against the song’s recording (it’s already here, so this takes under a minute{queued ? `, ${queued}` : ''}); it becomes the song’s sheet only if it lines up better than the one it has.</>} side="right">
           <button className="link text-btn" onClick={() => onLineUp(links, [view])}>
             check this one
           </button>
@@ -120,7 +122,7 @@ export function RecordingLine({
     );
   if (shown.offer === 'check')
     return (
-      <Hint text={<>Measures this version against the recording; it becomes the song’s sheet only if it lines up better than the one it has ({waitWords}).</>} side="right">
+      <Hint text={<>Measures this version against the song’s recording (it’s already here, so this takes under a minute{queued ? `, ${queued}` : ''}); it becomes the song’s sheet only if it lines up better than the one it has.</>} side="right">
         <button className="link text-btn" onClick={() => onLineUp(links, [view])}>
           not checked · check this one
         </button>
