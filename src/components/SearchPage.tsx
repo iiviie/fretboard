@@ -3,6 +3,7 @@ import { searchTabs, type SearchHit } from '../lib/api';
 import { hrefFor, splitQuery } from '../lib/routes';
 import { loadCatalog, loose, type CatalogEntry } from '../lib/songs';
 import { groupHits } from '../lib/ugSearch';
+import { Hint } from './Controls';
 
 export function compact(n: number) {
   return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
@@ -18,7 +19,8 @@ export default function SearchPage({ q }: { q: string }) {
     setError(null);
     searchTabs(q, 1, ctl.signal)
       .then((r) => setHits(r.results))
-      .catch((e) => !ctl.signal.aborted && setError(e.message));
+      // Ultimate Guitar answers 404 when a search finds nothing: that's "nothing found", not an error.
+      .catch((e) => !ctl.signal.aborted && (/404/.test(e.message) ? setHits([]) : setError(e.message)));
     return () => ctl.abort();
   }, [q]);
 
@@ -40,7 +42,7 @@ export default function SearchPage({ q }: { q: string }) {
 
       {error && <p className="note">couldn’t search right now: {error}</p>}
       {!hits && !error && <p className="note pulse">searching…</p>}
-      {hits && !groups.length && !error && <p className="note">nothing readable for “{q}”. try just the song title.</p>}
+      {hits && !groups.length && !error && <p className="note">nothing found for “{q}” · try just the song title, or request it below</p>}
 
       <section className="list">
         {groups.map((g) => {
@@ -55,11 +57,14 @@ export default function SearchPage({ q }: { q: string }) {
                 </a>
                 <span className="row-views">
                   {mine.views.map((v) => (
-                    <a key={v.label} href={v.href} title="The checked version, lined up with its recording">
+                    <a key={v.label} href={v.href}>
                       {v.label}
                     </a>
                   ))}
-                  <span className="row-meta">in your songs</span>
+                  {/* The song's own state, with the app's delayed hint. */}
+                  <Hint text={mine.note ? `In your songs: ${mine.note}.` : 'In your songs, following its recording.'} side="bottom">
+                    <span className="row-meta">{mine.note ? `in your songs · ${mine.note}` : 'in your songs'}</span>
+                  </Hint>
                 </span>
               </div>
             );

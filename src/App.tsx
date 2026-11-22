@@ -6,7 +6,7 @@ import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
 import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
-import { loadCatalog, type CatalogEntry } from './lib/songs';
+import { loadCatalog, loose, type CatalogEntry } from './lib/songs';
 import { getRecent, load, save } from './lib/storage';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
@@ -116,12 +116,16 @@ function Palette({ onClose }: { onClose: () => void }) {
     const search: Item[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
     // Not in the catalog: ask for it to be lined up (the request form, prefilled).
     const named = splitQuery(q);
-    const request: Item[] = go?.startsWith('#/search')
+    // Already in your songs: it's in the list above; no request.
+    const mine = (songs ?? []).some((x) => loose(x.title) === loose(named.title) && (!named.artist || loose(x.artist) === loose(named.artist)));
+    const request: Item[] = mine
+      ? []
+      : go?.startsWith('#/search')
       ? [{ title: `request “${q.trim()}”`, sub: 'line it up · 3–4 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
       : [{ title: 'request a song', sub: 'line it up · 3–4 min', href: hrefFor.request() }];
     // What you already know comes first; a fresh search, then a request, always last.
     return [...local.slice(0, 7), ...search, ...request];
-  }, [q, known]);
+  }, [q, known, songs]);
 
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setSel(0), [q]);
