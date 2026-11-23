@@ -109,6 +109,13 @@ def test_preecho():
         smeared[s - int(0.03 * SR) : s] += 0.25 * ref[s : s + int(0.03 * SR)][::-1]
     assert M.preecho_db(ref, ref, on)["preecho_db"] == 0
     assert M.preecho_db(smeared, ref, on)["preecho_db"] > 10
+    # Inaudible residue (-80 dB re the attack) before attacks that are digital silence in the reference is
+    # not pre-echo: both sides sit on the -60 dB floor.
+    residue = ref.copy()
+    for t in ONSETS:
+        s = int(t * SR)
+        residue[s - int(0.03 * SR) : s] += 1e-4 * ref[s : s + int(0.03 * SR)][::-1]
+    assert M.preecho_db(residue, ref, on)["preecho_db"] < 3
 
 
 def test_lufs():
