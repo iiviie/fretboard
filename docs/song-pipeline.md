@@ -426,6 +426,8 @@ What makes two builds of one recipe the same:
 - the 4-stem split is written as **flac**, not 160k mp3: Demucs' mp3s start 1105 samples (25 ms) after the recording (the encoder delay), which the aligner read as late attacks;
 - it runs on the CPU (deterministic, like `FRETBOARD_DEMUCS_DEVICE=cpu`), recorded as `separator: "htdemucs-rs"`, `device: "cpu"` in `separated.json` and `tools.demucsDevice`; a split made by the other separator is not reused but made again.
 
+Measured (2026-11-23, 4 threads, branch `htdemucs-rs`): the four test songs rebuilt from their recipes and cached recordings give **every verdict and gate verdict of the committed reports**; chord numbers and tab bar times are identical, and the tab attack gates move up a little (onsetWithin60ms Aerials 0.778 → 0.794, Nirvana 0.836 → 0.843, Never Too Late 0.128 → 0.138; kick/snare tempo ratios +0.1–0.25). A control build with Python Demucs on the CPU (mp3 as today) reproduces the committed numbers, so those moves are the mp3 delay going, not the separator. The one other difference: Iss Tarah, 1 of 83 chord changes one beat (1.045 s) earlier, with every gate number the same: the harmonic stem differs from Demucs' by at most 2 LSB on 0.3% of samples, enough to tip a near-tie in the chord path (the same effect as GPU vs CPU on First Love). The evaluation set with htdemucs-rs: every expectation holds (17 requests). Split time on an M1 Pro at 4 threads: 150–220 s per split for a 3.5–5.5 min song (Python Demucs on 4 CPU threads: 320–830 s; on the Apple GPU: 40–125 s).
+
 ### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
