@@ -364,7 +364,8 @@ def bootstrap_md(boot: dict) -> list[str]:
     lines.append(
         "Resampling unit: a passage, with its k=2 and k=4 items and its laptop-mic copy (they are not independent). "
         "The same draws are used for every method, so differences are paired. A method is *tied with the best* when "
-        "the 95% interval of its paired difference to the best reaches 0; ‡ marks it. Candidates only (no controls)."
+        "the 95% interval of its paired difference to the best reaches 0; ‡ marks it. Candidates only (no controls); "
+        "– means not among that column's best eight."
     )
     names = []
     for sc in boot.values():
@@ -521,7 +522,8 @@ def write_outputs(records: list[dict], meta: dict) -> dict:
     doc = {"meta": meta, "aggregate": _round(agg), "bootstrap": _round(boot), "checks": checks, "ratings": ratings,
            "note": "per-item rows for local-only stems are in .cache/retune/out/results.local.json"}
     body = json.dumps(doc, indent=1, default=float)[:-2]
-    rows = ",\n".join("  " + json.dumps(_round(r), default=float) for r in shared)  # one item per line: small, diffable
+    # one item per line (small, diffable); components are recomputed from the metrics by aggregate()
+    rows = ",\n".join("  " + json.dumps(_round({k: v for k, v in r.items() if k != "components"}), default=float) for r in shared)  # one item per line: small, diffable
     (paths.RESULTS_DIR / "results.json").write_text(body + ',\n "items": [\n' + rows + "\n ]\n}\n")
     md = leaderboard_md(agg, checks, {**meta, "_boot": boot, "_records": records}, ratings)
     (paths.RESULTS_DIR / "leaderboard.md").write_text(md)
