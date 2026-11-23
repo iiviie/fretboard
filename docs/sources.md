@@ -1,0 +1,72 @@
+# Upstream sources: what exists and what we use
+
+Research from 2026-11-23, after a tester found the views and tempo inconsistent (Hotel California: search offered "chords · tab", the page offered "chords · ukulele", and the tab page said 90 bpm). Every candidate was fetched with plain curl and a browser UA, with no cookies, login or bot-check workarounds.
+
+Test songs: Hotel California (Eagles, true tempo ~74, Bm), Wonderwall (Oasis, ~87, F#m), Iss Tarah (Chaar Diwaari).
+
+## Ranked
+
+| # | Source | What it adds | Plain fetch / Worker | Effort |
+|---|---|---|---|---|
+| 1 | Songsterr API, used more deeply | per-bar timestamps for the official YouTube recording (`video-points`); tempo, time and key signature, chords, section markers, lyric syllables in the part JSON we already load; parts by instrument and role; live, acoustic and solo variants as separate songs | yes (already proxied by worker/proxy.ts); HTML pages are behind reCAPTCHA, so never scrape them | S–M |
+| 2 | LRCLIB `lrclib.net/api` | line-synced lyrics (all 3 test songs, Iss Tarah in Devanagari); open, no key, CORS `*` | yes | S |
+| 3 | UG `js-store`, fields we ignore | `tab.part` (intro/solo/album), `recording.performance` (live), `song_image` (a YouTube id), search `filters` with counts per type | yes (already used) | S |
+| 4 | ReccoBeats `api.reccobeats.com/v1` | Spotify-style tempo/key/ISRC, no key; tempo often double-time, key often the relative major | probably | S |
+| 5 | Deezer `api.deezer.com/track/isrc:{ISRC}` | `bpm` (0 = unknown); text search looked geo-filtered | yes | S |
+| 6 | ChordU (`__NEXT_DATA__`) | machine-detected chords per beat for a YouTube video, bpm, key | probably | M |
+| 7 | MusicBrainz `ws/2` | picking the right recording (length, live, ISRC); 1 req/s | yes | S |
+
+Not usable from a plain fetch:
+- Cifra Club pages (Akamai 403; only its search `solr.sscdn.co/cc/c7/?q=` answers)
+- e-chords (Cloudflare block)
+- Chordify, Tunebat, getsongbpm (Cloudflare challenge, or a key needed)
+
+Not worth integrating:
+- songbpm.com (old, wrong versions)
+- AcousticBrainz (frozen since 2022)
+- chordie and azchords (mirrors; weak search)
+- guitartabs.cc and 911tabs (UG-owned, link back to UG)
+- UG Official/Pro/Guitar Pro (paywalled)
+
+## Tempo and key compared
+
+| Source | Hotel California | Wonderwall |
+|---|---|---|
+| Songsterr `automations.tempo` | 73, Bm | 88 |
+| Songsterr video-points (bar spacing) | ≈ 74.3 | ≈ 87.5 |
+| UG strummings / tonality | 73, Bm | 88, F#m |
+| ReccoBeats | 147.1, "D major" | 174.4, "D major" |
+| ChordU | 153.05, D | |
+
+Rules:
+- Halve a value above ~140 when Songsterr or UG has one near half of it.
+- Never take a Spotify-derived key over a sheet's tonality: it confuses relative major and minor.
+
+## Songsterr details
+
+- **Search:** `GET /api/songs?pattern={q}&size=10` → `[{songId, artist, title, hasChords, hasPlayer, isJunk, tracks[{instrumentId, instrument, name, tuning, difficulty, views}], popularTrackGuitar, popularTrackBass, …}]`.
+- **Instruments:** `instrumentId` is the General MIDI program: 24 nylon, 25 steel acoustic, 26–31 electric (27 clean, 29 overdriven, 30 distortion), 32–39 bass, 1024 drums. The role (lead / rhythm / 12-string) is only in the free-text `name`.
+- **Meta:** `GET /api/meta/{songId}` → `revisionId`, `image`, `tracks[]`, `videos[{videoId, feature}]`. The newest revisions may be under moderation, so use the meta's `revisionId`.
+- **Part:** `https://dqsljvtekg760.cloudfront.net/{songId}/{revisionId}/{image}/{part}.json`, gzipped. It holds:
+  - `capo`, `tuning`, `automations.tempo[{measure, position, bpm}]`;
+  - `measures[].signature`, `keySignature`, `marker.text` (sections), `voices[].beats[]` (`duration [n,d]`, `chord.text`, `notes`);
+  - chord names are shapes relative to the capo.
+- **Timing:** `GET /api/video-points/{songId}/{revisionId}/list` → `[{videoId, feature, status, points[]}]`.
+  - The entry with `feature === null && status === 'done'` is the official recording.
+  - `points[i]` is the second bar i starts at (Hotel California: 121 points for 121 bars).
+  - Unchecked: songs with repeats. Skip if `points.length` < the bar count.
+- **Caveat:** robots.txt has `Disallow: /api/`. We already depend on this API; it's undocumented and could change.
+
+## LRCLIB
+
+- `GET /api/search?track_name=&artist_name=`, or `/api/get?track_name=&artist_name=&album_name=&duration=`.
+- Pick the hit whose `duration` is within 2 s of our audio.
+- Lines look like `[mm:ss.xx] text`.
+- Send an app-identifying User-Agent.
+- Lyrics are fetched live, never stored in the repo.
+
+## UG fields
+
+- **Tab page:** `tab_view.strummings[{part, bpm, denuminator, is_triplet, measures[{measure}]}]`. Codes seen: 1 down, 101 up, 202 rest, 3 muted down, 103 muted up.
+- **Recording and coverage:** `tab.recording{is_acoustic, performance{name, type}}` marks a live version; `tab.part` marks a tab that covers only the intro or solo.
+- **Search filter codes:** 200 Tab, 300 Chords, 500 Guitar Pro, 800 Ukulele, 900 Official.
