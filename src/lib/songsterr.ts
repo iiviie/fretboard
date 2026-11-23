@@ -160,10 +160,13 @@ export function untieOrphans(measures: ScoreMeasure[]) {
 export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Score {
   const measuresIn: any[] = part?.measures ?? [];
   if (!measuresIn.length) throw new Error('This Songsterr part is empty');
-  // Songsterr lists strings high to low, numbered from 0.
-  const high: number[] = part.tuning ?? [64, 59, 55, 50, 45, 40];
-  const tuning = [...high].reverse();
+  // Songsterr numbers strings from 0 in its tuning's order: usually high to low, but some parts
+  // list it low to high (Hotel California's 'Rhythm Guitar Overdub'). Our strings run low to high.
+  const listed: number[] = part.tuning ?? [64, 59, 55, 50, 45, 40];
+  const highFirst = listed[0] >= listed[listed.length - 1];
+  const tuning = highFirst ? [...listed].reverse() : [...listed];
   const strings = tuning.length;
+  const lowIndex = (s: number) => (highFirst ? strings - 1 - s : s);
   const bpm = Number(part.automations?.tempo?.[0]?.bpm) || 100;
 
   let sig: [number, number] = [4, 4];
@@ -184,7 +187,7 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
       const dur = (4 * n) / d;
       const notes = (b.notes ?? [])
         .filter((x: any) => !x.rest && typeof x.fret === 'number' && typeof x.string === 'number')
-        .map((x: any) => ({ string: strings - 1 - x.string, fret: x.fret, tied: !!x.tie, slide: !!x.slide, dead: !!x.dead }));
+        .map((x: any) => ({ string: lowIndex(x.string), fret: x.fret, tied: !!x.tie, slide: !!x.slide, dead: !!x.dead }));
       events.push({ t: start + at, dur, notes, rest: !notes.length, type: TYPE[b.type] ?? 'quarter', dots: b.dots ?? 0, beam: b.beamStart ? 'begin' : b.beamStop ? 'end' : undefined });
       at += dur;
     }
