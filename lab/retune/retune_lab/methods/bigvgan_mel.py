@@ -17,8 +17,8 @@ import numpy as np
 
 NAME = "bigvgan_mel"
 DESCRIPTION = "BigVGAN v2 44k: log-mel shifted k semitones in Hz, re-vocoded (GPU, optional torch)"
-PARAMS = {"domain": "varispeed", "tonal_gain": False, "envelope": False}
-VERSION = "2"
+PARAMS = {"domain": "varispeed", "tonal_gain": False, "envelope": True}
+VERSION = "3"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:

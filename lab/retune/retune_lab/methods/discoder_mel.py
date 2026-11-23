@@ -11,8 +11,8 @@ import numpy as np
 
 NAME = "discoder_mel"
 DESCRIPTION = "DisCoder 44k (music-trained): log-mel shifted k semitones in Hz, re-vocoded (GPU, optional torch)"
-PARAMS = {"domain": "varispeed", "tonal_gain": False, "envelope": False}
-VERSION = "2"
+PARAMS = {"domain": "varispeed", "tonal_gain": False, "envelope": True}
+VERSION = "3"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
