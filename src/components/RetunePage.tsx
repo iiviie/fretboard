@@ -583,7 +583,7 @@ export default function RetunePage() {
             <span className="rt-wide">
               <span className="opts rt-opts" role="radiogroup" aria-label="method">
                 {(methods?.methods ?? []).map((m) => (
-                  <button key={m.name} role="radio" aria-checked={m.name === method} className={m.name === method ? 'on' : ''} onMouseDown={noFocus} onClick={() => chooseMethod(m.name)}>
+                  <button key={m.name} role="radio" aria-checked={m.name === method} className={m.name === method ? 'on' : ''} title={m.label} onMouseDown={noFocus} onClick={() => chooseMethod(m.name)}>
                     {m.name}
                   </button>
                 ))}
