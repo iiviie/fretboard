@@ -12,6 +12,9 @@ dependencies = [
   "matplotlib==3.11.2",
   "visqol-python==3.8.0",
   "pyloudnorm==0.2.0",
+  "pedalboard==0.9.26",
+  "python-stretch==0.3.1",
+  "pylibrb==0.1.2",
 ]
 
 [dependency-groups]
