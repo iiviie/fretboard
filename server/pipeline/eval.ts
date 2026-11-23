@@ -7,12 +7,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { appAlignerStems, CACHE, fileSha256, syncCached } from '../audio';
+import { appAlignerStems, CACHE, fileSha256, stem4File, syncCached } from '../audio';
 import { loadScore, tabRequestFor } from './build';
 import { approxTabGates } from './judge';
 import type { Recipe } from './recipe';
 import type { Report } from './report';
-import { AUDIO, probe, STEMS4, STEMS6 } from './run';
+import { AUDIO, probe, STEMS6 } from './run';
 import { requestSong } from './song';
 import { beatTimes, otherParts, type TabCheck } from './tabcheck';
 
@@ -132,7 +132,7 @@ async function controlChecks(recipe: Recipe, control: 'x1.02' | 'cross-song', ot
   const hi = Math.floor((dur + 2 - bt[bt.length - 1]) / spb);
   const shifts: number[] = [];
   for (let k = Math.max(lo, -200); k <= Math.min(hi, 200); k++) if (k) shifts.push(k);
-  const drums = join(STEMS4, target, 'drums.mp3');
+  const drums = stem4File(target, 'drums');
   const harmonic = join(STEMS6, target, 'harmonic.flac');
   const req = {
     kind: 'tabcheck',

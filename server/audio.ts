@@ -46,6 +46,45 @@ export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-require
 export const DEMUCS_SHIFTS = 2;
 export const DEMUCS_SEED = 0;
 const DEMUCS = [...DEMUCS_ENV, 'scripts/demucs_seeded.py', String(DEMUCS_SEED)];
+/**
+ * What splits the stems: Python Demucs (the default), or htdemucs-rs with FRETBOARD_SEPARATOR=rust,
+ * the Rust reimplementation of the same models and weights (github.com/iiviie/htdemucs-rs), which
+ * reproduces Demucs' CPU result to well under the measured noise, seeded shifts included
+ * (FRETBOARD_HTDEMUCS_RS: the binary; FRETBOARD_HTDEMUCS_WEIGHTS: its converted weights folder;
+ * FRETBOARD_HTDEMUCS_THREADS: threads to use, default all cores). Same models, shifts, seed and
+ * clip modes either way; the separator is recorded in each split's separated.json, and a split made
+ * by the other separator is made again.
+ */
+export const SEPARATOR: 'demucs' | 'htdemucs-rs' = process.env.FRETBOARD_SEPARATOR === 'rust' ? 'htdemucs-rs' : 'demucs';
+/**
+ * The 4-stem split's files: mp3 from Demucs (as always), flac from htdemucs-rs. Flac is lossless
+ * and has no encoder delay: Demucs' 160k mp3s start 1105 samples (25 ms) after the recording.
+ */
+export const STEM4_EXT: 'mp3' | 'flac' = SEPARATOR === 'htdemucs-rs' ? 'flac' : 'mp3';
+const STEM4_TYPE = STEM4_EXT === 'flac' ? 'audio/flac' : 'audio/mpeg';
+const HTDEMUCS_THREADS = process.env.FRETBOARD_HTDEMUCS_THREADS;
+
+/** htdemucs-rs separating `input` into CACHE/stems/<model>/<input's name>/ (its progress is tqdm's format, as Demucs'). */
+function htdemucsRs(model: string, input: string, extra: string[], child: (pid: number) => void, onData?: (d: string) => void) {
+  const weights = process.env.FRETBOARD_HTDEMUCS_WEIGHTS;
+  if (!weights) throw new Error('FRETBOARD_SEPARATOR=rust needs FRETBOARD_HTDEMUCS_WEIGHTS (the htdemucs-rs weights folder)');
+  const threads = HTDEMUCS_THREADS ? ['--threads', HTDEMUCS_THREADS] : [];
+  return run(process.env.FRETBOARD_HTDEMUCS_RS || 'htdemucs-rs', ['separate', '-n', model, '--shifts', String(DEMUCS_SHIFTS), '--seed', String(DEMUCS_SEED), '--weights', weights, ...threads, ...extra, '-o', join(CACHE, 'stems'), input], undefined, 60 * 60_000, {
+    // Accelerate's BLAS threads (macOS builds) follow the same limit.
+    env: HTDEMUCS_THREADS ? { VECLIB_MAXIMUM_THREADS: HTDEMUCS_THREADS } : {},
+    group: child,
+    onData,
+  });
+}
+
+/** Which separator made the split in `dir` (separated.json; one without the field is Demucs'). */
+function separatorOf(dir: string): string | null {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'separated.json'), 'utf8')).separator ?? 'demucs';
+  } catch {
+    return existsSync(dir) ? 'demucs' : null;
+  }
+}
 export const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
 
 export class AudioError extends Error {
@@ -262,9 +301,12 @@ function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return inflight.get(key) as Promise<T>;
 }
 
+/** A 4-stem split file (mp3 or flac, see STEM4_EXT). */
+export const stem4File = (id: string, stem: string) => join(STEMS, id, `${stem}.${STEM4_EXT}`);
+
 function stemsOf(id: string) {
-  const dir = join(STEMS, id);
-  return ['vocals', 'drums', 'bass', 'other'].filter((s) => existsSync(join(dir, `${s}.mp3`)));
+  if (separatorOf(join(STEMS, id)) !== SEPARATOR) return [];
+  return ['vocals', 'drums', 'bass', 'other'].filter((s) => existsSync(stem4File(id, s)));
 }
 
 export function trackInfo(id: string): TrackInfo | null {
@@ -590,8 +632,11 @@ export function ensureStems(id: string): Promise<string[]> {
       run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
     // FRETBOARD_DEMUCS_DEVICE=cpu: the CPU only (slower, ~220 s a split, but bit-stable whatever else
     // runs on the machine; the Apple GPU's stems vary under outside GPU load).
-    let device = DEMUCS_DEVICE;
+    let device = SEPARATOR === 'htdemucs-rs' ? 'cpu' : DEMUCS_DEVICE;
     await withDemucsLock(async (child) => {
+      // htdemucs-rs: the m4a decoded in Rust (sample-aligned with ffmpeg's decode), Demucs' default
+      // clip mode (rescale) as before, written as flac.
+      if (SEPARATOR === 'htdemucs-rs') return void (await htdemucsRs('htdemucs', join(AUDIO, `${id}.m4a`), ['--flac'], child));
       try {
         await demucs(device, child);
       } catch (e) {
@@ -601,7 +646,7 @@ export function ensureStems(id: string): Promise<string[]> {
         await demucs('cpu', child);
       }
     });
-    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ separator: SEPARATOR, model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, format: STEM4_EXT, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
   });
 }
@@ -612,7 +657,7 @@ const SIX = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
 const stemDir = (id: string) => join(STEMS6, id);
 // Versioned: v1 (multi.webm) had no residual in "other". Rebuilt from the flacs on the next split.
 const multiFile = (id: string) => join(stemDir(id), `multi.v${STEMS_VERSION}.webm`);
-const separated = (id: string) => SIX.every((s) => existsSync(join(stemDir(id), `${s}.flac`))) && existsSync(join(stemDir(id), 'separated.json'));
+const separated = (id: string) => SIX.every((s) => existsSync(join(stemDir(id), `${s}.flac`))) && existsSync(join(stemDir(id), 'separated.json')) && separatorOf(stemDir(id)) === SEPARATOR;
 const mixerReady = (id: string) => existsSync(multiFile(id)) && separated(id);
 
 interface Job {
@@ -687,7 +732,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
       progress(0.02);
       const t0 = Date.now();
-      let device = DEMUCS_DEVICE;
+      let device = SEPARATOR === 'htdemucs-rs' ? 'cpu' : DEMUCS_DEVICE;
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
       const demucs = (dev: string, child: (pid: number) => void) =>
@@ -700,6 +745,11 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
           },
         });
       await withDemucsLock(async (child) => {
+        if (SEPARATOR === 'htdemucs-rs')
+          return void (await htdemucsRs('htdemucs_6s', wav, ['--flac', '--clip-mode', 'clamp'], child, (d) => {
+            const p = demucsProgress(d);
+            if (p !== null) progress(0.02 + 0.88 * p);
+          }));
         try {
           // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
           await demucs(device, child);
@@ -710,7 +760,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
           await demucs('cpu', child);
         }
       });
-      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
+      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ separator: SEPARATOR, model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
     } finally {
       rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
     }
@@ -912,7 +962,8 @@ export type AlignerStems = Partial<Record<'vocals' | 'other' | 'bass', string>>;
 /** The app's choice of stems for a notes request: the 4-stem split's files, when they exist. */
 export function appAlignerStems(id: string): AlignerStems {
   const out: AlignerStems = {};
-  for (const s of ['vocals', 'other', 'bass'] as const) if (existsSync(join(STEMS, id, `${s}.mp3`))) out[s] = join(STEMS, id, `${s}.mp3`);
+  if (separatorOf(join(STEMS, id)) !== SEPARATOR) return out;
+  for (const s of ['vocals', 'other', 'bass'] as const) if (existsSync(stem4File(id, s))) out[s] = stem4File(id, s);
   return out;
 }
 
@@ -1006,6 +1057,6 @@ export function serveFile(req: IncomingMessage, res: ServerResponse, file: strin
 export function audioFile(id: string, stem?: string) {
   if (!isTrackId(id) || (stem && !/^(vocals|drums|bass|other|multi)$/.test(stem))) throw new AudioError(400, 'Bad track');
   if (stem === 'multi') return { file: multiFile(id), type: 'audio/webm' };
-  return stem ? { file: join(STEMS, id, `${stem}.mp3`), type: 'audio/mpeg' } : { file: join(AUDIO, `${id}.m4a`), type: 'audio/mp4' };
+  return stem ? { file: stem4File(id, stem), type: STEM4_TYPE } : { file: join(AUDIO, `${id}.m4a`), type: 'audio/mp4' };
 }
 
