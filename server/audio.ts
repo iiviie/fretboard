@@ -44,7 +44,8 @@ export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-require
  * for ~20% more time. See docs/song-pipeline.md, Determinism.
  */
 export const DEMUCS_SHIFTS = 2;
-export const DEMUCS_SEED = 0;
+/** FRETBOARD_DEMUCS_SEED: another seed for the shifts' offsets (measuring run-to-run noise). */
+export const DEMUCS_SEED = Number(process.env.FRETBOARD_DEMUCS_SEED ?? 0);
 const DEMUCS = [...DEMUCS_ENV, 'scripts/demucs_seeded.py', String(DEMUCS_SEED)];
 /**
  * What splits the stems: Python Demucs (the default), or htdemucs-rs with FRETBOARD_SEPARATOR=rust,
@@ -65,6 +66,12 @@ const RUST = SEPARATOR !== 'demucs';
  * the shifts-0 average above htdemucs at shifts 2 on every MUSDB stem, at half today's CPU).
  */
 export const ENSEMBLE_SHIFTS = Number(process.env.FRETBOARD_ENSEMBLE_SHIFTS ?? 0);
+/**
+ * FRETBOARD_ENSEMBLE_4=htdemucs: the "hybrid" - the same single run, but the 4-stem split (the
+ * tab aligner's) is htdemucs' own stems rather than the average; the 6-stem split (mixer, chords)
+ * is still the ensemble. Default: mean.
+ */
+export const ENSEMBLE_4: 'mean' | 'htdemucs' = process.env.FRETBOARD_ENSEMBLE_4 === 'htdemucs' ? 'htdemucs' : 'mean';
 /**
  * The 4-stem split's files: mp3 from Demucs (as always), flac from htdemucs-rs. Flac is lossless
  * and has no encoder delay: Demucs' 160k mp3s start 1105 samples (25 ms) after the recording.
@@ -701,14 +708,14 @@ function ensembleSplit(id: string, progress?: (p: number) => void): Promise<void
     const t0 = Date.now();
     await withDemucsLock((child) =>
       withDecodedWav(id, 'ensemble', (wav) =>
-        htdemucsRs('ensemble', wav, ['--flac', '--clip-mode', 'clamp', '--clip-mode-4', 'rescale'], child, progress && ((d) => {
+        htdemucsRs('ensemble', wav, ['--flac', '--clip-mode', 'clamp', '--clip-mode-4', 'rescale', ...(ENSEMBLE_4 === 'mean' ? [] : ['--ensemble-4', ENSEMBLE_4])], child, progress && ((d) => {
           const p = demucsProgress(d);
           if (p !== null) progress(0.02 + 0.88 * p);
         }), ENSEMBLE_SHIFTS),
       ),
     );
     const meta = { separator: SEPARATOR, model: 'ensemble (htdemucs + htdemucs_6s)', device: 'cpu', shifts: ENSEMBLE_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) };
-    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ ...meta, format: STEM4_EXT }));
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ ...meta, ...(ENSEMBLE_4 === 'mean' ? {} : { model: 'htdemucs (from the ensemble run)' }), format: STEM4_EXT }));
     writeFileSync(join(STEMS6, id, 'separated.json'), JSON.stringify(meta));
   });
 }

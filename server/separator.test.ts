@@ -122,6 +122,36 @@ describe('htdemucs-rs ensemble', () => {
     }
     expect(A.stemStatus(sid).state).toBe('none'); // stems split, but the mixer file is still to make
   });
+
+  it('FRETBOARD_ENSEMBLE_4=htdemucs (the hybrid) and FRETBOARD_DEMUCS_SEED reach the one run and its records', async () => {
+    process.env.FRETBOARD_ENSEMBLE_4 = 'htdemucs';
+    process.env.FRETBOARD_DEMUCS_SEED = '2';
+    try {
+      const A = await audioWith('rust-ensemble');
+      const sid = 'third-band-hybrid';
+      mkdirSync(join(cache, 'audio'), { recursive: true });
+      const { execFileSync } = await import('node:child_process');
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=1', '-ac', '2', '-c:a', 'aac', join(cache, 'audio', `${sid}.m4a`)], { env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` } });
+      const log = join(cache, 'hyb-args.txt');
+      const bin = join(cache, 'fake-htdemucs-rs-hyb');
+      writeFileSync(bin, `#!/bin/sh\necho "$@" >> ${log}\nfor a; do [ "$prev" = "-o" ] && o=$a; prev=$a; in=$a; done\nn=$(basename "$in" .wav)\nmkdir -p $o/htdemucs/$n $o/htdemucs_6s/$n\nfor s in vocals drums bass other; do echo x > $o/htdemucs/$n/$s.flac; done\nfor s in vocals drums bass guitar piano other; do echo x > $o/htdemucs_6s/$n/$s.flac; done\n`);
+      chmodSync(bin, 0o755);
+      process.env.FRETBOARD_HTDEMUCS_RS = bin;
+      process.env.FRETBOARD_HTDEMUCS_WEIGHTS = join(cache, 'weights');
+      expect((await A.ensureStems(sid)).length).toBe(4);
+      const runs = readFileSync(log, 'utf8').trim().split('\n');
+      expect(runs.length).toBe(1);
+      expect(runs[0]).toContain('--seed 2');
+      expect(runs[0]).toContain('--ensemble-4 htdemucs');
+      const four = JSON.parse(readFileSync(join(cache, 'stems', 'htdemucs', sid, 'separated.json'), 'utf8'));
+      const six = JSON.parse(readFileSync(join(cache, 'stems', 'htdemucs_6s', sid, 'separated.json'), 'utf8'));
+      expect(four).toMatchObject({ model: 'htdemucs (from the ensemble run)', seed: 2 });
+      expect(six).toMatchObject({ model: 'ensemble (htdemucs + htdemucs_6s)', seed: 2 });
+    } finally {
+      delete process.env.FRETBOARD_ENSEMBLE_4;
+      delete process.env.FRETBOARD_DEMUCS_SEED;
+    }
+  });
 });
 
 describe('FRETBOARD_NO_DOWNLOAD', () => {
