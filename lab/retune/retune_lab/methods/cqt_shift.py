@@ -37,7 +37,7 @@ from . import _gate, _stft
 NAME = "cqt_shift"
 DESCRIPTION = "constant-Q (NSGT) bin translation + Schörkhuber peak-locked phase update"
 PARAMS = {"bins_per_octave": 48, "fmin": 25.0, "span": 3.0, "gamma": 0.0, "floor_db": -90.0, "reset": False, "pad_s": 1.0, "gate": False}
-VERSION = "2"
+VERSION = "3"
 
 
 # ------------------------------------------------------------------------------------------ the frame

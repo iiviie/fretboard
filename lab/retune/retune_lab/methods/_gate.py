@@ -53,8 +53,9 @@ def gate(y: np.ndarray, x: np.ndarray, sr: int, semitones: float, margin_db: flo
     W = _bank(n, sr, fmin, tw)
     By, Bx = _bands(y, W), _bands(x, W)
     sm = max(1, int(smooth_s * sr))
-    Ey = uniform_filter1d(np.abs(By[1:]) ** 2, sm, axis=1) + 1e-16
-    Ex = uniform_filter1d(np.abs(Bx[1:]) ** 2, sm, axis=1) + 1e-16
+    # (a running mean can dip a hair below zero in digital silence: clamp before the ratio)
+    Ey = np.maximum(uniform_filter1d(np.abs(By[1:]) ** 2, sm, axis=1), 0) + 1e-16
+    Ex = np.maximum(uniform_filter1d(np.abs(Bx[1:]) ** 2, sm, axis=1), 0) + 1e-16
     Ex = maximum_filter1d(Ex, size=2 * int(hold_s * sr) + 1, axis=1)
     reach = int(np.ceil(abs(semitones) / 6.0))
     ref = Ex.copy()
@@ -63,7 +64,7 @@ def gate(y: np.ndarray, x: np.ndarray, sr: int, semitones: float, margin_db: flo
             ref[:-d] = np.maximum(ref[:-d], Ex[d:])
         else:
             ref[d:] = np.maximum(ref[d:], Ex[:-d])
-    g = np.minimum(1.0, np.sqrt(ref * 10 ** (margin_db / 10) / Ey))
+    g = np.nan_to_num(np.minimum(1.0, np.sqrt(ref * 10 ** (margin_db / 10) / Ey)), nan=1.0)
     k = max(1, int(0.001 * sr))
     g = uniform_filter1d(minimum_filter1d(g, size=k, axis=1), size=k, axis=1)
     out = By[0].real + np.sum(By[1:].real * g, axis=0)

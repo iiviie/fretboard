@@ -21,7 +21,7 @@ from . import _gate, _stft
 NAME = "pghi"
 DESCRIPTION = "phase-gradient heap integration (Prusa-Holighaus PV done right), + soxr resample"
 PARAMS = {"n_fft": 2048, "hop": 256, "tol_db": -100.0, "seed": 0, "gate": False}
-VERSION = "2"
+VERSION = "3"
 
 
 @njit(cache=True)

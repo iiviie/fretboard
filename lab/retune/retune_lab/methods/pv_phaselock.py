@@ -19,7 +19,7 @@ from . import _gate, _stft
 NAME = "pv_phaselock"
 DESCRIPTION = "phase vocoder, Laroche-Dolson identity phase locking, + soxr resample"
 PARAMS = {"n_fft": 2048, "hop": 256, "beta": 1.0, "reset": False, "floor_db": -90.0, "gate": False}
-VERSION = "2"
+VERSION = "3"
 
 
 @njit(cache=True)

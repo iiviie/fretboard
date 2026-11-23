@@ -36,8 +36,8 @@ def match(y: np.ndarray, x: np.ndarray, sr: int, n_fft: int = 2048, hop: int = 2
     Xs = librosa.stft(np.asarray(x, np.float32), n_fft=n_fft, hop_length=hop, center=True)
     cs, W, freqs = _bands(sr, n_fft, min_bw, frac_oct)
     win = max(1, int(round(2 * t_smooth * sr / hop)) | 1)
-    Ex = uniform_filter1d(W @ (np.abs(Xs) ** 2), win, axis=1) + 1e-14
-    Ey = uniform_filter1d(W @ (np.abs(Y) ** 2), win, axis=1) + 1e-14
+    Ex = np.maximum(uniform_filter1d(W @ (np.abs(Xs) ** 2), win, axis=1), 0) + 1e-14
+    Ey = np.maximum(uniform_filter1d(W @ (np.abs(Y) ** 2), win, axis=1), 0) + 1e-14
     g = 10 * np.log10(Ex / Ey)
     live = 10 * np.log10(Ex) > 10 * np.log10(Ex.max()) - 60
     g = np.where(live, np.clip(g, -max_db, max_db), 0.0)
