@@ -439,11 +439,11 @@ Measured against `rust` (the same htdemucs-rs build, both models separately at 2
 | song | verdicts (chords, tab, recording, stems) | numbers that moved beyond verify's tolerance | separation CPU (s) | peak footprint |
 |---|---|---|---|---|
 | Aerials | same | onset 0.794 → 0.808, kick/snare tempo 3.029 → 3.022, z 15.72 → 15.63; residual of the sum −22.0 → −26.5 dB; 1 of 209 chord changes 348 ms | 451 → 246 | 0.9 → 1.4 GB |
-| The Man Who Sold the World | same | spot bass 0.667 → 0.649; kick/snare tempo 2.757 → 2.935, z 1.79 → 2.32 (still under 3); residual −22.6 → −26.8 dB | 492 → 234 | 1.1 → 1.4 GB |
+| The Man Who Sold the World | same | spot bass 0.667 → 0.649; kick/snare tempo 2.757 → 2.935, z 1.79 → 2.32 (still under 3); residual −22.6 → −26.8 dB | 492 → 234 | 1.1 → 1.5 GB |
 | Never Too Late | same | kick/snare tempo 2.875 → 2.913, z 6.16 → 6.46; residual −23.6 → −27.6 dB | 410 → 231 | 0.9 → 1.4 GB |
-| Iss Tarah (no tab) | same | spot rank 0.535 → 0.493, spot bass 0.352 → 0.366 (fails either way); 21 of 83 chord changes moved (up to 2.6 s); residual −19.3 → −24.6 dB | 318 → 322 | 1.3 → 1.4 GB |
+| Iss Tarah (no tab) | same | spot rank 0.535 → 0.493, spot bass 0.352 → 0.366 (fails either way); 21 of 83 chord changes moved (up to 2.6 s); residual −19.3 → −24.6 dB | 318 → 322 | 1.3 → 1.8 GB |
 
-Everything else, including chord fit and every tab bar time, is unchanged. The six stems add back up to the recording better than either model's alone (residual 4–5 dB lower). Iss Tarah's chords fail on this sheet either way, and its chord path is unstable: small changes in the harmonic stem move many changes (see the 1 s move under `rust`). A song without a tab doesn't need the 4-stem split, so there the ensemble costs about what the 6-stem split alone did at 2 shifts. The ensemble holds both models' stems at once: ~1.4 GB for a 4-minute song.
+Everything else, including chord fit and every tab bar time, is unchanged. The six stems add back up to the recording better than either model's alone (residual 4–5 dB lower). Iss Tarah's chords fail on this sheet either way, and its chord path is unstable: small changes in the harmonic stem move many changes (see the 1 s move under `rust`). A song without a tab doesn't need the 4-stem split, so there the ensemble costs about what the 6-stem split alone did at 2 shifts. The ensemble holds both models' stems at once (peak footprint after `3612291`, which averages in place: 1.4–1.8 GB for these 3.5–5.4 minute songs; the separate runs above peak at 0.7–1.3 GB each).
 
 ### Still not deterministic
 
