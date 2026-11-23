@@ -83,3 +83,33 @@ def test_limiter_only_touches_overs():
     for i in overs:
         far[max(0, i - int(0.025 * SR)): i + int(0.025 * SR)] = False
     assert np.allclose(out[far & quiet], loud[far & quiet])
+
+
+def _pre_energy_db(y, onsets):
+    from retune_lab.audio import apply_chain
+
+    h = apply_chain(y, [("highpass", 1000, 0.707)], SR).astype(np.float64)
+    return 10 * np.log10(np.mean([np.mean(h[int((t - 0.040) * SR): int((t - 0.005) * SR)] ** 2) for t in onsets]) + 1e-20)
+
+
+def test_hybrid_clamps_smear_before_attacks():
+    """Notes out of silence: the shifter smears each attack backwards; the hybrid pulls that down a lot."""
+    ons = (0.3, 0.9, 1.5)
+    x = np.zeros(int(2.0 * SR), np.float32)
+    for o in ons:  # short notes with gaps of digital silence before the next one
+        seg = plucks(0.35, f0=98.0, peak=0.5, onsets=(0.0,))
+        x[int(o * SR): int(o * SR) + len(seg)] = seg * np.linspace(1, 0, len(seg)) ** 0.2
+    base = METHODS["rb_r3_formant75_level"].shift(x, SR, -2)
+    hyb = METHODS["rb_r3_hybrid"].shift(x, SR, -2)
+    assert _pre_energy_db(hyb, ons) < _pre_energy_db(base, ons) - 20
+
+
+def test_hybrid_leaves_noise_and_sustain_alone():
+    """No attacks (a held note under room noise): nothing is clamped and nothing unshifted is pasted in."""
+    rng = np.random.default_rng(3)
+    t = np.arange(2 * SR) / SR
+    x = (0.2 * np.sin(2 * np.pi * 146.8 * t) + 0.003 * rng.standard_normal(len(t))).astype(np.float32)
+    base = METHODS["rb_r3_formant75_level"].shift(x, SR, -2)
+    for name in ("rb_r3_hybrid", "rb_r3_hybrid_tx"):
+        y = METHODS[name].shift(x, SR, -2)
+        assert np.max(np.abs(y - base)) < 1e-3
