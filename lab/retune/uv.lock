@@ -517,6 +517,7 @@ dependencies = [
     { name = "pyloudnorm" },
     { name = "scipy" },
     { name = "soundfile" },
+    { name = "soxr" },
     { name = "visqol-python" },
 ]
 
@@ -534,6 +535,7 @@ requires-dist = [
     { name = "pyloudnorm", specifier = "==0.2.0" },
     { name = "scipy", specifier = "==1.18.1" },
     { name = "soundfile", specifier = "==0.14.0" },
+    { name = "soxr", specifier = "==1.1.0" },
     { name = "visqol-python", specifier = "==3.8.0" },
 ]
 
