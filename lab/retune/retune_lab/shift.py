@@ -18,12 +18,18 @@ import soundfile as sf
 from .methods import discover
 
 
+# The app's default: the current leader of results/leaderboard.md on the ground-truth tiers.
+# Listed first, so the server (which takes the first method) uses it.
+DEFAULT = "rb_r3_formant"
+
+
 def listing() -> list[dict]:
     out = []
     for name, mod in discover().items():
         if getattr(mod, "CONTROL", False):
             continue
         out.append({"name": name, "label": getattr(mod, "LABEL", None) or getattr(mod, "DESCRIPTION", None) or name})
+    out.sort(key=lambda m: m["name"] != DEFAULT)
     return out
 
 
@@ -54,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--semitones", type=float)
     ap.add_argument("paths", nargs="*")
     a = ap.parse_args(argv)
+    import warnings
+
+    warnings.filterwarnings("ignore", category=FutureWarning)  # keep stderr for real errors (the app reads it)
     if a.list:
         print(json.dumps(listing()))
         return 0
