@@ -10,12 +10,15 @@
  * through the local supervisor (server/songs/routes.ts starts it in this process), and the play is
  * computed again when it ends. A play with `preparing` is never uploaded.
  *
- * Media go up under content-hashed keys (immutable on the CDN), skipped when the cloud already has
- * the same key.
+ * No media goes up: the page plays a recording from its YouTube video, embedded, and the timing data
+ * holds because it was measured on that same video's audio. A track goes up as its info alone. A
+ * recording that isn't a YouTube video that can be embedded (server/embed.ts) isn't the site's: the
+ * song goes up without one (it plays with the synth there) and the job's notes say why.
  */
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { audioFile, CACHE, fileSha256, startStems, stemStatus, trackInfo, type TrackInfo } from '../audio';
+import { CACHE, trackInfo, type TrackInfo } from '../audio';
+import { checkEmbeddable, type Embed } from '../embed';
 import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, readSong, usable, type Song } from '../songs/catalog';
 import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
@@ -49,12 +52,6 @@ export function playKeys(recipe: Song['recipe']): PlayKey[] {
     for (const n of [...new Set(parts)].sort((a, b) => a - b)) out.push({ key: `tab:${n}`, view: 'tab', part: n });
   }
   return out;
-}
-
-/** `audio/<track>.<first 16 hex of sha256>.m4a`, `multi/<track>.<…>.webm`. */
-export function mediaKey(kind: 'audio' | 'multi', track: string, sha256: string): string {
-  if (!/^[0-9a-f]{16,}$/.test(sha256)) throw new Error(`not a sha256: ${sha256}`);
-  return `${kind}/${track}.${sha256.slice(0, 16)}.${kind === 'audio' ? 'm4a' : 'webm'}`;
 }
 
 /** An absolute local path inside a string (not a URL's path: nothing word-like right before the slash). */
@@ -131,51 +128,34 @@ export async function waitForJob(id: string, log: Log, everyMs = 2000): Promise<
   }
 }
 
-/**
- * The mixer's 6-stem file for a track, split here if it isn't yet (Demucs: minutes). Ok, or why not.
- */
-export async function ensureMixer(track: string, onProgress: (p: number) => void = () => {}, everyMs = 1000): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!trackInfo(track)) return { ok: false, error: 'the recording isn’t on this machine' };
-  let st = stemStatus(track);
-  if (st.state === 'ready') return { ok: true };
-  try {
-    st = startStems(track);
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-  for (;;) {
-    if (st.state === 'ready') return { ok: true };
-    if (st.state === 'error') return { ok: false, error: stripLocalPaths(st.error ?? 'splitting failed').value };
-    onProgress(st.progress);
-    await sleep(everyMs);
-    st = stemStatus(track);
-  }
-}
-
-export interface Media {
-  key: string;
-  file: string;
-  bytes: number;
-  contentType: string;
-}
-
-/** The track's m4a, and its multi webm when the mixer's split is ready. */
-export async function mediaOf(track: string): Promise<{ audio: Media | null; multi: Media | null }> {
-  const a = audioFile(track);
-  const m = audioFile(track, 'multi');
-  const one = async (kind: 'audio' | 'multi', f: { file: string; type: string }): Promise<Media | null> =>
-    existsSync(f.file) ? { key: mediaKey(kind, track, await fileSha256(f.file)), file: f.file, bytes: statSync(f.file).size, contentType: f.type } : null;
-  return { audio: await one('audio', a), multi: stemStatus(track).state === 'ready' ? await one('multi', m) : null };
-}
-
 /* ---------------- what a song is online ---------------- */
 
 export interface Computed {
   song: SongPut;
+  /** The track's info, when this machine has the recording (put even when the site can't play it: that takes any old media off R2). */
   track: TrackPut | null;
-  media: Media[];
   /** Said in the log and the report: what isn't as it could be. */
   notes: string[];
+  /** Said to the requester too (the job's notes), in plain words: why the site has no recording. */
+  siteNotes: string[];
+}
+
+/** What a play says when the site has no recording for it (the page plays the synth). */
+export const offSiteWhy = (why: string) => `this recording can’t be played on the site (${why}) · it plays with the synth`;
+
+/**
+ * The song as the site gets it, given whether its recording can be embedded. Embeddable: the plays
+ * as computed and the song names its track. Not: no track named, and every play without a track or
+ * timing ("none" follows, with the reason), as play() answers for a song with no recording. Unknown
+ * (YouTube didn't answer): an error, so nothing half-decided goes up. Pure.
+ */
+export function forSite(song: SongPut, info: TrackInfo | null, embed: Embed | null): { song: SongPut; track: TrackPut | null; siteNotes: string[] } {
+  const track: TrackPut | null = info ? { info, audioKey: null, multiKey: null } : null;
+  if (!song.trackId || !embed || embed.embeddable) return { song, track, siteNotes: [] };
+  if (embed.embeddable === null) throw new Error(embed.why);
+  const why = offSiteWhy(embed.why);
+  const plays = Object.fromEntries(Object.entries(song.plays).map(([k, p]) => [k, { ...(p as Play), track: null, sync: null, follow: 'none', why }]));
+  return { song: { ...song, trackId: null, plays }, track, siteNotes: [`no recording on the site: ${embed.why} · it plays with the synth there`] };
 }
 
 /**
@@ -204,50 +184,34 @@ export async function computePlays(id: string, log: Log, deps: PlayDeps = playDe
   throw new Error(`${id}: its plays still ask for a build after several rounds`);
 }
 
+/** Whether a recording can be the site's (server/embed.ts); tests hand in their own. */
+export type EmbedCheck = (link: string) => Promise<Embed>;
+
 /**
- * Everything the cloud gets for a song: plays (no `preparing`), the mixer's split made first
- * (a failed split: published without one, said so), the track and its media keys.
+ * Everything the cloud gets for a song: plays (no `preparing`), and the track's info. The site gets
+ * the recording only when it is a YouTube video that can be embedded (forSite).
  */
-export async function computeSong(id: string, log: Log, deps: PlayDeps = playDeps): Promise<Computed> {
+export async function computeSong(id: string, log: Log, deps: PlayDeps = playDeps, embed: EmbedCheck = (l) => checkEmbeddable(l)): Promise<Computed> {
   const notes: string[] = [];
-  let { song, plays } = await computePlays(id, log, deps);
+  const { song, plays } = await computePlays(id, log, deps);
   const trackId = Object.values(plays).find((p) => p.track)?.track?.id ?? null;
-  if (trackId) {
-    if (stemStatus(trackId).state !== 'ready') {
-      log(`  ${id}: splitting the recording for the mixer (Demucs, a minute or a few)`);
-      let shown = -1;
-      const r = await ensureMixer(trackId, (p) => {
-        const pct = Math.floor(p * 10) * 10;
-        if (pct !== shown) log(`  ${id}: split ${pct}%`);
-        shown = pct;
-      });
-      if (!r.ok) notes.push(`the mixer’s split failed (${r.error}); published without it`);
-      // The plays carry the track's stemsReady: computed again now that it may have changed.
-      ({ song, plays } = await computePlays(id, log, deps));
-    }
-  } else if (song.recipe.recording) {
-    notes.push('its recording isn’t the one the recipe pins (nothing follows); published without audio');
-  }
+  if (!trackId && song.recipe.recording) notes.push('its recording isn’t the one the recipe pins (nothing follows); published without one');
   // A view the report says follows, but whose play here doesn't: worth saying (an unsynced verdict is the report's own).
   const verdicts = detailOf(song.recipe, song.report).verdicts;
   for (const [k, p] of Object.entries(plays)) if (p.follow === 'none' && usable(verdicts[k.startsWith('tab') ? 'tab' : 'chords'])) notes.push(`${k} doesn’t follow here: ${p.why ?? 'no reason given'}`);
 
-  let track: TrackPut | null = null;
-  const media: Media[] = [];
-  if (trackId) {
-    const info: TrackInfo | null = trackInfo(trackId);
-    const m = await mediaOf(trackId);
-    if (m.audio) media.push(m.audio);
-    if (m.multi) media.push(m.multi);
-    track = { info, audioKey: m.audio?.key ?? null, multiKey: m.multi?.key ?? null };
-  }
-  const out: SongPut = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays };
-  const s = stripLocalPaths(out);
-  const t = stripLocalPaths(track);
+  const info: TrackInfo | null = trackId ? trackInfo(trackId) : null;
+  const link = info?.source.url || song.recipe.recording?.url || '';
+  const e = trackId ? await embed(link) : null;
+  if (e && !e.embeddable) log(`  ${id}: ${e.embeddable === null ? 'can’t tell whether' : 'the site can’t play'} ${link || 'its recording'}: ${e.why}`);
+  const site = forSite({ entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays }, info, e);
+  notes.push(...site.siteNotes);
+  const s = stripLocalPaths(site.song);
+  const t = stripLocalPaths(site.track);
   if (s.stripped + t.stripped) notes.push(`${s.stripped + t.stripped} local path(s) taken out`);
   const text = JSON.stringify([s.value, t.value]);
   if (/\/Users\/|\/private\/var\//.test(text)) throw new Error(`${id}: a local path is still in what would be uploaded`);
-  return { song: s.value, track: t.value, media, notes };
+  return { song: s.value, track: t.value, notes, siteNotes: site.siteNotes };
 }
 
 /* ---------------- publishing ---------------- */
@@ -259,48 +223,42 @@ export interface PublishOptions {
   client?: RunnerClient;
   /** The cloud's state, if already read (publish --all reads it once). */
   state?: CloudState;
+  /** Whether a recording can be the site's (default: server/embed.ts, asking YouTube). */
+  embed?: EmbedCheck;
 }
 
 export interface Published {
   id: string;
   plays: string[];
-  stems: boolean;
-  media: { key: string; bytes: number; uploaded: boolean }[];
+  /** The site plays the song's recording (its YouTube video, embedded). */
+  recording: boolean;
   notes: string[];
+  /** For the requester (the job's notes): why the site has no recording. */
+  siteNotes: string[];
 }
 
 export async function publish(id: string, o: PublishOptions): Promise<Published> {
   const { log } = o;
   log(`publish ${id}`);
-  const c = await computeSong(id, log);
+  const c = await computeSong(id, log, playDeps, o.embed);
   for (const n of c.notes) log(`  ${id}: ${n}`);
-  const have = new Set((o.state?.tracks ?? []).flatMap((t) => [t.audioKey, t.multiKey]).filter(Boolean) as string[]);
-  const media: Published['media'] = [];
   if (o.dry) {
     const dir = join(o.dry, id);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'song.json'), JSON.stringify(c.song, null, 1));
     writeFileSync(join(dir, 'track.json'), JSON.stringify(c.track, null, 1));
-    writeFileSync(join(dir, 'media.json'), JSON.stringify(c.media.map((m) => ({ key: m.key, file: relative(resolve('.'), m.file), bytes: m.bytes, contentType: m.contentType })), null, 1));
-    for (const m of c.media) media.push({ key: m.key, bytes: m.bytes, uploaded: false });
     log(`  ${id}: written to ${relative(resolve('.'), dir)}`);
   } else {
     if (!o.client) throw new Error('publish needs the runner API (or --dry)');
-    const state = o.state ?? (await o.client.state());
-    for (const t of state.tracks) for (const k of [t.audioKey, t.multiKey]) if (k) have.add(k);
-    for (const m of c.media) {
-      if (have.has(m.key)) {
-        log(`  ${m.key}: already there`);
-        media.push({ key: m.key, bytes: m.bytes, uploaded: false });
-        continue;
-      }
-      log(`  ${m.key}: uploading ${(m.bytes / 1024 / 1024).toFixed(1)} MB`);
-      await o.client.putMedia(m.key, m.file, m.contentType);
-      media.push({ key: m.key, bytes: m.bytes, uploaded: true });
+    const trackId = (c.track?.info as TrackInfo | undefined)?.id;
+    if (c.track && trackId) {
+      const state = o.state ?? (await o.client.state());
+      const old = state.tracks.find((t) => t.id === trackId);
+      if (old?.audioKey || old?.multiKey) log(`  ${trackId}: its old copies on R2 (${[old.audioKey, old.multiKey].filter(Boolean).join(', ')}) are taken off`);
+      await o.client.putTrack(trackId, c.track);
     }
-    if (c.track && c.song.trackId) await o.client.putTrack(c.song.trackId, c.track);
     await o.client.putSong(id, c.song);
-    log(`  ${id}: online (${Object.keys(c.song.plays).join(', ')})`);
+    log(`  ${id}: online (${Object.keys(c.song.plays).join(', ')})${c.song.trackId ? '' : ', no recording on the site'}`);
   }
-  return { id, plays: Object.keys(c.song.plays), stems: !!c.track?.multiKey, media, notes: c.notes };
+  return { id, plays: Object.keys(c.song.plays), recording: !!c.song.trackId, notes: c.notes, siteNotes: c.siteNotes };
 }

@@ -3,7 +3,9 @@
  *
  * A request becomes a local job with the same id (the local supervisor runs it: server/songs/
  * worker.ts in its own process, one at a time), mirrored to the cloud while it runs and published
- * when it ends. A stems job splits a track for the mixer here and uploads the file.
+ * when it ends. Nothing but the song's stored answers and its track's info goes up: recordings play
+ * from their YouTube video, and no audio or stems leave this machine. A stems job (queued before the
+ * site stopped serving stems) is failed in plain words, never run.
  *
  * A runner that dies mid-job loses nothing: the local worker keeps going, the cloud lease runs out,
  * the job is claimed again, and `decide` picks up where things are (mirror, publish, or finish).
@@ -11,7 +13,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { run, stemStatus, trackInfo } from '../audio';
+import { run } from '../audio';
 import { SONGS } from '../pipeline/song';
 import { readSong } from '../songs/catalog';
 import { displayName, plainError, UPLOADS, uploadFile } from '../songs/common';
@@ -19,7 +21,7 @@ import { failJob, newJob, type Job } from '../songs/jobs';
 import { judgeProbe, UPLOAD } from '../songs/upload';
 import { RunnerApiError, type ClaimedJob, type JobClaim, type RunnerClient } from './client';
 import { decide, keptOld, localJobId, shouldSend } from './decide';
-import { ensureMixer, kick, localJobs, mediaOf, publish, stripLocalPaths, viewOf, type Log } from './publish';
+import { kick, localJobs, publish, viewOf, type Log } from './publish';
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
@@ -197,8 +199,9 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
       // Still "running" to the cloud while it goes up: the song isn't there until it has.
       const m = new Mirror(client, job, () => ({ ...viewOf(ended, job.id), state: 'running', text: 'putting the song online', endedAt: undefined }), log);
       await m.start();
+      let siteNotes: string[] = [];
       try {
-        await publish(target, { client, log });
+        ({ siteNotes } = await publish(target, { client, log }));
       } catch (e) {
         const why = `couldn’t put the song online · ${plainError(e)}`;
         log(`  ${why}`);
@@ -207,8 +210,10 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
       } finally {
         m.stop();
       }
-      await client.finish(job, 'done', viewOf(ended, job.id));
-      log(`  finished: done`);
+      // Why the site has no recording (not an embeddable YouTube video), for the requester to read.
+      const notes = [...(ended.notes ?? []), ...siteNotes.filter((n) => !(ended.notes ?? []).includes(n))];
+      await client.finish(job, 'done', viewOf(notes.length ? { ...ended, notes } : ended, job.id));
+      log(`  finished: done${siteNotes.length ? ` (${siteNotes.join('; ')})` : ''}`);
       return;
     }
     if (action.do === 'finish') {
@@ -231,49 +236,16 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
 
 /* ---------------- a stems job ---------------- */
 
-const SPLITTING = 'splitting the recording into parts';
+/**
+ * Why a stems job is never run now. The split's file would be a copy of the recording served by the
+ * site; recordings play from their YouTube video instead. (Demucs stays in server/audio.ts: the local
+ * app's mixer still splits on this machine.)
+ */
+export const NO_STEMS = 'the site doesn’t split recordings any more: they play from their YouTube video, and no audio is served from here';
 
 async function processStems(client: RunnerClient, job: ClaimedJob, log: Log) {
-  const id = job.target;
-  const fail = async (error: string) => {
-    log(`  failed: ${error}`);
-    await client.finish(job, 'failed', { state: 'error', progress: stemStatus(id).progress, text: error, error });
-  };
-  if (!trackInfo(id)) return fail('that recording isn’t on the machine that splits songs');
-  let progress = stemStatus(id).progress;
-  const m = new Mirror(client, job, () => ({ state: 'running', progress: Math.round(progress * 100) / 100, text: SPLITTING }), log);
-  let shown = -1;
-  try {
-    await m.start();
-    const r = await ensureMixer(id, (p) => {
-      progress = p;
-      m.check();
-      const pct = Math.floor(p * 10) * 10;
-      if (pct !== shown) log(`  split ${pct}%`);
-      shown = pct;
-    });
-    m.check();
-    if (!r.ok) return fail(r.error);
-    progress = 1;
-    const media = await mediaOf(id);
-    if (!media.multi) return fail('the split finished but its file isn’t there');
-    const state = await client.state();
-    const have = new Set(state.tracks.flatMap((t) => [t.audioKey, t.multiKey]));
-    for (const f of [media.audio, media.multi]) {
-      if (!f) continue;
-      if (have.has(f.key)) {
-        log(`  ${f.key}: already there`);
-        continue;
-      }
-      log(`  ${f.key}: uploading ${(f.bytes / 1024 / 1024).toFixed(1)} MB`);
-      await client.putMedia(f.key, f.file, f.contentType);
-    }
-    await client.putTrack(id, stripLocalPaths({ info: trackInfo(id), audioKey: media.audio?.key ?? null, multiKey: media.multi.key }).value);
-  } finally {
-    m.stop();
-  }
-  await client.finish(job, 'done', { state: 'ready', progress: 1, text: 'ready' });
-  log(`  finished: ready`);
+  log(`  failed: ${NO_STEMS}`);
+  await client.finish(job, 'failed', { state: 'error', progress: 0, text: NO_STEMS, error: NO_STEMS });
 }
 
 /* ---------------- one job, the loop ---------------- */

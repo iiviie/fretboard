@@ -1,7 +1,9 @@
-/** What a song becomes online: its play keys, its media keys, no local paths. */
+/** What a song becomes online: its play keys, no media, no local paths, and a recording only when the site can embed it. */
 import { describe, expect, it } from 'vitest';
 import type { Recipe } from '../pipeline/recipe';
-import { mediaKey, playKeys, stripLocalPaths, viewOf } from './publish';
+import { forSite, offSiteWhy, playKeys, stripLocalPaths, viewOf } from './publish';
+import { NO_EMBED, NOT_YOUTUBE } from '../embed';
+import type { TrackInfo } from '../audio';
 import { newJob } from '../songs/jobs';
 
 const recipe = (over: Partial<Recipe>): Recipe => ({ canonical: { id: 'a-b', artist: 'A', title: 'B' }, chords: null, tab: null, ...over }) as unknown as Recipe;
@@ -21,14 +23,36 @@ describe('playKeys', () => {
   });
 });
 
-describe('mediaKey', () => {
-  const sha = '0123456789abcdef'.repeat(4);
-  it('the first 16 hex of the sha256', () => {
-    expect(mediaKey('audio', 'chris-isaak-wicked-game', sha)).toBe('audio/chris-isaak-wicked-game.0123456789abcdef.m4a');
-    expect(mediaKey('multi', 't-0a1b2c3d4e5f', sha)).toBe('multi/t-0a1b2c3d4e5f.0123456789abcdef.webm');
+describe('forSite', () => {
+  const info: TrackInfo = { id: 'a-b', duration: 200, source: { title: 'B', uploader: 'A', url: 'https://www.youtube.com/watch?v=rj5wZqReXQE' }, stems: [], stemsReady: true };
+  const play = (v: string) => ({ recording: 'ok', track: info, sync: { v }, follow: 'synced', why: null });
+  const song = { entry: { id: 'a-b' }, detail: { id: 'a-b' }, trackId: 'a-b', plays: { chords: play('c'), tab: play('t') } };
+
+  it('an embeddable video: the plays as computed, the track as its info only (never a media key)', () => {
+    const r = forSite(song, info, { embeddable: true });
+    expect(r.song).toBe(song);
+    expect(r.track).toEqual({ info, audioKey: null, multiKey: null });
+    expect(r.siteNotes).toEqual([]);
   });
-  it('refuses anything that isn’t a hash', () => {
-    expect(() => mediaKey('audio', 'x', 'nope')).toThrow();
+
+  it('a recording the site can’t embed: no track named, nothing follows, and the requester is told why', () => {
+    for (const why of [NOT_YOUTUBE, NO_EMBED]) {
+      const r = forSite(song, info, { embeddable: false, why });
+      expect(r.song.trackId).toBeNull();
+      for (const p of Object.values(r.song.plays)) expect(p).toEqual({ recording: 'ok', track: null, sync: null, follow: 'none', why: offSiteWhy(why) });
+      expect(r.siteNotes).toEqual([`no recording on the site: ${why} · it plays with the synth there`]);
+      // The track's info still goes up (with no keys): that takes any old copies off R2.
+      expect(r.track).toEqual({ info, audioKey: null, multiKey: null });
+    }
+  });
+
+  it('when YouTube couldn’t be asked, nothing half-decided goes up', () => {
+    expect(() => forSite(song, info, { embeddable: null, why: 'couldn’t check' })).toThrow('couldn’t check');
+  });
+
+  it('a song with no recording is left as it is', () => {
+    const none = { ...song, trackId: null };
+    expect(forSite(none, null, null)).toEqual({ song: none, track: null, siteNotes: [] });
   });
 });
 

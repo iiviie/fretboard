@@ -82,20 +82,6 @@ describe('RunnerClient', () => {
     await expect(c.state()).rejects.toThrow(/FRETBOARD_RUNNER_TOKEN/);
   });
 
-  it('streams media with its length, afresh on a retry', async () => {
-    const f = join(dir, 'a.m4a');
-    writeFileSync(f, 'x'.repeat(1000));
-    const { client, calls } = fake([new Response('', { status: 500 }), new Response(null, { status: 200 })]);
-    await client.putMedia('audio/a-b.0123456789abcdef.m4a', f, 'audio/mp4');
-    expect(calls.length).toBe(2);
-    for (const c of calls) {
-      expect(c).toMatchObject({ url: 'https://api.test/api/runner/media/audio/a-b.0123456789abcdef.m4a', method: 'PUT' });
-      expect(c.headers['content-length']).toBe('1000');
-      expect(c.headers['content-type']).toBe('audio/mp4');
-      expect(c.body?.length).toBe(1000);
-    }
-  });
-
   it('downloads an upload to a file with its name', async () => {
     const out = join(dir, 'up.part');
     const { client } = fake([new Response('abc', { status: 200, headers: { 'x-upload-name': encodeURIComponent('Song – take 1.mp3') } })]);
@@ -103,13 +89,17 @@ describe('RunnerClient', () => {
     expect(readFileSync(out, 'utf8')).toBe('abc');
   });
 
+  it('has no way to upload media (no audio leaves this machine)', () => {
+    expect('putMedia' in RunnerClient.prototype).toBe(false);
+  });
+
   it('puts songs and tracks as JSON', async () => {
     const { client, calls } = fake([new Response(null, { status: 200 }), new Response(null, { status: 200 }), new Response(null, { status: 200 })]);
     await client.putSong('a-b', { entry: {}, detail: {}, trackId: 'a-b', plays: { chords: {} } });
-    await client.putTrack('a-b', { info: {}, audioKey: 'audio/x', multiKey: null });
+    await client.putTrack('a-b', { info: {}, audioKey: null, multiKey: null });
     await client.deleteSong('a-b');
     expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual(['PUT /api/runner/songs/a-b', 'PUT /api/runner/tracks/a-b', 'DELETE /api/runner/songs/a-b']);
     expect(calls[0].headers['content-type']).toBe('application/json');
-    expect(JSON.parse(calls[1].body!)).toEqual({ info: {}, audioKey: 'audio/x', multiKey: null });
+    expect(JSON.parse(calls[1].body!)).toEqual({ info: {}, audioKey: null, multiKey: null });
   });
 });

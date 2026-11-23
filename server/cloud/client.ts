@@ -1,13 +1,14 @@
 /**
  * The runner's side of the Cloudflare Worker's API (docs/deploy.md, "Runner API"): claim a job,
- * report its progress, finish it, read and remove an upload, and put media, tracks and songs.
+ * report its progress, finish it, read and remove an upload, and put tracks and songs. It has no way
+ * to upload media: recordings play from their YouTube video, and no audio leaves this machine.
  *
  * Where and as whom: FRETBOARD_API (default https://fretboard.iiviie.dev) and
  * FRETBOARD_RUNNER_TOKEN, from the environment or from a gitignored `.env.runner` at the repo root
  * (KEY=value lines; the environment wins). Network errors and 5xx answers are tried again with
  * backoff; a 4xx answer is the Worker saying no, and is never retried.
  */
-import { createReadStream, createWriteStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -77,13 +78,15 @@ export type JobClaim = Pick<ClaimedJob, 'id' | 'attempts'>;
 
 export interface CloudState {
   songs: { id: string; updatedAt: number }[];
+  /** audioKey / multiKey: media a runner from before put on R2 (taken off when the track is put again). */
   tracks: { id: string; audioKey: string | null; multiKey: string | null }[];
 }
 
+/** A track online: its info (source.url is the YouTube video the page embeds), never media. */
 export interface TrackPut {
   info: unknown;
-  audioKey: string | null;
-  multiKey: string | null;
+  audioKey: null;
+  multiKey: null;
 }
 
 export interface SongPut {
@@ -205,17 +208,6 @@ export class RunnerClient {
 
   async deleteUpload(token: string): Promise<void> {
     await drain(await this.request('DELETE', `/api/runner/uploads/${encodeURIComponent(token)}`));
-  }
-
-  /** A file to R2 under `key`, streamed with its length (R2 needs a known length). */
-  async putMedia(key: string, file: string, contentType: string): Promise<void> {
-    const size = statSync(file).size;
-    await drain(
-      await this.request('PUT', `/api/runner/media/${key.split('/').map(encodeURIComponent).join('/')}`, () => ({
-        body: Readable.toWeb(createReadStream(file)) as unknown as ReadableStream,
-        headers: { 'content-type': contentType, 'content-length': String(size) },
-      })),
-    );
   }
 
   async putTrack(id: string, track: TrackPut): Promise<void> {

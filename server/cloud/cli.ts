@@ -7,18 +7,16 @@
  *   npm run runner -- status               what the cloud has vs what is here
  */
 import { join, resolve } from 'node:path';
-import { CACHE, stemStatus } from '../audio';
+import { CACHE, trackInfo } from '../audio';
 import { SONGS } from '../pipeline/song';
 import { readCatalog } from '../songs/catalog';
 import { plainError } from '../songs/common';
 import { clientFromEnv, loadConfig } from './client';
 import { loop } from './runner';
-import { mediaOf, publish, type Published } from './publish';
+import { publish, type Published } from './publish';
 
 const stamp = () => new Date().toTimeString().slice(0, 8);
 export const log = (line: string) => console.log(`${stamp()} ${line}`);
-
-const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 async function publishCmd(args: string[]) {
   const dry = args.includes('--dry') ? join(CACHE, 'publish-dry') : undefined;
@@ -41,8 +39,7 @@ async function publishCmd(args: string[]) {
   }
   log(`${dry ? 'would publish' : 'published'} ${done.length} of ${ids.length}`);
   for (const p of done) {
-    const media = p.media.map((m) => `${m.key} ${mb(m.bytes)}${m.uploaded ? ' (uploaded)' : ''}`).join(', ') || 'no media';
-    log(`  ${p.id}: plays ${p.plays.join(' ')} · stems ${p.stems ? 'yes' : 'no'} · ${media}`);
+    log(`  ${p.id}: plays ${p.plays.join(' ')} · recording on the site: ${p.recording ? 'its YouTube video' : 'none (the synth)'}`);
     for (const n of p.notes) log(`    ${n}`);
   }
   for (const f of failed) log(`  ${f.id}: NOT published: ${f.why}`);
@@ -60,12 +57,12 @@ async function statusCmd() {
     const id = s.recipe.canonical.id;
     const c = cloudSongs.get(id);
     const t = cloudTracks.get(id);
-    const m = await mediaOf(id);
-    const same = (k: string | null | undefined, here: string | undefined) => (!k ? 'none' : here === k ? 'same' : 'differs');
+    // Media a runner from before put on R2: taken off the next time the song is published.
+    const old = t ? [t.audioKey, t.multiKey].filter(Boolean) : [];
     log(
       `  ${id}: ${c ? `online (updated ${new Date(c.updatedAt).toISOString().slice(0, 16).replace('T', ' ')})` : 'not online'}` +
-        (t ? ` · audio ${same(t.audioKey, m.audio?.key)} · stems ${same(t.multiKey, m.multi?.key)}` : '') +
-        ` · here: stems ${stemStatus(id).state}`,
+        ` · recording ${trackInfo(id)?.source.url || s.recipe.recording?.url || 'none'}` +
+        (old.length ? ` · old media still on R2: ${old.join(', ')} (publish it again to take them off)` : ''),
     );
   }
   const ids = new Set(local.map((s) => s.recipe.canonical.id));

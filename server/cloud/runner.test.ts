@@ -80,7 +80,6 @@ function fakeClient(over: Partial<Record<keyof RunnerClient, unknown>> = {}) {
     deleteUpload: rec('deleteUpload'),
     putSong: rec('putSong'),
     putTrack: rec('putTrack'),
-    putMedia: rec('putMedia'),
     state: rec('state', () => ({ songs: [{ id: 'chris-isaak-wicked-game', updatedAt: 1 }], tracks: [] })),
     getUpload: rec('getUpload'),
     ...over,
@@ -179,4 +178,46 @@ describe('a play that asks for a build first', () => {
     }
     expect(asked).toBeGreaterThan(1);
   }, 10_000);
+});
+
+describe('a stems job', () => {
+  it('is failed in plain words, never run: no split, nothing uploaded', async () => {
+    const { client, calls } = fakeClient();
+    await R.processJob(client, claimed({ id: '5555555555555555', kind: 'stems', target: 'chris-isaak-wicked-game' }), quiet);
+    expect(calls.map((c) => c.fn)).toEqual(['finish']);
+    expect(calls[0].args[1]).toBe('failed');
+    expect(calls[0].args[2]).toEqual({ state: 'error', progress: 0, text: R.NO_STEMS, error: R.NO_STEMS });
+  });
+});
+
+describe('what a song puts online', () => {
+  it('a recording that isn’t an embeddable YouTube video: no track named, nothing follows, and why', async () => {
+    const { embedVerdict } = await import('../embed');
+    const id = 'chris-isaak-wicked-game';
+    const asked: string[] = [];
+    const track = { id, duration: 290, source: { title: 'Wicked Game', uploader: '8 Track Man', url: 'https://soundcloud.com/jer_the_bear/chris-isaak-wicked-game' }, stems: [], stemsReady: false };
+    const deps = { ...P.playDeps, jobs: () => [], promoting: () => false, track: async () => track, chords: async () => ({ ok: false as const, missing: 'x' }), tab: async () => ({ ok: false as const, missing: 'x' }), prepare: () => ({ why: 'lined up on another machine' }) };
+    const c = await P.computeSong(id, () => {}, deps, async (link) => (asked.push(link), embedVerdict(link, { oembedStatus: 200 })));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/soundcloud\.com/);
+    expect(c.song.trackId).toBeNull();
+    for (const p of Object.values(c.song.plays) as { track: unknown; follow: string; why: string }[]) {
+      expect(p.track).toBeNull();
+      expect(p.follow).toBe('none');
+      expect(p.why).toMatch(/isn’t a YouTube video.*plays with the synth/);
+    }
+    expect(c.siteNotes[0]).toMatch(/^no recording on the site: it isn’t a YouTube video/);
+    expect(c.track === null || (c.track.audioKey === null && c.track.multiKey === null)).toBe(true);
+    expect(c).not.toHaveProperty('media');
+  });
+
+  it('an embeddable YouTube video: the song names its track, and the track goes up as its info alone', async () => {
+    const id = 'chris-isaak-wicked-game';
+    const track = { id, duration: 290, source: { title: 'Wicked Game', uploader: 'Chris Isaak', url: 'https://www.youtube.com/watch?v=0123456789a' }, stems: [], stemsReady: false };
+    const deps = { ...P.playDeps, jobs: () => [], promoting: () => false, track: async () => track, chords: async () => ({ ok: false as const, missing: 'x' }), tab: async () => ({ ok: false as const, missing: 'x' }), prepare: () => ({ why: 'lined up on another machine' }) };
+    const c = await P.computeSong(id, () => {}, deps, async () => ({ embeddable: true }));
+    expect(c.song.trackId).toBe(id);
+    expect(c.siteNotes).toEqual([]);
+    expect(c.track === null || (c.track.audioKey === null && c.track.multiKey === null)).toBe(true);
+  });
 });
