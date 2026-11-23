@@ -4,6 +4,7 @@ import Home from './components/Home';
 import HumanCheck from './components/HumanCheck';
 import ScorePage from './components/ScorePage';
 import RequestPage from './components/RequestPage';
+import RetunePage from './components/RetunePage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
@@ -66,6 +67,9 @@ export default function App() {
           fretboard
         </a>
         <nav className="top-nav">
+          <a className={`link ${route.name === 'retune' ? 'on' : ''}`} href={hrefFor.retune()} aria-current={route.name === 'retune' ? 'page' : undefined}>
+            retune
+          </a>
           {route.name !== 'home' && (
             <button className="link" onClick={() => setPalette(true)}>
               search <kbd>⌘K</kbd>
@@ -85,7 +89,8 @@ export default function App() {
             {route.name === 'home' && <Home />}
             {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
             {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
-            {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
+            {route.name === 'retune' && <RetunePage />}
+            {route.name === 'demo' &&<SongPage source={{ kind: 'demo', id: route.id }} />}
             {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
             {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
             {route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
