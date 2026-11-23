@@ -13,14 +13,16 @@ import { chordPlayFrom, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
-import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
+import { downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
-import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
+import { MIX_KEYS, MixLink, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
-import { useFrames, useRecording, useSongSync } from './recording';
+import { useFrames, useSongSync } from './recording';
+import { useYouTubeRecording, VideoPending, VideoTile } from './youtubeRecording';
+import { youTubeId } from '../lib/videoClock';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
 import { tempoHint, type Related } from '../lib/related';
@@ -231,14 +233,20 @@ function SongView({ song, href }: { song: Song; href: string }) {
     () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(transposeKey(song.key, song.capo)) : undefined }),
     [href, song, title, artist],
   );
-  // The recording plays (the default when there is one); the page follows it only when it was lined up and checked.
-  const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
-  // The recording's rows (the mixer) stay put while another version lines up with the same
+  // The recording plays as its YouTube video (the one the sync was measured on), the default when
+  // there is one; the page follows it only when it was lined up and checked.
+  const videoId = youTubeId(synced.track?.source.url);
+  const recWanted = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
+  const rec = useYouTubeRecording(recWanted && videoId ? videoId : null, synced.track?.duration);
+  // No video to play (a SoundCloud recording, or YouTube won't play it here): the synth plays, and the play row says why.
+  const noVideo = synced.track ? (videoId ? rec.video.failed : 'this song’s recording isn’t on YouTube') : null;
+  const sound = noVideo ? 'synth' : prefs.sound;
+  const useRec = recWanted && !noVideo;
+  // The recording's rows (the video) stay put while another version lines up with the same
   // recording, rather than flipping to the synth's rows and back.
-  const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
-  // Not known yet whether there is a recording: the mixer's row is the likely one, keep its place.
-  const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
-  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
+  const recRows = useRec || (sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  // Not known yet whether there is a recording: the video's place is the likely one, keep it.
+  const recPending = sound === 'recording' && synced.status !== 'none' && !synced.track;
   const sync = synced.sync;
   /** The recording plays but nothing follows it (not lined up): the sheet is read by hand. */
   const free = useRec && !sync;
@@ -722,7 +730,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           };
 
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = isTabSong || (prefs.sound === 'synth' && !shownState.pending) ? null : shownState;
+  const statusShown = isTabSong || (sound === 'synth' && !shownState.pending) ? null : shownState;
 
   // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
@@ -801,19 +809,20 @@ function SongView({ song, href }: { song: Song; href: string }) {
       </Group>
 
       <Group label="sound" aside={useRec && <MixLink stems={rec.stems} />}>
-        <Row label="play" hint={<><p><b>Record</b> · the real song, with the chords following it.</p><p><b>Synth</b> · a built-in guitar and drums at a steady tempo you choose.</p></>}>
+        <Row label="play" hint={<><p><b>Record</b> · the real song (its video), with the chords following it.{noVideo && <> Not here: {noVideo}.</>}</p><p><b>Synth</b> · a built-in guitar and drums at a steady tempo you choose.</p></>}>
           <Seg
             label="Play"
             options={['recording', 'synth'] as const}
-            value={synced.status === 'none' ? 'synth' : prefs.sound}
-            disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined}
+            value={synced.status === 'none' ? 'synth' : sound}
+            disabled={(synced.status === 'none' && !shownState.pending) || noVideo ? ['recording'] : undefined}
             onChange={(k) => set('sound', k)}
             render={(k) => (k === 'recording' ? 'record' : 'synth')}
           />
         </Row>
-        {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
-        {/* Still looking for the recording: hold the mix row's place, so nothing below moves. */}
-        {!recRows && recPending && <MixPending />}
+        {/* The video plays where the mixer's rows were: part of the rail, never floating over the song. */}
+        {recRows && (useRec && rec.video.host ? <VideoTile video={rec.video} /> : <VideoPending />)}
+        {/* Still looking for the recording: hold the video's place, so nothing below moves. */}
+        {!recRows && recPending && <VideoPending />}
         {!recRows && !recPending && (
           <>
             <Row label="guitar" hint="Strums each chord with the pattern shown.">
@@ -859,7 +868,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, beatsPerChord, rails, setupOpen, rec.stems, swipe],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, recPending, sound, noVideo, rec.video, beatsPerChord, rails, setupOpen, rec.stems, swipe],
   );
 
   const strumRow = !isTabSong && pattern && (

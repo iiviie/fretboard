@@ -11,15 +11,17 @@ import { displaySections } from '../lib/sheetDisplay';
 import { barAt, barName, barTimes, barTotal, layoutScore, xOfBeat, type Row as TabRow } from '../lib/scoreLayout';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
-import { audioUrl, beatClock, type NoteSync } from '../lib/track';
+import { beatClock, type NoteSync } from '../lib/track';
 import { songDetail, type SongDetail } from '../lib/songs';
 import { apiFetch } from '../lib/session';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
-import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
-import { useFrames, useRecording, useSongSync } from './recording';
+import { MIX_KEYS, MixLink, MixTag, useMixerKeys } from './Mixer';
+import { useFrames, useSongSync } from './recording';
+import { useYouTubeRecording, VideoPending, VideoTile } from './youtubeRecording';
+import { youTubeId } from '../lib/videoClock';
 import { lineAt, lyricAt, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
 import { END_SLACK, loopWraps, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
@@ -143,17 +145,24 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   /* ---------- the recording, with every tab note placed where it's really played ---------- */
   const sync = synced.sync;
-  /** The recording plays (the default when there is one). */
-  const recOn = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
+  /**
+   * The recording plays (the default when there is one), as its YouTube video: the one the tab
+   * was lined up with. No video (a SoundCloud recording, or YouTube won't play it here): the synth.
+   */
+  const videoId = youTubeId(synced.track?.source.url);
+  const recWanted = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
+  const rec = useYouTubeRecording(recWanted && videoId ? videoId : null, synced.track?.duration);
+  const noVideo = synced.track ? (videoId ? rec.video.failed : 'this song’s recording isn’t on YouTube') : null;
+  const sound = noVideo ? 'synth' : prefs.sound;
+  const recOn = recWanted && !noVideo;
   /** …and the tab follows it: lined up and checked. */
   const useRec = recOn && !!sync;
   /** The recording plays on its own; the tab is read by hand (not lined up with it). */
   const free = recOn && !sync;
-  // While another part of the same song lines up, the recording's rows (the mixer) hold.
-  const recRows = recOn || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
-  // Still looking for the recording: the mixer's row keeps its place meanwhile.
-  const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
-  const rec = useRecording(recOn && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
+  // While another part of the same song lines up, the recording's rows (the video's place) hold.
+  const recRows = recOn || (sound === 'recording' && synced.status !== 'none' && !!synced.track);
+  // Still looking for the recording: the video's place is kept meanwhile.
+  const recPending = sound === 'recording' && synced.status !== 'none' && !synced.track;
 
   // While this part lines up (half a minute the first time), the tape stays a tape: on the bar
   // times of a part of the same song already lined up (parts share their bars), else on the
@@ -679,7 +688,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const bar = now ? now.bar : cueBar;
   const sectionNow = now ? now.section : sectionAtBar(cueBar);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
+  const statusShown = sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
 
   // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
@@ -835,11 +844,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <SwipeRow mode={swipe} onChange={setSwipe} unit="note" />
       </Group>
       <Group label="sound" aside={recOn && <MixLink stems={rec.stems} />}>
-        <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
-          <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
+        <Row label="play" hint={<><p><b>Record</b> · the real song (its video), with the tab following it.{noVideo && <> Not here: {noVideo}.</>}</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
+          <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? sound : 'synth'} disabled={(synced.status === 'none' && !shownState.pending) || noVideo ? ['recording'] : undefined} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
-        {recRows && <Mixer stems={rec.stems} waiting={!recOn} />}
-        {!recRows && recPending && <MixPending />}
+        {/* The video plays where the mixer's rows were: part of the rail, never floating over the tab. */}
+        {recRows && (recOn && rec.video.host ? <VideoTile video={rec.video} /> : <VideoPending />)}
+        {!recRows && recPending && <VideoPending />}
         {!recRows && !recPending && (
           <>
             <Row label="click" hint="A metronome tick on every beat.">
