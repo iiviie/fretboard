@@ -7,8 +7,8 @@
 render writes <cache>/out_neural/<variant>/<item id>.wav plus timings; score runs retune_lab.metrics.score
 on each (ground truth where the item has it); table aggregates per tier and k.
 
-Variants: the methods with their params, plus `gt_vocoded` (the ground truth through BigVGAN: the best any
-BigVGAN-based method could score, i.e. its ceiling).
+Variants: the methods with their params, plus `gt_<vocoder>` (the ground truth through that vocoder: the best a
+method built on it could score, i.e. its ceiling).
 """
 
 from __future__ import annotations
@@ -32,7 +32,9 @@ VARIANTS = {
     "bigvgan_mel_lin": ("bigvgan_mel", {"domain": "lin"}),
     "bigvgan_mel_lin_tonal": ("bigvgan_mel", {"domain": "lin", "tonal_gain": True}),
     "bigvgan_hybrid": ("bigvgan_hybrid", {}),
+    "discoder_mel": ("discoder_mel", {"domain": "mel"}),
 }
+GT_VOCODED = {"gt_bigvgan": "bigvgan", "gt_discoder": "discoder"}  # the ground truth through each vocoder
 
 
 def out_root() -> Path:
@@ -45,7 +47,7 @@ def manifest_items(tiers: list[str]) -> list[dict]:
 
 
 def render(tiers: list[str], variants: list[str]) -> None:
-    from . import bigvgan as bv
+    import importlib
 
     mods = discover()
     cd = paths.corpus_dir()
@@ -53,18 +55,23 @@ def render(tiers: list[str], variants: list[str]) -> None:
     tpath = out_root() / "timing.json"
     if tpath.exists():
         timing = json.loads(tpath.read_text())
-    bv._model()
+    warmed: set[str] = set()
     for it in manifest_items(tiers):
         x = load_mono(cd / it["input"])
         for v in variants:
-            if v == "gt_vocoded":
+            if v in GT_VOCODED:
                 if not it["gt"]:
                     continue
+                voc = importlib.import_module(f"{__package__}.{GT_VOCODED[v]}").get()
+                voc.model  # load outside the timing
                 y_in = load_mono(cd / it["gt"])
-                fn = lambda: bv.resynth(y_in)  # noqa: E731
+                fn = lambda: voc.resynth(y_in)  # noqa: E731
             else:
                 name, params = VARIANTS[v]
                 fn = lambda: mods[name].shift(x, SR, -it["k"], **params)  # noqa: E731
+            if v not in GT_VOCODED and v not in warmed:
+                mods[VARIANTS[v][0]].shift(x[: SR], SR, -it["k"], **VARIANTS[v][1])  # model load + CUDA warm-up
+                warmed.add(v)
             t0 = time.perf_counter()
             y = fn()
             dt = time.perf_counter() - t0
@@ -143,7 +150,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["render", "score", "table"])
     ap.add_argument("--tiers", nargs="*", default=["A", "B", "C", "D"])
-    ap.add_argument("--variants", nargs="*", default=list(VARIANTS) + ["gt_vocoded"])
+    ap.add_argument("--variants", nargs="*", default=list(VARIANTS) + list(GT_VOCODED))
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     if a.cmd == "render":

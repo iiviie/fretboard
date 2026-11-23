@@ -19,16 +19,7 @@ VERSION = "1"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
-    from ..neural import bigvgan as bv
+    from ..neural import bigvgan
 
     p = {**PARAMS, **params}
-    if sr != bv.SR:
-        raise ValueError(f"bigvgan_mel works at {bv.SR} Hz, got {sr}")
-    x = np.asarray(x, np.float32)
-    if p["domain"] == "mel":
-        M = bv.shift_mel(bv.log_mel(x), semitones)
-    elif p["domain"] == "lin":
-        M = bv.mag_to_logmel(bv.shift_lin(bv.magnitude(x), semitones, p["tonal_gain"]))
-    else:
-        raise ValueError(p["domain"])
-    return bv.vocode(M, len(x))
+    return bigvgan.get().shift(x, sr, semitones, p["domain"], p["tonal_gain"])

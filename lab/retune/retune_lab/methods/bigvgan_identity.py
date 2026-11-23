@@ -10,6 +10,6 @@ DESCRIPTION = "control: BigVGAN v2 mel -> audio with no shift (vocoder ceiling)"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
-    from ..neural import bigvgan as bv
+    from ..neural import bigvgan
 
-    return bv.resynth(np.asarray(x, np.float32))
+    return bigvgan.get().resynth(np.asarray(x, np.float32))

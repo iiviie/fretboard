@@ -19,11 +19,12 @@ VERSION = "1"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
-    from ..neural import bigvgan as bv
+    from ..neural import bigvgan
 
     p = {**PARAMS, **params}
-    if sr != bv.SR:
-        raise ValueError(f"bigvgan_hybrid works at {bv.SR} Hz, got {sr}")
+    voc = bigvgan.get()
+    if sr != voc.sr:
+        raise ValueError(f"{NAME} works at {voc.sr} Hz, got {sr}")
     base = importlib.import_module(f"{__package__}.{p['base']}")
     y = np.asarray(base.shift(np.asarray(x, np.float32), sr, semitones), np.float32)
-    return bv.resynth(y)
+    return voc.resynth(y)

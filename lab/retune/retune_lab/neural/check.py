@@ -1,9 +1,9 @@
 """Sanity checks for the BigVGAN plumbing (GPU box): output delay and identity-resynthesis ceiling.
 
-    uv run --group neural python -m retune_lab.neural.check [--items A/idmt_AR_riff/k2 ...]
+    uv run --group neural python -m retune_lab.neural.check [--vocoder bigvgan|discoder] [--items A/idmt_AR_riff/k2 ...]
 
 1. Delay: resynthesise a few corpus inputs and find the lag that maximises the cross-correlation of output and
-   input (searched over +-2048 samples), before the DELAY compensation in bigvgan.py. Should be one constant.
+   input, phase-blind (envelopes above 1 kHz), after the vocoder's `delay` compensation. Should be ~0.
 2. Ceiling: metrics of resynth(gt) against gt (what a perfect shift would score after the vocoder) and of
    resynth(x) against x, next to the identity (no vocoder) baseline of 0.
 3. Chunking: a long input vocoded in chunks matches one-pass vocoding.
@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import time
 
@@ -20,7 +21,7 @@ import numpy as np
 from .. import metrics as M
 from .. import paths
 from ..audio import SR, apply_chain, load_mono
-from . import bigvgan as bv
+from . import device
 
 
 def envelope(x: np.ndarray) -> np.ndarray:
@@ -66,34 +67,38 @@ def plucks(seconds: float = 6.0, seed: int = 0) -> np.ndarray:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--vocoder", choices=["bigvgan", "discoder"], default="bigvgan")
     ap.add_argument("--items", nargs="*", default=["A/idmt_AR_riff/k2", "A/idmt_ibanez_chords/k4", "B/model_chugs/k2", "D/lap_idmt_LP_power/k2"])
+    ap.add_argument("--headroom", action="store_true", help="also compare vocoder headroom of 0, 6 and 12 dB")
     a = ap.parse_args()
     man = json.loads((paths.corpus_dir() / "manifest.json").read_text())
     items = {i["id"]: i for i in man["items"]}
     cd = paths.corpus_dir()
+    voc = importlib.import_module(f"{__package__}.{a.vocoder}").get()
 
     t0 = time.time()
-    bv._model()
-    print(f"model loaded on {bv.device()} in {time.time() - t0:.1f} s (DELAY compensation = {bv.DELAY})")
+    voc.model
+    print(f"{voc.name} loaded on {device()} in {time.time() - t0:.1f} s (delay compensation = {voc.delay} samples)")
 
     lags = []
     for seed in range(6):
         p = plucks(seed=seed)
-        lags.append(lag(bv.resynth(p), p))
+        lags.append(lag(voc.resynth(p), p))
     print(json.dumps({"item": "synthetic plucks, 6 seeds", "lag_after_comp": [round(v, 1) for v in lags], "median": round(float(np.median(lags)), 1)}))
 
-    lp = load_mono(cd / items["D/lap_idmt_LP_power/k2"]["input"])
-    for hd in (0.0, 6.0, 12.0):
-        r = bv.resynth(lp, hd)
-        print(json.dumps({"headroom_db": hd, "peak_in": round(float(np.abs(lp).max()), 3), "peak_out": round(float(np.abs(r).max()), 3),
-                          "mrstft": round(M.mrstft_db(r, lp), 2), "lufs": round(M.lufs(r) - M.lufs(lp), 2)}))
+    if a.headroom:
+        lp = load_mono(cd / items["D/lap_idmt_LP_power/k2"]["input"])
+        for hd in (0.0, 6.0, 12.0):
+            r = voc.resynth(lp, hd)
+            print(json.dumps({"headroom_db": hd, "peak_in": round(float(np.abs(lp).max()), 3), "peak_out": round(float(np.abs(r).max()), 3),
+                              "mrstft": round(M.mrstft_db(r, lp), 2), "lufs": round(M.lufs(r) - M.lufs(lp), 2)}))
 
     for iid in a.items:
         it = items[iid]
         x = load_mono(cd / it["input"])
         g = load_mono(cd / it["gt"]) if it["gt"] else None
         t0 = time.time()
-        rx = bv.resynth(x)
+        rx = voc.resynth(x)
         dt = time.time() - t0
         row = {"item": iid, "lag_after_comp": round(lag(rx, x), 1), "rtf": round(dt / (len(x) / SR), 4),
                "peak_in": round(float(np.abs(x).max()), 3), "peak_out": round(float(np.abs(rx).max()), 3)}
@@ -102,7 +107,7 @@ def main() -> None:
         row["x_visqol"] = round(M.visqol(rx, x), 3)
         row["x_lufs"] = round(M.lufs(rx) - M.lufs(x), 2)
         if g is not None:
-            rg = bv.resynth(g)
+            rg = voc.resynth(g)
             row["gt_mrstft"] = round(M.mrstft_db(rg, g), 2)
             row["gt_visqol"] = round(M.visqol(rg, g), 3)
         print(json.dumps(row))
@@ -110,13 +115,13 @@ def main() -> None:
     # chunked vs one pass on a 30 s input
     x = load_mono(cd / items[a.items[0]]["input"])
     x = np.tile(x, int(np.ceil(30 * SR / len(x))))[: 30 * SR]
-    Mx = bv.log_mel(x)
-    one = bv.CHUNK_FRAMES
-    bv.CHUNK_FRAMES = 10**9
-    y1 = bv.vocode(Mx, len(x))
-    bv.CHUNK_FRAMES = one
+    Mx = voc.log_mel(x)
+    one = voc.chunk_frames
+    voc.chunk_frames = 10**9
+    y1 = voc.vocode(Mx, len(x))
+    voc.chunk_frames = one
     t0 = time.time()
-    y2 = bv.vocode(Mx, len(x))
+    y2 = voc.vocode(Mx, len(x))
     dt = time.time() - t0
     d = y1 - y2
     print(json.dumps({"chunked_vs_onepass_db": round(float(10 * np.log10(np.sum(d**2) / np.sum(y1**2) + 1e-20)), 1),

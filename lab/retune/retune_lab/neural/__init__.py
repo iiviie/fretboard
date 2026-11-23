@@ -41,6 +41,23 @@ def device() -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
+def github_source(owner: str, repo: str, sha: str) -> str:
+    """Download (once) a GitHub repository's source at a pinned commit into <cache>/neural/src; returns its folder."""
+    import io
+    import tarfile
+    import urllib.request
+
+    dest = paths.cache_dir() / "neural" / "src" / f"{repo}-{sha}"
+    if not (dest / ".complete").exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(f"https://codeload.github.com/{owner}/{repo}/tar.gz/{sha}", timeout=60) as r:
+            data = r.read()
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+            tf.extractall(dest.parent, filter="data")  # top folder is <repo>-<sha>
+        (dest / ".complete").write_text(sha)
+    return str(dest)
+
+
 def snapshot(repo_id: str, revision: str, allow_patterns: list[str]) -> str:
     """Download (once) the listed files of a Hugging Face repo at a pinned revision; returns the local folder."""
     hf_home()
