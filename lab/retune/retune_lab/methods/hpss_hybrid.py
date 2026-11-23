@@ -3,8 +3,8 @@
 Median-filter HPSS (Fitzgerald 2010, librosa) splits the input into a harmonic part (soft mask) and the rest
 (input minus harmonic, so the two always sum back to the input exactly). The harmonic part goes through a
 long-window spectral shifter (`harmonic`, default pghi). The rest (pick attacks, fret and string noise) is
-time-scaled by 2**(k/12) with short-frame overlap-add (no phase processing at all, 256-sample frames) and
-resampled back: each 6 ms grain is effectively replayed 1/alpha slower in place, so its pitch drops but an
+time-scaled by 2**(k/12) with short-frame overlap-add (no phase processing at all, 256-sample frames; or
+`percussive='pghi'`: short-window PGHI) and resampled back: each 6 ms grain is effectively replayed 1/alpha slower in place, so its pitch drops but an
 attack is smeared by at most a grain. The two are added back together.
 """
 
@@ -27,8 +27,9 @@ PARAMS = {
     "margin": 1.0,
     "grain": 256,
     "grain_hop": 64,
+    "percussive": "ola",
 }
-VERSION = "1"
+VERSION = "2"
 
 
 def ola_stretch(x: np.ndarray, alpha: float, n_fft: int, hop: int) -> np.ndarray:
@@ -62,5 +63,10 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     xh, xp = split(x.astype(np.float32), p)
     harm = importlib.import_module(f"{__package__}.{p['harmonic']}")
     yh = np.asarray(harm.shift(xh.astype(np.float32), sr, semitones), np.float64)
-    yp = _stft.resample_back(ola_stretch(np.asarray(xp, np.float64), alpha, p["grain"], p["grain_hop"]), alpha, len(x))
+    if p["percussive"] == "pghi":  # short-window PGHI: phase-coherent grains instead of plain OLA
+        from . import pghi
+
+        yp = np.asarray(pghi.shift(xp.astype(np.float32), sr, semitones, n_fft=p["grain"], hop=p["grain_hop"]), np.float64)
+    else:
+        yp = _stft.resample_back(ola_stretch(np.asarray(xp, np.float64), alpha, p["grain"], p["grain_hop"]), alpha, len(x))
     return _stft.finish(yh + yp, len(x), sr)

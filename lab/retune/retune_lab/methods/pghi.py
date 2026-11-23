@@ -16,12 +16,12 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
-from . import _stft
+from . import _gate, _stft
 
 NAME = "pghi"
 DESCRIPTION = "phase-gradient heap integration (Prusa-Holighaus PV done right), + soxr resample"
-PARAMS = {"n_fft": 4096, "hop": 512, "tol_db": -100.0, "seed": 0}
-VERSION = "1"
+PARAMS = {"n_fft": 2048, "hop": 256, "tol_db": -100.0, "seed": 0, "gate": False}
+VERSION = "2"
 
 
 @njit(cache=True)
@@ -130,4 +130,7 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     x = np.asarray(x, np.float64)
     alpha = 2.0 ** (semitones / 12.0)
     y = stretch(x, alpha, p["n_fft"], p["hop"], p["tol_db"], p["seed"])
-    return _stft.finish(_stft.resample_back(y, alpha, len(x)), len(x), sr)
+    y = _stft.resample_back(y, alpha, len(x))
+    if p["gate"]:
+        y = _gate.gate(y, x, sr, semitones)
+    return _stft.finish(y, len(x), sr)

@@ -12,7 +12,7 @@ from . import _envelope, _stft, pghi
 NAME = "pghi_env"
 DESCRIPTION = "pghi + coarse envelope corrected back to the input's"
 PARAMS = {"min_bw": 300.0, "frac_oct": 0.5, "t_smooth": 0.05, "max_db": 12.0}
-VERSION = "1"
+VERSION = "2"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:

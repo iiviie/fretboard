@@ -32,12 +32,12 @@ from functools import lru_cache
 import numpy as np
 from numba import njit
 
-from . import _stft
+from . import _gate, _stft
 
 NAME = "cqt_shift"
 DESCRIPTION = "constant-Q (NSGT) bin translation + Schörkhuber peak-locked phase update"
-PARAMS = {"bins_per_octave": 48, "fmin": 25.0, "span": 2.0, "gamma": 0.0, "floor_db": -90.0, "reset": False, "pad_s": 1.0}
-VERSION = "1"
+PARAMS = {"bins_per_octave": 48, "fmin": 25.0, "span": 3.0, "gamma": 0.0, "floor_db": -90.0, "reset": False, "pad_s": 1.0, "gate": False}
+VERSION = "2"
 
 
 # ------------------------------------------------------------------------------------------ the frame
@@ -231,6 +231,8 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     if r <= 0:
         Y += X * hpw
     y = np.fft.irfft(Y, L)[pad : pad + n]
+    if p["gate"]:
+        y = _gate.gate(y, x, sr, semitones)
     return _stft.finish(y, n, sr)
 
 
