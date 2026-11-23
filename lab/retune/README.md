@@ -94,14 +94,31 @@ method reaches (a different fret is a slightly different note); that floor is th
 Negative controls run every time: `identity` (no shift), `resample` (varispeed: right pitch, wrong length and
 tempo), `wrong_less` / `wrong_more` (the baseline by k∓1), and `ground_truth` (the ceiling).
 
+## Uncertainty
+
+The leaderboard gives 95% bootstrap intervals for the best eight candidates over all items, items with and without
+ground truth, and each tier. The resampling unit is a passage together with its k=2 and k=4 items and its laptop-mic
+copy (they are not independent), drawn identically for every method so that differences are paired. A method whose
+paired difference to the best has an interval reaching 0 is marked tied with it: the corpus cannot separate them.
+
+## Listening
+
+`listen.LISTEN_ITEMS` (8 items, mostly laptop-mic and real recordings, k=2 and 4) x `listen.LISTEN_METHODS`
+(the contenders and librosa_pv as the low anchor) plus the ground truth as a hidden reference where it exists:
+about ten minutes. `python -m retune_lab.listen build --methods a,b --items x,y` makes another set.
+
 ## Running on the second machine
 
-The owner's Mac stays light; full runs go to the Linux box:
+The owner's Mac stays light; full runs go to the Linux box (`scripts/remote_full_run.sh` warms the numba cache
+in one process, prerenders the neural methods on the GPU, then runs every method with single-threaded workers):
 
 ```sh
-rsync -az --exclude .venv lab/retune/ iiviie@192.168.29.170:fretboard-retune/retune-eval/
-ssh iiviie@192.168.29.170 'cd ~/fretboard-retune/retune-eval && UV_CACHE_DIR=~/fretboard-retune/uv-cache \
-  RETUNE_CACHE=~/fretboard-retune/cache RETUNE_MAIN_REPO=~/fretboard-retune/cache uv run python -m retune_lab.run --jobs 4'
+rsync -az --exclude .venv --exclude build lab/retune/ iiviie@192.168.29.170:fretboard-retune/retune-eval/
+ssh iiviie@192.168.29.170 'cd ~/fretboard-retune/retune-eval && uv sync --group neural && \
+  (nohup bash scripts/remote_full_run.sh > full_run.log 2>&1 &)'      # JOBS=4 by default
 rsync -az iiviie@192.168.29.170:fretboard-retune/retune-eval/results/ lab/retune/results/
-rsync -az iiviie@192.168.29.170:fretboard-retune/cache/{report,listen} ../../.cache/retune/   # from lab/retune
+rsync -az iiviie@192.168.29.170:fretboard-retune/cache/report iiviie@192.168.29.170:fretboard-retune/cache/listen <main repo>/.cache/retune/
 ```
+
+For a quick partial run: `UV_CACHE_DIR=~/fretboard-retune/uv-cache RETUNE_CACHE=~/fretboard-retune/cache
+RETUNE_MAIN_REPO=~/fretboard-retune/cache uv run python -m retune_lab.run --methods ... --jobs 4`.
