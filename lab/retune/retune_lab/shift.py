@@ -54,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--semitones", type=float)
     ap.add_argument("paths", nargs="*")
     a = ap.parse_args(argv)
+    import warnings
+
+    warnings.filterwarnings("ignore", category=FutureWarning)  # keep stderr for real errors (the app reads it)
     if a.list:
         print(json.dumps(listing()))
         return 0

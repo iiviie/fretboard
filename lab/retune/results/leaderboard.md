@@ -1,6 +1,6 @@
 # Retune leaderboard
 
-Corpus v3: 86 items (A: 22, B: 10, C: 14, D: 40), k = [2, 4]. Generated 2026-11-23 23:39 by `python -m retune_lab.run`. Lower penalty is better; ground truth is the ceiling.
+Corpus v3: 86 items (A: 22, B: 10, C: 14, D: 40), k = [2, 4]. Generated 2026-11-23 23:54 by `python -m retune_lab.run`. Lower penalty is better; ground truth is the ceiling.
 
 Penalty = mean over items of fixed-scale components (pitch 20 ¢, per-note pitch 20 ¢, log-mel 3 dB, envelope 3 dB, onset 10 ms + misses, 1 − onset corr per 0.2, pre-echo 6 dB, loudness 2 LU, each capped at 10; +10 for an output of the wrong length). \* round-trip (−k then +k vs the input, no-GT items) is reported, never ranked: identity round-trips perfectly.
 
