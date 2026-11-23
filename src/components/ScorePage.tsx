@@ -690,7 +690,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     useRec && sync ? `${Math.round(sheet?.sync.tempo ?? 60 / sync.secondsPerBeat)} bpm` : `${bpm} bpm`,
     useRec && shownState.meta,
-    score.beatsPerBar !== 4 && `${score.beatsPerBar}/4`,
+    (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
   ].filter(Boolean);

@@ -3,6 +3,22 @@
  * every note has a string, a fret, a start time and a length in beats.
  */
 
+/**
+ * A score's time signature as a musician would name it: the one most of its bars are in (each
+ * bar in the signature carried forward from the last one written), not the last one written (a
+ * short final bar, "1/4") or a pickup's. A tie goes to the one heard first.
+ */
+export function prevailingSignature(perBar: [number, number][]): [number, number] {
+  const count = new Map<string, { sig: [number, number]; n: number; first: number }>();
+  perBar.forEach((sig, i) => {
+    const k = sig.join('/');
+    const c = count.get(k) ?? { sig, n: 0, first: i };
+    c.n++;
+    count.set(k, c);
+  });
+  return [...count.values()].sort((a, b) => b.n - a.n || a.first - b.first)[0]?.sig ?? [4, 4];
+}
+
 export interface ScoreNote {
   /** 0 = low E string. */
   string: number;
@@ -93,6 +109,7 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
   let bpm = Number(meta?.mainTempoQpm) || 0;
   let start = 0;
   const measures: ScoreMeasure[] = [];
+  const sigs: [number, number][] = [];
 
   arr<any>(part.measure).forEach((m, index) => {
     for (const a of arr<any>(m.attributes)) {
@@ -104,6 +121,7 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
       const t = tuningOf(a['staff-details']);
       if (t) tuning = t;
     }
+    sigs.push([beats, beatType]);
     for (const s of arr<any>(m.sound)) if (!bpm && s.$tempo) bpm = Number(s.$tempo) || 0;
     for (const d of arr<any>(m.direction)) {
       const pm = d['direction-type']?.metronome?.['per-minute'];
@@ -153,6 +171,7 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
     start += length;
   });
 
+  const prevailing = prevailingSignature(sigs);
   const credit = (type: string) => arr<any>(sp.credit).find((c) => c['credit-type'] === type)?.['credit-words'];
   return {
     id,
@@ -161,8 +180,8 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
     subtitle: String(meta?.subtitle ?? credit('subtitle') ?? '').trim(),
     arranger: String(meta?.user?.printableName ?? meta?.user?.username ?? '').trim(),
     bpm: bpm || 90,
-    beatsPerBar: beats,
-    beatType,
+    beatsPerBar: prevailing[0],
+    beatType: prevailing[1],
     tuning,
     measures,
     totalBeats: start,

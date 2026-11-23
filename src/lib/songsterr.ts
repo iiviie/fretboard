@@ -2,7 +2,7 @@
  * Reads a Songsterr part (one instrument of a full-song transcription) into the
  * same timed tab as flat.io scores, so it gets the same views and syncing.
  */
-import type { Score, ScoreEvent, ScoreMeasure } from './flat';
+import { prevailingSignature, type Score, type ScoreEvent, type ScoreMeasure } from './flat';
 
 const TYPE: Record<number, string> = { 1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: '16th', 32: '32nd' };
 
@@ -139,8 +139,10 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
   let start = 0;
   const measures: ScoreMeasure[] = [];
   const sections: { measure: number; label: string }[] = [];
+  const sigs: [number, number][] = [];
   measuresIn.forEach((m, index) => {
     if (Array.isArray(m.signature)) sig = [m.signature[0], m.signature[1]];
+    sigs.push(sig);
     if (m.marker?.text) sections.push({ measure: index, label: String(m.marker.text) });
     const beats = (m.voices?.[0]?.beats ?? []) as any[];
     const events: ScoreEvent[] = [];
@@ -178,6 +180,8 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
     .map((m) => ({ beat: measures[m.measure].start, bpm: m.bpm }))
     .filter((m, i, a) => i === 0 || m.bpm !== a[i - 1].bpm);
 
+  // Hotel California's last bar is 1/4: the song is in 4/4.
+  const [beatsPerBar, beatType] = prevailingSignature(sigs);
   return {
     id: `songsterr-${meta?.songId}-${partIndex}`,
     title: String(meta?.title ?? ''),
@@ -185,8 +189,8 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
     subtitle: '',
     arranger: String(meta?.author?.name ?? ''),
     bpm,
-    beatsPerBar: sig[0],
-    beatType: sig[1],
+    beatsPerBar,
+    beatType,
     tuning,
     measures,
     totalBeats: start,
