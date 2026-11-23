@@ -260,7 +260,7 @@ export async function searchYouTube(artist: string, title: string, lookups = 6, 
  * still running, is killed first, and the lock is moved aside by rename (atomic), never removed
  * and re-created, so two waiters can't both take it.
  */
-export const DEMUCS_LOCK = join(tmpdir(), 'fretboard-demucs.lock');
+export const DEMUCS_LOCK = process.env.FRETBOARD_DEMUCS_LOCK || join(tmpdir(), 'fretboard-demucs.lock');
 /** Where Demucs runs: the Apple GPU (falling back to the CPU), or the CPU only with FRETBOARD_DEMUCS_DEVICE=cpu. */
 const DEMUCS_DEVICE = process.env.FRETBOARD_DEMUCS_DEVICE === 'cpu' ? 'cpu' : 'mps';
 export const DEMUCS_LOCK_STALE_MS = 2 * 3600_000;

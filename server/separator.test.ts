@@ -13,6 +13,8 @@ afterAll(() => rmSync(cache, { recursive: true, force: true }));
 async function audioWith(separator?: string) {
   vi.resetModules();
   process.env.FRETBOARD_CACHE = cache;
+  // A lock of our own: a real split elsewhere on the machine must not hold these tests up.
+  process.env.FRETBOARD_DEMUCS_LOCK = join(cache, 'demucs.lock');
   if (separator) process.env.FRETBOARD_SEPARATOR = separator;
   else delete process.env.FRETBOARD_SEPARATOR;
   return import('./audio');
