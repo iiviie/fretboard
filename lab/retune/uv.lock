@@ -2,6 +2,12 @@ version = 1
 revision = 5
 requires-python = "==3.12.*"
 
+[manifest]
+members = [
+    "retune-lab",
+    "signalsmith-ext",
+]
+
 [[package]]
 name = "anyio"
 version = "4.16.0"
@@ -984,6 +990,7 @@ dependencies = [
     { name = "pyloudnorm" },
     { name = "python-stretch" },
     { name = "scipy" },
+    { name = "signalsmith-ext" },
     { name = "soundfile" },
     { name = "visqol-python" },
 ]
@@ -1008,6 +1015,7 @@ requires-dist = [
     { name = "pyloudnorm", specifier = "==0.2.0" },
     { name = "python-stretch", specifier = "==0.3.1" },
     { name = "scipy", specifier = "==1.18.1" },
+    { name = "signalsmith-ext", directory = "ext/signalsmith_ext" },
     { name = "soundfile", specifier = "==0.14.0" },
     { name = "visqol-python", specifier = "==3.8.0" },
 ]
@@ -1069,6 +1077,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
 ]
+
+[[package]]
+name = "signalsmith-ext"
+version = "1.4.0.1"
+source = { directory = "ext/signalsmith_ext" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy" }]
 
 [[package]]
 name = "soundfile"

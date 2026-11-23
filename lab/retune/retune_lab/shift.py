@@ -18,12 +18,18 @@ import soundfile as sf
 from .methods import discover
 
 
+# The app's default: the current leader of results/leaderboard.md on the ground-truth tiers.
+# Listed first, so the server (which takes the first method) uses it.
+DEFAULT = "rb_r3_hybrid"
+
+
 def listing() -> list[dict]:
     out = []
     for name, mod in discover().items():
         if getattr(mod, "CONTROL", False):
             continue
         out.append({"name": name, "label": getattr(mod, "LABEL", None) or getattr(mod, "DESCRIPTION", None) or name})
+    out.sort(key=lambda m: m["name"] != DEFAULT)
     return out
 
 
