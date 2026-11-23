@@ -447,6 +447,31 @@ Everything else, including chord fit and every tab bar time, is unchanged. The s
 
 The evaluation set under `rust-ensemble`, with `FRETBOARD_NO_DOWNLOAD=1` (cached recordings only): every expectation holds (17 requests). Adele's Someone Like You can't run without a download (all four candidates are refused, so it has no recording, and its chords and tab stay unsynced; its expectations hold anyway). One verdict moves: **Mitski's Nobody** tab goes from synced-approx to unsynced. The ensemble causes this, not the recording or the build. On the same cached recording and build, `rust` gives McNemar z 3.41 (≥ 3, synced-approx) and onset 0.643. The ensemble at shifts 0 gives z 2.6 and onset 0.616, and at shifts 2 it gives z 2.94 and onset 0.614.
 
+That drop is not run-to-run noise. Three seeds of each on Nobody give z 3.31–3.52 for `rust` and 2.94–3.05 for the ensemble at shifts 2: the seeds move z by about 0.2, and the ensemble sits about 0.4 lower. Averaging the two models' drums blurs what the kick/snare placement check reads.
+
+#### Hybrid: `FRETBOARD_ENSEMBLE_4=htdemucs FRETBOARD_ENSEMBLE_CHORDS=6s`
+
+The same single ensemble run (both models at shifts 0), but each consumer gets the stems that suit it:
+
+- the **tab aligner** reads htdemucs' own 4 stems, not averaged;
+- the **chords** read a harmonic stem made from htdemucs_6s' own vocals and drums;
+- the **mixer** gets the averaged 6-stem set, the best-scoring on MUSDB.
+
+It costs the same CPU as the ensemble, about half of `rust`'s two shifts-2 splits.
+
+Against `rust` (seed 0, the same build, cached recordings, `FRETBOARD_NO_DOWNLOAD=1`) on all 20 songs: the four test songs, Mitski's Nobody and every other evaluation song with a cached recording (2026-11-23). **Every chords and tab verdict is the same on every song.**
+
+| | `rust` | hybrid |
+|---|---|---|
+| Nobody: McNemar z / onset | 3.41 / 0.643 | 3.52 / 0.638 (synced-approx kept) |
+| The Man Who Sold the World: z | 1.79 | 2.01 (fails < 3 both ways) |
+| House of the Rising Sun: z | 0.07 | −1.1 (unsynced both ways) |
+| Other z values (Alvvays, Arctic Monkeys, Everlong, Basket Case, 99 Luftballons, Creep, Aerials, Never Too Late) | | within ±0.42 (Basket Case 13.14 → 13.56), all ≥ 3 both ways |
+| onset within 60 ms | | −0.007 to +0.044 (Arctic Monkeys +0.044, Creep +0.032) |
+| chord changes moved | | Aerials 0/209, Never Too Late 1/123 (0.40 s), Iss Tarah 3/83 (max 1.05 s), Nobody 0/91 |
+
+Recommended as the default once htdemucs-rs ships: same verdicts as `rust`, a cleaner mixer, and half the separation CPU.
+
 ### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
