@@ -147,6 +147,12 @@ describe('upstream cache keys', () => {
     expect(key('/api/search?q=creep&page=2.7')).toBe(key('/api/search?q=creep&page=2'));
     expect(key('/api/songsterr?id=5&part=')).toBe(key('/api/songsterr?id=5'));
     expect(key('/api/songsterr?id=5&part=03')).toBe(key('/api/songsterr?id=5&part=3'));
+    expect(key('/api/related?artist=Eagles&song=Hotel%20California')).toBe(key('/api/related?artist=eagles%20&song=hotel%20%20california'));
+  });
+  it('refuse a related ask without an artist and a song', () => {
+    expect(key('/api/related?artist=Eagles')).toBe(400);
+    expect(key('/api/related?song=Hotel%20California')).toBe(400);
+    expect(key(`/api/related?artist=a&song=${'x'.repeat(201)}`)).toBe(400);
   });
   it('refuse a songsterr part that isn’t 0–63', () => {
     expect(key('/api/songsterr?id=5&part=64')).toBe(400);

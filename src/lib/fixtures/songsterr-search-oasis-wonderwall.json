@@ -1,0 +1,460 @@
+{
+ "_note": "Songsterr /api/songs?pattern=Oasis Wonderwall (2026-11-23), trimmed as above.",
+ "hits": [
+  {
+   "songId": 2,
+   "artist": "Oasis",
+   "title": "Wonderwall",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 67,
+     "instrument": "Baritone Sax",
+     "views": 5562,
+     "name": "Liam Gallagher | Lead Vocals",
+     "hash": "vocals_lTK2m7ra"
+    },
+    {
+     "instrumentId": 67,
+     "instrument": "Baritone Sax",
+     "views": 102,
+     "name": "Liam Gallagher | Backing Vocals",
+     "hash": "vocals_O9s0CAtg"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 116739,
+     "name": "Noel Gallagher | Takamine FP460SC | Lead Guitar",
+     "hash": "guitar_BjHerAr3"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 242201,
+     "name": "Noel Gallagher | Takamine FP460SC | Rhythm Guitar",
+     "hash": "guitar_LhOGMjyc"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 2576,
+     "name": "Noel Gallagher | Takamine FP460SC | Rhythm Guitar 2",
+     "hash": "guitar_W1metUUn"
+    },
+    {
+     "instrumentId": 27,
+     "instrument": "Electric Guitar (clean)",
+     "views": 13142,
+     "name": "Noel Gallagher | Fender Stratocaster | Lead Guitar",
+     "hash": "guitar_DN8IQL0S"
+    },
+    {
+     "instrumentId": 34,
+     "instrument": "Electric Bass (pick)",
+     "views": 87855,
+     "name": "Noel Gallagher | Bass ",
+     "hash": "bass_KpAnGYAm"
+    },
+    {
+     "instrumentId": 123,
+     "instrument": "Bird Tweet",
+     "views": 45,
+     "name": "",
+     "hash": "other_1hryMpY2"
+    },
+    {
+     "instrumentId": 0,
+     "instrument": "Acoustic Grand Piano",
+     "views": 2404,
+     "name": "Noel Gallagher | Steinway | Piano",
+     "hash": "other_Rj6lKLhV"
+    },
+    {
+     "instrumentId": 50,
+     "instrument": "Synth Strings 1",
+     "views": 9437,
+     "name": "Owen Morris | Kurzweil | Keyboard",
+     "hash": "drums_8nzSd9i0"
+    },
+    {
+     "instrumentId": 42,
+     "instrument": "Cello",
+     "views": 3459,
+     "name": "Paul \"Bonehead\" Arthurs | Mellotron M400 | Keyboard",
+     "hash": "other_ruhE8T1b"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 7453,
+     "name": "Alan White | Ludwig Super Classic | Drums",
+     "hash": "drums_FVhfPRTd"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 26,
+     "name": "Alan White | Shaker",
+     "hash": "drums_HGKm0290"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 10739,
+     "name": "Liam Gallagher | Tambourine",
+     "hash": "drums_xiAs45L9"
+    }
+   ]
+  },
+  {
+   "songId": 402823,
+   "artist": "Oasis",
+   "title": "Wonderwall (Fingerstyle)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 4747,
+     "name": "Steel Guitar",
+     "hash": "guitar_lsrwoCtc"
+    }
+   ]
+  },
+  {
+   "songId": 970887,
+   "artist": "Bring Me the Horizon",
+   "title": "WONDERwaLL (Oasis)",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 3424,
+     "name": "Lee Malia | Lead Guitar",
+     "hash": "guitar_jP0hZ6mm"
+    },
+    {
+     "instrumentId": 27,
+     "instrument": "Electric Guitar (clean)",
+     "views": 89,
+     "name": "Lee Malia | Clean Guitar",
+     "hash": "guitar_ojltifEf"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 3575,
+     "name": "Lee Malia | Extra Guitars",
+     "hash": "guitar_7BkHUf2T"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 6123,
+     "name": "Lee Malia | Extra Guitars",
+     "hash": "guitar_qLBUUwdG"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 1723,
+     "name": "Lee Malia | Rhythm Guitar",
+     "hash": "drums_kQ4oHeeJ"
+    },
+    {
+     "instrumentId": 34,
+     "instrument": "Electric Bass (pick)",
+     "views": 1392,
+     "name": "Matt Kean | Bass",
+     "hash": "bass_ZtRQeWtH"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 293,
+     "name": "Mat Nicholls | Drums",
+     "hash": "drums_FZZWq3pv"
+    }
+   ]
+  },
+  {
+   "songId": 1566116,
+   "artist": "Oasis",
+   "title": "Wonderwall (Easy)",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 66,
+     "instrument": "Tenor Sax",
+     "views": 89,
+     "name": "Liam Gallagher - Lead Vocals",
+     "hash": "vocals_Wy1WvZxH"
+    },
+    {
+     "instrumentId": 66,
+     "instrument": "Tenor Sax",
+     "views": 0,
+     "name": "Liam Gallagher - Backing Vocals",
+     "hash": "vocals_gzbXlWRD"
+    },
+    {
+     "instrumentId": 26,
+     "instrument": "Electric Guitar (jazz)",
+     "views": 49,
+     "name": "Noel Gallagher - Lead Guitar",
+     "hash": "guitar_7v2suh1u"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 4544,
+     "name": "Noel Gallagher -Rhythm Guitar",
+     "hash": "guitar_hd3ssM3Y"
+    },
+    {
+     "instrumentId": 34,
+     "instrument": "Electric Bass (pick)",
+     "views": 4156,
+     "name": "Noel Gallagher - Bass",
+     "hash": "bass_2mMCJVTp"
+    },
+    {
+     "instrumentId": 0,
+     "instrument": "Acoustic Grand Piano",
+     "views": 14,
+     "name": "Noel Gallagher - Piano",
+     "hash": "other_L0zfGZax"
+    },
+    {
+     "instrumentId": 42,
+     "instrument": "Cello",
+     "views": 43,
+     "name": "Paul Arthurs - Mellotron",
+     "hash": "other_SAXmbict"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 2528,
+     "name": "Alan White - Drums",
+     "hash": "drums_XbR5Cmun"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 38,
+     "name": "Noel Gallagher - Acoustic Overdubs",
+     "hash": "guitar_2npX1G10"
+    }
+   ]
+  },
+  {
+   "songId": 385188,
+   "artist": "Strumming Patterns",
+   "title": "Oasis - Wonderwall (Intro & Verse)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 2898,
+     "name": "Steel Guitar",
+     "hash": "guitar_pA7KbQEA"
+    }
+   ]
+  },
+  {
+   "songId": 52579,
+   "artist": "Ryan Adams",
+   "title": "Wonderwall (Oasis)",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 1,
+   "tracks": [
+    {
+     "instrumentId": 64,
+     "instrument": "Soprano Sax",
+     "views": 17,
+     "name": "Vocals",
+     "hash": "vocals_TQULQOS9"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 2761,
+     "name": "Guitar 1",
+     "hash": "guitar_aHMkN9BL"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 98,
+     "name": "Guitar 2",
+     "hash": "guitar_mvuFlllm"
+    },
+    {
+     "instrumentId": 0,
+     "instrument": "Acoustic Grand Piano",
+     "views": 31,
+     "name": "Piano",
+     "hash": "other_olXV5UDA"
+    },
+    {
+     "instrumentId": 17,
+     "instrument": "Percussive Organ",
+     "views": 34,
+     "name": "Organ",
+     "hash": "other_iNphv39T"
+    }
+   ]
+  },
+  {
+   "songId": 454846,
+   "artist": "Oasis",
+   "title": "Wonderwall (Guitar & Bass)",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 639,
+     "name": "Track 1",
+     "hash": "guitar_eEngOuzk"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 1093,
+     "name": "Bass",
+     "hash": "bass_0E3DybgG"
+    }
+   ]
+  },
+  {
+   "songId": 231809,
+   "artist": "Oasis",
+   "title": "Wonderwall Acoustic",
+   "hasPlayer": false,
+   "defaultTrack": 0,
+   "tracks": []
+  },
+  {
+   "songId": 446613,
+   "artist": "Rj Covers Inc.",
+   "title": "Wonderwall (Oasis Metal Cover)",
+   "hasPlayer": true,
+   "defaultTrack": 4,
+   "popularTrackGuitar": 4,
+   "tracks": [
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 62,
+     "name": "Lead Vocals",
+     "hash": "guitar_i2Xnj68P"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 0,
+     "name": "Backing Vocals",
+     "hash": "guitar_3yvnr2rI"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 13,
+     "name": "Electric Lead Guitar",
+     "hash": "guitar_b70XF8Z6"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 5,
+     "name": "Acoustic Lead Guitar",
+     "hash": "guitar_gt3rKt9p"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 97,
+     "name": "Acoustic Rhythm Guitar",
+     "hash": "guitar_Bizy94s6"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 6,
+     "name": "Track 11",
+     "hash": "guitar_ifw1SaA2"
+    },
+    {
+     "instrumentId": 36,
+     "instrument": "Slap Bass 1",
+     "views": 9,
+     "name": "Electric Bass Guitar",
+     "hash": "bass_WTFgeKET"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 4,
+     "name": "Drums and Percussion",
+     "hash": "drums_ViZcsrWr"
+    },
+    {
+     "instrumentId": 0,
+     "instrument": "Acoustic Grand Piano",
+     "views": 0,
+     "name": "Piano",
+     "hash": "other_oOLH5TZ3"
+    },
+    {
+     "instrumentId": 40,
+     "instrument": "Violin",
+     "views": 1,
+     "name": "Cello",
+     "hash": "other_fhCa0wjK"
+    },
+    {
+     "instrumentId": 40,
+     "instrument": "Violin",
+     "views": 0,
+     "name": "Saws",
+     "hash": "other_TFIYurNj"
+    }
+   ]
+  },
+  {
+   "songId": 385164,
+   "artist": "Strumming Patterns",
+   "title": "Oasis - Wonderwall (Chorus)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 187,
+     "name": "Steel Guitar",
+     "hash": "guitar_nmLs4LgF"
+    }
+   ]
+  }
+ ]
+}

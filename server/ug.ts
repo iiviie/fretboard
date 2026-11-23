@@ -8,6 +8,7 @@ import { isTrackId, parseLevels } from '../src/lib/stems';
 import { refuse, songsApi } from './songs/routes';
 import { promoting } from './songs/promote';
 import { flatScore, getTab, HttpError, search, songsterr, songsterrSearch, youtube } from './sources';
+import { related, relatedQuery } from './related';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
 
 // The upstream readers live in ./sources (runtime-neutral, shared with the Cloudflare Worker).
@@ -46,6 +47,11 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
     if (u.pathname === '/api/songsterr') {
       const part = u.searchParams.get('part');
       return send(res, 200, await songsterr(Number(u.searchParams.get('id')), part === null ? undefined : Number(part)));
+    }
+    if (u.pathname === '/api/related') {
+      // A song's other views (UG chords / tab / bass / ukulele, the Songsterr transcription) and its tempo.
+      const { artist, song } = relatedQuery(u.searchParams.get('artist'), u.searchParams.get('song'));
+      return send(res, 200, await related(artist, song));
     }
     if (u.pathname === '/api/songsterr/search') {
       const q = (u.searchParams.get('q') ?? '').trim();

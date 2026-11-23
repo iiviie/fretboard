@@ -1,0 +1,476 @@
+{
+ "_note": "Songsterr /api/songs?pattern=eagles hotel california (2026-11-23): hits and their tracks trimmed to the fields read.",
+ "hits": [
+  {
+   "songId": 447,
+   "artist": "Eagles",
+   "title": "Hotel California",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 66,
+     "instrument": "Tenor Sax",
+     "views": 9197,
+     "name": "Don Henley | Lead Vocals",
+     "hash": "vocals_Tz7blvd4"
+    },
+    {
+     "instrumentId": 53,
+     "instrument": "Voice Oohs",
+     "views": 5053,
+     "name": "Glenn Frey, Don Felder, Joe Walsh & Randy Meisner | Backing Vocals",
+     "hash": "other_2Z1NpR67"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 64225,
+     "name": "Joe Walsh | Takamine TC132SC | Lead Acoustic Guitar",
+     "hash": "guitar_4xybUpUG"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 1170259,
+     "name": "Don Felder | Takamine F385 | 12-String Acoustic Rhythm Guitar",
+     "hash": "guitar_cAoIoJ7p"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 62973,
+     "name": "Glenn Frey | Takamine F385 | 12-String Acoustic Rhythm Guitar",
+     "hash": "guitar_zVcnz0QU"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 8510,
+     "name": "Don Felder | Gibson Les Paul Standard | Extra Lead Guitar",
+     "hash": "guitar_1fgAz6Cj"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 233463,
+     "name": "Don Felder | Gibson Les Paul Standard | Lead Guitar",
+     "hash": "guitar_qvNsbAdE"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 515416,
+     "name": "Joe Walsh | Fender Telecaster Custom | Extra Lead Guitar",
+     "hash": "guitar_w1XWDS6H"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 229331,
+     "name": "Joe Walsh | Fender Telecaster Custom | Lead Guitar",
+     "hash": "guitar_CskqUrO0"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 13570,
+     "name": "Joe Walsh | Fender Telecaster Custom | Rhythm Guitar",
+     "hash": "guitar_J36xzQsg"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 3550,
+     "name": "Joe Walsh | Fender Telecaster Custom | Rhythm Guitar Overdub",
+     "hash": "guitar_srnY5tKC"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 475648,
+     "name": "Randy Meisner | Rickenbacker 4001s Bass",
+     "hash": "bass_XBXOnpRT"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 147441,
+     "name": "Don Henley | Slingerland Radio King | Drums",
+     "hash": "drums_wslthsta"
+    }
+   ]
+  },
+  {
+   "songId": 438376,
+   "artist": "Eagles",
+   "title": "Hotel California Solo",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 2475128,
+     "name": "Guitar Solo",
+     "hash": "guitar_9jTu7fFx"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 2786,
+     "name": "Overdub Rhythm",
+     "hash": "guitar_12AFLaFb"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 4031,
+     "name": "",
+     "hash": "drums_SUItliXB"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 9386,
+     "name": "",
+     "hash": "bass_IEsZdbFv"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 1955,
+     "name": "Muted Open Strings",
+     "hash": "guitar_wTVtubXQ"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 24367,
+     "name": "Harmonies",
+     "hash": "guitar_pCCGJXMH"
+    },
+    {
+     "instrumentId": 27,
+     "instrument": "Electric Guitar (clean)",
+     "views": 8053,
+     "name": "12 St. Electric Guitar",
+     "hash": "guitar_3Wq5AICK"
+    }
+   ]
+  },
+  {
+   "songId": 18,
+   "artist": "Eagles",
+   "title": "Hotel California (Acoustic)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 40288,
+     "name": "Glenn Frey",
+     "hash": "guitar_MoMqR5Uh"
+    }
+   ]
+  },
+  {
+   "songId": 442,
+   "artist": "Eagles",
+   "title": "Hotel California (Unplugged)",
+   "hasPlayer": true,
+   "defaultTrack": 2,
+   "popularTrackGuitar": 2,
+   "tracks": [
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 54146,
+     "name": "Guitar 1",
+     "hash": "guitar_hV0gkj81"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 6624,
+     "name": "12 Strings Capo 2nd",
+     "hash": "guitar_Gvjj1Y8J"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 85441,
+     "name": "Guitar 2",
+     "hash": "guitar_gJzrXzmd"
+    },
+    {
+     "instrumentId": 32,
+     "instrument": "Acoustic Bass",
+     "views": 2223,
+     "name": "",
+     "hash": "bass_538vDkpl"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 343,
+     "name": "Percussions",
+     "hash": "drums_aOhy7Rlp"
+    }
+   ]
+  },
+  {
+   "songId": 471302,
+   "artist": "Eagles",
+   "title": "Hotel California (David Wayne cover)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 44734,
+     "name": "Steel Guitar",
+     "hash": "guitar_IhKm1zFy"
+    }
+   ]
+  },
+  {
+   "songId": 438329,
+   "artist": "Eagles",
+   "title": "Hotel California (Live 1977)",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 66,
+     "instrument": "Tenor Sax",
+     "views": 686,
+     "name": "Don Henley & Band - Vocals",
+     "hash": "vocals_yTGnqixv"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 3469,
+     "name": "Glenn Frey - Takamine F-385 12-String",
+     "hash": "guitar_Z8igF5SE"
+    },
+    {
+     "instrumentId": 27,
+     "instrument": "Electric Guitar (clean)",
+     "views": 7626,
+     "name": "Don Felder - Gibson EDS-1275 (12-String Neck)",
+     "hash": "guitar_k5rTXyfv"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 69156,
+     "name": "Don Felder - Gibson EDS-1275 (6-String Neck)",
+     "hash": "guitar_J0qiXuRm"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 39597,
+     "name": "Joe Walsh - Fender Telecaster Custom",
+     "hash": "guitar_TzRys32M"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 7176,
+     "name": "Randy Meisner - Rickenbacker 4001s",
+     "hash": "bass_YsExKqwA"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 1638,
+     "name": "Don Henley - Slingerland Radio King",
+     "hash": "drums_L8FiCVdo"
+    }
+   ]
+  },
+  {
+   "songId": 6996,
+   "artist": "Eagles",
+   "title": "Hotel California (Hell Freezes Over)",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 1,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 4482,
+     "name": "Guitar 1 (12-string)",
+     "hash": "guitar_zNqbjyHG"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 31147,
+     "name": "Guitar 2",
+     "hash": "guitar_ExrKW5xS"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 5289,
+     "name": "Guitar 3 (12-string w/capo 7th fret)",
+     "hash": "guitar_h0FKP7vu"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 8078,
+     "name": "Guitar 4",
+     "hash": "guitar_FkFluWLD"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 501,
+     "name": "",
+     "hash": "bass_saY7peWa"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 595,
+     "name": "Voice",
+     "hash": "guitar_Pmwc83nW"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 172,
+     "name": "",
+     "hash": "drums_OMJDgqPi"
+    }
+   ]
+  },
+  {
+   "songId": 471303,
+   "artist": "Eagles",
+   "title": "Hotel California (Fingerstyle Simplified)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 38201,
+     "name": "Steel Guitar",
+     "hash": "guitar_UgjOsMB8"
+    }
+   ]
+  },
+  {
+   "songId": 85629,
+   "artist": "Eagles",
+   "title": "Hotel California - Two Guitar Version",
+   "hasPlayer": true,
+   "defaultTrack": 2,
+   "popularTrackGuitar": 2,
+   "tracks": [
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 2843,
+     "name": "Don Felder 12 String",
+     "hash": "guitar_qkflVS7c"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 6015,
+     "name": "Don Felder 6 String",
+     "hash": "guitar_4wl3qQWI"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 22292,
+     "name": "Joe Walsh",
+     "hash": "guitar_pg7EHIEc"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 408,
+     "name": "Randy Meisner",
+     "hash": "bass_HqXyUetS"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 50,
+     "name": "Don Henley",
+     "hash": "drums_JIgAT6hg"
+    }
+   ]
+  },
+  {
+   "songId": 36490,
+   "artist": "Gipsy Kings",
+   "title": "Hotel California Spanish Mix (Eagles)",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 6127,
+     "name": "Track 1",
+     "hash": "guitar_KamlisY0"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 2294,
+     "name": "Track 2",
+     "hash": "guitar_KCDLSbO6"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 428,
+     "name": "Track 3",
+     "hash": "guitar_fJ1i7oOq"
+    },
+    {
+     "instrumentId": 71,
+     "instrument": "Clarinet",
+     "views": 10,
+     "name": "Track 4",
+     "hash": "other_ODpaRXjp"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 3518,
+     "name": "Track 5",
+     "hash": "bass_1kG75x5g"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 8,
+     "name": "Percussion",
+     "hash": "drums_l8mYOMGs"
+    }
+   ]
+  }
+ ]
+}

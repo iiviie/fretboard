@@ -1,0 +1,328 @@
+{
+ "_note": "Songsterr /api/songs?pattern=When Chai Met Toast Firefly (2026-11-23): no transcription of the song, trimmed as above.",
+ "hits": [
+  {
+   "songId": 810949,
+   "artist": "When Chai Met Toast",
+   "title": "When We Feel Young",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "tracks": [
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 42,
+     "name": "",
+     "hash": "drums_mM0Szy0e"
+    }
+   ]
+  },
+  {
+   "songId": 648498,
+   "artist": "High Fade",
+   "title": "Burnt Toast & Coffee",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 27,
+     "instrument": "Electric Guitar (clean)",
+     "views": 924,
+     "name": "",
+     "hash": "guitar_IJ6rMt2K"
+    },
+    {
+     "instrumentId": 34,
+     "instrument": "Electric Bass (pick)",
+     "views": 3764,
+     "name": "",
+     "hash": "bass_FzRWZJu0"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 234,
+     "name": "",
+     "hash": "drums_4JSFb9uS"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 2546,
+     "name": "",
+     "hash": "guitar_qkg6mosd"
+    }
+   ]
+  },
+  {
+   "songId": 2980,
+   "artist": "blink‐182",
+   "title": "Toast And Bananas",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 2529,
+     "name": "Tom DeLonge - Guitarra/Guitar",
+     "hash": "guitar_0FoOi3zf"
+    },
+    {
+     "instrumentId": 29,
+     "instrument": "Overdriven Guitar",
+     "views": 70,
+     "name": "Guitar 2  *Somente apoio / Just support*",
+     "hash": "guitar_ML0HPaMv"
+    },
+    {
+     "instrumentId": 34,
+     "instrument": "Electric Bass (pick)",
+     "views": 307,
+     "name": "Mark Hoppus - Baixo/Bass",
+     "hash": "bass_JGpthb1n"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 54,
+     "name": "Scott Raynor - Bateria/Drums",
+     "hash": "drums_LpRbROge"
+    }
+   ]
+  },
+  {
+   "songId": 648862,
+   "artist": "Mötley Crüe",
+   "title": "Toast of the Town",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 25,
+     "name": "",
+     "hash": "drums_kCPU6IFc"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 1330,
+     "name": "",
+     "hash": "bass_SAf8tpAY"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 95,
+     "name": "",
+     "hash": "guitar_XNgsRM1H"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 389,
+     "name": "",
+     "hash": "guitar_TQeFOBnp"
+    }
+   ]
+  },
+  {
+   "songId": 677474,
+   "artist": "Emarosa",
+   "title": "A toast to the future kids!",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 3,
+   "tracks": [
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 283,
+     "name": "",
+     "hash": "drums_7iYDy031"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 49,
+     "name": "",
+     "hash": "bass_5rGflCTN"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 359,
+     "name": "",
+     "hash": "guitar_SNvzJVnR"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 434,
+     "name": "",
+     "hash": "guitar_qOGXcSiV"
+    }
+   ]
+  },
+  {
+   "songId": 400524,
+   "artist": "Seiji Igusa",
+   "title": "Cocoa And Toast",
+   "hasPlayer": true,
+   "defaultTrack": 0,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 233,
+     "name": "音轨 1",
+     "hash": "guitar_aHJdrqUy"
+    }
+   ]
+  },
+  {
+   "songId": 761508,
+   "artist": "Knocked Loose",
+   "title": "Burnt Toast",
+   "hasPlayer": true,
+   "defaultTrack": 2,
+   "popularTrackGuitar": 2,
+   "tracks": [
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 5,
+     "name": "",
+     "hash": "drums_i2cpxhG5"
+    },
+    {
+     "instrumentId": 34,
+     "instrument": "Electric Bass (pick)",
+     "views": 103,
+     "name": "",
+     "hash": "bass_6yssAB2m"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 1113,
+     "name": "",
+     "hash": "guitar_j01KuqBa"
+    }
+   ]
+  },
+  {
+   "songId": 3302584,
+   "artist": "Jank",
+   "title": "Ouran Highschool Toast Club",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 1,
+   "tracks": [
+    {
+     "instrumentId": 65,
+     "instrument": "Alto Sax",
+     "views": 1,
+     "name": "Lou Diamond | Vocals",
+     "hash": "vocals_L1ayBTmN"
+    },
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 150,
+     "name": "Lou Diamond | Fender Jazzmaster",
+     "hash": "guitar_PxJL6Om6"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 57,
+     "name": "",
+     "hash": "bass_0waAcSlt"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 15,
+     "name": "",
+     "hash": "drums_cyoo8U0p"
+    }
+   ]
+  },
+  {
+   "songId": 488678,
+   "artist": "System of a Down",
+   "title": "Flake (Toast)",
+   "hasPlayer": true,
+   "defaultTrack": 1,
+   "popularTrackGuitar": 0,
+   "tracks": [
+    {
+     "instrumentId": 30,
+     "instrument": "Distortion Guitar",
+     "views": 16,
+     "name": "Track 1",
+     "hash": "guitar_WGGtWLli"
+    },
+    {
+     "instrumentId": 36,
+     "instrument": "Slap Bass 1",
+     "views": 45,
+     "name": "Track 2",
+     "hash": "bass_6VTWblDz"
+    }
+   ]
+  },
+  {
+   "songId": 32043,
+   "artist": "Blackmore’s Night",
+   "title": "Toast To Tomorrow",
+   "hasPlayer": true,
+   "defaultTrack": 3,
+   "popularTrackGuitar": 2,
+   "tracks": [
+    {
+     "instrumentId": 40,
+     "instrument": "Violin",
+     "views": 5,
+     "name": "Raita 1",
+     "hash": "other_4m7cQyS1"
+    },
+    {
+     "instrumentId": 25,
+     "instrument": "Acoustic Guitar (steel)",
+     "views": 4,
+     "name": "Raita 2",
+     "hash": "guitar_b7Y3UsF4"
+    },
+    {
+     "instrumentId": 24,
+     "instrument": "Acoustic Guitar (nylon)",
+     "views": 33,
+     "name": "Raita 3",
+     "hash": "guitar_MdPYlxYs"
+    },
+    {
+     "instrumentId": 33,
+     "instrument": "Electric Bass (finger)",
+     "views": 111,
+     "name": "Raita 4",
+     "hash": "bass_O9bXYnka"
+    },
+    {
+     "instrumentId": 1024,
+     "instrument": "Drums",
+     "views": 4,
+     "name": "Lyömäsoitin",
+     "hash": "drums_CBjatgTZ"
+    }
+   ]
+  }
+ ]
+}
