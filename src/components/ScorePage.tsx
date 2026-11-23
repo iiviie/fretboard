@@ -1,7 +1,7 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
-import { closedNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
+import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
@@ -1030,10 +1030,10 @@ function ChordNames({ placed, marks, onChord }: { placed: { i: number; x: number
 const PIN = 37;
 
 /**
- * The part picker: the open list shows every part's full name. Closed, the name is cut at its
- * end (CSS ellipsis) in a control no wider than ~200px; where that cut would make two parts read
- * the same, the words they share are shortened instead ("ac. gtr (left)"). The closed text is a
- * face laid over the select (whose own text is hidden), so the list can keep the full names.
+ * The part picker: the open list shows every part's full name. Closed, a name that doesn't fit
+ * the control (no wider than ~200px) is said shorter, never cut (faceNames: "12-string acoustic
+ * rhythm", "acoustic rhythm"). The closed text is a face laid over the select (whose own text is
+ * hidden), so the list can keep the full names.
  */
 function PartSelect({ names, values, value, onChange }: { names: string[]; values: number[]; value: number; onChange: (v: number) => void }) {
   const face = useRef<HTMLSpanElement>(null);
@@ -1054,7 +1054,7 @@ function PartSelect({ names, values, value, onChange }: { names: string[]; value
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const closed = useMemo(() => closedNames(names, fit), [names, fit]);
+  const closed = useMemo(() => faceNames(names, fit), [names, fit]);
   const i = values.indexOf(value);
   return (
     <span className="select-wrap faced">

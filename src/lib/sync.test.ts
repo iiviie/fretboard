@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseRoute, destinationFor, hrefFor } from './routes';
 import { barAt, barName, barTimes, barTotal } from './scoreLayout';
-import { closedNames, endCut, partName, partNames, scoreFromSongsterr } from './songsterr';
+import { closedNames, endCut, faceNames, partName, partNames, scoreFromSongsterr } from './songsterr';
 import { beatClock, downbeatPhase, indexAt, pulseAt, strumSlot } from './track';
 
 describe('songsterr parts', () => {
@@ -156,6 +156,28 @@ describe('part names', () => {
     expect(out.slice(2, 4)).toEqual(['ac. gtr (left)', 'ac. gtr (right)']);
     expect(out.filter((_, i) => i !== 2 && i !== 3)).toEqual(wicked.filter((_, i) => i !== 2 && i !== 3));
     expect(closedNames(wicked, 8).slice(2, 6)).toEqual(['…(left)', '…(right)', '…1', '…2']);
+  });
+  // Hotel California's parts on Songsterr (447), as partNames gives them.
+  const hotel = partNames([
+    'Don Henley | Lead Vocals', 'Glenn Frey, Don Felder, Joe Walsh & Randy Meisner | Backing Vocals', 'Joe Walsh | Takamine TC132SC | Lead Acoustic Guitar',
+    'Don Felder | Takamine F385 | 12-String Acoustic Rhythm Guitar', 'Glenn Frey | Takamine F385 | 12-String Acoustic Rhythm Guitar',
+    'Don Felder | Gibson Les Paul Standard | Extra Lead Guitar', 'Don Felder | Gibson Les Paul Standard | Lead Guitar', 'Joe Walsh | Fender Telecaster Custom | Extra Lead Guitar',
+    'Joe Walsh | Fender Telecaster Custom | Lead Guitar', 'Joe Walsh | Fender Telecaster Custom | Rhythm Guitar', 'Joe Walsh | Fender Telecaster Custom | Rhythm Guitar Overdub',
+    'Randy Meisner | Rickenbacker 4001s Bass', 'Don Henley | Slingerland Radio King | Drums',
+  ]);
+  it('say a part shorter when it doesn’t fit, never cut, never alike', () => {
+    expect(faceNames(hotel, 40)).toEqual(hotel);
+    expect(faceNames(hotel, 25)[3]).toBe('12-string acoustic rhythm');
+    expect(faceNames(hotel, 15)[3]).toBe('acoustic rhythm');
+    expect(faceNames(hotel, 15)[4]).toBe('ac. rhy. 2');
+    for (const names of [hotel, wicked])
+      for (let fit = 12; fit <= 40; fit++) {
+        const out = faceNames(names, fit);
+        expect(out.some((n) => n.includes('…')), `fit ${fit}: ${out.join(' | ')}`).toBe(false);
+        expect(new Set(out).size, `fit ${fit}: ${out.join(' | ')}`).toBe(names.length);
+      }
+    // From 17 characters (the rail at 1000 px wide has about 15), every Hotel California part fits whole.
+    expect(faceNames(hotel, 17).filter((n) => n.length > 17)).toEqual([]);
   });
   it('never read the same when closed, however short the room', () => {
     const names = [...wicked, 'rhythm one guitar', 'rhythm two guitar', 'guitar', 'guitar 2'];

@@ -107,6 +107,37 @@ export function closedNames(names: string[], fit: number): string[] {
   return out.map((o, i) => (c[i] ? names[i] : o));
 }
 
+/** Words that say what a part is to a player (kept when a part's name must be short). */
+const ROLE_WORDS = /^(lead|rhythm|acoustic|electric|bass|vocals?|drums|percussion|keys|keyboards?|piano|organ|synth|strings|harmony|solo|clean|distortion|overdriven|nylon|slide)$/;
+
+/**
+ * What the closed part picker shows for each part, never cut (no "…"): its name if it fits in
+ * `fit` characters, else the same without "guitar" ("12-string acoustic rhythm"), then only the
+ * words that say its role ("acoustic rhythm", "bass"), then with long words shortened ("ac. rhy."). Each keeps its number or note in brackets ("(left)"); parts
+ * that would still read alike are numbered. The open list keeps the full names.
+ */
+export function faceNames(names: string[], fit: number): string[] {
+  const forms = (name: string): string[] => {
+    const m = /^(.*?)((?:\s+\d+)?(?:\s*\([^)]*\))?)$/.exec(name)!;
+    const words = m[1].split(' ').filter(Boolean);
+    const tail = m[2];
+    const noGuitar = words.length > 1 ? words.filter((w) => !/^guitars?$/.test(w)) : words;
+    const role = noGuitar.filter((w) => ROLE_WORDS.test(w));
+    const roleWords = role.length ? role : noGuitar.slice(0, 1);
+    const join = (ws: string[]) => `${ws.join(' ')}${tail}`.trim();
+    return [join(words), join(noGuitar), join(roleWords), join(noGuitar.map(shorten)), join(roleWords.map(shorten))];
+  };
+  const all = names.map(forms);
+  const out = all.map((f) => f.find((x) => x.length <= fit) ?? f[f.length - 1]);
+  // Still alike (two names that differ only in words left out): number them.
+  const seen = new Map<string, number>();
+  return out.map((o) => {
+    const n = (seen.get(o) ?? 0) + 1;
+    seen.set(o, n);
+    return n === 1 ? o : `${o} ${n}`;
+  });
+}
+
 /**
  * A tie holds the note before it on the same string. One with nothing to hold (after a rest, or
  * a different fret: a transcription's leftover) would show as an empty held note: it's played.
