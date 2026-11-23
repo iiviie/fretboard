@@ -140,6 +140,19 @@ export interface SongsterrHit {
   tracks?: { instrument?: string; name?: string; views?: number; hash?: string; isVocalTrack?: boolean }[];
 }
 
+/** Search hits trimmed to what's read here (the search page gets them so, from /api/songsterr/hits). */
+export function trimHits(raw: any[]): SongsterrHit[] {
+  return (Array.isArray(raw) ? raw : []).map((h) => ({
+    songId: h.songId,
+    artist: h.artist,
+    title: h.title,
+    hasPlayer: h.hasPlayer,
+    defaultTrack: h.defaultTrack,
+    popularTrackGuitar: h.popularTrackGuitar,
+    tracks: (h.tracks ?? []).map((t: any) => ({ instrument: t.instrument, name: t.name, views: t.views, hash: t.hash, isVocalTrack: t.isVocalTrack })),
+  }));
+}
+
 /** Names compared with spacing ignored too: UG's "Cold - Mess" is Songsterr's "Coldmess". */
 const tight = (s: string) => normSong(s).replace(/ /g, '');
 
@@ -377,4 +390,21 @@ export function chooseTempo(c: TempoClues): Tempo {
   const half = t.bpm / 2;
   if (t.bpm > DOUBLE_ABOVE && others.some((b) => Math.abs(b - half) <= half * 0.05)) return { ...t, bpm: Math.round(half), halved: true };
   return t;
+}
+
+/** Where a song's tempo comes from, in a musician's words (said on hover beside it). */
+export function tempoHint(t: Pick<Tempo, 'from' | 'guess' | 'votes' | 'halved'> | null): string {
+  if (!t) return 'From this page; the song’s own tempo is still being looked up.';
+  const votes = t.votes === undefined ? '' : ` (${t.votes} vote${t.votes === 1 ? '' : 's'})`;
+  const why =
+    t.from === 'songsterr'
+      ? 'From Songsterr’s full transcription.'
+      : t.from === 'text'
+        ? 'Written in the song’s sheet.'
+        : t.from === 'strumming' && !t.guess
+          ? `From the strumming on the most voted chord sheet${votes}.`
+          : t.from === 'strumming'
+            ? `A guess: only a chord sheet few people voted on${votes} gives a tempo.`
+            : 'No tempo found for this song: a guess.';
+  return `${why}${t.halved ? ' Halved: it was counted in double time.' : ''}`;
 }

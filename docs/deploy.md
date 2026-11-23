@@ -145,6 +145,9 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   (src/lib/ugUrl.ts), search `page` clamped to 1–50, Songsterr `part` 0–63 or absent (400 otherwise). Flat
   scores and Songsterr parts are passed through as text, never parsed. Only HttpError messages are
   shown; anything else is `Request failed`.
+- `GET /api/songsterr/hits?q=` → Songsterr's search hits with each song's parts (names,
+  instruments, views), trimmed (`trimHits`): the search page matches its rows with them as
+  `/api/related` does. Cached an hour.
 - `GET /api/related?artist=&song=` → a song's other views, from `server/related.ts` (shared with
   `server/ug.ts`; the deciding is pure, in `src/lib/related.ts`): `{ v, artist, song, views,
   songsterr, tempo, partial? }`. `views` is UG's best version of each kind (chords, tab, bass,
