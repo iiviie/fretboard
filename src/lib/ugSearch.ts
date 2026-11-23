@@ -20,6 +20,22 @@ export function viewLabel(type: string) {
 
 const ORDER = ['chords', 'tab', 'bass', 'ukulele'];
 
+type Coverage = { part?: string; live?: boolean };
+
+/** A version that covers only a piece of the song (UG's part "intro", "solo"…; "album" is the whole song). */
+export const partOnly = (h: Coverage) => !!h.part && !/^(album|whole|full|song)$/i.test(h.part.trim());
+
+/**
+ * How far down a version goes when choosing the best of a kind: the whole studio song first, then
+ * a live one, then a piece of it (an intro or solo tab), a live piece last. Score decides within.
+ */
+export const demotion = (h: Coverage) => (partOnly(h) ? 2 : 0) + (h.live ? 1 : 0);
+
+/** The best of some versions of one kind: the whole studio song when there is one, best scored. */
+export function bestVersion<H extends Coverage & { rating: number; votes: number }>(list: H[]): H {
+  return [...list].sort((a, b) => demotion(a) - demotion(b) || score(b) - score(a))[0];
+}
+
 export interface SongGroup<H extends Pick<SearchHit, 'artist' | 'song' | 'type' | 'rating' | 'votes'> = SearchHit> {
   key: string;
   song: string;
@@ -29,8 +45,8 @@ export interface SongGroup<H extends Pick<SearchHit, 'artist' | 'song' | 'type' 
   views: { label: string; hit: H; count: number }[];
 }
 
-/** Collapse UG's many versions into one row per song, keeping the best of each kind. */
-export function groupHits<H extends Pick<SearchHit, 'artist' | 'song' | 'type' | 'rating' | 'votes'> = SearchHit>(hits: H[]): SongGroup<H>[] {
+/** Collapse UG's many versions into one row per song, keeping the best of each kind (bestVersion: whole studio songs first). */
+export function groupHits<H extends Pick<SearchHit, 'artist' | 'song' | 'type' | 'rating' | 'votes'> & Coverage = SearchHit>(hits: H[]): SongGroup<H>[] {
   const map = new Map<string, { song: string; artist: string; byView: Map<string, H[]> }>();
   for (const h of hits) {
     const key = `${h.artist}|${h.song}`.toLowerCase();
@@ -42,7 +58,7 @@ export function groupHits<H extends Pick<SearchHit, 'artist' | 'song' | 'type' |
   return [...map.entries()]
     .map(([key, g]) => {
       const views = [...g.byView.entries()]
-        .map(([label, list]) => ({ label, hit: [...list].sort((a, b) => score(b) - score(a))[0], count: list.length }))
+        .map(([label, list]) => ({ label, hit: bestVersion(list), count: list.length }))
         .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label));
       return { key, song: g.song, artist: g.artist, views, best: Math.max(...views.map((v) => score(v.hit))) };
     })

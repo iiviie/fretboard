@@ -34,7 +34,7 @@ export interface Song {
   sections: Section[];
   shapes: Record<string, Shape>;
   strumming: StrumPattern[];
-  source: { kind: 'demo' } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string }[] };
+  source: { kind: 'demo' } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[] };
   /** For demo songs we can't play a recording of; true for public-domain tunes. */
   demo?: boolean;
 }
@@ -75,7 +75,7 @@ export interface RawTab {
   content: string;
   applicature: Record<string, any[]>;
   strummings: any[];
-  versions: { url: string; version: number; rating: number; votes: number; type: string }[];
+  versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[];
 }
 
 const STANDARD_NAME: Record<Instrument, string> = { guitar: 'E A D G B E', ukulele: 'G C E A', bass: 'E A D G' };

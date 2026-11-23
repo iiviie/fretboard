@@ -11,6 +11,10 @@ export interface SearchHit {
   version: number;
   key: string;
   url: string;
+  /** What the version covers when it isn't the whole song ("intro", "solo"); "" or "album" for the whole song. */
+  part?: string;
+  /** Transcribed from a live performance. */
+  live?: boolean;
 }
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { searchHits } from '../../server/sources';
 import { bestTempo, chordSheets, GUESS_BPM, partPicks, partRole, relatedSongsterr, songsterrMatch, songsterrParts, songsterrTempo, strummingTempo, textTempo, ugViews, type SongsterrHit } from './related';
-import { groupHits } from './ugSearch';
+import { bestVersion, groupHits } from './ugSearch';
 
 // Real answers captured on 2026-11-23 and trimmed to the fields read (no lyrics, no tab text).
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -20,6 +20,18 @@ describe('UG views of a song', () => {
     // Exactly what the search page's row links to.
     const row = groupHits(hits).find((g) => g.song === 'Hotel California')!;
     expect(row.views.map((v) => v.hit.url)).toEqual(views.map((v) => v.url));
+  });
+  it('are the whole studio song: an intro or solo tab, or a live one, only when nothing else is', () => {
+    const hits = ug('ug-search-eagles-hotel-california.json');
+    expect(hits.find((h) => h.url.endsWith('-96835'))).toMatchObject({ part: 'solo', live: false });
+    expect(hits.find((h) => h.url.endsWith('-1403188'))).toMatchObject({ part: '', live: true });
+    // Without the best whole tab, the next whole studio tab, not the solo with more votes (96835).
+    const rest = hits.filter((h) => !h.url.endsWith('-14288'));
+    expect(ugViews(rest, 'Eagles', 'Hotel California').find((v) => v.label === 'tab')?.url).toMatch(/-101548$/);
+    // Only pieces and live versions: the best of those still shows.
+    const pieces = hits.filter((h) => h.type === 'Tabs' && (h.part || h.live));
+    expect(ugViews(pieces, 'Eagles', 'Hotel California').map((v) => v.label)).toEqual(['tab']);
+    expect(bestVersion([{ rating: 5, votes: 900, part: 'intro' }, { rating: 4, votes: 20, part: 'album' }, { rating: 5, votes: 500, live: true }])).toMatchObject({ part: 'album' });
   });
   it('keep guitar first: chords, tab, then bass and ukulele', () => {
     const views = ugViews(ug('ug-search-oasis-wonderwall.json'), 'Oasis', 'Wonderwall');
