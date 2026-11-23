@@ -390,6 +390,50 @@ describe('the Worker’s routes', () => {
     expect([...env.MEDIA.objects.keys()]).toEqual([k('audio', '2', 'm4a')]);
   });
 
+  it('takes a track with no media at all (its info only), and takes its old copies off R2', async () => {
+    const env = testEnv();
+    const info = { id: 'a-b', duration: 100, source: { title: 't', uploader: 'u', url: 'https://www.youtube.com/watch?v=0123456789a' }, stems: [], stemsReady: false };
+    const key = 'audio/a-b.0123456789abcdef.m4a';
+    await env.MEDIA.put(key, 'x');
+    const put = (body: unknown) => call(env, 'PUT', '/api/runner/tracks/a-b', { runner: true, body });
+    // The old shape still works (a runner from before), then the new one replaces it.
+    expect((await put({ info, audioKey: key, multiKey: null })).status).toBe(200);
+    expect((await put({ info, audioKey: null, multiKey: null })).status).toBe(200);
+    expect(env.MEDIA.objects.size).toBe(0);
+    const row = await env.DB.prepare('SELECT audio_key, multi_key, info FROM tracks WHERE id = ?').bind('a-b').first<{ audio_key: string | null; multi_key: string | null; info: string }>();
+    expect(row).toMatchObject({ audio_key: null, multi_key: null });
+    expect(JSON.parse(row!.info).source.url).toBe(info.source.url);
+    // No keys named at all is the same as null; nothing on R2 is looked for.
+    expect((await put({ info })).status).toBe(200);
+    expect((await call(env, 'GET', '/api/runner/state', { runner: true })).body).toMatchObject({ tracks: [{ id: 'a-b', audioKey: null, multiKey: null }] });
+    // A split without its recording, or a key of another track, is still refused.
+    expect((await put({ info, audioKey: null, multiKey: 'multi/a-b.0123456789abcdef.webm' })).status).toBe(400);
+    expect((await put({ info, audioKey: 'audio/c-d.0123456789abcdef.m4a', multiKey: null })).status).toBe(400);
+  });
+
+  it('keeps every track row when the migration makes audio_key nullable', async () => {
+    const { createRequire } = await import('node:module');
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    const dir = join(import.meta.dirname, 'migrations');
+    const files = readdirSync(dir).sort();
+    const at = files.indexOf('0003_tracks_without_media.sql');
+    expect(at).toBeGreaterThan(0);
+    for (const f of files.slice(0, at)) db.exec(readFileSync(join(dir, f), 'utf8'));
+    expect(() => db.prepare('INSERT INTO tracks (id, info, audio_key, updated_at) VALUES (?, ?, NULL, 1)').run('x', '{}')).toThrow(/NOT NULL/);
+    db.prepare('INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES (?, ?, ?, ?, ?)').run('a-b', '{"id":"a-b"}', 'audio/a-b.0123456789abcdef.m4a', null, 7);
+    db.prepare('INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES (?, ?, ?, ?, ?)').run('c-d', '{"id":"c-d"}', 'audio/c-d.0123456789abcdef.m4a', 'multi/c-d.0123456789abcdef.webm', 8);
+    for (const f of files.slice(at)) db.exec(readFileSync(join(dir, f), 'utf8'));
+    expect(db.prepare('SELECT * FROM tracks ORDER BY id').all().map((r) => ({ ...r }))).toEqual([
+      { id: 'a-b', info: '{"id":"a-b"}', audio_key: 'audio/a-b.0123456789abcdef.m4a', multi_key: null, updated_at: 7 },
+      { id: 'c-d', info: '{"id":"c-d"}', audio_key: 'audio/c-d.0123456789abcdef.m4a', multi_key: 'multi/c-d.0123456789abcdef.webm', updated_at: 8 },
+    ]);
+    db.prepare('INSERT INTO tracks (id, info, audio_key, updated_at) VALUES (?, ?, NULL, 1)').run('x', '{}');
+    expect(db.prepare('SELECT audio_key FROM tracks WHERE id = ?').get('x')).toMatchObject({ audio_key: null });
+  });
+
   it('serves a song the runner uploaded, with the track overlaid and the request’s job and checks', async () => {
     const env = testEnv();
     const track = { id: 'a-b', duration: 100, source: { title: 't', uploader: 'u', url: 'https://x' }, stems: [], stemsReady: false };

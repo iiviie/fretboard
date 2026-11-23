@@ -1,6 +1,8 @@
 /**
  * /api/runner/*: the runner on your own machine claims jobs, reports progress, and uploads what the
- * pipeline made (media to R2, the catalog's stored answers to D1). `Authorization: Bearer RUNNER_TOKEN`.
+ * pipeline made (the catalog's stored answers and each track's info to D1). Recordings play from their
+ * YouTube video, so a runner puts no media on R2 any more; the media route stays for one from before.
+ * `Authorization: Bearer RUNNER_TOKEN`.
  */
 import { isTrackId } from '../server/trackId';
 import type { Env } from './env';
@@ -110,14 +112,18 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     const id = tm[1];
     if (!isTrackId(id)) return error(400, 'bad track id');
     const b = (await readJson(req, 64 * 1024)) as { info?: unknown; audioKey?: unknown; multiKey?: unknown } | null;
-    const audioKey = b?.audioKey;
+    // Recordings play from their YouTube video, so a track is normally its info alone (audioKey
+    // null, multiKey null). Keys are still accepted (a runner from before that change).
+    const audioKey = b?.audioKey ?? null;
     const multiKey = b?.multiKey ?? null;
-    if (typeof audioKey !== 'string' || !audioKey.startsWith('audio/') || !MEDIA_KEY.test(audioKey) || keyTrack(audioKey) !== id) return error(400, 'audioKey must be audio/<this track>.<sha256-16>.m4a');
+    if (audioKey !== null && (typeof audioKey !== 'string' || !audioKey.startsWith('audio/') || !MEDIA_KEY.test(audioKey) || keyTrack(audioKey) !== id))
+      return error(400, 'audioKey must be audio/<this track>.<sha256-16>.m4a or null');
     if (multiKey !== null && (typeof multiKey !== 'string' || !multiKey.startsWith('multi/') || !MEDIA_KEY.test(multiKey) || keyTrack(multiKey) !== id))
       return error(400, 'multiKey must be multi/<this track>.<sha256-16>.webm or null');
+    if (multiKey !== null && audioKey === null) return error(400, 'multiKey needs an audioKey');
     const info = storedJson(b?.info, 'info');
-    // Never point a track at media that isn't there.
-    const [a, mu] = await Promise.all([env.MEDIA.head(audioKey), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
+    // Never point a track at media that isn't there (nothing to look for when it names none).
+    const [a, mu] = await Promise.all([audioKey ? env.MEDIA.head(audioKey) : Promise.resolve(true), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
     if (!a || !mu) return error(409, 'upload the media first (PUT /api/runner/media/<key>)');
     const before = await env.DB.prepare('SELECT audio_key, multi_key FROM tracks WHERE id = ?').bind(id).first<{ audio_key: string | null; multi_key: string | null }>();
     await env.DB.prepare(
@@ -126,7 +132,8 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     )
       .bind(id, info, audioKey, multiKey, now)
       .run();
-    // Media a track no longer names is removed (keys are per track, so nothing else uses them).
+    // Media a track no longer names is removed (keys are per track, so nothing else uses them): a
+    // track put again without keys takes its old copies off R2.
     const replaced = [before?.audio_key, before?.multi_key].filter((k): k is string => !!k && k !== audioKey && k !== multiKey);
     if (replaced.length) await env.MEDIA.delete(replaced);
     return json({ ok: true });

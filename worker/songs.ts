@@ -69,7 +69,7 @@ export const mediaUrl = (env: Env, key: string) => `${env.MEDIA_BASE.replace(/\/
 
 export interface TrackRow {
   info: string;
-  audio_key: string;
+  audio_key: string | null;
   multi_key: string | null;
 }
 
