@@ -112,7 +112,12 @@ def build(records: list[dict], meta: dict, res: dict) -> Path:
     from .corpus import load_manifest
 
     items = {i["id"]: i for i in load_manifest()["items"]}
-    methods = sorted({r["method"] for r in records if r["method"] != "ground_truth"}, key=lambda m: (kinds.get(m) != "candidate", m))
+    # spectrograms for the methods worth looking at: the listening set and the bootstrap top 8 over all items
+    from .listen import LISTEN_METHODS
+
+    top = [r["method"] for r in res.get("boot", {}).get("all", {}).get("rows", [])]
+    have = {r["method"] for r in records}
+    methods = [m for m in dict.fromkeys([*top, *LISTEN_METHODS]) if m in have]
     byitem = {(r["method"], r["item"]): r for r in records}
     out.append("<h2>Spectrograms (log frequency, 80 dB range)</h2>")
     cd = paths.corpus_dir()

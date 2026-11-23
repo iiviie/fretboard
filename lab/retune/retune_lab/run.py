@@ -138,6 +138,7 @@ def eval_task(method: str, item: dict, with_visqol: bool, corpus_version: int, f
         rec["len_ratio"] = meta["n_out"] / meta["n_in"]
         rec["finite"] = meta["finite"]
         rec["rtf"] = meta["secs"] / (len(x) / SR)
+        rec["secs"] = meta["secs"]
         yf = fit_length(y, len(x))  # a wrong-length output is scored as it would play against the original
         rec.update(M.score(yf, x, gt, k, notes, item["mono"], ref, with_visqol=with_visqol))
         if gt is None and method != GT:
@@ -293,6 +294,134 @@ def control_checks(agg: dict) -> list[dict]:
     return checks
 
 
+# --------------------------------------------------------------------------------------------- uncertainty
+
+BOOT_SCOPES = [("all", "all items"), ("gt", "with GT"), ("nogt", "no GT"), ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D")]
+
+
+def cluster_of(item_id: str) -> str:
+    """Items that are not independent share a cluster: a passage at k=2 and k=4 and its laptop-mic copy."""
+    p = item_id.split("/")[1]
+    return p[4:] if p.startswith("lap_") else p
+
+
+def _in_scope(r: dict, scope: str) -> bool:
+    if scope == "all":
+        return True
+    if scope == "gt":
+        return bool(r.get("has_gt"))
+    if scope == "nogt":
+        return not r.get("has_gt")
+    return r["tier"] == scope
+
+
+def bootstrap(records: list[dict], kinds: dict, top: int = 8, n_boot: int = 4000, seed: int = 0) -> dict:
+    """95% cluster-bootstrap CIs of the mean penalty (k = all) for the best `top` candidates in each scope, and
+    a paired test against that scope's best: resampling whole passages (with their k=2/k=4 items and laptop
+    copies) together, the same draw for every method, so shared item difficulty cancels in the differences."""
+    ok = [r for r in records if "penalty" in r]
+    cands = sorted({r["method"] for r in ok if kinds.get(r["method"]) == "candidate"})
+    pen = {(r["method"], r["item"]): r["penalty"] for r in ok}
+    out = {}
+    rng = np.random.default_rng(seed)
+    for scope, _ in BOOT_SCOPES:
+        items = sorted({r["item"] for r in ok if _in_scope(r, scope)})
+        # only methods scored on every item of the scope (a method with failed items is listed in Errors instead)
+        mc = [m for m in cands if all((m, i) in pen for i in items)]
+        if not items or not mc:
+            continue
+        P = np.array([[pen[(m, i)] for m in mc] for i in items])  # items x methods
+        point = P.mean(axis=0)
+        order = np.argsort(point)[:top]
+        cl = sorted({cluster_of(i) for i in items})
+        ci_idx = {c: j for j, c in enumerate(cl)}
+        C = np.zeros((len(cl), len(items)))
+        for j, i in enumerate(items):
+            C[ci_idx[cluster_of(i)], j] = 1
+        S, cnt = C @ P, C.sum(axis=1)  # per-cluster sums and item counts
+        W = np.stack([np.bincount(rng.integers(0, len(cl), len(cl)), minlength=len(cl)) for _ in range(n_boot)])
+        means = (W @ S) / (W @ cnt)[:, None]  # n_boot x methods
+        best = int(order[0])
+        rows = []
+        for j in order:
+            lo, hi = np.percentile(means[:, j], [2.5, 97.5])
+            d = means[:, j] - means[:, best]
+            dlo, dhi = np.percentile(d, [2.5, 97.5])
+            rows.append({
+                "method": mc[j], "penalty": float(point[j]), "ci": [float(lo), float(hi)],
+                "diff_vs_best": float(point[j] - point[best]), "diff_ci": [float(dlo), float(dhi)],
+                "p_better_than_best": float(np.mean(d < 0)),
+                "tied_with_best": bool(j == best or dlo <= 0),
+            })
+        out[scope] = {"n_items": len(items), "n_clusters": len(cl), "rows": rows}
+    return out
+
+
+def bootstrap_md(boot: dict) -> list[str]:
+    if not boot:
+        return []
+    lines = ["", "## Uncertainty: 95% cluster-bootstrap intervals (k = 2 and 4 pooled)", ""]
+    lines.append(
+        "Resampling unit: a passage, with its k=2 and k=4 items and its laptop-mic copy (they are not independent). "
+        "The same draws are used for every method, so differences are paired. A method is *tied with the best* when "
+        "the 95% interval of its paired difference to the best reaches 0; ‡ marks it. Candidates only (no controls)."
+    )
+    names = []
+    for sc in boot.values():
+        names += [r["method"] for r in sc["rows"] if r["method"] not in names]
+    rank_all = {r["method"]: r["penalty"] for r in boot.get("all", {}).get("rows", [])}
+    names.sort(key=lambda m: rank_all.get(m, 1e9))
+    scopes = [(s, t) for s, t in BOOT_SCOPES if s in boot]
+    lines.append("")
+    lines.append("| method | " + " | ".join(f"{t} (n={boot[s]['n_items']}, {boot[s]['n_clusters']} passages)" for s, t in scopes) + " |")
+    lines.append("|---|" + "---|" * len(scopes))
+    for m in names:
+        cells = []
+        for s, _ in scopes:
+            r = next((r for r in boot[s]["rows"] if r["method"] == m), None)
+            if r is None:
+                cells.append("–")
+                continue
+            best = boot[s]["rows"][0]["method"] == m
+            mark = "**best**" if best else ("‡" if r["tied_with_best"] else "")
+            cells.append(f"{r['penalty']:.2f} [{r['ci'][0]:.2f}, {r['ci'][1]:.2f}] {mark}".strip())
+        lines.append(f"| `{m}` | " + " | ".join(cells) + " |")
+    lines.append("")
+    for s, t in scopes:
+        rows = boot[s]["rows"]
+        tied = [r for r in rows[1:] if r["tied_with_best"]]
+        apart = [r for r in rows[1:] if not r["tied_with_best"]]
+        txt = f"- **{t}**: best `{rows[0]['method']}`"
+        if tied:
+            txt += "; statistically tied: " + ", ".join(f"`{r['method']}` (+{r['diff_vs_best']:.2f}, Δ CI [{r['diff_ci'][0]:+.2f}, {r['diff_ci'][1]:+.2f}])" for r in tied)
+        if apart:
+            txt += "; really worse: " + ", ".join(f"`{r['method']}` (+{r['diff_vs_best']:.2f})" for r in apart)
+        lines.append(txt)
+    return lines
+
+
+def compute_md(records: list[dict], kinds: dict) -> list[str]:
+    tot: dict = {}
+    for r in records:
+        if r.get("secs") is not None and r["method"] != GT:
+            t = tot.setdefault(r["method"], [0.0, 0.0, 0])
+            t[0] += r["secs"]
+            t[1] = max(t[1], r.get("rtf") or 0)
+            t[2] += 1
+    if not tot:
+        return []
+    lines = ["", "## Compute (forward shift only; as measured when each output was produced)", ""]
+    lines.append("| method | kind | total s | items | mean RTF | worst RTF |")
+    lines.append("|---|---|---|---|---|---|")
+    rtf = {}
+    for r in records:
+        if r.get("rtf") is not None:
+            rtf.setdefault(r["method"], []).append(r["rtf"])
+    for m, (s_, worst, n) in sorted(tot.items(), key=lambda kv: kv[1][0]):
+        lines.append(f"| `{m}` | {kinds.get(m, '?')} | {s_:.1f} | {n} | {np.mean(rtf.get(m, [0])):.3f} | {worst:.3f} |")
+    return lines
+
+
 def _fmt(v, f):
     return "–" if v is None else f.format(v)
 
@@ -338,6 +467,8 @@ def leaderboard_md(agg: dict, checks: list[dict], meta: dict, ratings: dict | No
     lines.append("|---|" + "---|" * len(tiers))
     for m in sorted(agg, key=lambda m: agg[m].get("all", {}).get("all", {}).get("penalty", 1e9)):
         lines.append(f"| `{m}` | " + " | ".join(_fmt(agg[m].get("all", {}).get(t, {}).get("penalty"), "{:.2f}") for t in tiers) + " |")
+    lines += bootstrap_md(meta.get("_boot", {}))
+    lines += compute_md(meta.get("_records", []), meta["kinds"])
     lines += ["", "## Negative controls", ""]
     npass = sum(c["pass"] for c in checks)
     lines.append(f"{npass}/{len(checks)} checks pass.")
@@ -380,20 +511,21 @@ def write_outputs(records: list[dict], meta: dict) -> dict:
     agg = aggregate(records, meta)
     checks = control_checks(agg)
     ratings = load_ratings()
+    boot = bootstrap(records, meta["kinds"])
     paths.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     slim = [{k: v for k, v in r.items() if k != "traceback"} for r in records]
     # per-item rows for local-only material (the owner's song stems) stay in the cache, never committed
     local = [r for r in slim if "/stem_" in r["item"]]
     shared = [r for r in slim if "/stem_" not in r["item"]]
     (paths.out_dir() / "results.local.json").write_text(json.dumps({"items": local}, default=float))
-    doc = {"meta": meta, "aggregate": _round(agg), "checks": checks, "ratings": ratings,
+    doc = {"meta": meta, "aggregate": _round(agg), "bootstrap": _round(boot), "checks": checks, "ratings": ratings,
            "note": "per-item rows for local-only stems are in .cache/retune/out/results.local.json"}
     body = json.dumps(doc, indent=1, default=float)[:-2]
     rows = ",\n".join("  " + json.dumps(_round(r), default=float) for r in shared)  # one item per line: small, diffable
     (paths.RESULTS_DIR / "results.json").write_text(body + ',\n "items": [\n' + rows + "\n ]\n}\n")
-    md = leaderboard_md(agg, checks, meta, ratings)
+    md = leaderboard_md(agg, checks, {**meta, "_boot": boot, "_records": records}, ratings)
     (paths.RESULTS_DIR / "leaderboard.md").write_text(md)
-    return {"agg": agg, "checks": checks, "md": md}
+    return {"agg": agg, "checks": checks, "md": md, "boot": boot}
 
 
 # --------------------------------------------------------------------------------------------- main

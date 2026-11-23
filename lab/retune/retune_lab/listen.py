@@ -4,7 +4,7 @@
     uv run python -m retune_lab.listen serve [--open] # http://127.0.0.1:8765, saves ratings to listen/ratings.json
 
 For each item: the original (labelled, at its own pitch) and, under shuffled letters, ground truth (a hidden
-reference, when there is one), every candidate method and the varispeed control as a low anchor. All clips are
+reference, when there is one), the contenders in LISTEN_METHODS and librosa_pv as a low anchor. All clips are
 loudness-matched to the original so level doesn't vote. Rate 1-5 and leave a note; ratings are saved by opaque
 clip id and only key.json (which the page never loads) says which method made which clip. The runner folds the
 ratings into the leaderboard (`python -m retune_lab.run --report-only`).
@@ -28,18 +28,21 @@ import numpy as np
 from . import paths
 from .audio import fit_length, load_mono, write_wav16
 
+# ~10 minutes: mostly laptop-mic copies (D) and real recordings (C), one real-ground-truth and one model item
 LISTEN_ITEMS = [
-    "A/idmt_FS_riff/k4",
-    "A/idmt_LP_gsphrase/k2",
-    "A/idmt_ibanez_chords/k4",
-    "B/model_chugs/k2",
-    "B/model_lead/k4",
-    "C/gs_04_rock1_90_c_solo/k2",
-    "C/gs_00_ss3_84_bb_comp/k4",
-    "D/lap_model_power/k4",
     "D/lap_gs_04_rock1_90_c_solo/k4",
+    "D/lap_gs_00_ss3_84_bb_comp/k2",
+    "D/lap_idmt_LP_gsphrase/k2",
+    "D/lap_model_chugs/k4",
+    "C/gs_03_rock1_90_c_comp/k2",
+    "C/stem_nirvana-the-man-who-sold-the-world/k4",
+    "A/idmt_FS_power/k4",
+    "B/model_lead/k2",
 ]
-ANCHOR = "resample"
+# the contenders, plus librosa_pv as the low anchor; ground truth joins as a hidden reference where it exists
+LISTEN_METHODS = [
+    "rb_r3_hybrid", "signalsmith_hybrid", "rb_r3_hybrid_tx", "cqt_shift_env", "pghi_env", "discoder_hybrid", "librosa_pv",
+]
 
 
 def _loudness_match(y: np.ndarray, target_lufs: float) -> np.ndarray:
@@ -52,7 +55,7 @@ def _loudness_match(y: np.ndarray, target_lufs: float) -> np.ndarray:
     return y / peak * 0.98 if peak > 0.98 else y
 
 
-def build(meta: dict | None = None) -> Path:
+def build(meta: dict | None = None, methods: list[str] | None = None, items: list[str] | None = None) -> Path:
     from .corpus import load_manifest
     from .methods import discover
     from .metrics import lufs
@@ -65,14 +68,12 @@ def build(meta: dict | None = None) -> Path:
     keyp = ld / "key.json"
     key = json.loads(keyp.read_text()) if keyp.exists() else {"clips": {}}  # cumulative: old ratings stay resolvable
     avail = discover()
-    cands = [m for m, mod in avail.items() if not getattr(mod, "CONTROL", False)]
-    if meta and meta.get("kinds"):
-        cands = [m for m in cands if m in meta["kinds"]]
+    cands = [m for m in (methods or LISTEN_METHODS) if m in avail]
     rng = np.random.default_rng(secrets.randbits(32))
     items_m = {i["id"]: i for i in load_manifest()["items"]}
     cd = paths.corpus_dir()
     page_items = []
-    for iid in LISTEN_ITEMS:
+    for iid in items or LISTEN_ITEMS:
         it = items_m.get(iid)
         if it is None:
             continue
@@ -81,7 +82,7 @@ def build(meta: dict | None = None) -> Path:
         sources = []
         if it["gt"]:
             sources.append(("ground_truth", load_mono(cd / it["gt"])))
-        for m in [*cands, ANCHOR]:
+        for m in cands:
             p = paths.out_dir() / m / f"{iid}.wav"
             if p.exists():
                 sources.append((m, fit_length(load_mono(p), len(x))))
@@ -230,13 +231,15 @@ def serve(port: int, open_browser: bool) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("build")
+    b = sub.add_parser("build")
+    b.add_argument("--methods", help="comma list (default: LISTEN_METHODS)")
+    b.add_argument("--items", help="comma list of item ids (default: LISTEN_ITEMS)")
     s = sub.add_parser("serve")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--open", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "build":
-        print(build())
+        print(build(methods=a.methods.split(",") if a.methods else None, items=a.items.split(",") if a.items else None))
     else:
         serve(a.port, a.open)
     return 0
