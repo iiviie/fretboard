@@ -283,6 +283,12 @@ def clean_onsets(onsets: list[float] | np.ndarray, min_gap: float = 0.06) -> np.
     return np.array(out)
 
 
+# Pre-attack energy more than 60 dB under the attack is inaudible (and far below any laptop take's noise
+# floor), so ratios are floored there: a reference that is digital silence before each attack must not make
+# -80 dB of residue in an output count as +35 dB of pre-echo.
+PREECHO_FLOOR_DB = -60.0
+
+
 def _preecho_ratios(x: np.ndarray, onsets: np.ndarray, sr: int = SR) -> np.ndarray:
     h = apply_chain(x, [("highpass", 1000, 0.707), ("highpass", 1000, 0.707)], sr).astype(np.float64)
     out = []
@@ -294,7 +300,7 @@ def _preecho_ratios(x: np.ndarray, onsets: np.ndarray, sr: int = SR) -> np.ndarr
             continue
         pre = np.mean(h[a:b] ** 2) + 1e-14
         post = np.mean(h[c:d] ** 2) + 1e-14
-        out.append(10 * np.log10(pre / post))
+        out.append(max(10 * np.log10(pre / post), PREECHO_FLOOR_DB))
     return np.array(out)
 
 

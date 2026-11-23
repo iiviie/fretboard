@@ -15,6 +15,7 @@ dependencies = [
   "pedalboard==0.9.26",
   "python-stretch==0.3.1",
   "pylibrb==0.1.2",
+  "signalsmith-ext",
   "soxr==1.1.0",
 ]
 
@@ -30,3 +31,11 @@ packages = ["retune_lab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.workspace]
+members = [
+    "ext/signalsmith_ext",
+]
+
+[tool.uv.sources]
+signalsmith-ext = { workspace = true, editable = false }  # a C++ extension: build it, never link the source dir

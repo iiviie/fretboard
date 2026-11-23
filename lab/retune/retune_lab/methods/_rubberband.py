@@ -14,6 +14,10 @@ Options are always passed in full (Rubber Band's defaults differ between engines
   engine     "finer" (R3) | "faster" (R2)
   formants   False: the spectral envelope moves down with the pitch (FORMANT_SHIFTED)
              True:  the envelope stays put (FORMANT_PRESERVED); formant_scale (R3 only) overrides how far it moves
+  formant_keep  (R3, formants=True) share of the envelope kept in place: 1.0 = fully preserved (same as the
+             automatic formant_scale 1/ratio), 0.0 = moves fully with the pitch (formant_scale 1). Between, the
+             envelope moves by ratio**(1-keep): formant_scale = ratio**(-keep). Checked to interpolate smoothly:
+             the cepstral-envelope distance to the two ends splits ~linearly with keep
   window     "standard" | "short" | "long"  (R3 honours "short": shorter windows, crisper, less LF resolution)
   transients "crisp" | "mixed" | "smooth"   (R2 only; R3 ignores it)
   detector   "compound" | "percussive" | "soft" (R2 only)
@@ -40,6 +44,7 @@ DEFAULTS = {
     "engine": "finer",
     "formants": False,
     "formant_scale": 0.0,  # 0 = automatic (1 / pitch scale when formants are preserved)
+    "formant_keep": None,  # overrides formant_scale when set (see above)
     "window": "standard",
     "transients": "crisp",
     "detector": "compound",
@@ -60,7 +65,10 @@ def engine(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     p = {**DEFAULTS, **params}
     st = RubberBandStretcher(sample_rate=int(sr), channels=1, options=options(p), initial_time_ratio=1.0,
                              initial_pitch_scale=float(2.0 ** (semitones / 12.0)))
-    if p["formants"] and p["formant_scale"]:
+    ratio = float(2.0 ** (semitones / 12.0))
+    if p["formants"] and p["formant_keep"] is not None:
+        st.formant_scale = ratio ** (-float(p["formant_keep"]))
+    elif p["formants"] and p["formant_scale"]:
         st.formant_scale = float(p["formant_scale"])
     n = len(x)
     st.set_expected_input_duration(n)

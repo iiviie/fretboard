@@ -20,7 +20,7 @@ from .methods import discover
 
 # The app's default: the current leader of results/leaderboard.md on the ground-truth tiers.
 # Listed first, so the server (which takes the first method) uses it.
-DEFAULT = "rb_r3_formant"
+DEFAULT = "rb_r3_hybrid"
 
 
 def listing() -> list[dict]:
