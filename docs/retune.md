@@ -41,5 +41,5 @@ writes `lab/retune/results/`.
 
 ## Branches
 
-`retune` is the integration branch. Each experiment works on its own `retune/<topic>` branch (own
+`retune` is the integration branch. Each experiment works on its own `retune-<topic>` branch (git can't hold `retune` and `retune/x` together) (own
 worktree) and is merged into `retune` when it holds up. `retune` goes back to `main` when the owner says so.
