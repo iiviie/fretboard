@@ -13,7 +13,7 @@ With ground truth (the same passage really played k semitones lower), compare ou
 
 Without ground truth (compare to the input x and the requested shift):
   shift_err_cents  measured shift (y vs x, log-frequency xcorr) minus the requested -100k cents       0 is right
-  onset_ms         median |time error| of y's onsets against x's onsets (same detector), and miss rate lower better
+  onset_ms         median |time error| of y's onsets against x's (or g's) onsets, same detector; + miss rate lower better
   preecho_db       as above, relative to x
   note_cents       per-note error against x's own pYIN f0 moved by -k semitones (monophonic items)
   roundtrip_*      shift -k then +k, compare with x (reported, not ranked: identity round-trips perfectly)
@@ -362,6 +362,7 @@ def reference_analysis(x: np.ndarray, gt: np.ndarray | None, notes: list[dict], 
             ref["gt_notes"] = note_medians(pyin_track(gt, sr), notes)
     if gt is not None:
         ref["lufs_gt"] = lufs(gt, sr)
+        ref["gt_onsets"] = detect_onsets(gt, sr)
     return ref
 
 
@@ -370,7 +371,9 @@ def score(y: np.ndarray, x: np.ndarray, gt: np.ndarray | None, k: int, notes: li
     """All metrics for one output y of input x shifted down k semitones."""
     m: dict = {}
     m["shift_err_cents"] = pitch_offset_cents(y, x, expected=-100 * k, sr=sr) + 100 * k
-    m.update(onset_timing(y, ref["x_onsets"], sr))
+    # onsets against the same detector run on the ground truth (or the input when there is none), so a detector
+    # quirk on the input is never held against a method
+    m.update(onset_timing(y, ref["gt_onsets"] if gt is not None else ref["x_onsets"], sr))
     m["lufs_delta"] = lufs(y, sr) - (ref["lufs_gt"] if gt is not None else ref["lufs_x"])
     target = gt if gt is not None else x
     pe = preecho_db(y, target, ref["true_onsets"], sr)
