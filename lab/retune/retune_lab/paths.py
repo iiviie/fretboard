@@ -46,7 +46,9 @@ def corpus_dir() -> Path:
 
 
 def out_dir() -> Path:
-    return cache_dir() / "out"
+    d = cache_dir() / "out"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def report_dir() -> Path:
