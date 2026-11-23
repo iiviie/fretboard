@@ -179,9 +179,9 @@ export function useDismiss(open: boolean, close: () => void, panel: RefObject<HT
   }, [open, panel, button]);
 }
 
-/** Where a floating panel has to end: a little above the player docked under the song. */
+/** Where a floating panel has to end: a little above the player docked under the song (and the video docked over it, never covered). */
 export function dockTop(): number | null {
-  const p = document.querySelector('.screen .player');
+  const p = document.querySelector('.screen .video-dock, .screen .player');
   return p ? p.getBoundingClientRect().top - 10 : null;
 }
 

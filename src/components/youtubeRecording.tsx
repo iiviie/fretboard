@@ -6,7 +6,7 @@
  *   const rec = useYouTubeRecording(videoId, track.duration)   // null: no player at all
  *   rec.ready / playing / duration / rate, play() pause() seek(t) setRate(r) now() seeks()
  *   rec.stems     // always "no mixer" (state 'none', active false): the video is one mix
- *   rec.video     // { host, failed }: <VideoTile video={rec.video} /> shows the player
+ *   rec.video     // <VideoTile video={rec.video} onPlay={…} /> shows it (and our still before it plays)
  *
  * The same shape as useRecording (src/components/recording.ts), so a page uses either one.
  *
@@ -18,10 +18,13 @@
  * gone (100), or a YouTube that can't be reached sets `video.failed` to a short reason; the page
  * then plays the synth instead and says why in the play row's hint.
  *
- * One player per hook. It lives in a <div> this hook owns (`video.host`), which VideoTile moves
- * into its own box; between boxes it waits in a parking spot, so the player is never torn down
- * by a rail folding or the setup moving (Element.moveBefore keeps the iframe alive where the
- * browser has it). It is destroyed when the video changes or the page goes.
+ * One player per hook, in a <div> this hook owns. Before the first play it waits off screen
+ * (loaded, cued) while the tile shows the video's own still: no YouTube title bar or red button.
+ * The first play moves it into the tile, under the still until its picture moves. From then on
+ * it stays in whichever tile the page shows (rail or dock), moved with Element.moveBefore so the
+ * iframe lives on. It never plays unseen: play() needs a tile, and a tile that is gone, smaller
+ * than 200×200 or not wholly in view while it plays pauses it. Destroyed when the video changes
+ * or the page goes.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fullMix, gains, mixName, PRESET_NAMES, STEMS } from '../lib/stems';
@@ -93,7 +96,8 @@ export function videoError(code: number): string {
       return 'the video is gone (removed or made private)';
     case 101:
     case 150:
-      return 'its owner doesn’t allow it to play on other sites';
+      // YouTube also answers this for a video that is gone or private.
+      return 'YouTube won’t play it on other sites (its owner doesn’t allow it, or it’s gone)';
     case 153:
       return 'YouTube refused it: the page sent no referrer';
     default:
@@ -157,17 +161,42 @@ export const NO_STEMS: Stems = {
 
 export interface YouTubeVideo {
   id: string | null;
-  /** The player's own box, to be shown by a VideoTile. */
-  host: HTMLElement | null;
   /** Why this video can't be played here (then the page plays the synth), else null. */
   failed: string | null;
+  /** The video has started playing since it was put on view: our still is gone for good. */
+  rolling: boolean;
+  /** The still shown before the first play (the video's own thumbnail, no YouTube chrome). */
+  still: string | null;
+  /** A VideoTile hands in its box (and takes it back): the player goes there once it plays. */
+  attach: (box: HTMLElement) => void;
+  detach: (box: HTMLElement) => void;
 }
 
 /** How long YouTube may take to load a player before the page gives up on it. */
 const READY_TIMEOUT = 20_000;
 const NO_ANSWER = 'YouTube didn’t answer';
+/** Playing while not fully in view for this long pauses it (a fold or a move takes a frame, not this). */
+const HIDDEN_GRACE = 400;
 
-export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0) {
+/** Dev only: play another video than the song's (localStorage 'dev:youtube-id'), e.g. a bogus id to see the fallback. */
+function devVideoId(id: string | null): string | null {
+  if (!import.meta.env.DEV || !id) return id;
+  try {
+    return localStorage.getItem('dev:youtube-id') || id;
+  } catch {
+    return id;
+  }
+}
+
+/** A box YouTube would count as showing the player: at least 200×200 and wholly on screen (not clipped by a scrolling rail). */
+function fullyShown(box: HTMLElement | null, ratio: number) {
+  if (!box?.isConnected) return false;
+  const r = box.getBoundingClientRect();
+  return r.width >= 199.5 && r.height >= 199.5 && ratio >= 0.99;
+}
+
+export function useYouTubeRecording(songVideoId: string | null, fallbackDuration = 0) {
+  const videoId = devVideoId(songVideoId);
   const player = useRef<YTPlayer | null>(null);
   const isReady = useRef(false);
   const state = useRef<number>(S.unstarted);
@@ -181,11 +210,53 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
   const rateRef = useRef(1);
   const seekCount = useRef(0);
 
-  const [host, setHost] = useState<HTMLElement | null>(null);
+  /** The player's own box (YouTube's iframe inside), and the tile's box it is shown in. */
+  const host = useRef<HTMLElement | null>(null);
+  const slot = useRef<HTMLElement | null>(null);
+  /** Put on view: the first play was pressed. Until then it waits, parked, behind our still. */
+  const onView = useRef(false);
+  /** How much of the tile's box is in view (IntersectionObserver), for "never play unseen". */
+  const shownRatio = useRef(0);
+  const io = useRef<IntersectionObserver | null>(null);
+  /** When the last play was pressed, and how long until the video's time moved (dev measurement). */
+  const pressAt = useRef<number | null>(null);
+  const startDelays = useRef<number[]>([]);
+
   const [failed, setFailed] = useState<{ id: string; why: string } | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [rolling, setRolling] = useState(false);
   const [duration, setDuration] = useState(0);
   const [rate, setRateState] = useState(1);
+
+  /** The player goes to the tile once it is on view, else it waits in the parking spot. */
+  const place = useCallback(() => {
+    const h = host.current;
+    if (!h) return;
+    const s = slot.current;
+    adopt(onView.current && s?.isConnected ? s : park(), h);
+  }, []);
+
+  const attach = useCallback(
+    (box: HTMLElement) => {
+      slot.current = box;
+      shownRatio.current = 0;
+      io.current?.disconnect();
+      io.current = new IntersectionObserver((es) => es.forEach((e) => e.target === slot.current && (shownRatio.current = e.intersectionRatio)), { threshold: [0, 0.5, 0.99, 1] });
+      io.current.observe(box);
+      place();
+    },
+    [place],
+  );
+  const detach = useCallback((box: HTMLElement) => {
+    if (slot.current !== box) return;
+    slot.current = null;
+    io.current?.disconnect();
+    io.current = null;
+    shownRatio.current = 0;
+    // Runs before React takes the box out of the page: the player waits in the parking spot.
+    const h = host.current;
+    if (h && h.parentElement === box && h.isConnected) adopt(park(), h);
+  }, []);
 
   const applyRate = useCallback((p: YTPlayer, r: number) => {
     let rates: number[] = [];
@@ -204,7 +275,7 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
   }, []);
 
   useEffect(() => {
-    // A new video: a fresh clock and nothing carried over.
+    // A new video: a fresh clock, our still again, and nothing carried over.
     clockRef.current = new VideoClock();
     clockRef.current.setRate(rateRef.current, performance.now());
     isReady.current = false;
@@ -212,19 +283,18 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
     state.current = S.unstarted;
     pending.current = null;
     wantPlay.current = false;
+    onView.current = false;
     setPlaying(false);
+    setRolling(false);
     setDuration(0);
-    if (!videoId) {
-      setHost(null);
-      return;
-    }
+    if (!videoId) return;
     let alive = true;
     const box = document.createElement('div');
     box.className = 'yt-host';
     const inner = document.createElement('div');
     box.appendChild(inner);
     park().appendChild(box);
-    setHost(box);
+    host.current = box;
 
     const fail = (why: string) => {
       if (!alive) return;
@@ -250,6 +320,12 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
         started.current = true;
         c.setRunning(true, perf, pos);
         setPlaying(true);
+        // Its picture is moving now: our still steps aside (it covered the player only while it wasn't playing).
+        if (onView.current) setRolling(true);
+        if (pressAt.current != null) {
+          startDelays.current.push(Math.round(perf - pressAt.current));
+          pressAt.current = null;
+        }
         const d = p.getDuration();
         if (d > 0) setDuration(d);
       } else if (s === S.buffering) {
@@ -330,11 +406,23 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
       }
       player.current = null;
       isReady.current = false;
+      host.current = null;
       box.remove();
     };
   }, [videoId, applyRate]);
 
   const play = useCallback(() => {
+    // Never play unseen: the first press brings the player out of its parking spot into the tile,
+    // under our still until its picture moves. With no tile on the page there is nowhere to play.
+    const s = slot.current;
+    if (!s?.isConnected) return;
+    if (!onView.current) {
+      onView.current = true;
+      place();
+    }
+    // A tile scrolled partly out of its rail comes into view first.
+    if (shownRatio.current < 0.99) s.scrollIntoView({ block: 'nearest' });
+    pressAt.current = performance.now();
     const p = player.current;
     if (!p || !isReady.current) {
       wantPlay.current = true;
@@ -342,16 +430,33 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
     }
     const at = pending.current;
     pending.current = null;
+    if (at != null) clockRef.current.seek(at, performance.now());
     // From a fresh or ended video, seekTo starts it anyway; playVideo makes sure.
     if (at != null) p.seekTo(at, true);
     p.playVideo();
-  }, []);
+  }, [place]);
 
   const pause = useCallback(() => {
     wantPlay.current = false;
+    pressAt.current = null;
     const p = player.current;
     if (p && isReady.current) p.pauseVideo();
   }, []);
+
+  // While it plays, the video must be wholly in view at 200×200 or more: if its tile is gone, too
+  // small or clipped (a short window, a rail scrolled) for longer than a fold or a move takes, pause.
+  useEffect(() => {
+    if (!playing) return;
+    let since: number | null = null;
+    const check = () => {
+      const ok = onView.current && fullyShown(slot.current, shownRatio.current) && host.current?.parentElement === slot.current;
+      if (ok) return void (since = null);
+      since ??= performance.now();
+      if (performance.now() - since >= HIDDEN_GRACE) pause();
+    };
+    const t = setInterval(check, 100);
+    return () => clearInterval(t);
+  }, [playing, pause]);
 
   const seek = useCallback((t: number) => {
     const to = Math.max(0, t);
@@ -394,11 +499,16 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
     return c.now(perf);
   }, []);
 
-  // For checking the clock against the player from the console while developing: __ytRec.now() vs __yt.getCurrentTime().
-  if (import.meta.env.DEV) (window as unknown as { __ytRec?: { now: () => number; seeks: () => number } }).__ytRec = { now, seeks };
+  // For checking from the console while developing: __ytRec.now() vs __yt.getCurrentTime(), and
+  // __ytRec.startDelays() (ms from each play press to the video's time moving).
+  if (import.meta.env.DEV)
+    (window as unknown as { __ytRec?: object }).__ytRec = { now, seeks, startDelays: () => [...startDelays.current], shown: () => fullyShown(slot.current, shownRatio.current) };
 
   const why = failed && failed.id === videoId ? failed.why : null;
-  const video: YouTubeVideo = useMemo(() => ({ id: videoId, host: why ? null : host, failed: why }), [videoId, host, why]);
+  const video: YouTubeVideo = useMemo(
+    () => ({ id: videoId, failed: why, rolling, still: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null, attach, detach }),
+    [videoId, why, rolling, attach, detach],
+  );
 
   return useMemo(
     () => ({
@@ -420,23 +530,30 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
 }
 
 /**
- * The video, as a screen in the page: a black box that takes the player in. Where the box is,
- * and how big (YouTube asks for at least 200×200, fully visible, never covered or faded), is
- * the stylesheet's (.video-tile).
+ * The video, as a screen in the page: a black box that takes the player in once it plays. Before
+ * the first play it shows the video's own still (no YouTube title bar or red button); a click on
+ * it is the page's play. Where the box is, and how big (YouTube asks for at least 200×200, fully
+ * visible, never covered or faded), is the stylesheet's (.video-tile, .video-dock).
  */
-export function VideoTile({ video, className = '' }: { video: YouTubeVideo; className?: string }) {
-  const slot = useRef<HTMLDivElement>(null);
-  const h = video.host;
+export function VideoTile({ video, onPlay }: { video: YouTubeVideo; onPlay: () => void }) {
+  const mount = useRef<HTMLDivElement>(null);
+  const { attach, detach } = video;
   useLayoutEffect(() => {
-    const s = slot.current;
-    if (!s || !h) return;
-    adopt(s, h);
-    // Runs before React takes the box out of the page: the player waits in the parking spot.
-    return () => {
-      if (h.parentElement === s && h.isConnected) adopt(park(), h);
-    };
-  }, [h]);
-  return <div className={`video-tile ${className}`} ref={slot} aria-label="The song’s video" role="region" />;
+    const m = mount.current;
+    if (!m) return;
+    attach(m);
+    return () => detach(m);
+  }, [attach, detach]);
+  return (
+    <div className="video-tile" role="region" aria-label="The song’s video">
+      <div className="yt-mount" ref={mount} />
+      {!video.rolling && video.still && (
+        <button className="video-still" onClick={onPlay} aria-label="Play the song’s video">
+          <img src={video.still} alt="" draggable={false} />
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** An empty box the size of the video, holding its place while the recording is still being found. */

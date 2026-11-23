@@ -1445,11 +1445,79 @@ kbd {
    rail itself (past its 10px side room, which leaves the compact rail's 206px). The 16:9 picture
    letterboxes inside on black. */
 .video-tile {
+  position: relative;
   height: 200px;
   margin: 8px 0 6px;
   background: #000;
   border-radius: 6px;
   overflow: hidden;
+}
+
+.yt-mount {
+  position: absolute;
+  inset: 0;
+}
+
+/* Before the first play: the video's own still, letterboxed on the same black, no YouTube chrome.
+   (hqdefault is 4:3 with the 16:9 picture between black bars of its own, which vanish on black.) */
+.video-still {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: #000;
+  cursor: pointer;
+}
+
+.video-still img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* No setup rail to hold it (folded, or a narrow window): the same tile, docked at the song
+   column's left edge just above the player bar. It takes its own room, so the song above
+   shrinks to fit rather than being covered. */
+.video-dock {
+  flex: none;
+  display: flex;
+  margin: 10px 0 4px;
+}
+
+.video-dock .video-tile {
+  width: 224px;
+  margin: 0;
+}
+
+/* A narrow window's chords page has the width but not the height for a dock under the sheet:
+   the video sits at the bottom of a column of its own, left of the sheet, which keeps its height. */
+@media (min-width: 640px) {
+  .screen.song:not(.wide, .score) .center:has(> .video-dock) {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: 28px;
+  }
+
+  .screen.song:not(.wide, .score) .center:has(> .video-dock) > * {
+    grid-column: 1 / -1;
+  }
+
+  .screen.song:not(.wide, .score) .center:has(> .video-dock) > :not(.screen-top, .video-dock, .player) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .screen.song:not(.wide, .score) .center:has(> .video-dock) > .video-dock {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: end;
+    margin: 0 0 6px;
+  }
 }
 
 .rail-left .video-tile {
@@ -2823,8 +2891,8 @@ button.step-val:hover {
   mask-image: none;
 }
 
-/* Nor is it faded by the rail's bottom edge: with the whole rail in view there is nothing to fade. */
-.rail-left:has(.video-tile):not(.more) {
+/* Nor is it faded by the rail's bottom edge (a short window scrolls the rail to show it whole). */
+.rail-left:has(.video-tile) {
   mask-image: none;
 }
 

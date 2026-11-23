@@ -674,8 +674,13 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const wide = rails !== 'none';
   // Under the tape, the words panel shows two lines to come; in a short window (with the sung
   // pitch lane, the tape is taller) one, so the tape, the words and the player never overlap.
-  const tapeAfter = useShortWindow() && score.melody !== 'instrument' ? 1 : 2;
+  const shortWindow = useShortWindow();
   const [setupOpen, toggleSetup] = useSetupRail(wide);
+  /** The video sits in the setup rail when the rail is open; otherwise it docks above the player. */
+  const inRail = wide && setupOpen;
+  // In a narrow window the video docked above the player takes 200px of the stage's height: the
+  // tape goes compact, as in a short window (with the rail folded on a wide one there is room).
+  const tapeAfter = (shortWindow && score.melody !== 'instrument') || (recOn && !wide) ? 1 : 2;
   const railRef = useRef<HTMLElement>(null);
   useWholeRail(railRef, `${wide}|${setupOpen}`);
   const [adjust, setAdjust] = useState(false);
@@ -848,8 +853,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? sound : 'synth'} disabled={(synced.status === 'none' && !shownState.pending) || noVideo ? ['recording'] : undefined} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
         {/* The video plays where the mixer's rows were: part of the rail, never floating over the tab. */}
-        {recRows && (recOn && rec.video.host ? <VideoTile video={rec.video} /> : <VideoPending />)}
-        {!recRows && recPending && <VideoPending />}
+        {recRows && inRail && (recOn ? <VideoTile video={rec.video} onPlay={toggle} /> : <VideoPending />)}
+        {!recRows && recPending && inRail && <VideoPending />}
         {!recRows && !recPending && (
           <>
             <Row label="click" hint="A metronome tick on every beat.">
@@ -952,6 +957,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <ScoreTab ref={tab} score={score} loop={loop} onSeek={seek} chords={tabChords} chordLane={chordLane} onChord={seekTime} />
       )}
 
+      {/* No rail to hold the video (folded, or a narrow window): it docks above the player, pushing the song up, never over it. */}
+      {recOn && !inRail && (
+        <div className="video-dock">
+          <VideoTile video={rec.video} onPlay={toggle} />
+        </div>
+      )}
       <Player
         playing={free ? rec.playing : playing}
         onToggle={toggle}

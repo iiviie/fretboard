@@ -73,6 +73,13 @@ function HintCard({ anchor, title, text, side }: { anchor: HTMLElement; title?: 
     }
     left = Math.max(12, Math.min(left, innerWidth - c.width - 12));
     top = Math.max(12, Math.min(top, innerHeight - c.height - 12));
+    // Never over the song's video (YouTube's rule: the player is never covered): beside it, else above it.
+    for (const v of document.querySelectorAll('.video-tile')) {
+      const t = v.getBoundingClientRect();
+      if (!(left < t.right && left + c.width > t.left && top < t.bottom && top + c.height > t.top)) continue;
+      if (t.right + 12 + c.width <= innerWidth - 12) left = t.right + 12;
+      else top = Math.max(12, t.top - c.height - 10);
+    }
     setPos({ left, top });
   }, [anchor, side]);
   return (

@@ -627,6 +627,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // A UG "tab" page has no setup or chord rail: it keeps the one column.
   const wide = rails !== 'none' && !isTabSong;
   const [setupOpen, toggleSetup] = useSetupRail(wide);
+  /** The video sits in the setup rail when the rail is open; otherwise it docks above the player. */
+  const inRail = wide && setupOpen;
   const active = playing || playingTab !== null;
   // The chord marks light as "now" only when the sound is following the sheet.
   const lit = following || playingTab !== null;
@@ -820,9 +822,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
           />
         </Row>
         {/* The video plays where the mixer's rows were: part of the rail, never floating over the song. */}
-        {recRows && (useRec && rec.video.host ? <VideoTile video={rec.video} /> : <VideoPending />)}
+        {recRows && inRail && (useRec ? <VideoTile video={rec.video} onPlay={togglePlay} /> : <VideoPending />)}
         {/* Still looking for the recording: hold the video's place, so nothing below moves. */}
-        {!recRows && recPending && <VideoPending />}
+        {!recRows && recPending && inRail && <VideoPending />}
         {!recRows && !recPending && (
           <>
             <Row label="guitar" hint="Strums each chord with the pattern shown.">
@@ -868,7 +870,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, recPending, sound, noVideo, rec.video, beatsPerChord, rails, setupOpen, rec.stems, swipe],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, recPending, sound, noVideo, rec.video, inRail, togglePlay, beatsPerChord, rails, setupOpen, rec.stems, swipe],
   );
 
   const strumRow = !isTabSong && pattern && (
@@ -995,6 +997,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
         </SheetWindow>
       )}
 
+      {/* No rail to hold the video (folded, or a narrow window): it docks above the player, pushing the song up, never over it. */}
+      {useRec && !inRail && (
+        <div className="video-dock">
+          <VideoTile video={rec.video} onPlay={togglePlay} />
+        </div>
+      )}
       <Player
         playing={active}
         onToggle={togglePlay}
