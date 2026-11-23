@@ -5,7 +5,8 @@ The idea under test: the classic method gets the pitch and timing right but leav
 scratch and so might drop those artefacts. Needs the optional `neural` dependency group (torch).
 
 params
-  base         the classic method to shift with (any module in this package; default librosa_pv)
+  base         the classic method to shift with (any module in this package; default rb_r3_formant, the
+               strongest classic method on the leaderboard)
 """
 
 import importlib
@@ -13,9 +14,9 @@ import importlib
 import numpy as np
 
 NAME = "bigvgan_hybrid"
-DESCRIPTION = "classic shift (librosa_pv), then BigVGAN v2 re-vocodes its log-mel to regenerate phase"
-PARAMS = {"base": "librosa_pv"}
-VERSION = "1"
+DESCRIPTION = "classic shift (rb_r3_formant), then BigVGAN v2 re-vocodes its log-mel to regenerate phase"
+PARAMS = {"base": "rb_r3_formant"}
+VERSION = "2"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:

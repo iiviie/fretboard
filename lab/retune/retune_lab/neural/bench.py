@@ -28,6 +28,9 @@ from ..methods import discover
 
 VARIANTS = {
     "librosa_pv": ("librosa_pv", {}),
+    "rb_r3_formant": ("rb_r3_formant", {}),
+    "bigvgan_hybrid_pv": ("bigvgan_hybrid", {"base": "librosa_pv"}),
+    "discoder_hybrid_pv": ("discoder_hybrid", {"base": "librosa_pv"}),
     "bigvgan_mel": ("bigvgan_mel", {"domain": "mel"}),
     "bigvgan_mel_lin": ("bigvgan_mel", {"domain": "lin"}),
     "bigvgan_mel_lin_tonal": ("bigvgan_mel", {"domain": "lin", "tonal_gain": True}),
