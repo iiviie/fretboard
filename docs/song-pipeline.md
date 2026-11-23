@@ -445,6 +445,8 @@ Measured against `rust` (the same htdemucs-rs build, both models separately at 2
 
 Everything else, including chord fit and every tab bar time, is unchanged. The six stems add back up to the recording better than either model's alone (residual 4–5 dB lower). Iss Tarah's chords fail on this sheet either way, and its chord path is unstable: small changes in the harmonic stem move many changes (see the 1 s move under `rust`). A song without a tab doesn't need the 4-stem split, so there the ensemble costs about what the 6-stem split alone did at 2 shifts. The ensemble holds both models' stems at once (peak footprint after `3612291`, which averages in place: 1.4–1.8 GB for these 3.5–5.4 minute songs; the separate runs above peak at 0.7–1.3 GB each).
 
+The evaluation set under `rust-ensemble`, with `FRETBOARD_NO_DOWNLOAD=1` (cached recordings only): every expectation holds (17 requests). Adele's Someone Like You can't run without a download (all four candidates are refused, so it has no recording, and its chords and tab stay unsynced; its expectations hold anyway). One verdict moves: **Mitski's Nobody** tab goes from synced-approx to unsynced. The ensemble causes this, not the recording or the build. On the same cached recording and build, `rust` gives McNemar z 3.41 (≥ 3, synced-approx) and onset 0.643. The ensemble at shifts 0 gives z 2.6 and onset 0.616, and at shifts 2 it gives z 2.94 and onset 0.614.
+
 ### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
