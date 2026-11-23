@@ -213,6 +213,31 @@ export function detectKey(symbols: string[]): Key | null {
   return best?.k ?? null;
 }
 
+/** Same key signature: G and Em, or two spellings of one key. */
+function sameSignature(a: Key, b: Key): boolean {
+  const major = (k: Key) => (k.minor ? mod12(k.tonic + 3) : k.tonic);
+  return major(a) === major(b);
+}
+
+/**
+ * A sheet's key in the shapes it is written in (what Song.key holds; the capo adds on top).
+ * UG's `tonality` usually names the SOUNDING key ("Bm" for Am shapes with capo 2), but some
+ * uploaders give the shapes' key instead ("G" for G shapes with capo 4). With a capo, the
+ * tonality is read whichever way agrees with the key the chords themselves suggest (`detected`,
+ * in shape terms; a relative major/minor counts as agreeing, and the tonality's own mode is
+ * kept). When neither reading agrees, the chords' key is used and marked as a guess. Without a
+ * capo both readings are the same and the tonality is trusted over the guess.
+ */
+export function sheetKey(tonality: string | null | undefined, capo: number, detected: Key | null): { key: Key | null; fromSource: boolean } {
+  const named = parseKey(tonality);
+  if (!named) return { key: detected, fromSource: false };
+  if (!capo) return { key: named, fromSource: true };
+  const asSounding = transposeKey(named, -capo);
+  if (!detected || sameSignature(asSounding, detected)) return { key: asSounding, fromSource: true };
+  if (sameSignature(named, detected)) return { key: named, fromSource: true };
+  return { key: detected, fromSource: false };
+}
+
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 /** Roman numeral for a chord in a key, e.g. "vi", "IV", "♭VII", "V7". */
@@ -263,18 +288,30 @@ export function normalizeSymbol(s: string): string {
   return s.replace(/^A#/, 'Bb').replace(/^D#/, 'Eb').replace(/^G#/, 'Ab');
 }
 
-/** MIDI numbers of open strings, low to high. */
-export function parseTuning(value: string | undefined): number[] {
-  const STANDARD = [40, 45, 50, 55, 59, 64];
+export type Instrument = 'guitar' | 'ukulele' | 'bass';
+
+/** The instrument a UG type is for ("Ukulele Chords", "Bass Tabs", "Chords", …). */
+export function instrumentOf(type: string | undefined): Instrument {
+  const t = (type ?? '').toLowerCase();
+  return t.includes('ukulele') ? 'ukulele' : t.includes('bass') ? 'bass' : 'guitar';
+}
+
+/** MIDI numbers of open strings, in string order (low string first; a ukulele's re-entrant G first). */
+export function parseTuning(value: string | undefined, instrument: Instrument = 'guitar'): number[] {
+  const STANDARD = { guitar: [40, 45, 50, 55, 59, 64], ukulele: [67, 60, 64, 69], bass: [28, 33, 38, 43] }[instrument];
   if (!value) return STANDARD;
   const names = value.trim().split(/\s+/);
   const pcs = names.map((n) => noteToPc(n.length > 1 ? n[0].toUpperCase() + n.slice(1) : n.toUpperCase()));
   if (pcs.length < 4 || pcs.some((p) => p === null)) return STANDARD;
+  // A guitar tuning on a ukulele or bass page is UG's default, not the instrument's.
+  if (instrument !== 'guitar' && pcs.length === 6) return STANDARD;
+  // A ukulele's strings all sit within the octave from middle C (G C E A: G4 C4 E4 A4, re-entrant).
+  if (instrument === 'ukulele') return pcs.map((pc) => 60 + pc!);
   if (pcs.length !== 6) {
-    // Bass (4) or other: stack from E1 upward.
+    // Bass (4, 5) or other: the lowest string nearest E1, the rest stacked upward.
     let midi = 28;
     return pcs.map((pc, i) => {
-      if (i === 0) midi = 28 + mod12(pc! - 4);
+      if (i === 0) midi = 28 + ((mod12(pc! - 4) + 6) % 12) - 6;
       else while (mod12(midi) !== pc) midi++;
       return midi;
     });

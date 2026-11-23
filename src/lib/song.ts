@@ -1,4 +1,4 @@
-import { detectKey, parseKey, parseTuning, type Key } from './music';
+import { detectKey, instrumentOf, parseTuning, sheetKey, type Instrument, type Key } from './music';
 import { parseSheet, uniqueChords, type Section } from './sheet';
 import { shapeFromUG, type Shape } from './voicings';
 
@@ -22,6 +22,8 @@ export interface Song {
   key: Key | null;
   keyFromSource: boolean;
   capo: number;
+  /** What the sheet is for: chord shapes, tuning and the synth follow it. */
+  instrument: Instrument;
   tuningName: string;
   tuning: number[];
   bpm: number;
@@ -76,9 +78,14 @@ export interface RawTab {
   versions: { url: string; version: number; rating: number; votes: number; type: string }[];
 }
 
+const STANDARD_NAME: Record<Instrument, string> = { guitar: 'E A D G B E', ukulele: 'G C E A', bass: 'E A D G' };
+
 export function songFromUG(raw: RawTab): Song {
   const sections = parseSheet(raw.content);
-  const tuning = parseTuning(raw.tuning);
+  const instrument = instrumentOf(raw.type);
+  const tuning = parseTuning(raw.tuning, instrument);
+  // UG's tuning field falls back to the guitar's; a ukulele or bass page then has its own standard.
+  const tuningName = instrument !== 'guitar' && raw.tuning?.trim().split(/\s+/).length === 6 ? STANDARD_NAME[instrument] : raw.tuning || STANDARD_NAME[instrument];
   const shapes: Record<string, Shape> = {};
   for (const [name, list] of Object.entries(raw.applicature ?? {})) {
     const s = Array.isArray(list) ? shapeFromUG(list[0], tuning.length) : null;
@@ -93,8 +100,8 @@ export function songFromUG(raw: RawTab): Song {
       triplet: !!s.is_triplet,
       strokes: s.measures.map((m: any) => strokeFromUG(Number(m.measure))),
     }));
-  const parsedKey = parseKey(raw.key);
-  const key = parsedKey ?? detectKey(uniqueChordsInOrder(sections));
+  // Song.key is in the shapes' terms; UG's tonality is usually the sounding key (see sheetKey).
+  const { key, fromSource } = sheetKey(raw.key, raw.capo || 0, detectKey(uniqueChordsInOrder(sections)));
   const bpm = strumming.find((s) => s.bpm)?.bpm ?? 90;
   const triple = strumming[0] && strumming[0].strokes.length % 3 === 0 && strumming[0].strokes.length % 4 !== 0;
   return {
@@ -103,9 +110,10 @@ export function songFromUG(raw: RawTab): Song {
     artist: raw.artist,
     type: raw.type || 'Chords',
     key,
-    keyFromSource: !!parsedKey,
+    keyFromSource: fromSource,
     capo: raw.capo || 0,
-    tuningName: raw.tuning || 'E A D G B E',
+    instrument,
+    tuningName,
     tuning,
     bpm,
     beatsPerBar: triple ? 3 : 4,
@@ -143,15 +151,16 @@ export interface DemoInput {
 
 export function songFromDemo(d: DemoInput): Song {
   const sections = parseSheet(d.text);
-  const parsedKey = parseKey(d.key);
+  const { key, fromSource } = sheetKey(d.key, d.capo ?? 0, detectKey(uniqueChordsInOrder(sections)));
   return {
     id: d.id,
     title: d.title,
     artist: d.artist,
     type: d.type,
-    key: parsedKey ?? detectKey(uniqueChordsInOrder(sections)),
-    keyFromSource: !!parsedKey,
+    key,
+    keyFromSource: fromSource,
     capo: d.capo ?? 0,
+    instrument: 'guitar',
     tuningName: 'E A D G B E',
     tuning: parseTuning(undefined),
     bpm: d.bpm,
