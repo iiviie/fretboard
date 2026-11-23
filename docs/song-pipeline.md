@@ -419,6 +419,13 @@ What makes two builds of one recipe the same:
 
 `--keep` leaves the fresh cache in place to inspect; `--device cpu` splits on the CPU. verify reports one of three results per song: **same**; **same result; stems not bit-identical (was the GPU busy?)** when only the stems' bytes differ and every gate, verdict, chord time and bar time is within the tolerances above (exit 0); **DIFFERS** for anything else (exit 1; the 10 ms time tolerance is not widened for stems). verify exits non-zero when any song differs (before 036eb8d it printed DIFFERS and exited 0; the grader found it); an upstream or tools-only difference is named but doesn't count as one.
 
+### Separator: Python Demucs or htdemucs-rs
+
+`FRETBOARD_SEPARATOR=rust` makes both splits with [htdemucs-rs](https://github.com/iiviie/htdemucs-rs), a Rust reimplementation of Demucs' htdemucs / htdemucs_6s inference on the same weights (no Python or PyTorch): `FRETBOARD_HTDEMUCS_RS` is the binary, `FRETBOARD_HTDEMUCS_WEIGHTS` its weights folder, `FRETBOARD_HTDEMUCS_THREADS` the threads it may use. Unset, nothing changes. The models, 2 seeded shifts (it reproduces Python's `random` sequence, so the shift offsets are Demucs' own) and clip modes are the same; its stems match Demucs on the CPU to 113–129 dB SNR per stem over whole songs. Differences from today:
+
+- the 4-stem split is written as **flac**, not 160k mp3: Demucs' mp3s start 1105 samples (25 ms) after the recording (the encoder delay), which the aligner read as late attacks;
+- it runs on the CPU (deterministic, like `FRETBOARD_DEMUCS_DEVICE=cpu`), recorded as `separator: "htdemucs-rs"`, `device: "cpu"` in `separated.json` and `tools.demucsDevice`; a split made by the other separator is not reused but made again.
+
 ### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
