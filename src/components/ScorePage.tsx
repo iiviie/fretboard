@@ -28,6 +28,8 @@ import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
 import { clock as fmt, Player, Rate, Tempo, type Timeline } from './Player';
 import { LoadingBar, ScreenSkeleton, screenClass } from './SongPage';
 import SongHeader from './SongHeader';
+import { useRelated } from './useRelated';
+import { otherLabel, songViews } from '../lib/songViews';
 
 export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: 'songsterr'; id: number; part?: number };
 
@@ -650,7 +652,15 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const tapeSpan = useMemo(() => (clock ? { from: clock.start, to: clock.end } : null), [clock]);
   const tapeLoop = useMemo(() => (loop && clock ? { from: clock.toTime(loop.from), to: clock.toTime(loop.to) } : null), [loop, clock]);
 
-  const views = entry?.views ?? [];
+  // The song's set of views, as on its chords and tab pages: this transcription is its "full tab"
+  // (or, for one of its other transcriptions, what that adds: "acoustic").
+  const rel = useRelated(artist, title);
+  const ssId = route.name === 'songsterr' ? route.id : null;
+  const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
+  const views = useMemo(
+    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
+    [title, entry, rel, href, otherOne],
+  );
   const rails = useRails();
   const wide = rails !== 'none';
   // Under the tape, the words panel shows two lines to come; in a short window (with the sung
@@ -761,16 +771,38 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     if (pinned === null || !all.some((p) => p.index === pinned)) return all;
     return [...all.filter((p) => p.index === pinned), ...all.filter((p) => p.index !== pinned)];
   }, [score.tracks, parts, detail]);
+  const toPart = (v: number) => {
+    // Another part goes on from the same moment, playing if this one was.
+    partHandoff.set(score.id.split('-')[1], { beat: useRec && clock && playing ? Math.max(0, clock.toBeat(rec.now())) : cue, playing });
+    location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v);
+  };
+  // A guitarist's way in: the lead, rhythm, acoustic and bass parts by name (this transcription's, from /api/related).
+  const partPicks = rel?.songsterr && rel.songsterr.id === ssId && rel.songsterr.picks.length > 1 ? rel.songsterr : null;
+  const picksRow = partPicks && (
+    <nav className="views parts" aria-label="Parts">
+      {partPicks.picks.map((p) => (
+        <Hint key={p.label} text={<>The {p.label} part: {partPicks.parts[p.index]?.name}.</>} side="bottom">
+          <a
+            href={hrefFor.songsterr(partPicks.id, p.index)}
+            className={score.part === p.index ? 'on' : undefined}
+            aria-current={score.part === p.index ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              if (score.part !== p.index) toPart(p.index);
+            }}
+          >
+            {p.label}
+          </a>
+        </Hint>
+      ))}
+    </nav>
+  );
   const partSelect = score.tracks && score.tracks.length > 1 && (
     <PartSelect
       names={picks.map((p) => p.name)}
       values={picks.map((p) => p.index)}
       value={score.part ?? 0}
-      onChange={(v) => {
-        // Another part goes on from the same moment, playing if this one was.
-        partHandoff.set(score.id.split('-')[1], { beat: useRec && clock && playing ? Math.max(0, clock.toBeat(rec.now())) : cue, playing });
-        location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v);
-      }}
+      onChange={toPart}
     />
   );
   const setup = (
@@ -844,7 +876,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded"><RailToggle open={false} onToggle={toggleSetup} /></aside>)}
       <div className="center" ref={centre}>
       <div className="screen-top">
-        <SongHeader title={title} artist={artist} views={views} current={href} />
+        <SongHeader title={title} artist={artist} views={views} current={href} sub={picksRow} />
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
             <span className="summary">

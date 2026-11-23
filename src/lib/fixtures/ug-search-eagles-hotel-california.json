@@ -10,7 +10,11 @@
    "votes": null,
    "rating": null,
    "tonality_name": null,
-   "tab_url": "https://www.ultimate-guitar.com/pro/?app_utm_source=UltimateGuitar&app_utm_medium=Search&app_utm_campaign=UG+Search&app_utm_content=Official+Version&artist=Eagles&song=hotel%20california&tab_id=1910943"
+   "tab_url": "https://www.ultimate-guitar.com/pro/?app_utm_source=UltimateGuitar&app_utm_medium=Search&app_utm_campaign=UG+Search&app_utm_content=Official+Version&artist=Eagles&song=hotel%20california&tab_id=1910943",
+   "part": null,
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": null,
@@ -21,7 +25,11 @@
    "votes": 767,
    "rating": 4.76414,
    "tonality_name": null,
-   "tab_url": "https://www.ultimate-guitar.com/pro/?app_utm_source=UltimateGuitar&app_utm_medium=Search&app_utm_campaign=UG+Search&artist=Eagles&song=hotel%20california&tab_id=2243275"
+   "tab_url": "https://www.ultimate-guitar.com/pro/?app_utm_source=UltimateGuitar&app_utm_medium=Search&app_utm_campaign=UG+Search&artist=Eagles&song=hotel%20california&tab_id=2243275",
+   "part": null,
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1403188,
@@ -32,7 +40,13 @@
    "votes": 136,
    "rating": 4.62885,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1403188"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1403188",
+   "part": "",
+   "recording": {
+    "performance": {
+     "name": "Hell Freezes Over"
+    }
+   }
   },
   {
    "id": 46190,
@@ -43,7 +57,11 @@
    "votes": 40981,
    "rating": 4.85977,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-46190"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-46190",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 520827,
@@ -54,7 +72,11 @@
    "votes": 1274,
    "rating": 4.8092,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-520827"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-520827",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 688698,
@@ -65,7 +87,11 @@
    "votes": 7633,
    "rating": 4.86244,
    "tonality_name": "A",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-688698"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-688698",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1092238,
@@ -76,7 +102,11 @@
    "votes": 1046,
    "rating": 4.85738,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1092238"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1092238",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1447299,
@@ -87,7 +117,11 @@
    "votes": 563,
    "rating": 4.85056,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1447299"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1447299",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1718252,
@@ -98,7 +132,11 @@
    "votes": 319,
    "rating": 4.81801,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1718252"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1718252",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1917823,
@@ -109,7 +147,11 @@
    "votes": 89,
    "rating": 4.70008,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1917823"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-1917823",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2241893,
@@ -120,7 +162,13 @@
    "votes": 50,
    "rating": 4.68687,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2241893"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2241893",
+   "part": "intro",
+   "recording": {
+    "performance": {
+     "name": "MTV Unplugged, 1994"
+    }
+   }
   },
   {
    "id": 2323055,
@@ -131,7 +179,13 @@
    "votes": 12,
    "rating": 4.82696,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2323055"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2323055",
+   "part": "solo",
+   "recording": {
+    "performance": {
+     "name": "MTV Unplugged 1994"
+    }
+   }
   },
   {
    "id": 94065,
@@ -142,7 +196,11 @@
    "votes": 154,
    "rating": 4.47389,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-94065"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-94065",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 14341,
@@ -153,7 +211,11 @@
    "votes": 167,
    "rating": 4.67881,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14341"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14341",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 23671,
@@ -164,7 +226,11 @@
    "votes": 747,
    "rating": 4.03524,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-23671"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-23671",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 67431,
@@ -175,7 +241,13 @@
    "votes": 323,
    "rating": 4.31106,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-67431"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-67431",
+   "part": "intro",
+   "recording": {
+    "performance": {
+     "name": "Unknow performance"
+    }
+   }
   },
   {
    "id": 156418,
@@ -186,7 +258,13 @@
    "votes": 259,
    "rating": 4.75349,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-156418"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-156418",
+   "part": "",
+   "recording": {
+    "performance": {
+     "name": "Unknow performance"
+    }
+   }
   },
   {
    "id": 1166196,
@@ -197,7 +275,13 @@
    "votes": 17,
    "rating": 4.87022,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1166196"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1166196",
+   "part": "",
+   "recording": {
+    "performance": {
+     "name": "Eagles LIVE! album"
+    }
+   }
   },
   {
    "id": 347964,
@@ -208,7 +292,11 @@
    "votes": 125,
    "rating": 4.69847,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-347964"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-347964",
+   "part": "album",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1875323,
@@ -219,7 +307,13 @@
    "votes": 67,
    "rating": 4.59147,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1875323"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1875323",
+   "part": "",
+   "recording": {
+    "performance": {
+     "name": "Unknow performance"
+    }
+   }
   },
   {
    "id": 96835,
@@ -230,7 +324,11 @@
    "votes": 1192,
    "rating": 4.78859,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-96835"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-96835",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 14288,
@@ -241,7 +339,11 @@
    "votes": 2903,
    "rating": 4.71345,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14288"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14288",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 23768,
@@ -252,7 +354,11 @@
    "votes": 51,
    "rating": 3.97047,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-23768"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-23768",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1993569,
@@ -263,7 +369,11 @@
    "votes": 251,
    "rating": 4.72602,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1993569"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1993569",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2403497,
@@ -274,7 +384,11 @@
    "votes": 18,
    "rating": 4.82877,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2403497"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2403497",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 14289,
@@ -285,7 +399,11 @@
    "votes": 46,
    "rating": 4.4572,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14289"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14289",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2519835,
@@ -296,7 +414,11 @@
    "votes": 14,
    "rating": 4.49435,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2519835"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2519835",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2278871,
@@ -307,7 +429,11 @@
    "votes": 11,
    "rating": 4.45739,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2278871"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2278871",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 28406,
@@ -318,7 +444,11 @@
    "votes": 63,
    "rating": 4.491,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-28406"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-28406",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2542893,
@@ -329,7 +459,11 @@
    "votes": 38,
    "rating": 4.88795,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2542893"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2542893",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2304267,
@@ -340,7 +474,11 @@
    "votes": 88,
    "rating": 4.83963,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2304267"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2304267",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 92882,
@@ -351,7 +489,11 @@
    "votes": 16,
    "rating": 4.28442,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-92882"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-92882",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2396425,
@@ -362,7 +504,11 @@
    "votes": 12,
    "rating": 4.82696,
    "tonality_name": "G",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2396425"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2396425",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 6624656,
@@ -373,7 +519,11 @@
    "votes": 0,
    "rating": 0,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-6624656"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-6624656",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 101548,
@@ -384,7 +534,11 @@
    "votes": 371,
    "rating": 4.81658,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-101548"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-101548",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2417169,
@@ -395,7 +549,11 @@
    "votes": 3,
    "rating": 4.40065,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2417169"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2417169",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 103282,
@@ -406,7 +564,11 @@
    "votes": 12,
    "rating": 4.16024,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-103282"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-103282",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2729013,
@@ -417,7 +579,11 @@
    "votes": 6,
    "rating": 4.71153,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2729013"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-2729013",
+   "part": "intro",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 114224,
@@ -428,7 +594,11 @@
    "votes": 8,
    "rating": 4.21855,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-114224"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-114224",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 139309,
@@ -439,7 +609,11 @@
    "votes": 68,
    "rating": 4.92121,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-139309"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-139309",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 151277,
@@ -450,7 +624,11 @@
    "votes": 6,
    "rating": 3.48933,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-151277"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-151277",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 162980,
@@ -461,7 +639,11 @@
    "votes": 56,
    "rating": 4.6509,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-162980"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-162980",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1053182,
@@ -472,7 +654,11 @@
    "votes": 7,
    "rating": 4.44042,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1053182"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1053182",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1407859,
@@ -483,7 +669,11 @@
    "votes": 4,
    "rating": 4.48629,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1407859"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1407859",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1980413,
@@ -494,7 +684,11 @@
    "votes": 4,
    "rating": 4.62914,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1980413"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-1980413",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 3633056,
@@ -505,7 +699,11 @@
    "votes": 0,
    "rating": 0,
    "tonality_name": "Am",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-3633056"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-3633056",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2243275,
@@ -516,7 +714,11 @@
    "votes": 767,
    "rating": 4.76414,
    "tonality_name": "Bm",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-2243275"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-2243275",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 1166197,
@@ -527,7 +729,13 @@
    "votes": 119,
    "rating": 4.74921,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-1166197"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-1166197",
+   "part": "",
+   "recording": {
+    "performance": {
+     "name": "Eagles LIVE! album"
+    }
+   }
   },
   {
    "id": 275557,
@@ -538,7 +746,11 @@
    "votes": 260,
    "rating": 4.65554,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-275557"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-275557",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 382996,
@@ -549,7 +761,11 @@
    "votes": 251,
    "rating": 4.75754,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-382996"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-382996",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 2557077,
@@ -560,7 +776,11 @@
    "votes": 69,
    "rating": 4.47787,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-2557077"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-2557077",
+   "part": "solo",
+   "recording": {
+    "performance": null
+   }
   },
   {
    "id": 365929,
@@ -571,7 +791,11 @@
    "votes": 24,
    "rating": 4.4224,
    "tonality_name": "",
-   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-365929"
+   "tab_url": "https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-guitar-pro-365929",
+   "part": "",
+   "recording": {
+    "performance": null
+   }
   }
  ]
 }

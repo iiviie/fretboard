@@ -72,7 +72,14 @@ export interface SearchHit {
   version: number;
   key: string;
   url: string;
+  /** What the version covers when it isn't the whole song ("intro", "solo"); "" or "album" for the whole song. */
+  part: string;
+  /** Transcribed from a live performance, not the studio recording. */
+  live: boolean;
 }
+
+/** UG's `part` and `recording.performance`, as read for a search result or a version. */
+const coverage = (r: any) => ({ part: typeof r?.part === 'string' ? r.part : '', live: !!r?.recording?.performance });
 
 const PLAYABLE_TYPES = new Set(['Chords', 'Tabs', 'Bass Tabs', 'Ukulele Chords']);
 
@@ -100,6 +107,7 @@ export function searchHits(results: any[] | undefined): SearchHit[] {
       version: Number(r.version) || 1,
       key: r.tonality_name || '',
       url: r.tab_url,
+      ...coverage(r),
     }));
 }
 
@@ -117,7 +125,7 @@ export interface RawTab {
   content: string;
   applicature: Record<string, any[]>;
   strummings: any[];
-  versions: { url: string; version: number; rating: number; votes: number; type: string }[];
+  versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[];
 }
 
 export function isUgTabUrl(raw: string): boolean {
@@ -161,9 +169,9 @@ export async function getTab(url: string): Promise<RawTab> {
 function versionsOf(url: string, tab: any, list: any[] | undefined) {
   const all = (list ?? [])
     .filter((v: any) => typeof v.tab_url === 'string' && isUgTabUrl(v.tab_url) && PLAYABLE_TYPES.has(v.type))
-    .map((v: any) => ({ url: v.tab_url as string, version: Number(v.version) || 1, rating: Number(v.rating) || 0, votes: Number(v.votes) || 0, type: v.type as string }));
+    .map((v: any) => ({ url: v.tab_url as string, version: Number(v.version) || 1, rating: Number(v.rating) || 0, votes: Number(v.votes) || 0, type: v.type as string, ...coverage(v) }));
   if (!all.some((v) => v.url === url))
-    all.push({ url, version: Number(tab.version) || 1, rating: Number(tab.rating) || 0, votes: Number(tab.votes) || 0, type: tab.type ?? 'Chords' });
+    all.push({ url, version: Number(tab.version) || 1, rating: Number(tab.rating) || 0, votes: Number(tab.votes) || 0, type: tab.type ?? 'Chords', ...coverage(tab) });
   return all.sort((a, b) => a.type.localeCompare(b.type) || a.version - b.version);
 }
 

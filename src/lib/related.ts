@@ -15,7 +15,7 @@ import { matchSong, normSong } from './sheetMatch';
 import { groupHits, score, viewLabel } from './ugSearch';
 
 /** Bumped when the shape changes, so cached answers of the old shape aren't served. */
-export const RELATED_VERSION = 1;
+export const RELATED_VERSION = 2;
 
 export type ViewLabel = 'chords' | 'tab' | 'bass' | 'ukulele';
 
@@ -60,6 +60,8 @@ export interface RelatedSongsterr {
   picks: PartPick[];
   /** Other transcriptions of the same song by the same artist ("(Acoustic)", "(Live 1977)"…). */
   others: { id: number; title: string }[];
+  /** Made by Songsterr's machine transcription (its meta's aiGenerated, or every part "(regenerated)"): may be rough. */
+  machine: boolean;
 }
 
 export type TempoFrom = 'songsterr' | 'strumming' | 'text' | 'guess';
@@ -67,8 +69,14 @@ export type TempoFrom = 'songsterr' | 'strumming' | 'text' | 'guess';
 export interface Tempo {
   bpm: number;
   from: TempoFrom;
-  /** Where it was read (a UG tab url or a Songsterr song url); none for a guess. */
+  /** Not known for sure: nothing said a tempo (90), or only a sheet few people voted on did. Shown "~90 bpm". */
+  guess: boolean;
+  /** Where it was read (a UG tab url or a Songsterr song url); none for the plain guess. */
   url?: string;
+  /** The votes of the sheet whose strumming it is. */
+  votes?: number;
+  /** Half of what the source says: it counted double time, and another source has the half. */
+  halved?: boolean;
 }
 
 export interface Related {
@@ -108,15 +116,15 @@ function ugGroup(hits: SearchHit[], artist: string, song: string) {
   return groups.find((x) => x.key === key) ?? matchSong(groups, artist, song);
 }
 
-/** This song's chord sheets on UG, best first (where a strumming tempo may be written). */
-export function chordSheets(hits: SearchHit[], artist: string, song: string): string[] {
+/** This song's chord sheets on UG, most voted first (a strumming tempo counts from the most voted sheet that has one). */
+export function chordSheets(hits: SearchHit[], artist: string, song: string): { url: string; votes: number }[] {
   const g = ugGroup(hits, artist, song);
   if (!g) return [];
   const key = (h: SearchHit) => `${h.artist}|${h.song}`.toLowerCase();
   return hits
     .filter((h) => key(h) === g.key && viewLabel(h.type) === 'chords')
-    .sort((a, b) => score(b) - score(a))
-    .map((h) => h.url);
+    .sort((a, b) => b.votes - a.votes || score(b) - score(a))
+    .map((h) => ({ url: h.url, votes: h.votes }));
 }
 
 /* ---------------- Songsterr ---------------- */
@@ -130,6 +138,19 @@ export interface SongsterrHit {
   defaultTrack?: number;
   popularTrackGuitar?: number;
   tracks?: { instrument?: string; name?: string; views?: number; hash?: string; isVocalTrack?: boolean }[];
+}
+
+/** Search hits trimmed to what's read here (the search page gets them so, from /api/songsterr/hits). */
+export function trimHits(raw: any[]): SongsterrHit[] {
+  return (Array.isArray(raw) ? raw : []).map((h) => ({
+    songId: h.songId,
+    artist: h.artist,
+    title: h.title,
+    hasPlayer: h.hasPlayer,
+    defaultTrack: h.defaultTrack,
+    popularTrackGuitar: h.popularTrackGuitar,
+    tracks: (h.tracks ?? []).map((t: any) => ({ instrument: t.instrument, name: t.name, views: t.views, hash: t.hash, isVocalTrack: t.isVocalTrack })),
+  }));
 }
 
 /** Names compared with spacing ignored too: UG's "Cold - Mess" is Songsterr's "Coldmess". */
@@ -242,10 +263,27 @@ export function partPicks(parts: RelatedPart[]): PartPick[] {
   return picks;
 }
 
-export function relatedSongsterr(hits: SongsterrHit[], artist: string, title: string): RelatedSongsterr | null {
+/** A machine transcription is offered only when guitarists use it: its most opened guitar part has this many views. */
+export const MACHINE_MIN_VIEWS = 1000;
+
+/** Songsterr's machine transcriptions name every part "… (regenerated)". */
+export const regenerated = (hit: SongsterrHit) => !!hit.tracks?.length && hit.tracks.every((t) => /\(regenerated\)/i.test(t.name ?? ''));
+
+/**
+ * The Songsterr transcription to offer for this song, or null: one with a guitar or bass part. A machine one (`aiGenerated` from
+ * Songsterr's meta when it's known, or every part "(regenerated)") only when its most opened
+ * guitar part has MACHINE_MIN_VIEWS views; offered, it says it's a machine's.
+ */
+export function relatedSongsterr(hits: SongsterrHit[], artist: string, title: string, aiGenerated = false): RelatedSongsterr | null {
   const m = songsterrMatch(hits, artist, title);
   if (!m) return null;
   const parts = songsterrParts(m.hit);
+  const machine = aiGenerated || regenerated(m.hit);
+  const guitars = parts.filter((p) => p.role === 'lead' || p.role === 'rhythm' || p.role === 'guitar');
+  // Nothing a guitarist (or bassist) plays: a drums-only transcription isn't a "full tab" for them.
+  if (!guitars.length && !parts.some((p) => p.role === 'bass')) return null;
+  const guitarViews = Math.max(0, ...guitars.map((p) => p.views));
+  if (machine && guitarViews < MACHINE_MIN_VIEWS) return null;
   const def = m.hit.popularTrackGuitar ?? m.hit.defaultTrack ?? 0;
   return {
     id: m.hit.songId,
@@ -254,7 +292,9 @@ export function relatedSongsterr(hits: SongsterrHit[], artist: string, title: st
     defaultPart: def >= 0 && def < parts.length ? def : 0,
     parts,
     picks: partPicks(parts),
-    others: m.others.slice(0, 6).map((h) => ({ id: h.songId, title: h.title })),
+    // Another performer's cover isn't the song's own: left out.
+    others: m.others.filter((h) => !/\bcover\b/i.test(h.title)).slice(0, 4).map((h) => ({ id: h.songId, title: h.title })),
+    machine,
   };
 }
 
@@ -315,7 +355,60 @@ export function textTempo(text: string | undefined): number | null {
   return best?.bpm ?? null;
 }
 
-/** The first tempo that is known, in order of trust; else the guess. */
-export function bestTempo(found: (Tempo | null | undefined)[]): Tempo {
-  return found.find((t): t is Tempo => !!t && plausible(t.bpm)) ?? { bpm: GUESS_BPM, from: 'guess' };
+/** A strumming tempo is known only from a sheet this many people voted on; from fewer, it's a guess. */
+export const TRUSTED_VOTES = 10;
+/** Above this, a tempo may be counted in double time. */
+const DOUBLE_ABOVE = 140;
+
+/** What the sources say, each as read. */
+export interface TempoClues {
+  songsterr?: { bpm: number; url: string } | null;
+  /** Chord sheets' strumming tempos, with each sheet's votes. */
+  strumming?: { bpm: number; url: string; votes: number }[];
+  /** Tempos written in a sheet's or tab's text. */
+  text?: { bpm: number; url: string }[];
+  /** Tempos too unsure to show (a machine transcription not offered) that may still say a tempo is double time. */
+  witnesses?: number[];
+}
+
+/**
+ * One tempo for the song. Songsterr's tempo marker wins. Then the strumming of the most voted
+ * sheet that has one, when TRUSTED_VOTES people voted on it; then a tempo written in a sheet; then
+ * a less voted sheet's strumming, shown as a guess; else 90, a guess. A tempo other than
+ * Songsterr's above ~140 is halved when another source says about half of it (double time).
+ */
+export function chooseTempo(c: TempoClues): Tempo {
+  if (c.songsterr && plausible(c.songsterr.bpm)) return { bpm: c.songsterr.bpm, from: 'songsterr', guess: false, url: c.songsterr.url };
+  const strums = (c.strumming ?? []).filter((s) => plausible(s.bpm)).sort((a, b) => b.votes - a.votes);
+  const texts = (c.text ?? []).filter((t) => plausible(t.bpm));
+  const trusted = strums.find((s) => s.votes >= TRUSTED_VOTES);
+  const t: Tempo | null = trusted
+    ? { bpm: trusted.bpm, from: 'strumming', guess: false, url: trusted.url, votes: trusted.votes }
+    : texts[0]
+      ? { bpm: texts[0].bpm, from: 'text', guess: false, url: texts[0].url }
+      : strums[0]
+        ? { bpm: strums[0].bpm, from: 'strumming', guess: true, url: strums[0].url, votes: strums[0].votes }
+        : null;
+  if (!t) return { bpm: GUESS_BPM, from: 'guess', guess: true };
+  const others = [...strums.map((s) => s.bpm), ...texts.map((x) => x.bpm), ...(c.witnesses ?? [])];
+  const half = t.bpm / 2;
+  if (t.bpm > DOUBLE_ABOVE && others.some((b) => Math.abs(b - half) <= half * 0.05)) return { ...t, bpm: Math.round(half), halved: true };
+  return t;
+}
+
+/** Where a song's tempo comes from, in a musician's words (said on hover beside it). */
+export function tempoHint(t: Pick<Tempo, 'from' | 'guess' | 'votes' | 'halved'> | null): string {
+  if (!t) return 'From this page; the song’s own tempo is still being looked up.';
+  const votes = t.votes === undefined ? '' : ` (${t.votes} vote${t.votes === 1 ? '' : 's'})`;
+  const why =
+    t.from === 'songsterr'
+      ? 'From Songsterr’s full transcription.'
+      : t.from === 'text'
+        ? 'Written in the song’s sheet.'
+        : t.from === 'strumming' && !t.guess
+          ? `From the strumming on the most voted chord sheet${votes}.`
+          : t.from === 'strumming'
+            ? `A guess: the only tempo found is the strumming on a chord sheet with ${t.votes ?? 0} vote${t.votes === 1 ? '' : 's'}.`
+            : 'No tempo found for this song: a guess.';
+  return `${why}${t.halved ? ' Halved: it was counted in double time.' : ''}`;
 }

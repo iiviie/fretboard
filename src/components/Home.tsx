@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { viewWord } from '../lib/songViews';
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
@@ -237,7 +238,7 @@ export default function Home() {
               <span className="row-views">
                 {s.views.map((v) => (
                   <a key={v.label} href={v.href}>
-                    {v.label}
+                    {viewWord(v)}
                   </a>
                 ))}
               </span>

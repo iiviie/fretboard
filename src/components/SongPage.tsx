@@ -1,5 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { View } from '../data/library';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogEntry } from '../lib/songs';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
@@ -23,7 +22,10 @@ import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mi
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSongSync } from './recording';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
-import { score, viewLabel } from '../lib/ugSearch';
+import { bestVersion, viewLabel } from '../lib/ugSearch';
+import { tempoHint, type Related } from '../lib/related';
+import { songViews, type ViewSet } from '../lib/songViews';
+import { useRelated } from './useRelated';
 import Sheet from './Sheet';
 import SongHeader from './SongHeader';
 import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
@@ -107,20 +109,26 @@ export default function SongPage({ source }: { source: Source }) {
   );
 }
 
-/** chords / tab / bass… : a catalog song's checked views, else the best UG version of each kind. */
-function viewsFor(song: Song, href: string, entry: CatalogEntry | null): View[] {
-  // Another version of a catalog song: keep its links, but point this view here.
-  if (entry) return entry.views.map((v) => (v.label === viewLabel(song.type) ? { ...v, href } : v));
-  if (song.source.kind !== 'ug') return [];
-  const best = new Map<string, { url: string; s: number }>();
-  for (const v of song.source.versions) {
-    const label = viewLabel(v.type);
-    const s = v.url === song.source.url ? Infinity : score(v);
-    if (!best.has(label) || s > best.get(label)!.s) best.set(label, { url: v.url, s });
+/**
+ * The song's set of views (src/lib/songViews.ts): a catalog song's checked views, UG's best of
+ * each kind (the search's own picks, /api/related, so the search row shows the same; this page's
+ * own versions only until that answers, or when it couldn't), and the Songsterr transcription.
+ * This page's kind points here.
+ */
+function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Related | null): ViewSet {
+  const ug = new Map((rel?.views ?? []).map((v) => [v.label as string, v.url]));
+  if (song.source.kind === 'ug' && !rel?.views.length) {
+    const byKind = new Map<string, typeof song.source.versions>();
+    for (const v of song.source.versions) byKind.set(viewLabel(v.type), [...(byKind.get(viewLabel(v.type)) ?? []), v]);
+    for (const [label, list] of byKind) if (!ug.has(label)) ug.set(label, bestVersion(list).url);
   }
-  return ['chords', 'tab', 'bass', 'ukulele']
-    .filter((l) => best.has(l))
-    .map((label) => ({ label, href: hrefFor.ug(best.get(label)!.url), from: 'ultimate guitar' }));
+  return songViews({
+    title: song.title,
+    entry,
+    ug: [...ug].map(([label, url]) => ({ label, url })),
+    songsterr: rel?.songsterr ?? null,
+    current: { href, label: viewLabel(song.type) },
+  });
 }
 
 const noop = () => {};
@@ -148,7 +156,13 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // pipeline's chords.displayTranspose); the reader's own transposing ([ ]) is on top of that.
   const [baseShift, setBaseShift] = useState(0);
   const shift = baseShift + prefs.transpose + (song.capo - capo);
-  const bpm = prefs.bpm ?? song.bpm;
+  // The song's one tempo (/api/related: Songsterr's, a voted sheet's strumming…), the same on every
+  // view; this page's own until it answers. Yours when you've set one.
+  const rel = useRelated(song.source.kind === 'ug' ? song.artist : null, song.title);
+  const songTempo = rel?.tempo ?? null;
+  const songBpm = songTempo?.bpm ?? song.bpm;
+  const bpmGuess = songTempo ? songTempo.guess : !!song.bpmGuess;
+  const bpm = prefs.bpm ?? songBpm;
   const shapeKey = song.key ? transposeKey(song.key, shift) : null;
   const soundingKey = shapeKey ? transposeKey(shapeKey, capo) : null;
   const flats = prefersFlats(shapeKey);
@@ -209,7 +223,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const dragging = useDropFile(!!synced.entry, synced.addRecording);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
-  const views = useMemo(() => viewsFor(song, href, synced.entry), [song, href, synced.entry]);
+  const views = useMemo(() => viewsFor(song, href, synced.entry, rel), [song, href, synced.entry, rel]);
   // A catalog song keeps its name there, on every view (a film song's sheet names "Misc Soundtrack").
   const title = synced.entry?.title ?? song.title;
   const artist = synced.entry?.artist ?? song.artist;
@@ -625,7 +639,13 @@ function SongView({ song, href }: { song: Song; href: string }) {
     folded && `capo ${capo || 'none'}`,
     // Otherwise the key lives in the setup; mention it here only when it's a guess.
     !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
-    useRec && sync ? `${Math.round(sync.tempo)} bpm` : `${song.bpm} bpm`,
+    useRec && sync ? (
+      `${Math.round(sync.tempo)} bpm`
+    ) : (
+      <Hint key="tempo" text={tempoHint(songTempo)} side="bottom">
+        <span className={bpmGuess ? 'tempo-guess' : undefined}>{`${bpmGuess ? '~' : ''}${songBpm} bpm`}</span>
+      </Hint>
+    ),
     useRec && sync && shownState.meta,
     baseShift !== 0 && 'transposed to match the recording',
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
@@ -920,7 +940,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
         <p className="facts">
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
-          {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.join(' · ')}
+          {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>)}
           {!dragging && statusShown && <StatusNote shown={statusShown} />}
         </p>
         {!wide && tip && !more && (
@@ -976,7 +996,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
-            <Tempo bpm={bpm} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+            <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
           )
         }
         timeline={timeline}

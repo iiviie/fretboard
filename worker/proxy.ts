@@ -5,7 +5,8 @@
  * that failed only 10 minutes). Large answers (a score, a Songsterr part) are passed through as
  * text, never parsed and written out again: the free plan gives a request 10 ms of CPU.
  */
-import { flatScoreText, getTab, HttpError, search, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { flatScoreText, getTab, HttpError, search, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { trimHits } from '../src/lib/related';
 import { isUgUrl, normalizeUgUrl } from '../src/lib/ugUrl';
 import { related, relatedKey, relatedQuery } from '../server/related';
 import { error, jsonText } from './http';
@@ -57,6 +58,9 @@ export function proxied(u: URL): Proxied | Response | null {
         },
       };
     }
+    case '/api/songsterr/hits':
+      if (!q) return error(400, 'Missing q');
+      return { key: `songsterr-hits?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(trimHits(await songsterrHits(q))) };
     case '/api/songsterr/search':
       if (!q) return error(400, 'Missing q');
       return { key: `songsterr-search?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(await songsterrSearch(q)) };

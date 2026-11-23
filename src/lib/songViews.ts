@@ -1,0 +1,101 @@
+/**
+ * One song's set of views, the same wherever you meet it (a search row, the chords page, a UG tab
+ * page, the Songsterr page): the guitar views first (chords, tab, full tab), the rest (bass,
+ * ukulele, other transcriptions) folded under "more". Pure: the pages and the search page build
+ * it from what they know (a catalog entry's checked views, UG's best version of each kind, the
+ * Songsterr transcription from src/lib/related.ts).
+ */
+import { hrefFor } from './routes';
+
+export interface ViewLink {
+  /** What it says: chords, tab, full tab, bass, ukulele, or what another transcription adds ("acoustic"). */
+  label: string;
+  href: string;
+  /** Said on hover. */
+  hint: string;
+  /** How the "more" list names it, when that needs more than the label ("full tab · acoustic"). */
+  menu?: string;
+}
+
+export interface ViewSet {
+  main: ViewLink[];
+  more: ViewLink[];
+}
+
+export interface SongsterrView {
+  id: number;
+  title: string;
+  others: { id: number; title: string }[];
+  machine?: boolean;
+}
+
+export interface ViewsInput {
+  /** The song's own title, to name its other transcriptions by what they add ("(Acoustic)" → "acoustic"). */
+  title: string;
+  /** A catalog song's checked views (chords from UG; tab from Songsterr or flat.io). */
+  entry?: { views: { label: string; href: string; from: string }[] } | null;
+  /** UG's best version of each kind: chords, tab, bass, ukulele. */
+  ug: { label: string; url: string }[];
+  songsterr: SongsterrView | null;
+  /** The page this set is shown on: the link of its kind points here (and is lit), and shows even when it'd be folded. */
+  current?: { href: string; label: string } | null;
+}
+
+const UG_HINT: Record<string, string> = {
+  chords: 'The chord sheet, from Ultimate Guitar.',
+  tab: 'A guitar tab in text, from Ultimate Guitar.',
+  bass: 'A bass tab, from Ultimate Guitar.',
+  ukulele: 'Ukulele chords, from Ultimate Guitar.',
+};
+
+const FULL_HINT = 'Songsterr’s full transcription: every instrument in real rhythm. Choose lead, rhythm, acoustic or bass there.';
+const MACHINE_HINT = 'Songsterr’s machine transcription: every instrument in real rhythm, but made by a program, so it may be rough.';
+
+/** Words only, for naming what a transcription's title adds. */
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}&']+/gu, ' ').trim();
+
+/** What another transcription's title adds to the song's ("Hotel California (Live 1977)" → "live 1977"). */
+export function otherLabel(title: string, songTitle: string): string {
+  const t = words(title);
+  const b = words(songTitle);
+  const rest = t.startsWith(b) ? t.slice(b.length).trim() : t;
+  return rest || t;
+}
+
+/** The label a catalog view goes by: its transcription is the "full tab". */
+export function viewWord(v: { label: string; href: string }): string {
+  return v.label === 'tab' && /^#\/(songsterr|score)\//.test(v.href) ? 'full tab' : v.label;
+}
+
+export function songViews(o: ViewsInput): ViewSet {
+  const ug = new Map(o.ug.map((v) => [v.label, v.url]));
+  const entry = new Map((o.entry?.views ?? []).map((v) => [viewWord(v), v]));
+  const main: ViewLink[] = [];
+  const more: ViewLink[] = [];
+
+  const chords = entry.get('chords')?.href ?? (ug.has('chords') ? hrefFor.ug(ug.get('chords')!) : null);
+  if (chords) main.push({ label: 'chords', href: chords, hint: entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
+  // A catalog song's own "tab" is the UG text tab only when it isn't a transcription.
+  const tab = entry.get('tab')?.href ?? (ug.has('tab') ? hrefFor.ug(ug.get('tab')!) : null);
+  if (tab) main.push({ label: 'tab', href: tab, hint: UG_HINT.tab });
+  const full = entry.get('full tab');
+  if (full) main.push({ label: 'full tab', href: full.href, hint: full.from === 'flat.io' ? 'A full transcription on flat.io, in real rhythm.' : FULL_HINT });
+  else if (o.songsterr) main.push({ label: 'full tab', href: hrefFor.songsterr(o.songsterr.id), hint: o.songsterr.machine ? MACHINE_HINT : FULL_HINT });
+
+  for (const label of ['bass', 'ukulele']) if (ug.has(label)) more.push({ label, href: hrefFor.ug(ug.get(label)!), hint: UG_HINT[label] });
+  for (const t of o.songsterr?.others ?? []) more.push({ label: otherLabel(t.title, o.title), menu: `full tab · ${otherLabel(t.title, o.title)}`, href: hrefFor.songsterr(t.id), hint: `Another full transcription on Songsterr: “${t.title}”.` });
+
+  // Nothing guitar-first (a ukulele-only song): what there is shows in the row, not behind "more".
+  if (!main.length) main.push(...more.splice(0));
+
+  // This page: its kind points here, lit; a folded kind (or a page the set doesn't know) shows at the end of the row.
+  const c = o.current;
+  if (c) {
+    const at = main.findIndex((v) => v.label === c.label);
+    const folded = more.findIndex((v) => v.label === c.label || v.href === c.href);
+    if (at >= 0) main[at] = { ...main[at], href: c.href };
+    else if (folded >= 0) main.push({ ...more.splice(folded, 1)[0], href: c.href });
+    else main.push({ label: c.label, href: c.href, hint: UG_HINT[c.label] ?? FULL_HINT });
+  }
+  return { main, more };
+}

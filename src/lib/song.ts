@@ -27,6 +27,8 @@ export interface Song {
   tuningName: string;
   tuning: number[];
   bpm: number;
+  /** Nothing on the page said a tempo: `bpm` is a guess (the page asks /api/related for the song's own). */
+  bpmGuess?: boolean;
   beatsPerBar: number;
   difficulty: string;
   rating: number;
@@ -34,7 +36,7 @@ export interface Song {
   sections: Section[];
   shapes: Record<string, Shape>;
   strumming: StrumPattern[];
-  source: { kind: 'demo' } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string }[] };
+  source: { kind: 'demo' } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[] };
   /** For demo songs we can't play a recording of; true for public-domain tunes. */
   demo?: boolean;
 }
@@ -75,7 +77,7 @@ export interface RawTab {
   content: string;
   applicature: Record<string, any[]>;
   strummings: any[];
-  versions: { url: string; version: number; rating: number; votes: number; type: string }[];
+  versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[];
 }
 
 const STANDARD_NAME: Record<Instrument, string> = { guitar: 'E A D G B E', ukulele: 'G C E A', bass: 'E A D G' };
@@ -102,7 +104,8 @@ export function songFromUG(raw: RawTab): Song {
     }));
   // Song.key is in the shapes' terms; UG's tonality is usually the sounding key (see sheetKey).
   const { key, fromSource } = sheetKey(raw.key, raw.capo || 0, detectKey(uniqueChordsInOrder(sections)));
-  const bpm = strumming.find((s) => s.bpm)?.bpm ?? 90;
+  const strumBpm = strumming.find((s) => s.bpm)?.bpm;
+  const bpm = strumBpm ?? 90;
   const triple = strumming[0] && strumming[0].strokes.length % 3 === 0 && strumming[0].strokes.length % 4 !== 0;
   return {
     id: raw.url,
@@ -116,6 +119,7 @@ export function songFromUG(raw: RawTab): Song {
     tuningName,
     tuning,
     bpm,
+    bpmGuess: !strumBpm,
     beatsPerBar: triple ? 3 : 4,
     difficulty: raw.difficulty,
     rating: raw.rating,

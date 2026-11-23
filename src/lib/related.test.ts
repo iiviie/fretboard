@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { searchHits } from '../../server/sources';
-import { bestTempo, chordSheets, GUESS_BPM, partPicks, partRole, relatedSongsterr, songsterrMatch, songsterrParts, songsterrTempo, strummingTempo, textTempo, ugViews, type SongsterrHit } from './related';
-import { groupHits } from './ugSearch';
+import { chooseTempo, chordSheets, GUESS_BPM, partPicks, partRole, relatedSongsterr, songsterrMatch, songsterrParts, songsterrTempo, strummingTempo, textTempo, ugViews, type SongsterrHit } from './related';
+import { bestVersion, groupHits } from './ugSearch';
 
 // Real answers captured on 2026-11-23 and trimmed to the fields read (no lyrics, no tab text).
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -21,6 +21,18 @@ describe('UG views of a song', () => {
     const row = groupHits(hits).find((g) => g.song === 'Hotel California')!;
     expect(row.views.map((v) => v.hit.url)).toEqual(views.map((v) => v.url));
   });
+  it('are the whole studio song: an intro or solo tab, or a live one, only when nothing else is', () => {
+    const hits = ug('ug-search-eagles-hotel-california.json');
+    expect(hits.find((h) => h.url.endsWith('-96835'))).toMatchObject({ part: 'solo', live: false });
+    expect(hits.find((h) => h.url.endsWith('-1403188'))).toMatchObject({ part: '', live: true });
+    // Without the best whole tab, the next whole studio tab, not the solo with more votes (96835).
+    const rest = hits.filter((h) => !h.url.endsWith('-14288'));
+    expect(ugViews(rest, 'Eagles', 'Hotel California').find((v) => v.label === 'tab')?.url).toMatch(/-101548$/);
+    // Only pieces and live versions: the best of those still shows.
+    const pieces = hits.filter((h) => h.type === 'Tabs' && (h.part || h.live));
+    expect(ugViews(pieces, 'Eagles', 'Hotel California').map((v) => v.label)).toEqual(['tab']);
+    expect(bestVersion([{ rating: 5, votes: 900, part: 'intro' }, { rating: 4, votes: 20, part: 'album' }, { rating: 5, votes: 500, live: true }])).toMatchObject({ part: 'album' });
+  });
   it('keep guitar first: chords, tab, then bass and ukulele', () => {
     const views = ugViews(ug('ug-search-oasis-wonderwall.json'), 'Oasis', 'Wonderwall');
     expect(views.map((v) => v.label)).toEqual(['chords', 'tab', 'bass', 'ukulele']);
@@ -30,9 +42,12 @@ describe('UG views of a song', () => {
     expect(ugViews(hits, 'when chai met toast', 'FIREFLY').map((v) => v.label)).toEqual(['chords']);
     expect(ugViews(hits, 'When Chai Met Toast', 'Fireflies')).toEqual([]);
   });
-  it('list the chord sheets best first', () => {
+  it('list the chord sheets most voted first', () => {
     const urls = chordSheets(ug('ug-search-when-chai-met-toast-firefly.json'), 'When Chai Met Toast', 'Firefly');
-    expect(urls.map((u) => u.split('/').pop())).toEqual(['firefly-chords-2319095', 'firefly-chords-5380299']);
+    expect(urls.map((u) => [u.url.split('/').pop(), u.votes])).toEqual([
+      ['firefly-chords-2319095', 10],
+      ['firefly-chords-5380299', 0],
+    ]);
   });
 });
 
@@ -92,6 +107,23 @@ describe('a transcription’s parts', () => {
       ['bass', 'Noel Gallagher | Bass '],
     ]);
   });
+  it('leaves out a machine transcription few guitarists open, and says so when it offers one', () => {
+    const machine = (views: number): SongsterrHit => ({ songId: 9, artist: 'Prateek Kuhad', title: 'Coldmess', tracks: [{ instrument: 'Electric Guitar (jazz)', name: 'Electric Guitar (jazz) (regenerated)', views }, { instrument: 'Drums', name: 'Drums (regenerated)', views: 4 }] });
+    // Cold - Mess on 2026-11-23: its guitar part had 67 views.
+    expect(relatedSongsterr([machine(67)], 'Prateek Kuhad', 'Cold - Mess')).toBeNull();
+    expect(relatedSongsterr([machine(4000)], 'Prateek Kuhad', 'Cold - Mess')).toMatchObject({ id: 9, machine: true });
+    // Songsterr's meta can say so too, with ordinary part names.
+    const hc = ss('songsterr-search-eagles-hotel-california.json');
+    expect(relatedSongsterr(hc, 'Eagles', 'Hotel California')?.machine).toBe(false);
+    expect(relatedSongsterr(hc, 'Eagles', 'Hotel California', true)?.machine).toBe(true);
+    const fewViews = hc.map((h) => ({ ...h, tracks: h.tracks?.map((t) => ({ ...t, views: 10 })) }));
+    expect(relatedSongsterr(fewViews, 'Eagles', 'Hotel California', true)).toBeNull();
+  });
+  it('is none when nothing in it is for guitar or bass', () => {
+    // When Chai Met Toast's "When We Feel Young" on Songsterr: one drums part.
+    const drums: SongsterrHit = { songId: 810949, artist: 'When Chai Met Toast', title: 'When We Feel Young', tracks: [{ instrument: 'Drums', name: 'Drums |', views: 42 }] };
+    expect(relatedSongsterr([drums], 'When Chai Met Toast', 'When We Feel Young')).toBeNull();
+  });
   it('"guitar" when no part says lead or rhythm', () => {
     const parts = songsterrParts({ songId: 1, artist: 'a', title: 'b', tracks: [{ instrument: 'Electric Guitar (jazz)', name: 'Electric Guitar (jazz)', views: 5 }, { instrument: 'Drums', name: 'Drums' }] });
     expect(partPicks(parts)).toEqual([{ label: 'guitar', index: 0 }]);
@@ -122,8 +154,27 @@ describe('tempo', () => {
     expect(textTempo('Tempo 1000')).toBeNull();
     expect(textTempo(undefined)).toBeNull();
   });
-  it('takes the first known tempo in order of trust, else the marked guess', () => {
-    expect(bestTempo([null, { bpm: 73, from: 'strumming' }, { bpm: 90, from: 'text' }])).toEqual({ bpm: 73, from: 'strumming' });
-    expect(bestTempo([null, undefined])).toEqual({ bpm: GUESS_BPM, from: 'guess' });
+  it('trusts Songsterr, then a voted sheet’s strumming, then a written tempo', () => {
+    const ss = { bpm: 73, url: 's' };
+    expect(chooseTempo({ songsterr: ss, strumming: [{ bpm: 80, url: 'u', votes: 900 }] })).toEqual({ bpm: 73, from: 'songsterr', guess: false, url: 's' });
+    // The most voted sheet with a strumming, when 10 or more people voted on it.
+    expect(chooseTempo({ strumming: [{ bpm: 96, url: 'few', votes: 3 }, { bpm: 88, url: 'many', votes: 2525 }] })).toMatchObject({ bpm: 88, from: 'strumming', guess: false, url: 'many', votes: 2525 });
+    // A written tempo before a sheet few voted on.
+    expect(chooseTempo({ strumming: [{ bpm: 96, url: 'few', votes: 3 }], text: [{ bpm: 76, url: 't' }] })).toMatchObject({ bpm: 76, from: 'text', guess: false });
+  });
+  it('shows a sheet few voted on as a guess, and nothing as ~90', () => {
+    // Firefly: the only strumming is on a sheet nobody voted on.
+    expect(chooseTempo({ strumming: [{ bpm: 140, url: 'f', votes: 0 }] })).toEqual({ bpm: 140, from: 'strumming', guess: true, url: 'f', votes: 0 });
+    expect(chooseTempo({})).toEqual({ bpm: GUESS_BPM, from: 'guess', guess: true });
+  });
+  it('halves a double-time tempo when another source has the half', () => {
+    expect(chooseTempo({ strumming: [{ bpm: 146, url: 'a', votes: 50 }], text: [{ bpm: 73, url: 't' }] })).toMatchObject({ bpm: 73, from: 'strumming', halved: true });
+    expect(chooseTempo({ strumming: [{ bpm: 174, url: 'a', votes: 50 }, { bpm: 88, url: 'b', votes: 4 }] })).toMatchObject({ bpm: 87, halved: true });
+    // Fast songs stay fast when nothing says half.
+    expect(chooseTempo({ strumming: [{ bpm: 170, url: 'a', votes: 50 }], text: [{ bpm: 120, url: 't' }] })).toMatchObject({ bpm: 170 });
+    // A tempo too unsure to show can still say so (Cold - Mess: a 123-vote sheet's 150, its machine transcription's 74).
+    expect(chooseTempo({ strumming: [{ bpm: 150, url: 'a', votes: 123 }], witnesses: [74] })).toMatchObject({ bpm: 75, halved: true, guess: false });
+    // Songsterr's own tempo is never halved.
+    expect(chooseTempo({ songsterr: { bpm: 150, url: 's' }, strumming: [{ bpm: 75, url: 'a', votes: 50 }] })).toMatchObject({ bpm: 150, from: 'songsterr' });
   });
 });

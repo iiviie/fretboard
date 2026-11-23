@@ -298,14 +298,15 @@ export function Player({
 }
 
 /** The synth's tempo: − 112 bpm +. */
-export function Tempo({ bpm, onBpm, label = 'bpm' }: { bpm: number; onBpm: (b: number) => void; label?: string }) {
+export function Tempo({ bpm, onBpm, label = 'bpm', guess = false, source }: { bpm: number; onBpm: (b: number) => void; label?: string; guess?: boolean; source?: string }) {
   return (
-    <Hint title="tempo" text="How fast the synth plays, in beats per minute. − and + change it by 5." side="top">
+    <Hint title="tempo" text={<>How fast the synth plays, in beats per minute. − and + change it by 5.{source && <> {source}</>}</>} side="top">
       <span className="tempo">
         <button className="text-btn" onClick={() => onBpm(bpm - 5)} aria-label="Slower">
           −
         </button>
-        <span>
+        <span className={guess ? 'tempo-guess' : undefined}>
+          {guess && '~'}
           {bpm}
           <small> {label}</small>
         </span>

@@ -547,6 +547,52 @@ kbd {
   border-bottom-color: var(--accent);
 }
 
+/* The views, and under them a transcription's parts (lead · rhythm · acoustic · bass), right-aligned. */
+.views-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* "more ⌄": the version picker's select, quiet as the views around it (not bold, not lit). */
+.view-more .select {
+  height: auto;
+  padding: 0 13px 0 0;
+  /* As wide as "more", not as its longest option. */
+  width: calc(4ch + 13px);
+  field-sizing: content;
+  text-align: left;
+  text-align-last: left;
+  color: var(--sub);
+  font: inherit;
+  opacity: 0.85;
+}
+
+.view-more {
+  color: var(--sub);
+}
+
+.view-more:hover .select {
+  color: var(--text);
+  opacity: 1;
+}
+
+.views.parts {
+  justify-content: flex-end;
+}
+
+/* "more": quieter than the views, its chevron turning when open; what it unfolds stays dim. */
+.views.parts {
+  font-size: 12px;
+  gap: 14px;
+}
+
+/* A guessed tempo: the "~" and the number a shade quieter. */
+.tempo-guess {
+  opacity: 0.8;
+}
+
 .config {
   display: flex;
   flex-wrap: wrap;

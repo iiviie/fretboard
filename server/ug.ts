@@ -7,8 +7,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
 import { refuse, songsApi } from './songs/routes';
 import { promoting } from './songs/promote';
-import { flatScore, getTab, HttpError, search, songsterr, songsterrSearch, youtube } from './sources';
+import { flatScore, getTab, HttpError, search, songsterr, songsterrHits, songsterrSearch, youtube } from './sources';
 import { related, relatedQuery } from './related';
+import { trimHits } from '../src/lib/related';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
 
 // The upstream readers live in ./sources (runtime-neutral, shared with the Cloudflare Worker).
@@ -52,6 +53,12 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       // A song's other views (UG chords / tab / bass / ukulele, the Songsterr transcription) and its tempo.
       const { artist, song } = relatedQuery(u.searchParams.get('artist'), u.searchParams.get('song'));
       return send(res, 200, await related(artist, song));
+    }
+    if (u.pathname === '/api/songsterr/hits') {
+      // Songsterr's search with each song's parts: the search page matches its rows as /api/related does.
+      const q = (u.searchParams.get('q') ?? '').trim();
+      if (!q) return send(res, 400, { error: 'Missing q' });
+      return send(res, 200, trimHits(await songsterrHits(q)));
     }
     if (u.pathname === '/api/songsterr/search') {
       const q = (u.searchParams.get('q') ?? '').trim();
