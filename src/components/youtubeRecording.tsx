@@ -165,6 +165,7 @@ export interface YouTubeVideo {
 
 /** How long YouTube may take to load a player before the page gives up on it. */
 const READY_TIMEOUT = 20_000;
+const NO_ANSWER = 'YouTube didn’t answer';
 
 export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0) {
   const player = useRef<YTPlayer | null>(null);
@@ -230,7 +231,7 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
       setFailed({ id: videoId, why });
       setPlaying(false);
     };
-    const timeout = setTimeout(() => !isReady.current && fail('YouTube didn’t answer'), READY_TIMEOUT);
+    const timeout = setTimeout(() => !isReady.current && fail(NO_ANSWER), READY_TIMEOUT);
 
     const onState = (e: YTEvent<number>) => {
       if (!alive) return;
@@ -292,6 +293,8 @@ export function useYouTubeRecording(videoId: string | null, fallbackDuration = 0
               if (!alive) return;
               isReady.current = true;
               clearTimeout(timeout);
+              // Slow, not broken: a player that answers after all takes over from the synth again.
+              setFailed((f) => (f?.why === NO_ANSWER ? null : f));
               const p = e.target;
               const d = p.getDuration();
               if (d > 0) setDuration(d);
