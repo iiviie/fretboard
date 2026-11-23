@@ -8,13 +8,14 @@ import { useMemoryCache } from './sources';
 const fixture = (name: string) => readFileSync(new URL(`../src/lib/fixtures/${name}`, import.meta.url), 'utf8');
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 const ugPage = (data: unknown) => `<html><div class="js-store" data-content="${escape(JSON.stringify({ store: { page: { data } } }))}"></div></html>`;
-const sheet = (content: string, strummings: unknown[] = []) =>
-  ugPage({ tab: { song_name: 'x', artist_name: 'y', type: 'Chords' }, tab_view: { wiki_tab: { content }, strummings, meta: {} } });
+const sheet = (content: string, strummings: unknown[] = [], votes = 0) =>
+  ugPage({ tab: { song_name: 'x', artist_name: 'y', type: 'Chords', votes }, tab_view: { wiki_tab: { content }, strummings, meta: {} } });
 
 interface World {
   ugSearch: string | number;
   ssSearch: string | number;
   part?: string | number;
+  ai?: boolean;
   pages?: Record<string, string>;
 }
 
@@ -29,7 +30,7 @@ function serve(w: World) {
       return reply(typeof w.ugSearch === 'number' ? w.ugSearch : ugPage({ results: JSON.parse(w.ugSearch).results, pagination: { total: 1 } }));
     if (url.startsWith('https://www.songsterr.com/api/songs')) return reply(typeof w.ssSearch === 'number' ? w.ssSearch : JSON.stringify(JSON.parse(w.ssSearch).hits));
     const meta = /songsterr\.com\/api\/meta\/(\d+)$/.exec(url);
-    if (meta) return reply(JSON.stringify({ revisionId: 9, image: 'img', popularTrackGuitar: 3, tracks: Array.from({ length: 13 }, () => ({})) }));
+    if (meta) return reply(JSON.stringify({ revisionId: 9, image: 'img', aiGenerated: !!w.ai, popularTrackGuitar: 3, tracks: Array.from({ length: 13 }, () => ({})) }));
     if (url.includes('cloudfront.net/')) return reply(w.part ?? 404);
     const page = w.pages?.[url];
     return reply(page ?? 404);
@@ -54,48 +55,54 @@ describe('a song’s related views', () => {
     serve({ ...HC, part: fixture('songsterr-part-447-3.json'), pages: { [HC_CHORDS]: sheet('made up', [{ bpm: 80, measures: [] }]) } });
     const r = await related('Eagles', 'Hotel California');
     expect(r.views.map((v) => v.label)).toEqual(['chords', 'tab']);
-    expect(r.songsterr).toMatchObject({ id: 447, defaultPart: 3 });
+    expect(r.songsterr).toMatchObject({ id: 447, defaultPart: 3, machine: false });
     // Songsterr's tempo before the sheet's strumming.
-    expect(r.tempo).toEqual({ bpm: 73, from: 'songsterr', url: 'https://www.songsterr.com/a/wsa/song-tab-s447' });
+    expect(r.tempo).toEqual({ bpm: 73, from: 'songsterr', guess: false, url: 'https://www.songsterr.com/a/wsa/song-tab-s447' });
     expect(r.partial).toBeUndefined();
     // Two searches, Songsterr's song and one part, and the best chord sheet (asked for at once).
     expect(asked).toHaveLength(5);
     expect(asked.filter((u) => u.includes('ultimate-guitar.com/tab/'))).toEqual([HC_CHORDS]);
   });
 
-  it('no Songsterr: the next chord sheet’s strumming', async () => {
+  it('says when Songsterr’s meta calls the transcription a machine’s', async () => {
+    serve({ ...HC, ai: true, part: fixture('songsterr-part-447-3.json'), pages: {} });
+    // Its guitar parts are opened by many: offered, marked.
+    expect((await related('Eagles', 'Hotel California')).songsterr).toMatchObject({ id: 447, machine: true });
+  });
+
+  it('no Songsterr: a sheet nobody voted on gives only a guess', async () => {
     serve({ ...FIREFLY, pages: { [FF1]: sheet('made up, no tempo'), [FF2]: sheet('made up', [{ bpm: 140, measures: [] }]) } });
     const r = await related('When Chai Met Toast', 'Firefly');
     expect(r.songsterr).toBeNull();
     expect(r.views.map((v) => v.label)).toEqual(['chords']);
-    expect(r.tempo).toEqual({ bpm: 140, from: 'strumming', url: FF2 });
+    expect(r.tempo).toEqual({ bpm: 140, from: 'strumming', guess: true, url: FF2, votes: 0 });
     expect(asked.some((u) => u.includes('songsterr.com/api/meta'))).toBe(false);
   });
 
   it('no strumming anywhere: a tempo written in a sheet', async () => {
     serve({ ...FIREFLY, pages: { [FF1]: sheet('Capo 2\nTempo: 76\n'), [FF2]: sheet('nothing') } });
-    expect((await related('When Chai Met Toast', 'Firefly')).tempo).toEqual({ bpm: 76, from: 'text', url: FF1 });
+    expect((await related('When Chai Met Toast', 'Firefly')).tempo).toEqual({ bpm: 76, from: 'text', guess: false, url: FF1 });
   });
 
   it('nothing known: the guess, marked as one', async () => {
     serve({ ...FIREFLY, pages: { [FF1]: sheet('nothing'), [FF2]: sheet('nothing') } });
     const r = await related('When Chai Met Toast', 'Firefly');
-    expect(r.tempo).toEqual({ bpm: 90, from: 'guess' });
+    expect(r.tempo).toEqual({ bpm: 90, from: 'guess', guess: true });
     expect(r.partial).toBeUndefined();
   });
 
   it('a source that fails: what the others know, marked partial (kept only briefly)', async () => {
-    serve({ ...HC, part: 500, pages: { [HC_CHORDS]: sheet('made up', [{ bpm: 73, measures: [] }]), [HC_TAB]: sheet('made up') } });
+    serve({ ...HC, part: 500, pages: { [HC_CHORDS]: sheet('made up', [{ bpm: 73, measures: [] }], 40981), [HC_TAB]: sheet('made up') } });
     const r = await related('Eagles', 'Hotel California');
     expect(r.songsterr?.id).toBe(447);
-    expect(r.tempo).toEqual({ bpm: 73, from: 'strumming', url: HC_CHORDS });
+    expect(r.tempo).toMatchObject({ bpm: 73, from: 'strumming', guess: false, url: HC_CHORDS });
     expect(r.partial).toBe(true);
   });
 
   it('a search that finds nothing isn’t a failure', async () => {
     serve({ ugSearch: 404, ssSearch: '{"hits":[]}' });
     const r = await related('Nobody', 'Nothing');
-    expect(r).toMatchObject({ views: [], songsterr: null, tempo: { bpm: 90, from: 'guess' } });
+    expect(r).toMatchObject({ views: [], songsterr: null, tempo: { bpm: 90, from: 'guess', guess: true } });
     expect(r.partial).toBeUndefined();
   });
 

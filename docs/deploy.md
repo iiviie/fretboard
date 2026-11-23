@@ -148,13 +148,17 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
 - `GET /api/related?artist=&song=` → a song's other views, from `server/related.ts` (shared with
   `server/ug.ts`; the deciding is pure, in `src/lib/related.ts`): `{ v, artist, song, views,
   songsterr, tempo, partial? }`. `views` is UG's best version of each kind (chords, tab, bass,
-  ukulele), the search page's row for the song; `songsterr` the plain Songsterr transcription with
-  its parts and `picks` (lead / rhythm / acoustic / guitar / bass → part index), or null; `tempo`
-  `{ bpm, from: songsterr|strumming|text|guess, url? }`. Cached a day under the song's normalised
-  names (`related?k=v1|artist|song`), only 10 minutes when a source failed (`partial: true`). A miss
-  makes at most 7 upstream reads: UG and Songsterr searches, Songsterr's song and one part (only
-  its tempo slice parsed), and up to three UG pages while no tempo is known. 400 without both names
-  or with one over 200 characters.
+  ukulele; whole studio versions before live ones and intro/solo pieces), the search page's row
+  for the song; `songsterr` the plain Songsterr transcription with its parts, `picks` (lead / rhythm
+  / acoustic / guitar / bass → part index) and `machine` (Songsterr's machine transcription: offered
+  only when its most opened guitar part has 1,000 views), or null; `tempo` `{ bpm, from:
+  songsterr|strumming|text|guess, guess, url?, votes?, halved? }`: Songsterr's marker, else the most
+  voted sheet's strumming (a guess under 10 votes), a tempo written in a sheet, else 90 (a guess);
+  above ~140 halved when another source says half. Cached a day under the song's normalised names
+  (`related?k=v2|artist|song`), only 10 minutes when a source failed (`partial: true`). A miss makes
+  at most 7 upstream reads: UG and Songsterr searches, Songsterr's song and one part (only its
+  tempo slice parsed), and up to three UG pages while the tempo isn't settled. 400 without both
+  names or with one over 200 characters.
 - `/api/mix/*` → 410 `{ error: 'mixes are made in your browser now' }`. Unknown `/api/*` → 404 JSON.
 
 jobView = the stored `view` (the local `Job` minus `pid` and `request`, with the row's `state`,
