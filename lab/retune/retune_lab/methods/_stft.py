@@ -104,14 +104,26 @@ def fit(y: np.ndarray, n: int) -> np.ndarray:
     return np.concatenate([y, np.zeros(n - len(y), y.dtype)])
 
 
-def finish(y: np.ndarray, n: int) -> np.ndarray:
-    """Exact length, float32, and never above full scale (a whole-signal gain only if the peak would clip)."""
-    y = fit(np.asarray(y, np.float64), n)
-    y = np.nan_to_num(y)
-    peak = float(np.max(np.abs(y))) if len(y) else 0.0
-    if peak > 0.999:
-        y = y * (0.999 / peak)
-    return y.astype(np.float32)
+def finish(y: np.ndarray, n: int, sr: int = 44100) -> np.ndarray:
+    """Exact length, float32, and never above full scale.
+
+    A shift changes the partials' relative phases, so the crest factor changes: a clipped (flat-topped) laptop
+    take can come out with peaks above 1.0. Only those peaks are pulled down, by a look-ahead peak limiter
+    (gain held for +-10 ms around each over, smoothed over 10 ms), so the loudness is otherwise untouched."""
+    y = fit(np.nan_to_num(np.asarray(y, np.float64)), n)
+    return limit(y, sr).astype(np.float32)
+
+
+def limit(y: np.ndarray, sr: int = 44100, ceiling: float = 0.98) -> np.ndarray:
+    a = np.abs(y)
+    if len(y) == 0 or a.max() <= ceiling:
+        return y
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+
+    g = np.minimum(1.0, ceiling / np.maximum(a, 1e-12))
+    g = minimum_filter1d(g, size=2 * int(0.010 * sr) + 1, mode="nearest")
+    g = uniform_filter1d(g, size=int(0.010 * sr) | 1, mode="nearest")
+    return np.clip(y * g, -ceiling, ceiling)
 
 
 def onset_frames(mag: np.ndarray, sr: int, hop_s: float, fmin: float = 1500.0, thresh_db: float = 6.0) -> np.ndarray:

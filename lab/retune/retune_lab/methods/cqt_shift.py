@@ -231,7 +231,7 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     if r <= 0:
         Y += X * hpw
     y = np.fft.irfft(Y, L)[pad : pad + n]
-    return _stft.finish(y, n)
+    return _stft.finish(y, n, sr)
 
 
 def attacks(mag, centres, sr, H):

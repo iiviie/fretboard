@@ -63,4 +63,4 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     harm = importlib.import_module(f"{__package__}.{p['harmonic']}")
     yh = np.asarray(harm.shift(xh.astype(np.float32), sr, semitones), np.float64)
     yp = _stft.resample_back(ola_stretch(np.asarray(xp, np.float64), alpha, p["grain"], p["grain_hop"]), alpha, len(x))
-    return _stft.finish(yh + yp, len(x))
+    return _stft.finish(yh + yp, len(x), sr)

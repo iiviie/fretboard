@@ -130,4 +130,4 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
     x = np.asarray(x, np.float64)
     alpha = 2.0 ** (semitones / 12.0)
     y = stretch(x, alpha, p["n_fft"], p["hop"], p["tol_db"], p["seed"])
-    return _stft.finish(_stft.resample_back(y, alpha, len(x)), len(x))
+    return _stft.finish(_stft.resample_back(y, alpha, len(x)), len(x), sr)
