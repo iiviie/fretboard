@@ -430,6 +430,21 @@ What makes two builds of one recipe the same:
 
 Measured (2026-11-23, 4 threads, branch `htdemucs-rs`): the four test songs rebuilt from their recipes and cached recordings give **every verdict and gate verdict of the committed reports**; chord numbers and tab bar times are identical, and the tab attack gates move a little (onsetWithin60ms Aerials 0.778 → 0.794, Nirvana 0.836 → 0.843, Never Too Late 0.128 → 0.138; kick/snare tempo ratios +0.1–0.25; kick/snare McNemar z Aerials 15.56 → 15.72, Never Too Late 6.07 → 6.16, but The Man Who Sold the World **down**, 2.03 → 1.79, failing its threshold of 3 either way). A control build with Python Demucs on the CPU (mp3 as today) reproduces the committed numbers, so those moves are the mp3 delay going, not the separator. The one other difference: Iss Tarah, 1 of 83 chord changes one beat (1.045 s) earlier, with every gate number the same: the harmonic stem differs from Demucs' by at most 2 LSB on 0.3% of samples, enough to tip a near-tie in the chord path (the same effect as GPU vs CPU on First Love). The evaluation set with htdemucs-rs: every expectation holds (17 requests). Split time on an M1 Pro at 4 threads: 150–220 s per split for a 3.5–5.5 min song (Python Demucs on 4 CPU threads: 320–830 s; on the Apple GPU: 40–125 s).
 
+#### Ensemble: `FRETBOARD_SEPARATOR=rust-ensemble`
+
+One htdemucs-rs run (`-n ensemble`, `FRETBOARD_ENSEMBLE_SHIFTS`, default 0) on the ffmpeg decode makes **both** stem sets: htdemucs and htdemucs_6s averaged - vocals, drums and bass the mean of the two models; the 4-stem "other" the mean of htdemucs' other and 6s' guitar + piano + other; the 6-stem set keeps 6s' own guitar and piano, with "other" what makes the two views agree. Research round 2 (MUSDB18-HQ, 12 tracks) measured this at shifts 0 above htdemucs at shifts 2 on every stem (vocals +0.37 dB, 12/12 tracks) at about half the CPU of today's two shifts-2 splits.
+
+Measured against `rust` (the same htdemucs-rs build, both models separately at 2 shifts), 4 threads, the four test songs (2026-11-23):
+
+| song | verdicts (chords, tab, recording, stems) | numbers that moved beyond verify's tolerance | separation CPU (s) | peak footprint |
+|---|---|---|---|---|
+| Aerials | same | onset 0.794 → 0.808, kick/snare tempo 3.029 → 3.022, z 15.72 → 15.63; residual of the sum −22.0 → −26.5 dB; 1 of 209 chord changes 348 ms | 451 → 246 | 0.9 → 1.4 GB |
+| The Man Who Sold the World | same | spot bass 0.667 → 0.649; kick/snare tempo 2.757 → 2.935, z 1.79 → 2.32 (still under 3); residual −22.6 → −26.8 dB | 492 → 234 | 1.1 → 1.4 GB |
+| Never Too Late | same | kick/snare tempo 2.875 → 2.913, z 6.16 → 6.46; residual −23.6 → −27.6 dB | 410 → 231 | 0.9 → 1.4 GB |
+| Iss Tarah (no tab) | same | spot rank 0.535 → 0.493, spot bass 0.352 → 0.366 (fails either way); 21 of 83 chord changes moved (up to 2.6 s); residual −19.3 → −24.6 dB | 318 → 322 | 1.3 → 1.4 GB |
+
+Everything else, including chord fit and every tab bar time, is unchanged. The six stems add back up to the recording better than either model's alone (residual 4–5 dB lower). Iss Tarah's chords fail on this sheet either way, and its chord path is unstable: small changes in the harmonic stem move many changes (see the 1 s move under `rust`). A song without a tab doesn't need the 4-stem split, so there the ensemble costs about what the 6-stem split alone did at 2 shifts. The ensemble holds both models' stems at once: ~1.4 GB for a 4-minute song.
+
 ### Still not deterministic
 
 Every report lists these under `tools.nondeterminism`:
