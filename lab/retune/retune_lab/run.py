@@ -1,0 +1,501 @@
+"""Run every pitch-shift method over the corpus, score it, write the leaderboard.
+
+    uv run python -m retune_lab.run [--methods a,b] [--tiers A,B,C,D] [--k 2,4] [--jobs 4] [--no-visqol]
+    uv run python -m retune_lab.run --report-only      # rebuild leaderboard/report from results.json + ratings
+
+Outputs are cached in .cache/retune/out/<method>/ (recomputed when the method's VERSION/PARAMS or the corpus
+change). Writes lab/retune/results/{leaderboard.md,results.json}, the HTML report in .cache/retune/report/ and
+the blind listening page in .cache/retune/listen/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import pickle
+import sys
+import time
+import traceback
+import warnings
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+import numpy as np
+
+from . import paths
+from .audio import SR, fit_length, load_mono, write_wav
+
+GT = "ground_truth"
+warnings.filterwarnings("ignore", category=FutureWarning)  # librosa 1.0 deprecation chatter, in every worker
+
+
+# --------------------------------------------------------------------------------------------- methods
+
+
+def methods_available() -> dict:
+    from .methods import discover
+
+    return discover()
+
+
+def method_kind(name: str, mod=None) -> str:
+    if name == GT:
+        return "ceiling"
+    return "control" if getattr(mod, "CONTROL", False) else "candidate"
+
+
+def method_key(mod) -> str:
+    """Changes whenever the method's declared version or default params change: invalidates cached outputs."""
+    blob = json.dumps({"v": getattr(mod, "VERSION", "1"), "p": getattr(mod, "PARAMS", {})}, sort_keys=True, default=str)
+    return hashlib.sha1(blob.encode()).hexdigest()[:12]
+
+
+# --------------------------------------------------------------------------------------------- per-item work
+
+
+def _item_out(method: str, item: dict, suffix: str = "") -> Path:
+    return paths.out_dir() / method / f"{item['id']}{suffix}.wav"
+
+
+def _ref_path(item: dict) -> Path:
+    return paths.out_dir() / "_ref" / f"{item['id']}.pkl"
+
+
+def _load_notes(item: dict) -> list[dict]:
+    p = paths.corpus_dir() / item["notes"]
+    return json.loads(p.read_text()) if p.exists() else []
+
+
+REF_VERSION = 2  # bump when reference_analysis changes
+
+
+def reference_task(item: dict, corpus_version: int) -> str:
+    from .metrics import reference_analysis
+
+    p = _ref_path(item)
+    if p.exists():
+        try:
+            d = pickle.loads(p.read_bytes())
+            if d.get("_corpus") == corpus_version and d.get("_v") == REF_VERSION:
+                return item["id"]
+        except Exception:
+            pass
+    cd = paths.corpus_dir()
+    x = load_mono(cd / item["input"])
+    gt = load_mono(cd / item["gt"]) if item["gt"] else None
+    ref = reference_analysis(x, gt, _load_notes(item), item["mono"])
+    ref["_corpus"] = corpus_version
+    ref["_v"] = REF_VERSION
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(pickle.dumps(ref))
+    return item["id"]
+
+
+def _produce(method: str, mod, x: np.ndarray, semis: float, out: Path, key: str) -> tuple[np.ndarray, dict]:
+    meta_p = out.with_suffix(".json")
+    if out.exists() and meta_p.exists():
+        meta = json.loads(meta_p.read_text())
+        if meta.get("key") == key and meta.get("n_in") == len(x):
+            return load_mono(out), meta
+    t = time.perf_counter()
+    y = mod.shift(x.copy(), SR, semis)
+    secs = time.perf_counter() - t
+    y = np.asarray(y, dtype=np.float32).reshape(-1)
+    meta = {"key": key, "n_in": len(x), "n_out": len(y), "secs": secs, "finite": bool(np.all(np.isfinite(y)))}
+    y = np.nan_to_num(y)
+    write_wav(out, y)
+    meta_p.write_text(json.dumps(meta))
+    return y, meta
+
+
+def eval_task(method: str, item: dict, with_visqol: bool, corpus_version: int, force: bool) -> dict:
+    """Produce (or reuse) one method's output for one item and score it."""
+    from . import metrics as M
+
+    rec = {"method": method, "item": item["id"], "tier": item["tier"], "k": item["k"], "passage": item["passage"], "has_gt": item["gt"] is not None}
+    try:
+        cd = paths.corpus_dir()
+        x = load_mono(cd / item["input"])
+        gt = load_mono(cd / item["gt"]) if item["gt"] else None
+        ref = pickle.loads(_ref_path(item).read_bytes())
+        notes = _load_notes(item)
+        k = item["k"]
+        if method == GT:
+            if gt is None:
+                return {**rec, "skipped": "no ground truth"}
+            y, meta = gt, {"n_in": len(x), "n_out": len(gt), "secs": 0.0, "finite": True}
+        else:
+            mod = methods_available()[method]
+            key = f"{method_key(mod)}-c{corpus_version}"
+            out = _item_out(method, item)
+            if force:
+                for p in (out, out.with_suffix(".json")):
+                    p.unlink(missing_ok=True)
+            y, meta = _produce(method, mod, x, -float(k), out, key)
+        rec["len_ok"] = meta["n_out"] == meta["n_in"]
+        rec["len_ratio"] = meta["n_out"] / meta["n_in"]
+        rec["finite"] = meta["finite"]
+        rec["rtf"] = meta["secs"] / (len(x) / SR)
+        yf = fit_length(y, len(x))  # a wrong-length output is scored as it would play against the original
+        rec.update(M.score(yf, x, gt, k, notes, item["mono"], ref, with_visqol=with_visqol))
+        if gt is None and method != GT:
+            # round trip: -k then +k, against the input (reported only; identity would ace it)
+            out_rt = _item_out(method, item, ".rt")
+            rt, _ = _produce(method, mod, yf, float(k), out_rt, key)
+            rec.update(M.roundtrip(fit_length(rt, len(x)), x))
+    except Exception as e:
+        rec["error"] = f"{type(e).__name__}: {e}"
+        rec["traceback"] = traceback.format_exc(limit=6)
+    return rec
+
+
+# --------------------------------------------------------------------------------------------- aggregation
+
+# Fixed scales: one unit of penalty is a clearly audible difference. These are set from listening experience,
+# not fitted to any method's results, so adding methods never changes another method's score.
+SCALES = {
+    "pitch": 20.0,  # cents: global pitch offset vs ground truth (or vs the requested shift without it)
+    "note": 20.0,  # cents: median per-note error (monophonic items)
+    "logmel": 3.0,  # dB: mean log-mel difference vs ground truth
+    "envelope": 3.0,  # dB: spectral envelope (body/formants) difference vs ground truth
+    "onset_ms": 10.0,  # ms: onset displacement
+    "onset_corr": 0.2,  # 1 - onset envelope correlation
+    "preecho": 6.0,  # dB of pre-echo beyond the reference's
+    "lufs": 2.0,  # LU loudness change beyond the reference's
+}
+CAP = 10.0  # no single component counts more than this many units
+LENGTH_PENALTY = 10.0
+
+
+def _f(v) -> float | None:
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if np.isfinite(v) else None
+
+
+def penalty(r: dict) -> tuple[float, dict]:
+    """Penalty of one scored item (lower is better) and its components."""
+    c = {}
+    pg = _f(r.get("pitch_gt_cents"))
+    c["pitch"] = abs(pg if pg is not None else (_f(r.get("shift_err_cents")) or 0.0)) / SCALES["pitch"]
+    if _f(r.get("note_cents")) is not None:
+        c["note"] = _f(r["note_cents"]) / SCALES["note"] + 5 * (_f(r.get("note_missing")) or 0)
+    if _f(r.get("logmel_db")) is not None:
+        c["logmel"] = _f(r["logmel_db"]) / SCALES["logmel"]
+    if _f(r.get("envelope_db")) is not None:
+        c["envelope"] = _f(r["envelope_db"]) / SCALES["envelope"]
+    om = _f(r.get("onset_ms"))
+    c["onset"] = (om if om is not None else 50.0) / SCALES["onset_ms"] + 10 * (_f(r.get("onset_miss")) or 0)
+    oc = _f(r.get("onset_corr"))
+    c["onset_corr"] = (1 - (oc if oc is not None else 0)) / SCALES["onset_corr"]
+    c["preecho"] = max(0.0, _f(r.get("preecho_db")) or 0.0) / SCALES["preecho"]
+    c["lufs"] = abs(_f(r.get("lufs_delta")) or 0.0) / SCALES["lufs"]
+    c = {k: min(v, CAP) for k, v in c.items()}
+    total = sum(c.values()) + (0.0 if r.get("len_ok", True) else LENGTH_PENALTY)
+    return total, c
+
+
+LEAD_METRICS = [
+    ("penalty", "penalty ↓", "{:.2f}"),
+    ("pitch_gt_cents", "pitch vs GT ¢", "{:+.0f}"),
+    ("shift_err_cents", "shift err ¢", "{:+.0f}"),
+    ("note_cents", "note ¢", "{:.0f}"),
+    ("logmel_db", "log-mel dB", "{:.2f}"),
+    ("mrstft_db", "MR-STFT dB", "{:.2f}"),
+    ("envelope_db", "envelope dB", "{:.2f}"),
+    ("onset_corr", "onset corr", "{:.3f}"),
+    ("onset_ms", "onset ms", "{:.1f}"),
+    ("preecho_db", "pre-echo dB", "{:+.1f}"),
+    ("lufs_delta", "LUFS Δ", "{:+.1f}"),
+    ("visqol", "ViSQOL", "{:.2f}"),
+    ("roundtrip_logmel_db", "round-trip dB*", "{:.2f}"),
+    ("rtf", "RTF", "{:.3f}"),
+]
+
+
+def aggregate(records: list[dict], methods_meta: dict) -> dict:
+    ok = [r for r in records if "error" not in r and "skipped" not in r]
+    for r in ok:
+        r["penalty"], r["components"] = penalty(r)
+    groups: dict = {}
+
+    def add(key, r):
+        groups.setdefault(key, []).append(r)
+
+    for r in ok:
+        has_gt = r.get("has_gt", r["tier"] in ("A", "B"))
+        for k in (r["k"], "all"):
+            add((r["method"], k, "all"), r)
+            add((r["method"], k, r["tier"]), r)
+            add((r["method"], k, "gt" if has_gt else "nogt"), r)
+    agg = {}
+    metric_keys = sorted({m for r in ok for m, v in r.items() if isinstance(v, (int, float)) and not isinstance(v, bool)} - {"k"})
+    for (m, k, scope), rs in groups.items():
+        d = {"n": len(rs)}
+        for mk in metric_keys:
+            vals = [_f(r.get(mk)) for r in rs]
+            vals = [v for v in vals if v is not None]
+            if vals:
+                d[mk] = float(np.mean(vals))
+        d["len_ok"] = all(r.get("len_ok", True) for r in rs)
+        comp = {}
+        for r in rs:
+            for ck, cv in r["components"].items():
+                comp.setdefault(ck, []).append(cv)
+        d["components"] = {ck: float(np.mean(v)) for ck, v in comp.items()}
+        agg.setdefault(m, {}).setdefault(str(k), {})[scope] = d
+    return agg
+
+
+def control_checks(agg: dict) -> list[dict]:
+    """The metric set must rank: ground truth > a plausible shift > wrong-amount shifts and identity."""
+    checks = []
+
+    def get(m, k, scope, key="penalty"):
+        return agg.get(m, {}).get(str(k), {}).get(scope, {}).get(key)
+
+    def check(name, cond, detail):
+        checks.append({"check": name, "pass": bool(cond), "detail": detail})
+
+    base = "librosa_pv"
+    bad = ["identity", "wrong_less", "wrong_more", "resample"]
+    for k in sorted({k for m in agg for k in agg[m] if k != "all"}, key=int):
+        g, b = get(GT, k, "gt"), get(base, k, "gt")
+        if g is not None and b is not None:
+            check(f"k={k}: ground truth beats {base} (GT tiers)", g < b, f"{g:.2f} < {b:.2f}")
+        for scope, label in (("gt", "GT tiers"), ("nogt", "no-GT tier"), ("all", "all tiers")):
+            b = get(base, k, scope)
+            for m in bad:
+                v = get(m, k, scope)
+                if b is not None and v is not None:
+                    check(f"k={k}: {base} beats {m} ({label})", b < v, f"{b:.2f} < {v:.2f}")
+        # the metrics that should single out each control
+        for m, key, want in (
+            ("wrong_less", "pitch_gt_cents", "≈ +100"), ("wrong_more", "pitch_gt_cents", "≈ -100"),
+            ("identity", "pitch_gt_cents", f"≈ +{100 * int(k)}"),
+        ):
+            v = get(m, k, "gt", key)
+            if v is not None:
+                target = {"wrong_less": 100, "wrong_more": -100, "identity": 100 * int(k)}[m]
+                check(f"k={k}: {m} pitch vs GT reads {want}", abs(v - target) < 25, f"{v:+.0f} ¢")
+        v = get("resample", k, "all", "len_ok")
+        if v is not None:
+            check(f"k={k}: resample's wrong length is flagged", v is False, "length contract broken" if v is False else "not flagged")
+        v, b = get("resample", k, "all", "onset_corr"), get(base, k, "all", "onset_corr")
+        vm, bm = get("resample", k, "all", "onset_miss"), get(base, k, "all", "onset_miss")
+        if None not in (v, b, vm, bm):
+            check(f"k={k}: resample's late notes are seen (onset envelope and onsets missed)", v < b - 0.3 and vm > bm + 0.2,
+                  f"corr {v:.2f} vs {b:.2f}, missed {vm:.0%} vs {bm:.0%}")
+    return checks
+
+
+def _fmt(v, f):
+    return "–" if v is None else f.format(v)
+
+
+def leaderboard_md(agg: dict, checks: list[dict], meta: dict, ratings: dict | None) -> str:
+    lines = ["# Retune leaderboard", ""]
+    lines.append(
+        f"Corpus v{meta['corpus_version']}: {meta['n_items']} items ({meta['tiers']}), k = {meta['ks']}. "
+        f"Generated {meta['when']} by `python -m retune_lab.run`. Lower penalty is better; ground truth is the ceiling."
+    )
+    lines.append("")
+    lines.append(
+        "Penalty = mean over items of fixed-scale components (pitch 20 ¢, per-note pitch 20 ¢, log-mel 3 dB, envelope "
+        "3 dB, onset 10 ms + misses, 1 − onset corr per 0.2, pre-echo 6 dB, loudness 2 LU, each capped at 10; +10 for an "
+        "output of the wrong length). \\* round-trip (−k then +k vs the input, no-GT items) is reported, never ranked: "
+        "identity round-trips perfectly."
+    )
+    order_keys = sorted({k for m in agg for k in agg[m]}, key=lambda s: (s == "all", s))
+    for k in order_keys:
+        for scope, title in (("gt", "items with ground truth (A, B and their laptop-mic copies)"), ("nogt", "real recordings without ground truth (C and its laptop-mic copies)")):
+            rows = [(m, agg[m][k][scope]) for m in agg if k in agg[m] and scope in agg[m][k]]
+            if not rows:
+                continue
+            rows.sort(key=lambda r: r[1].get("penalty", 1e9))
+            lines += ["", f"## k = {k}: {title}", ""]
+            cols = [c for c in LEAD_METRICS if any(c[0] in d for _, d in rows)]
+            hdr = ["#", "method", "kind"] + [c[1] for c in cols] + ["len", "n"]
+            if ratings:
+                hdr.insert(4, "ears (1-5)")
+            lines.append("| " + " | ".join(hdr) + " |")
+            lines.append("|" + "---|" * len(hdr))
+            for i, (m, d) in enumerate(rows, 1):
+                cells = [str(i), f"`{m}`", meta["kinds"].get(m, "?")] + [_fmt(d.get(c[0]), c[2]) for c in cols]
+                cells += ["ok" if d.get("len_ok", True) else "**wrong**", str(d["n"])]
+                if ratings:
+                    rr = ratings.get(m)
+                    cells.insert(4, f"{rr['mean']:.2f} ({rr['n']})" if rr else "–")
+                lines.append("| " + " | ".join(cells) + " |")
+    # per tier
+    lines += ["", "## Penalty by tier (k = all)", ""]
+    tiers = sorted({t for m in agg for t in agg[m].get("all", {}) if len(t) == 1})
+    lines.append("| method | " + " | ".join(tiers) + " |")
+    lines.append("|---|" + "---|" * len(tiers))
+    for m in sorted(agg, key=lambda m: agg[m].get("all", {}).get("all", {}).get("penalty", 1e9)):
+        lines.append(f"| `{m}` | " + " | ".join(_fmt(agg[m].get("all", {}).get(t, {}).get("penalty"), "{:.2f}") for t in tiers) + " |")
+    lines += ["", "## Negative controls", ""]
+    npass = sum(c["pass"] for c in checks)
+    lines.append(f"{npass}/{len(checks)} checks pass.")
+    lines.append("")
+    for c in checks:
+        lines.append(f"- {'PASS' if c['pass'] else '**FAIL**'}: {c['check']} ({c['detail']})")
+    if meta.get("errors"):
+        lines += ["", "## Errors", ""]
+        for e in meta["errors"][:30]:
+            lines.append(f"- `{e['method']}` on `{e['item']}`: {e['error']}")
+    return "\n".join(lines) + "\n"
+
+
+def load_ratings() -> dict | None:
+    """Blind listening ratings folded per method: {method: {mean, n}}."""
+    d = paths.listen_dir()
+    rp, kp = d / "ratings.json", d / "key.json"
+    if not (rp.exists() and kp.exists()):
+        return None
+    key = json.loads(kp.read_text())["clips"]
+    per: dict = {}
+    for r in json.loads(rp.read_text()).get("ratings", []):
+        m = key.get(r.get("clip"), {}).get("method")
+        if m and isinstance(r.get("rating"), (int, float)):
+            per.setdefault(m, []).append(float(r["rating"]))
+    return {m: {"mean": float(np.mean(v)), "n": len(v)} for m, v in per.items()} or None
+
+
+def write_outputs(records: list[dict], meta: dict) -> dict:
+    agg = aggregate(records, meta)
+    checks = control_checks(agg)
+    ratings = load_ratings()
+    paths.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    slim = [{k: v for k, v in r.items() if k != "traceback"} for r in records]
+    (paths.RESULTS_DIR / "results.json").write_text(
+        json.dumps({"meta": meta, "aggregate": agg, "checks": checks, "ratings": ratings, "items": slim}, indent=1, default=float)
+    )
+    md = leaderboard_md(agg, checks, meta, ratings)
+    (paths.RESULTS_DIR / "leaderboard.md").write_text(md)
+    return {"agg": agg, "checks": checks, "md": md}
+
+
+# --------------------------------------------------------------------------------------------- main
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--methods", help="comma list (default: every method file + ground_truth)")
+    ap.add_argument("--tiers", default="A,B,C,D")
+    ap.add_argument("--k", default="2,4")
+    ap.add_argument("--items", help="only items whose id contains one of these comma-separated substrings")
+    ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
+    ap.add_argument("--no-visqol", action="store_true", help="skip ViSQOL (the slowest metric)")
+    ap.add_argument("--force", action="store_true", help="recompute method outputs even if cached")
+    ap.add_argument("--fresh", action="store_true", help="don't carry over earlier results of methods not run now")
+    ap.add_argument("--report-only", action="store_true", help="re-aggregate results.json (+ listening ratings) and rebuild pages")
+    ap.add_argument("--no-report", action="store_true", help="skip the HTML report and listening page")
+    ap.add_argument("--pages", action="store_true", help="with --report-only: also rebuild the HTML report (needs the outputs)")
+    a = ap.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)
+
+    if a.report_only:
+        data = json.loads((paths.RESULTS_DIR / "results.json").read_text())
+        res = write_outputs(data["items"], data["meta"])
+        print(res["md"])
+        if a.pages:
+            _pages(data["items"], data["meta"], res, rebuild_audio=False)
+        return 0
+
+    from .corpus import CORPUS_VERSION, load_manifest
+
+    man = load_manifest()
+    tiers = set(a.tiers.split(","))
+    ks = {int(k) for k in a.k.split(",")}
+    items = [i for i in man["items"] if i["tier"] in tiers and i["k"] in ks]
+    if a.items:
+        subs = a.items.split(",")
+        items = [i for i in items if any(s in i["id"] for s in subs)]
+    avail = methods_available()
+    names = a.methods.split(",") if a.methods else [*avail, GT]
+    unknown = [n for n in names if n != GT and n not in avail]
+    if unknown:
+        print(f"unknown methods: {unknown}; available: {sorted(avail)}", file=sys.stderr)
+        return 2
+    kinds = {n: method_kind(n, avail.get(n)) for n in names}
+
+    # keep BLAS/OpenMP from multiplying threads across worker processes
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMBA_NUM_THREADS"):
+        os.environ.setdefault(v, "2")
+
+    t0 = time.time()
+    print(f"{len(items)} items x {len(names)} methods, {a.jobs} jobs")
+    with ProcessPoolExecutor(max_workers=a.jobs) as ex:
+        list(ex.map(reference_task, items, [CORPUS_VERSION] * len(items)))
+        print(f"  reference analysis done ({time.time() - t0:.0f} s)")
+        futs = [ex.submit(eval_task, m, it, not a.no_visqol, CORPUS_VERSION, a.force) for m in names for it in items]
+        records = []
+        for i, f in enumerate(as_completed(futs), 1):
+            r = f.result()
+            records.append(r)
+            if "error" in r:
+                print(f"  ! {r['method']} {r['item']}: {r['error']}")
+            if i % 50 == 0:
+                print(f"  {i}/{len(futs)} ({time.time() - t0:.0f} s)")
+    # keep earlier results of methods not re-run this time (same corpus, same items), so `--methods new` adds a row
+    prev_p = paths.RESULTS_DIR / "results.json"
+    if not a.fresh and prev_p.exists():
+        try:
+            prev = json.loads(prev_p.read_text())
+            if prev["meta"].get("corpus_version") == CORPUS_VERSION:
+                ids = {i["id"] for i in items}
+                kept = [r for r in prev["items"] if r["method"] not in names and r["item"] in ids]
+                for m in {r["method"] for r in kept}:
+                    if m == GT or m in avail:
+                        kinds[m] = prev["meta"]["kinds"].get(m, method_kind(m, avail.get(m)))
+                records += [r for r in kept if r["method"] in kinds]
+        except Exception as e:
+            print(f"  (could not merge previous results: {e})")
+    records.sort(key=lambda r: (r["method"], r["item"]))
+    from collections import Counter
+
+    meta = {
+        "corpus_version": CORPUS_VERSION,
+        "n_items": len(items),
+        "tiers": ", ".join(f"{t}: {n}" for t, n in sorted(Counter(i["tier"] for i in items).items())),
+        "ks": sorted(ks),
+        "when": time.strftime("%Y-%m-%d %H:%M"),
+        "kinds": kinds,
+        "descriptions": {n: getattr(avail.get(n), "DESCRIPTION", "") for n in kinds if n in avail},
+        "visqol": not a.no_visqol,
+        "wall_s": round(time.time() - t0, 1),
+        "errors": [{"method": r["method"], "item": r["item"], "error": r["error"]} for r in records if "error" in r],
+    }
+    res = write_outputs(records, meta)
+    print(res["md"])
+    print(f"done in {time.time() - t0:.0f} s -> {paths.RESULTS_DIR}")
+    if not a.no_report:
+        _pages(records, meta, res, rebuild_audio=True)
+    return 0 if all(c["pass"] for c in res["checks"]) else 1
+
+
+def _pages(records, meta, res, rebuild_audio: bool) -> None:
+    try:
+        from . import report
+
+        p = report.build(records, meta, res)
+        print(f"report: {p}")
+    except Exception:
+        traceback.print_exc()
+    if rebuild_audio:
+        try:
+            from . import listen
+
+            p = listen.build(meta)
+            print(f"listening page: {p}  (serve with: uv run python -m retune_lab.listen serve)")
+        except Exception:
+            traceback.print_exc()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
