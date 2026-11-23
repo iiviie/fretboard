@@ -73,8 +73,12 @@ export interface TrackRow {
   multi_key: string | null;
 }
 
-export function trackOverlay(env: Env, t: TrackRow) {
-  return { ...JSON.parse(t.info), stemsReady: !!t.multi_key, audioSrc: mediaUrl(env, t.audio_key), multiSrc: t.multi_key ? mediaUrl(env, t.multi_key) : null };
+/**
+ * A track as the app sees it. Recordings play from their YouTube video (the player embeds it), so
+ * the site never hands out its own copy of the audio or of the stems split from it.
+ */
+export function trackOverlay(_env: Env, t: TrackRow) {
+  return { ...JSON.parse(t.info), stemsReady: false, audioSrc: null, multiSrc: null };
 }
 
 /** Which stored play a view asks for, or why it can't be one (the local partCheck's words). */

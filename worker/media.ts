@@ -1,7 +1,11 @@
 /**
- * Audio on Cloudflare: the media itself is on R2's public domain (MEDIA_BASE), so these routes only
- * point there, say how a split for the mixer is going, and queue one.
+ * Audio on Cloudflare. Recordings now play from their YouTube video, embedded in the page, so the
+ * site serves no audio and no stems: /api/audio answers 410 and the mixer's status is always "not
+ * split" (a split can't be queued). The old routes stay so links made before this get a clear answer.
  */
+/** Splits for the mixer: off while recordings play from YouTube (the stems would be served copies). */
+const SPLITS = false as boolean;
+const NO_MEDIA = 'recordings play from YouTube now · this site doesn’t serve audio';
 import { STEMS } from '../src/lib/stems';
 import { newJobId, QUEUE_CAP, waiting } from '../server/songs/jobState';
 import { isTrackId } from '../server/trackId';
@@ -11,13 +15,10 @@ import { queueJob, type JobRow, type StemsView } from './jobs';
 import { mediaUrl } from './songs';
 
 /** GET /api/audio/:track[/multi] → the media URL (for links made before media moved to R2). */
-export async function audioRoute(env: Env, rest: string): Promise<Response> {
+export async function audioRoute(_env: Env, rest: string): Promise<Response> {
   const [id, stem, more] = rest.split('/');
   if (!isTrackId(id ?? '') || more !== undefined || (stem !== undefined && stem !== 'multi')) return error(404, 'Unknown track');
-  const t = await env.DB.prepare('SELECT audio_key, multi_key FROM tracks WHERE id = ?').bind(id).first<{ audio_key: string; multi_key: string | null }>();
-  const key = t && (stem === 'multi' ? t.multi_key : t.audio_key);
-  if (!key) return error(404, stem === 'multi' ? 'the stems aren’t split yet' : 'Unknown track');
-  return new Response(null, { status: 302, headers: { Location: mediaUrl(env, key), 'Cache-Control': 'no-store' } });
+  return error(410, NO_MEDIA);
 }
 
 type StemState = 'none' | 'running' | 'ready' | 'error';
@@ -48,12 +49,13 @@ export async function stemsGet(env: Env, id: string): Promise<Response> {
   if (!isTrackId(id)) return error(400, 'Bad track');
   const s = await status(env, id);
   if (!s.track) return error(404, 'Unknown track');
-  return json(s.status);
+  return json(stemStatusOf(null, null));
 }
 
 /** POST /api/stems/:track: queues a split (once; a failed one is queued again). */
 export async function stemsPost(env: Env, id: string, sid: string | null, uid: string | null, now = Date.now()): Promise<Response> {
   if (!isTrackId(id)) return error(400, 'Bad track');
+  if (!SPLITS) return error(410, NO_MEDIA);
   const s = await status(env, id);
   if (!s.track) return error(404, 'Unknown track');
   if (s.status.state === 'ready' || s.status.state === 'running') return json(s.status);

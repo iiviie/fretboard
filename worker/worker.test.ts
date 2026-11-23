@@ -407,8 +407,13 @@ describe('the Worker’s routes', () => {
     expect(d.body).toMatchObject({ id: 'a-b', job: null, checks: [] });
 
     const p = await call(env, 'GET', '/api/songs/a-b/play?view=chords', { sid: 's' });
-    expect(p.body.track).toEqual({ ...track, stemsReady: false, audioSrc: 'https://media.example/audio/a-b.0123456789abcdef.m4a', multiSrc: null });
+    expect(p.body.track).toEqual({ ...track, stemsReady: false, audioSrc: null, multiSrc: null });
     expect(p.body.sync).toEqual({ v: 'c' });
+    // No copy of the recording or its stems is served: the page plays the YouTube video.
+    expect((await call(env, 'GET', '/api/audio/a-b', { sid: 's' })).status).toBe(410);
+    expect((await call(env, 'GET', '/api/audio/a-b/multi', { sid: 's' })).status).toBe(410);
+    expect((await call(env, 'GET', '/api/stems/a-b', { sid: 's' })).body).toMatchObject({ state: 'none' });
+    expect((await call(env, 'POST', '/api/stems/a-b', { sid: 's' })).status).toBe(410);
     expect((await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=3', { sid: 's' })).body.sync).toEqual({ v: 't3' });
     expect((await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=2', { sid: 's' })).body.sync).toEqual({ v: 't' });
     expect(await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=7', { sid: 's' })).toEqual({ status: 404, body: { error: 'this tab has no such part' } });
