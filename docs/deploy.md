@@ -7,14 +7,15 @@ browser ──► fretboard.iiviie.dev ── Worker "fretboard" (worker/)
                │  static assets (dist/, free, no Worker call)
                │  /api/*  → Worker: catalog, plays, requests, sessions, proxies
                │             D1 "fretboard"  (songs, plays, tracks, jobs, users, uploads)
-               │             R2 "fretboard-media" (public: finished media only)
+               │             R2 "fretboard-media" (public; no new media: see below)
                │             R2 "fretboard-uploads" (private: people's uploads, read by the runner)
                │
-browser ──► fretboard-media.iiviie.dev ── R2 public custom domain (CDN-cached, immutable keys)
-                                          audio/<track>.<sha>.m4a, multi/<track>.<sha>.webm
+browser ──► www.youtube.com/embed/<id> ── the song's recording: its YouTube video, embedded (IFrame
+                                          API); the chords and tab follow the video's clock
 
 your Mac ── `npm run runner` ── polls /api/runner/claim, runs the existing pipeline locally
-            (yt-dlp, Demucs, librosa: none of it can run on Workers), uploads the result.
+            (yt-dlp, Demucs, librosa: none of it can run on Workers), uploads the stored answers
+            and the track's info. No audio or stems leave the Mac.
 ```
 
 Why this shape:
@@ -29,9 +30,15 @@ Why this shape:
 - **Every page response is precomputed.** The runner computes exactly what the local server would
   answer (`detailOf`, `play()` for each view and tab part) and uploads it, so the Worker serves
   stored JSON and never re-derives pipeline results.
-- **Media on a CDN.** Audio is written to R2 under content-hashed keys with
-  `Cache-Control: public, max-age=31536000, immutable` and served from R2's custom domain, so
-  plays never touch the Worker and repeat plays come from Cloudflare's cache.
+- **No served media.** Re-hosting a recording invites copyright claims, so the page plays the
+  recording from its YouTube video, embedded, and the site serves no audio and no stems. The
+  timing data stays valid because it was measured on that same video's audio (`track.source.url`).
+  So a song's recording must be a YouTube video that can be embedded (server/embed.ts: yt-dlp's
+  `playable_in_embed` and YouTube's oEmbed, which answers 401/403 for one that can't). A song
+  whose recording isn't one (a SoundCloud upload, a dropped file, embedding turned off) goes online
+  without a recording and plays with the synth; the request's notes say why. (Until this change
+  audio and a 10-channel stems file went to R2 under content-hashed keys; publishing a song again
+  takes its old copies off R2.)
 - **Bots:** every `/api/*` call (except the ones listed below) needs a signed "human" cookie that
   a Turnstile check sets once per browser session. Requests and uploads are also limited per
   session per day, and the whole queue has a cap.
@@ -57,12 +64,13 @@ Audio uploads are off unless the var `ALLOW_UPLOADS=on` is set: an upload is a s
 runner opens with ffmpeg, so they stay off while the runner is a personal machine. When off, /api/me says
 `uploads: false`, the request page offers links only, and both upload and request routes refuse a file.
 
-## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql)
+## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql, 0003_tracks_without_media.sql)
 
 ```sql
 songs   (id TEXT PK, entry TEXT, detail TEXT, track_id TEXT, updated_at INTEGER)
 plays   (song_id TEXT, key TEXT, body TEXT, PK(song_id, key))   -- key: chords | tab | tab:<part>
-tracks  (id TEXT PK, info TEXT, audio_key TEXT, multi_key TEXT, updated_at INTEGER)
+tracks  (id TEXT PK, info TEXT, audio_key TEXT NULL, multi_key TEXT, updated_at INTEGER)
+         -- audio_key / multi_key: NULL now (no media); 0003 rebuilt the table to drop audio_key's NOT NULL
 jobs    (id TEXT PK, kind TEXT, target TEXT, state TEXT, sid TEXT, uid TEXT, request TEXT,
          request_key TEXT, view TEXT, created_at INTEGER, started_at INTEGER, ended_at INTEGER,
          lease_until INTEGER, attempts INTEGER DEFAULT 0, dismissed_at INTEGER)
@@ -103,7 +111,9 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   a stems job is never shown as a song's job.
 - `GET /api/songs/:id` → `detail + { job, checks }`
 - `GET /api/songs/:id/play?view=chords|tab[&part=n]` → the stored play; `track` is overlaid from
-  `tracks`: `{ ...info, stemsReady: !!multi_key, audioSrc, multiSrc }` (absolute `MEDIA_BASE` URLs).
+  `tracks`: `{ ...info, stemsReady: false, audioSrc: null, multiSrc: null }`: the page plays
+  `info.source.url`, a YouTube video, embedded. A song published without a recording names no
+  track, and every play says why (`follow: 'none'`).
   Plays are served as stored text: `job`, `checks` and `track` are appended as extra keys without
   parsing it, so the text may name `track` twice; JSON.parse keeps the last (the overlay).
   `part=<pinned part>` falls back to the `tab` play when no `tab:<n>` is stored for it. Errors in the
@@ -132,12 +142,9 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   counts toward the session's day; the sweep deletes it with the other finished jobs.
 - `DELETE /api/songs/:id` → admin only (403 otherwise; 409 while a job for it runs). Removes the song
   and its plays; its track and media stay.
-- `GET /api/stems/:track` → `{ state: none|running|ready|error, progress, stems }`, plus
-  `multiSrc` (absolute) when ready. Ready when `tracks.multi_key` is set; else the latest stems
-  job: queued → running 0, running → its view's `progress`, failed → error with its view's `error`.
-  `POST /api/stems/:track` → queues a stems job (once; a failed one again), answers the status;
-  404 for a track not in `tracks`; the queue cap applies.
-- `GET /api/audio/:track[/multi]` → 302 to the media URL (compatibility; any query is ignored).
+- `GET /api/stems/:track` → always `{ state: 'none', progress: 0, stems }` (404 for a track not in
+  `tracks`); `POST` → 410 `recordings play from YouTube now · this site doesn’t serve audio`.
+- `GET /api/audio/:track[/multi]` → 410 with the same words (links made before this get an answer).
 - `/api/search`, `/api/tab`, `/api/flat`, `/api/songsterr`, `/api/songsterr/search`, `/api/youtube`
   → the same upstream reads as `server/ug.ts`, shared from `server/sources.ts`, cached with the Cache API
   (search, YouTube and Songsterr search 1 h; tab, flat, songsterr 24 h; `X-Cache: hit|miss`). Keys
@@ -198,18 +205,20 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
   A stems job's view carries `progress` and, on failure, `error`.
 - `GET /api/runner/uploads/:token` → the file (`x-upload-name` header, URI-encoded); `DELETE` removes
   the object and sets the row's `gone_at` (the row stays: it still counts toward the session's day).
-- `PUT /api/runner/media/<key>` (raw body, Content-Length required, ≤ 100 MB) → R2 with
-  `Content-Type` by extension (audio/mp4, audio/webm) and `Cache-Control: public, max-age=31536000,
-  immutable`. Keys: `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
-- `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey }`: keys must be this track's, and the
-  objects must already be in R2 (409 otherwise). After the upsert, the track's previous
-  `audio_key` / `multi_key` objects are deleted from R2 when they changed (keys are per track).
+- `PUT /api/runner/tracks/:id` `{ info, audioKey: null, multiKey: null }`: the track's info alone
+  (absent keys are null). Nothing on R2 is looked for, and after the upsert the track's previous
+  `audio_key` / `multi_key` objects are deleted from R2. Keys are still accepted mid-rollout (a runner
+  from before): they must be this track's (`multiKey` only with an `audioKey`) and already in R2 (409
+  otherwise).
+- `PUT /api/runner/media/<key>`: only for a runner from before (this runner never calls it): raw body
+  to R2 under `audio/<track>.<sha256-16>.m4a` or `multi/<track>.<sha256-16>.webm`.
 - `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body } }` (replaces all plays,
   in one batch). `entry`, `detail` and each play may be an object or that object already as JSON
   text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
   `preparing` in it is refused. Body ≤ 8 MB.
 - `DELETE /api/runner/songs/:id`.
-- `GET /api/runner/state` → `{ songs: [{ id, updatedAt }], tracks: [{ id, audioKey, multiKey }] }`.
+- `GET /api/runner/state` → `{ songs: [{ id, updatedAt }], tracks: [{ id, audioKey, multiKey }] }`
+  (a key here is an old copy still on R2; publishing the song again takes it off).
 
 A daily cron (`17 3 * * *`) deletes finished jobs (dismissed ones included) that ended more than 14
 days ago; removes an upload's file once it has waited a day unused (unless a queued or running request
@@ -238,14 +247,26 @@ npm run runner            # process the queue on this machine (Ctrl-C to stop)
 npm run runner -- publish --all   # upload every catalog song in data/songs
 ```
 
+**Rolling out the YouTube embed (branch `youtube-embed`), in this order:**
+
+1. `npx wrangler d1 migrations list fretboard --remote` (0003 should be the only one pending), then
+   `npm run cf:migrate`: 0003 drops `audio_key`'s NOT NULL. The running Worker keeps working on the
+   rebuilt table (it always writes a key).
+2. `npm run cf:deploy`: the Worker that serves no media and takes `audioKey: null`. Deploying it before
+   step 1 would make every track PUT fail (NULL into a NOT NULL column).
+3. Stop any old runner, start this one (`npm run runner`). An old runner would still upload media.
+4. Optional: `npm run runner -- publish --all` puts every song again with null keys, which takes the old
+   audio and stems off R2 (`npm run runner -- status` lists what is left). Wicked Game goes up without
+   a recording (it is SoundCloud's), until it is resolved again with its YouTube video.
+
 ## Runner (server/cloud/, scripts/runner.ts)
 
 ```
 npm run runner                        # claim → process → repeat; idle polls every 5 s
 npm run runner -- once                # at most one job, then exit
-npm run runner -- publish <id>… | --all [--dry]   # --dry: .cache/publish-dry/<id>/{song,track,media}.json, no API calls
+npm run runner -- publish <id>… | --all [--dry]   # --dry: .cache/publish-dry/<id>/{song,track}.json, no API calls
 npm run runner -- unpublish <id>
-npm run runner -- status              # the cloud's songs and tracks vs the local catalog and media keys
+npm run runner -- status              # the cloud's songs vs the local catalog, each recording, old media left on R2
 ```
 
 - **Config:** `FRETBOARD_API` (default `https://fretboard.iiviie.dev`) and `FRETBOARD_RUNNER_TOKEN`, from the
@@ -267,13 +288,17 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
 - **Restart:** a job claimed again whose local job exists is picked up where it is: queued/running → mirror,
   done → publish + finish, failed → finish failed. A 4xx on progress means the job isn't this runner's any more:
   it is left alone (never finished).
-- **A stems job** (`target` = track id): `startStems` here, views `{ state: 'running', progress, text }`, then
-  the multi webm (and the m4a, if the cloud lacks that key) uploaded, `PUT tracks/:id` with `multiKey`, and
-  `finish(done, { state: 'ready', progress: 1, text: 'ready' })`; a failure: `{ state: 'error', progress, text, error }`.
+- **A stems job** (`target` = track id; none can be queued now, but one queued before may wait): failed at
+  once, never run: `{ state: 'error', progress: 0, text, error }` with "the site doesn’t split recordings any
+  more: they play from their YouTube video, and no audio is served from here". Demucs stays in
+  `server/audio.ts` for the local app's mixer.
 - **Publish** computes `entryOf`, `detailOf` and routes.ts's `play()` for `chords`, `tab` and `tab:<n>` for every
   part the tab lists (the pinned one included; a tab without a list: its pinned part). A play with `preparing`
-  waits for that local build job, then is computed again; one is never uploaded. The mixer's split is made
-  first if missing (a failed split: published without `multiKey`, said in the log). Every string is cleared of
-  absolute local paths. Media keys: `audio/<track>.<sha256 16 hex>.m4a`, `multi/<track>.<…>.webm`, skipped
-  when `/api/runner/state` already lists the key.
-- **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
+  waits for that local build job, then is computed again; one is never uploaded. Then the recording is
+  checked (`checkEmbeddable`, server/embed.ts): an embeddable YouTube video → the song names its track; anything
+  else → no track named, every play `{ track: null, sync: null, follow: 'none', why: "this recording can’t be
+  played on the site (…) · it plays with the synth" }`, and the request's finished view gets the note "no
+  recording on the site: … · it plays with the synth there". YouTube not answering fails the publish (nothing
+  half-decided goes up). The track's info goes up either way, with null keys. Every string is cleared of
+  absolute local paths. No media is uploaded (the client has no call for it).
+- **Sizes**: a song's PUT body 3–150 KB.
