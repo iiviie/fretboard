@@ -121,3 +121,16 @@ describe('htdemucs-rs ensemble', () => {
     expect(A.stemStatus(sid).state).toBe('none'); // stems split, but the mixer file is still to make
   });
 });
+
+describe('FRETBOARD_NO_DOWNLOAD', () => {
+  it('refuses recording downloads before running anything', async () => {
+    const A = await audioWith();
+    process.env.FRETBOARD_NO_DOWNLOAD = '1';
+    try {
+      await expect(A.downloadTrack('x-y', 'https://soundcloud.com/a/b', { duration: 1, source: { title: '', uploader: '', url: '' } })).rejects.toThrow(/download refused/);
+      await expect(A.downloadYouTube('https://www.youtube.com/watch?v=x', cache, 'k')).rejects.toThrow(/download refused/);
+    } finally {
+      delete process.env.FRETBOARD_NO_DOWNLOAD;
+    }
+  });
+});

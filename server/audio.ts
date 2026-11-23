@@ -461,6 +461,16 @@ export async function ensurePinnedTrack(id: string, rec: PinnedRecording, song: 
 }
 
 /**
+ * FRETBOARD_NO_DOWNLOAD=1: never download a recording (searches and metadata still run): for
+ * reruns that must use only what is cached. Each refusal is logged with its link.
+ */
+function refuseDownload(link: string) {
+  if (!process.env.FRETBOARD_NO_DOWNLOAD) return;
+  console.error(`[no-download] refused: ${link}`);
+  throw new Error(`download refused (FRETBOARD_NO_DOWNLOAD): ${link}`);
+}
+
+/**
  * Download one recording link (anything yt-dlp reads) as the track `id`: .cache/audio/<id>.m4a and
  * its .json. `meta.source.url` is replaced by the page yt-dlp reports, when it is one a person can
  * open. `audioDir`: where to put it (the song pipeline downloads candidates to a scratch folder).
@@ -471,6 +481,7 @@ export async function downloadTrack(
   meta: { duration: number | null; artist?: string; title?: string; source: { title: string; uploader: string; url: string } },
   audioDir = AUDIO,
 ): Promise<TrackInfo> {
+  refuseDownload(link);
   mkdirSync(audioDir, { recursive: true });
   const tmp = join(audioDir, `${id}.part`);
   let printed = '';
@@ -560,6 +571,7 @@ export interface YouTubeSource {
  * at most 300 MB. A bot check or consent gate throws YouTubeRefused; nothing tries to get around it.
  */
 export async function downloadYouTube(link: string, dir: string, key: string, formatId?: string): Promise<{ file: string; sha256: string; info: YouTubeSource }> {
+  refuseDownload(link);
   mkdirSync(dir, { recursive: true });
   const ytdlp = async (args: string[], timeout: number) => {
     try {
