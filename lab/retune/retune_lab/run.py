@@ -351,6 +351,16 @@ def leaderboard_md(agg: dict, checks: list[dict], meta: dict, ratings: dict | No
     return "\n".join(lines) + "\n"
 
 
+def _round(o, nd: int = 4):
+    if isinstance(o, float):
+        return round(o, nd) if np.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _round(v, nd) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_round(v, nd) for v in o]
+    return o
+
+
 def load_ratings() -> dict | None:
     """Blind listening ratings folded per method: {method: {mean, n}}."""
     d = paths.listen_dir()
@@ -372,9 +382,15 @@ def write_outputs(records: list[dict], meta: dict) -> dict:
     ratings = load_ratings()
     paths.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     slim = [{k: v for k, v in r.items() if k != "traceback"} for r in records]
-    (paths.RESULTS_DIR / "results.json").write_text(
-        json.dumps({"meta": meta, "aggregate": agg, "checks": checks, "ratings": ratings, "items": slim}, indent=1, default=float)
-    )
+    # per-item rows for local-only material (the owner's song stems) stay in the cache, never committed
+    local = [r for r in slim if "/stem_" in r["item"]]
+    shared = [r for r in slim if "/stem_" not in r["item"]]
+    (paths.out_dir() / "results.local.json").write_text(json.dumps({"items": local}, default=float))
+    doc = {"meta": meta, "aggregate": _round(agg), "checks": checks, "ratings": ratings,
+           "note": "per-item rows for local-only stems are in .cache/retune/out/results.local.json"}
+    body = json.dumps(doc, indent=1, default=float)[:-2]
+    rows = ",\n".join("  " + json.dumps(_round(r), default=float) for r in shared)  # one item per line: small, diffable
+    (paths.RESULTS_DIR / "results.json").write_text(body + ',\n "items": [\n' + rows + "\n ]\n}\n")
     md = leaderboard_md(agg, checks, meta, ratings)
     (paths.RESULTS_DIR / "leaderboard.md").write_text(md)
     return {"agg": agg, "checks": checks, "md": md}
@@ -395,16 +411,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fresh", action="store_true", help="don't carry over earlier results of methods not run now")
     ap.add_argument("--report-only", action="store_true", help="re-aggregate results.json (+ listening ratings) and rebuild pages")
     ap.add_argument("--no-report", action="store_true", help="skip the HTML report and listening page")
-    ap.add_argument("--pages", action="store_true", help="with --report-only: also rebuild the HTML report (needs the outputs)")
+    ap.add_argument("--pages", action="store_true", help="with --report-only: also rebuild the HTML report and listening page (needs the outputs)")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)
 
     if a.report_only:
         data = json.loads((paths.RESULTS_DIR / "results.json").read_text())
+        lp = paths.out_dir() / "results.local.json"
+        if lp.exists():
+            data["items"] += json.loads(lp.read_text())["items"]
         res = write_outputs(data["items"], data["meta"])
         print(res["md"])
         if a.pages:
-            _pages(data["items"], data["meta"], res, rebuild_audio=False)
+            _pages(data["items"], data["meta"], res, rebuild_audio=True)
         return 0
 
     from .corpus import CORPUS_VERSION, load_manifest
@@ -447,6 +466,9 @@ def main(argv: list[str] | None = None) -> int:
     if not a.fresh and prev_p.exists():
         try:
             prev = json.loads(prev_p.read_text())
+            lp = paths.out_dir() / "results.local.json"
+            if lp.exists():
+                prev["items"] += json.loads(lp.read_text())["items"]
             if prev["meta"].get("corpus_version") == CORPUS_VERSION:
                 ids = {i["id"] for i in items}
                 kept = [r for r in prev["items"] if r["method"] not in names and r["item"] in ids]
