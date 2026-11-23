@@ -86,3 +86,38 @@ describe('htdemucs-rs 4-stem split', () => {
     expect(sep).toMatchObject({ separator: 'htdemucs-rs', model: 'htdemucs', device: 'cpu', format: 'flac', shifts: 2, seed: 0 });
   });
 });
+
+describe('htdemucs-rs ensemble', () => {
+  it('one run on the float-wav decode makes both stem sets, each recorded as the ensemble', async () => {
+    const A = await audioWith('rust-ensemble');
+    expect(A.SEPARATOR).toBe('htdemucs-rs-ensemble');
+    expect(A.STEM4_EXT).toBe('flac');
+    const sid = 'third-band-c-song';
+    mkdirSync(join(cache, 'audio'), { recursive: true });
+    const m4a = join(cache, 'audio', `${sid}.m4a`);
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=1', '-ac', '2', '-c:a', 'aac', m4a], { env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` } });
+    const log = join(cache, 'ens-args.txt');
+    const bin = join(cache, 'fake-htdemucs-rs-ens');
+    // Counts its runs, logs its arguments, writes the two folders the real one writes.
+    writeFileSync(bin, `#!/bin/sh\necho "$@" >> ${log}\nfor a; do [ "$prev" = "-o" ] && o=$a; prev=$a; in=$a; done\nn=$(basename "$in" .wav)\nmkdir -p $o/htdemucs/$n $o/htdemucs_6s/$n\nfor s in vocals drums bass other; do echo x > $o/htdemucs/$n/$s.flac; done\nfor s in vocals drums bass guitar piano other; do echo x > $o/htdemucs_6s/$n/$s.flac; done\n`);
+    chmodSync(bin, 0o755);
+    process.env.FRETBOARD_HTDEMUCS_RS = bin;
+    process.env.FRETBOARD_HTDEMUCS_WEIGHTS = join(cache, 'weights');
+    expect((await A.ensureStems(sid)).sort()).toEqual(['bass', 'drums', 'other', 'vocals']);
+    // The 6-stem set came from the same run: asking again runs nothing.
+    expect((await A.ensureStems(sid)).length).toBe(4);
+    const runs = readFileSync(log, 'utf8').trim().split('\n');
+    expect(runs.length).toBe(1);
+    const args = runs[0].split(' ');
+    expect(args.slice(0, 3)).toEqual(['separate', '-n', 'ensemble']);
+    expect(args.join(' ')).toContain('--shifts 0');
+    expect(args.join(' ')).toContain('--clip-mode clamp --clip-mode-4 rescale');
+    expect(args[args.length - 1]).toMatch(new RegExp(`/${sid}\\.wav$`));
+    for (const set of ['htdemucs', 'htdemucs_6s']) {
+      const sep = JSON.parse(readFileSync(join(cache, 'stems', set, sid, 'separated.json'), 'utf8'));
+      expect(sep).toMatchObject({ separator: 'htdemucs-rs-ensemble', shifts: 0, seed: 0, device: 'cpu' });
+    }
+    expect(A.stemStatus(sid).state).toBe('none'); // stems split, but the mixer file is still to make
+  });
+});

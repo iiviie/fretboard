@@ -55,21 +55,30 @@ const DEMUCS = [...DEMUCS_ENV, 'scripts/demucs_seeded.py', String(DEMUCS_SEED)];
  * clip modes either way; the separator is recorded in each split's separated.json, and a split made
  * by the other separator is made again.
  */
-export const SEPARATOR: 'demucs' | 'htdemucs-rs' = process.env.FRETBOARD_SEPARATOR === 'rust' ? 'htdemucs-rs' : 'demucs';
+export const SEPARATOR: 'demucs' | 'htdemucs-rs' | 'htdemucs-rs-ensemble' =
+  process.env.FRETBOARD_SEPARATOR === 'rust' ? 'htdemucs-rs' : process.env.FRETBOARD_SEPARATOR === 'rust-ensemble' ? 'htdemucs-rs-ensemble' : 'demucs';
+const RUST = SEPARATOR !== 'demucs';
+/**
+ * FRETBOARD_SEPARATOR=rust-ensemble: ONE htdemucs-rs run makes both stem sets from one decode -
+ * htdemucs and htdemucs_6s, averaged (vocals / drums / bass the mean of the two; see htdemucs-rs'
+ * src/ensemble.rs for "other") - at ENSEMBLE_SHIFTS shifts (default 0: research round 2 measured
+ * the shifts-0 average above htdemucs at shifts 2 on every MUSDB stem, at half today's CPU).
+ */
+export const ENSEMBLE_SHIFTS = Number(process.env.FRETBOARD_ENSEMBLE_SHIFTS ?? 0);
 /**
  * The 4-stem split's files: mp3 from Demucs (as always), flac from htdemucs-rs. Flac is lossless
  * and has no encoder delay: Demucs' 160k mp3s start 1105 samples (25 ms) after the recording.
  */
-export const STEM4_EXT: 'mp3' | 'flac' = SEPARATOR === 'htdemucs-rs' ? 'flac' : 'mp3';
+export const STEM4_EXT: 'mp3' | 'flac' = RUST ? 'flac' : 'mp3';
 const STEM4_TYPE = STEM4_EXT === 'flac' ? 'audio/flac' : 'audio/mpeg';
 const HTDEMUCS_THREADS = process.env.FRETBOARD_HTDEMUCS_THREADS;
 
 /** htdemucs-rs separating `input` into CACHE/stems/<model>/<input's name>/ (its progress is tqdm's format, as Demucs'). */
-function htdemucsRs(model: string, input: string, extra: string[], child: (pid: number) => void, onData?: (d: string) => void) {
+function htdemucsRs(model: string, input: string, extra: string[], child: (pid: number) => void, onData?: (d: string) => void, shifts = DEMUCS_SHIFTS) {
   const weights = process.env.FRETBOARD_HTDEMUCS_WEIGHTS;
-  if (!weights) throw new Error('FRETBOARD_SEPARATOR=rust needs FRETBOARD_HTDEMUCS_WEIGHTS (the htdemucs-rs weights folder)');
+  if (!weights) throw new Error(`FRETBOARD_SEPARATOR=${process.env.FRETBOARD_SEPARATOR} needs FRETBOARD_HTDEMUCS_WEIGHTS (the htdemucs-rs weights folder)`);
   const threads = HTDEMUCS_THREADS ? ['--threads', HTDEMUCS_THREADS] : [];
-  return run(process.env.FRETBOARD_HTDEMUCS_RS || 'htdemucs-rs', ['separate', '-n', model, '--shifts', String(DEMUCS_SHIFTS), '--seed', String(DEMUCS_SEED), '--weights', weights, ...threads, ...extra, '-o', join(CACHE, 'stems'), input], undefined, 60 * 60_000, {
+  return run(process.env.FRETBOARD_HTDEMUCS_RS || 'htdemucs-rs', ['separate', '-n', model, '--shifts', String(shifts), '--seed', String(DEMUCS_SEED), '--weights', weights, ...threads, ...extra, '-o', join(CACHE, 'stems'), input], undefined, 60 * 60_000, {
     // Accelerate's BLAS threads (macOS builds) follow the same limit.
     env: HTDEMUCS_THREADS ? { VECLIB_MAXIMUM_THREADS: HTDEMUCS_THREADS } : {},
     group: child,
@@ -643,13 +652,14 @@ if (!gr.__fretboardRepairedUrls && !process.env.VITEST) {
  */
 export function ensureStems(id: string): Promise<string[]> {
   if (stemsOf(id).length === 4) return Promise.resolve(stemsOf(id));
+  if (SEPARATOR === 'htdemucs-rs-ensemble') return ensembleSplit(id).then(() => stemsOf(id));
   return once('stems:' + id, async () => {
     const t0 = Date.now();
     const demucs = (dev: string, child: (pid: number) => void) =>
       run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
     // FRETBOARD_DEMUCS_DEVICE=cpu: the CPU only (slower, ~220 s a split, but bit-stable whatever else
     // runs on the machine; the Apple GPU's stems vary under outside GPU load).
-    let device = SEPARATOR === 'htdemucs-rs' ? 'cpu' : DEMUCS_DEVICE;
+    let device = RUST ? 'cpu' : DEMUCS_DEVICE;
     await withDemucsLock(async (child) => {
       // htdemucs-rs: the same ffmpeg decode the 6-stem split reads (so both splits see one
       // decode, and nothing depends on symphonia's AAC decoder, which can't do HE-AAC), Demucs'
@@ -666,6 +676,28 @@ export function ensureStems(id: string): Promise<string[]> {
     });
     writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ separator: SEPARATOR, model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, format: STEM4_EXT, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
+  });
+}
+
+/**
+ * FRETBOARD_SEPARATOR=rust-ensemble: both stem sets from one htdemucs-rs run on one ffmpeg
+ * decode: stems/htdemucs/<id>/ (4 stems, flac, rescale as the 4-stem split always was) and
+ * stems/htdemucs_6s/<id>/ (6 stems, flac, clamp). Once per recording, whichever asks first.
+ */
+function ensembleSplit(id: string, progress?: (p: number) => void): Promise<void> {
+  return once('ensemble:' + id, async () => {
+    const t0 = Date.now();
+    await withDemucsLock((child) =>
+      withDecodedWav(id, 'ensemble', (wav) =>
+        htdemucsRs('ensemble', wav, ['--flac', '--clip-mode', 'clamp', '--clip-mode-4', 'rescale'], child, progress && ((d) => {
+          const p = demucsProgress(d);
+          if (p !== null) progress(0.02 + 0.88 * p);
+        }), ENSEMBLE_SHIFTS),
+      ),
+    );
+    const meta = { separator: SEPARATOR, model: 'ensemble (htdemucs + htdemucs_6s)', device: 'cpu', shifts: ENSEMBLE_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) };
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ ...meta, format: STEM4_EXT }));
+    writeFileSync(join(STEMS6, id, 'separated.json'), JSON.stringify(meta));
   });
 }
 
@@ -741,6 +773,7 @@ export function demucsProgress(chunk: string): number | null {
  */
 async function splitForMixer(id: string, progress: (p: number) => void) {
   const dir = stemDir(id);
+  if (!separated(id) && SEPARATOR === 'htdemucs-rs-ensemble') await ensembleSplit(id, progress);
   if (!separated(id)) {
     mkdirSync(TMP, { recursive: true });
     // Decode with ffmpeg ourselves: other decoders' fallbacks can truncate or shift the audio,
@@ -750,7 +783,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
       progress(0.02);
       const t0 = Date.now();
-      let device = SEPARATOR === 'htdemucs-rs' ? 'cpu' : DEMUCS_DEVICE;
+      let device = RUST ? 'cpu' : DEMUCS_DEVICE;
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
       const demucs = (dev: string, child: (pid: number) => void) =>

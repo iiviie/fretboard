@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecipeTools } from './recipe';
-import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, SEPARATOR, STEM4_EXT } from '../audio';
+import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, ENSEMBLE_SHIFTS, SEPARATOR, STEM4_EXT } from '../audio';
 import { DEMUCS_ENV, PY, run, sha256, STEMS4, STEMS6 } from './run';
 
 const first = (s: string) => s.trim().split('\n')[0]?.trim() ?? '';
@@ -40,8 +40,11 @@ export function toolVersions(id?: string): Promise<RecipeTools> {
       ffmpeg: ff ? ff.replace(/^ffmpeg version (\S+).*/, '$1') : null,
       ytDlp: yt,
       node: process.version,
-      demucsModel: `htdemucs_6s (mixer, chords) + htdemucs (tab aligner)${SEPARATOR === 'htdemucs-rs' ? ', split by htdemucs-rs, 4-stem as flac' : ''}`,
-      demucsDevice: SEPARATOR === 'htdemucs-rs' ? 'cpu (htdemucs-rs)' : 'mps',
+      demucsModel:
+        SEPARATOR === 'htdemucs-rs-ensemble'
+          ? `ensemble of htdemucs + htdemucs_6s (both stem sets), one htdemucs-rs run, shifts ${ENSEMBLE_SHIFTS}, 4-stem as flac`
+          : `htdemucs_6s (mixer, chords) + htdemucs (tab aligner)${SEPARATOR === 'htdemucs-rs' ? ', split by htdemucs-rs, 4-stem as flac' : ''}`,
+      demucsDevice: SEPARATOR === 'demucs' ? 'mps' : `cpu (${SEPARATOR})`,
       demucsShifts: DEMUCS_SHIFTS,
       demucsSeed: DEMUCS_SEED,
       audioEnvLock: lockOf(AUDIO_REQUIREMENTS),
@@ -58,7 +61,7 @@ export function stemsDevice(id?: string): string | null {
     try {
       if (!existsSync(f)) return null;
       const j = JSON.parse(readFileSync(f, 'utf8'));
-      return j.device ? `${j.device}${j.separator === 'htdemucs-rs' ? ' (htdemucs-rs)' : ''}` : null;
+      return j.device ? `${j.device}${j.separator && j.separator !== 'demucs' ? ` (${j.separator})` : ''}` : null;
     } catch {
       return null;
     }
