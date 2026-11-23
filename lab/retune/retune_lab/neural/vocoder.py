@@ -10,9 +10,11 @@ hop i + (n_fft + hop)/2), centred on hop i + hop/2, and the vocoder writes sampl
 from __future__ import annotations
 
 import functools
+from fractions import Fraction
 
 import librosa
 import numpy as np
+from scipy import signal
 
 from . import device, require_torch
 
@@ -76,6 +78,48 @@ class MelVocoder:
         spec = torch.stft(y, self.n_fft, hop_length=self.hop, win_length=self.n_fft, window=torch.hann_window(self.n_fft),
                           center=False, normalized=False, onesided=True, return_complex=True)
         return torch.sqrt(spec.real**2 + spec.imag**2 + 1e-9)[0].numpy()
+
+    def magnitude_varispeed(self, x: np.ndarray, semitones: float) -> np.ndarray:
+        """|STFT| of x played back slower by r = 2^(-semitones/12) (tape-style resampling: every partial and the
+        whole spectrum land exactly r times lower in Hz, with the true shape and level of a lower tone), framed so
+        that frame i still sits on the *input's* timeline: frame i is centred on (hop i + hop/2) * r in the slowed
+        signal, which is where the input's frame i went. Same window, same bins as magnitude(); only the frame
+        positions follow the slowed clock, so the vocoder writes everything back at the original times.
+
+        This is the exact form of "shift the spectrogram in Hz": no interpolation along frequency at all. What it
+        changes besides pitch is time resolution inside a frame (an attack is r times longer in the slowed
+        signal: 1.12x for -2, 1.26x for -4, against a 46 ms window)."""
+        x = np.asarray(x, np.float64)
+        q = Fraction(2.0 ** (-semitones / 12.0)).limit_denominator(1000)  # relative error < 1e-6 (< 0.002 cent)
+        xs = signal.resample_poly(x, q.numerator, q.denominator)
+        r = q.numerator / q.denominator
+        T, nf = self.n_frames(len(x)), self.n_fft
+        starts = np.round((np.arange(T) * self.hop + self.hop / 2) * r - nf / 2).astype(np.int64)
+        # the input's front end reflects at the start and is zero after the end: do the same to the slowed copy
+        lead = nf
+        xs = np.concatenate([np.pad(xs, (lead, 0), mode="reflect"), np.zeros(max(0, starts[-1] + nf - len(xs)) + nf)])
+        frames = xs[(starts + lead)[:, None] + np.arange(nf)[None, :]] * signal.get_window("hann", nf, fftbins=True)[None, :]
+        X = np.fft.rfft(frames, axis=1).T
+        return np.sqrt(X.real**2 + X.imag**2 + 1e-9).astype(np.float32)
+
+    def keep_envelope(self, M_in: np.ndarray, M_out: np.ndarray, sigma_bands: float = 3.0, max_db: float = 12.0) -> np.ndarray:
+        """M_out with the input's long-term spectral envelope put back: a fixed EQ (the same for every frame) equal
+        to the difference of the two log-mels' time averages, each smoothed across bands (Gaussian, sigma about
+        1/3 octave). A fixed filter is what the guitar body, cab, mic and room are, and they don't move when the
+        strings are tuned down; per-note detail (pluck-position combs, which do move) is far finer than the
+        smoothing and stays shifted. Bands where either side is near silence get no correction."""
+        from scipy.ndimage import gaussian_filter1d
+
+        e = np.exp(M_in).sum(axis=0)
+        live = e > e.max() * 1e-4  # frames within 40 dB of the loudest
+        if not live.any():
+            return M_out
+        a = gaussian_filter1d(M_in[:, live].mean(axis=1), sigma_bands, mode="nearest")
+        b = gaussian_filter1d(M_out[:, live].mean(axis=1), sigma_bands, mode="nearest")
+        lim = max_db * np.log(10) / 20
+        d = np.clip(a - b, -lim, lim)
+        d[(a < LOG_FLOOR + 2) | (b < LOG_FLOOR + 2)] = 0.0
+        return np.maximum(M_out + d[:, None], LOG_FLOOR).astype(np.float32)
 
     def mag_to_logmel(self, S: np.ndarray) -> np.ndarray:
         return np.log(np.maximum(self.mel_basis @ S, 1e-5)).astype(np.float32)
@@ -180,8 +224,14 @@ class MelVocoder:
         x = np.asarray(x, np.float32)
         return self.vocode(self.log_mel(x), len(x), self.input_gain_db(x, headroom_db))
 
-    def shift(self, x: np.ndarray, sr: int, semitones: float, domain: str = "mel", tonal_gain: bool = False) -> np.ndarray:
-        """x with its spectrogram moved by `semitones` in Hz, re-vocoded."""
+    def shift(self, x: np.ndarray, sr: int, semitones: float, domain: str = "varispeed", tonal_gain: bool = False,
+              envelope: bool = False) -> np.ndarray:
+        """x with its spectrogram moved by `semitones` in Hz, re-vocoded.
+
+        domain  "varispeed": the spectrogram of a slowed copy, framed on the input's clock (exact, default)
+                "lin": the linear |STFT| interpolated along frequency, then mel
+                "mel": the log-mel interpolated along its band centres
+        envelope  keep the input's long-term spectral envelope (body, mic, room) in place (keep_envelope)"""
         if sr != self.sr:
             raise ValueError(f"{self.name} works at {self.sr} Hz, got {sr}")
         x = np.asarray(x, np.float32)
@@ -189,6 +239,10 @@ class MelVocoder:
             M = self.shift_mel(self.log_mel(x), semitones)
         elif domain == "lin":
             M = self.mag_to_logmel(self.shift_lin(self.magnitude(x), semitones, tonal_gain))
+        elif domain == "varispeed":
+            M = self.mag_to_logmel(self.magnitude_varispeed(x, semitones))
         else:
             raise ValueError(domain)
+        if envelope:
+            M = self.keep_envelope(self.log_mel(x), M)
         return self.vocode(M, len(x), self.input_gain_db(x))

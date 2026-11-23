@@ -33,6 +33,11 @@ VARIANTS = {
     "bigvgan_mel_lin_tonal": ("bigvgan_mel", {"domain": "lin", "tonal_gain": True}),
     "bigvgan_hybrid": ("bigvgan_hybrid", {}),
     "discoder_mel": ("discoder_mel", {"domain": "mel"}),
+    "discoder_hybrid": ("discoder_hybrid", {}),
+    "bigvgan_varispeed": ("bigvgan_mel", {"domain": "varispeed"}),
+    "bigvgan_varispeed_env": ("bigvgan_mel", {"domain": "varispeed", "envelope": True}),
+    "discoder_varispeed": ("discoder_mel", {"domain": "varispeed"}),
+    "discoder_varispeed_env": ("discoder_mel", {"domain": "varispeed", "envelope": True}),
 }
 GT_VOCODED = {"gt_bigvgan": "bigvgan", "gt_discoder": "discoder"}  # the ground truth through each vocoder
 
@@ -102,13 +107,16 @@ def _score_one(args):
 
 def score(tiers: list[str], variants: list[str], jobs: int) -> None:
     items = manifest_items(tiers)
-    out = []
+    spath = out_root() / "scores.json"
+    ids = {it["id"] for it in items}
+    # keep earlier scores of other variants/items; replace the ones being rescored
+    out = [r for r in json.loads(spath.read_text()) if not (r["variant"] in variants and r["item"] in ids)] if spath.exists() else []
     with ProcessPoolExecutor(jobs) as ex:
         for rows in ex.map(_score_one, [(it, variants) for it in items]):
             out += rows
             if rows:
                 print(rows[0]["item"], flush=True)
-    (out_root() / "scores.json").write_text(json.dumps(out, indent=1))
+    spath.write_text(json.dumps(out, indent=1))
 
 
 COLS = [("mrstft_db", "MR-STFT dB"), ("logmel_db", "log-mel dB"), ("envelope_db", "env dB"), ("visqol", "ViSQOL"),
