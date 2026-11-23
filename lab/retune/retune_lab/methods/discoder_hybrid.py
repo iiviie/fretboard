@@ -1,7 +1,7 @@
 """Neural clean-up of a classic shift, as bigvgan_hybrid, with DisCoder (music-trained) doing the re-vocoding.
 
 params
-  base         the classic method to shift with (any module in this package; default rb_r3_formant, the
+  base         the classic method to shift with (any module in this package; default rb_r3_hybrid, the
                strongest classic method on the leaderboard)
 """
 
@@ -10,9 +10,9 @@ import importlib
 import numpy as np
 
 NAME = "discoder_hybrid"
-DESCRIPTION = "classic shift (rb_r3_formant), then DisCoder re-vocodes its log-mel to regenerate phase"
-PARAMS = {"base": "rb_r3_formant"}
-VERSION = "2"
+DESCRIPTION = "classic shift (rb_r3_hybrid), then DisCoder re-vocodes its log-mel to regenerate phase"
+PARAMS = {"base": "rb_r3_hybrid"}
+VERSION = "3"
 
 
 def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray:
