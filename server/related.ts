@@ -4,9 +4,9 @@
  * tempo, read in order of trust (src/lib/related.ts decides; this file only fetches).
  *
  * Runtime-neutral (fetch only, no node: imports): the local server (server/ug.ts) and the
- * Cloudflare Worker (worker/proxy.ts) both answer with it. At most 7 upstream reads on a miss:
- * two searches, Songsterr's song and one part (only its tempo slice is parsed), and up to three
- * UG pages, fetched only while no tempo is known yet.
+ * Cloudflare Worker (worker/proxy.ts) both answer with it. At most 8 upstream reads on a miss:
+ * UG's search (two pages) and Songsterr's, Songsterr's song and one part (only its tempo slice is
+ * parsed), and up to three UG pages, fetched only while the tempo isn't settled.
  */
 import {
   chooseTempo,
@@ -21,6 +21,7 @@ import {
   type Related,
   type TempoClues,
 } from '../src/lib/related';
+import { SEARCH_PAGES } from '../src/lib/ugSearch';
 import { cached, getTab, HttpError, search, songsterrHits, songsterrText, type RawTab } from './sources';
 
 const MAX_NAME = 200;
@@ -52,7 +53,14 @@ async function gather(artist: string, song: string): Promise<Related> {
     return fallback;
   };
   const q = `${artist} ${song}`;
-  const [ugHits, ssHits] = await Promise.all([search(q).then((r) => r.results, failed([])), songsterrHits(q).catch(failed([]))]);
+  // The pages of UG's search the search page reads too (SEARCH_PAGES), so both see the same versions.
+  const ugSearch = async () => {
+    const first = await search(q);
+    if (first.pages < 2 || SEARCH_PAGES < 2) return first.results;
+    const second = await search(q, 2).then((r) => r.results, failed([]));
+    return [...first.results, ...second];
+  };
+  const [ugHits, ssHits] = await Promise.all([ugSearch().catch(failed([])), songsterrHits(q).catch(failed([]))]);
 
   const views = ugViews(ugHits, artist, song);
   const sheets = chordSheets(ugHits, artist, song);

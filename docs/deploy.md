@@ -159,8 +159,9 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   voted sheet's strumming (a guess under 10 votes), a tempo written in a sheet, else 90 (a guess);
   above ~140 halved when another source says half. Cached a day under the song's normalised names
   (`related?k=v2|artist|song`), only 10 minutes when a source failed (`partial: true`). A miss makes
-  at most 7 upstream reads: UG and Songsterr searches, Songsterr's song and one part (only its
-  tempo slice parsed), and up to three UG pages while the tempo isn't settled. 400 without both
+  at most 8 upstream reads: UG's search (its first two pages, as the search page reads them) and
+  Songsterr's, Songsterr's song and one part (only its tempo slice parsed), and up to three UG
+  pages while the tempo isn't settled. 400 without both
   names or with one over 200 characters.
 - `/api/mix/*` → 410 `{ error: 'mixes are made in your browser now' }`. Unknown `/api/*` → 404 JSON.
 

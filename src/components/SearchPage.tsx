@@ -4,7 +4,7 @@ import { relatedSongsterr, type SongsterrHit } from '../lib/related';
 import { songViews } from '../lib/songViews';
 import { hrefFor, splitQuery } from '../lib/routes';
 import { loadCatalog, loose, type CatalogEntry } from '../lib/songs';
-import { groupHits } from '../lib/ugSearch';
+import { groupHits, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
 import { ViewLinks } from './SongHeader';
 
@@ -21,7 +21,15 @@ export default function SearchPage({ q }: { q: string }) {
     setHits(null);
     setError(null);
     searchTabs(q, 1, ctl.signal)
-      .then((r) => setHits(r.results))
+      .then((r) => {
+        setHits(r.results);
+        // A song's bass and ukulele versions are often on the next page (read as /api/related reads them).
+        if (r.pages >= 2 && SEARCH_PAGES >= 2)
+          searchTabs(q, 2, ctl.signal).then(
+            (n) => setHits((h) => [...(h ?? []), ...n.results]),
+            () => {},
+          );
+      })
       // Ultimate Guitar answers 404 when a search finds nothing: that's "nothing found", not an error.
       .catch((e) => !ctl.signal.aborted && (/404/.test(e.message) ? setHits([]) : setError(e.message)));
     return () => ctl.abort();

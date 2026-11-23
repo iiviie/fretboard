@@ -111,12 +111,13 @@ export default function SongPage({ source }: { source: Source }) {
 
 /**
  * The song's set of views (src/lib/songViews.ts): a catalog song's checked views, UG's best of
- * each kind (the search's own picks, /api/related; this page's own versions until that answers,
- * and for kinds the search didn't find), and the Songsterr transcription. This page's kind points here.
+ * each kind (the search's own picks, /api/related, so the search row shows the same; this page's
+ * own versions only until that answers, or when it couldn't), and the Songsterr transcription.
+ * This page's kind points here.
  */
 function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Related | null): ViewSet {
   const ug = new Map((rel?.views ?? []).map((v) => [v.label as string, v.url]));
-  if (song.source.kind === 'ug') {
+  if (song.source.kind === 'ug' && !rel?.views.length) {
     const byKind = new Map<string, typeof song.source.versions>();
     for (const v of song.source.versions) byKind.set(viewLabel(v.type), [...(byKind.get(viewLabel(v.type)) ?? []), v]);
     for (const [label, list] of byKind) if (!ug.has(label)) ug.set(label, bestVersion(list).url);
@@ -995,7 +996,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
-            <Tempo bpm={bpm} guess={prefs.bpm === undefined && bpmGuess} source={prefs.bpm === undefined ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+            <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
           )
         }
         timeline={timeline}

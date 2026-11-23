@@ -270,7 +270,7 @@ export const MACHINE_MIN_VIEWS = 1000;
 export const regenerated = (hit: SongsterrHit) => !!hit.tracks?.length && hit.tracks.every((t) => /\(regenerated\)/i.test(t.name ?? ''));
 
 /**
- * The Songsterr transcription to offer for this song, or null. A machine one (`aiGenerated` from
+ * The Songsterr transcription to offer for this song, or null: one with a guitar or bass part. A machine one (`aiGenerated` from
  * Songsterr's meta when it's known, or every part "(regenerated)") only when its most opened
  * guitar part has MACHINE_MIN_VIEWS views; offered, it says it's a machine's.
  */
@@ -279,7 +279,10 @@ export function relatedSongsterr(hits: SongsterrHit[], artist: string, title: st
   if (!m) return null;
   const parts = songsterrParts(m.hit);
   const machine = aiGenerated || regenerated(m.hit);
-  const guitarViews = Math.max(0, ...parts.filter((p) => p.role === 'lead' || p.role === 'rhythm' || p.role === 'guitar').map((p) => p.views));
+  const guitars = parts.filter((p) => p.role === 'lead' || p.role === 'rhythm' || p.role === 'guitar');
+  // Nothing a guitarist (or bassist) plays: a drums-only transcription isn't a "full tab" for them.
+  if (!guitars.length && !parts.some((p) => p.role === 'bass')) return null;
+  const guitarViews = Math.max(0, ...guitars.map((p) => p.views));
   if (machine && guitarViews < MACHINE_MIN_VIEWS) return null;
   const def = m.hit.popularTrackGuitar ?? m.hit.defaultTrack ?? 0;
   return {
@@ -289,7 +292,8 @@ export function relatedSongsterr(hits: SongsterrHit[], artist: string, title: st
     defaultPart: def >= 0 && def < parts.length ? def : 0,
     parts,
     picks: partPicks(parts),
-    others: m.others.slice(0, 6).map((h) => ({ id: h.songId, title: h.title })),
+    // Another performer's cover isn't the song's own: left out.
+    others: m.others.filter((h) => !/\bcover\b/i.test(h.title)).slice(0, 4).map((h) => ({ id: h.songId, title: h.title })),
     machine,
   };
 }
@@ -404,7 +408,7 @@ export function tempoHint(t: Pick<Tempo, 'from' | 'guess' | 'votes' | 'halved'> 
         : t.from === 'strumming' && !t.guess
           ? `From the strumming on the most voted chord sheet${votes}.`
           : t.from === 'strumming'
-            ? `A guess: only a chord sheet few people voted on${votes} gives a tempo.`
+            ? `A guess: the only tempo found is the strumming on a chord sheet with ${t.votes ?? 0} vote${t.votes === 1 ? '' : 's'}.`
             : 'No tempo found for this song: a guess.';
   return `${why}${t.halved ? ' Halved: it was counted in double time.' : ''}`;
 }

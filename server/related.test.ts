@@ -13,6 +13,8 @@ const sheet = (content: string, strummings: unknown[] = [], votes = 0) =>
 
 interface World {
   ugSearch: string | number;
+  /** The search's second page, when it has one. */
+  ugSearch2?: string;
   ssSearch: string | number;
   part?: string | number;
   ai?: boolean;
@@ -26,8 +28,11 @@ function serve(w: World) {
     const url = String(input);
     asked.push(url);
     const reply = (body: string | number) => (typeof body === 'number' ? new Response('no', { status: body }) : new Response(body));
-    if (url.startsWith('https://www.ultimate-guitar.com/search.php'))
-      return reply(typeof w.ugSearch === 'number' ? w.ugSearch : ugPage({ results: JSON.parse(w.ugSearch).results, pagination: { total: 1 } }));
+    if (url.startsWith('https://www.ultimate-guitar.com/search.php')) {
+      const total = w.ugSearch2 ? 2 : 1;
+      if (url.endsWith('&page=2')) return reply(w.ugSearch2 ? ugPage({ results: JSON.parse(w.ugSearch2).results, pagination: { total } }) : 404);
+      return reply(typeof w.ugSearch === 'number' ? w.ugSearch : ugPage({ results: JSON.parse(w.ugSearch).results, pagination: { total } }));
+    }
     if (url.startsWith('https://www.songsterr.com/api/songs')) return reply(typeof w.ssSearch === 'number' ? w.ssSearch : JSON.stringify(JSON.parse(w.ssSearch).hits));
     const meta = /songsterr\.com\/api\/meta\/(\d+)$/.exec(url);
     if (meta) return reply(JSON.stringify({ revisionId: 9, image: 'img', aiGenerated: !!w.ai, popularTrackGuitar: 3, tracks: Array.from({ length: 13 }, () => ({})) }));
@@ -68,6 +73,14 @@ describe('a song’s related views', () => {
     serve({ ...HC, ai: true, part: fixture('songsterr-part-447-3.json'), pages: {} });
     // Its guitar parts are opened by many: offered, marked.
     expect((await related('Eagles', 'Hotel California')).songsterr).toMatchObject({ id: 447, machine: true });
+  });
+
+  it('reads the search’s second page, where bass and ukulele versions often are', async () => {
+    const uke = { results: [{ id: 1, song_name: 'Hotel California', artist_name: 'Eagles', type: 'Ukulele Chords', version: 1, votes: 30, rating: 4.8, tab_url: 'https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-ukulele-1', part: '', recording: { performance: null } }] };
+    serve({ ...HC, ugSearch2: JSON.stringify(uke), part: fixture('songsterr-part-447-3.json'), pages: {} });
+    const r = await related('Eagles', 'Hotel California');
+    expect(r.views.map((v) => v.label)).toEqual(['chords', 'tab', 'ukulele']);
+    expect(asked.filter((u) => u.includes('search.php'))).toHaveLength(2);
   });
 
   it('no Songsterr: a sheet nobody voted on gives only a guess', async () => {

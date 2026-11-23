@@ -555,33 +555,34 @@ kbd {
   gap: 4px;
 }
 
-.views,
-.row-views {
-  flex-wrap: wrap;
+/* "more ⌄": the version picker's select, quiet as the views around it (not bold, not lit). */
+.view-more .select {
+  height: auto;
+  padding: 0 13px 0 0;
+  /* As wide as "more", not as its longest option. */
+  width: calc(4ch + 13px);
+  field-sizing: content;
+  text-align: left;
+  text-align-last: left;
+  color: var(--sub);
+  font: inherit;
+  opacity: 0.85;
+}
+
+.view-more {
+  color: var(--sub);
+}
+
+.view-more:hover .select {
+  color: var(--text);
+  opacity: 1;
+}
+
+.views.parts {
+  justify-content: flex-end;
 }
 
 /* "more": quieter than the views, its chevron turning when open; what it unfolds stays dim. */
-.view-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: inherit;
-  opacity: 0.75;
-}
-
-.view-more .chev {
-  transition: transform 0.15s;
-}
-
-.view-more.open .chev {
-  transform: rotate(-90deg);
-}
-
-.views a.folded:not(.on),
-.row-views a.folded {
-  opacity: 0.75;
-}
-
 .views.parts {
   font-size: 12px;
   gap: 14px;

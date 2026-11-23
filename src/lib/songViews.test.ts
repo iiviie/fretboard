@@ -45,6 +45,10 @@ describe('a song’s set of views', () => {
     ]);
     expect(s.more.map((v) => v.label)).toEqual(['bass']);
   });
+  it('shows what there is when there’s nothing guitar-first', () => {
+    const s = songViews({ title: 'Break Free', ug: [{ label: 'ukulele', url: 'u' }], songsterr: null });
+    expect(words(s)).toEqual([['ukulele'], []]);
+  });
   it('says when a transcription is a machine’s', () => {
     const s = songViews({ title: 'X', ug: [], songsterr: { id: 1, title: 'X', others: [], machine: true } });
     expect(s.main[0].hint).toMatch(/machine transcription.*rough/);

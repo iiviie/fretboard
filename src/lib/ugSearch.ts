@@ -5,6 +5,13 @@
  */
 import type { SearchHit } from './api';
 
+/**
+ * How many pages of a search a song's views are read from, on the search page and in
+ * /api/related alike: UG lists chords and tabs first, so a song's bass and ukulele versions are
+ * often only on page 2.
+ */
+export const SEARCH_PAGES = 2;
+
 /** Bayesian-ish score: high ratings only count when enough people voted. */
 export function score(h: { rating: number; votes: number }): number {
   return ((h.rating * h.votes + 4 * 20) / (h.votes + 20)) * Math.log10(h.votes + 10);

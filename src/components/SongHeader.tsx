@@ -1,34 +1,40 @@
-import { useState } from 'react';
 import type { ViewSet } from '../lib/songViews';
 import { Chevron, Hint } from './Controls';
 
 /**
  * A song's views as plain words, the one on screen lit: chords · tab · full tab, then a quiet
- * "more" that unfolds bass, ukulele and other transcriptions in place. Shared by the song pages'
- * header and the search rows, so a song offers the same set wherever it's met.
+ * "more ⌄" (the version picker's select and chevron) listing bass, ukulele and other
+ * transcriptions; choosing one goes there. Nothing unfolds in the page, so nothing moves. Shared by
+ * the song pages' header and the search rows, so a song offers the same set wherever it's met.
  */
 export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { views: ViewSet; current?: string; side?: 'bottom' | 'top'; minimum?: number }) {
-  const [open, setOpen] = useState(false);
   if (views.main.length + views.more.length < minimum) return null;
-  const link = (v: ViewSet['main'][number], extra = '') => (
-    <Hint key={`${v.label}|${v.href}`} text={v.hint} side={side}>
-      <a href={v.href} className={`${v.href === current ? 'on' : ''} ${extra}`.trim() || undefined} aria-current={v.href === current ? 'page' : undefined}>
-        {v.label}
-      </a>
-    </Hint>
-  );
   return (
     <>
-      {views.main.map((v) => link(v))}
+      {views.main.map((v) => (
+        <Hint key={`${v.label}|${v.href}`} text={v.hint} side={side}>
+          <a href={v.href} className={v.href === current ? 'on' : undefined} aria-current={v.href === current ? 'page' : undefined}>
+            {v.label}
+          </a>
+        </Hint>
+      ))}
       {views.more.length > 0 && (
-        <Hint text={open ? 'Fold them away again.' : `Also: ${views.more.map((v) => v.label).join(', ')}.`} side={side}>
-          <button className={`text-btn view-more ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-            more
+        <Hint text={`Also: ${views.more.map((v) => v.label).join(', ')}.`} side={side}>
+          <span className="select-wrap view-more">
+            <select className="select" value="" onChange={(e) => e.target.value && (location.hash = e.target.value.replace(/^#/, ''))} aria-label="More views">
+              <option value="" disabled hidden>
+                more
+              </option>
+              {views.more.map((v) => (
+                <option key={v.href} value={v.href}>
+                  {v.menu ?? v.label}
+                </option>
+              ))}
+            </select>
             <Chevron />
-          </button>
+          </span>
         </Hint>
       )}
-      {open && views.more.map((v) => link(v, 'folded'))}
     </>
   );
 }

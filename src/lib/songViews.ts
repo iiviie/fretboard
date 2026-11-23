@@ -13,6 +13,8 @@ export interface ViewLink {
   href: string;
   /** Said on hover. */
   hint: string;
+  /** How the "more" list names it, when that needs more than the label ("full tab · acoustic"). */
+  menu?: string;
 }
 
 export interface ViewSet {
@@ -81,7 +83,10 @@ export function songViews(o: ViewsInput): ViewSet {
   else if (o.songsterr) main.push({ label: 'full tab', href: hrefFor.songsterr(o.songsterr.id), hint: o.songsterr.machine ? MACHINE_HINT : FULL_HINT });
 
   for (const label of ['bass', 'ukulele']) if (ug.has(label)) more.push({ label, href: hrefFor.ug(ug.get(label)!), hint: UG_HINT[label] });
-  for (const t of o.songsterr?.others ?? []) more.push({ label: otherLabel(t.title, o.title), href: hrefFor.songsterr(t.id), hint: `Another full transcription on Songsterr: “${t.title}”.` });
+  for (const t of o.songsterr?.others ?? []) more.push({ label: otherLabel(t.title, o.title), menu: `full tab · ${otherLabel(t.title, o.title)}`, href: hrefFor.songsterr(t.id), hint: `Another full transcription on Songsterr: “${t.title}”.` });
+
+  // Nothing guitar-first (a ukulele-only song): what there is shows in the row, not behind "more".
+  if (!main.length) main.push(...more.splice(0));
 
   // This page: its kind points here, lit; a folded kind (or a page the set doesn't know) shows at the end of the row.
   const c = o.current;

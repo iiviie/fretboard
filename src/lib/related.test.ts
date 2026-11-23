@@ -119,6 +119,11 @@ describe('a transcription’s parts', () => {
     const fewViews = hc.map((h) => ({ ...h, tracks: h.tracks?.map((t) => ({ ...t, views: 10 })) }));
     expect(relatedSongsterr(fewViews, 'Eagles', 'Hotel California', true)).toBeNull();
   });
+  it('is none when nothing in it is for guitar or bass', () => {
+    // When Chai Met Toast's "When We Feel Young" on Songsterr: one drums part.
+    const drums: SongsterrHit = { songId: 810949, artist: 'When Chai Met Toast', title: 'When We Feel Young', tracks: [{ instrument: 'Drums', name: 'Drums |', views: 42 }] };
+    expect(relatedSongsterr([drums], 'When Chai Met Toast', 'When We Feel Young')).toBeNull();
+  });
   it('"guitar" when no part says lead or rhythm', () => {
     const parts = songsterrParts({ songId: 1, artist: 'a', title: 'b', tracks: [{ instrument: 'Electric Guitar (jazz)', name: 'Electric Guitar (jazz)', views: 5 }, { instrument: 'Drums', name: 'Drums' }] });
     expect(partPicks(parts)).toEqual([{ label: 'guitar', index: 0 }]);
