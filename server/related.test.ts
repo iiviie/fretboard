@@ -64,9 +64,9 @@ describe('a song’s related views', () => {
     // Songsterr's tempo before the sheet's strumming.
     expect(r.tempo).toEqual({ bpm: 73, from: 'songsterr', guess: false, url: 'https://www.songsterr.com/a/wsa/song-tab-s447' });
     expect(r.partial).toBeUndefined();
-    // Two searches, Songsterr's song and one part, and the best chord sheet (asked for at once).
-    expect(asked).toHaveLength(5);
-    expect(asked.filter((u) => u.includes('ultimate-guitar.com/tab/'))).toEqual([HC_CHORDS]);
+    // Two searches, Songsterr's song and one part; Songsterr's tempo wins, so no sheet is read.
+    expect(asked).toHaveLength(4);
+    expect(asked.filter((u) => u.includes('ultimate-guitar.com/tab/'))).toEqual([]);
   });
 
   it('says when Songsterr’s meta calls the transcription a machine’s', async () => {
@@ -81,6 +81,26 @@ describe('a song’s related views', () => {
     const r = await related('Eagles', 'Hotel California');
     expect(r.views.map((v) => v.label)).toEqual(['chords', 'tab', 'ukulele']);
     expect(asked.filter((u) => u.includes('search.php'))).toHaveLength(2);
+  });
+
+  it('reads the second page only when the first lacks the song’s bass or ukulele', async () => {
+    const page1 = JSON.parse(HC.ugSearch);
+    const extra = (type: string, n: number) => ({ id: n, song_name: 'Hotel California', artist_name: 'Eagles', type, version: 1, votes: 5, rating: 4, tab_url: `https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-${n}`, part: '', recording: { performance: null } });
+    const full = JSON.stringify({ results: [...page1.results, extra('Bass Tabs', 1), extra('Ukulele Chords', 2)] });
+    serve({ ...HC, ugSearch: full, ugSearch2: JSON.stringify({ results: [] }), part: fixture('songsterr-part-447-3.json'), pages: {} });
+    await related('Eagles', 'Hotel California');
+    expect(asked.filter((u) => u.includes('search.php'))).toHaveLength(1);
+  });
+
+  it('reads at most three UG pages: with two search pages, only the most voted sheet', async () => {
+    const second = 'https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-688698';
+    serve({ ugSearch: HC.ugSearch, ugSearch2: JSON.stringify({ results: [] }), ssSearch: '{"hits":[]}', pages: { [HC_CHORDS]: sheet('nothing', [], 40981), [second]: sheet('nothing', [], 7633), [HC_TAB]: sheet('Tempo: 74') } });
+    const r = await related('Eagles', 'Hotel California');
+    expect(asked.filter((u) => u.includes('ultimate-guitar.com'))).toHaveLength(3);
+    expect(asked).toContain(HC_CHORDS);
+    expect(asked).not.toContain(second);
+    expect(asked).not.toContain(HC_TAB);
+    expect(r.tempo).toMatchObject({ from: 'guess', bpm: 90 });
   });
 
   it('no Songsterr: a sheet nobody voted on gives only a guess', async () => {
