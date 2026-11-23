@@ -41,7 +41,8 @@ function TuningRow({ label, hint, tuning, onChange, lit }: { label: string; hint
   const i = TUNINGS.indexOf(tuning);
   const step = (d: number) => onChange(TUNINGS[(i + d + TUNINGS.length) % TUNINGS.length]);
   return (
-    <div className="rt-row">
+    // A click on ‹ › doesn't leave it focused: the arrow keys and Space go on working the page.
+    <div className="rt-row" onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
       <Hint title={label} text={hint} side="bottom">
         <span className="rt-label">{label}</span>
       </Hint>
@@ -97,12 +98,21 @@ export default function RetunePage() {
   /* ---------- audio ---------- */
   const ctxRef = useRef<AudioContext | null>(null);
   const playerRef = useRef<ABPlayer | null>(null);
-  const getCtx = () => (ctxRef.current ??= new AudioContext({ latencyHint: 'interactive' }));
+  const getCtx = () => {
+    if (!ctxRef.current || ctxRef.current.state === 'closed') ctxRef.current = new AudioContext({ latencyHint: 'interactive' });
+    return ctxRef.current;
+  };
+  // Leaving the page lets the microphone and the audio go. (Refs outlive a dev remount: emptied, so a
+  // remount opens fresh ones rather than reaching for a closed context.)
   useEffect(
     () => () => {
       recRef.current?.cancel();
+      recRef.current = null;
       playerRef.current?.dispose();
+      playerRef.current = null;
+      loadedTake.current = null;
       void ctxRef.current?.close();
+      ctxRef.current = null;
     },
     [],
   );
@@ -525,7 +535,7 @@ export default function RetunePage() {
       </section>
 
       {more && (
-        <section className="rt-tunings rt-more" aria-label="More options">
+        <section className="rt-tunings rt-more" aria-label="More options" onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
           <div className="rt-row">
             <Hint
               title="input"
@@ -658,7 +668,7 @@ export default function RetunePage() {
           side="top"
         >
           <span className="opts rt-ab" role="radiogroup" aria-label="Listen to">
-            <button role="radio" aria-checked={hearing === 'original'} className={hearing === 'original' ? 'on' : ''} onMouseDown={noFocus} onClick={() => setSide('original')} disabled={!take}>
+            <button role="radio" aria-checked={hearing === 'original'} className={take && hearing === 'original' ? 'on' : ''} onMouseDown={noFocus} onClick={() => setSide('original')} disabled={!take}>
               original
             </button>
             <button

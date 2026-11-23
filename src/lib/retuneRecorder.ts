@@ -97,7 +97,8 @@ export async function record(ctx: AudioContext, deviceId?: string): Promise<Reco
   const release = () => stream.getTracks().forEach((t) => t.stop());
   try {
     await addWorklet(ctx);
-    if (ctx.state === 'suspended') await ctx.resume();
+    // Not awaited: without a click or key behind it, resume() waits for one, and the take shouldn't.
+    if (ctx.state === 'suspended') void ctx.resume();
   } catch (e) {
     release();
     throw e;
