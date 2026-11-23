@@ -112,7 +112,8 @@ export interface RecipeRecording {
 
 export interface RecordingSources {
   youtube: 'ok' | 'refused' | 'failed' | 'off';
-  soundcloud: 'ok' | 'failed';
+  /** 'off': not searched (a SoundCloud upload can't be the site's recording: it plays YouTube videos, embedded). */
+  soundcloud: 'ok' | 'failed' | 'off';
   notes?: string[];
   albumQuery?: string;
 }
@@ -238,7 +239,7 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   additionalProperties: extra,
 });
 
-const SOURCES = obj({ youtube: { enum: ['ok', 'refused', 'failed', 'off'] }, soundcloud: { enum: ['ok', 'failed'] }, notes: { type: 'array', items: { type: 'string' } }, albumQuery: str }, ['youtube', 'soundcloud']);
+const SOURCES = obj({ youtube: { enum: ['ok', 'refused', 'failed', 'off'] }, soundcloud: { enum: ['ok', 'failed', 'off'] }, notes: { type: 'array', items: { type: 'string' } }, albumQuery: str }, ['youtube', 'soundcloud']);
 const YOUTUBE_PIN = obj({
   videoId: str,
   channel: str,

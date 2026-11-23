@@ -10,6 +10,7 @@ import { parseRoute } from '../../src/lib/routes';
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
 import { readFileSync } from 'node:fs';
 import { installTrack, trackIdFor, YOUTUBE_REFUSED_MESSAGE, YouTubeRefused, type YouTubeSource } from '../audio';
+import { checkEmbeddable } from '../embed';
 import { youtubeChannelProvenance } from '../sourcePick';
 import { buildSong } from './build';
 import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
@@ -173,6 +174,10 @@ async function resolveRecording(
         none: { message: e.message, candidatesConsidered: [{ title: '', uploader: '', url: link, durationSec: null, score: 0, chosen: false, rank: null, decision: `not used: ${e.message} (${e.detail.slice(0, 120)})` }] },
       };
     }
+    // Used here as asked; the site plays it only if it is a YouTube video that can be embedded
+    // (publish leaves it off otherwise, and the job's notes say why).
+    const e = await checkEmbeddable(got.url).catch(() => null);
+    if (e && e.embeddable !== true) log(`the site can’t play this recording: ${e.why}`);
     const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
     const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, secondary: _s, why, ...pr } = p;
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
@@ -194,19 +199,19 @@ async function resolveRecording(
       },
     };
   }
-  // YouTube is searched first unless FRETBOARD_YOUTUBE=off (SoundCloud alone, as before PIPELINE 6).
-  const youtube = process.env.FRETBOARD_YOUTUBE !== 'off';
-  log(`finding a recording: ${youtube ? 'YouTube and SoundCloud' : 'SoundCloud'} search, ranked by the known versions, at most 4 probed…`);
+  // The site plays the recording from its YouTube video, embedded, and serves no audio: only a
+  // YouTube video that can be embedded can be the recording (SoundCloud isn't searched).
+  log('finding a recording: YouTube search, ranked by the known versions, only videos that can be embedded, at most 4 probed…');
   let ranked: Awaited<ReturnType<typeof rankedSearch>>['ranked'] = [];
   let sources: SearchSources;
   try {
-    ({ ranked, sources } = await rankedSearch(artist, title, versions, { youtube }));
+    ({ ranked, sources } = await rankedSearch(artist, title, versions));
   } catch (e) {
     log(`search failed: ${(e as Error).message}`);
-    return { recording: null, none: { message: `The search for a recording failed (${(e as Error).message.slice(0, 160)}); nothing was chosen. Run resolve again, or supply a recording with --audio.`, candidatesConsidered: [] } };
+    return { recording: null, none: { message: `The search for a recording failed (${(e as Error).message.slice(0, 160)}); nothing was chosen. Run resolve again, or supply a YouTube link with --audio.`, candidatesConsidered: [] } };
   }
   if (sources.youtube === 'refused') log(YOUTUBE_REFUSED_MESSAGE);
-  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, ...keyDeps, log }, undefined, song);
+  const c = await chooseRecording(ranked, versions, { fetch: (h) => fetchCandidate(id, h), probe: probeFile(id), content: checkContent, embeddable: (h) => checkEmbeddable(h.url), ...keyDeps, log }, undefined, song);
   // A refusal met while downloading counts too (the search may have gone through).
   if (c.candidates.some((x) => /^not tried: YouTube is refusing/.test(x.decision ?? ''))) sources = { ...sources, youtube: 'refused' };
   if (!c.chosen) return { recording: null, none: { message: `${c.message!}${sources.youtube === 'refused' ? ` (${YOUTUBE_REFUSED_MESSAGE}.)` : ''}`, candidatesConsidered: c.candidates, sources } };

@@ -1,9 +1,10 @@
 /**
  * Choosing the recording (resolve phase), and the requester's own recording.
  *
- * Search SoundCloud → filter and rank by what is known before downloading (server/sourcePick.ts)
- * → download and probe at most MAX_PROBED in rank order → the first that matches a known version
- * of the song and is in tune is taken. If none is, a probed candidate that qualifies as an
+ * Search YouTube → filter and rank by what is known before downloading (server/sourcePick.ts)
+ * → keep only videos that can be embedded (server/embed.ts: the site plays the recording from its
+ * YouTube video, embedded, and serves no audio) → download and probe at most MAX_PROBED in rank
+ * order → the first that matches a known version of the song and is in tune is taken. If none is, a probed candidate that qualifies as an
  * unlisted cut once its chords / tab are measured (judge.ts finalizeRecording) may be taken, the
  * best of those. Otherwise nothing is: recipe.recording = null with a plain message.
  *
@@ -13,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { downloadTrack, downloadYouTube, isYouTube, run, searchSoundCloud, searchYouTube, TRANSCODE_ARGS, YouTubeRefused, type YouTubeSource } from '../audio';
+import { NO_EMBED, type Embed } from '../embed';
 import { rankCandidates, scoreCandidates, youtubeChannelProvenance, type RankedHit } from '../sourcePick';
 import type { CandidateProbe, RecipeRecording, RecordingCandidate, RecordingNone } from './recipe';
 import { round } from './report';
@@ -95,7 +97,20 @@ export interface ChooseDeps {
   keyCheck?(h: RankedHit, file: string, sha256: string): Promise<KeyCheck | null>;
   /** Another version of the sheet that sounds in the key this shift gives, if any (it then vouches for the key). */
   sheetVouch?(shift: number): Promise<string | null>;
+  /**
+   * Whether a candidate can be the site's recording: a YouTube video that can be embedded
+   * (server/embed.ts). Asked before downloading; one that can't (or can't be checked) isn't tried
+   * and doesn't use up a download. Absent: any candidate may be tried (as before the site embedded videos).
+   */
+  embeddable?(h: RankedHit): Promise<Embed>;
   log?(s: string): void;
+}
+
+/** A video yt-dlp says can't be played embedded (its `playable_in_embed`): not tried, like a protected upload. */
+export class NotEmbeddable extends Error {
+  constructor() {
+    super(NO_EMBED);
+  }
 }
 
 export interface KeyCheck {
@@ -164,6 +179,13 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       c.decision = `not tried: only the first ${maxProbed} are downloaded`;
       continue;
     }
+    if (deps.embeddable) {
+      const e = await deps.embeddable(h).catch((x: Error): Embed => ({ embeddable: null, why: `couldn’t check whether it can be embedded (${x.message.slice(0, 120)})` }));
+      if (e.embeddable !== true) {
+        c.decision = `not tried: ${e.why}`;
+        continue;
+      }
+    }
     attempts++;
     log(`candidate ${h.rank}: "${h.title}" (${h.uploader}, ${h.durationSec ?? '?'} s)…`);
     let got: { file: string; sha256: string };
@@ -177,6 +199,11 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
         // The network's bot check: no YouTube candidate can be fetched now. Doesn't use up a download.
         attempts--;
         youtubeRefused = true;
+        c.decision = `not tried: ${e.message}`;
+        continue;
+      }
+      if (e instanceof NotEmbeddable) {
+        attempts--;
         c.decision = `not tried: ${e.message}`;
         continue;
       }
@@ -203,7 +230,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
     const kc = deps.keyCheck ? await deps.keyCheck(h, got.file, got.sha256).catch(() => null) : null;
     if (kc) c.keyCheck = kc;
     const primary = !!j.matchedVersion && !j.secondary;
-    const because = `rank ${h.rank} of ${ranked.filter((x) => x.rank !== null).length} SoundCloud candidates${h.versionMatch ? ` (its listed length matched ${h.versionMatch.primary ? 'the primary' : 'a secondary'} known version)` : ''}; probe: ${j.why}`;
+    const because = `rank ${h.rank} of ${ranked.filter((x) => x.rank !== null).length} candidates${h.versionMatch ? ` (its listed length matched ${h.versionMatch.primary ? 'the primary' : 'a secondary'} known version)` : ''}; probe: ${j.why}`;
     if (kc && keyDisagrees(kc)) {
       // The primary-length upload in another key than the requested sheet: before calling it another
       // performance, ask the sheet's other versions. If one SOUNDS in the recording's key, it is the
@@ -313,6 +340,9 @@ const signedShift = (n: number) => {
   return s > 0 ? `+${s}` : String(s);
 };
 
+/** What the site needs of a recording, said in every message about none being found. */
+export const SITE_NEEDS = 'The site plays a recording only from a YouTube video that can be embedded; without one the chords and tab play with the synth.';
+
 /** What was found, plainly, and what the requester can supply. */
 export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[], song = { artist: '<artist>', title: '<title>' }): string {
   const known = [...new Set(versions.map((v) => Math.round(v.durationSec)))].sort((a, b) => a - b);
@@ -321,15 +351,18 @@ export function noneMessage(cands: RecordingCandidate[], versions: KnownVersion[
   const rejected = cands.filter((c) => c.rejected);
   const drm = cands.filter((c) => /protected \(DRM\)/.test(c.decision ?? ''));
   const own = drm.filter((c) => c.score >= 2); // the uploader is the artist
+  const offSite = cands.filter((c) => /^not tried: (?:the video’s owner doesn’t allow|the video is private|it isn’t a YouTube video|couldn’t check whether)/.test(c.decision ?? ''));
   const kinds = [...new Set(rejected.map((c) => c.rejected!.replace(/:.*$/, '')))];
+  const onYouTube = cands.filter((c) => c.source === 'youtube').length;
+  const found = [onYouTube ? `YouTube had ${onYouTube}` : '', cands.length - onYouTube ? `SoundCloud had ${cands.length - onYouTube}` : ''].filter(Boolean).join(' and ');
   const bits = [
-    !cands.length ? 'SoundCloud had no results for it' : `SoundCloud had ${cands.length} result${cands.length > 1 ? 's' : ''}`,
+    !cands.length ? 'the search had no results for it' : `${found} result${cands.length > 1 ? 's' : ''}`,
     rejected.length ? `${rejected.length} of them ${rejected.length > 1 ? 'are' : 'is'} not the original (${kinds.join(', ')})` : '',
+    offSite.length ? `${offSite.length} can’t be played on the site (${[...new Set(offSite.map((c) => c.decision!.replace(/^not tried: /, '').replace(/ \(.*$/, '')))].join('; ')})` : '',
     drm.length ? (own.length ? `the artist's own upload${own.length > 1 ? 's are' : ' is'} protected (DRM) and can't be fetched` : `${drm.length} ${drm.length > 1 ? 'are' : 'is'} protected (DRM) and can't be fetched`) : '',
-    probed.length ? `${probed.length > 1 ? `${probed.length} were downloaded and none is` : '1 was downloaded and it isn\'t'} the song as released (${probed.map((c) => `"${c.title}": ${c.decision?.replace(/^probe failed: /, '')}`).join('; ')})` : drm.length ? '' : 'none was close enough to try',
+    probed.length ? `${probed.length > 1 ? `${probed.length} were downloaded and none is` : '1 was downloaded and it isn\'t'} the song as released (${probed.map((c) => `"${c.title}": ${c.decision?.replace(/^probe failed: /, '')}`).join('; ')})` : drm.length || offSite.length ? '' : 'none was close enough to try',
   ].filter(Boolean);
-  const yt = versions.some((v) => v.source === 'youtube') ? ' YouTube lists the song, but downloads from YouTube are blocked here.' : '';
-  return `No recording of this song matching ${len} was found: ${bits.join('; ')}.${yt} The chords and tab can still be played with the synth. To line them up with the record, supply a recording: \`npm run song -- resolve "${song.artist}" "${song.title}" --audio <audio file or link>\`.`;
+  return `No recording of this song matching ${len} was found: ${bits.join('; ')}. ${SITE_NEEDS} To line them up with the record, supply a YouTube link to it: \`npm run song -- resolve "${song.artist}" "${song.title}" --audio <YouTube link>\`.`;
 }
 
 /* ---------------- downloading and probing candidates ---------------- */
@@ -346,6 +379,7 @@ export async function fetchCandidate(id: string, h: { url: string; apiUrl?: stri
     const file = join(dir, `yt-${key}.m4a`);
     if (existsSync(file) && existsSync(file.replace(/\.m4a$/, '.json'))) return { file, sha256: await sha256File(file) };
     const y = await downloadYouTube(h.url, dir, `yt-${key}`);
+    if (y.playableInEmbed === false) throw new NotEmbeddable();
     return { file: y.file, sha256: y.sha256 };
   }
   const file = join(dir, `${key}.m4a`);
@@ -358,7 +392,8 @@ export const probeFile = (id: string) => async (file: string, sha: string) => (a
 /** How each search went: YouTube's 'refused' is the network's bot check (reported once, never got around). */
 export interface SearchSources {
   youtube: 'ok' | 'refused' | 'failed' | 'off';
-  soundcloud: 'ok' | 'failed';
+  /** 'off': not searched (the default: a SoundCloud upload can't be the site's recording). */
+  soundcloud: 'ok' | 'failed' | 'off';
   /** What went wrong, when something did. */
   notes?: string[];
   /** The one extra YouTube query made for the primary take on an artist channel, when one was. */
@@ -366,13 +401,15 @@ export interface SearchSources {
 }
 
 /**
- * YouTube's and SoundCloud's results for the song, filtered, scored and ranked together against
- * the known versions (rankCandidates: the artist's release audio, own audio and official video
- * before anyone else's). YouTube refusing this network leaves SoundCloud's results, as before.
- * `youtube: false`: SoundCloud only.
+ * YouTube's results for the song, filtered, scored and ranked against the known versions
+ * (rankCandidates: the artist's release audio, own audio and official video before anyone
+ * else's). SoundCloud is searched only when asked (`soundcloud: true`): the site plays a recording
+ * from its YouTube video, so a SoundCloud upload can't be its recording. YouTube refusing this
+ * network leaves nothing (said in `sources`); YouTube failing otherwise, with nothing else searched,
+ * throws.
  */
-export async function rankedSearch(artist: string, title: string, versions: KnownVersion[], opts: { youtube?: boolean } = {}): Promise<{ ranked: RankedHit[]; sources: SearchSources }> {
-  const sources: SearchSources = { youtube: opts.youtube === false ? 'off' : 'ok', soundcloud: 'ok' };
+export async function rankedSearch(artist: string, title: string, versions: KnownVersion[], opts: { youtube?: boolean; soundcloud?: boolean } = {}): Promise<{ ranked: RankedHit[]; sources: SearchSources }> {
+  const sources: SearchSources = { youtube: opts.youtube === false ? 'off' : 'ok', soundcloud: opts.soundcloud ? 'ok' : 'off' };
   const notes: string[] = [];
   const yt =
     opts.youtube === false
@@ -382,12 +419,14 @@ export async function rankedSearch(artist: string, title: string, versions: Know
           notes.push(`YouTube: ${e instanceof YouTubeRefused ? e.message : (e as Error).message.slice(0, 160)}`);
           return [];
         });
-  const sc = await searchSoundCloud(artist, title).catch((e) => {
-    sources.soundcloud = 'failed';
-    notes.push(`SoundCloud: ${(e as Error).message.slice(0, 160)}`);
-    return [];
-  });
-  if (sources.youtube !== 'ok' && sources.soundcloud === 'failed') throw new Error(notes.join('; '));
+  const sc = !opts.soundcloud
+    ? []
+    : await searchSoundCloud(artist, title).catch((e) => {
+        sources.soundcloud = 'failed';
+        notes.push(`SoundCloud: ${(e as Error).message.slice(0, 160)}`);
+        return [];
+      });
+  if (sources.youtube !== 'ok' && sources.youtube !== 'refused' && sources.soundcloud !== 'ok') throw new Error(notes.join('; ') || 'nothing was searched');
   let ranked = rankCandidates(scoreCandidates([...yt, ...sc], artist, title), versions);
   // No artist upload at the primary length: one more query for it, naming the release the primary
   // version is on ("<artist> <title> <release>"; release audio on the artist's channel is what it

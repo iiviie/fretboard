@@ -490,8 +490,9 @@ export interface YouTubeSource {
  * (so a refusal is seen before anything is written), then exactly that format, then the pinned
  * transcode. `formatId`: the pinned format to ask for again (verify). One video, under 22 minutes,
  * at most 300 MB. A bot check or consent gate throws YouTubeRefused; nothing tries to get around it.
+ * `playableInEmbed`: yt-dlp's `playable_in_embed` (null when it doesn't say), not pinned.
  */
-export async function downloadYouTube(link: string, dir: string, key: string, formatId?: string): Promise<{ file: string; sha256: string; info: YouTubeSource }> {
+export async function downloadYouTube(link: string, dir: string, key: string, formatId?: string): Promise<{ file: string; sha256: string; info: YouTubeSource; playableInEmbed: boolean | null }> {
   mkdirSync(dir, { recursive: true });
   const ytdlp = async (args: string[], timeout: number) => {
     try {
@@ -535,7 +536,9 @@ export async function downloadYouTube(link: string, dir: string, key: string, fo
     sourceSha256,
   };
   writeFileSync(join(dir, `${key}.json`), JSON.stringify({ duration, source: { title: info.title, uploader: info.channel, url: info.url }, youtube: info }));
-  return { file, sha256: await fileSha256(file), info };
+  // Whether the video's owner lets it play embedded on other sites (the site embeds it; server/embed.ts).
+  const playableInEmbed = typeof j.playable_in_embed === 'boolean' ? j.playable_in_embed : null;
+  return { file, sha256: await fileSha256(file), info, playableInEmbed };
 }
 
 /**

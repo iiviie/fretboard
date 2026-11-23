@@ -166,7 +166,10 @@ describe('choosing the recording', () => {
     const msg = noneMessage([{ title: 'Made Up Song (Flip)', uploader: 'x', url: 'u', durationSec: 120, score: 1, chosen: false, rejected: 'remix: "flip"' }], [V(324, 'youtube'), V(323, 'musicbrainz')]);
     expect(msg).toMatch(/5:23, 5:24/);
     expect(msg).toMatch(/1 of them is not the original \(remix\)/);
-    expect(msg).toMatch(/YouTube lists the song/);
+    // It names where the results came from, and what the site needs (no claim that YouTube is blocked).
+    expect(msg).toMatch(/SoundCloud had 1 result;/);
+    expect(msg).toMatch(/The site plays a recording only from a YouTube video that can be embedded/);
+    expect(msg).not.toMatch(/blocked/);
   });
 });
 
@@ -392,6 +395,63 @@ describe('YouTube as a searched source', () => {
     expect(c.chosen?.hit.url).toBe('sc1');
     expect(c.candidates.find((x) => x.url === 'yt1')?.decision).toMatch(/YouTube is refusing downloads from this network/);
     expect(c.candidates.find((x) => x.url === 'yt2')?.decision).toMatch(/YouTube is refusing/);
+  });
+});
+
+describe('only a YouTube video that can be embedded', () => {
+  const yt = (url: string, uploader: string, title: string, duration: number, description = '') => ({ source: 'youtube' as const, url, webpage_url: url, uploader, title, duration, description, channel_id: `c-${uploader}`, channel_is_verified: true });
+  const sc = (url: string, uploader: string, title: string, duration: number) => ({ url, uploader, title, duration });
+  const versions = [V(200, 'musicbrainz'), V(201, 'youtube')];
+  const W = (id: string) => `https://www.youtube.com/watch?v=${id.padEnd(11, '0')}`;
+
+  it('skips a SoundCloud upload and a video its owner won’t let be embedded, without using up the downloads', async () => {
+    const { embedVerdict } = await import('../embed');
+    const r = rankCandidates(
+      scoreCandidates([yt(W('topic'), 'The Testers - Topic', 'Made Up Song', 200, 'Provided to YouTube by X'), sc('https://soundcloud.com/thetesters/made-up-song', 'The Testers', 'Made Up Song', 200), yt(W('fan'), 'Some Fan', 'The Testers - Made Up Song', 200)], A, T),
+      versions,
+    );
+    const status: Record<string, number> = { [W('topic')]: 401, [W('fan')]: 200 };
+    const fetched: string[] = [];
+    const c = await chooseRecording(r, versions, {
+      embeddable: async (h) => embedVerdict(h.url, { oembedStatus: status[h.url] ?? 200 }),
+      fetch: async (h) => (fetched.push(h.url), { file: h.url, sha256: h.url }),
+      probe: async () => probe(200),
+    }, 1);
+    expect(fetched).toEqual([W('fan')]);
+    expect(c.chosen?.hit.url).toBe(W('fan'));
+    expect(c.candidates.find((x) => x.url === W('topic'))?.decision).toMatch(/^not tried: the video’s owner doesn’t allow it to be played on other sites/);
+    expect(c.candidates.find((x) => /soundcloud/.test(x.url))?.decision).toMatch(/^not tried: it isn’t a YouTube video/);
+  });
+
+  it('a video yt-dlp says can’t play embedded is not tried either', async () => {
+    const { NotEmbeddable } = await import('./recording');
+    const r = rankCandidates(scoreCandidates([yt(W('a'), 'The Testers - Topic', 'Made Up Song', 200, 'Provided to YouTube by X'), yt(W('b'), 'TheTestersVEVO', 'Made Up Song (Official Audio)', 200)], A, T), versions);
+    const c = await chooseRecording(r, versions, {
+      embeddable: async () => ({ embeddable: true }),
+      fetch: async (h) => {
+        if (h.url === W('a')) throw new NotEmbeddable();
+        return { file: h.url, sha256: h.url };
+      },
+      probe: async () => probe(200),
+    }, 1);
+    expect(c.chosen?.hit.url).toBe(W('b'));
+    expect(c.candidates[0].decision).toMatch(/^not tried: the video’s owner doesn’t allow/);
+  });
+
+  it('none that can be embedded: no recording, and the message says the site needs one', async () => {
+    const r = rankCandidates(scoreCandidates([yt(W('a'), 'The Testers - Topic', 'Made Up Song', 200, 'Provided to YouTube by X'), sc('https://soundcloud.com/x/made-up-song', 'fan', 'Made Up Song', 200)], A, T), versions);
+    const c = await chooseRecording(r, versions, {
+      embeddable: async (h) => (/youtube/.test(h.url) ? { embeddable: false, why: 'the video’s owner doesn’t allow it to be played on other sites (embedding is off)' } : { embeddable: false, why: 'it isn’t a YouTube video, and the site plays a recording only from its YouTube video, embedded in the page' }),
+      fetch: async () => {
+        throw new Error('nothing should be downloaded');
+      },
+      probe: async () => probe(200),
+    });
+    expect(c.chosen).toBeNull();
+    expect(c.message).toMatch(/YouTube had 1 and SoundCloud had 1 results/);
+    expect(c.message).toMatch(/2 can’t be played on the site/);
+    expect(c.message).toMatch(/only from a YouTube video that can be embedded; without one the chords and tab play with the synth/);
+    expect(c.message).not.toMatch(/none was close enough/);
   });
 });
 

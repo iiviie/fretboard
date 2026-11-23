@@ -246,7 +246,7 @@ export function listNote(v: Verdicts, hasRecipeRecording: boolean): string | nul
 export function fixesOf(rec: Recipe, v: Verdicts): Fix[] {
   const out: Fix[] = [];
   if (!rec.recording || v.recording === 'fail' || v.recording === 'none')
-    out.push({ stage: 'recording', needs: 'audio', text: 'no recording could be used · paste a YouTube or SoundCloud link, or drop an audio file' });
+    out.push({ stage: 'recording', needs: 'audio', text: 'no recording could be used · paste a link to its YouTube video (one that can be embedded: the site plays it from there)' });
   else {
     if (rec.chords && v.chords === 'unsynced') out.push({ stage: 'chords', needs: 'chords', text: 'another chord sheet might line up · paste an Ultimate Guitar link' });
     if (rec.tab && v.tab === 'unsynced') out.push({ stage: 'tab', needs: 'tab', text: 'another tab might line up · paste a Songsterr or flat.io link' });
