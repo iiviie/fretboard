@@ -213,6 +213,31 @@ export function detectKey(symbols: string[]): Key | null {
   return best?.k ?? null;
 }
 
+/** Same key signature: G and Em, or two spellings of one key. */
+function sameSignature(a: Key, b: Key): boolean {
+  const major = (k: Key) => (k.minor ? mod12(k.tonic + 3) : k.tonic);
+  return major(a) === major(b);
+}
+
+/**
+ * A sheet's key in the shapes it is written in (what Song.key holds; the capo adds on top).
+ * UG's `tonality` usually names the SOUNDING key ("Bm" for Am shapes with capo 2), but some
+ * uploaders give the shapes' key instead ("G" for G shapes with capo 4). With a capo, the
+ * tonality is read whichever way agrees with the key the chords themselves suggest (`detected`,
+ * in shape terms; a relative major/minor counts as agreeing, and the tonality's own mode is
+ * kept). When neither reading agrees, the chords' key is used and marked as a guess. Without a
+ * capo both readings are the same and the tonality is trusted over the guess.
+ */
+export function sheetKey(tonality: string | null | undefined, capo: number, detected: Key | null): { key: Key | null; fromSource: boolean } {
+  const named = parseKey(tonality);
+  if (!named) return { key: detected, fromSource: false };
+  if (!capo) return { key: named, fromSource: true };
+  const asSounding = transposeKey(named, -capo);
+  if (!detected || sameSignature(asSounding, detected)) return { key: asSounding, fromSource: true };
+  if (sameSignature(named, detected)) return { key: named, fromSource: true };
+  return { key: detected, fromSource: false };
+}
+
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 /** Roman numeral for a chord in a key, e.g. "vi", "IV", "♭VII", "V7". */

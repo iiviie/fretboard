@@ -8,6 +8,8 @@ import type { ChordSync } from '../lib/track';
 export interface ChordSheet {
   song: Song;
   sync: ChordSync;
+  /** Semitones from the written chords to the recording: the sheet's capo, plus the build's displayTranspose when the recording sits elsewhere. */
+  sounding: number;
 }
 
 /**
@@ -50,7 +52,8 @@ export function useChordSheet(entry: CatalogEntry | null, following: boolean, pe
       const [play, raw] = await Promise.all([playFor(id, 'chords', undefined, ctl.signal), fetchTab(r.url, ctl.signal)]);
       if (ctl.signal.aborted) return;
       if (!play.sync || play.follow === 'none') return setState('failed');
-      setSheet({ song: songFromUG(raw), sync: play.sync as ChordSync });
+      const song = songFromUG(raw);
+      setSheet({ song, sync: play.sync as ChordSync, sounding: song.capo + (play.displayTranspose ?? 0) });
       setState('ready');
     })().catch(() => !ctl.signal.aborted && setState('failed'));
     return () => ctl.abort();

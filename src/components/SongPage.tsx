@@ -184,12 +184,13 @@ function SongView({ song, href }: { song: Song; href: string }) {
   /* A capo tip, only when it makes the song clearly easier. */
   const tip = useMemo(() => {
     if (!sequence.length || isTabSong) return null;
-    const opts = capoSuggestions(sequence.map((c) => transposeChord(c.chord, prefs.transpose + song.capo, false)));
+    // At sounding pitch: the sheet's capo, the move to the recording's key and the reader's own transposing.
+    const opts = capoSuggestions(sequence.map((c) => transposeChord(c.chord, baseShift + prefs.transpose + song.capo, false)));
     const now = opts.find((o) => o.capo === capo);
     const best = opts[0];
     if (!now || best.capo === capo || best.easy - now.easy < 0.25) return null;
     return best;
-  }, [sequence, prefs.transpose, song.capo, capo, isTabSong]);
+  }, [sequence, baseShift, prefs.transpose, song.capo, capo, isTabSong]);
 
   const patterns: StrumPattern[] = useMemo(() => {
     const common = song.beatsPerBar === 3 ? COMMON_PATTERNS.filter((p) => p.strokes.length === 6) : COMMON_PATTERNS.filter((p) => p.strokes.length % 4 === 0);
@@ -212,7 +213,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const title = synced.entry?.title ?? song.title;
   const artist = synced.entry?.artist ?? song.artist;
   useEffect(
-    () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(song.key) : undefined }),
+    () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(transposeKey(song.key, song.capo)) : undefined }),
     [href, song, title, artist],
   );
   // The recording plays (the default when there is one); the page follows it only when it was lined up and checked.
@@ -702,7 +703,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
   const statusShown = isTabSong || (prefs.sound === 'synth' && !shownState.pending) ? null : shownState;
 
-  const originalKey = song.key ? keyName(transposeKey(song.key, song.capo)) : null;
+  // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
+  const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
   const toggle = rails !== 'none' ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined;
   const setup = useMemo(() => isTabSong ? null : (
     <div className="setup">
@@ -733,7 +735,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           <Hint title={`Capo on fret ${tip.capo}`} text={<>With the capo there, you play {tip.shapes.join(', ')}: mostly open chords, no barres. It sounds exactly the same.</>} block>
             <div className="suggest">
               <span>easier with capo {tip.capo}</span>
-              <button className="text-btn suggest-go" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))} aria-label={`Use capo ${tip.capo}`}>
+              <button className="text-btn suggest-go" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}`}>
                 use
               </button>
             </div>
@@ -925,7 +927,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             <span>
               easier with capo {tip.capo}: {tip.shapes.slice(0, 5).join(' ')}
             </span>
-            <button className="text-btn suggest-go" onClick={() => setPrefs((p) => ({ ...p, capo: tip.capo, transpose: 0 }))} aria-label={`Use capo ${tip.capo}`}>
+            <button className="text-btn suggest-go" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}`}>
               use
             </button>
           </div>

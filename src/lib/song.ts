@@ -1,4 +1,4 @@
-import { detectKey, parseKey, parseTuning, type Key } from './music';
+import { detectKey, parseTuning, sheetKey, type Key } from './music';
 import { parseSheet, uniqueChords, type Section } from './sheet';
 import { shapeFromUG, type Shape } from './voicings';
 
@@ -93,8 +93,8 @@ export function songFromUG(raw: RawTab): Song {
       triplet: !!s.is_triplet,
       strokes: s.measures.map((m: any) => strokeFromUG(Number(m.measure))),
     }));
-  const parsedKey = parseKey(raw.key);
-  const key = parsedKey ?? detectKey(uniqueChordsInOrder(sections));
+  // Song.key is in the shapes' terms; UG's tonality is usually the sounding key (see sheetKey).
+  const { key, fromSource } = sheetKey(raw.key, raw.capo || 0, detectKey(uniqueChordsInOrder(sections)));
   const bpm = strumming.find((s) => s.bpm)?.bpm ?? 90;
   const triple = strumming[0] && strumming[0].strokes.length % 3 === 0 && strumming[0].strokes.length % 4 !== 0;
   return {
@@ -103,7 +103,7 @@ export function songFromUG(raw: RawTab): Song {
     artist: raw.artist,
     type: raw.type || 'Chords',
     key,
-    keyFromSource: !!parsedKey,
+    keyFromSource: fromSource,
     capo: raw.capo || 0,
     tuningName: raw.tuning || 'E A D G B E',
     tuning,
@@ -143,14 +143,14 @@ export interface DemoInput {
 
 export function songFromDemo(d: DemoInput): Song {
   const sections = parseSheet(d.text);
-  const parsedKey = parseKey(d.key);
+  const { key, fromSource } = sheetKey(d.key, d.capo ?? 0, detectKey(uniqueChordsInOrder(sections)));
   return {
     id: d.id,
     title: d.title,
     artist: d.artist,
     type: d.type,
-    key: parsedKey ?? detectKey(uniqueChordsInOrder(sections)),
-    keyFromSource: !!parsedKey,
+    key,
+    keyFromSource: fromSource,
     capo: d.capo ?? 0,
     tuningName: 'E A D G B E',
     tuning: parseTuning(undefined),

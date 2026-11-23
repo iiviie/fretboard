@@ -215,11 +215,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     const played = new Set(chordSequence(sheet.song.sections).map((c) => c.id));
     return sheetLyrics(displaySections(sheet.song.sections, played).shown, sheet.sync.changes);
   }, [sheet]);
-  // The sheet's chords at sounding pitch (its capo undone, no transposing): the tab is at real pitch.
+  // The sheet's chords at sounding pitch (its capo undone, moved to the recording as the chords page
+  // moves them, nothing else): the tab is at real pitch.
   const marks = useMemo(() => {
     if (!sheet) return null;
-    const { sections, capo, key } = sheet.song;
-    return chordTimeline(soundingNames(chordSequence(sections).map((c) => c.chord), capo, key), sheet.sync.changes);
+    const { sections, key } = sheet.song;
+    return chordTimeline(soundingNames(chordSequence(sections).map((c) => c.chord), sheet.sounding, key), sheet.sync.changes);
   }, [sheet]);
   const chords = prefs.chords && marks?.length && clock ? marks : null;
   // Room for the names is kept from the start whenever they're expected (a chords view is linked
@@ -672,7 +673,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
-  const key = sheetSong?.key ? transposeKey(sheetSong.key, sheetSong.capo) : null;
+  const key = sheet?.song.key ? transposeKey(sheet.song.key, sheet.sounding) : null;
   // Spelled as chord sheets spell tunings (Eb, not D#), as the chords page shows them.
   const tuning = score.tuning.map((m) => pcName(m, true)).join(' ');
   const facts = [
