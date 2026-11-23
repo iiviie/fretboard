@@ -37,6 +37,16 @@ def shift(x: np.ndarray, sr: int, semitones: float, **params) -> np.ndarray: ...
 Mono float32 in, same length and sample rate out; `semitones` is negative for down. `CONTROL = True` marks a
 negative control (scored, never offered to the app). The runner and `shift --list` discover files automatically.
 
+### Neural methods (optional, GPU)
+
+`bigvgan_mel`, `discoder_mel` (shift the vocoder's log-mel k semitones in Hz and re-vocode), `bigvgan_hybrid`,
+`discoder_hybrid` (re-vocode rb_r3_formant's output) and the `*_identity` controls (vocoder ceiling) need torch,
+kept out of the base lab: `uv sync --group neural`. Without it they fail with a message saying so. Weights and
+fetched model code go under the retune cache (`neural/`, `hf/`). Shared plumbing is in `retune_lab/neural/`;
+`python -m retune_lab.neural.check --vocoder bigvgan|discoder` measures delay and ceiling, and
+`python -m retune_lab.neural.bench prerender` fills the runner's output cache from one GPU process so that
+`run --methods ...` can then score them with CPU workers (`CUDA_VISIBLE_DEVICES=`) without each loading a model.
+
 ## Corpus
 
 Each item is one passage at one shift k ∈ {2, 4} (drop C# → drop B / drop A), 44.1 kHz mono float32.

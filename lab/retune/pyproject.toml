@@ -21,6 +21,9 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest==9.2.0"]
+# Neural methods (bigvgan_*): `uv sync --group neural`. Kept out of the base lab, which stays light; the method
+# files import torch lazily and say what to install when it's missing. Weights go to the retune cache.
+neural = ["torch==2.15.0", "huggingface-hub==2.4.0"]
 
 [build-system]
 requires = ["hatchling"]
