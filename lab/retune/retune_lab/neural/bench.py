@@ -3,6 +3,11 @@
     uv run --group neural python -m retune_lab.neural.bench render [--tiers A B C D]   # GPU, one process
     uv run --group neural python -m retune_lab.neural.bench score [--jobs 4]           # CPU, metrics
     uv run python -m retune_lab.neural.bench table                                     # print the tables
+    uv run --group neural python -m retune_lab.neural.bench prerender --methods bigvgan_mel,...   # for run.py
+
+prerender fills the runner's own output cache (<cache>/out/<method>/, same cache key, round trips included)
+from one GPU process, so `python -m retune_lab.run --methods ...` can then score the neural methods with
+several CPU workers without each of them loading a model (run it with CUDA_VISIBLE_DEVICES= to be sure).
 
 render writes <cache>/out_neural/<variant>/<item id>.wav plus timings; score runs retune_lab.metrics.score
 on each (ground truth where the item has it); table aggregates per tier and k.
@@ -90,6 +95,27 @@ def render(tiers: list[str], variants: list[str]) -> None:
     tpath.write_text(json.dumps(timing, indent=1))
 
 
+def prerender(methods: list[str], tiers: list[str]) -> None:
+    from .. import run
+    from ..corpus import CORPUS_VERSION
+
+    mods = discover()
+    cd = paths.corpus_dir()
+    items = manifest_items(tiers)
+    for m in methods:
+        mod = mods[m]
+        key = f"{run.method_key(mod)}-c{CORPUS_VERSION}"
+        mod.shift(load_mono(cd / items[0]["input"])[:SR], SR, -2.0)  # model load + CUDA warm-up, outside the timing
+        for it in items:
+            x = load_mono(cd / it["input"])
+            y, _ = run._produce(m, mod, x, -float(it["k"]), run._item_out(m, it), key)
+            if it["gt"] is None:
+                from ..audio import fit_length
+
+                run._produce(m, mod, fit_length(y, len(x)), float(it["k"]), run._item_out(m, it, ".rt"), key)
+        print(m, "done", flush=True)
+
+
 def _score_one(args):
     it, variants = args
     cd = paths.corpus_dir()
@@ -159,13 +185,16 @@ def table() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["render", "score", "table"])
+    ap.add_argument("cmd", choices=["render", "score", "table", "prerender"])
+    ap.add_argument("--methods", default="bigvgan_mel,discoder_mel,bigvgan_hybrid,discoder_hybrid,bigvgan_identity,discoder_identity")
     ap.add_argument("--tiers", nargs="*", default=["A", "B", "C", "D"])
     ap.add_argument("--variants", nargs="*", default=list(VARIANTS) + list(GT_VOCODED))
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     if a.cmd == "render":
         render(a.tiers, a.variants)
+    elif a.cmd == "prerender":
+        prerender(a.methods.split(","), a.tiers)
     elif a.cmd == "score":
         score(a.tiers, a.variants, a.jobs)
     else:
