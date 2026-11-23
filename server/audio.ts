@@ -77,6 +77,23 @@ function htdemucsRs(model: string, input: string, extra: string[], child: (pid: 
   });
 }
 
+/**
+ * The recording decoded by ffmpeg to float wav (the decode every sync time refers to), in a folder
+ * of its own named after the split (the separator names its output folder after the file:
+ * <id>), removed afterwards.
+ */
+async function withDecodedWav<T>(id: string, split: string, fn: (wav: string) => Promise<T>): Promise<T> {
+  const dir = join(TMP, split);
+  mkdirSync(dir, { recursive: true });
+  const wav = join(dir, `${id}.wav`);
+  try {
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
+    return await fn(wav);
+  } finally {
+    rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
+  }
+}
+
 /** Which separator made the split in `dir` (separated.json; one without the field is Demucs'). */
 function separatorOf(dir: string): string | null {
   try {
@@ -634,9 +651,10 @@ export function ensureStems(id: string): Promise<string[]> {
     // runs on the machine; the Apple GPU's stems vary under outside GPU load).
     let device = SEPARATOR === 'htdemucs-rs' ? 'cpu' : DEMUCS_DEVICE;
     await withDemucsLock(async (child) => {
-      // htdemucs-rs: the m4a decoded in Rust (sample-aligned with ffmpeg's decode), Demucs' default
-      // clip mode (rescale) as before, written as flac.
-      if (SEPARATOR === 'htdemucs-rs') return void (await htdemucsRs('htdemucs', join(AUDIO, `${id}.m4a`), ['--flac'], child));
+      // htdemucs-rs: the same ffmpeg decode the 6-stem split reads (so both splits see one
+      // decode, and nothing depends on symphonia's AAC decoder, which can't do HE-AAC), Demucs'
+      // default clip mode (rescale) as before, written as flac.
+      if (SEPARATOR === 'htdemucs-rs') return void (await withDecodedWav(id, 'htdemucs', (wav) => htdemucsRs('htdemucs', wav, ['--flac'], child)));
       try {
         await demucs(device, child);
       } catch (e) {

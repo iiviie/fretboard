@@ -2,7 +2,7 @@
  * FRETBOARD_SEPARATOR: the 4-stem split's file type and which split counts follow the separator,
  * and a split made by the other separator is never used (so it is made again).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -54,5 +54,35 @@ describe('separator switch', () => {
     const A = await audioWith();
     expect(A.demucsProgress('\r 42%|████      | 122.9/292.5 [00:41<00:57,   2.97seconds/s]')).toBeCloseTo(122.9 / 292.5, 6);
     expect(A.demucsProgress('\r  0%|          | 0.0/46.8 [00:00<?,   0.00seconds/s]\r 12%|█         | 5.8/46.8 [00:03<00:23,   1.74seconds/s]')).toBeCloseTo(5.8 / 46.8, 6);
+  });
+});
+
+describe('htdemucs-rs 4-stem split', () => {
+  it("reads ffmpeg's float-wav decode, not the m4a, and records the separator", async () => {
+    const A = await audioWith('rust');
+    const sid = 'other-band-b-song';
+    mkdirSync(join(cache, 'audio'), { recursive: true });
+    // A real (tiny) AAC-LC m4a, so the ffmpeg decode runs for real.
+    const m4a = join(cache, 'audio', `${sid}.m4a`);
+    const wavOf = join(cache, 'tone.wav');
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-ac', '2', '-c:a', 'aac', m4a], { env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` } });
+    // A stand-in htdemucs-rs: logs its arguments and writes the four flacs where the real one would.
+    const log = join(cache, 'args.txt');
+    const bin = join(cache, 'fake-htdemucs-rs');
+    writeFileSync(bin, `#!/bin/sh\necho "$@" > ${log}\nfor a; do [ "$prev" = "-o" ] && o=$a; prev=$a; in=$a; done\nd=$o/htdemucs/$(basename "$in" .wav)\nmkdir -p $d && for s in vocals drums bass other; do echo x > $d/$s.flac; done\nhead -c 4 "$in" > ${wavOf}\n`);
+    chmodSync(bin, 0o755);
+    process.env.FRETBOARD_HTDEMUCS_RS = bin;
+    process.env.FRETBOARD_HTDEMUCS_WEIGHTS = join(cache, 'weights');
+    const stems = await A.ensureStems(sid);
+    expect(stems.sort()).toEqual(['bass', 'drums', 'other', 'vocals']);
+    const args = readFileSync(log, 'utf8').trim().split(' ');
+    expect(args.slice(0, 3)).toEqual(['separate', '-n', 'htdemucs']);
+    expect(args).toContain('--flac');
+    expect(args[args.length - 1]).toMatch(new RegExp(`/${sid}\\.wav$`));
+    expect(readFileSync(wavOf, 'utf8')).toBe('RIFF'); // it was given a wav
+    expect(existsSync(args[args.length - 1])).toBe(false); // and the wav was removed afterwards
+    const sep = JSON.parse(readFileSync(join(cache, 'stems', 'htdemucs', sid, 'separated.json'), 'utf8'));
+    expect(sep).toMatchObject({ separator: 'htdemucs-rs', model: 'htdemucs', device: 'cpu', format: 'flac', shifts: 2, seed: 0 });
   });
 });
