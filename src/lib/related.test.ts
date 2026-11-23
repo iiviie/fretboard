@@ -1,0 +1,129 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { searchHits } from '../../server/sources';
+import { bestTempo, chordSheets, GUESS_BPM, partPicks, partRole, relatedSongsterr, songsterrMatch, songsterrParts, songsterrTempo, strummingTempo, textTempo, ugViews, type SongsterrHit } from './related';
+import { groupHits } from './ugSearch';
+
+// Real answers captured on 2026-11-23 and trimmed to the fields read (no lyrics, no tab text).
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const ug = (name: string) => searchHits(JSON.parse(fixture(name)).results);
+const ss = (name: string): SongsterrHit[] => JSON.parse(fixture(name)).hits;
+
+describe('UG views of a song', () => {
+  it('are the search row’s views: the best chords and tab of Hotel California', () => {
+    const hits = ug('ug-search-eagles-hotel-california.json');
+    const views = ugViews(hits, 'Eagles', 'Hotel California');
+    expect(views.map((v) => [v.label, v.url.split('/').pop()])).toEqual([
+      ['chords', 'hotel-california-chords-46190'],
+      ['tab', 'hotel-california-tabs-14288'],
+    ]);
+    // Exactly what the search page's row links to.
+    const row = groupHits(hits).find((g) => g.song === 'Hotel California')!;
+    expect(row.views.map((v) => v.hit.url)).toEqual(views.map((v) => v.url));
+  });
+  it('keep guitar first: chords, tab, then bass and ukulele', () => {
+    const views = ugViews(ug('ug-search-oasis-wonderwall.json'), 'Oasis', 'Wonderwall');
+    expect(views.map((v) => v.label)).toEqual(['chords', 'tab', 'bass', 'ukulele']);
+  });
+  it('match the song loosely, never another song by the artist', () => {
+    const hits = ug('ug-search-when-chai-met-toast-firefly.json');
+    expect(ugViews(hits, 'when chai met toast', 'FIREFLY').map((v) => v.label)).toEqual(['chords']);
+    expect(ugViews(hits, 'When Chai Met Toast', 'Fireflies')).toEqual([]);
+  });
+  it('list the chord sheets best first', () => {
+    const urls = chordSheets(ug('ug-search-when-chai-met-toast-firefly.json'), 'When Chai Met Toast', 'Firefly');
+    expect(urls.map((u) => u.split('/').pop())).toEqual(['firefly-chords-2319095', 'firefly-chords-5380299']);
+  });
+});
+
+describe('the Songsterr transcription', () => {
+  it('is the plain one, not a live, acoustic or cover version', () => {
+    const m = songsterrMatch(ss('songsterr-search-eagles-hotel-california.json'), 'Eagles', 'Hotel California')!;
+    expect(m.hit.songId).toBe(447);
+    expect(m.others.map((h) => h.songId)).toEqual(expect.arrayContaining([18, 442, 438329]));
+    // A solo, another artist's mix: not the same song.
+    expect(m.others.map((h) => h.songId)).not.toContain(438376);
+    expect(m.others.map((h) => h.songId)).not.toContain(36490);
+  });
+  it('is none for a song Songsterr hasn’t got', () => {
+    expect(songsterrMatch(ss('songsterr-search-when-chai-met-toast-firefly.json'), 'When Chai Met Toast', 'Firefly')).toBeNull();
+  });
+  it('matches titles written differently and shared credits', () => {
+    const hit = (artist: string, title: string, songId = 1): SongsterrHit => ({ songId, artist, title });
+    expect(songsterrMatch([hit('Prateek Kuhad', 'Coldmess')], 'Prateek Kuhad', 'Cold - Mess')?.hit.songId).toBe(1);
+    expect(songsterrMatch([hit('Prateek Kuhad', '🎺 Cold')], 'Prateek Kuhad', 'Cold - Mess')).toBeNull();
+    expect(songsterrMatch([hit('Arijit Singh, Alka Yagnik', 'Agar Tum Saath')], 'Arijit Singh', 'Agar Tum Saath')?.hit.songId).toBe(1);
+    expect(songsterrMatch([hit('The Lumineers', 'Ho Hey')], 'Lumineers', 'Ho Hey')?.hit.songId).toBe(1);
+    // Only variants: none of them is the song as recorded.
+    expect(songsterrMatch([hit('Oasis', 'Wonderwall (Easy)'), hit('Oasis', 'Wonderwall (Live)', 2)], 'Oasis', 'Wonderwall')).toBeNull();
+    // A note that isn't a variant is fine.
+    expect(songsterrMatch([hit('Oasis', 'Wonderwall (Remastered)')], 'Oasis', 'Wonderwall')?.hit.songId).toBe(1);
+    // A part without a player can't be shown.
+    expect(songsterrMatch([{ ...hit('Oasis', 'Wonderwall'), hasPlayer: false }], 'Oasis', 'Wonderwall')).toBeNull();
+  });
+});
+
+describe('a transcription’s parts', () => {
+  it('say what each part is to a guitarist', () => {
+    expect(partRole({ instrument: 'Overdriven Guitar', name: 'Don Felder | Gibson Les Paul Standard | Lead Guitar' })).toEqual({ role: 'lead', acoustic: false });
+    expect(partRole({ instrument: 'Acoustic Guitar (steel)', name: 'Don Felder | Takamine F385 | 12-String Acoustic Rhythm Guitar' })).toEqual({ role: 'rhythm', acoustic: true });
+    expect(partRole({ instrument: 'Electric Bass (finger)', name: 'Randy Meisner | Rickenbacker 4001s Bass' }).role).toBe('bass');
+    expect(partRole({ instrument: 'Tenor Sax', name: 'Don Henley | Lead Vocals', isVocalTrack: true }).role).toBe('vocals');
+    expect(partRole({ instrument: 'Drums', name: 'Alan White | Shaker' }).role).toBe('drums');
+    expect(partRole({ instrument: 'Acoustic Grand Piano', name: 'Noel Gallagher | Steinway | Piano' }).role).toBe('keys');
+  });
+  it('lead, rhythm and acoustic in a song played on both kinds of guitar (Hotel California)', () => {
+    const t = relatedSongsterr(ss('songsterr-search-eagles-hotel-california.json'), 'Eagles', 'Hotel California')!;
+    expect(t.defaultPart).toBe(3);
+    const name = (i: number) => t.parts[i].name;
+    expect(t.picks.map((p) => [p.label, name(p.index)])).toEqual([
+      ['lead', 'Joe Walsh | Fender Telecaster Custom | Extra Lead Guitar'],
+      ['rhythm', 'Joe Walsh | Fender Telecaster Custom | Rhythm Guitar'],
+      ['acoustic', 'Don Felder | Takamine F385 | 12-String Acoustic Rhythm Guitar'],
+      ['bass', 'Randy Meisner | Rickenbacker 4001s Bass'],
+    ]);
+  });
+  it('just lead and rhythm in an acoustic song (Wonderwall)', () => {
+    const hit = songsterrMatch(ss('songsterr-search-oasis-wonderwall.json'), 'Oasis', 'Wonderwall')!.hit;
+    const parts = songsterrParts(hit);
+    expect(partPicks(parts).map((p) => [p.label, parts[p.index].name])).toEqual([
+      ['lead', 'Noel Gallagher | Takamine FP460SC | Lead Guitar'],
+      ['rhythm', 'Noel Gallagher | Takamine FP460SC | Rhythm Guitar'],
+      ['bass', 'Noel Gallagher | Bass '],
+    ]);
+  });
+  it('"guitar" when no part says lead or rhythm', () => {
+    const parts = songsterrParts({ songId: 1, artist: 'a', title: 'b', tracks: [{ instrument: 'Electric Guitar (jazz)', name: 'Electric Guitar (jazz)', views: 5 }, { instrument: 'Drums', name: 'Drums' }] });
+    expect(partPicks(parts)).toEqual([{ label: 'guitar', index: 0 }]);
+  });
+});
+
+describe('tempo', () => {
+  it('reads Songsterr’s tempo marker from the end of a part', () => {
+    expect(songsterrTempo(fixture('songsterr-part-447-3.json'))).toBe(73);
+    expect(songsterrTempo('{"measures":[],"automations":{"tempo":[{"measure":0,"bpm":120,"type":4},{"measure":9,"bpm":90}]}}')).toBe(120);
+    expect(songsterrTempo('{"measures":[]}')).toBeNull();
+    expect(songsterrTempo('{"automations":{"tempo":[]}}')).toBeNull();
+    expect(songsterrTempo('{"automations":{"tempo":[{"bpm":7}]}}')).toBeNull();
+  });
+  it('reads a chord sheet’s strumming tempo', () => {
+    expect(strummingTempo(JSON.parse(fixture('ug-strummings-hotel-california-chords-46190.json')).strummings)).toBe(73);
+    expect(strummingTempo([{ bpm: 0 }, { bpm: '96' }])).toBe(96);
+    expect(strummingTempo([])).toBeNull();
+    expect(strummingTempo(undefined)).toBeNull();
+  });
+  it('finds a tempo written in a sheet', () => {
+    expect(textTempo('Tuning: standard\nTempo: 73\n')).toBe(73);
+    expect(textTempo('[Intro] (tempo ~ 120 bpm)')).toBe(120);
+    expect(textTempo('played at about 96bpm')).toBe(96);
+    expect(textTempo('BPM = 140')).toBe(140);
+    expect(textTempo('♩ = 84')).toBe(84);
+    expect(textTempo('Tempo: moderate\nCapo 2\n|-3-5-7-|')).toBeNull();
+    expect(textTempo('Tempo 1000')).toBeNull();
+    expect(textTempo(undefined)).toBeNull();
+  });
+  it('takes the first known tempo in order of trust, else the marked guess', () => {
+    expect(bestTempo([null, { bpm: 73, from: 'strumming' }, { bpm: 90, from: 'text' }])).toEqual({ bpm: 73, from: 'strumming' });
+    expect(bestTempo([null, undefined])).toEqual({ bpm: GUESS_BPM, from: 'guess' });
+  });
+});

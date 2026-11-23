@@ -1,11 +1,13 @@
 /**
- * The upstream reads (UG search and tabs, flat.io scores, Songsterr, YouTube search) through
- * server/sources.ts, each answer kept in Cloudflare's cache (search / YouTube an hour, the rest a
- * day). Large answers (a score, a Songsterr part) are passed through as text, never parsed and
- * written out again: the free plan gives a request 10 ms of CPU.
+ * The upstream reads (UG search and tabs, flat.io scores, Songsterr, YouTube search, a song's
+ * related views from server/related.ts) through server/sources.ts, each answer kept in
+ * Cloudflare's cache (search / YouTube an hour, the rest a day; a related answer missing a source
+ * that failed only 10 minutes). Large answers (a score, a Songsterr part) are passed through as
+ * text, never parsed and written out again: the free plan gives a request 10 ms of CPU.
  */
 import { flatScoreText, getTab, HttpError, search, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
 import { isUgUrl, normalizeUgUrl } from '../src/lib/ugUrl';
+import { related, relatedKey, relatedQuery } from '../server/related';
 import { error, jsonText } from './http';
 
 // One isolate serves many requests: the Cache API keeps answers instead of the isolate's memory.
@@ -13,13 +15,15 @@ useMemoryCache(false);
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
+/** How long an answer missing a source (one that failed this time) is kept. */
+const PARTIAL = 10 * 60;
 
 interface Proxied {
   /** The cache key's path and query (normalised). */
   key: string;
   ttl: number;
-  /** The answer as JSON text. */
-  load: () => Promise<string>;
+  /** The answer as JSON text, or with its own lifetime when it shouldn't be kept for `ttl`. */
+  load: () => Promise<string | { text: string; ttl: number }>;
 }
 
 /** Which upstream read this request is, or an error answer. */
@@ -37,6 +41,22 @@ export function proxied(u: URL): Proxied | Response | null {
     case '/api/youtube':
       if (!q) return error(400, 'Missing q');
       return { key: `youtube?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(await youtube(q)) };
+    case '/api/related': {
+      let a: { artist: string; song: string };
+      try {
+        a = relatedQuery(u.searchParams.get('artist'), u.searchParams.get('song'));
+      } catch (e) {
+        return error(400, (e as Error).message);
+      }
+      return {
+        key: `related?${qs({ k: relatedKey(a.artist, a.song) })}`,
+        ttl: DAY,
+        load: async () => {
+          const r = await related(a.artist, a.song);
+          return { text: JSON.stringify(r), ttl: r.partial ? PARTIAL : DAY };
+        },
+      };
+    }
     case '/api/songsterr/search':
       if (!q) return error(400, 'Missing q');
       return { key: `songsterr-search?${qs({ q })}`, ttl: HOUR, load: async () => JSON.stringify(await songsterrSearch(q)) };
@@ -93,12 +113,15 @@ export async function proxy(p: Proxied, ctx: ExecutionContext): Promise<Response
   const hit = await cache.match(key);
   if (hit) return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, max-age=300', 'X-Cache': 'hit' } });
   let text: string;
+  let ttl = p.ttl;
   try {
-    text = await p.load();
+    const got = await p.load();
+    if (typeof got === 'string') text = got;
+    else ({ text, ttl } = got);
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 502;
     return error(status, e instanceof HttpError ? e.message : 'Request failed');
   }
-  ctx.waitUntil(cache.put(key, new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${p.ttl}` } })));
+  ctx.waitUntil(cache.put(key, new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${ttl}` } })));
   return jsonText(text, 200, { 'Cache-Control': 'private, max-age=300', 'X-Cache': 'miss' });
 }

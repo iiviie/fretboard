@@ -20,12 +20,13 @@ export function useMemoryCache(on: boolean) {
   if (!on) cache.clear();
 }
 
-async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+/** `fn`'s answer, kept in memory for 30 minutes (when memory is on) unless `keep` says it shouldn't be. */
+export async function cached<T>(key: string, fn: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
   if (!memory) return fn();
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.value as T;
   const value = await fn();
-  cache.set(key, { at: Date.now(), value });
+  if (keep(value)) cache.set(key, { at: Date.now(), value });
   return value;
 }
 
@@ -80,22 +81,26 @@ export async function search(q: string, page = 1): Promise<{ results: SearchHit[
   return cached(url, async () => {
     const store = extractStore(await fetchText(url));
     const data = store?.store?.page?.data ?? {};
-    const results: SearchHit[] = (data.results ?? [])
-      // "Official"/"Pro" entries are paywalled app links, not readable tabs.
-      .filter((r: any) => r && PLAYABLE_TYPES.has(r.type) && typeof r.tab_url === 'string' && r.tab_url.includes('tabs.ultimate-guitar.com/tab/'))
-      .map((r: any) => ({
-        id: r.id,
-        song: r.song_name,
-        artist: r.artist_name,
-        type: r.type,
-        rating: Number(r.rating) || 0,
-        votes: Number(r.votes) || 0,
-        version: Number(r.version) || 1,
-        key: r.tonality_name || '',
-        url: r.tab_url,
-      }));
-    return { results, pages: Number(data.pagination?.total) || 1 };
+    return { results: searchHits(data.results), pages: Number(data.pagination?.total) || 1 };
   });
+}
+
+/** A search page's results (its store's `page.data.results`) as hits: readable tabs only. */
+export function searchHits(results: any[] | undefined): SearchHit[] {
+  return (results ?? [])
+    // "Official"/"Pro" entries are paywalled app links, not readable tabs.
+    .filter((r: any) => r && PLAYABLE_TYPES.has(r.type) && typeof r.tab_url === 'string' && r.tab_url.includes('tabs.ultimate-guitar.com/tab/'))
+    .map((r: any) => ({
+      id: r.id,
+      song: r.song_name,
+      artist: r.artist_name,
+      type: r.type,
+      rating: Number(r.rating) || 0,
+      votes: Number(r.votes) || 0,
+      version: Number(r.version) || 1,
+      key: r.tonality_name || '',
+      url: r.tab_url,
+    }));
 }
 
 export interface RawTab {
@@ -230,9 +235,15 @@ export async function songsterr(id: number, part?: number): Promise<{ meta: unkn
   });
 }
 
-export async function songsterrSearch(q: string): Promise<{ id: number; artist: string; title: string }[]> {
-  return cached(`ss-search:${q}`, async () => {
-    const list: any[] = JSON.parse(await fetchText(`https://www.songsterr.com/api/songs?pattern=${encodeURIComponent(q)}&size=10`));
-    return list.filter((s) => s.hasPlayer !== false).map((s) => ({ id: s.songId, artist: s.artist, title: s.title }));
+/** Songsterr's search hits as its API gives them (with each song's tracks: names, instruments, views). */
+export async function songsterrHits(q: string): Promise<any[]> {
+  return cached(`ss-hits:${q}`, async () => {
+    const list: unknown = JSON.parse(await fetchText(`https://www.songsterr.com/api/songs?pattern=${encodeURIComponent(q)}&size=10`));
+    return Array.isArray(list) ? list : [];
   });
+}
+
+export async function songsterrSearch(q: string): Promise<{ id: number; artist: string; title: string }[]> {
+  const list = await songsterrHits(q);
+  return list.filter((s) => s.hasPlayer !== false).map((s) => ({ id: s.songId, artist: s.artist, title: s.title }));
 }
