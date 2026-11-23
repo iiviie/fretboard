@@ -3551,3 +3551,396 @@ button.step-val:hover {
 .is-playing .facts:has(.drop-note) {
   opacity: 1;
 }
+
+/* ---------- retune: record a take, hear it in another tuning ---------- */
+
+/* One screen, like home: the takes list gives way (scrolling inside) before the page would scroll. */
+.app:has(.page.retune) {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app:has(.page.retune) .top {
+  width: 100%;
+  flex: none;
+}
+
+.app:has(.page.retune) main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.page.retune {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 16px;
+}
+
+.page.retune > * {
+  flex: none;
+}
+
+.rt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.rt-head .label {
+  margin: 0;
+}
+
+.rt-more-btn {
+  height: 28px;
+  padding: 0 6px;
+  margin-right: -6px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.rt-more-btn.on {
+  color: var(--text-hi);
+}
+
+.rt-dim {
+  color: var(--sub);
+}
+
+/* The tunings: a name, ‹ drop B ›, and the six strings in columns that line up row to row. */
+.rt-tunings {
+  margin-top: 18px;
+}
+
+.rt-row {
+  display: grid;
+  grid-template-columns: 96px max-content minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+  min-height: 30px;
+  font-size: 12.5px;
+}
+
+.rt-label {
+  font: 12px var(--mono);
+  color: var(--sub);
+}
+
+/* The stepper sits on the left edge of its column, not the right as in a rail. */
+.rt-row .stepper {
+  margin: 0 0 0 -5px;
+}
+
+.rt-wide {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.rt-strings {
+  display: flex;
+  align-items: baseline;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.rt-strings > span:not(.hint-anchor) {
+  width: 4ch;
+}
+
+.rt-strings.lit {
+  color: var(--text);
+}
+
+.rt-shift {
+  grid-column: 3;
+  color: var(--accent-text);
+}
+
+.rt-uneven {
+  grid-column: 3;
+  color: var(--text);
+}
+
+.rt-uneven-note {
+  margin-left: 1ch;
+}
+
+.rt-more {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.rt-opts {
+  flex-wrap: wrap;
+  margin: 0 0 0 -5px;
+}
+
+/* Record: a dot that goes amber and breathes while recording; the time, the meter, a warning. */
+.rt-rec {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 26px;
+  min-height: 30px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rt-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+  margin-left: -6px;
+  color: var(--text-hi);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rt-rec-btn i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  transition: background 0.15s;
+}
+
+.rt-rec-btn:hover i,
+.rt-rec-btn.on i {
+  background: var(--accent);
+}
+
+.rt-rec-btn.on i {
+  border-radius: 2px;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.rt-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-meter {
+  display: flex;
+  align-items: center;
+  width: 120px;
+}
+
+.rt-meter .track {
+  flex: 1;
+}
+
+.rt-meter .track b {
+  background: var(--text);
+}
+
+.rt-meter.hot .track b {
+  background: var(--accent);
+}
+
+.rt-clip {
+  color: var(--accent-text);
+}
+
+.rt-file {
+  height: 30px;
+  font-size: 12.5px;
+}
+
+.rt-problem {
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
+  color: var(--sub);
+  line-height: 1.35;
+}
+
+/* The waveform: bars dim ahead of the playhead, lit behind it. */
+.rt-wave {
+  position: relative;
+  height: 128px;
+  margin-top: 14px;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+
+.rt-wave.seekable {
+  cursor: pointer;
+}
+
+.rt-wave.drop {
+  background: var(--accent-soft);
+}
+
+.rt-wave canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rt-wave-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--sub);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.rt-wave.drop .rt-wave-note {
+  background: none;
+  color: var(--accent-text);
+}
+
+/* Listen: play, original · drop B (A flips), the time, and save at the right. */
+.rt-play {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  min-height: 30px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rt-play-btn {
+  min-width: 5ch;
+  height: 28px;
+  padding: 0 6px;
+  margin-left: -6px;
+  color: var(--text-hi);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.rt-play-btn:disabled,
+.rt-ab button:disabled {
+  opacity: 0.45;
+}
+
+.rt-ab {
+  margin: 0 -4px 0 -5px;
+}
+
+/* Chosen, but not ready yet: a quiet underline says it will play once it is. */
+.rt-ab button.want {
+  text-decoration: underline dotted var(--sub-mark);
+  text-underline-offset: 4px;
+}
+
+.rt-key {
+  font-size: 11px;
+  color: var(--sub);
+  opacity: 0.7;
+}
+
+.rt-status {
+  margin-left: auto;
+}
+
+.rt-status .link,
+.rt-err {
+  font-size: 12.5px;
+}
+
+.rt-err {
+  color: var(--text);
+}
+
+/* The takes: latest first; the chosen one lit. The list scrolls inside itself if it must. */
+.page.retune > .rt-takes {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 26px;
+}
+
+.rt-takes > .label {
+  flex: none;
+  margin: 0 0 4px;
+}
+
+.rt-take-rows {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.rt-empty {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+
+.rt-take {
+  display: flex;
+  align-items: center;
+  height: 30px;
+}
+
+.rt-take-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  height: 30px;
+  text-align: left;
+  color: var(--sub);
+  font-size: 13px;
+  transition: color 0.12s;
+}
+
+.rt-take-name {
+  min-width: 12ch;
+  white-space: nowrap;
+}
+
+.rt-take-main:hover,
+.rt-take.on .rt-take-main {
+  color: var(--text-hi);
+}
+
+.rt-take.on .rt-take-name {
+  font-weight: 600;
+}
+
+.rt-take-main .rt-dim {
+  font-size: 12px;
+}
+
+.rt-forget {
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.12s;
+}
+
+.rt-take:hover .rt-forget,
+.rt-forget:focus-visible {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .rt-row {
+    grid-template-columns: 52px max-content minmax(0, 1fr);
+    column-gap: 10px;
+  }
+
+  .rt-strings > span:not(.hint-anchor) {
+    width: 3ch;
+  }
+
+  .rt-key {
+    display: none;
+  }
+}

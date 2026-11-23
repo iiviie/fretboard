@@ -6,6 +6,8 @@ export type Route =
   | { name: 'search'; q: string }
   /** Request a song (prefilled from the query), or follow a request (`job`). */
   | { name: 'request'; params: Record<string, string> }
+  /** Record a take and hear it in another tuning. */
+  | { name: 'retune' }
   | { name: 'demo'; id: string }
   | { name: 'ug'; url: string }
   | { name: 'flat'; id: string; key?: string }
@@ -16,6 +18,7 @@ export function parseRoute(hash: string): Route {
   const params = new URLSearchParams(query);
   if (path === '/search') return { name: 'search', q: params.get('q') ?? '' };
   if (path === '/request') return { name: 'request', params: Object.fromEntries(params) };
+  if (path === '/retune') return { name: 'retune' };
   if (path.startsWith('/song/')) return { name: 'demo', id: decodeURIComponent(path.slice(6)) };
   if (path === '/tab' && params.get('url')) return { name: 'ug', url: params.get('url')! };
   if (path.startsWith('/score/')) return { name: 'flat', id: path.slice(7), key: params.get('key') ?? undefined };
@@ -29,6 +32,7 @@ export function parseRoute(hash: string): Route {
 export const hrefFor = {
   search: (q: string) => `#/search?q=${encodeURIComponent(q)}`,
   request: (p: Record<string, string> = {}) => `#/request${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
+  retune: () => '#/retune',
   demo: (id: string) => `#/song/${encodeURIComponent(id)}`,
   ug: (url: string) => `#/tab?url=${encodeURIComponent(url)}`,
   flat: (id: string, key?: string) => `#/score/${id}${key ? `?key=${key}` : ''}`,
