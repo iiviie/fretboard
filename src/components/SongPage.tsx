@@ -179,18 +179,19 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const shown = useMemo(() => [...new Set(sequence.map((c) => display(c.chord)))], [sequence, display]);
   const tabCount = useMemo(() => song.sections.reduce((n, s) => n + s.lines.filter((l) => l.kind === 'tab').length, 0), [song]);
   // A tab page is about the tab: chords mentioned in it are only labels.
-  const isTabSong = tabCount > 0 && (sequence.length === 0 || viewLabel(song.type) === 'tab');
+  // A bass page is a tab too, even where it names chords.
+  const isTabSong = tabCount > 0 && (sequence.length === 0 || viewLabel(song.type) === 'tab' || song.instrument === 'bass');
 
-  /* A capo tip, only when it makes the song clearly easier. */
+  /* A capo tip, only when it makes the song clearly easier (on a guitar: its easy shapes are a guitar's). */
   const tip = useMemo(() => {
-    if (!sequence.length || isTabSong) return null;
+    if (!sequence.length || isTabSong || song.instrument !== 'guitar') return null;
     // At sounding pitch: the sheet's capo, the move to the recording's key and the reader's own transposing.
     const opts = capoSuggestions(sequence.map((c) => transposeChord(c.chord, baseShift + prefs.transpose + song.capo, false)));
     const now = opts.find((o) => o.capo === capo);
     const best = opts[0];
     if (!now || best.capo === capo || best.easy - now.easy < 0.25) return null;
     return best;
-  }, [sequence, baseShift, prefs.transpose, song.capo, capo, isTabSong]);
+  }, [sequence, baseShift, prefs.transpose, song.capo, song.instrument, capo, isTabSong]);
 
   const patterns: StrumPattern[] = useMemo(() => {
     const common = song.beatsPerBar === 3 ? COMMON_PATTERNS.filter((p) => p.strokes.length === 6) : COMMON_PATTERNS.filter((p) => p.strokes.length % 4 === 0);

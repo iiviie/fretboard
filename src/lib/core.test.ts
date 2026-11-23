@@ -256,3 +256,45 @@ describe('tab merging', () => {
     if (tabs[0].kind === 'tab') expect(tabs[0].lines).toEqual(['e|--0--|--3--|', 'B|--1--|--1--|']);
   });
 });
+
+describe('ukulele and bass', () => {
+  const base = { url: 'https://tabs.ultimate-guitar.com/tab/x/y-ukulele-1', song: 'Y', artist: 'X', rating: 5, votes: 1, key: '', capo: 0, difficulty: '', strummings: [], versions: [] };
+
+  it('reads a ukulele tuning re-entrant (G4 C4 E4 A4) and a bass tuning low', () => {
+    expect(parseTuning('G C E A', 'ukulele')).toEqual([67, 60, 64, 69]);
+    expect(parseTuning(undefined, 'ukulele')).toEqual([67, 60, 64, 69]);
+    expect(parseTuning('E A D G B E', 'ukulele')).toEqual([67, 60, 64, 69]);
+    expect(parseTuning('E A D G', 'bass')).toEqual([28, 33, 38, 43]);
+    expect(parseTuning('B E A D G', 'bass')).toEqual([23, 28, 33, 38, 43]);
+    expect(parseTuning('D A D G', 'bass')).toEqual([26, 33, 38, 43]);
+  });
+
+  it('finds the shapes a ukulele player knows, every string strummed', () => {
+    const uke = parseTuning('G C E A', 'ukulele');
+    const first = (c: string) => voicingsFor(c, uke)[0].frets.join('');
+    expect(['C', 'Am', 'F', 'G', 'Dm', 'A7', 'E7', 'G7', 'Bb', 'D', 'C7'].map(first)).toEqual(['0003', '2000', '2010', '0232', '2210', '0100', '1202', '0212', '3211', '2220', '0001']);
+  });
+
+  it('opens a UG ukulele sheet with ukulele strings and its own diagrams', () => {
+    const song = songFromUG({
+      ...base,
+      type: 'Ukulele',
+      tuning: 'G C E A',
+      content: '[ch]Am[/ch] [ch]G[/ch] [ch]C[/ch]\nla la',
+      applicature: { Am: [{ frets: [0, 0, 0, 2], fingers: [0, 0, 0, 1], listCapos: [] }] },
+    });
+    expect(song.instrument).toBe('ukulele');
+    expect(song.tuning).toEqual([67, 60, 64, 69]);
+    expect(song.shapes.Am.frets).toEqual([2, 0, 0, 0]);
+    // UG's guitar default on a ukulele page means the ukulele's standard tuning.
+    const bare = songFromUG({ ...base, type: 'Ukulele', tuning: 'E A D G B E', content: '[ch]C[/ch]', applicature: {} });
+    expect(bare.tuning).toEqual([67, 60, 64, 69]);
+    expect(bare.tuningName).toBe('G C E A');
+  });
+
+  it('opens a UG bass tab on four low strings', () => {
+    const song = songFromUG({ ...base, type: 'Bass', tuning: 'E A D G', content: 'G|-----|\nD|-----|\nA|--2--|\nE|0----|', applicature: {} });
+    expect(song.instrument).toBe('bass');
+    expect(song.tuning).toEqual([28, 33, 38, 43]);
+  });
+});

@@ -141,13 +141,16 @@ function search(chord: Chord, tuning: number[], keep: number): Shape[] {
 
 function evaluate(frets: number[], tuning: number[], pcs: Set<number>, essential: Set<number>, bass: number): number | null {
   const sounding = frets.map((f, i) => (f >= 0 ? i : -1)).filter((i) => i >= 0);
-  const minStrings = tuning.length >= 6 ? 4 : 3;
+  // A re-entrant tuning (a ukulele's high G) is strummed on every string, and its chords are mostly
+  // inversions: no string is reliably the lowest note, so the bass isn't asked of the lowest string.
+  const reentrant = tuning.some((m, i) => i > 0 && m < tuning[i - 1]);
+  const minStrings = reentrant ? tuning.length : tuning.length >= 6 ? 4 : 3;
   if (sounding.length < minStrings) return null;
   const lo = sounding[0];
   const hi = sounding[sounding.length - 1];
   // No muted strings in the middle of a strum.
   for (let i = lo; i <= hi; i++) if (frets[i] < 0) return null;
-  if (mod12(tuning[lo] + frets[lo]) !== bass) return null;
+  if (!reentrant && mod12(tuning[lo] + frets[lo]) !== bass) return null;
   const have = new Set(sounding.map((i) => mod12(tuning[i] + frets[i])));
   for (const e of essential) if (!have.has(e)) return null;
 
