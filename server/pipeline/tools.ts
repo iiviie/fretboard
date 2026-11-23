@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecipeTools } from './recipe';
-import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, ENSEMBLE_SHIFTS, ENSEMBLE_4, SEPARATOR, STEM4_EXT } from '../audio';
+import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, ENSEMBLE_SHIFTS, ENSEMBLE_4, ENSEMBLE_CHORDS, SEPARATOR, STEM4_EXT } from '../audio';
 import { DEMUCS_ENV, PY, run, sha256, STEMS4, STEMS6 } from './run';
 
 const first = (s: string) => s.trim().split('\n')[0]?.trim() ?? '';
@@ -43,7 +43,7 @@ export function toolVersions(id?: string): Promise<RecipeTools> {
       demucsModel:
         SEPARATOR === 'htdemucs-rs-ensemble'
           ? ENSEMBLE_4 === 'htdemucs'
-            ? `hybrid: one htdemucs-rs ensemble run, shifts ${ENSEMBLE_SHIFTS}; htdemucs' own stems (tab aligner, flac) + the htdemucs / htdemucs_6s ensemble (mixer, chords)`
+            ? `hybrid: one htdemucs-rs ensemble run, shifts ${ENSEMBLE_SHIFTS}; htdemucs' own stems (tab aligner, flac) + the htdemucs / htdemucs_6s ensemble (mixer${ENSEMBLE_CHORDS === '6s' ? "; chords on htdemucs_6s' own stems" : ', chords'})`
             : `ensemble of htdemucs + htdemucs_6s (both stem sets), one htdemucs-rs run, shifts ${ENSEMBLE_SHIFTS}, 4-stem as flac`
           : `htdemucs_6s (mixer, chords) + htdemucs (tab aligner)${SEPARATOR === 'htdemucs-rs' ? ', split by htdemucs-rs, 4-stem as flac' : ''}`,
       demucsDevice: SEPARATOR === 'demucs' ? 'mps' : `cpu (${SEPARATOR})`,

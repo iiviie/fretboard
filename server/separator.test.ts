@@ -126,6 +126,7 @@ describe('htdemucs-rs ensemble', () => {
   it('FRETBOARD_ENSEMBLE_4=htdemucs (the hybrid) and FRETBOARD_DEMUCS_SEED reach the one run and its records', async () => {
     process.env.FRETBOARD_ENSEMBLE_4 = 'htdemucs';
     process.env.FRETBOARD_DEMUCS_SEED = '2';
+    process.env.FRETBOARD_ENSEMBLE_CHORDS = '6s';
     try {
       const A = await audioWith('rust-ensemble');
       const sid = 'third-band-hybrid';
@@ -143,13 +144,15 @@ describe('htdemucs-rs ensemble', () => {
       expect(runs.length).toBe(1);
       expect(runs[0]).toContain('--seed 2');
       expect(runs[0]).toContain('--ensemble-4 htdemucs');
+      expect(runs[0]).toContain('--ensemble-own-6s');
       const four = JSON.parse(readFileSync(join(cache, 'stems', 'htdemucs', sid, 'separated.json'), 'utf8'));
       const six = JSON.parse(readFileSync(join(cache, 'stems', 'htdemucs_6s', sid, 'separated.json'), 'utf8'));
       expect(four).toMatchObject({ model: 'htdemucs (from the ensemble run)', seed: 2 });
-      expect(six).toMatchObject({ model: 'ensemble (htdemucs + htdemucs_6s)', seed: 2 });
+      expect(six).toMatchObject({ model: 'ensemble (htdemucs + htdemucs_6s)', seed: 2, chords: "htdemucs_6s' own stems (htdemucs_6s.own)" });
     } finally {
       delete process.env.FRETBOARD_ENSEMBLE_4;
       delete process.env.FRETBOARD_DEMUCS_SEED;
+      delete process.env.FRETBOARD_ENSEMBLE_CHORDS;
     }
   });
 });

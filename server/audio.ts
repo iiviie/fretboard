@@ -20,6 +20,8 @@ const AUDIO = join(CACHE, 'audio');
 const STEMS = join(CACHE, 'stems', 'htdemucs');
 /** The mixer's stems: separate from STEMS so cached sync results (made from those) stay valid. */
 const STEMS6 = join(CACHE, 'stems', 'htdemucs_6s');
+/** FRETBOARD_ENSEMBLE_CHORDS=6s: htdemucs_6s' own stems from the ensemble run (htdemucs-rs --ensemble-own-6s). */
+const STEMS6_OWN = join(CACHE, 'stems', 'htdemucs_6s.own');
 const MIXES = join(CACHE, 'mix');
 const TMP = join(CACHE, 'tmp');
 const SYNC = join(CACHE, 'sync');
@@ -72,6 +74,11 @@ export const ENSEMBLE_SHIFTS = Number(process.env.FRETBOARD_ENSEMBLE_SHIFTS ?? 0
  * is still the ensemble. Default: mean.
  */
 export const ENSEMBLE_4: 'mean' | 'htdemucs' = process.env.FRETBOARD_ENSEMBLE_4 === 'htdemucs' ? 'htdemucs' : 'mean';
+/**
+ * FRETBOARD_ENSEMBLE_CHORDS=6s: the chords' harmonic stem (original - vocals - drums) from
+ * htdemucs_6s' own stems in the same run, not the averaged ones; the mixer keeps the ensemble.
+ */
+export const ENSEMBLE_CHORDS: 'mean' | '6s' = SEPARATOR === 'htdemucs-rs-ensemble' && process.env.FRETBOARD_ENSEMBLE_CHORDS === '6s' ? '6s' : 'mean';
 /**
  * The 4-stem split's files: mp3 from Demucs (as always), flac from htdemucs-rs. Flac is lossless
  * and has no encoder delay: Demucs' 160k mp3s start 1105 samples (25 ms) after the recording.
@@ -708,7 +715,7 @@ function ensembleSplit(id: string, progress?: (p: number) => void): Promise<void
     const t0 = Date.now();
     await withDemucsLock((child) =>
       withDecodedWav(id, 'ensemble', (wav) =>
-        htdemucsRs('ensemble', wav, ['--flac', '--clip-mode', 'clamp', '--clip-mode-4', 'rescale', ...(ENSEMBLE_4 === 'mean' ? [] : ['--ensemble-4', ENSEMBLE_4])], child, progress && ((d) => {
+        htdemucsRs('ensemble', wav, ['--flac', '--clip-mode', 'clamp', '--clip-mode-4', 'rescale', ...(ENSEMBLE_4 === 'mean' ? [] : ['--ensemble-4', ENSEMBLE_4]), ...(ENSEMBLE_CHORDS === '6s' ? ['--ensemble-own-6s'] : [])], child, progress && ((d) => {
           const p = demucsProgress(d);
           if (p !== null) progress(0.02 + 0.88 * p);
         }), ENSEMBLE_SHIFTS),
@@ -716,7 +723,7 @@ function ensembleSplit(id: string, progress?: (p: number) => void): Promise<void
     );
     const meta = { separator: SEPARATOR, model: 'ensemble (htdemucs + htdemucs_6s)', device: 'cpu', shifts: ENSEMBLE_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) };
     writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ ...meta, ...(ENSEMBLE_4 === 'mean' ? {} : { model: 'htdemucs (from the ensemble run)' }), format: STEM4_EXT }));
-    writeFileSync(join(STEMS6, id, 'separated.json'), JSON.stringify(meta));
+    writeFileSync(join(STEMS6, id, 'separated.json'), JSON.stringify({ ...meta, ...(ENSEMBLE_CHORDS === '6s' ? { chords: "htdemucs_6s' own stems (htdemucs_6s.own)" } : {}) }));
   });
 }
 
@@ -873,7 +880,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
  * the original recording (8, 9), all 44.1 kHz and sample-aligned (the stems were separated from
  * this very decode).
  */
-const mixInputs = (id: string) => [...['vocals', 'drums', 'bass', 'guitar'].flatMap((s) => ['-i', join(stemDir(id), `${s}.flac`)]), '-i', join(AUDIO, `${id}.m4a`)];
+const mixInputs = (id: string, dir = stemDir(id)) => [...['vocals', 'drums', 'bass', 'guitar'].flatMap((s) => ['-i', join(dir, `${s}.flac`)]), '-i', join(AUDIO, `${id}.m4a`)];
 /**
  * "other" is everything that isn't the four named stems: original − vocals − drums − bass −
  * guitar, i.e. Demucs' piano + other plus whatever it left out of every stem. So all five at
@@ -892,7 +899,10 @@ export async function ensureHarmonic(id: string): Promise<string> {
   if (!separated(id)) throw new AudioError(409, 'Split the song into parts first');
   const part = join(stemDir(id), 'harmonic.part.flac');
   try {
-    await run('ffmpeg', ['-v', 'error', '-y', ...mixInputs(id), '-filter_complex', 'amerge=inputs=5,pan=stereo|c0=c8-c0-c2|c1=c9-c1-c3', '-c:a', 'flac', '-sample_fmt', 's32', part], undefined, 5 * 60_000);
+    // FRETBOARD_ENSEMBLE_CHORDS=6s: vocals and drums from htdemucs_6s' own stems of the ensemble run.
+    const own = join(STEMS6_OWN, id);
+    if (ENSEMBLE_CHORDS === '6s' && !existsSync(join(own, 'drums.flac'))) throw new AudioError(409, `FRETBOARD_ENSEMBLE_CHORDS=6s: no ${own} (split again)`);
+    await run('ffmpeg', ['-v', 'error', '-y', ...mixInputs(id, ENSEMBLE_CHORDS === '6s' ? own : stemDir(id)), '-filter_complex', 'amerge=inputs=5,pan=stereo|c0=c8-c0-c2|c1=c9-c1-c3', '-c:a', 'flac', '-sample_fmt', 's32', part], undefined, 5 * 60_000);
   } catch (e) {
     rmSync(part, { force: true });
     throw e;
