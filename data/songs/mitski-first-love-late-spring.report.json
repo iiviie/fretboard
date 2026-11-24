@@ -3,8 +3,8 @@
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-22T12:16:23.606Z",
-  "recipeHash": "cbd0c54a8c85a7c6",
+  "builtAt": "2026-11-24T18:49:30.253Z",
+  "recipeHash": "035f3136f90a7dc1",
   "stages": {
     "reference": {
       "status": "pass",
@@ -559,33 +559,36 @@
       "seconds": 0
     },
     "tab": {
-      "status": "pass",
+      "status": "warn",
       "measurements": {
-        "notes": 120,
-        "bars": 29,
-        "notatedBpm": 80,
-        "alignerBpm": null,
+        "notes": 97,
+        "bars": 112,
+        "notatedBpm": 100,
+        "alignerBpm": 100,
         "tempoMap": 0,
         "tempoScale": 1,
-        "tempoIsReal": false,
-        "melody": "voice",
-        "instrument": null,
-        "revision": "2022-01-19T01:31:13.366Z",
-        "ownLengthSec": null,
-        "otherCut": false,
+        "tempoIsReal": true,
+        "melody": "instrument",
+        "instrument": "Distortion Guitar",
+        "revision": "5456410",
+        "ownLengthSec": 268.8,
+        "otherCut": true,
         "quality": {
-          "warpCost": 0.15,
-          "beatGrid": null,
-          "snappedToOnset": 0.675,
-          "sungPitchMatch": 0.636,
-          "notesWhileSinging": 66,
-          "onSungNote": 0.579,
-          "onsetWithin60ms": 0.298
+          "warpCost": 0.201,
+          "beatGrid": {
+            "offsetBeats": 0,
+            "pitchContrast": -1
+          },
+          "snappedToOnset": 0.464,
+          "sungPitchMatch": 0,
+          "notesWhileSinging": 0,
+          "onSungNote": 0,
+          "onsetWithin60ms": 0.687
         },
-        "secondsPerBeat": 0.95,
-        "firstBarSec": 49.6,
-        "endSec": 134.45,
-        "spanSec": 84.9,
+        "secondsPerBeat": 0.6037,
+        "firstBarSec": 1.16,
+        "endSec": 269.93,
+        "spanSec": 268.8,
         "stemsUsed": [
           "vocals",
           "other",
@@ -593,44 +596,300 @@
         ],
         "cached": true,
         "barTimes": [
-          49.6,
-          52.5,
-          55.5,
-          58.25,
-          62.1,
-          65.65,
-          67.8,
-          70.25,
-          72.6,
-          74.75,
-          77,
-          79.45,
-          81.75,
-          84.5,
-          89.1,
-          91.45,
-          93.9,
-          96.2,
-          98.75,
-          101.05,
-          103.95,
-          108.15,
-          110.35,
-          116.2,
-          118.8,
-          123.3,
-          125.2,
-          128.1,
-          130.65
+          1.161,
+          3.553,
+          5.968,
+          8.313,
+          10.751,
+          13.096,
+          15.557,
+          17.926,
+          20.341,
+          22.709,
+          25.147,
+          27.539,
+          29.907,
+          32.322,
+          34.714,
+          37.129,
+          39.52,
+          41.912,
+          44.304,
+          46.695,
+          49.11,
+          51.525,
+          53.94,
+          56.332,
+          58.746,
+          61.138,
+          63.483,
+          65.921,
+          68.313,
+          70.705,
+          73.12,
+          75.511,
+          77.926,
+          80.341,
+          82.733,
+          85.148,
+          87.539,
+          89.954,
+          92.323,
+          94.737,
+          97.129,
+          99.521,
+          101.912,
+          104.304,
+          106.742,
+          109.111,
+          111.479,
+          113.894,
+          116.332,
+          118.7,
+          121.115,
+          123.507,
+          125.899,
+          128.337,
+          130.728,
+          133.097,
+          135.488,
+          137.88,
+          140.318,
+          142.71,
+          145.125,
+          147.54,
+          149.931,
+          152.323,
+          154.715,
+          157.106,
+          159.498,
+          161.936,
+          164.304,
+          166.719,
+          169.111,
+          171.503,
+          173.917,
+          176.309,
+          178.701,
+          181.116,
+          183.531,
+          185.922,
+          188.314,
+          190.705,
+          193.12,
+          195.512,
+          197.904,
+          200.272,
+          202.733,
+          205.125,
+          207.54,
+          209.908,
+          212.323,
+          214.715,
+          217.107,
+          219.498,
+          221.89,
+          224.328,
+          226.72,
+          229.111,
+          231.526,
+          233.918,
+          236.333,
+          238.724,
+          241.07,
+          243.508,
+          245.923,
+          248.337,
+          250.752,
+          253.121,
+          255.512,
+          257.927,
+          260.319,
+          262.734,
+          265.125,
+          267.517
         ],
-        "placementChecks": null,
+        "placementChecks": {
+          "kickTempo": 3.21,
+          "drumTempoRatio": 2.088,
+          "pitch": "margin 0.11 vs null p99 0.0152 (22 shifts)",
+          "kickSnareZ": 7.67,
+          "passes": [
+            {
+              "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
+              "ok": true
+            },
+            {
+              "name": "pitch: placement beats every feasible shift, above its null",
+              "ok": true
+            },
+            {
+              "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+              "ok": true
+            }
+          ],
+          "drums": {
+            "notes": 855,
+            "onsets": 705,
+            "within60ms": {
+              "true": 0.7789,
+              "x0.98": 0.3485,
+              "x1.02": 0.3731,
+              "-5 beats": 0.7251,
+              "-4 beats": 0.7415,
+              "-3 beats": 0.7333,
+              "-2 beats": 0.7427,
+              "-1 beats": 0.7439,
+              "+1 beats": 0.7439,
+              "+2 beats": 0.7497,
+              "+3 beats": 0.7404,
+              "+4 beats": 0.7532,
+              "+5 beats": 0.7345,
+              "+6 beats": 0.7333,
+              "+7 beats": 0.731,
+              "+8 beats": 0.7392,
+              "+9 beats": 0.7251,
+              "+10 beats": 0.7181,
+              "+11 beats": 0.7123,
+              "+12 beats": 0.7158,
+              "+13 beats": 0.7076,
+              "+14 beats": 0.7064,
+              "+15 beats": 0.7018,
+              "+16 beats": 0.7018,
+              "+17 beats": 0.6924
+            }
+          },
+          "kickSnare": {
+            "kicks": 246,
+            "snares": 159,
+            "lowOnsets": 544,
+            "midOnsets": 678,
+            "lowChance60ms": 0.2088,
+            "midChance60ms": 0.2532,
+            "byShift": {
+              "0": {
+                "kick": 0.9797,
+                "snare": 0.9874,
+                "both": 0.9836
+              },
+              "-3": {
+                "kick": 0.7236,
+                "snare": 0.9308,
+                "both": 0.8272,
+                "b": 76,
+                "c": 4,
+                "z": 8.05
+              },
+              "-2": {
+                "kick": 0.7764,
+                "snare": 0.9245,
+                "both": 0.8504,
+                "b": 63,
+                "c": 3,
+                "z": 7.39
+              },
+              "-1": {
+                "kick": 0.7276,
+                "snare": 0.9623,
+                "both": 0.845,
+                "b": 70,
+                "c": 4,
+                "z": 7.67
+              },
+              "+1": {
+                "kick": 0.748,
+                "snare": 0.9245,
+                "both": 0.8362,
+                "b": 71,
+                "c": 4,
+                "z": 7.74
+              },
+              "+2": {
+                "kick": 0.7846,
+                "snare": 0.9057,
+                "both": 0.8451,
+                "b": 64,
+                "c": 3,
+                "z": 7.45
+              },
+              "+3": {
+                "kick": 0.7317,
+                "snare": 0.9308,
+                "both": 0.8313,
+                "b": 74,
+                "c": 4,
+                "z": 7.93
+              }
+            },
+            "scaled": {
+              "x0.98": {
+                "kick": 0.2561,
+                "snare": 0.3396
+              },
+              "x1.02": {
+                "kick": 0.3089,
+                "snare": 0.3019
+              }
+            }
+          },
+          "pitchTranspositions": {
+            "0": 0.8484,
+            "1": 0.2145,
+            "2": 0.175,
+            "3": 0.1509,
+            "4": 0.1917,
+            "5": 0.2011,
+            "6": 0.1411,
+            "7": 0.2567,
+            "8": 0.1921,
+            "9": 0.1509,
+            "10": 0.1682,
+            "11": 0.2841
+          }
+        },
         "noteAttacks": [
           {
             "index": 0,
-            "notes": 120,
+            "notes": 280,
             "stemOnsets": 414,
-            "within60ms": 0.3167,
+            "within60ms": 0.5893,
             "stem": "vocals",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 1,
+            "notes": 855,
+            "stemOnsets": 705,
+            "within60ms": 0.7789,
+            "stem": "drums",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 2,
+            "notes": 517,
+            "stemOnsets": 497,
+            "within60ms": 0.706,
+            "stem": "bass",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 3,
+            "notes": 33,
+            "stemOnsets": 634,
+            "within60ms": 0.5455,
+            "stem": "other",
+            "pinned": false,
+            "placement": "grid"
+          },
+          {
+            "index": 4,
+            "notes": 97,
+            "stemOnsets": 634,
+            "within60ms": 0.5464,
+            "stem": "other",
             "pinned": true,
             "placement": "grid"
           }
@@ -639,41 +898,86 @@
       "gates": [
         {
           "name": "same revision as recipe",
-          "value": "2022-01-19T01:31:13.366Z",
-          "threshold": "2022-01-19T01:31:13.366Z",
+          "value": "5456410",
+          "threshold": "5456410",
           "ok": true,
           "severity": "soft",
           "why": "The transcription was edited since the recipe was made.",
           "caveat": "drift"
         },
         {
-          "name": "sungPitchMatch",
-          "value": 0.636,
-          "threshold": "≥ 0.6",
+          "name": "beat grid locked",
+          "value": "offset 0",
+          "threshold": "locked",
           "ok": true,
           "severity": "hard",
-          "why": "A sung melody must match the pitch being sung."
+          "why": "An instrument part is placed on the record's beat grid; without it the notes drift."
+        },
+        {
+          "name": "onsetWithin60ms",
+          "value": 0.687,
+          "threshold": "≥ 0.7",
+          "ok": false,
+          "severity": "soft",
+          "why": "Notes must start where the instrument stem has an attack. Blind here (few attacks in the stem); the placement is confirmed independently below, so the timing is approximate.",
+          "caveat": "approx"
         },
         {
           "name": "tab inside the recording",
-          "value": "49.6–134.5 of 278.6 s",
+          "value": "1.2–269.9 of 278.6 s",
           "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
           "ok": true,
           "severity": "hard",
           "why": "A tab that runs off either end of the recording is placed wrong."
+        },
+        {
+          "name": "span vs tab's own length",
+          "value": 0,
+          "threshold": "≤ 0.1",
+          "ok": true,
+          "severity": "soft",
+          "why": "A full transcription's tempo map is the record's: the aligned tab should last about as long."
+        },
+        {
+          "name": "kick/snare confirm the tempo (vs ×0.98, ×1.02)",
+          "value": 3.21,
+          "threshold": "≥ 1.5",
+          "ok": true,
+          "severity": "hard",
+          "why": "The drum part's kick and snare notes, placed on the same bars, must hit the drums stem's low- and mid-band onsets far better than the same placement a little faster or slower (a share of their own hits: it doesn't depend on how dense the whole kit is)."
+        },
+        {
+          "name": "pitch: placement beats every feasible shift, above its null",
+          "value": "margin 0.11 vs null p99 0.0152 (22 shifts)",
+          "threshold": "> 0 and > p99 of 300 bar-shuffles",
+          "ok": true,
+          "severity": "hard",
+          "why": "The tab's notes must fit the harmonic stems best exactly where it is placed, among every offset that keeps it inside the recording, by more than chance (the same tab with its bars shuffled)."
+        },
+        {
+          "name": "kick/snare prefer the placement over ±1 beat (McNemar z)",
+          "value": 7.67,
+          "threshold": "≥ 3",
+          "ok": true,
+          "severity": "hard",
+          "why": "Kick notes on the low-band onsets and snare notes on the mid-band ones must fit the placement significantly better than one beat earlier or later (a one-beat error swaps downbeat and backbeat)."
         }
       ],
-      "message": "The tab (Classical Guitar) lines up with the recording.",
+      "message": "The tab () lines up with the recording, timing approximate: its own attacks can't be heard in the mix, but the drum part, the notes' pitch and the kick/snare pattern all confirm where it is.",
       "seconds": 0
     }
   },
   "overall": {
     "chords": "synced",
-    "tab": "synced",
+    "tab": "synced-approx",
     "recording": "ok",
     "stems": "ok",
     "blocked": [],
-    "caveats": {}
+    "caveats": {
+      "tab": [
+        "onsetWithin60ms: 0.687"
+      ]
+    }
   },
   "tools": {
     "recipe": {

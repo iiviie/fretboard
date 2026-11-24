@@ -32,7 +32,9 @@ export const LEARNING: LibrarySong[] = [
     artist: 'Mitski',
     views: [
       { label: 'chords', href: ug('mitski/first-love-late-spring-chords-1752571'), from: 'ultimate guitar' },
-      { label: 'tab', href: hrefFor.flat('61e75489c065e90013fa1480'), from: 'flat.io' },
+      // Songsterr's full transcription (112 bars, intro to outro): the flat.io score stopped at 2:15, so
+      // the Songsterr page (every part of it) followed nothing.
+      { label: 'tab', href: hrefFor.songsterr(608186), from: 'songsterr' },
     ],
   },
 ];

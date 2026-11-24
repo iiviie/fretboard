@@ -571,17 +571,51 @@
     "repairs": []
   },
   "tab": {
-    "source": "flat",
-    "id": "61e75489c065e90013fa1480",
-    "revision": "2022-01-19T01:31:13.366Z",
-    "partIndex": 0,
-    "partName": "Classical Guitar",
-    "melody": "voice",
+    "source": "songsterr",
+    "id": "608186",
+    "revision": "5456410",
+    "partIndex": 4,
+    "partName": "",
+    "parts": [
+      {
+        "index": 0,
+        "name": "Mitski - Vocals",
+        "instrument": "Acoustic Grand Piano",
+        "vocal": true
+      },
+      {
+        "index": 1,
+        "name": "",
+        "instrument": "Drums",
+        "vocal": false
+      },
+      {
+        "index": 2,
+        "name": "",
+        "instrument": "Electric Bass (pick)",
+        "vocal": false
+      },
+      {
+        "index": 3,
+        "name": "",
+        "instrument": "Church Organ",
+        "vocal": false
+      },
+      {
+        "index": 4,
+        "name": "",
+        "instrument": "Distortion Guitar",
+        "vocal": false
+      }
+    ],
+    "melody": "instrument",
     "tempoScale": 1,
     "alignerStems": "htdemucs",
-    "url": "https://flat.io/score/61e75489c065e90013fa1480-first-love-late-spring-tabs",
-    "chosenBecause": "the learning list (src/data/library.ts) links this tab; the 4-stem split exists for this song, so the app aligns with it",
-    "repairs": []
+    "url": "https://www.songsterr.com/a/wsa/song-tab-s608186t4",
+    "chosenBecause": "the learning list (src/data/library.ts) links this tab (part 4: Songsterr's popular guitar part); aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument",
+    "repairs": [
+      "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.53), 1/2: unsynced, 2: unsynced (0.253); the notated tempo is kept"
+    ]
   },
   "tools": {
     "python": "3.11.17",
@@ -602,5 +636,5 @@
     "demucsEnvLock": "b93e7172a4c3"
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-22T12:11:34.545Z"
+  "resolvedAt": "2026-11-24T18:48:26.568Z"
 }

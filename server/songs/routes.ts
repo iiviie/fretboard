@@ -197,9 +197,14 @@ export async function play(song: Song, view: 'chords' | 'tab', part: number | un
     if (!placed.ok) return { ...base, track, sync: null, follow: 'none', why: placed.why };
     sync = placed.sync;
   }
-  // Exactly what the gates judged: the same change / bar times the report holds (a grid-placed part shares the tab's bars).
+  // Exactly what the gates judged: the same change / bar times the report holds (a grid-placed part
+  // shares the tab's bars), or the ones a rebuild here of this very result judged with the same
+  // verdicts (an empty cache splits the stems again, and a bar can land a frame off).
   const m = report.stages[view].measurements;
-  const ok = view === 'chords' ? same((sync as { changes: unknown }).changes, m.changeTimes) : same((sync as { bars: unknown }).bars, m.barTimes);
+  const key = view === 'chords' ? 'changeTimes' : 'barTimes';
+  const times = view === 'chords' ? (sync as { changes: unknown }).changes : (sync as { bars: unknown }).bars;
+  const rebuilt = lastBuild?.state === 'done' && lastBuild.basis === basisOf(song) ? lastBuild.gated?.[key] : undefined;
+  const ok = same(times, m[key]) || (rebuilt !== undefined && same(times, rebuilt));
   if (!ok) return { ...base, track, sync: null, follow: 'none', why: 'the alignment here isn’t the one that was checked · build the song again' };
   return { ...base, track, sync, follow: followOf(verdict), why: verdict === 'synced' ? null : why };
 }

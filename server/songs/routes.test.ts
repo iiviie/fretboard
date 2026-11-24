@@ -80,6 +80,14 @@ describe('play: a page follows only what was gated', () => {
     const p = await R.play(song(), 'chords', undefined, deps({ chords: async () => ({ ok: true, sync: { tempo: 120, beats: [], changes: [0.5, 2, 4.001], quality: {} } as never }) }));
     expect(p).toMatchObject({ follow: 'none', sync: null, why: /isn’t the one that was checked/ });
   });
+  it('follows the times a rebuild here gated for this very result (its own stems moved a bar by a frame)', async () => {
+    const built = (o: Partial<Job>) => ({ ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'done', endedAt: 2, basis: R.basisOf(song()), gated: { barTimes: [0.1, 2.2] }, ...o }) as Job;
+    const tab = async () => ({ ok: true as const, sync: { times: [], bars: [0.1, 2.2], contour: { dt: 0.05, midi: [] }, secondsPerBeat: 0.5, quality: {} } });
+    expect(await R.play(song(), 'tab', undefined, deps({ tab, jobs: () => [built({})] }))).toMatchObject({ follow: 'synced' });
+    // Not when the rebuild gated other times, was for another result, or didn't finish.
+    for (const o of [{ gated: { barTimes: [0.1, 2.3] } }, { basis: 'another|result' }, { state: 'running' as const }])
+      expect(await R.play(song(), 'tab', undefined, deps({ tab, jobs: () => [built(o)] }))).toMatchObject({ follow: 'none', why: /isn’t the one that was checked/ });
+  });
   it('does not follow a report made by another version of the pipeline: it is rebuilt first', async () => {
     const p = await R.play(song(report({}, PIPELINE - 1)), 'tab', undefined, deps());
     expect(p).toMatchObject({ follow: 'none', sync: null, preparing: { id: 'j' } });

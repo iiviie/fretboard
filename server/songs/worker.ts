@@ -97,7 +97,9 @@ async function main(jobId: string) {
         save(failJob(job, Date.now(), `checked again here, the result differs (${differ.map((k) => `${k} ${was![k]} → ${now[k]}`).join(', ')}) · it won't follow the recording until that's resolved`));
         return;
       }
-      save(finish(job, Date.now(), now, stageLines(recipe, report), detailOf(recipe, previous ?? report).fixes));
+      // The same verdicts, from this cache's own stems: the times those gates judged are the ones to follow here.
+      const gated = { changeTimes: report.stages.chords?.measurements?.changeTimes, barTimes: report.stages.tab?.measurements?.barTimes };
+      save({ ...finish(job, Date.now(), now, stageLines(recipe, report), detailOf(recipe, previous ?? report).fixes), gated });
       return;
     }
 
