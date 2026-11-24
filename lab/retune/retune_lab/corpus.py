@@ -284,7 +284,7 @@ def _gs_phrase(src_root: Path, seqs: dict, g: str, gname: str) -> Passage | None
         if a["onset"] - last_on < 0.06:  # keep it monophonic: drop notes landing on top of the last one
             continue
         # the highest of the E/A/D strings (lowest fret) that can play m and m-max(k) a fret above the nut
-        cand = [(s, m - o) for s, o in SEQ_OPEN.items() if max(KS) + 1 <= m - o <= 20]
+        cand = [(s, m - o) for s, o in SEQ_OPEN.items() if max(KS) + 1 <= m - o <= 20 + min(0, min(KS))]
         if not cand:
             continue
         s, f = cand[-1]
@@ -549,6 +549,57 @@ def build(force: bool = False, skip_download: bool = False) -> dict:
 
 def load_manifest() -> dict:
     return build(force=False)
+
+
+# --------------------------------------------------------------------------------------------- shifting up
+
+UP_VERSION = 1
+UP_KS = (-1, -2)  # k < 0: the same passage really played |k| semitones *higher* (the app also shifts up)
+
+
+def build_up(force: bool = False) -> dict:
+    """A small side corpus for upward shifts, in `<cache>/corpus_up/`: tiers A (riff, power chords, GuitarSet
+    phrase; the barre-chord sets only have positions 1-7 cached) and B with ground truth k = -1, -2, and their
+    laptop-mic copies. Built by the same code with KS swapped, so the main corpus and its cached outputs are
+    untouched. Items carry "corpus": "corpus_up"."""
+    global KS, IDMT_CHORD_SETS
+    cdir = paths.cache_dir() / "corpus_up"
+    man_path = cdir / "manifest.json"
+    if man_path.exists() and not force:
+        man = json.loads(man_path.read_text())
+        if man.get("version") == UP_VERSION:
+            return man
+    t0 = time.time()
+    fetch_sources(skip_download=True)
+    saved = KS, IDMT_CHORD_SETS
+    KS, IDMT_CHORD_SETS = UP_KS, []
+    try:
+        pa, pb = tier_a(paths.sources_dir()), tier_b()
+        allp = pa + pb + tier_d(pa + pb)
+    finally:
+        KS, IDMT_CHORD_SETS = saved
+    if cdir.exists():
+        shutil.rmtree(cdir)
+    items = []
+    for p in allp:
+        peak = max([np.max(np.abs(p.src))] + [np.max(np.abs(g)) for g in p.gts.values()])
+        gain = 0.7 / peak if p.tier in ("A", "B") else (0.9 / peak if peak > 0.9 else 1.0)
+        d = cdir / p.tier / p.pid
+        write_wav(d / "input.wav", p.src * gain)
+        for k, gt in p.gts.items():
+            write_wav(d / f"gt_k{k}.wav", gt * gain)
+        (d / "notes.json").write_text(json.dumps(p.notes))
+        for k in UP_KS:
+            items.append({
+                "id": f"{p.tier}/{p.pid}/k{k}", "tier": p.tier, "passage": p.pid, "k": k, "desc": p.desc,
+                "input": f"{p.tier}/{p.pid}/input.wav", "gt": f"{p.tier}/{p.pid}/gt_k{k}.wav",
+                "notes": f"{p.tier}/{p.pid}/notes.json", "mono": p.mono, "n_notes": len(p.notes),
+                "seconds": round(len(p.src) / SR, 2), "local_only": p.local_only, "corpus": "corpus_up",
+            })
+    man = {"version": UP_VERSION, "sr": SR, "ks": list(UP_KS), "items": items, "built_s": round(time.time() - t0, 1)}
+    man_path.write_text(json.dumps(man, indent=1))
+    print(f"corpus_up: {len(allp)} passages, {len(items)} items, {time.time() - t0:.0f} s -> {cdir}")
+    return man
 
 
 def main() -> None:

@@ -18,7 +18,42 @@ left as they were. Transcribe-and-resynth loses the human touch and is out of sc
 Drop tunings are the same intervals moved together, so drop C# → drop B is every string −2 semitones, a
 uniform shift of the whole recording. Pairs whose intervals differ (drop C# → C standard: only the low
 string moves differently) can't be done by one uniform shift; they need each string's notes handled on
-their own and are a later experiment, marked as such in the UI.
+their own: per-string shifts, an experiment (see below).
+
+## Per-string shifts (experimental)
+
+Each string moves by its own number of semitones (standard → drop D is `-2,0,0,0,0,0`). From one mono mic
+recording, the partials of each string are told apart by soft masks (pitch tracking and fretboard-feasible
+string assignment decide which partials belong to which string), each group of strings is shifted by its
+offset with the best uniform shifter, and the parts are added back. The audio is still the recording; the
+pitch tracking only builds the masks. Methods live in `lab/retune/retune_lab/strings/<name>.py` and export
+`NAME`, `LABEL` and `shift_strings(x, sr, open_midi, offsets, **params)`. The app calls
+
+    python -m retune_lab.shift --list-strings
+    python -m retune_lab.shift --strings=-2,0,0,0,0,0 --open=E2,A2,D3,G3,B3,E4 [--method M] in.wav out.wav
+
+(`--open` is the tuning the take was played in, low string first; equal offsets take the uniform path).
+Scores: `lab/retune/results/strings-leaderboard.md`.
+
+What the A/B found (116 items: string model, real IDMT notes on known strings, GuitarSet hexaphonic and mic
+takes, laptop-mic copies; seven cases from drop D to mixed custom tunings):
+
+- Default `bp_boost`: basic-pitch's note model (ONNX, run on a bass-lifted copy so a laptop mic's missing low end
+  doesn't hide the low string), strings by a Viterbi over the fretting hand's position, harmonic masks, each
+  string group shifted with the uniform hybrid, attack handling once on the sum. Penalty 4.68 overall, tied with
+  `bp_comb` and `bp_ss` (same pipeline without the lift / with Signalsmith inside); doing nothing scores 9.30,
+  the hand-built salience tracker 7.64. True notes in the same masks (oracle) score 3.27, true per-string stems
+  2.38: the masks and recombination are not the bottleneck, string assignment is.
+- Notes on unmoved strings stay right 91% of the time; notes on moved strings land on their new pitch 67%
+  (oracle 93%). Drop D: other strings 99% right, the low string's notes 54% moved, and only ~38% on laptop-mic
+  copies (the fundamental is gone and short palm-muted notes are missed). Clean takes do better (GuitarSet
+  hex/mic 100% moved in drop D, but the note model was trained on GuitarSet).
+- Tried and rejected: pitch-range assignment (every note on the lowest string that can play it, `bp_low`),
+  an octave check for notes heard without their fundamental, a lower threshold for low-string-only pitches
+  (more chugs found, more still notes broken), measured inharmonicity as a string cue (no usable trend with fret
+  on real guitars), sharing the residual out to the strings, per-part attack handling.
+- Distorted chords keep their original intermodulation (a mask can't move it), and the same pitch played on two
+  strings is ambiguous from pitch alone; the assignment priors are guesses about how guitarists play.
 
 On the page the real state is the tuning you're in ("from", a dropdown) plus each string's move in
 semitones (low to high, whole numbers within ±12). The "to" dropdown fills the moves from a preset, and

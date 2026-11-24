@@ -17,6 +17,9 @@ dependencies = [
   "pylibrb==0.1.2",
   "signalsmith-ext",
   "soxr==1.1.0",
+  # per-string note tracking (retune_lab/strings/_basicpitch.py runs basic-pitch's ONNX model, Apache-2.0, taken
+  # from its pinned PyPI wheel into the retune cache; the basic-pitch package itself pins TensorFlow)
+  "onnxruntime==1.32.0",
 ]
 
 [dependency-groups]
