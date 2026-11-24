@@ -4,7 +4,7 @@
  *
  *   entry  = entryOf(recipe, report)              (GET /api/songs, one song)
  *   detail = detailOf(recipe, report)             (GET /api/songs/:id, without job / checks)
- *   plays  = play() for chords, tab and tab:<n>   (GET /api/songs/:id/play?view=…[&part=n])
+ *   plays  = play() for chords, tab and tab:<n>, and tab@<tab>[:<n>] for each other tab   (GET /api/songs/:id/play?view=…[&part=n][&tab=…])
  *
  * A play that says `preparing` means the song's cache has to be filled first: that build job runs
  * through the local supervisor (server/songs/routes.ts starts it in this process), and the play is
@@ -16,6 +16,7 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { audioFile, CACHE, fileSha256, startStems, stemStatus, trackInfo, type TrackInfo } from '../audio';
+import { tabKey } from '../pipeline/recipe';
 import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, readSong, usable, type Song } from '../songs/catalog';
 import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
@@ -32,6 +33,8 @@ export interface PlayKey {
   key: string;
   view: 'chords' | 'tab';
   part: number | undefined;
+  /** One of the song's other tabs (tabKey): stored as `tab@<tab>` / `tab@<tab>:<n>`. */
+  tab?: string;
 }
 
 /**
@@ -47,6 +50,12 @@ export function playKeys(recipe: Song['recipe']): PlayKey[] {
     out.push({ key: 'tab', view: 'tab', part: undefined });
     const parts = t.parts ? t.parts.map((p) => p.index) : [t.partIndex];
     for (const n of [...new Set(parts)].sort((a, b) => a - b)) out.push({ key: `tab:${n}`, view: 'tab', part: n });
+  }
+  // Each other tab the song keeps: its own play, and one per part it lists.
+  for (const a of recipe.alsoTabs ?? []) {
+    const k = tabKey(a);
+    out.push({ key: `tab@${k}`, view: 'tab', part: undefined, tab: k });
+    for (const n of [...new Set(a.parts ? a.parts.map((p) => p.index) : [a.partIndex])].sort((x, y) => x - y)) out.push({ key: `tab@${k}:${n}`, view: 'tab', part: n, tab: k });
   }
   return out;
 }
@@ -189,7 +198,7 @@ export async function computePlays(id: string, log: Log, deps: PlayDeps = playDe
     const plays: Record<string, Play> = {};
     let waitFor: string | null = null;
     for (const k of playKeys(song.recipe)) {
-      const p = await play(song, k.view, k.part, deps);
+      const p = await play(song, k.view, k.part, deps, k.tab);
       if (p.preparing) {
         waitFor = String((p.preparing as { id: string }).id);
         break;

@@ -98,7 +98,8 @@ async function main(jobId: string) {
         return;
       }
       // The same verdicts, from this cache's own stems: the times those gates judged are the ones to follow here.
-      const gated = { changeTimes: report.stages.chords?.measurements?.changeTimes, barTimes: report.stages.tab?.measurements?.barTimes };
+      const tabs = Object.fromEntries((report.alsoTabs ?? []).map((a) => [a.key, a.stage.measurements?.barTimes]));
+      const gated = { changeTimes: report.stages.chords?.measurements?.changeTimes, barTimes: report.stages.tab?.measurements?.barTimes, tabs };
       save({ ...finish(job, Date.now(), now, stageLines(recipe, report), detailOf(recipe, previous ?? report).fixes), gated });
       return;
     }

@@ -25,6 +25,8 @@ export interface CatalogEntry {
   artist: string;
   title: string;
   views: SongView[];
+  /** The song's other lined-up tabs: their pages follow the recording as the tab's does. */
+  alsoTabs?: SongView[];
   verdicts: Verdicts;
   note: string | null;
   /** When it was added (ISO). */
@@ -129,8 +131,11 @@ export function loadCatalog(fresh = false) {
   return catalogP;
 }
 export const songDetail = (id: string, signal?: AbortSignal) => apiFetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
-export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal) =>
-  apiFetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}`, { signal }).then((r) => json<Play>(r));
+/** `tab`: which of the song's tabs the page shows (tabKeyOf), so one of its other tabs follows as itself. */
+export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal, tab?: string | null) =>
+  apiFetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}${view === 'tab' && tab ? `&tab=${encodeURIComponent(tab)}` : ''}`, { signal }).then((r) => json<Play>(r));
+/** A tab page's transcription as the server names it (server/pipeline/recipe.ts tabKey): `songsterr:608186`, `flat:<id>`. */
+export const tabKeyOf = (src: PageSource): string | null => (src.kind === 'songsterr' ? `songsterr:${src.id}` : src.kind === 'flat' ? `flat:${src.id}` : null);
 /** Take a song out of your songs (its files and everything cached for it). */
 export const removeSongById = (id: string) => apiFetch(`/api/songs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r));
 /** Take a finished request off the list. */
@@ -194,7 +199,7 @@ export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: 
 /** The catalog song a page shows, and whether it shows its checked sheet or tab (any part of it: they share one grid). */
 export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string, title: string): { entry: CatalogEntry; pinned: boolean } | null {
   for (const e of songs) {
-    for (const v of e.views) {
+    for (const v of [...e.views, ...(e.alsoTabs ?? [])]) {
       const r = v.href;
       if (src.kind === 'ug' && v.label === 'chords' && r === `#/tab?url=${encodeURIComponent(src.url)}`) return { entry: e, pinned: true };
       if (src.kind === 'songsterr' && v.label === 'tab') {

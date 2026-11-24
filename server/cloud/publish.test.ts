@@ -16,6 +16,11 @@ describe('playKeys', () => {
   it('a tab without a list: its pinned part (what partCheck accepts)', () => {
     expect(playKeys(recipe({ tab: { partIndex: 1 } as unknown as Recipe['tab'] })).map((k) => k.key)).toEqual(['tab', 'tab:1']);
   });
+  it('each other tab the song keeps: tab@<tab>, and every part it lists', () => {
+    const r = recipe({ tab: { partIndex: 1 } as unknown as Recipe['tab'], alsoTabs: [{ source: 'flat', id: 'abc', partIndex: 0 }, { source: 'songsterr', id: '9', partIndex: 2, parts: [{ index: 2 }, { index: 0 }] }] as unknown as Recipe['alsoTabs'] });
+    expect(playKeys(r).map((k) => k.key)).toEqual(['tab', 'tab:1', 'tab@flat:abc', 'tab@flat:abc:0', 'tab@songsterr:9', 'tab@songsterr:9:0', 'tab@songsterr:9:2']);
+    expect(playKeys(r).find((k) => k.key === 'tab@songsterr:9:0')).toEqual({ key: 'tab@songsterr:9:0', view: 'tab', part: 0, tab: 'songsterr:9' });
+  });
   it('chords only', () => {
     expect(playKeys(recipe({ chords: {} as Recipe['chords'] })).map((k) => k.key)).toEqual(['chords']);
   });

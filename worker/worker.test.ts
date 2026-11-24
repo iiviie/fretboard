@@ -98,6 +98,12 @@ describe('request rules', () => {
     expect(playKey('chords', '1')).toMatchObject({ ok: false, status: 400, error: 'part is for the tab' });
     expect(playKey('tab', '-1')).toMatchObject({ ok: false, status: 400 });
     expect(playKey('x', null)).toMatchObject({ ok: false, status: 400, error: 'view is chords or tab' });
+    // Another tab the song keeps: its own stored plays; the song's own tab named that way is the plain one.
+    expect(playKey('tab', null, 'flat:61e75489c065e90013fa1480', 'songsterr:608186')).toEqual({ ok: true, key: 'tab@flat:61e75489c065e90013fa1480', part: null });
+    expect(playKey('tab', '2', 'songsterr:9', 'songsterr:608186')).toEqual({ ok: true, key: 'tab@songsterr:9:2', part: 2 });
+    expect(playKey('tab', '4', 'songsterr:608186', 'songsterr:608186')).toEqual({ ok: true, key: 'tab:4', part: 4 });
+    expect(playKey('chords', null, 'flat:x', null)).toEqual({ ok: true, key: 'chords', part: null });
+    expect(playKey('tab', null, 'ftp:../x', null)).toMatchObject({ ok: false, status: 400 });
   });
   it('takes only content-hashed media keys of their own track', () => {
     expect(MEDIA_KEY.test('audio/chris-isaak-wicked-game.0123456789abcdef.m4a')).toBe(true);

@@ -77,19 +77,29 @@ export function trackOverlay(env: Env, t: TrackRow) {
   return { ...JSON.parse(t.info), stemsReady: !!t.multi_key, audioSrc: mediaUrl(env, t.audio_key), multiSrc: t.multi_key ? mediaUrl(env, t.multi_key) : null };
 }
 
-/** Which stored play a view asks for, or why it can't be one (the local partCheck's words). */
-export function playKey(view: string | null, part: string | null): { ok: true; key: string; part: number | null } | { ok: false; status: number; error: string } {
+/**
+ * Which stored play a view asks for, or why it can't be one (the local partCheck's words). `tab`:
+ * one of the song's other tabs (`flat:<id>`, `songsterr:<id>`), stored as `tab@<tab>[:<n>]`; the
+ * song's own tab named that way is the plain `tab` (`own`).
+ */
+export function playKey(view: string | null, part: string | null, tab: string | null = null, own: string | null = null): { ok: true; key: string; part: number | null } | { ok: false; status: number; error: string } {
   if (view !== 'chords' && view !== 'tab') return { ok: false, status: 400, error: 'view is chords or tab' };
-  if (part === null || part === '') return { ok: true, key: view, part: null };
+  if (tab && view === 'tab' && tab !== own && !/^(songsterr|flat):[A-Za-z0-9_-]{1,64}$/.test(tab)) return { ok: false, status: 400, error: 'tab is songsterr:<id> or flat:<id>' };
+  const prefix = view === 'tab' && tab && tab !== own ? `tab@${tab}` : view;
+  if (part === null || part === '') return { ok: true, key: prefix, part: null };
   if (view !== 'tab') return { ok: false, status: 400, error: 'part is for the tab' };
   if (!/^\d{1,3}$/.test(part)) return { ok: false, status: 400, error: 'part is a whole number, 0 or more' };
-  return { ok: true, key: `tab:${Number(part)}`, part: Number(part) };
+  return { ok: true, key: `${prefix}:${Number(part)}`, part: Number(part) };
 }
 
 /** GET /api/songs/:id/play?view=…[&part=n] */
 export async function playRoute(env: Env, id: string, u: URL): Promise<Response> {
-  const k = playKey(u.searchParams.get('view'), u.searchParams.get('part'));
+  const tabQ = u.searchParams.get('tab') || null;
+  // The song's own tab, named as a page names it: its plain stored plays.
+  const own = tabQ ? ((await env.DB.prepare(`SELECT json_extract(detail, '$.chosen.tab.source') || ':' || json_extract(detail, '$.chosen.tab.id') AS own FROM songs WHERE id = ?`).bind(id).first<{ own: string | null }>())?.own ?? null) : null;
+  const k = playKey(u.searchParams.get('view'), u.searchParams.get('part'), tabQ, own);
   if (!k.ok) return error(k.status, k.error);
+  const alt = k.key.startsWith('tab@');
   const [song, play, track] = await env.DB.batch([
     env.DB.prepare(`SELECT json_extract(detail, '$.chosen.tab.partIndex') AS pinned, json_type(detail, '$.chosen.tab') = 'object' AS hasTab FROM songs WHERE id = ?`).bind(id),
     env.DB.prepare('SELECT key, body FROM plays WHERE song_id = ?1 AND key IN (?2, ?3)').bind(id, k.key, k.part === null ? k.key : 'tab'),
@@ -100,7 +110,8 @@ export async function playRoute(env: Env, id: string, u: URL): Promise<Response>
   const plays = play.results as { key: string; body: string }[];
   let body = plays.find((p) => p.key === k.key)?.body;
   // The pinned part asked for by number is the tab itself (the runner may store it only as `tab`).
-  if (!body && k.part !== null && s.pinned === k.part) body = plays.find((p) => p.key === 'tab')?.body;
+  if (!body && !alt && k.part !== null && s.pinned === k.part) body = plays.find((p) => p.key === 'tab')?.body;
+  if (!body && alt) return error(404, k.part !== null ? 'this tab has no such part' : 'this song has no such tab');
   if (!body) {
     if (k.part !== null && s.hasTab) return error(404, 'this tab has no such part');
     return error(404, `this song has no ${k.key === 'chords' ? 'chord sheet' : 'tab'}`);

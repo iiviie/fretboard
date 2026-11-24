@@ -47,6 +47,13 @@ describe('recipe schema', () => {
   it('accepts a complete recipe', () => {
     expect(validateRecipe(recipe())).toEqual({ ok: true, recipe: recipe() });
   });
+  it('takes other tabs, each a whole tab', () => {
+    const r: any = recipe();
+    r.alsoTabs = [{ source: 'flat', id: 'abc', partIndex: 0, partName: 'Classical Guitar', melody: 'voice', tempoScale: 1, alignerStems: 'htdemucs', url: 'https://flat.io/score/abc', chosenBecause: 'x' }];
+    expect(validateRecipe(r).ok).toBe(true);
+    r.alsoTabs[0].source = 'ug';
+    expect((validateRecipe(r) as { errors: string[] }).errors.join('\n')).toContain('$.alsoTabs[0].source');
+  });
   it('names what is wrong', () => {
     const r: any = recipe();
     r.chords.shiftSource = 'guess';

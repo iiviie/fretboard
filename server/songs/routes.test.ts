@@ -76,17 +76,21 @@ describe('play: a page follows only what was gated', () => {
     expect(p).toMatchObject({ follow: 'approx', why: /timing is approximate/ });
     expect(shownFor('tab', { kind: 'checked', play: p as never })).toMatchObject({ follows: true, plays: true, meta: 'timing approximate' });
   });
-  it('refuses to follow when the times differ from the report’s by anything', async () => {
-    const p = await R.play(song(), 'chords', undefined, deps({ chords: async () => ({ ok: true, sync: { tempo: 120, beats: [], changes: [0.5, 2, 4.001], quality: {} } as never }) }));
-    expect(p).toMatchObject({ follow: 'none', sync: null, why: /isn’t the one that was checked/ });
+  it('refuses to follow when the times differ from the report’s by anything, once a rebuild here has judged this result', async () => {
+    const built = { ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'done', endedAt: 2, basis: R.basisOf(song()) } as Job;
+    const chords = async () => ({ ok: true as const, sync: { tempo: 120, beats: [], changes: [0.5, 2, 4.001], quality: {} } as never });
+    expect(await R.play(song(), 'chords', undefined, deps({ chords, jobs: () => [built] }))).toMatchObject({ follow: 'none', sync: null, why: /isn’t the one that was checked/ });
+    // Before any rebuild here of this result: one is asked for (it judges this cache's alignment).
+    expect(await R.play(song(), 'chords', undefined, deps({ chords }))).toMatchObject({ follow: 'none', sync: null, preparing: { id: 'j' } });
   });
   it('follows the times a rebuild here gated for this very result (its own stems moved a bar by a frame)', async () => {
     const built = (o: Partial<Job>) => ({ ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'done', endedAt: 2, basis: R.basisOf(song()), gated: { barTimes: [0.1, 2.2] }, ...o }) as Job;
     const tab = async () => ({ ok: true as const, sync: { times: [], bars: [0.1, 2.2], contour: { dt: 0.05, midi: [] }, secondsPerBeat: 0.5, quality: {} } });
     expect(await R.play(song(), 'tab', undefined, deps({ tab, jobs: () => [built({})] }))).toMatchObject({ follow: 'synced' });
-    // Not when the rebuild gated other times, was for another result, or didn't finish.
-    for (const o of [{ gated: { barTimes: [0.1, 2.3] } }, { basis: 'another|result' }, { state: 'running' as const }])
-      expect(await R.play(song(), 'tab', undefined, deps({ tab, jobs: () => [built(o)] }))).toMatchObject({ follow: 'none', why: /isn’t the one that was checked/ });
+    // Not when the rebuild gated other times; one that was for another result or didn't finish asks for a build.
+    expect(await R.play(song(), 'tab', undefined, deps({ tab, jobs: () => [built({ gated: { barTimes: [0.1, 2.3] } })] }))).toMatchObject({ follow: 'none', why: /isn’t the one that was checked/ });
+    for (const o of [{ basis: 'another|result' }, { state: 'running' as const }])
+      expect(await R.play(song(), 'tab', undefined, deps({ tab, jobs: () => [built(o)] }))).toMatchObject({ follow: 'none', sync: null, preparing: { id: 'j' } });
   });
   it('does not follow a report made by another version of the pipeline: it is rebuilt first', async () => {
     const p = await R.play(song(report({}, PIPELINE - 1)), 'tab', undefined, deps());
@@ -125,6 +129,41 @@ describe('play: a page follows only what was gated', () => {
   it('a rebuild here that disagreed stops it following', async () => {
     const failed = { ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'failed', endedAt: 2, error: 'checked again here, the result differs (chords synced → unsynced)' } as Job;
     expect(await R.play(song(), 'chords', undefined, deps({ jobs: () => [failed] }))).toMatchObject({ follow: 'none', why: /result differs/ });
+  });
+});
+
+describe('play: another tab the song keeps follows on its own page', () => {
+  const flat = { source: 'flat', id: 'abc123', partIndex: 0, partName: 'Classical Guitar', melody: 'voice', tempoScale: 1, alignerStems: 'htdemucs', url: '', chosenBecause: '' };
+  const withAlso = (built = true): Song => {
+    const s = song();
+    (s.recipe as any).alsoTabs = [flat];
+    if (built) (s.report as any).alsoTabs = [{ key: 'flat:abc123', stage: stage({ barTimes: [49.6, 52.5] }), verdict: 'synced' }];
+    return s;
+  };
+  const flatSync = { times: [], bars: [49.6, 52.5], contour: { dt: 0.05, midi: [] }, secondsPerBeat: 0.75, quality: {} };
+  it('follows its own alignment against its own stage, with the tab as that tab', async () => {
+    const seen: string[] = [];
+    const tab = async (r: Recipe) => (seen.push(r.tab!.id), { ok: true as const, sync: r.tab!.id === 'abc123' ? flatSync : { times: [], bars: [0.1, 2.1], contour: { dt: 0.05, midi: [] }, secondsPerBeat: 0.5, quality: {} } });
+    expect(await R.play(withAlso(), 'tab', undefined, deps({ tab }), 'flat:abc123')).toMatchObject({ follow: 'synced', sync: { bars: [49.6, 52.5] } });
+    // The song's own tab, named or not, is the tab.
+    expect(await R.play(withAlso(), 'tab', undefined, deps({ tab }), 'songsterr:1')).toMatchObject({ follow: 'synced', sync: { bars: [0.1, 2.1] } });
+    expect(await R.play(withAlso(), 'tab', undefined, deps({ tab }))).toMatchObject({ follow: 'synced', sync: { bars: [0.1, 2.1] } });
+    expect(seen).toEqual(['abc123', '1', '1']);
+  });
+  it('its times are its own report stage’s: the song tab’s times don’t pass for it', async () => {
+    const tab = async () => ({ ok: true as const, sync: { ...flatSync, bars: [0.1, 2.1] } });
+    const built = { ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1), state: 'done', endedAt: 2, basis: R.basisOf(withAlso()), gated: { barTimes: [0.1, 2.1] } } as Job;
+    expect(await R.play(withAlso(), 'tab', undefined, deps({ tab, jobs: () => [built] }), 'flat:abc123')).toMatchObject({ follow: 'none', why: /isn’t the one that was checked/ });
+    // …but a rebuild here that gated this tab's times passes them.
+    const gated = { ...built, gated: { tabs: { 'flat:abc123': [0.1, 2.1] } } } as Job;
+    expect(await R.play(withAlso(), 'tab', undefined, deps({ tab, jobs: () => [gated] }), 'flat:abc123')).toMatchObject({ follow: 'synced' });
+  });
+  it('listed but not built yet: a build is asked for; a tab the song doesn’t keep: none', async () => {
+    expect(await R.play(withAlso(false), 'tab', undefined, deps(), 'flat:abc123')).toMatchObject({ follow: 'none', preparing: { id: 'j' } });
+    expect(await R.play(withAlso(), 'tab', undefined, deps(), 'flat:zzz')).toMatchObject({ follow: 'none', sync: null, why: 'this song has no such tab' });
+  });
+  it('the chords are the song’s, whatever tab is named', async () => {
+    expect(await R.play(withAlso(), 'chords', undefined, deps(), 'flat:abc123')).toMatchObject({ follow: 'synced' });
   });
 });
 

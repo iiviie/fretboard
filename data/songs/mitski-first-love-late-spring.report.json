@@ -3,8 +3,8 @@
   "id": "mitski-first-love-late-spring",
   "artist": "Mitski",
   "title": "First Love / Late Spring",
-  "builtAt": "2026-11-24T18:49:30.253Z",
-  "recipeHash": "035f3136f90a7dc1",
+  "builtAt": "2026-11-24T19:18:47.047Z",
+  "recipeHash": "a3cf3534684f2227",
   "stages": {
     "reference": {
       "status": "pass",
@@ -979,6 +979,120 @@
       ]
     }
   },
+  "alsoTabs": [
+    {
+      "key": "flat:61e75489c065e90013fa1480",
+      "stage": {
+        "status": "pass",
+        "measurements": {
+          "notes": 120,
+          "bars": 29,
+          "notatedBpm": 80,
+          "alignerBpm": null,
+          "tempoMap": 0,
+          "tempoScale": 1,
+          "tempoIsReal": false,
+          "melody": "voice",
+          "instrument": null,
+          "revision": "2022-01-19T01:31:13.366Z",
+          "ownLengthSec": null,
+          "otherCut": false,
+          "quality": {
+            "warpCost": 0.15,
+            "beatGrid": null,
+            "snappedToOnset": 0.675,
+            "sungPitchMatch": 0.636,
+            "notesWhileSinging": 66,
+            "onSungNote": 0.579,
+            "onsetWithin60ms": 0.298
+          },
+          "secondsPerBeat": 0.95,
+          "firstBarSec": 49.6,
+          "endSec": 134.45,
+          "spanSec": 84.9,
+          "stemsUsed": [
+            "vocals",
+            "other",
+            "bass"
+          ],
+          "cached": true,
+          "barTimes": [
+            49.6,
+            52.5,
+            55.5,
+            58.25,
+            62.1,
+            65.65,
+            67.8,
+            70.25,
+            72.6,
+            74.75,
+            77,
+            79.45,
+            81.75,
+            84.5,
+            89.1,
+            91.45,
+            93.9,
+            96.2,
+            98.75,
+            101.05,
+            103.95,
+            108.15,
+            110.35,
+            116.2,
+            118.8,
+            123.3,
+            125.2,
+            128.1,
+            130.65
+          ],
+          "placementChecks": null,
+          "noteAttacks": [
+            {
+              "index": 0,
+              "notes": 120,
+              "stemOnsets": 414,
+              "within60ms": 0.3167,
+              "stem": "vocals",
+              "pinned": true,
+              "placement": "grid"
+            }
+          ]
+        },
+        "gates": [
+          {
+            "name": "same revision as recipe",
+            "value": "2022-01-19T01:31:13.366Z",
+            "threshold": "2022-01-19T01:31:13.366Z",
+            "ok": true,
+            "severity": "soft",
+            "why": "The transcription was edited since the recipe was made.",
+            "caveat": "drift"
+          },
+          {
+            "name": "sungPitchMatch",
+            "value": 0.636,
+            "threshold": "≥ 0.6",
+            "ok": true,
+            "severity": "hard",
+            "why": "A sung melody must match the pitch being sung."
+          },
+          {
+            "name": "tab inside the recording",
+            "value": "49.6–134.5 of 278.6 s",
+            "threshold": "first bar ≥ −2 s, last ends ≤ length + 2 s",
+            "ok": true,
+            "severity": "hard",
+            "why": "A tab that runs off either end of the recording is placed wrong."
+          }
+        ],
+        "message": "The tab (Classical Guitar) lines up with the recording.",
+        "seconds": 0
+      },
+      "verdict": "synced"
+    }
+  ],
   "tools": {
     "recipe": {
       "python": "3.11.17",

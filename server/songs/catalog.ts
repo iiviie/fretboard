@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hrefFor } from '../../src/lib/routes';
-import { validateRecipe, type Recipe } from '../pipeline/recipe';
+import { tabKey, validateRecipe, type Recipe, type RecipeTab } from '../pipeline/recipe';
 import type { Gate, Report } from '../pipeline/report';
 
 /** chords / tab verdicts. `synced-approx` is the pipeline's newest ("timing approximate"). */
@@ -30,6 +30,8 @@ export interface CatalogEntry {
   artist: string;
   title: string;
   views: View[];
+  /** The song's other lined-up tabs (recipe alsoTabs): their pages follow as the tab's does. Not listed as views. */
+  alsoTabs?: View[];
   verdicts: Verdicts;
   /** A few dim words for the list; null when there is nothing to say (everything follows the recording). */
   note: string | null;
@@ -94,16 +96,32 @@ export const usable = (v: SyncVerdict) => v === 'synced' || v === 'synced-beats-
 
 /* ---------------- views ---------------- */
 
+const tabView = (t: RecipeTab): View =>
+  t.source === 'songsterr' ? { label: 'tab', href: hrefFor.songsterr(Number(t.id), t.partIndex), from: 'songsterr' } : { label: 'tab', href: hrefFor.flat(t.id), from: 'flat.io' };
+
 export function viewsOf(r: Recipe): View[] {
   const out: View[] = [];
   if (r.chords) out.push({ label: 'chords', href: hrefFor.ug(r.chords.url), from: 'ultimate guitar' });
-  if (r.tab)
-    out.push(
-      r.tab.source === 'songsterr'
-        ? { label: 'tab', href: hrefFor.songsterr(Number(r.tab.id), r.tab.partIndex), from: 'songsterr' }
-        : { label: 'tab', href: hrefFor.flat(r.tab.id), from: 'flat.io' },
-    );
+  if (r.tab) out.push(tabView(r.tab));
   return out;
+}
+
+/**
+ * The song as one of its other tabs sees it: that tab as the tab, its own stage and verdict as the
+ * tab's (everything else, the recording and chords, is the song's). Null when the song has no such
+ * tab; the song itself for its own tab.
+ */
+export function withTab(song: Song, key: string): Song | null {
+  const { recipe, report } = song;
+  if (recipe.tab && tabKey(recipe.tab) === key) return song;
+  const alt = recipe.alsoTabs?.find((t) => tabKey(t) === key);
+  if (!alt) return null;
+  const built = report?.alsoTabs?.find((a) => a.key === key);
+  const { alsoTabs: _r, ...rest } = recipe;
+  return {
+    recipe: { ...rest, tab: alt },
+    report: report && built ? { ...report, stages: { ...report.stages, tab: built.stage }, overall: { ...report.overall, tab: built.verdict } } : report ? { ...report, overall: { ...report.overall, tab: 'unsynced' } } : null,
+  };
 }
 
 /* ---------------- words ---------------- */
@@ -264,7 +282,8 @@ export function verdictsOf(rec: Recipe, rep: Report | null): Verdicts {
 
 export function entryOf(rec: Recipe, rep: Report | null): CatalogEntry {
   const verdicts = verdictsOf(rec, rep);
-  return { id: rec.canonical.id, artist: rec.canonical.artist, title: rec.canonical.title, views: viewsOf(rec), verdicts, note: listNote(verdicts, !!rec.recording), addedAt: rec.resolvedAt };
+  const also = (rec.alsoTabs ?? []).map(tabView);
+  return { id: rec.canonical.id, artist: rec.canonical.artist, title: rec.canonical.title, views: viewsOf(rec), ...(also.length ? { alsoTabs: also } : {}), verdicts, note: listNote(verdicts, !!rec.recording), addedAt: rec.resolvedAt };
 }
 
 export function detailOf(rec: Recipe, rep: Report | null): SongDetail {
