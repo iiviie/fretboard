@@ -459,7 +459,7 @@ The same single ensemble run (both models at shifts 0), but each consumer gets t
 
 It costs the same CPU as the ensemble, about half of `rust`'s two shifts-2 splits.
 
-Against `rust` (seed 0, the same build, cached recordings, `FRETBOARD_NO_DOWNLOAD=1`) on all 20 songs: the four test songs, Mitski's Nobody and every other evaluation song with a cached recording (2026-11-23). **Every chords and tab verdict is the same on every song.**
+Against `rust` (seed 0, the same build, cached recordings, `FRETBOARD_NO_DOWNLOAD=1`) on 19 songs: the four test songs, Mitski's Nobody and the 14 other evaluation songs with a cached recording (2026-11-23). **Every chords and tab verdict is the same on every song**, but chord times are not: 99 Luftballons moved 49 of its 153 chord changes on a chords-synced song (see the table).
 
 | | `rust` | hybrid |
 |---|---|---|
@@ -468,9 +468,10 @@ Against `rust` (seed 0, the same build, cached recordings, `FRETBOARD_NO_DOWNLOA
 | House of the Rising Sun: z | 0.07 | −1.1 (unsynced both ways) |
 | Other z values (Alvvays, Arctic Monkeys, Everlong, Basket Case, 99 Luftballons, Creep, Aerials, Never Too Late) | | within ±0.42 (Basket Case 13.14 → 13.56), all ≥ 3 both ways |
 | onset within 60 ms | | −0.007 to +0.044 (Arctic Monkeys +0.044, Creep +0.032) |
-| chord changes moved | | Aerials 0/209, Never Too Late 1/123 (0.40 s), Iss Tarah 3/83 (max 1.05 s), Nobody 0/91 |
+| chord changes moved (> 0.05 s, or one side has none) | | **99 Luftballons 49/153** (chords synced both ways; some changes appear in only one run), Hallelujah 12/142 (max 0.67 s), House of the Rising Sun 4/171 (max 1.02 s), Iss Tarah 3/83 (max 1.05 s), Stand By Me 2/79 (max 0.51 s), Never Too Late 1/123 (0.40 s); 0 on the other 13 (Aerials 0/209, Nobody 0/91) |
+| tab bar times | | the same on 17 of the 18 songs with a tab; House of the Rising Sun shifts up to 800 ms (unsynced both ways) |
 
-Recommended as the default once htdemucs-rs ships: same verdicts as `rust`, a cleaner mixer, and half the separation CPU.
+A candidate default once htdemucs-rs ships (same verdicts as `rust`, a cleaner mixer, half the separation CPU), but not yet: 99 Luftballons' moved chord changes need checking against the recording, and the catalog songs outside this set are not run - First Love above all, the only song with a sung-pitch gate, which shifts 0 cost 0.03-0.05 of sung-pitch match before.
 
 ### Still not deterministic
 
