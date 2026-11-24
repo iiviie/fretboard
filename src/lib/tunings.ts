@@ -3,6 +3,9 @@
  * a recording from one to another takes. Drop tunings share their intervals, so drop C# → drop B is
  * every string −2 semitones: one uniform shift of the whole recording. Pairs whose intervals differ
  * (drop C# → C standard) can't be done by one shift and are reported string by string.
+ *
+ * The page's real state is the tuning you're in plus each string's move (`offsets`, low to high,
+ * whole semitones within ±12); a "to" preset is just a way of filling them in.
  */
 
 export interface Tuning {
@@ -72,9 +75,82 @@ export type Shift =
 
 /** What moving a recording in `from` to `to` takes: one shift for every string, or not. */
 export function shiftBetween(from: Tuning, to: Tuning): Shift {
+  return shiftOf(offsetsBetween(from, to));
+}
+
+/** Each string's move from `from` to `to`, in semitones, low to high. */
+export function offsetsBetween(from: Tuning, to: Tuning): number[] {
   if (from.strings.length !== to.strings.length) throw new Error(`${from.name} and ${to.name} have different string counts`);
-  const d = from.strings.map((s, i) => midi(to.strings[i]) - midi(s));
-  return d.every((x) => x === d[0]) ? { uniform: true, semitones: d[0] } : { uniform: false, perString: d };
+  return from.strings.map((s, i) => midi(to.strings[i]) - midi(s));
+}
+
+/** Per-string moves as a shift: one amount when every string moves the same, else each its own. */
+export function shiftOf(offsets: readonly number[]): Shift {
+  return offsets.every((x) => x === offsets[0]) ? { uniform: true, semitones: offsets[0] ?? 0 } : { uniform: false, perString: [...offsets] };
+}
+
+/* ---------- per-string moves: the tuning you're in, and how far each string goes ---------- */
+
+/** How far one string can be moved either way (the server's limit too). */
+export const MAX_OFFSET = 12;
+
+export const clampOffset = (n: number) => Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, Math.round(n)));
+
+/** The presets in the dropdowns' groups, each in TUNINGS' order. */
+export const TUNING_GROUPS: readonly { label: string; tunings: readonly Tuning[] }[] = [
+  { label: 'Standard', tunings: TUNINGS.filter((x) => x.name.endsWith('standard')) },
+  { label: 'Drop', tunings: TUNINGS.filter((x) => x.name.startsWith('drop')) },
+  { label: 'Open & other', tunings: TUNINGS.filter((x) => !x.name.endsWith('standard') && !x.name.startsWith('drop')) },
+];
+
+const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/** 37 → "C#2" (or "Db2" with `flats`). */
+export const noteOf = (m: number, flats = false) => `${(flats ? FLATS : SHARPS)[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
+
+/** The preset `from` moved by `offsets` lands on, if any (the first in TUNINGS' order). */
+export function presetFor(from: Tuning, offsets: readonly number[]): Tuning | undefined {
+  if (offsets.length !== from.strings.length) return undefined;
+  const want = from.strings.map((s, i) => midi(s) + offsets[i]);
+  return TUNINGS.find((x) => x.strings.length === want.length && x.strings.every((s, i) => midi(s) === want[i]));
+}
+
+/** Each string's note after its move, low to high: spelled as the preset it lands on, else as `from` spells it. */
+export function shiftedStrings(from: Tuning, offsets: readonly number[]): string[] {
+  const preset = presetFor(from, offsets);
+  if (preset) return [...preset.strings];
+  return from.strings.map((s, i) => noteOf(midi(s) + (offsets[i] ?? 0), /^[A-G]b/.test(s)));
+}
+
+/**
+ * The moves after the tuning you're in changes: a "to" preset that was shown stays the target (its
+ * moves worked out again from the new tuning); custom moves are kept as they were.
+ */
+export function offsetsAfterFromChange(oldFrom: Tuning, newFrom: Tuning, offsets: readonly number[]): number[] {
+  const to = presetFor(oldFrom, offsets);
+  if (!to) return [...offsets];
+  const next = offsetsBetween(newFrom, to);
+  return next.every((x) => Math.abs(x) <= MAX_OFFSET) ? next : [...offsets];
+}
+
+/** Offsets read back from storage (or anything else): `strings` integers within ±12, or null. */
+export function readOffsets(v: unknown, strings = 6): number[] | null {
+  if (!Array.isArray(v) || v.length !== strings) return null;
+  if (!v.every((x) => typeof x === 'number' && Number.isInteger(x) && Math.abs(x) <= MAX_OFFSET)) return null;
+  return [...v];
+}
+
+/**
+ * The "to" side as a file-name word: the preset's id when the moves land on one, else what was done
+ * ("E-standard-up2", "E-standard-strings-down2-0-0-0-0-0").
+ */
+export function targetWord(from: Tuning, offsets: readonly number[]): string {
+  const preset = presetFor(from, offsets);
+  if (preset) return preset.id;
+  const word = (n: number) => (n < 0 ? `down${-n}` : n > 0 ? `up${n}` : '0');
+  const s = shiftOf(offsets);
+  return s.uniform ? `${from.id}-${word(s.semitones)}` : `${from.id}-strings-${offsets.map(word).join('-')}`;
 }
 
 /** "−2 semitones", "+1 semitone", "no shift" (a real minus sign). */
