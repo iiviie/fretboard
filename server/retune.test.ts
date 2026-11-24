@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encodeWav, readWavMono } from '../src/lib/retuneWav';
-import { ffmpegArgs, lastLine, parseMethodList, parseSemitones, retuneMiddleware } from './retune';
+import { ffmpegArgs, labArgs, lastLine, parseJob, parseMethodList, parseOpen, parseSemitones, parseStrings, retuneMiddleware } from './retune';
 
 describe('retune API helpers', () => {
   it('reads the semitones within ±12', () => {
@@ -11,6 +11,31 @@ describe('retune API helpers', () => {
     expect(parseSemitones('12')).toBe(12);
     expect(parseSemitones('-0.5')).toBe(-0.5);
     for (const bad of [null, '', 'abc', '13', '-12.5', 'Infinity']) expect(() => parseSemitones(bad)).toThrow();
+  });
+
+  it('reads each string’s move and the open strings', () => {
+    expect(parseStrings('-2,0,0,0,0,0')).toEqual([-2, 0, 0, 0, 0, 0]);
+    expect(parseStrings(' +2, 2,2,2,2,-0')).toEqual([2, 2, 2, 2, 2, 0]);
+    expect(Object.is(parseStrings('-0,0,0,0,0,0')[0], 0)).toBe(true);
+    for (const bad of [null, '', '1,2,3', '0,0,0,0,0,0,0', '0,0,0,0,0,13', '0,0,0,0,0,1.5', '0,0,0,0,0,x', '0,0,0,0,0,']) expect(() => parseStrings(bad)).toThrow();
+    expect(parseOpen('E2,A2,D3,G3,B3,E4')).toEqual(['E2', 'A2', 'D3', 'G3', 'B3', 'E4']);
+    expect(parseOpen('C#2,G#2,C#3,F#3,Bb3,D#4')).toHaveLength(6);
+    for (const bad of [null, '', 'E2,A2,D3,G3,B3', 'E2,A2,D3,G3,B3,H4', 'E2,A2,D3,G3,B3,E44', 'E2,A2,D3,G3,B3,--x']) expect(() => parseOpen(bad)).toThrow();
+  });
+
+  it('reads a request as one shift or each string its own', () => {
+    const q = (s: string) => parseJob(new URLSearchParams(s));
+    expect(q('semitones=2')).toEqual({ kind: 'uniform', semitones: 2 });
+    expect(q('strings=-2,0,0,0,0,0&open=E2,A2,D3,G3,B3,E4')).toEqual({ kind: 'strings', offsets: [-2, 0, 0, 0, 0, 0], open: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] });
+    // Every string alike is one shift.
+    expect(q('strings=2,2,2,2,2,2&open=E2,A2,D3,G3,B3,E4')).toEqual({ kind: 'uniform', semitones: 2 });
+    expect(() => q('strings=-2,0,0,0,0,0')).toThrow(/open/);
+    expect(() => q('strings=-2,0,0,0,0,0&open=E2,A2,D3,G3,B3,E4&semitones=1')).toThrow(/not both/);
+    // The lab is handed the `=` form, so "-2,…" isn't read as a flag.
+    const a = labArgs({ kind: 'strings', offsets: [-2, 0, 0, 0, 0, 0], open: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] }, 'm', 'in.wav', 'out.wav');
+    expect(a).toContain('--strings=-2,0,0,0,0,0');
+    expect(a).toContain('--open=E2,A2,D3,G3,B3,E4');
+    expect(a.slice(-4)).toEqual(['--method', 'm', 'in.wav', 'out.wav']);
   });
 
   it('reads the lab’s method list in its forms', () => {
@@ -100,6 +125,35 @@ describe.skipIf(!hasFfmpeg)('POST /api/retune (ffmpeg stand-in)', () => {
     // The middle second (no edges): 138.59 Hz × 2^(−2/12) = 123.47 Hz.
     const f = pitch(out.samples.subarray(sr / 2, sr / 2 + sr), sr);
     expect(Math.abs(1200 * Math.log2(f / 123.47))).toBeLessThan(5);
+  });
+
+  it('moves up as well: every string +2 is one shift, two semitones higher', async () => {
+    const sr = 48000;
+    const n = sr * 2;
+    const x = Float32Array.from({ length: n }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 138.59 * i) / sr));
+    const r = await fetch(`${base}/api/retune?strings=2,2,2,2,2,2&open=E2,A2,D3,G3,B3,E4&method=ffmpeg`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: encodeWav(x, sr) });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-retune-semitones')).toBe('2');
+    const out = readWavMono(new Uint8Array(await r.arrayBuffer()));
+    expect(out.samples.length).toBe(n);
+    // 138.59 Hz × 2^(2/12) = 155.56 Hz.
+    const f = pitch(out.samples.subarray(sr / 2, sr / 2 + sr), sr);
+    expect(Math.abs(1200 * Math.log2(f / 155.56))).toBeLessThan(5);
+  });
+
+  it('lists the per-string methods (none until the lab has them) and refuses uneven moves without one', async () => {
+    const j = await (await fetch(`${base}/api/retune/methods`)).json();
+    expect(Array.isArray(j.stringMethods)).toBe(true);
+    const r = await fetch(`${base}/api/retune?strings=-2,0,0,0,0,0&open=E2,A2,D3,G3,B3,E4&method=ffmpeg`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/wav' },
+      body: encodeWav(new Float32Array(8000), 8000),
+    });
+    if (j.stringMethods.length) expect(r.status).toBe(400); // ffmpeg isn't a per-string method
+    else {
+      expect(r.status).toBe(501);
+      expect((await r.json()).error).toMatch(/isn’t available yet/);
+    }
   });
 
   it('refuses what it can’t use, saying why', async () => {
