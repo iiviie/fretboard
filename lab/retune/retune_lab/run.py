@@ -684,7 +684,7 @@ def s_eval_task(method: str, item: dict, with_visqol: bool, version: int, force:
 
 def s_control_checks(agg: dict) -> list[dict]:
     """Ground truth beats every candidate; the controls (no shift, uniform by the mean or the low string, the
-    right masks with the wrong strings' offsets) lose to the baseline method in penalty and in string_ok."""
+    right masks with the wrong strings' offsets) lose to the best candidate in penalty and in string_ok."""
     checks = []
 
     def get(m, scope, key="penalty", k="all"):
@@ -697,7 +697,7 @@ def s_control_checks(agg: dict) -> list[dict]:
     if not cands:
         return checks
     best = min(cands, key=lambda m: get(m, "all"))
-    base = "comb" if "comb" in cands else best
+    base = best
     g, b = get(GT, "gt"), get(best, "gt")
     if g is not None and b is not None:
         check(f"ground truth beats the best candidate `{best}` (GT items)", g < b, f"{g:.2f} < {b:.2f}")

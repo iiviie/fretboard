@@ -99,10 +99,56 @@ def posteriors(x: np.ndarray, sr: int) -> dict[str, np.ndarray]:
     return res
 
 
+def fix_octaves(trs: list[Track], x: np.ndarray, sr: int, hop: int, open_midi: list[int], ratio: float = 0.35) -> list[Track]:
+    """A low string's note recorded without its fundamental (a laptop mic has nothing under ~180 Hz) is often
+    tracked an octave up. Its true series still has partials at odd multiples of half the tracked f0 (1.5 f,
+    2.5 f, 3.5 f: the 3rd, 5th, 7th harmonics of f/2), which a real note at f never has. Where those stand out
+    (summed, `ratio` of the integer-multiple partials' level), and the octave below is on the fretboard, the track
+    is moved down an octave."""
+    import librosa
+
+    n_fft = 1 << int(round(np.log2(sr * 0.186)))
+    S = np.abs(librosa.stft(np.asarray(x, np.float32), n_fft=n_fft, hop_length=hop, center=True))
+    df = sr / n_fft
+    lo = min(open_midi) - 0.5
+
+    def peak(spec, f):
+        a, b = int(f * 2 ** (-30 / 1200) / df), int(np.ceil(f * 2 ** (30 / 1200) / df)) + 1
+        if b >= len(spec) or a < 1:
+            return 0.0, 0.0
+        v = float(spec[a:b].max())
+        nb = float(np.median(spec[max(0, a - 12): b + 12]))
+        return v, nb
+
+    for tr in trs:
+        if tr.midi - 12 < lo:
+            continue
+        a, b = tr.start + 2, min(tr.start + 2 + 25, tr.end, S.shape[1])
+        if b - a < 3:
+            continue
+        spec = S[:, a:b].mean(axis=1)
+        f = float(np.median(tr.f0[2: 2 + 25]))
+        half = [peak(spec, k * f) for k in (1.5, 2.5, 3.5)]
+        full = [peak(spec, k * f) for k in (1, 2, 3)]
+        stand = sum(1 for v, nb in half if v > 3 * nb)
+        if stand >= 2 and sum(v for v, _ in half) > ratio * sum(v for v, _ in full):
+            tr.f0 = [v / 2 for v in tr.f0]
+    return trs
+
+
 def tracks(x: np.ndarray, sr: int, open_midi: list[int], hop: int, note_thr: float = 0.3, onset_thr: float = 0.5,
-           min_len: int = 5) -> list[Track]:
-    """Note tracks on the mask STFT's frame grid (hop samples at sr), pitches limited to the fretboard."""
-    post = posteriors(x, sr)
+           min_len: int = 5, octave_fix: bool = False, bass_boost_db: float = 0.0, low_thr: float | None = None) -> list[Track]:
+    """Note tracks on the mask STFT's frame grid (hop samples at sr), pitches limited to the fretboard.
+
+    bass_boost_db: a low shelf (below 200 Hz) on the tracker's copy of the input only, to give back what a laptop
+    mic took from the low string; octave_fix: fix_octaves(); low_thr: the note threshold for pitches only the
+    lowest string can play (short palm-muted notes there are faint and nothing else can explain them)."""
+    xin = x
+    if bass_boost_db:
+        from ..audio import apply_chain
+
+        xin = apply_chain(np.asarray(x, np.float32), [("peak", 110, 0.7, bass_boost_db), ("highpass", 35, 0.707)], sr)
+    post = posteriors(xin, sr)
     N, O, C = post["note"], post["onset"], post["contour"]
     scale = (SR / HOP) / (sr / hop)  # basic-pitch frames per mask frame (1.0 at 44.1 kHz, hop 512)
     lo, hi = min(open_midi) - 0.5, max(open_midi) + MAX_FRET + 0.5
@@ -111,7 +157,8 @@ def tracks(x: np.ndarray, sr: int, open_midi: list[int], hop: int, note_thr: flo
         midi = 21 + p
         if not (lo <= midi <= hi):
             continue
-        act = N[:, p] > note_thr
+        thr = low_thr if low_thr is not None and midi < sorted(open_midi)[1] - 0.5 else note_thr
+        act = N[:, p] > thr
         if not act.any():
             continue
         on = O[:, p]
@@ -137,4 +184,5 @@ def tracks(x: np.ndarray, sr: int, open_midi: list[int], hop: int, note_thr: flo
                 b = max(a + 1, int(round(t / scale)))
                 idx = np.minimum(((np.arange(a, b) * scale).astype(int) - s), len(f0) - 1)
                 out.append(Track(start=a, f0=list(np.asarray(f0)[np.maximum(idx, 0)]), sal=list(N[s:t, p][np.maximum(idx, 0)] * 100)))
-    return sorted(out, key=lambda tr: tr.start)
+    out.sort(key=lambda tr: tr.start)
+    return fix_octaves(out, x, sr, hop, open_midi) if octave_fix else out

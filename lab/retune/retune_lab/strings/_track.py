@@ -266,12 +266,13 @@ def _note_cost(m: float, s: int, p: int, open_midi: list[int]) -> float:
 
 
 def assign_viterbi(tracks: list[Track], open_midi: list[int], together: int = 4, move: float = 0.4,
-                   skip: float = 1.5, low: float = 0.0) -> list[Track]:
+                   skip: float = 1.5, low: float = 0.0, bass: float = 0.0) -> list[Track]:
     """Strings by a Viterbi over the fretting hand's position: notes starting together (a chord) take distinct
     strings, each note costs nothing inside the hand's 4-fret box, a little on an open string, more the further
     outside the box; moving the hand costs `move` per fret; a chord that skips strings between its lowest and
     highest costs `skip` per skipped string (strums hit adjacent strings); `low` per lower string that could also
-    play the note pushes notes down (drop-tuning riffs). A note landing on a string still ringing with an earlier
+    play the note pushes notes down (drop-tuning riffs); `bass` instead costs a low-register note (below the second
+    string's 7th fret) `bass` for any string but the lowest. A note landing on a string still ringing with an earlier
     note is moved to its next best string when that one is free. Mutates and returns the tracks."""
     ns = len(open_midi)
     tracks = sorted(tracks, key=lambda tr: tr.start)
@@ -289,6 +290,8 @@ def assign_viterbi(tracks: list[Track], open_midi: list[int], together: int = 4,
         return tracks
 
     def lowcost(m, s):
+        if bass:  # only the low register (up to the 7th fret of the second string) leans to the low string
+            return bass if s > 0 and m < open_midi[1] + 7.5 and m >= open_midi[0] - 0.5 else 0.0
         return low * sum(1 for s2 in range(s) if open_midi[s2] - 0.5 <= m <= open_midi[s2] + MAX_FRET + 0.5)
 
     # best assignment and its cost per group and hand position
@@ -351,7 +354,8 @@ def track_notes(x: np.ndarray, sr: int, open_midi: list[int], hop: int, n_fft: i
 
 
 def assign(tracks: list[Track], open_midi: list[int], prior: str) -> list[Track]:
-    """prior: "fret" / "low" (greedy, assign_strings) or "viterbi" / "viterbi_low" (assign_viterbi)."""
+    """prior: "fret" / "low" (greedy, assign_strings) or "viterbi" / "viterbi_low" / "viterbi_bass" (assign_viterbi)."""
     if prior.startswith("viterbi"):
-        return assign_viterbi(tracks, open_midi, low=1.0 if prior.endswith("low") else 0.0)
+        return assign_viterbi(tracks, open_midi, low=1.0 if prior.endswith("_low") else 0.0,
+                              bass=0.6 if prior.endswith("_bass") else 0.0)
     return assign_strings(tracks, open_midi, prior=prior)
