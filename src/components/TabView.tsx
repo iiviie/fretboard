@@ -35,7 +35,9 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
     return () => ro.disconnect();
   }, []);
 
-  const labels = tab.labels.map((l, i) => l || pcName(tuning[i] ?? 40));
+  // A label the text got wrong ("B|" written for the top string too: two neighbours never share a
+  // name) is the sheet tuning's.
+  const labels = tab.labels.map((l, i) => (l && !(i > 0 && l.toLowerCase() === tab.labels[i - 1]?.toLowerCase()) ? l : pcName(tuning[i] ?? 40)));
   const strings = tab.rows.length;
   const tunings = strings === tuning.length ? tuning : tuning.slice(-strings);
 
@@ -82,6 +84,7 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
           {playing ? 'pause' : 'play'}
         </button>
         <span>click a note to hear it</span>
+        {tab.repeat > 1 && <span className="tab-repeat">plays ×{tab.repeat}</span>}
       </div>
       {systems.map((sys, si) => {
         const cols = sys.to - sys.from;

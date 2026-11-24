@@ -1,4 +1,5 @@
 import { parseChord } from './music';
+import { repeatOf } from './tabs';
 
 /** A chord placed at a character column of the line it belongs to. */
 export interface ChordAt {
@@ -170,7 +171,8 @@ export function parseSheet(input: string): Section[] {
         let k = lines.length - 1;
         while (k >= 0 && lines[k].kind === 'blank') k--;
         const prev = lines[k];
-        if (prev && prev.kind === 'tab' && prev.lines.length === block.length) {
+        // A block marked "x3" is played on its own that many times: never joined to its neighbours.
+        if (prev && prev.kind === 'tab' && prev.lines.length === block.length && repeatOf(prev.lines) === 1 && repeatOf(block) === 1) {
           lines.length = k + 1;
           prev.lines = prev.lines.map((l, j) => l.replace(/\s+$/, '') + block[j].replace(/^\s*([A-Ga-g][#b]?)?\s*[|:]?/, ''));
         } else lines.push({ kind: 'tab', lines: block });

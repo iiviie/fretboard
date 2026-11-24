@@ -19,13 +19,39 @@ export interface ParsedTab {
   events: TabEvent[];
   bars: number[];
   width: number;
+  /** How many times the block is played: a repeat mark after a line ("x3", "(x3)", "3x", "×3"), else 1. */
+  repeat: number;
+}
+
+/**
+ * A repeat mark ending a tab line, set off from the notes by a bar line or a space: `|---| x3`,
+ * `|---|x3`, `--- (x2)`, `| 3x`, `|×4`. Never `-3x` or `--x3` (notes, a muted string).
+ */
+const REPEAT = /(\||\s)\s*\(?\s*(?:[x×]\s*(\d{1,2})|(\d{1,2})\s*[x×])\s*\)?\s*$/i;
+
+/** The repeat count a tab block's lines carry (1 when none): "x3" after a line's notes. */
+export function repeatOf(lines: string[]): number {
+  let n = 1;
+  for (const l of lines) {
+    const r = REPEAT.exec(l.replace(/^\s*([A-Ga-g][#b]?)?\s*[|:]?/, ''));
+    if (r) n = Math.max(n, Number(r[2] ?? r[3]));
+  }
+  return n;
 }
 
 export function parseTab(lines: string[]): ParsedTab {
   // Tab text lists the highest string first.
+  let repeat = 1;
   const parsed = lines.map((l) => {
     const m = /^\s*([A-Ga-g][#b]?)?\s*([|:])?/.exec(l)!;
-    return { label: m[1] ?? '', body: l.slice(m[0].length).replace(/–/g, '-') };
+    let body = l.slice(m[0].length).replace(/–/g, '-');
+    // "x3" after the notes is how many times to play the block, never a fret 3.
+    const r = REPEAT.exec(body);
+    if (r) {
+      repeat = Math.max(repeat, Number(r[2] ?? r[3]));
+      body = body.slice(0, r.index + (r[1] === '|' ? 1 : 0)).trimEnd();
+    }
+    return { label: m[1] ?? '', body };
   });
   const width = Math.max(...parsed.map((p) => p.body.length));
   const rows = parsed.map((p) => p.body.padEnd(width, '-')).reverse();
@@ -56,7 +82,7 @@ export function parseTab(lines: string[]): ParsedTab {
   for (let c = 0; c < width; c++) if (rows.filter((r) => r[c] === '|').length >= Math.ceil(rows.length / 2)) bars.push(c);
 
   const events = [...byCol.entries()].sort((a, b) => a[0] - b[0]).map(([col, notes]) => ({ col, notes }));
-  return { labels, rows, events, bars, width };
+  return { labels, rows, events, bars, width, repeat };
 }
 
 /** Split a tab into systems no wider than maxCols, breaking at bar lines when possible. */

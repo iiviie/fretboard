@@ -199,6 +199,19 @@ describe('tab parser', () => {
     expect(t.events[0].notes).toEqual(expect.arrayContaining([{ string: 3, fret: 2, tech: '' }, { string: 1, fret: 3, tech: '' }]));
     expect(t.events.find((e) => e.col === 4)!.notes).toEqual([{ string: 1, fret: 10, tech: '' }]);
     expect(t.bars).toEqual([9]);
+    expect(t.repeat).toBe(1);
+  });
+
+  it('a repeat mark after the notes is how many times to play, never a note (First Love / Late Spring, UG 4159366)', () => {
+    const t = parseTab(['E|---------------|', 'B|---------------|', 'G|---------------| x3', 'D|---------------|', 'A|-3--3--3-3-3p2-|', 'E|---------------|']);
+    expect(t.repeat).toBe(3);
+    // Only the A string's notes: no fret 3 on the G string.
+    expect(t.events.flatMap((e) => e.notes.map((n) => n.string))).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(t.width).toBe(16);
+    for (const end of ['|x4', '| (x4)', '| 4x', '|×4', '|  X4 ', '--- x4']) expect(parseTab([`A|-3-${end}`]).repeat).toBe(4);
+    // Set against the notes, it stays notes: a fret, or a muted string then a fret.
+    for (const notes of ['A|-3-3x', 'A|--x3-', 'A|-3-|-5']) expect(parseTab([notes]).repeat).toBe(1);
+    expect(parseTab(['A|--x3-']).events.map((e) => e.notes[0].fret)).toEqual([3]);
   });
 
   it('splits long tabs into systems at bar lines', () => {
@@ -254,6 +267,14 @@ describe('tab merging', () => {
     const tabs = s[0].lines.filter((l) => l.kind === 'tab');
     expect(tabs.length).toBe(1);
     if (tabs[0].kind === 'tab') expect(tabs[0].lines).toEqual(['e|--0--|--3--|', 'B|--1--|--1--|']);
+  });
+  it('keeps a block marked "x3" apart: it plays three times, then the next block once', () => {
+    const s = parseSheet('[Intro]\n\nG|---------------| x3\nA|-3--3--3-3-3p2-|\n\nG|---------------|\nA|-3--3--3-3-3---|\n\nG|---------------|\nA|-5--5--5-5-5---|');
+    const tabs = s[0].lines.filter((l) => l.kind === 'tab').map((l) => (l.kind === 'tab' ? parseTab(l.lines) : null)!);
+    expect(tabs.map((t) => t.repeat)).toEqual([3, 1]);
+    // No fret 3 on the G string from the mark, and the unmarked blocks after it still join.
+    expect(tabs.flatMap((t) => t.events.flatMap((e) => e.notes)).filter((n) => n.string === 1)).toEqual([]);
+    expect(tabs[1].events.map((e) => e.notes[0].fret)).toEqual([3, 3, 3, 3, 3, 5, 5, 5, 5, 5]);
   });
 });
 
