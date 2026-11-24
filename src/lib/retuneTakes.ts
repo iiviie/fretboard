@@ -82,6 +82,10 @@ export interface MethodList {
   default: string;
   lab: boolean;
   labError?: string;
+  /** Methods that move each string by its own amount (none until the lab has them; an older server leaves it out). */
+  stringMethods?: Method[];
+  stringDefault?: string;
+  stringError?: string;
 }
 
 export async function loadMethods(): Promise<MethodList> {
@@ -98,10 +102,28 @@ export interface Retuned {
   ms: number;
 }
 
-/** The take shifted by `semitones` with `method`; the same length back. */
-export async function retune(take: Take, semitones: number, method: string, signal?: AbortSignal): Promise<Retuned> {
-  const q = new URLSearchParams({ semitones: String(semitones), method });
-  const r = await fetch(`/api/retune?${q}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: encodeWav(take.samples, take.sampleRate, 'f32'), signal });
+/**
+ * What to do to a take: one shift of the whole recording, or each string moved by its own amount
+ * (low to high), with the open strings of the tuning it's in so the method knows each string's range.
+ */
+export type RetuneJob = { semitones: number } | { offsets: readonly number[]; open: readonly string[] };
+
+/** The query asking for one job with one method. */
+export function retuneQuery(job: RetuneJob, method: string): string {
+  const q =
+    'semitones' in job
+      ? new URLSearchParams({ semitones: String(job.semitones), method })
+      : new URLSearchParams({ strings: job.offsets.join(','), open: job.open.join(','), method });
+  return q.toString();
+}
+
+/** A retuned copy's key: the take, what was done to it (each string's move and the open strings), the method. */
+export const retuneKey = (takeId: string, job: RetuneJob, method: string) =>
+  `${takeId}|${'semitones' in job ? `u${job.semitones}` : `s${job.offsets.join(',')}@${job.open.join(',')}`}|${method}`;
+
+/** The take shifted as `job` says with `method`; the same length back. */
+export async function retune(take: Take, job: RetuneJob, method: string, signal?: AbortSignal): Promise<Retuned> {
+  const r = await fetch(`/api/retune?${retuneQuery(job, method)}`,{ method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: encodeWav(take.samples, take.sampleRate, 'f32'), signal });
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`);
   const bytes = new Uint8Array(await r.arrayBuffer());
   const { samples, sampleRate } = readWavMono(bytes);

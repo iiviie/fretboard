@@ -3650,26 +3650,90 @@ button.step-val:hover {
   white-space: nowrap;
 }
 
+/* Each string a column as wide as its move's ‹ +2 › below, the note centred over it. */
 .rt-strings > span:not(.hint-anchor) {
-  width: 4ch;
+  width: var(--rt-col, 46px);
+  text-align: center;
 }
 
 .rt-strings.lit {
   color: var(--text);
 }
 
-.rt-shift {
-  grid-column: 3;
+/* The tuning dropdowns: the bare select, its text on the column's left edge. */
+.rt-select {
+  justify-self: start;
+  margin-left: -5px;
+}
+
+.rt-select .select {
+  text-align: left;
+  text-align-last: left;
+}
+
+/* all ‹ +2 › reset */
+.rt-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rt-row .rt-all .stepper {
+  margin: 0;
+}
+
+.rt-reset {
+  height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.rt-reset:hover {
+  color: var(--text-hi);
+}
+
+.rt-reset.off {
+  visibility: hidden;
+}
+
+/* One string's move, small enough for its column: dim at 0, lit when it moves. */
+.rt-row .rt-mini {
+  display: inline-flex;
+  justify-content: center;
+  margin: 0;
+}
+
+.rt-mini .step {
+  width: 12px;
+  font-size: 13px;
+}
+
+.rt-mini .step-val {
+  min-width: 22px;
+  padding: 0;
+  font-weight: 500;
+  color: var(--sub);
+}
+
+.rt-mini.moved .step-val {
   color: var(--accent-text);
 }
 
-.rt-uneven {
-  grid-column: 3;
-  color: var(--text);
+.rt-note {
+  min-height: 22px;
+  font-size: 12px;
 }
 
-.rt-uneven-note {
-  margin-left: 1ch;
+.rt-exp {
+  color: var(--accent-text);
+}
+
+/* No room beside the dropdowns: the strings (and their moves) go on the line under each. */
+@media (max-width: 620px) {
+  .rt-row > .rt-strings {
+    grid-column: 2 / -1;
+  }
 }
 
 .rt-more {
@@ -3940,8 +4004,16 @@ button.step-val:hover {
     column-gap: 10px;
   }
 
-  .rt-strings > span:not(.hint-anchor) {
-    width: 3ch;
+  .rt-strings {
+    --rt-col: 40px;
+  }
+
+  .rt-mini .step {
+    width: 10px;
+  }
+
+  .rt-mini .step-val {
+    min-width: 20px;
   }
 
   .rt-key {

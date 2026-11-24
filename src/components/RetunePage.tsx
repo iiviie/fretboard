@@ -21,34 +21,95 @@ import {
   storedTakes,
   storeTake,
   takeSeconds,
+  retuneKey,
   type MethodList,
+  type RetuneJob,
   type Retuned,
   type Take,
 } from '../lib/retuneTakes';
 import { parseWav, readWavMono } from '../lib/retuneWav';
 import { load, save } from '../lib/storage';
-import { DEFAULT_FROM, DEFAULT_TO, noteName, shiftBetween, shiftWords, signed, TUNINGS, tuningById, type Tuning } from '../lib/tunings';
-import { Hint, Stepper } from './Controls';
+import {
+  clampOffset,
+  DEFAULT_FROM,
+  DEFAULT_TO,
+  MAX_OFFSET,
+  noteName,
+  offsetsAfterFromChange,
+  offsetsBetween,
+  presetFor,
+  readOffsets,
+  shiftedStrings,
+  shiftOf,
+  signed,
+  targetWord,
+  TUNING_GROUPS,
+  TUNINGS,
+  tuningById,
+  type Tuning,
+} from '../lib/tunings';
+import { Chevron, Hint, Stepper } from './Controls';
 import { typing } from './layout';
 
 type Result = { state: 'working' } | { state: 'done'; r: Retuned; buffer?: AudioBuffer } | { state: 'error'; error: string };
 
-const rkey = (take: string, semitones: number, method: string) => `${take}|${semitones}|${method}`;
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const CUSTOM = 'custom';
 
-/** A tuning chooser: ‹ drop B › and its six strings, low to high. */
-function TuningRow({ label, hint, tuning, onChange, lit }: { label: string; hint: React.ReactNode; tuning: Tuning; onChange: (t: Tuning) => void; lit?: boolean }) {
-  const i = TUNINGS.indexOf(tuning);
-  const step = (d: number) => onChange(TUNINGS[(i + d + TUNINGS.length) % TUNINGS.length]);
+/**
+ * A tuning chooser: a dropdown of the presets (grouped) and six strings, low to high. `value` is a
+ * preset's id, or "custom" (shown only then) when the strings land on none.
+ */
+function TuningRow({
+  label,
+  hint,
+  value,
+  strings,
+  onChange,
+  lit,
+  disabled,
+}: {
+  label: string;
+  hint: React.ReactNode;
+  value: string;
+  strings: readonly string[];
+  onChange: (t: Tuning) => void;
+  lit?: boolean;
+  /** Presets that can't be chosen (too far to move to). */
+  disabled?: (t: Tuning) => boolean;
+}) {
   return (
-    // A click on ‹ › doesn't leave it focused: the arrow keys and Space go on working the page.
-    <div className="rt-row" onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+    <div className="rt-row">
       <Hint title={label} text={hint} side="bottom">
         <span className="rt-label">{label}</span>
       </Hint>
-      <Stepper label={`${label} tuning`} value={tuning.name} width={12} onDown={() => step(-1)} onUp={() => step(1)} />
-      <span className={`rt-strings ${lit ? 'lit' : ''}`} aria-label={`strings, low to high: ${tuning.strings.map(noteName).join(' ')}`}>
-        {tuning.strings.map((s, k) => (
+      <span className="select-wrap rt-select">
+        <select
+          className="select"
+          value={value}
+          aria-label={`${label} tuning`}
+          onChange={(e) => {
+            const t = tuningById(e.target.value);
+            if (t) onChange(t);
+            // Not left focused: Space, R, A and the arrows go on working the page.
+            e.currentTarget.blur();
+          }}
+        >
+          {value === CUSTOM && <option value={CUSTOM}>custom</option>}
+          {TUNING_GROUPS.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.tunings.map((t) => (
+                <option key={t.id} value={t.id} disabled={disabled?.(t)}>
+                  {t.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <Chevron />
+      </span>
+      <span className={`rt-strings ${lit ? 'lit' : ''}`} aria-label={`strings, low to high: ${strings.map(noteName).join(' ')}`}>
+        {strings.map((s, k) => (
           <span key={k}>{noteName(s)}</span>
         ))}
       </span>
@@ -56,14 +117,42 @@ function TuningRow({ label, hint, tuning, onChange, lit }: { label: string; hint
   );
 }
 
+/** One string's move: ‹ +2 ›, small enough to sit under its string's note. */
+function StringStepper({ value, label, title, onChange }: { value: number; label: string; title: string; onChange: (n: number) => void }) {
+  return (
+    <span className={`stepper rt-mini ${value ? 'moved' : ''}`} role="group" aria-label={label} title={title}>
+      <button className="step" onClick={() => onChange(value - 1)} disabled={value <= -MAX_OFFSET} aria-label={`${label} down`}>
+        ‹
+      </button>
+      <span className="step-val">{signed(value)}</span>
+      <button className="step" onClick={() => onChange(value + 1)} disabled={value >= MAX_OFFSET} aria-label={`${label} up`}>
+        ›
+      </button>
+    </span>
+  );
+}
+
 export default function RetunePage() {
   /* ---------- tunings ---------- */
-  const [from, setFrom] = useState<Tuning>(() => tuningById(load('retuneFrom', DEFAULT_FROM)) ?? tuningById(DEFAULT_FROM)!);
-  const [to, setTo] = useState<Tuning>(() => tuningById(load('retuneTo', DEFAULT_TO)) ?? tuningById(DEFAULT_TO)!);
+  // The tuning the guitar is in, and how far each string moves (low to high): a "to" preset fills them.
+  const [from, setFromState] = useState<Tuning>(() => tuningById(load('retuneFrom', DEFAULT_FROM)) ?? tuningById(DEFAULT_FROM)!);
+  const [offsets, setOffsetsState] = useState<number[]>(
+    () => readOffsets(load<unknown>('retuneOffsets', null)) ?? offsetsBetween(from, tuningById(load('retuneTo', DEFAULT_TO)) ?? tuningById(DEFAULT_TO)!),
+  );
   useEffect(() => save('retuneFrom', from.id), [from]);
-  useEffect(() => save('retuneTo', to.id), [to]);
-  const shift = useMemo(() => shiftBetween(from, to), [from, to]);
-  const semitones = shift.uniform ? shift.semitones : null;
+  useEffect(() => save('retuneOffsets', offsets), [offsets]);
+  const setOffsets = (next: number[]) => setOffsetsState(next.map(clampOffset));
+  const setFrom = (next: Tuning) => {
+    setOffsetsState(offsetsAfterFromChange(from, next, offsets));
+    setFromState(next);
+  };
+  const setTo = (t: Tuning) => setOffsets(offsetsBetween(from, t));
+  const to = presetFor(from, offsets);
+  const toStrings = useMemo(() => shiftedStrings(from, offsets), [from, offsets]);
+  const shift = shiftOf(offsets);
+  const uneven = !shift.uniform;
+  const nothing = shift.uniform && shift.semitones === 0;
+  const toName = to?.name ?? (shift.uniform ? `${from.name} ${signed(shift.semitones)}` : CUSTOM);
 
   /* ---------- methods and microphones (behind ⋯) ---------- */
   const [more, setMore] = useState(false);
@@ -77,10 +166,21 @@ export default function RetunePage() {
       setMethods({ methods: [{ name: 'ffmpeg', label: 'ffmpeg' }], default: 'ffmpeg', lab: false });
     });
   }, []);
-  const method = methods ? (methods.methods.some((m) => m.name === savedMethod) ? savedMethod : methods.default) : null;
+  const [savedStringMethod, setSavedStringMethod] = useState<string>(() => load('retuneStringMethod', ''));
+  // Strings moved by different amounts take the lab's per-string methods; one shift the usual ones.
+  const offered = methods ? (uneven ? methods.stringMethods ?? [] : methods.methods) : null;
+  const defaultMethod = methods ? (uneven ? methods.stringDefault ?? offered?.[0]?.name : methods.default) ?? null : null;
+  const wanted = uneven ? savedStringMethod : savedMethod;
+  const method = offered ? (offered.some((m) => m.name === wanted) ? wanted : defaultMethod) : null;
+  const noStringMethod = uneven && !!offered && !offered.length;
   const chooseMethod = (m: string) => {
-    setSavedMethod(m);
-    save('retuneMethod', m);
+    if (uneven) {
+      setSavedStringMethod(m);
+      save('retuneStringMethod', m);
+    } else {
+      setSavedMethod(m);
+      save('retuneMethod', m);
+    }
   };
   const [micId, setMicId] = useState<string>(() => load('retuneMic', ''));
   const [mics, setMics] = useState<{ id: string; label: string }[]>([]);
@@ -308,16 +408,18 @@ export default function RetunePage() {
     else results.current.delete(k);
     setVersion((v) => v + 1);
   };
-  const key = take && semitones !== null && semitones !== 0 && method ? rkey(take.id, semitones, method) : null;
+  // One shift for the whole take, or each string its own (with the strings it's in, for their ranges).
+  const job: RetuneJob | null = nothing ? null : shift.uniform ? { semitones: shift.semitones } : { offsets, open: from.strings };
+  const key = take && job && method ? retuneKey(take.id, job, method) : null;
   const result = key ? results.current.get(key) ?? null : null;
   useEffect(() => {
-    if (!key || !take || semitones === null || !method) return;
+    if (!key || !take || !job || !method) return;
     if (results.current.has(key)) return;
     const stop = new AbortController();
-    // Stepping through tunings: only the one it rests on is sent.
+    // Stepping through tunings or a string's move: only the one it rests on is sent.
     const t = setTimeout(() => {
       setResult(key, { state: 'working' });
-      retune(take, semitones, method, stop.signal).then(
+      retune(take, job, method, stop.signal).then(
         (r) => setResult(key, { state: 'done', r }),
         (e: Error) => setResult(key, stop.signal.aborted ? null : { state: 'error', error: e.message }),
       );
@@ -436,7 +538,8 @@ export default function RetunePage() {
       seek((playerRef.current?.position() ?? pos) + (k === 'arrowleft' ? -5 : 5));
     } else if (k === 'arrowup' || k === 'arrowdown') {
       e.preventDefault();
-      const i = TUNINGS.indexOf(to);
+      // The next preset in the dropdown's order (from custom: the first, or the last going up).
+      const i = to ? TUNINGS.indexOf(to) : k === 'arrowdown' ? -1 : TUNINGS.length;
       setTo(TUNINGS[(i + (k === 'arrowdown' ? 1 : -1) + TUNINGS.length) % TUNINGS.length]);
     }
   };
@@ -450,15 +553,15 @@ export default function RetunePage() {
   const recording = recState === 'recording' || recState === 'stopping';
   const duration = take ? takeSeconds(take) : 0;
   const methodName = method ?? '…';
-  const isDefaultMethod = !methods || method === methods.default;
+  const isDefaultMethod = !methods || method === defaultMethod;
   const micIndex = Math.max(0, mics.findIndex((m) => m.id === micId) + 1);
   const micOptions = [{ id: '', label: 'system default' }, ...mics];
   const noFocus = (e: React.MouseEvent) => e.preventDefault();
 
   const status = (() => {
     if (!take) return null;
-    if (semitones === null) return <span className="rt-dim">original only · this pair isn’t one shift</span>;
-    if (semitones === 0) return <span className="rt-dim">same tuning · nothing to shift</span>;
+    if (nothing) return <span className="rt-dim">same tuning · nothing to shift</span>;
+    if (noStringMethod) return <span className="rt-dim">original only</span>;
     if (!result || result.state === 'working')
       return <span className="rt-dim pulse-soft">retuning{method && !isDefaultMethod ? ` · ${method}` : ''}…</span>;
     if (result.state === 'error')
@@ -469,7 +572,7 @@ export default function RetunePage() {
           </button>
         </Hint>
       );
-    const name = retunedFileName(take, to.id, isDefaultMethod ? undefined : method ?? undefined);
+    const name = retunedFileName(take, targetWord(from, offsets), isDefaultMethod ? undefined : method ?? undefined);
     return (
       <Hint text={<>Saves the retuned take as {name} (32-bit float WAV). Shifted with {methodName} in {(result.r.ms / 1000).toFixed(1)} s.</>} side="top">
         <button className="link" onMouseDown={noFocus} onClick={() => saveFile(result.r.blob, name)}>
@@ -493,45 +596,91 @@ export default function RetunePage() {
       <section className="rt-tunings" aria-label="Tunings">
         <TuningRow
           label="from"
-          tuning={from}
+          value={from.id}
+          strings={from.strings}
           onChange={setFrom}
-          hint={<>The tuning your guitar is in for the take. ‹ › step through the presets; its strings are listed low to high.</>}
+          hint={<>The tuning your guitar is in for the take. Its strings are listed low to high.</>}
         />
         <TuningRow
           label="to"
-          tuning={to}
+          value={to?.id ?? CUSTOM}
+          strings={toStrings}
           onChange={setTo}
           lit
-          hint={<>The tuning you want to hear it in. ‹ › or the ↑ ↓ keys step through the presets.</>}
+          disabled={(t) => offsetsBetween(from, t).some((d) => Math.abs(d) > MAX_OFFSET)}
+          hint={
+            <>
+              <p>The tuning you want to hear it in, or the ↑ ↓ keys. It fills in each string’s move below.</p>
+              <p>Moving strings yourself shows the preset they land on, or “custom”.</p>
+            </>
+          }
         />
-        <div className="rt-row">
-          <span className="rt-label">shift</span>
-          <span />
-          {shift.uniform ? (
-            <span className="rt-shift">{shiftWords(shift.semitones)}</span>
-          ) : (
-            <span className="rt-strings rt-uneven">
-              {shift.perString.map((d, k) => (
-                <span key={k}>{signed(d)}</span>
-              ))}
+        {/* A click on ‹ › doesn't leave it focused: the arrow keys and Space go on working the page. */}
+        <div className="rt-row" onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+          <Hint
+            title="shift"
+            text={
+              <>
+                <p>How far each string moves, in semitones, low to high: under each string, the note it ends on above.</p>
+                <p>“all” moves every string together (standard +2 on all strings, say). Strings moved alike are one shift of the whole recording.</p>
+              </>
+            }
+            side="bottom"
+          >
+            <span className="rt-label">shift</span>
+          </Hint>
+          <span className="rt-all">
+            <span className="rt-dim">all</span>
+            <Stepper
+              label="all strings"
+              value={shift.uniform ? signed(shift.semitones) : 'mixed'}
+              width={6}
+              onDown={() => setOffsets(offsets.map((d) => d - 1))}
+              onUp={() => setOffsets(offsets.map((d) => d + 1))}
+              canDown={offsets.some((d) => d > -MAX_OFFSET)}
+              canUp={offsets.some((d) => d < MAX_OFFSET)}
+            />
+            <button className={`text-btn rt-reset ${nothing ? 'off' : ''}`} onClick={() => setOffsets(offsets.map(() => 0))} disabled={nothing} aria-label="Reset every string to no shift">
+              reset
+            </button>
+          </span>
+          <span className="rt-strings rt-moves">
+            {offsets.map((d, k) => (
+              <StringStepper
+                key={k}
+                value={d}
+                label={`string ${offsets.length - k} (${noteName(from.strings[k])})`}
+                title={`${noteName(from.strings[k])} → ${noteName(toStrings[k])}  ${signed(d)}`}
+                onChange={(n) => setOffsets(offsets.map((x, i) => (i === k ? n : x)))}
+              />
+            ))}
+          </span>
+        </div>
+        {uneven && (
+          <div className="rt-row rt-note">
+            <span />
+            <span className="rt-wide rt-dim">
               <Hint
-                title="not one shift"
+                title={noStringMethod ? 'not available yet' : 'experimental'}
                 text={
                   <>
-                    <p>
-                      From {from.name} to {to.name} the strings move by different amounts ({shift.perString.map(signed).join(' ')}, low to high), so moving the whole
-                      recording by one amount can’t do it.
-                    </p>
-                    <p>It needs each string’s notes handled on their own: a later experiment, not available yet.</p>
+                    <p>Different shifts per string need the strings told apart in one mic recording, so expect artefacts. Strings all moved alike are one clean shift.</p>
+                    {noStringMethod && <p>The lab has no per-string method yet, so only the original plays.</p>}
                   </>
                 }
                 side="bottom"
               >
-                <span className="rt-dim rt-uneven-note">per string · not yet</span>
+                {noStringMethod ? (
+                  <span>per-string shifting isn’t available yet</span>
+                ) : (
+                  <span>
+                    <span className="rt-exp">experimental</span> · strings told apart in one recording: expect artefacts
+                  </span>
+                )}
               </Hint>
             </span>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
       {more && (
@@ -567,12 +716,14 @@ export default function RetunePage() {
               text={
                 <>
                   <p>How the recording is shifted. Each is kept per take, so switching back is instant: compare them with A.</p>
-                  {methods?.methods.map((m) => (
+                  {uneven && <p>The strings move by different amounts, so these are the per-string methods (experimental).</p>}
+                  {offered?.map((m) => (
                     <p key={m.name}>
                       <b>{m.name}</b> · {m.label}
                     </p>
                   ))}
                   {methods?.labError && <p>The lab’s methods couldn’t be listed: {methods.labError}</p>}
+                  {noStringMethod && <p>The lab has no per-string method yet{methods?.stringError ? `: ${methods.stringError}` : ''}.</p>}
                   {methodsError && <p>The server couldn’t be asked: {methodsError}</p>}
                 </>
               }
@@ -582,12 +733,13 @@ export default function RetunePage() {
             </Hint>
             <span className="rt-wide">
               <span className="opts rt-opts" role="radiogroup" aria-label="method">
-                {(methods?.methods ?? []).map((m) => (
+                {(offered ?? []).map((m) => (
                   <button key={m.name} role="radio" aria-checked={m.name === method} className={m.name === method ? 'on' : ''} title={m.label} onMouseDown={noFocus} onClick={() => chooseMethod(m.name)}>
                     {m.name}
                   </button>
                 ))}
                 {!methods && <span className="rt-dim">…</span>}
+                {noStringMethod && <span className="rt-dim">no per-string method yet</span>}
               </span>
             </span>
           </div>
@@ -679,7 +831,7 @@ export default function RetunePage() {
               onClick={() => setSide('retuned')}
               disabled={!take || !canHearRetuned}
             >
-              {to.name}
+              {toName}
             </button>
           </span>
         </Hint>

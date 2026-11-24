@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { shortMicName } from './retuneRecorder';
-import { envelope, fileLabel, mmss, retunedFileName, type Take } from './retuneTakes';
+import { envelope, fileLabel, mmss, retunedFileName, retuneKey, retuneQuery, type Take } from './retuneTakes';
 import { parseRoute, hrefFor } from './routes';
 import { tuningById } from './tunings';
 
@@ -17,6 +17,21 @@ describe('retune takes', () => {
     expect(retunedFileName(take('take 12'), tuningById('drop-Csharp')!.id)).toBe('take-12-drop-Csharp.wav');
     expect(retunedFileName(take('riff idea'), tuningById('drop-A')!.id, 'psola')).toBe('riff-idea-drop-A-psola.wav');
     expect(retunedFileName(take('Ünïcode / riff?'), 'drop-A')).toBe('Unicode-riff-drop-A.wav');
+  });
+
+  it('asks for one shift, or each string its own, and keeps each apart', () => {
+    expect(retuneQuery({ semitones: 2 }, 'rb')).toBe('semitones=2&method=rb');
+    const strings = { offsets: [-2, 0, 0, 0, 0, 0], open: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] };
+    expect(new URLSearchParams(retuneQuery(strings, 'm'))).toEqual(new URLSearchParams({ strings: '-2,0,0,0,0,0', open: 'E2,A2,D3,G3,B3,E4', method: 'm' }));
+    // The cache key holds the moves and the method, not just a semitone count.
+    const keys = new Set([
+      retuneKey('t', { semitones: -2 }, 'rb'),
+      retuneKey('t', { semitones: -2 }, 'pv'),
+      retuneKey('t', strings, 'm'),
+      retuneKey('t', { ...strings, offsets: [0, -2, 0, 0, 0, 0] }, 'm'),
+      retuneKey('t', { ...strings, open: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'] }, 'm'),
+    ]);
+    expect(keys.size).toBe(5);
   });
 
   it('labels a file by its name, short, cut at a word', () => {
