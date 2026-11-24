@@ -139,6 +139,8 @@ export class TabPlayer {
   private clock: Clock;
   private col = 0;
   private startCol = 0;
+  /** Which time through a repeated block (0 = the first). */
+  private pass = 0;
 
   constructor(
     private tab: ParsedTab,
@@ -159,6 +161,7 @@ export class TabPlayer {
   start(fromCol = 0) {
     this.startCol = fromCol;
     this.col = fromCol;
+    this.pass = 0;
     this.clock.start();
   }
 
@@ -167,7 +170,13 @@ export class TabPlayer {
   }
 
   private tick(step: number, time: number): boolean | void {
+    // A block marked "x3" plays three times, then ends (or loops) as one.
+    if (this.col >= this.tab.width && this.pass + 1 < (this.tab.repeat ?? 1)) {
+      this.pass++;
+      this.col = 0;
+    }
     if (this.col >= this.tab.width) {
+      this.pass = 0;
       if (!this.opts.loop) {
         this.clock.at(time, () => this.onEnd());
         return false;
