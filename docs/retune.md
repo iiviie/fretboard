@@ -18,7 +18,22 @@ left as they were. Transcribe-and-resynth loses the human touch and is out of sc
 Drop tunings are the same intervals moved together, so drop C# → drop B is every string −2 semitones, a
 uniform shift of the whole recording. Pairs whose intervals differ (drop C# → C standard: only the low
 string moves differently) can't be done by one uniform shift; they need each string's notes handled on
-their own and are a later experiment, marked as such in the UI.
+their own: per-string shifts, an experiment (see below).
+
+## Per-string shifts (experimental)
+
+Each string moves by its own number of semitones (standard → drop D is `-2,0,0,0,0,0`). From one mono mic
+recording, the partials of each string are told apart by soft masks (pitch tracking and fretboard-feasible
+string assignment decide which partials belong to which string), each group of strings is shifted by its
+offset with the best uniform shifter, and the parts are added back. The audio is still the recording; the
+pitch tracking only builds the masks. Methods live in `lab/retune/retune_lab/strings/<name>.py` and export
+`NAME`, `LABEL` and `shift_strings(x, sr, open_midi, offsets, **params)`. The app calls
+
+    python -m retune_lab.shift --list-strings
+    python -m retune_lab.shift --strings=-2,0,0,0,0,0 --open=E2,A2,D3,G3,B3,E4 [--method M] in.wav out.wav
+
+(`--open` is the tuning the take was played in, low string first; equal offsets take the uniform path).
+Scores: `lab/retune/results/strings-leaderboard.md`.
 
 ## How methods are compared
 

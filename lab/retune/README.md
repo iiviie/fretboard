@@ -12,6 +12,8 @@ uv run python -m retune_lab.listen serve --open        # blind A/B page (npm run
 uv run python -m retune_lab.run --report-only          # fold listening ratings into the leaderboard
 uv run python -m retune_lab.shift --list               # methods the app may offer (no controls), JSON
 uv run python -m retune_lab.shift --method librosa_pv --semitones -2 in.wav out.wav
+uv run python -m retune_lab.shift --list-strings       # per-string methods (retune_lab/strings), JSON
+uv run python -m retune_lab.shift --strings=-2,0,0,0,0,0 --open=E2,A2,D3,G3,B3,E4 in.wav out.wav
 uv run pytest                                          # metric unit tests
 ```
 
