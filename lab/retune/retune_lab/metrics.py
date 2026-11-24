@@ -27,7 +27,7 @@ from functools import lru_cache
 
 import librosa
 import numpy as np
-from scipy import signal
+from scipy import ndimage, signal
 
 from .audio import SR, apply_chain, resample
 
@@ -404,3 +404,124 @@ def score(y: np.ndarray, x: np.ndarray, gt: np.ndarray | None, k: int, notes: li
 
 def roundtrip(rt: np.ndarray, x: np.ndarray, sr: int = SR) -> dict:
     return {"roundtrip_mrstft_db": mrstft_db(rt, x), "roundtrip_logmel_db": logmel_db(rt, x, sr)}
+
+
+# ------------------------------------------------------------------------------------------- per-string pitch
+
+# Per note of a polyphonic take: is it where its own string's shift puts it, rather than where another string's
+# shift (or no shift) would have put it? For each annotated note, the harmonic salience of the output's spectral
+# peaks is averaged over the note's steady part (onset+40 ms to at most 500 ms) and read at the note's target
+# pitch T (source pitch + its own string's offset) and at its alternatives T + d, d = (another string's offset or
+# 0) - its own offset, each as the peak within +-30 cents. The note lands if T beats every alternative. A note is
+# scored only where the reference makes the same call clearly (the ground truth at T vs T + d, or without ground
+# truth the input at its source pitch vs source + d, by a margin of 15% of the salience): chord tones that sit
+# on another note's harmonics in the reference itself are left out rather than guessed.
+
+
+def _str_profiles(x: np.ndarray, notes: list[dict], centres: list[float], span: float, sr: int = SR) -> list:
+    from .strings._track import HARM_FMAX, STEP, _grid, _harm_windows, peak_spectrum
+
+    n_fft = 1 << int(round(np.log2(sr * 0.186)))
+    hop = n_fft // 16
+    P = peak_spectrum(np.asarray(x, np.float32), sr, hop, n_fft)
+    grid = _grid()
+    wins = _harm_windows(P.shape[1])
+    gm = 69 + 12 * np.log2(grid / 440.0)
+    w = int(round(span / STEP))
+    out = []
+    for nt, c in zip(notes, centres):
+        a = nt["onset"] + 0.04
+        b = min(nt["offset"], nt["onset"] + 0.5) - 0.01
+        if b - a < 0.06 or not nt.get("steady", True) or nt.get("mute", False):
+            out.append(None)
+            continue
+        fa, fb = int(a * sr / hop), int(b * sr / hop) + 1
+        if fb <= fa or fa >= P.shape[0]:
+            out.append(None)
+            continue
+        p = P[fa:fb].mean(axis=0)
+        j0 = int(np.argmin(np.abs(gm - c)))
+        cand = np.arange(j0 - w, j0 + w + 1)
+        sal = np.zeros(len(cand))
+        cc = np.clip(cand, 0, len(grid) - 1)
+        for h, off, lo, up in wins:
+            L = lo + up + 1
+            M = ndimage.maximum_filter1d(p, size=L, mode="constant")  # M[i] = max p[i - L//2 ...]
+            idx = cand + off - lo + L // 2
+            ok = (cand >= 0) & (idx < len(p)) & (grid[cc] * h <= HARM_FMAX)
+            sal[ok] += h ** -0.5 * M[idx[ok]]
+        out.append(sal if sal.max() > 0 else None)
+    return out
+
+
+def _alts(note: dict, offsets: list[int]) -> list[int]:
+    o = offsets[int(note.get("string", 0))]
+    return sorted(({o2 - o for o2 in offsets} | ({-o} if o else set())) - {0})
+
+
+def _span(notes: list[dict], offsets: list[int]) -> float:
+    m = max([abs(d) for n in notes for d in _alts(n, offsets)] or [0])
+    return max(100.0 * m + 60.0, 250.0)
+
+
+def _margins(profiles: list, notes: list[dict], offsets: list[int], span: float) -> list[tuple[float, float, float]]:
+    """(salience at the centre, the best alternative's, cents of the local peak within +-50 c) per note."""
+    out = []
+    w = int(round(span / 10.0))
+    for sal, n in zip(profiles, notes):
+        alts = _alts(n, offsets)
+        if sal is None or not alts:
+            out.append((float("nan"),) * 3)
+            continue
+
+        def at(c):
+            i = w + int(round(c / 10.0))
+            return float(sal[max(0, i - 3): i + 4].max())
+
+        loc = sal[w - 5: w + 6]
+        out.append((at(0.0), max(at(100.0 * d) for d in alts), float((int(np.argmax(loc)) - 5) * 10.0)))
+    return out
+
+
+def string_targets(notes: list[dict], offsets: list[int]) -> tuple[list[float], list[float], float]:
+    tgt = [n["midi"] + offsets[int(n.get("string", 0))] for n in notes]
+    src = [float(n["midi"]) for n in notes]
+    span = 100.0 * (max(abs(o) for o in offsets) + 1) + 50.0
+    return tgt, src, max(span, 250.0)
+
+
+def string_reference(x: np.ndarray, gt: np.ndarray | None, notes: list[dict], offsets: list[int], sr: int = SR) -> dict:
+    """Which notes can be scored (computed once per item): the reference makes the call clearly."""
+    if not notes or "string" not in notes[0]:
+        return {}
+    tgt, src, _ = string_targets(notes, offsets)
+    span = _span(notes, offsets)
+    ref, centres = (gt, tgt) if gt is not None else (x, src)
+    m = _margins(_str_profiles(ref, notes, centres, span, sr), notes, offsets, span)
+    return {"str_scoreable": [bool(np.isfinite(c) and c - a > 0.15 * c) for c, a, _ in m]}
+
+
+def string_pitch(y: np.ndarray, notes: list[dict], offsets: list[int], ref: dict, sr: int = SR) -> dict:
+    """string_ok: the mean of the landing rates of notes on moved strings and on strings left alone (each class
+    counted where present), so getting only the majority class right (e.g. not shifting at all) scores 0.5."""
+    sc = ref.get("str_scoreable")
+    if not sc or not any(sc):
+        return {}
+    tgt, _, _ = string_targets(notes, offsets)
+    span = _span(notes, offsets)
+    m = _margins(_str_profiles(y, notes, tgt, span, sr), notes, offsets, span)
+    land = [bool(np.isfinite(c) and c > a) for c, a, _ in m]
+    moved = [offsets[int(n.get("string", 0))] != 0 for n in notes]
+    res: dict = {}
+    rates = []
+    for label, want in (("moved", True), ("still", False)):
+        v = [ld for ld, ok, mv in zip(land, sc, moved) if ok and mv == want]
+        if v:
+            res[f"string_land_{label}"] = float(np.mean(v))
+            res[f"n_str_{label}"] = len(v)
+            rates.append(float(np.mean(v)))
+    res["string_land"] = float(np.mean([ld for ld, ok in zip(land, sc) if ok]))
+    cents = [abs(ce) for (c, a, ce), ok, ld in zip(m, sc, land) if ok and ld]
+    res["string_cents"] = float(np.median(cents)) if cents else float("nan")
+    res["string_ok"] = float(np.mean(rates))
+    return res

@@ -24,6 +24,10 @@ dev = ["pytest==9.2.0"]
 # Neural methods (bigvgan_*): `uv sync --group neural`. Kept out of the base lab, which stays light; the method
 # files import torch lazily and say what to install when it's missing. Weights go to the retune cache.
 neural = ["torch==2.15.0", "huggingface-hub==2.4.0"]
+# Polyphonic note tracking for the per-string masks (retune_lab/strings/bp_*): `uv sync --group pitch`. Runs
+# Spotify basic-pitch's ONNX model (Apache-2.0, taken from its pinned PyPI wheel into the retune cache by
+# strings/_basicpitch.py); the basic-pitch package itself pins TensorFlow, which has no wheel for this Python.
+pitch = ["onnxruntime==1.32.0"]
 
 [build-system]
 requires = ["hatchling"]

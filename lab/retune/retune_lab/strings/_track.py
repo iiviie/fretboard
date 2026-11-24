@@ -248,8 +248,109 @@ def assign_strings(tracks: list[Track], open_midi: list[int], prior: str = "fret
     return tracks
 
 
+N_POS = 16  # hand positions (index-finger fret) considered by the Viterbi assignment
+
+
+def _note_cost(m: float, s: int, p: int, open_midi: list[int]) -> float:
+    """Cost of playing pitch m on string s with the hand at position p (frets p-1 .. p+3 reachable)."""
+    f = m - open_midi[s]
+    if f < -0.5 or f > MAX_FRET + 0.5:
+        return np.inf
+    f = round(f)
+    if f == 0:
+        return 0.0 if p <= 3 else 0.3 + 0.05 * p  # open strings: the default in open position, rarer up the neck
+    if p - 1 <= f <= p + 3:
+        return 0.02 * f
+    return 1.0 + 0.5 * (p - 1 - f if f < p - 1 else f - p - 3)
+
+
+def assign_viterbi(tracks: list[Track], open_midi: list[int], together: int = 4, move: float = 0.4,
+                   skip: float = 1.5, low: float = 0.0) -> list[Track]:
+    """Strings by a Viterbi over the fretting hand's position: notes starting together (a chord) take distinct
+    strings, each note costs nothing inside the hand's 4-fret box, a little on an open string, more the further
+    outside the box; moving the hand costs `move` per fret; a chord that skips strings between its lowest and
+    highest costs `skip` per skipped string (strums hit adjacent strings); `low` per lower string that could also
+    play the note pushes notes down (drop-tuning riffs). A note landing on a string still ringing with an earlier
+    note is moved to its next best string when that one is free. Mutates and returns the tracks."""
+    ns = len(open_midi)
+    tracks = sorted(tracks, key=lambda tr: tr.start)
+    groups: list[list[Track]] = []
+    i = 0
+    while i < len(tracks):
+        j = i + 1
+        while j < len(tracks) and tracks[j].start - tracks[i].start <= together:
+            j += 1
+        by_sal = sorted(tracks[i:j], key=lambda tr: -np.mean(tr.sal))
+        groups.append(by_sal[:ns])
+        groups += [[extra] for extra in by_sal[ns:]]
+        i = j
+    if not groups:
+        return tracks
+
+    def lowcost(m, s):
+        return low * sum(1 for s2 in range(s) if open_midi[s2] - 0.5 <= m <= open_midi[s2] + MAX_FRET + 0.5)
+
+    # best assignment and its cost per group and hand position
+    best = []
+    for g in groups:
+        ms = [tr.midi for tr in g]
+        opts = [[s for s in range(ns) if np.isfinite(_note_cost(m, s, 3, open_midi))] or [0] for m in ms]
+        row = []
+        for p in range(N_POS):
+            bc, bcombo = np.inf, None
+            for combo in itertools.product(*opts):
+                if len(set(combo)) < len(combo):
+                    continue
+                c = sum(_note_cost(m, s, p, open_midi) + lowcost(m, s) for m, s in zip(ms, combo))
+                if len(combo) > 1:
+                    c += skip * (max(combo) - min(combo) + 1 - len(combo))
+                if c < bc:
+                    bc, bcombo = c, combo
+            if bcombo is None:
+                bcombo = tuple(o[0] for o in opts)
+                bc = 50.0
+            row.append((bc, bcombo))
+        best.append(row)
+    P = np.arange(N_POS)
+    trans = move * np.abs(P[:, None] - P[None, :])
+    D = np.array([best[0][p][0] for p in P]) + 0.03 * P
+    back = []
+    for gi in range(1, len(groups)):
+        tot = D[:, None] + trans
+        bp_ = np.argmin(tot, axis=0)
+        back.append(bp_)
+        D = tot[bp_, P] + np.array([best[gi][p][0] for p in P]) + 0.03 * P
+    p = int(np.argmin(D))
+    path = [p]
+    for bp_ in reversed(back):
+        p = int(bp_[p])
+        path.append(p)
+    path.reverse()
+    ringing: list[Track | None] = [None] * ns
+    for gi, (g, p) in enumerate(zip(groups, path)):
+        combo = list(best[gi][p][1])
+        for k, (tr, s) in enumerate(zip(g, combo)):
+            r = ringing[s]
+            if r is not None and r.end - tr.start > 6 and r not in g:
+                alts = sorted((s2 for s2 in range(ns) if s2 not in combo and np.isfinite(_note_cost(tr.midi, s2, p, open_midi))
+                               and (ringing[s2] is None or ringing[s2].end - tr.start <= 6)),
+                              key=lambda s2: _note_cost(tr.midi, s2, p, open_midi))
+                if alts and _note_cost(tr.midi, alts[0], p, open_midi) <= _note_cost(tr.midi, s, p, open_midi) + 1.5:
+                    combo[k] = s = alts[0]
+            tr.string = s
+            ringing[s] = tr
+    return tracks
+
+
 def track_notes(x: np.ndarray, sr: int, open_midi: list[int], hop: int, n_fft: int, prior: str = "fret",
                 **kw) -> list[Track]:
     P = peak_spectrum(x, sr, hop, n_fft)
     dets = detect(P, min(open_midi), max(open_midi) + MAX_FRET, **kw)
-    return assign_strings(link(dets), open_midi, prior=prior)
+    return assign(link(dets), open_midi, prior)
+
+
+def assign(tracks: list[Track], open_midi: list[int], prior: str) -> list[Track]:
+    """prior: "fret" / "low" (greedy, assign_strings) or "viterbi" / "viterbi_low" (assign_viterbi)."""
+    if prior.startswith("viterbi"):
+        return assign_viterbi(tracks, open_midi, low=1.0 if prior.endswith("low") else 0.0)
+    return assign_strings(tracks, open_midi, prior=prior)

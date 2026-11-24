@@ -7,7 +7,7 @@ import pytest
 import soundfile as sf
 
 from retune_lab import shift
-from retune_lab.strings import DEFAULT, discover
+from retune_lab.strings import default_name, discover
 from retune_lab.strings._common import note_midi, render, stft, mask_fft
 
 SR = 44100
@@ -34,7 +34,7 @@ def test_note_names():
 
 def test_default_is_listed_first():
     names = [m["name"] for m in shift.listing_strings()]
-    assert names[0] == DEFAULT and DEFAULT in METHODS
+    assert names[0] == default_name() and default_name() in METHODS
 
 
 def test_zero_masks_recombine_exactly():
@@ -60,7 +60,7 @@ def test_cli(tmp_path, capsys):
     src, dst = tmp_path / "in.wav", tmp_path / "out.wav"
     sf.write(src, np.stack([x, x * 0.5], 1), 48000, subtype="PCM_16")
     assert shift.main(["--list-strings"]) == 0
-    assert json.loads(capsys.readouterr().out)[0]["name"] == DEFAULT
+    assert json.loads(capsys.readouterr().out)[0]["name"] == default_name()
     assert shift.main(["--strings=-2,0,0,0,0,0", "--open=E2,A2,D3,G3,B3,E4", str(src), str(dst)]) == 0
     i, o = sf.info(src), sf.info(dst)
     assert (o.samplerate, o.channels, o.frames, o.subtype) == (i.samplerate, i.channels, i.frames, i.subtype)

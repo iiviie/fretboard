@@ -13,7 +13,7 @@ from ._track import Track, track_notes
 
 NAME = "comb"
 LABEL = "Per-string: pitch tracking, string by fretboard position, harmonic masks, each string shifted"
-PARAMS = {"residual": "keep", "uniform": None, "prior": "fret", "tail": 12}
+PARAMS = {"residual": "keep", "uniform": None, "prior": "fret", "tail": 12, "restore": False}
 VERSION = "1"
 
 
@@ -45,7 +45,7 @@ def shift_strings(x: np.ndarray, sr: int, open_midi: list[int], offsets: list[in
         return uniform_shift(x, sr, offsets[0], p["uniform"])
     n_fft, hop = mask_fft(sr)
     X = stft(x, n_fft, hop)
-    tracks = p.get("tracks") or track_notes(x, sr, open_midi, hop, 2 * n_fft, prior=p["prior"])
+    tracks = p["tracks"] if p.get("tracks") is not None else track_notes(x, sr, open_midi, hop, 2 * n_fft, prior=p["prior"])
     per_frame = frames_from_tracks(tracks, X.shape[1], lambda tr: tr.string, p["tail"])
     masks = note_masks(X, sr, n_fft, per_frame, len(open_midi))
-    return render(x, sr, X, masks, offsets, hop, residual=p["residual"], uniform=p["uniform"])
+    return render(x, sr, X, masks, offsets, hop, residual=p["residual"], uniform=p["uniform"], restore=p["restore"])

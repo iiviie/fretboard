@@ -75,11 +75,13 @@ def shift_file(method: str, semitones: float, src: str, dst: str) -> None:
 
 
 def listing_strings(all_methods: bool = False) -> list[dict]:
-    from .strings import DEFAULT as SDEFAULT, discover as sdiscover
+    from .strings import SHORTLIST as SSHORT, available, default_name, discover as sdiscover
 
+    sdef = default_name()
     out = [{"name": n, "label": getattr(m, "LABEL", None) or n} for n, m in sdiscover().items()
-           if not getattr(m, "CONTROL", False) and (all_methods or not getattr(m, "HIDDEN", False))]
-    out.sort(key=lambda m: (m["name"] != SDEFAULT, m["name"]))
+           if not getattr(m, "CONTROL", False) and available(m) and (all_methods or n in SSHORT or n == sdef)]
+    order = {n: i for i, n in enumerate(SSHORT)}
+    out.sort(key=lambda m: (m["name"] != sdef, order.get(m["name"], len(order)), m["name"]))
     return out
 
 
@@ -99,8 +101,9 @@ def parse_strings(offsets: str, open_: str) -> tuple[list[int], list[int]]:
 
 def shift_strings_file(offsets: list[int], open_midi: list[int], src: str, dst: str, method: str | None = None) -> None:
     """Per-string shift of a file (see the module doc). Equal offsets take the uniform path."""
-    from .strings import DEFAULT as SDEFAULT, discover as sdiscover
+    from .strings import default_name, discover as sdiscover
 
+    SDEFAULT = default_name()
     smethods = sdiscover()
     if len(set(offsets)) == 1:
         um = method if method in discover() else DEFAULT

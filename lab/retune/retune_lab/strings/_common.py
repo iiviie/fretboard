@@ -100,13 +100,44 @@ def residual_offset(offsets: list[int], rule: str) -> float:
     raise ValueError(rule)
 
 
+# The hybrid shifters' attack handling (methods/_transient.py: no smear before an attack, the attack's top band
+# from the input) needs the attacks, and a masked part has lost its broadband attack to the residual. With
+# restore=True each part goes through the hybrid's engine and loudness match only, and the attack handling runs
+# once, on the recombined output, against the recording. (engine part, transplant) per hybrid:
+HYBRID_BASES = {"rb_r3_hybrid": ("rb", False), "rb_r3_hybrid_tx": ("rb", True), "signalsmith_hybrid": ("ss", True)}
+
+
+def base_shift(x: np.ndarray, sr: int, semitones: float, uniform: str | None) -> np.ndarray:
+    """A hybrid uniform shifter without its attack handling (or any other uniform method as it is)."""
+    name = uniform or uniform_default()
+    x = np.asarray(x, np.float32)
+    if semitones == 0 or len(x) == 0 or not np.any(x):
+        return x.copy()
+    kind = HYBRID_BASES.get(name, (None,))[0]
+    if kind == "rb":
+        from ..methods import rb_r3_formant75_level
+
+        y = rb_r3_formant75_level.base(x, sr, float(semitones), {})
+    elif kind == "ss":
+        from ..methods import _level, signalsmith_formant
+
+        y = _level.match(signalsmith_formant.shift(x, sr, float(semitones)), x, sr)
+    else:
+        return uniform_shift(x, sr, semitones, name)
+    y = np.asarray(y, np.float32).reshape(-1)
+    return np.nan_to_num(np.concatenate([y, np.zeros(max(0, len(x) - len(y)), np.float32)])[: len(x)])
+
+
 def render(x: np.ndarray, sr: int, X: np.ndarray, masks: np.ndarray, offsets: list[int], hop: int,
-           residual: str = "keep", uniform: str | None = None) -> np.ndarray:
+           residual: str = "keep", uniform: str | None = None, restore: bool = False) -> np.ndarray:
     """Split X (the STFT of x) by `masks` (strings x bins x frames, each <= 1, summing to <= 1; the rest is the
     residual), shift each group of strings that moves by the same amount, add everything back up.
 
     residual="split" hands each bin's residual to the strings in proportion to their masks in the neighbourhood
-    (so a string's attack noise moves with it); the other rules send it to one offset (residual_offset)."""
+    (so a string's attack noise moves with it); the other rules send it to one offset (residual_offset).
+    restore=True does the hybrid shifter's attack handling once on the sum (see HYBRID_BASES)."""
+    name = uniform or uniform_default()
+    restore = restore and name in HYBRID_BASES
     n = len(x)
     masks = np.clip(masks, 0.0, 1.0)
     tot = masks.sum(axis=0)
@@ -136,7 +167,11 @@ def render(x: np.ndarray, sr: int, X: np.ndarray, masks: np.ndarray, offsets: li
         if np.isscalar(m) or not np.any(m):
             continue
         part = istft(X * m, hop, n)
-        y += uniform_shift(part, sr, o, uniform)
+        y += base_shift(part, sr, o, name) if restore else uniform_shift(part, sr, o, name)
+    if restore and any(offsets):
+        from ..methods import _align, _transient
+
+        y = _align.limit(_transient.restore(y, x, sr, pre=True, transplant=HYBRID_BASES[name][1]), sr)
     return y
 
 

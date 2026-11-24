@@ -27,6 +27,24 @@ from types import ModuleType
 # results/strings-leaderboard.md.
 DEFAULT = "comb"
 
+# What the app's per-string chooser offers (`--list-strings --all` lists every runnable non-control method).
+SHORTLIST = ("bp_comb", "bp_ss", "comb")
+
+
+def available(mod: ModuleType) -> bool:
+    """False when the method needs a package this machine lacks (REQUIRES, e.g. onnxruntime from the pitch group)."""
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) is not None for m in getattr(mod, "REQUIRES", ()))
+
+
+def default_name() -> str:
+    """DEFAULT if it can run here, else the first runnable candidate (comb needs nothing extra)."""
+    found = discover()
+    if DEFAULT in found and available(found[DEFAULT]):
+        return DEFAULT
+    return "comb"
+
 
 def discover() -> dict[str, ModuleType]:
     found = {}

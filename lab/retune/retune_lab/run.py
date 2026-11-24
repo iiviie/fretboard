@@ -2,6 +2,7 @@
 
     uv run python -m retune_lab.run [--methods a,b] [--tiers A,B,C,D] [--k 2,4] [--jobs 4] [--no-visqol]
     uv run python -m retune_lab.run --report-only      # rebuild leaderboard/report from results.json + ratings
+    uv run python -m retune_lab.run --strings [--cases dropD,...] [--methods ...]   # per-string corpus -> results/strings-*
 
 Outputs are cached in .cache/retune/out/<method>/ (recomputed when the method's VERSION/PARAMS or the corpus
 change). Writes lab/retune/results/{leaderboard.md,results.json}, the HTML report in .cache/retune/report/ and
@@ -165,6 +166,7 @@ SCALES = {
     "onset_corr": 0.2,  # 1 - onset envelope correlation
     "preecho": 6.0,  # dB of pre-echo beyond the reference's
     "lufs": 2.0,  # LU loudness change beyond the reference's
+    "strings": 0.1,  # per-string items: 1 - string_ok (share of notes off their own string's target pitch)
 }
 CAP = 10.0  # no single component counts more than this many units
 LENGTH_PENALTY = 10.0
@@ -195,6 +197,8 @@ def penalty(r: dict) -> tuple[float, dict]:
     c["onset_corr"] = (1 - (oc if oc is not None else 0)) / SCALES["onset_corr"]
     c["preecho"] = max(0.0, _f(r.get("preecho_db")) or 0.0) / SCALES["preecho"]
     c["lufs"] = abs(_f(r.get("lufs_delta")) or 0.0) / SCALES["lufs"]
+    if _f(r.get("string_ok")) is not None:  # per-string items: notes landing where their own string puts them
+        c["strings"] = (1 - _f(r["string_ok"])) / SCALES["strings"]
     c = {k: min(v, CAP) for k, v in c.items()}
     total = sum(c.values()) + (0.0 if r.get("len_ok", True) else LENGTH_PENALTY)
     return total, c
@@ -202,6 +206,9 @@ def penalty(r: dict) -> tuple[float, dict]:
 
 LEAD_METRICS = [
     ("penalty", "penalty ↓", "{:.2f}"),
+    ("string_ok", "string ok ↑", "{:.2f}"),
+    ("string_land_moved", "moved notes ok", "{:.0%}"),
+    ("string_land_still", "still notes ok", "{:.0%}"),
     ("pitch_gt_cents", "pitch vs GT ¢", "{:+.0f}"),
     ("shift_err_cents", "shift err ¢", "{:+.0f}"),
     ("note_cents", "note ¢", "{:.0f}"),
@@ -315,7 +322,7 @@ def _in_scope(r: dict, scope: str) -> bool:
     return r["tier"] == scope
 
 
-def bootstrap(records: list[dict], kinds: dict, top: int = 8, n_boot: int = 4000, seed: int = 0) -> dict:
+def bootstrap(records: list[dict], kinds: dict, top: int = 8, n_boot: int = 4000, seed: int = 0, scopes=None) -> dict:
     """95% cluster-bootstrap CIs of the mean penalty (k = all) for the best `top` candidates in each scope, and
     a paired test against that scope's best: resampling whole passages (with their k=2/k=4 items and laptop
     copies) together, the same draw for every method, so shared item difficulty cancels in the differences."""
@@ -324,7 +331,7 @@ def bootstrap(records: list[dict], kinds: dict, top: int = 8, n_boot: int = 4000
     pen = {(r["method"], r["item"]): r["penalty"] for r in ok}
     out = {}
     rng = np.random.default_rng(seed)
-    for scope, _ in BOOT_SCOPES:
+    for scope, _ in scopes or BOOT_SCOPES:
         items = sorted({r["item"] for r in ok if _in_scope(r, scope)})
         # only methods scored on every item of the scope (a method with failed items is listed in Errors instead)
         mc = [m for m in cands if all((m, i) in pen for i in items)]
@@ -357,12 +364,12 @@ def bootstrap(records: list[dict], kinds: dict, top: int = 8, n_boot: int = 4000
     return out
 
 
-def bootstrap_md(boot: dict) -> list[str]:
+def bootstrap_md(boot: dict, scopes_all=None, unit: str | None = None) -> list[str]:
     if not boot:
         return []
-    lines = ["", "## Uncertainty: 95% cluster-bootstrap intervals (k = 2 and 4 pooled)", ""]
+    lines = ["", "## Uncertainty: 95% cluster-bootstrap intervals" + (" (k = 2 and 4 pooled)" if unit is None else ""), ""]
     lines.append(
-        "Resampling unit: a passage, with its k=2 and k=4 items and its laptop-mic copy (they are not independent). "
+        (unit or "Resampling unit: a passage, with its k=2 and k=4 items and its laptop-mic copy (they are not independent). ") +
         "The same draws are used for every method, so differences are paired. A method is *tied with the best* when "
         "the 95% interval of its paired difference to the best reaches 0; ‡ marks it. Candidates only (no controls); "
         "– means not among that column's best eight."
@@ -372,7 +379,7 @@ def bootstrap_md(boot: dict) -> list[str]:
         names += [r["method"] for r in sc["rows"] if r["method"] not in names]
     rank_all = {r["method"]: r["penalty"] for r in boot.get("all", {}).get("rows", [])}
     names.sort(key=lambda m: rank_all.get(m, 1e9))
-    scopes = [(s, t) for s, t in BOOT_SCOPES if s in boot]
+    scopes = [(s, t) for s, t in (scopes_all or BOOT_SCOPES) if s in boot]
     lines.append("")
     lines.append("| method | " + " | ".join(f"{t} (n={boot[s]['n_items']}, {boot[s]['n_clusters']} passages)" for s, t in scopes) + " |")
     lines.append("|---|" + "---|" * len(scopes))
@@ -428,12 +435,15 @@ def _fmt(v, f):
 
 
 def leaderboard_md(agg: dict, checks: list[dict], meta: dict, ratings: dict | None) -> str:
-    lines = ["# Retune leaderboard", ""]
-    lines.append(
-        f"Corpus v{meta['corpus_version']}: {meta['n_items']} items ({meta['tiers']}), k = {meta['ks']}. "
-        f"Generated {meta['when']} by `python -m retune_lab.run`. Lower penalty is better; ground truth is the ceiling."
-    )
-    lines.append("")
+    if meta.get("intro"):  # another corpus (per-string) brings its own title and explanation
+        lines = list(meta["intro"])
+    else:
+        lines = ["# Retune leaderboard", ""]
+        lines.append(
+            f"Corpus v{meta['corpus_version']}: {meta['n_items']} items ({meta['tiers']}), k = {meta['ks']}. "
+            f"Generated {meta['when']} by `python -m retune_lab.run`. Lower penalty is better; ground truth is the ceiling."
+        )
+        lines.append("")
     lines.append(
         "Penalty = mean over items of fixed-scale components (pitch 20 ¢, per-note pitch 20 ¢, log-mel 3 dB, envelope "
         "3 dB, onset 10 ms + misses, 1 − onset corr per 0.2, pre-echo 6 dB, loudness 2 LU, each capped at 10; +10 for an "
@@ -441,8 +451,9 @@ def leaderboard_md(agg: dict, checks: list[dict], meta: dict, ratings: dict | No
         "identity round-trips perfectly."
     )
     order_keys = sorted({k for m in agg for k in agg[m]}, key=lambda s: (s == "all", s))
+    titles = meta.get("titles") or (("gt", "items with ground truth (A, B and their laptop-mic copies)"), ("nogt", "real recordings without ground truth (C and its laptop-mic copies)"))
     for k in order_keys:
-        for scope, title in (("gt", "items with ground truth (A, B and their laptop-mic copies)"), ("nogt", "real recordings without ground truth (C and its laptop-mic copies)")):
+        for scope, title in titles:
             rows = [(m, agg[m][k][scope]) for m in agg if k in agg[m] and scope in agg[m][k]]
             if not rows:
                 continue
@@ -468,7 +479,7 @@ def leaderboard_md(agg: dict, checks: list[dict], meta: dict, ratings: dict | No
     lines.append("|---|" + "---|" * len(tiers))
     for m in sorted(agg, key=lambda m: agg[m].get("all", {}).get("all", {}).get("penalty", 1e9)):
         lines.append(f"| `{m}` | " + " | ".join(_fmt(agg[m].get("all", {}).get(t, {}).get("penalty"), "{:.2f}") for t in tiers) + " |")
-    lines += bootstrap_md(meta.get("_boot", {}))
+    lines += bootstrap_md(meta.get("_boot", {}), meta.get("_boot_scopes"), meta.get("_boot_unit"))
     lines += compute_md(meta.get("_records", []), meta["kinds"])
     lines += ["", "## Negative controls", ""]
     npass = sum(c["pass"] for c in checks)
@@ -508,26 +519,264 @@ def load_ratings() -> dict | None:
     return {m: {"mean": float(np.mean(v)), "n": len(v)} for m, v in per.items()} or None
 
 
-def write_outputs(records: list[dict], meta: dict) -> dict:
+def write_outputs(records: list[dict], meta: dict, prefix: str = "", checks_fn=None, boot_scopes=None,
+                  boot_unit: str | None = None) -> dict:
+    """prefix "" writes results.json / leaderboard.md; "strings-" the per-string corpus's."""
     agg = aggregate(records, meta)
-    checks = control_checks(agg)
-    ratings = load_ratings()
-    boot = bootstrap(records, meta["kinds"])
+    checks = (checks_fn or control_checks)(agg)
+    ratings = load_ratings() if not prefix else None
+    boot = bootstrap(records, meta["kinds"], scopes=boot_scopes)
     paths.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     slim = [{k: v for k, v in r.items() if k != "traceback"} for r in records]
     # per-item rows for local-only material (the owner's song stems) stay in the cache, never committed
     local = [r for r in slim if "/stem_" in r["item"]]
     shared = [r for r in slim if "/stem_" not in r["item"]]
-    (paths.out_dir() / "results.local.json").write_text(json.dumps({"items": local}, default=float))
+    (paths.out_dir() / f"{prefix}results.local.json").write_text(json.dumps({"items": local}, default=float))
     doc = {"meta": meta, "aggregate": _round(agg), "bootstrap": _round(boot), "checks": checks, "ratings": ratings,
            "note": "per-item rows for local-only stems are in .cache/retune/out/results.local.json"}
     body = json.dumps(doc, indent=1, default=float)[:-2]
     # one item per line (small, diffable); components are recomputed from the metrics by aggregate()
     rows = ",\n".join("  " + json.dumps(_round({k: v for k, v in r.items() if k != "components"}), default=float) for r in shared)  # one item per line: small, diffable
-    (paths.RESULTS_DIR / "results.json").write_text(body + ',\n "items": [\n' + rows + "\n ]\n}\n")
-    md = leaderboard_md(agg, checks, {**meta, "_boot": boot, "_records": records}, ratings)
-    (paths.RESULTS_DIR / "leaderboard.md").write_text(md)
+    (paths.RESULTS_DIR / f"{prefix}results.json").write_text(body + ',\n "items": [\n' + rows + "\n ]\n}\n")
+    md = leaderboard_md(agg, checks, {**meta, "_boot": boot, "_records": records, "_boot_scopes": boot_scopes,
+                                      "_boot_unit": boot_unit}, ratings)
+    (paths.RESULTS_DIR / f"{prefix}leaderboard.md").write_text(md)
     return {"agg": agg, "checks": checks, "md": md, "boot": boot}
+
+
+# --------------------------------------------------------------------------------------------- per-string corpus
+# `run --strings`: the same scoring, penalty, aggregation and bootstrap over corpus_strings.py, with the per-string
+# methods (retune_lab/strings) and the per-string pitch metric (metrics.string_pitch). The "k" of a record is its
+# case (dropD, dadgad, ...), so the leaderboard has one table per case.
+
+S_BOOT_SCOPES = [("all", "all items"), ("gt", "with GT"), ("nogt", "no GT (mic)"), ("B", "B model"), ("I", "I IDMT"),
+                 ("G", "G hex"), ("M", "M mic"), ("D", "D laptop")]
+S_REF_VERSION = 2
+
+
+def strings_methods() -> dict:
+    from .strings import discover
+
+    return discover()
+
+
+def s_method_kind(name: str, mod=None) -> str:
+    if name == GT:
+        return "ceiling"
+    if getattr(mod, "ORACLE", False):
+        return "oracle"
+    return "control" if getattr(mod, "CONTROL", False) else "candidate"
+
+
+def _s_paths(item: dict):
+    from .corpus_strings import corpus_dir
+
+    return corpus_dir()
+
+
+def s_reference_task(item: dict, version: int) -> str:
+    from .metrics import reference_analysis, string_reference
+
+    p = paths.out_dir() / "strings" / "_ref" / f"{item['id']}.pkl"
+    if p.exists():
+        try:
+            d = pickle.loads(p.read_bytes())
+            if d.get("_corpus") == version and d.get("_v") == S_REF_VERSION:
+                return item["id"]
+        except Exception:
+            pass
+    cd = _s_paths(item)
+    x = load_mono(cd / item["input"])
+    gt = load_mono(cd / item["gt"]) if item["gt"] else None
+    notes = json.loads((cd / item["notes"]).read_text())
+    ref = reference_analysis(x, gt, notes, item["mono"] and gt is not None)
+    ref.update(string_reference(x, gt, notes, item["offsets"]))
+    ref["_corpus"], ref["_v"] = version, S_REF_VERSION
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(pickle.dumps(ref))
+    return item["id"]
+
+
+def s_eval_task(method: str, item: dict, with_visqol: bool, version: int, force: bool) -> dict:
+    from . import metrics as M
+
+    rec = {"method": method, "item": item["id"], "tier": item["tier"], "k": item["case"], "passage": item["passage"],
+           "has_gt": item["gt"] is not None, "voice": item.get("voice", "")}
+    try:
+        cd = _s_paths(item)
+        x = load_mono(cd / item["input"])
+        gt = load_mono(cd / item["gt"]) if item["gt"] else None
+        ref = pickle.loads((paths.out_dir() / "strings" / "_ref" / f"{item['id']}.pkl").read_bytes())
+        notes = json.loads((cd / item["notes"]).read_text())
+        if method == GT:
+            if gt is None:
+                return {**rec, "skipped": "no ground truth"}
+            y, meta = gt, {"n_in": len(x), "n_out": len(gt), "secs": 0.0, "finite": True}
+        else:
+            mod = strings_methods()[method]
+            needs = getattr(mod, "NEEDS", ())
+            extra = {}
+            if "notes" in needs:
+                extra["notes"] = notes
+            if "stems" in needs:
+                if not item.get("stems"):
+                    return {**rec, "skipped": "no stems"}
+                import soundfile as sf
+
+                extra["stems"] = sf.read(str(cd / item["stems"]), dtype="float32", always_2d=True)[0].T
+            key = f"{method_key(mod)}-s{version}"
+            out = paths.out_dir() / "strings" / method / f"{item['id']}.wav"
+            if force:
+                for q in (out, out.with_suffix(".json")):
+                    q.unlink(missing_ok=True)
+
+            class _Adapter:  # _produce calls mod.shift(x, sr, semis)
+                @staticmethod
+                def shift(xx, sr, _semis):
+                    return mod.shift_strings(xx, sr, item["open"], item["offsets"], **extra)
+
+            y, meta = _produce(method, _Adapter, x, 0.0, out, key)
+        rec["len_ok"] = meta["n_out"] == meta["n_in"]
+        rec["len_ratio"] = meta["n_out"] / meta["n_in"]
+        rec["finite"] = meta["finite"]
+        rec["rtf"] = meta["secs"] / (len(x) / SR)
+        rec["secs"] = meta["secs"]
+        yf = fit_length(y, len(x))
+        k_eq = -float(np.mean(item["offsets"]))
+        m = M.score(yf, x, gt, k_eq, notes, item["mono"] and gt is not None, ref, with_visqol=with_visqol)
+        m.pop("shift_err_cents", None)  # one requested shift doesn't exist here
+        rec.update(m)
+        rec.update(M.string_pitch(yf, notes, item["offsets"], ref))
+    except Exception as e:
+        rec["error"] = f"{type(e).__name__}: {e}"
+        rec["traceback"] = traceback.format_exc(limit=6)
+    return rec
+
+
+def s_control_checks(agg: dict) -> list[dict]:
+    """Ground truth beats every candidate; the controls (no shift, uniform by the mean or the low string, the
+    right masks with the wrong strings' offsets) lose to the baseline method in penalty and in string_ok."""
+    checks = []
+
+    def get(m, scope, key="penalty", k="all"):
+        return agg.get(m, {}).get(k, {}).get(scope, {}).get(key)
+
+    def check(name, cond, detail):
+        checks.append({"check": name, "pass": bool(cond), "detail": detail})
+
+    cands = [m for m in agg if get(m, "all") is not None and m != GT and m in _S_KINDS and _S_KINDS[m] == "candidate"]
+    if not cands:
+        return checks
+    best = min(cands, key=lambda m: get(m, "all"))
+    base = "comb" if "comb" in cands else best
+    g, b = get(GT, "gt"), get(best, "gt")
+    if g is not None and b is not None:
+        check(f"ground truth beats the best candidate `{best}` (GT items)", g < b, f"{g:.2f} < {b:.2f}")
+    for ctl in [m for m in agg if _S_KINDS.get(m) == "control"]:
+        for scope, label in (("gt", "GT items"), ("all", "all items")):
+            v, bb = get(ctl, scope), get(base, scope)
+            if v is not None and bb is not None:
+                check(f"`{base}` beats control `{ctl}` ({label})", bb < v, f"{bb:.2f} < {v:.2f}")
+        v, bb = get(ctl, "all", "string_ok"), get(base, "all", "string_ok")
+        if v is not None and bb is not None:
+            check(f"`{base}` puts more notes on their own string's pitch than `{ctl}`", bb > v, f"{bb:.2f} > {v:.2f}")
+    v = get(GT, "gt", "string_ok")
+    if v is not None:
+        check("ground truth's notes land (string_ok ≈ 1: the metric agrees with its own reference)", v > 0.97, f"{v:.3f}")
+    return checks
+
+
+_S_KINDS: dict = {}
+
+
+def s_intro(meta: dict) -> list[str]:
+    return [
+        "# Retune per-string leaderboard", "",
+        f"Per-string corpus v{meta['corpus_version']}: {meta['n_items']} items ({meta['tiers']}), cases {meta['ks']}. "
+        f"Generated {meta['when']} by `python -m retune_lab.run --strings`. Lower penalty is better. Each string moves by "
+        "its own offset (cases in `corpus_strings.py`); `ground_truth` is the take really played in the target tuning "
+        "(tiers B, I and their laptop copies) or, on tier G, the six hexaphonic string channels each shifted by their "
+        "own offset with the default uniform shifter (a reference, not a real take). `oracle_*` methods use the true "
+        "notes or the true per-string stems: upper bounds for mask-based methods, not candidates.", "",
+        "**string ok** = per-string pitch: for each annotated note, whether the output's harmonic salience (over the "
+        "note's steady part) is higher at the note's own target (source pitch + its string's offset) than at every "
+        "place another string's offset, or no shift, would have put it; scored only where the reference makes that "
+        "call clearly. It is the mean of the landing rates of notes on moved strings and on unmoved strings, so doing "
+        "nothing scores about 0.5. It adds (1 − string ok) / 0.1 to the penalty (capped at 10, like every "
+        "component). Uniform cases have no wrong string, so only the no-shift alternative counts there.", "",
+    ]
+
+
+def main_strings(a) -> int:
+    from .corpus_strings import VERSION, build
+
+    man = build(force=False)
+    items = man["items"]
+    tiers = set(a.tiers.split(",")) if a.tiers != "A,B,C,D" else {"B", "I", "G", "M", "D"}
+    items = [i for i in items if i["tier"] in tiers]
+    if a.items:
+        subs = a.items.split(",")
+        items = [i for i in items if any(s in i["id"] for s in subs)]
+    if a.cases:
+        cs = set(a.cases.split(","))
+        items = [i for i in items if i["case"] in cs]
+    avail = strings_methods()
+    names = a.methods.split(",") if a.methods else [*avail, GT]
+    unknown = [n for n in names if n != GT and n not in avail]
+    if unknown:
+        print(f"unknown per-string methods: {unknown}; available: {sorted(avail)}", file=sys.stderr)
+        return 2
+    kinds = {n: s_method_kind(n, avail.get(n)) for n in names}
+    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMBA_NUM_THREADS"):
+        os.environ.setdefault(v, "2")
+    t0 = time.time()
+    print(f"{len(items)} per-string items x {len(names)} methods, {a.jobs} jobs")
+    with ProcessPoolExecutor(max_workers=a.jobs) as ex:
+        list(ex.map(s_reference_task, items, [VERSION] * len(items)))
+        print(f"  reference analysis done ({time.time() - t0:.0f} s)")
+        futs = [ex.submit(s_eval_task, m, it, not a.no_visqol, VERSION, a.force) for m in names for it in items]
+        records = []
+        for i, f in enumerate(as_completed(futs), 1):
+            r = f.result()
+            records.append(r)
+            if "error" in r:
+                print(f"  ! {r['method']} {r['item']}: {r['error']}")
+            if i % 50 == 0:
+                print(f"  {i}/{len(futs)} ({time.time() - t0:.0f} s)")
+    prev_p = paths.RESULTS_DIR / "strings-results.json"
+    if not a.fresh and prev_p.exists():
+        try:
+            prev = json.loads(prev_p.read_text())
+            if prev["meta"].get("corpus_version") == VERSION:
+                ids = {i["id"] for i in items}
+                kept = [r for r in prev["items"] if r["method"] not in names and r["item"] in ids]
+                for m in {r["method"] for r in kept}:
+                    if m == GT or m in avail:
+                        kinds[m] = prev["meta"]["kinds"].get(m, s_method_kind(m, avail.get(m)))
+                records += [r for r in kept if r["method"] in kinds]
+        except Exception as e:
+            print(f"  (could not merge previous results: {e})")
+    records.sort(key=lambda r: (r["method"], r["item"]))
+    _S_KINDS.clear()
+    _S_KINDS.update(kinds)
+    from collections import Counter
+
+    meta = {
+        "corpus_version": VERSION, "n_items": len(items),
+        "tiers": ", ".join(f"{t}: {n}" for t, n in sorted(Counter(i["tier"] for i in items).items())),
+        "ks": sorted({i["case"] for i in items}), "when": time.strftime("%Y-%m-%d %H:%M"), "kinds": kinds,
+        "descriptions": {n: getattr(avail.get(n), "LABEL", "") for n in kinds if n in avail},
+        "visqol": not a.no_visqol, "wall_s": round(time.time() - t0, 1),
+        "errors": [{"method": r["method"], "item": r["item"], "error": r["error"]} for r in records if "error" in r],
+    }
+    meta["intro"] = s_intro(meta)
+    meta["titles"] = (("gt", "items with ground truth or a hex reference (B, I, G and their laptop-mic copies)"),
+                      ("nogt", "GuitarSet microphone takes (no ground truth; per-string pitch against annotations)"))
+    unit = "Resampling unit: a passage, with all its cases and its laptop-mic copy (they are not independent). "
+    res = write_outputs(records, meta, prefix="strings-", checks_fn=s_control_checks, boot_scopes=S_BOOT_SCOPES, boot_unit=unit)
+    print(res["md"])
+    print(f"done in {time.time() - t0:.0f} s -> {paths.RESULTS_DIR}")
+    return 0 if all(c["pass"] for c in res["checks"]) else 1
 
 
 # --------------------------------------------------------------------------------------------- main
@@ -546,8 +795,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--report-only", action="store_true", help="re-aggregate results.json (+ listening ratings) and rebuild pages")
     ap.add_argument("--no-report", action="store_true", help="skip the HTML report and listening page")
     ap.add_argument("--pages", action="store_true", help="with --report-only: also rebuild the HTML report and listening page (needs the outputs)")
+    ap.add_argument("--strings", action="store_true", help="the per-string corpus and methods (results/strings-*)")
+    ap.add_argument("--cases", help="with --strings: only these cases (comma list, e.g. dropD,dadgad)")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)
+    if a.strings:
+        return main_strings(a)
 
     if a.report_only:
         data = json.loads((paths.RESULTS_DIR / "results.json").read_text())
