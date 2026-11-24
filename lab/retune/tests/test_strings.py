@@ -55,6 +55,22 @@ def test_contract(name):
     assert y.dtype == np.float32 and y.shape == x.shape and np.all(np.isfinite(y))
 
 
+def test_string_pitch_metric():
+    from retune_lab.metrics import string_pitch, string_reference
+
+    notes = [{"onset": 0.1, "offset": 1.4, "midi": 40, "string": 0}, {"onset": 0.6, "offset": 1.4, "midi": 57, "string": 2}]
+    offs = [-2, 0, 0, 0, 0, 0]
+    x = plucks(f0s=(82.41, 220.0))
+    gt = plucks(f0s=(73.42, 220.0))
+    ref = string_reference(x, gt, notes, offs)
+    assert ref["str_scoreable"] == [True, True]
+    assert string_pitch(gt, notes, offs, ref)["string_ok"] == 1.0
+    none = string_pitch(x, notes, offs, ref)
+    assert none["string_land_moved"] == 0.0 and none["string_land_still"] == 1.0
+    wrong = string_pitch(plucks(f0s=(73.42, 196.0)), notes, offs, ref)  # both moved: the still note is wrong
+    assert wrong["string_land_moved"] == 1.0 and wrong["string_land_still"] == 0.0
+
+
 def test_cli(tmp_path, capsys):
     x = plucks()
     src, dst = tmp_path / "in.wav", tmp_path / "out.wav"
