@@ -32,6 +32,11 @@ export interface Job {
   error?: string;
   /** A build job: which committed result it was building for (recipe hash + when built). */
   basis?: string;
+  /**
+   * A build job that came to the same verdicts: the change and bar times its own gates judged. A
+   * fresh stem split here can move a bar by a frame; that alignment passed the same gates, so it's followed.
+   */
+  gated?: { changeTimes?: unknown; barTimes?: unknown };
   /** Said once, beside the result (what a request measured but the song didn't keep). */
   notes?: string[];
 }
