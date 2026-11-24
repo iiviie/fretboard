@@ -70,6 +70,8 @@ export interface Report {
   recipeHash: string;
   stages: Record<StageName, StageReport>;
   overall: Overall;
+  /** The recipe's alsoTabs, each built and judged as the tab stage is (`key`: tabKey), with its own verdict. */
+  alsoTabs?: { key: string; stage: StageReport; verdict: SyncVerdict }[];
   tools: { recipe: Record<string, unknown>; actual: Record<string, unknown>; mismatches: string[]; nondeterminism: string[] };
 }
 

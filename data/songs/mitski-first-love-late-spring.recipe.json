@@ -617,6 +617,20 @@
       "tempo scales tried, none passes every gate: 2/3: unsynced, 3/2: unsynced (0.53), 1/2: unsynced, 2: unsynced (0.253); the notated tempo is kept"
     ]
   },
+  "alsoTabs": [
+    {
+      "source": "flat",
+      "id": "61e75489c065e90013fa1480",
+      "revision": "2022-01-19T01:31:13.366Z",
+      "partIndex": 0,
+      "partName": "Classical Guitar",
+      "melody": "voice",
+      "tempoScale": 1,
+      "alignerStems": "htdemucs",
+      "url": "https://flat.io/score/61e75489c065e90013fa1480-first-love-late-spring-tabs",
+      "chosenBecause": "the learning list (src/data/library.ts) links this tab too; aligned on the 4-stem split (htdemucs): vocals for a sung part, \"other\" for an instrument"
+    }
+  ],
   "tools": {
     "python": "3.11.17",
     "librosa": "0.10.2.post1",
@@ -636,5 +650,5 @@
     "demucsEnvLock": "b93e7172a4c3"
   },
   "requesterLinks": {},
-  "resolvedAt": "2026-11-24T18:48:26.568Z"
+  "resolvedAt": "2026-11-24T19:18:33.006Z"
 }

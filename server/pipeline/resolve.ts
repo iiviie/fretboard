@@ -15,7 +15,7 @@ import { buildSong } from './build';
 import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
 import { flatScore, search, songsterrSearch } from '../ug';
 import { getTab, songsterr } from './net';
-import { PIPELINE, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
+import { PIPELINE, tabKey, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
 import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
 import { run, sha256 } from './run';
 import { appChordsPick } from './select';
@@ -302,6 +302,26 @@ async function resolveTab(artist: string, title: string, link: string | undefine
     because = `Songsterr search "${artist} ${title}": "${m.artist} – ${m.title}" (same artist and title), its default guitar part`;
   }
   if (!src) return null;
+  return tabFrom(src, because);
+}
+
+/**
+ * The learning list's other tab links for the song (src/data/library.ts `alsoTabs`), each pinned
+ * as the tab is; the song's own tab isn't repeated.
+ */
+async function resolveAlsoTabs(artist: string, title: string, own: RecipeTab | null): Promise<RecipeTab[]> {
+  const out: RecipeTab[] = [];
+  for (const v of learning(artist, title)?.alsoTabs ?? []) {
+    const r = parseRoute(v.href);
+    const src = r.name === 'songsterr' ? ({ kind: 'songsterr', id: r.id, part: r.part } as const) : r.name === 'flat' ? ({ kind: 'flat', id: r.id, key: r.key } as const) : null;
+    if (!src) throw new Error(`Not a Songsterr or flat.io tab: ${v.href}`);
+    const t = await tabFrom(src, 'the learning list (src/data/library.ts) links this tab too');
+    if ((!own || tabKey(t) !== tabKey(own)) && !out.some((o) => tabKey(o) === tabKey(t))) out.push(t);
+  }
+  return out;
+}
+
+async function tabFrom(src: { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string; key?: string }, because: string): Promise<RecipeTab> {
   // The aligner reads the 4-stem split, which the build makes (and the app makes before aligning a tab).
   const alignerStems = 'htdemucs' as const;
   const stemsWhy = 'aligned on the 4-stem split (htdemucs): vocals for a sung part, "other" for an instrument';
@@ -393,6 +413,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
   const chords = opts.chords || fresh('chords') ? await resolveChords(artist, title, opts.chords) : old!.chords;
   log('tab…');
   const tab = opts.tab || fresh('tab') ? await resolveTab(artist, title, opts.tab) : old!.tab;
+  const alsoTabs = fresh('tab') ? await resolveAlsoTabs(artist, title, tab) : (old?.alsoTabs ?? []);
   const tools = await toolVersions(id);
   const base: Recipe = {
     pipeline: PIPELINE,
@@ -402,6 +423,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     recording: null,
     chords,
     tab,
+    ...(alsoTabs.length ? { alsoTabs } : {}),
     tools,
     requesterLinks: { ...(old?.requesterLinks ?? {}), ...(opts.chords ? { chords: opts.chords } : {}), ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.audio ? { audio: opts.audio.startsWith('/') || !/^https?:/i.test(opts.audio) ? `file:${opts.audio.split('/').pop()}` : opts.audio } : {}) },
     resolvedAt: new Date().toISOString(),
@@ -461,6 +483,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     base.chords = { ...c, soundingShift: c.capo + c.tuningOffsetSemitones, shiftSource: c.shiftSource === 'requester' ? 'requester' : 'sheet', shiftEvidence: c.shiftEvidence.filter((e) => !e.startsWith('scan:')), repairs: [] };
   }
   if (base.tab && (!old || old.recording?.sha256 !== r.recording?.sha256)) base.tab = { ...base.tab, tempoScale: 1, repairs: [] };
+  if (base.alsoTabs && (!old || old.recording?.sha256 !== r.recording?.sha256)) base.alsoTabs = base.alsoTabs.map((t) => ({ ...t, tempoScale: 1, repairs: [] }));
   if (r.none) base.recordingNone = r.none;
   return base;
 }

@@ -12,7 +12,7 @@ import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } fro
 import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, startStems, stemStatus } from '../audio';
 import { flatScore } from '../ug';
 import { getTab, songsterr } from './net';
-import { PIPELINE, recipeHash, type Recipe } from './recipe';
+import { PIPELINE, recipeHash, tabKey, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
 import { knownVersions, matchVersion, primaryVersions, referenceOf, tempoMapLength, type KnownVersion, type TempoMarker } from './reference';
 import { AUDIO, probe, PROBES, run, runSync, sha256, sha256File, since, STEMS4, STEMS6 } from './run';
@@ -710,6 +710,23 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
   const actual = await toolVersions(id);
   const overall = overallOf(stages);
   for (const b of overall.blocked) stages[b].blockedBy = 'recording';
+  // Every other transcription the song keeps: the same tab stage, with it as the tab (its own alignment and gates).
+  const alsoTabs: NonNullable<Report['alsoTabs']> = [];
+  for (const alt of recipe.alsoTabs ?? []) {
+    if (opts.only && !opts.only.includes('tab')) break;
+    current = 'tab';
+    log(`tab (also ${alt.source} ${alt.id})…`);
+    const t0 = Date.now();
+    let stage: StageReport;
+    if (!haveAudio) stage = skipped(`The tab is here, but not lined up: ${noRec}`, true);
+    else
+      try {
+        stage = await tabStage({ ...ctx, recipe: { ...recipe, tab: alt } });
+      } catch (e) {
+        stage = crashed(e, since(t0));
+      }
+    alsoTabs.push({ key: tabKey(alt), stage, verdict: overallOf({ ...stages, tab: stage }).tab });
+  }
   return {
     pipeline: PIPELINE,
     id,
@@ -719,6 +736,7 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
     recipeHash: recipeHash(recipe),
     stages,
     overall,
+    ...(alsoTabs.length ? { alsoTabs } : {}),
     tools: { recipe: { ...recipe.tools }, actual: { ...actual }, mismatches: toolMismatches(recipe.tools, actual), nondeterminism: NONDETERMINISM },
   };
 }

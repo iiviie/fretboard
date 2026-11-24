@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hrefFor, splitQuery } from './routes';
-import { filterSongs, matchPage, orderSongs, requestHref, shownFor, type CatalogEntry, type Play } from './songs';
+import { filterSongs, matchPage, orderSongs, requestHref, shownFor, tabKeyOf, type CatalogEntry, type Play } from './songs';
 
 const entry = (o: Partial<CatalogEntry> = {}): CatalogEntry => ({
   id: 'some-band-a-song',
@@ -35,6 +35,13 @@ describe('which catalog song a page is', () => {
     const flat = [entry({ views: [{ label: 'tab', href: hrefFor.flat('61e75489c065e90013fa1480'), from: 'flat.io' }] })];
     expect(matchPage(flat, { kind: 'flat', id: '61e75489c065e90013fa1480' }, 'x', 'y')).toMatchObject({ pinned: true });
     expect(matchPage(flat, { kind: 'flat', id: '61e75489c065e90013fa148' }, 'x', 'y')).toBeNull();
+  });
+  it('another tab the song keeps lined up is checked too, and says which it is', () => {
+    const also = [entry({ alsoTabs: [{ label: 'tab', href: hrefFor.flat('61e75489c065e90013fa1480'), from: 'flat.io' }] })];
+    expect(matchPage(also, { kind: 'flat', id: '61e75489c065e90013fa1480' }, 'x', 'y')).toMatchObject({ pinned: true });
+    expect(tabKeyOf({ kind: 'flat', id: '61e75489c065e90013fa1480' })).toBe('flat:61e75489c065e90013fa1480');
+    expect(tabKeyOf({ kind: 'songsterr', id: 608186, part: 4 })).toBe('songsterr:608186');
+    expect(tabKeyOf({ kind: 'ug', url: 'x' })).toBeNull();
   });
   it('anything else is not in the catalog', () => {
     expect(matchPage(songs, { kind: 'ug', url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-3' }, 'Other', 'Song')).toBeNull();

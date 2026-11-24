@@ -5,7 +5,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CACHE, trackIdFor, type TrackInfo } from '../audio';
 import { SONGS } from '../pipeline/song';
-import { detailOf, entryOf, readCatalog, readSong, usable, type Song, type SyncVerdict } from './catalog';
+import { detailOf, entryOf, readCatalog, readSong, usable, verdictsOf, withTab, type Song, type SyncVerdict } from './catalog';
 import { UPLOADS } from './common';
 import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, sweepScratch, waiting, type Job } from './jobs';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
 import type { NoteSync } from '../../src/lib/track';
 import { receiveUpload, UploadError } from './upload';
 import { asksForChange, requestKey, validateRequest } from './validate';
-import { PIPELINE } from '../pipeline/recipe';
+import { PIPELINE, tabKey } from '../pipeline/recipe';
 
 const store = new JobStore(jobsDir(CACHE));
 
@@ -154,7 +154,13 @@ const realDeps: PlayDeps = {
  * gated: the build's own request from the cache, with exactly the report's change / bar times.
  * `part`: another part of the tab, placed on the pinned part's grid (validated by the caller).
  */
-export async function play(song: Song, view: 'chords' | 'tab', part: number | undefined, deps: PlayDeps = realDeps): Promise<Play> {
+export async function play(whole: Song, view: 'chords' | 'tab', part: number | undefined, deps: PlayDeps = realDeps, tab?: string): Promise<Play> {
+  // One of the song's other tabs (its page names it): that tab, its own stage and verdict, as the tab.
+  const alt = view === 'tab' && tab !== undefined && !(whole.recipe.tab && tabKey(whole.recipe.tab) === tab) ? tab : null;
+  const song = alt ? withTab(whole, alt) : whole;
+  if (!song) return { recording: verdictsOf(whole.recipe, whole.report).recording, track: null, sync: null, follow: 'none', why: 'this song has no such tab' };
+  // Listed in the recipe but not built yet (the report predates it): built first, as an older pipeline's report is.
+  const unbuilt = alt !== null && !!whole.report && !whole.report.alsoTabs?.some((a) => a.key === alt);
   const { recipe, report } = song;
   const d = detailOf(recipe, report);
   const verdict = d.verdicts[view];
@@ -178,11 +184,12 @@ export async function play(song: Song, view: 'chords' | 'tab', part: number | un
   }
   const track = await deps.track(recipe);
   const ask = (): Play => {
-    const p = deps.prepare(song, all);
+    const p = deps.prepare(whole, all);
     return 'job' in p ? { ...base, track, sync: null, follow: 'none', why: null, preparing: p.job } : { ...base, track, sync: null, follow: 'none', why: p.why };
   };
   // Another part of the tab: placed on the pinned part's grid, following as the tab does.
   const other = view === 'tab' && part !== undefined && recipe.tab && part !== recipe.tab.partIndex ? part : null;
+  if (unbuilt) return ask();
   if (!report || !usable(verdict)) return track ? { ...base, track, sync: null, follow: 'none', why } : ask();
   // Checks made by another version of the pipeline may not hold under this one's rules: rebuilt
   // under this one first (a build job; it writes the result only if no verdict is worse).
@@ -203,8 +210,11 @@ export async function play(song: Song, view: 'chords' | 'tab', part: number | un
   const m = report.stages[view].measurements;
   const key = view === 'chords' ? 'changeTimes' : 'barTimes';
   const times = view === 'chords' ? (sync as { changes: unknown }).changes : (sync as { bars: unknown }).bars;
-  const rebuilt = lastBuild?.state === 'done' && lastBuild.basis === basisOf(song) ? lastBuild.gated?.[key] : undefined;
+  const builtHere = lastBuild?.state === 'done' && lastBuild.basis === basisOf(whole);
+  const rebuilt = builtHere ? (alt ? (view === 'tab' ? lastBuild!.gated?.tabs?.[alt] : undefined) : lastBuild!.gated?.[key]) : undefined;
   const ok = same(times, m[key]) || (rebuilt !== undefined && same(times, rebuilt));
+  // Not yet rebuilt here for this result: the build judges this cache's alignment (and records its times).
+  if (!ok && !builtHere) return ask();
   if (!ok) return { ...base, track, sync: null, follow: 'none', why: 'the alignment here isn’t the one that was checked · build the song again' };
   return { ...base, track, sync, follow: followOf(verdict), why: verdict === 'synced' ? null : why };
 }
@@ -339,10 +349,14 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const view = u.searchParams.get('view');
       if (view !== 'chords' && view !== 'tab') return send(res, 400, { error: 'view is chords or tab' }), true;
       if (view === 'chords' ? !song.recipe.chords : !song.recipe.tab) return send(res, 404, { error: `this song has no ${view === 'chords' ? 'chord sheet' : 'tab'}` }), true;
+      // Which of the song's tabs the page shows (tabKey: `flat:<id>`, `songsterr:<id>`); none: its own.
+      const tabQ = view === 'tab' ? u.searchParams.get('tab') || undefined : undefined;
+      const shown = tabQ ? withTab(song, tabQ) : song;
+      if (!shown) return send(res, 404, { error: 'this song has no such tab' }), true;
       const partQ = u.searchParams.get('part');
-      const pv = partCheck(song, view, partQ);
+      const pv = partCheck(shown, view, partQ);
       if (!pv.ok) return send(res, pv.status, { error: pv.error }), true;
-      return send(res, 200, await play(song, view, pv.part)), true;
+      return send(res, 200, await play(song, view, pv.part, realDeps, tabQ)), true;
     }
     return send(res, 404, { error: 'Not found' }), true;
   } catch (e) {

@@ -12,6 +12,8 @@ export interface LibrarySong {
   title: string;
   artist: string;
   views: View[];
+  /** Other tabs of the song, each lined up with the recording on its own as the song's tab is. */
+  alsoTabs?: View[];
 }
 
 const ug = (path: string) => hrefFor.ug(`https://tabs.ultimate-guitar.com/tab/${path}`);
@@ -32,10 +34,11 @@ export const LEARNING: LibrarySong[] = [
     artist: 'Mitski',
     views: [
       { label: 'chords', href: ug('mitski/first-love-late-spring-chords-1752571'), from: 'ultimate guitar' },
-      // Songsterr's full transcription (112 bars, intro to outro): the flat.io score stopped at 2:15, so
-      // the Songsterr page (every part of it) followed nothing.
+      // Songsterr's full transcription (112 bars, intro to outro): every part of it follows.
       { label: 'tab', href: hrefFor.songsterr(608186), from: 'songsterr' },
     ],
+    // The flat.io score (the sung melody, 0:49–2:14) follows on its own page too.
+    alsoTabs: [{ label: 'tab', href: hrefFor.flat('61e75489c065e90013fa1480'), from: 'flat.io' }],
   },
 ];
 

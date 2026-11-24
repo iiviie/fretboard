@@ -43,7 +43,7 @@ import { Backoff, jobPoll, pause, poll } from '../lib/poll';
 import * as M from '../lib/stems';
 import { renderMixWav, saveFile } from '../lib/mixdown';
 import { STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
+import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
@@ -121,7 +121,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         const base: PageState = { kind: 'unchecked', entry: m.entry, track: p?.track ?? null, play: p, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) ?? check?.note };
         return job ? follow(job, (j) => ({ ...base, request: j })) : setState(base);
       }
-      const play = await playFor(m.entry.id, view, part, ctl.signal);
+      const play = await playFor(m.entry.id, view, part, ctl.signal, tabKeyOf(source));
       if (!alive()) return;
       if (play.preparing) return follow(play.preparing, (j) => ({ kind: 'checked', play: { ...play, preparing: j } }));
       // A request for this song: the page goes on following what was checked; the request is a quiet word.

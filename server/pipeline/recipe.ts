@@ -188,6 +188,9 @@ export interface RecipeTab {
   chosenBecause: string;
 }
 
+/** A transcription's name across the app: `songsterr:608186`, `flat:61e75489c065e90013fa1480` (a page's `tab=`). */
+export const tabKey = (t: Pick<RecipeTab, 'source' | 'id'>) => `${t.source}:${t.id}`;
+
 export interface RecipeTools {
   python: string | null;
   librosa: string | null;
@@ -218,6 +221,12 @@ export interface Recipe {
   recordingNone?: RecordingNone;
   chords: RecipeChords | null;
   tab: RecipeTab | null;
+  /**
+   * Other transcriptions of the song, each lined up and gated on its own exactly as `tab` is (the
+   * learning list's other tab links): their pages follow the recording too. `tab` stays the song's
+   * own (the one its views name); these only follow on their own pages.
+   */
+  alsoTabs?: RecipeTab[];
   tools: RecipeTools;
   requesterLinks: { chords?: string; tab?: string; audio?: string };
   /** When resolve ran (information only: nothing reads it to decide anything). */
@@ -237,6 +246,24 @@ const obj = (properties: Record<string, Schema>, required: string[] = Object.key
   required,
   additionalProperties: extra,
 });
+/** One transcription: the song's tab, or one of its alsoTabs. */
+const TAB: Schema = obj(
+  {
+    source: { enum: ['songsterr', 'flat'] },
+    id: str,
+    revision: str,
+    partIndex: { type: 'integer', minimum: 0 },
+    partName: str,
+    melody: { enum: ['instrument', 'voice'] },
+    tempoScale: { type: 'number', exclusiveMinimum: 0 },
+    alignerStems: { enum: ['htdemucs', 'none'] },
+    parts: { type: 'array', items: obj({ index: int, name: str, instrument: str, vocal: { type: 'boolean' } }) },
+    repairs: { type: 'array', items: str },
+    url: str,
+    chosenBecause: str,
+  },
+  ['source', 'id', 'partIndex', 'partName', 'melody', 'tempoScale', 'alignerStems', 'url', 'chosenBecause'],
+);
 
 const SOURCES = obj({ youtube: { enum: ['ok', 'refused', 'failed', 'off'] }, soundcloud: { enum: ['ok', 'failed'] }, notes: { type: 'array', items: { type: 'string' } }, albumQuery: str }, ['youtube', 'soundcloud']);
 const YOUTUBE_PIN = obj({
@@ -344,25 +371,8 @@ export const RECIPE_SCHEMA: Schema = {
         versionsTried: { type: 'array', items: obj({ url: str, version: nullable(int), rating: num, votes: int, outcome: str }) },
       }, ['url', 'version', 'type', 'rating', 'votes', 'contentSha256', 'chosenBecause', 'capo', 'tuning', 'tuningOffsetSemitones', 'soundingShift', 'shiftSource', 'shiftEvidence']),
     ),
-    tab: nullable(
-      obj(
-        {
-          source: { enum: ['songsterr', 'flat'] },
-          id: str,
-          revision: str,
-          partIndex: { type: 'integer', minimum: 0 },
-          partName: str,
-          melody: { enum: ['instrument', 'voice'] },
-          tempoScale: { type: 'number', exclusiveMinimum: 0 },
-          alignerStems: { enum: ['htdemucs', 'none'] },
-          parts: { type: 'array', items: obj({ index: int, name: str, instrument: str, vocal: { type: 'boolean' } }) },
-          repairs: { type: 'array', items: str },
-          url: str,
-          chosenBecause: str,
-        },
-        ['source', 'id', 'partIndex', 'partName', 'melody', 'tempoScale', 'alignerStems', 'url', 'chosenBecause'],
-      ),
-    ),
+    tab: nullable(TAB),
+    alsoTabs: { type: 'array', items: TAB },
     tools: obj({
       python: nullable(str),
       librosa: nullable(str),
