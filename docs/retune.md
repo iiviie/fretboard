@@ -20,6 +20,14 @@ uniform shift of the whole recording. Pairs whose intervals differ (drop C# → 
 string moves differently) can't be done by one uniform shift; they need each string's notes handled on
 their own and are a later experiment, marked as such in the UI.
 
+On the page the real state is the tuning you're in ("from", a dropdown) plus each string's move in
+semitones (low to high, whole numbers within ±12). The "to" dropdown fills the moves from a preset, and
+shows the preset the moves land on, or "custom"; each string has its own ‹ › and "all" moves every string
+together (standard +2 on all strings, say). Moves all alike go to `POST /api/retune?semitones=N`; uneven
+ones to `POST /api/retune?strings=-2,0,0,0,0,0&open=E2,A2,D3,G3,B3,E4`, run by the lab's per-string
+methods (`shift --list-strings`, `--strings=… --open=…`), and the page says it's unavailable until the
+lab has one. `FRETBOARD_RETUNE_LAB=<dir>` points the dev server at another copy of the lab.
+
 ## How methods are compared
 
 Several pitch-shift methods are built and A/B tested on the same corpus, with numbers, before one becomes
