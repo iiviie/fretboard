@@ -76,8 +76,9 @@ def peak_spectrum(x: np.ndarray, sr: int, hop: int, n_fft: int) -> np.ndarray:
     delta = np.where(np.abs(den) > 1e-9, 0.5 * (a - c) / np.where(den == 0, 1, den), 0.0)
     f = (k + np.clip(delta, -0.5, 0.5)) * sr / n_fft
     ok = (f >= FMIN) & (f < FMAX)
-    j = np.round(1200 * np.log2(f[ok] / FMIN) / STEP).astype(int)
-    P = np.zeros((D.shape[1], len(_grid())), np.float32)
+    n_grid = len(_grid())
+    j = np.minimum(np.round(1200 * np.log2(f[ok] / FMIN) / STEP).astype(int), n_grid - 1)
+    P = np.zeros((D.shape[1], n_grid), np.float32)
     np.maximum.at(P, (t[ok], j), H[k[ok], t[ok]].astype(np.float32))
     return P
 

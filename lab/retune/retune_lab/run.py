@@ -56,6 +56,11 @@ def method_key(mod) -> str:
 # --------------------------------------------------------------------------------------------- per-item work
 
 
+def _cdir(item: dict) -> Path:
+    """The corpus an item lives in: the main one, or the upward-shift side corpus (corpus.build_up)."""
+    return paths.cache_dir() / item.get("corpus", "corpus")
+
+
 def _item_out(method: str, item: dict, suffix: str = "") -> Path:
     return paths.out_dir() / method / f"{item['id']}{suffix}.wav"
 
@@ -65,7 +70,7 @@ def _ref_path(item: dict) -> Path:
 
 
 def _load_notes(item: dict) -> list[dict]:
-    p = paths.corpus_dir() / item["notes"]
+    p = _cdir(item) / item["notes"]
     return json.loads(p.read_text()) if p.exists() else []
 
 
@@ -83,7 +88,7 @@ def reference_task(item: dict, corpus_version: int) -> str:
                 return item["id"]
         except Exception:
             pass
-    cd = paths.corpus_dir()
+    cd = _cdir(item)
     x = load_mono(cd / item["input"])
     gt = load_mono(cd / item["gt"]) if item["gt"] else None
     ref = reference_analysis(x, gt, _load_notes(item), item["mono"])
@@ -117,7 +122,7 @@ def eval_task(method: str, item: dict, with_visqol: bool, corpus_version: int, f
 
     rec = {"method": method, "item": item["id"], "tier": item["tier"], "k": item["k"], "passage": item["passage"], "has_gt": item["gt"] is not None}
     try:
-        cd = paths.corpus_dir()
+        cd = _cdir(item)
         x = load_mono(cd / item["input"])
         gt = load_mono(cd / item["gt"]) if item["gt"] else None
         ref = pickle.loads(_ref_path(item).read_bytes())
@@ -544,6 +549,30 @@ def write_outputs(records: list[dict], meta: dict, prefix: str = "", checks_fn=N
     return {"agg": agg, "checks": checks, "md": md, "boot": boot}
 
 
+def up_control_checks(agg: dict) -> list[dict]:
+    """Shifting up: ground truth beats every candidate, every candidate beats no shift (identity)."""
+    checks = []
+
+    def get(m, k, key="penalty"):
+        return agg.get(m, {}).get(str(k), {}).get("gt", {}).get(key)
+
+    for k in sorted({k for m in agg for k in agg[m] if k != "all"}, key=int):
+        idv, g = get("identity", k), get(GT, k)
+        for m in sorted(agg):
+            v = get(m, k)
+            if m in (GT, "identity") or v is None:
+                continue
+            if g is not None:
+                checks.append({"check": f"k={k}: ground truth beats {m}", "pass": g < v, "detail": f"{g:.2f} < {v:.2f}"})
+            if idv is not None:
+                checks.append({"check": f"k={k}: {m} beats identity", "pass": v < idv, "detail": f"{v:.2f} < {idv:.2f}"})
+        v = get("identity", k, "pitch_gt_cents")
+        if v is not None:
+            checks.append({"check": f"k={k}: identity pitch vs GT reads {100 * int(k):+d} ¢", "pass": abs(v - 100 * int(k)) < 25,
+                           "detail": f"{v:+.0f} ¢"})
+    return checks
+
+
 # --------------------------------------------------------------------------------------------- per-string corpus
 # `run --strings`: the same scoring, penalty, aggregation and bootstrap over corpus_strings.py, with the per-string
 # methods (retune_lab/strings) and the per-string pitch metric (metrics.string_pitch). The "k" of a record is its
@@ -796,6 +825,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-report", action="store_true", help="skip the HTML report and listening page")
     ap.add_argument("--pages", action="store_true", help="with --report-only: also rebuild the HTML report and listening page (needs the outputs)")
     ap.add_argument("--strings", action="store_true", help="the per-string corpus and methods (results/strings-*)")
+    ap.add_argument("--up", action="store_true", help="the upward-shift side corpus, k = -1, -2 (results/up-*)")
     ap.add_argument("--cases", help="with --strings: only these cases (comma list, e.g. dropD,dadgad)")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)
@@ -813,11 +843,16 @@ def main(argv: list[str] | None = None) -> int:
             _pages(data["items"], data["meta"], res, rebuild_audio=True)
         return 0
 
-    from .corpus import CORPUS_VERSION, load_manifest
+    from .corpus import CORPUS_VERSION, UP_KS, UP_VERSION, build_up, load_manifest
 
-    man = load_manifest()
+    prefix = "up-" if a.up else ""
+    if a.up:  # the upward-shift side corpus: its own version, results in results/up-*
+        man, CORPUS_VERSION = build_up(), UP_VERSION
+        ks = set(UP_KS) if a.k == "2,4" else {int(k) for k in a.k.split(",")}
+    else:
+        man = load_manifest()
+        ks = {int(k) for k in a.k.split(",")}
     tiers = set(a.tiers.split(","))
-    ks = {int(k) for k in a.k.split(",")}
     items = [i for i in man["items"] if i["tier"] in tiers and i["k"] in ks]
     if a.items:
         subs = a.items.split(",")
@@ -849,11 +884,11 @@ def main(argv: list[str] | None = None) -> int:
             if i % 50 == 0:
                 print(f"  {i}/{len(futs)} ({time.time() - t0:.0f} s)")
     # keep earlier results of methods not re-run this time (same corpus, same items), so `--methods new` adds a row
-    prev_p = paths.RESULTS_DIR / "results.json"
+    prev_p = paths.RESULTS_DIR / f"{prefix}results.json"
     if not a.fresh and prev_p.exists():
         try:
             prev = json.loads(prev_p.read_text())
-            lp = paths.out_dir() / "results.local.json"
+            lp = paths.out_dir() / f"{prefix}results.local.json"
             if lp.exists():
                 prev["items"] += json.loads(lp.read_text())["items"]
             if prev["meta"].get("corpus_version") == CORPUS_VERSION:
@@ -880,10 +915,15 @@ def main(argv: list[str] | None = None) -> int:
         "wall_s": round(time.time() - t0, 1),
         "errors": [{"method": r["method"], "item": r["item"], "error": r["error"]} for r in records if "error" in r],
     }
-    res = write_outputs(records, meta)
+    if a.up:
+        meta["intro"] = ["# Retune leaderboard: shifting up", "",
+                         f"Side corpus v{UP_VERSION} (`corpus.build_up`): {meta['n_items']} items ({meta['tiers']}), "
+                         f"k = {meta['ks']} (k < 0: the ground truth is the same passage really played |k| semitones "
+                         f"higher). Generated {meta['when']} by `python -m retune_lab.run --up`. Lower penalty is better.", ""]
+    res = write_outputs(records, meta, prefix=prefix, checks_fn=up_control_checks if a.up else None)
     print(res["md"])
     print(f"done in {time.time() - t0:.0f} s -> {paths.RESULTS_DIR}")
-    if not a.no_report:
+    if not a.no_report and not a.up:
         _pages(records, meta, res, rebuild_audio=True)
     return 0 if all(c["pass"] for c in res["checks"]) else 1
 

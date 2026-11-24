@@ -109,6 +109,43 @@ paired difference to the best has an interval reaching 0 is marked tied with it:
 (the contenders and librosa_pv as the low anchor) plus the ground truth as a hidden reference where it exists:
 about ten minutes. `python -m retune_lab.listen build --methods a,b --items x,y` makes another set.
 
+## Shifting up
+
+`python -m retune_lab.run --up --methods signalsmith_hybrid,rb_r3_hybrid_tx,rb_r3_hybrid,librosa_pv,identity,ground_truth`
+scores upward shifts (k = −1, −2: the ground truth is the passage really played higher) on a side corpus built by
+`corpus.build_up()` into `<cache>/corpus_up/` (tiers A and B and their laptop copies, same code with the shift
+reversed), so the main corpus and its cached outputs are untouched. Writes `results/up-leaderboard.md`.
+
+## Per-string shifts
+
+Each string moved by its own number of semitones (`docs/retune.md`, "Per-string shifts"). Methods live in
+`retune_lab/strings/<name>.py` (`NAME`, `LABEL`, `shift_strings(x, sr, open_midi, offsets, **params)`; `CONTROL`,
+`ORACLE`, `NEEDS` ("notes" / "stems": the harness passes the annotation or true per-string stems), `REQUIRES`
+(packages, e.g. onnxruntime from `uv sync --group pitch`)). The shared pipeline: note tracks (a salience
+tracker in `_track.py`, or basic-pitch's ONNX model in `_basicpitch.py`), a string per note (greedy by fret or a
+Viterbi over the fretting hand's position), harmonic Wiener masks (`_mask.py`), each group of strings with the
+same offset shifted by a uniform hybrid shifter, the residual left unshifted, attacks restored once on the sum
+(`_common.render`). The audio is always the recording, split and shifted; the notes only build the masks.
+
+```sh
+uv run python -m retune_lab.corpus_strings              # build <cache>/corpus_strings (downloads ~120 MB once)
+uv run --group pitch python -m retune_lab.run --strings [--cases dropD,dadgad] [--methods bp_comb,none] --no-visqol
+```
+
+The per-string corpus (`corpus_strings.py`): tier B (string model rendered with each string's open pitch moved:
+exact ground truth, with per-string stems), I (IDMT single notes on all six strings assembled into barre chords,
+a low-string riff and arpeggios; ground truth = each moved string's notes from the same string k frets away),
+G (GuitarSet hexaphonic pickup, channels summed; reference = each channel shifted by its own offset), M
+(GuitarSet microphone takes, no ground truth) and D (laptop-mic copies of B, I, G). Cases: drop D, DADGAD, open G,
+a mixed custom tuning with one string up, drop C# → C standard, drop D → standard (up) and an all-equal sanity
+case. The extra metric is per-string pitch (`metrics.string_pitch`): does each annotated note's harmonic
+salience favour its own string's target over where another string's offset (or no shift) would have put it.
+Controls: `none`, `uniform_mean`, `uniform_low`, `wrong_string`; oracles: `oracle_notes` (true notes into the
+same masks), `oracle_stems` (true per-string stems, each shifted). Results: `results/strings-leaderboard.md`.
+
+On the second machine, `scripts/remote_strings_run.sh` (via `scripts/remote_env.sh`, which keeps a numba cache
+per lab copy: the shared one crashed pYIN outright).
+
 ## Running on the second machine
 
 The owner's Mac stays light; full runs go to the Linux box (`scripts/remote_full_run.sh` warms the numba cache
