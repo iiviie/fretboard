@@ -121,7 +121,7 @@ reversed), so the main corpus and its cached outputs are untouched. Writes `resu
 Each string moved by its own number of semitones (`docs/retune.md`, "Per-string shifts"). Methods live in
 `retune_lab/strings/<name>.py` (`NAME`, `LABEL`, `shift_strings(x, sr, open_midi, offsets, **params)`; `CONTROL`,
 `ORACLE`, `NEEDS` ("notes" / "stems": the harness passes the annotation or true per-string stems), `REQUIRES`
-(packages, e.g. onnxruntime from `uv sync --group pitch`)). The shared pipeline: note tracks (a salience
+(packages the method imports)). The shared pipeline: note tracks (a salience
 tracker in `_track.py`, or basic-pitch's ONNX model in `_basicpitch.py`), a string per note (greedy by fret or a
 Viterbi over the fretting hand's position), harmonic Wiener masks (`_mask.py`), each group of strings with the
 same offset shifted by a uniform hybrid shifter, the residual left unshifted, attacks restored once on the sum
@@ -129,7 +129,7 @@ same offset shifted by a uniform hybrid shifter, the residual left unshifted, at
 
 ```sh
 uv run python -m retune_lab.corpus_strings              # build <cache>/corpus_strings (downloads ~120 MB once)
-uv run --group pitch python -m retune_lab.run --strings [--cases dropD,dadgad] [--methods bp_comb,none] --no-visqol
+uv run python -m retune_lab.run --strings [--cases dropD,dadgad] [--methods bp_comb,none] --no-visqol
 ```
 
 The per-string corpus (`corpus_strings.py`): tier B (string model rendered with each string's open pitch moved:

@@ -25,10 +25,10 @@ from types import ModuleType
 
 # The app's default per-string method (listed first by `shift --list-strings`): the current leader of
 # results/strings-leaderboard.md.
-DEFAULT = "comb"
+DEFAULT = "bp_boost"
 
 # What the app's per-string chooser offers (`--list-strings --all` lists every runnable non-control method).
-SHORTLIST = ("bp_comb", "bp_ss", "comb")
+SHORTLIST = ("bp_boost", "bp_comb", "bp_ss", "comb")
 
 
 def available(mod: ModuleType) -> bool:

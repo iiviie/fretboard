@@ -1,7 +1,7 @@
 """Polyphonic note tracking with Spotify's basic-pitch model (Bittner et al., ICASSP 2022; Apache-2.0), for masks.
 
 Only the ONNX model is used: it is taken from the pinned basic-pitch 0.4.0 wheel on PyPI (sha256-checked) into
-`<retune cache>/pitch/` and run with onnxruntime (`uv sync --group pitch`). The windowing and unwrapping follow
+`<retune cache>/pitch/` and run with onnxruntime (a base dependency). The windowing and unwrapping follow
 basic_pitch/inference.py (2 s windows at 22.05 kHz, 30 overlapping frames, 86.13 frames/s = the mask STFT's hop
 at 44.1 kHz). Note posteriors (88 semitones from A0) are turned into note tracks here: each pitch's run above a
 threshold, split at onset peaks, with a fine pitch per frame from the 1/3-semitone contour posterior. The model
@@ -63,7 +63,7 @@ def _session():
     try:
         import onnxruntime as ort
     except ImportError as e:  # pragma: no cover
-        raise RuntimeError("basic-pitch masks need onnxruntime: `uv sync --group pitch`") from e
+        raise RuntimeError("basic-pitch masks need onnxruntime (a base dependency: `uv sync`)") from e
     so = ort.SessionOptions()
     so.intra_op_num_threads = 1
     so.inter_op_num_threads = 1

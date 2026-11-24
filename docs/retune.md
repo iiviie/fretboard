@@ -35,6 +35,26 @@ pitch tracking only builds the masks. Methods live in `lab/retune/retune_lab/str
 (`--open` is the tuning the take was played in, low string first; equal offsets take the uniform path).
 Scores: `lab/retune/results/strings-leaderboard.md`.
 
+What the A/B found (116 items: string model, real IDMT notes on known strings, GuitarSet hexaphonic and mic
+takes, laptop-mic copies; seven cases from drop D to mixed custom tunings):
+
+- Default `bp_boost`: basic-pitch's note model (ONNX, run on a bass-lifted copy so a laptop mic's missing low end
+  doesn't hide the low string), strings by a Viterbi over the fretting hand's position, harmonic masks, each
+  string group shifted with the uniform hybrid, attack handling once on the sum. Penalty 4.68 overall, tied with
+  `bp_comb` and `bp_ss` (same pipeline without the lift / with Signalsmith inside); doing nothing scores 9.30,
+  the hand-built salience tracker 7.64. True notes in the same masks (oracle) score 3.27, true per-string stems
+  2.38: the masks and recombination are not the bottleneck, string assignment is.
+- Notes on unmoved strings stay right 91% of the time; notes on moved strings land on their new pitch 67%
+  (oracle 93%). Drop D: other strings 99% right, the low string's notes 54% moved, and only ~38% on laptop-mic
+  copies (the fundamental is gone and short palm-muted notes are missed). Clean takes do better (GuitarSet
+  hex/mic 100% moved in drop D, but the note model was trained on GuitarSet).
+- Tried and rejected: pitch-range assignment (every note on the lowest string that can play it, `bp_low`),
+  an octave check for notes heard without their fundamental, a lower threshold for low-string-only pitches
+  (more chugs found, more still notes broken), measured inharmonicity as a string cue (no usable trend with fret
+  on real guitars), sharing the residual out to the strings, per-part attack handling.
+- Distorted chords keep their original intermodulation (a mask can't move it), and the same pitch played on two
+  strings is ambiguous from pitch alone; the assignment priors are guesses about how guitarists play.
+
 ## How methods are compared
 
 Several pitch-shift methods are built and A/B tested on the same corpus, with numbers, before one becomes

@@ -1,7 +1,7 @@
 """For per-string corpus items: each annotated note on the moved strings, whether basic-pitch found it at its
 pitch, an octave up, or not at all, and which string it was given.
 
-    uv run --group pitch python scripts/strings_tracks_check.py D/lap_model_stdpower/dropD ...
+    uv run python scripts/strings_tracks_check.py D/lap_model_stdpower/dropD ...
 """
 
 import json

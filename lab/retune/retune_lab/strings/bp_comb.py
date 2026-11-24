@@ -1,7 +1,7 @@
 """basic-pitch notes (_basicpitch.py), strings by a Viterbi over the fretting hand's position
 (_track.assign_viterbi), comb's harmonic Wiener masks, each group of strings shifted by its offset, the residual
 left unshifted, and the hybrid shifter's attack handling done once on the sum against the recording.
-Needs `uv sync --group pitch` (onnxruntime).
+Needs onnxruntime (a base dependency); the model is fetched into the retune cache on first use.
 
 The bp_* files are this pipeline with one thing changed each, for the A/B."""
 

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 JOBS=${JOBS:-3}
 uptime
-bash scripts/remote_env.sh uv sync --group pitch > /dev/null
-time bash scripts/remote_env.sh uv run --group pitch python -m retune_lab.run --strings --jobs "$JOBS" --no-visqol "$@"
+bash scripts/remote_env.sh uv sync > /dev/null
+time bash scripts/remote_env.sh uv run python -m retune_lab.run --strings --jobs "$JOBS" --no-visqol "$@"
 uptime
 echo "== finished"
