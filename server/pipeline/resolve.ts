@@ -14,6 +14,7 @@ import { youtubeChannelProvenance } from '../sourcePick';
 import { buildSong } from './build';
 import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
 import { flatScore, search, songsterrSearch } from '../ug';
+import { cleanSearchQueries, songsterrVideoPoints } from '../sources';
 import { getTab, songsterr } from './net';
 import { PIPELINE, tabKey, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
 import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
@@ -56,9 +57,12 @@ const learning = (artist: string, title: string) => {
 
 /** Songsterr's best match for the song: same artist, same title (an exact title wins over "(…)" variants). */
 export async function songsterrMatch(artist: string, title: string) {
-  const hits = await songsterrSearch(`${artist} ${title}`).catch(() => []);
-  const same = hits.filter((h) => sameArtist(h.artist, artist) && sameTitle(h.title, title));
-  return same.find((h) => loose(h.title) === loose(title)) ?? same[0] ?? null;
+  for (const q of cleanSearchQueries(artist, title)) {
+    const hits = await songsterrSearch(q).catch(() => []);
+    const same = hits.filter((h) => sameArtist(h.artist, artist) && sameTitle(h.title, title));
+    if (same.length) return same.find((h) => loose(h.title) === loose(title)) ?? same[0];
+  }
+  return null;
 }
 
 async function songsterrReference(id: number): Promise<ReferenceSource> {
@@ -69,13 +73,18 @@ async function songsterrReference(id: number): Promise<ReferenceSource> {
     score.measures.map((m) => m.beats),
     markers,
   );
+  // Songsterr's official video-points carry the official YouTube videoId and per-bar timestamps.
+  const vp = await songsterrVideoPoints(id, meta.revisionId).catch(() => null);
+  const notes: string[] = [];
+  if (markers.length > 1) notes.push(`tempo changes: ${markers.map((m) => `bar ${m.measure + 1} ${m.bpm}`).join(', ')}`);
+  if (vp) notes.push(`official video-points: youtu.be/${vp.videoId} (${vp.points.length} bars, ${vp.durationSec}s)`);
   return {
     source: 'songsterr',
     what: `songsterr ${id} "${meta.title}" tempo map (part ${partIndex}, revision ${meta.revisionId}, ${markers.length} tempo markers)`,
     url: `https://www.songsterr.com/a/wsa/song-tab-s${id}`,
     durationSec: Number.isFinite(seconds) ? Math.round(seconds * 10) / 10 : null,
     bpm: mainBpm,
-    note: markers.length > 1 ? `tempo changes: ${markers.map((m) => `bar ${m.measure + 1} ${m.bpm}`).join(', ')}` : undefined,
+    ...(notes.length ? { note: notes.join('; ') } : {}),
   };
 }
 
@@ -245,15 +254,24 @@ async function resolveChords(artist: string, title: string, link: string | undef
     url = r.name === 'ug' ? r.url : undefined;
     because = 'the learning list (src/data/library.ts) links this sheet';
   } else {
-    // UG answers 404 when a search finds nothing.
-    const { results } = await search(`${artist} ${title}`).catch((e) => {
-      if ((e as { status?: number }).status === 404) return { results: [] };
-      throw e;
-    });
-    const p = appChordsPick(results, artist, title);
-    if (!p) return null;
-    url = p.hit.url;
-    because = `the version the app opens: UG search "${artist} ${title}", group "${p.group}", best of ${p.versionsInGroup} chords version(s) by rating × votes (score ${p.score})`;
+    // Try literal "artist title" first, then cleaned fallback queries (stripping soundtrack prefixes,
+    // parentheticals, featured artists, or slashes) if UG answers empty / 404.
+    let picked: ReturnType<typeof appChordsPick> = null;
+    let usedQuery = `${artist} ${title}`;
+    for (const q of cleanSearchQueries(artist, title)) {
+      const { results } = await search(q).catch((e) => {
+        if ((e as { status?: number }).status === 404) return { results: [] };
+        throw e;
+      });
+      picked = appChordsPick(results, artist, title);
+      if (picked) {
+        usedQuery = q;
+        break;
+      }
+    }
+    if (!picked) return null;
+    url = picked.hit.url;
+    because = `the version the app opens: UG search "${usedQuery}", group "${picked.group}", best of ${picked.versionsInGroup} chords version(s) by rating × votes (score ${picked.score})`;
   }
   if (!url) return null;
   const raw = await getTab(url);

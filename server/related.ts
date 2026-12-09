@@ -23,7 +23,7 @@ import {
   type TempoClues,
 } from '../src/lib/related';
 import { SEARCH_PAGES } from '../src/lib/ugSearch';
-import { cached, getTab, HttpError, search, songsterrHits, songsterrText, type RawTab } from './sources';
+import { cached, cleanSearchQueries, getTab, HttpError, search, songsterrHits, songsterrText, type RawTab } from './sources';
 
 const MAX_NAME = 200;
 /** UG pages (search pages and sheets) one call may read. */
@@ -55,7 +55,8 @@ async function gather(artist: string, song: string): Promise<Related> {
     if (!(e instanceof HttpError && e.status === 404)) partial = true;
     return fallback;
   };
-  const q = `${artist} ${song}`;
+  const queries = cleanSearchQueries(artist, song);
+  const q = queries[0] ?? `${artist} ${song}`;
   // Every UG page read (a search page, a sheet) costs 1–1.5 ms of CPU to unpack: at most UG_PAGES
   // per call keeps a miss under about 5 ms of the Worker's 10.
   let ugPages = 0;
@@ -63,18 +64,29 @@ async function gather(artist: string, song: string): Promise<Related> {
     ugPages++;
     return read();
   };
-  // UG's search: its second page (SEARCH_PAGES) only when the first lacks this song, or its bass or ukulele.
+  // UG's search: fall back to a cleaned query when the literal search has no match for this song,
+  // or read page 2 when page 1 lacks bass / ukulele (staying within UG_PAGES).
   const ugSearch = async () => {
     const first = await ugPage(() => search(q));
+    if (ugViews(first.results, artist, song).length === 0 && queries.length > 1 && ugPages < UG_PAGES) {
+      const alt = await ugPage(() => search(queries[1])).then((r) => r.results, failed([]));
+      if (alt.length) return [...first.results, ...alt];
+    }
     if (first.pages < 2 || SEARCH_PAGES < 2 || !lacksKinds(first.results)) return first.results;
     const second = await ugPage(() => search(q, 2)).then((r) => r.results, failed([]));
     return [...first.results, ...second];
+  };
+  const ssSearch = async () => {
+    const first = await songsterrHits(q);
+    if (songsterrMatch(first, artist, song) || queries.length < 2) return first;
+    const alt = await songsterrHits(queries[1]).catch(failed([]));
+    return alt.length ? [...first, ...alt] : first;
   };
   const lacksKinds = (hits: Awaited<ReturnType<typeof search>>['results']) => {
     const kinds = ugViews(hits, artist, song).map((v) => v.label);
     return !kinds.length || !kinds.includes('bass') || !kinds.includes('ukulele');
   };
-  const [ugHits, ssHits] = await Promise.all([ugSearch().catch(failed([])), songsterrHits(q).catch(failed([]))]);
+  const [ugHits, ssHits] = await Promise.all([ugSearch().catch(failed([])), ssSearch().catch(failed([]))]);
 
   const views = ugViews(ugHits, artist, song);
   const sheets = chordSheets(ugHits, artist, song);

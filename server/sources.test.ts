@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import type { Score } from '../src/lib/flat';
+import { cleanSearchQueries, extractSongImageVideoId, parseSongsterrVideoPoints } from './sources';
+import { videoPointsToNoteSync } from './pipeline/build';
+
+describe('cleanSearchQueries', () => {
+  it('strips soundtrack prefixes, parentheticals, slashes, and featured credits as fallbacks', () => {
+    const q1 = cleanSearchQueries('Misc Soundtrack', 'Rehnaa Hai Terre Dil Mein - Zara Zara');
+    expect(q1[0]).toBe('Misc Soundtrack Rehnaa Hai Terre Dil Mein - Zara Zara');
+    expect(q1).toContain('Zara Zara');
+
+    const q2 = cleanSearchQueries('Mitski', 'First Love / Late Spring (Remastered 2024)');
+    expect(q2[0]).toBe('Mitski First Love / Late Spring (Remastered 2024)');
+    expect(q2).toContain('Mitski First Love Late Spring');
+
+    const q3 = cleanSearchQueries('Arijit Singh feat. Pritam', 'Ilahi (From "Yeh Jawaani Hai Deewani")');
+    expect(q3).toContain('Arijit Singh Ilahi');
+  });
+});
+
+describe('extractSongImageVideoId', () => {
+  it('reads a YouTube video id embedded in UG song_image metadata', () => {
+    expect(extractSongImageVideoId({ tab: { song_image: 'https://i.ytimg.com/vi/DVIaDzs1EH4/hqdefault.jpg' } })).toBe('DVIaDzs1EH4');
+    expect(extractSongImageVideoId({ tab: { song_image: '' } })).toBeNull();
+  });
+});
+
+describe('parseSongsterrVideoPoints & videoPointsToNoteSync', () => {
+  it('picks the official done entry and rejects non-monotonic points', () => {
+    const raw = [
+      { videoId: 'aaaaaaaaaaa', feature: 'cover', status: 'done', points: [0, 2, 4, 6] },
+      { videoId: 'DVIaDzs1EH4', feature: null, status: 'done', points: [1.18, 3.6, 5.94, 8.34, 10.77] },
+      { videoId: 'bbbbbbbbbbb', feature: null, status: 'done', points: [1, 5, 2, 8] },
+    ];
+    const vp = parseSongsterrVideoPoints(raw);
+    expect(vp).not.toBeNull();
+    expect(vp!.videoId).toBe('DVIaDzs1EH4');
+    expect(vp!.official).toBe(true);
+    expect(vp!.durationSec).toBe(10.8);
+  });
+
+  it('converts per-bar video-points into a NoteSync with interpolated note times', () => {
+    const score = {
+      id: 'ss-1',
+      title: 'Test',
+      artist: 'Band',
+      bpm: 100,
+      beatsPerBar: 4,
+      tuning: [40, 45, 50, 55, 59, 64],
+      measures: [
+        { number: 1, start: 0, beats: 4, signature: [4, 4] as [number, number], events: [
+          { t: 0, dur: 1, rest: false, notes: [{ string: 0, fret: 3 }] },
+          { t: 2, dur: 1, rest: false, notes: [{ string: 0, fret: 5 }] },
+        ] },
+        { number: 2, start: 4, beats: 4, signature: [4, 4] as [number, number], events: [
+          { t: 4, dur: 2, rest: false, notes: [{ string: 1, fret: 3 }] },
+          { t: 6, dur: 2, rest: true, notes: [] },
+        ] },
+        { number: 3, start: 8, beats: 4, signature: [4, 4] as [number, number], events: [
+          { t: 10, dur: 1, rest: false, notes: [{ string: 2, fret: 2 }] },
+        ] },
+        { number: 4, start: 12, beats: 4, signature: [4, 4] as [number, number], events: [] },
+      ],
+    } as unknown as Score;
+
+    const sync = videoPointsToNoteSync([1.0, 3.4, 5.8, 8.2, 10.6], score);
+    expect(sync).not.toBeNull();
+    expect(sync!.bars).toEqual([1, 3.4, 5.8, 8.2]);
+    expect(sync!.secondsPerBeat).toBeCloseTo(0.6, 3);
+    expect(sync!.times).toEqual([1, 2.2, 3.4, 7]);
+  });
+});

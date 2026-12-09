@@ -11,6 +11,7 @@ import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
 import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, SEPARATOR, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
 import { flatScore } from '../ug';
+import { songsterrVideoPoints } from '../sources';
 import { getTab, songsterr } from './net';
 import { PIPELINE, recipeHash, tabKey, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
@@ -373,6 +374,52 @@ export async function tabRequestFor(recipe: Recipe, partIndex?: number): Promise
   return { track: recipe.canonical.id, ...notesSyncRequest(score, recipe.tab.tempoScale) };
 }
 
+/**
+ * Convert Songsterr's human-verified per-bar `video-points` (`points[i]` = start of bar i in
+ * seconds) into a `NoteSync` matching `score`. Returns null when the bar count doesn't cover the
+ * score (e.g. unrolled repeats) or points are degenerate.
+ */
+export function videoPointsToNoteSync(points: number[], score: Score): NoteSync | null {
+  const nBars = score.measures.length;
+  if (nBars < 2 || points.length < nBars) return null;
+  const barStarts = points.slice(0, nBars);
+  const durs: number[] = [];
+  for (let i = 0; i < nBars - 1; i++) {
+    const dt = barStarts[i + 1] - barStarts[i];
+    if (dt > 0.05) durs.push(dt / Math.max(1, score.measures[i].beats));
+  }
+  if (!durs.length) return null;
+  durs.sort((a, b) => a - b);
+  const medianSpb = durs[Math.floor(durs.length / 2)];
+  const lastBarEnd = points.length > nBars && points[nBars] > barStarts[nBars - 1]
+    ? points[nBars]
+    : barStarts[nBars - 1] + medianSpb * score.measures[nBars - 1].beats;
+
+  const sounding = score.measures.flatMap((m) => m.events).filter((e) => !e.rest);
+  const times = sounding.map((e) => {
+    let lo = 0;
+    let hi = nBars - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (score.measures[mid].start <= e.t + 1e-6) lo = mid;
+      else hi = mid - 1;
+    }
+    const m = score.measures[lo];
+    const b0 = barStarts[lo];
+    const b1 = lo + 1 < nBars ? barStarts[lo + 1] : lastBarEnd;
+    const frac = Math.max(0, Math.min(1, (e.t - m.start) / Math.max(0.25, m.beats)));
+    return Math.round((b0 + frac * Math.max(0.05, b1 - b0)) * 1000) / 1000;
+  });
+
+  return {
+    bars: barStarts.map((x) => Math.round(x * 1000) / 1000),
+    times,
+    contour: { dt: 0.05, midi: [] },
+    secondsPerBeat: Math.round(medianSpb * 10000) / 10000,
+    quality: { videoPoints: 1, barsMatched: nBars },
+  };
+}
+
 async function tabStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();
   const t = ctx.recipe.tab!;
@@ -438,6 +485,19 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   // failing is 'synced-approx' (drum part required).
   let checks: TabCheck | null = null;
   let checksNote: string | null = null;
+  let usedVideoPoints = false;
+  let vpInfo: { videoId: string; bars: number; matchesRecording: boolean } | null = null;
+  const vp = t.source === 'songsterr' && !ctx.opts.audio ? await songsterrVideoPoints(Number(t.id), revision).catch(() => null) : null;
+  if (vp) {
+    const recVid = ctx.recipe.recording?.youtube?.videoId ?? null;
+    vpInfo = { videoId: vp.videoId, bars: vp.points.length, matchesRecording: !!recVid && recVid === vp.videoId };
+  }
+  let finalBars = bars;
+  let finalSpb = s.result.secondsPerBeat;
+  let finalFirstBar = placed.firstBar;
+  let finalEnd = end;
+  let finalSpan = span;
+
   const inside = gates.find((g) => g.name === 'tab inside the recording');
   if (t.source === 'songsterr' && !ctx.opts.audio && ctx.durationSec && inside?.ok !== true)
     checksNote = "the tab doesn't fit inside the recording: there is no placement to check";
@@ -463,25 +523,61 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
     gates.push(...evidence);
     if (!hasDrums && checks) checksNote = 'no drum part in the transcription: pitch offset only, no approximate tier';
   }
+
+  // Fallback rescue via Songsterr's human-verified video-points when the automatic aligner failed
+  // hard gates on the official recording: still verified by the exact same independent placementChecks!
+  if (stageStatus(gates) === 'fail' && vp && ctx.durationSec && !ctx.opts.audio) {
+    const vpSync = videoPointsToNoteSync(vp.points, score);
+    if (vpSync && vpSync.bars.length === score.measures.length) {
+      const vpEnd = vpSync.bars[vpSync.bars.length - 1] + vpSync.secondsPerBeat * (score.measures[score.measures.length - 1]?.beats ?? score.beatsPerBar);
+      if (vpSync.bars[0] >= -T.tab.endSlackSec && vpEnd <= ctx.durationSec + T.tab.endSlackSec) {
+        try {
+          const vpChecks = await placementChecks(ctx, score, vpSync.bars, vpSync.secondsPerBeat, vpSync.bars[0], vpEnd);
+          const vpEv = vpChecks.drums ? approxTabGates(vpChecks) : approxTabGates(vpChecks).filter((g) => g.name.startsWith('pitch'));
+          if (vpEv.length > 0 && vpEv.every((g) => g.ok === true)) {
+            checks = vpChecks;
+            finalBars = vpSync.bars;
+            finalSpb = vpSync.secondsPerBeat;
+            finalFirstBar = vpSync.bars[0];
+            finalEnd = vpEnd;
+            finalSpan = vpEnd - vpSync.bars[0];
+            usedVideoPoints = true;
+            // Replace failed aligner gates with the verified video-points gates
+            gates.length = 0;
+            gates.push(
+              drift(check('same revision as recipe', revision, revision === (t.revision ?? ''), String(t.revision ?? '–'), 'The transcription was edited since the recipe was made.', 'soft')),
+              check('songsterr video-points', `youtu.be/${vp.videoId} (${vp.points.length} bars)`, true, 'human bar grid verified by placement checks', 'Official Songsterr per-bar timestamps confirmed independently against the recording stems.'),
+              ...vpEv,
+            );
+          }
+        } catch {
+          // Keep original aligner failure if placementChecks fails on video-points.
+        }
+      }
+    }
+  }
+
   const status = stageStatus(gates);
   return {
     status,
     measurements: {
       ...base,
       quality: q,
-      secondsPerBeat: round(s.result.secondsPerBeat, 4),
-      firstBarSec: round(bars[0], 2),
-      endSec: round(end, 2),
-      spanSec: round(span, 1),
+      secondsPerBeat: round(finalSpb, 4),
+      firstBarSec: round(finalFirstBar, 2),
+      endSec: round(finalEnd, 2),
+      spanSec: round(finalSpan, 1),
       stemsUsed: s.stemsUsed,
       cached: s.cached,
-      barTimes: bars,
+      barTimes: finalBars,
+      ...(vpInfo ? { videoPoints: { ...vpInfo, used: usedVideoPoints } } : {}),
       placementChecks: checks ? { ...summarizeChecks(checks), ...(checksNote ? { note: checksNote } : {}) } : checksNote,
-      noteAttacks: await noteAttacks(ctx, bars, s.result.secondsPerBeat, score.measures).catch((e) => `couldn't measure: ${(e as Error).message.slice(0, 160)}`),
+      noteAttacks: await noteAttacks(ctx, finalBars, finalSpb, score.measures).catch((e) => `couldn't measure: ${(e as Error).message.slice(0, 160)}`),
     },
     gates,
-    message:
-      gates.some((g) => g.caveat === 'approx')
+    message: usedVideoPoints
+      ? `The tab (${t.partName}) lines up with the recording via Songsterr's official bar timestamps, confirmed independently against the stems.`
+      : gates.some((g) => g.caveat === 'approx')
         ? `The tab (${t.partName}) lines up with the recording, timing approximate: its own attacks can't be heard in the mix, but the drum part, the notes' pitch and the kick/snare pattern all confirm where it is.`
         : status === 'pass'
         ? `The tab (${t.partName}) lines up with the recording.`

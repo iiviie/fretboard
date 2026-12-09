@@ -126,6 +126,8 @@ export interface RawTab {
   applicature: Record<string, any[]>;
   strummings: any[];
   versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[];
+  /** Official YouTube video id embedded in UG's song_image thumbnail when present. */
+  songVideoId?: string | null;
 }
 
 export function isUgTabUrl(raw: string): boolean {
@@ -161,8 +163,62 @@ export async function getTab(url: string): Promise<RawTab> {
       applicature: view.applicature ?? {},
       strummings: Array.isArray(view.strummings) ? view.strummings : [],
       versions: versionsOf(url, tab, view.versions),
+      songVideoId: extractSongImageVideoId(data),
     };
   });
+}
+
+const YT_ID_RE = /(?:vi\/|v=|youtu\.be\/)([\w-]{11})\b/;
+
+/** Extract a YouTube video id from UG's `song_image` / tab metadata when UG links one. */
+export function extractSongImageVideoId(data: any): string | null {
+  const candidates = [
+    data?.tab?.song_image,
+    data?.tab_view?.meta?.song_image,
+    data?.tab_view?.recording?.video_url,
+    data?.tab?.video_url,
+  ];
+  for (const c of candidates) {
+    if (typeof c !== 'string') continue;
+    const m = YT_ID_RE.exec(c);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+const GENERIC_ARTIST = /^(?:misc(?:\s+soundtrack)?|various(?:\s+artists)?|unknown|soundtrack|ost|audio)$/i;
+const PAREN_NOISE = /\s*[\(\[](?:[^)\]]*(?:remaster|deluxe|official|audio|video|lyric|version|edit|feat\.?|ft\.?|from\s+"?[^)\]]+)[^)\]]*)[\)\]]/gi;
+const FEAT_TAIL = /\s+(?:feat\.?|ft\.?|featuring)\s+.+$/i;
+
+/**
+ * Ordered fallback search queries for UG and Songsterr when the literal "artist title" misses.
+ * Strips movie/soundtrack prefixes ("Movie - Song"), parentheticals ("(Remastered 2009)"),
+ * featured credits, and slashes while always putting the exact query first.
+ */
+export function cleanSearchQueries(artist: string, title: string): string[] {
+  const out: string[] = [];
+  const push = (q: string) => {
+    const clean = q.replace(/\s+/g, ' ').trim();
+    if (clean && !out.some((x) => x.toLowerCase() === clean.toLowerCase())) out.push(clean);
+  };
+  const a0 = artist.trim();
+  const t0 = title.trim();
+  push(`${a0} ${t0}`);
+
+  const cleanArtist = a0.replace(FEAT_TAIL, '').replace(/\s*[,&/]\s*.+$/, '').trim();
+  // Strip parenthetical tags, slashes ("First Love / Late Spring" -> "First Love Late Spring"),
+  // and movie/soundtrack prefixes ("Rehnaa Hai Terre Dil Mein - Zara Zara" -> "Zara Zara").
+  let cleanTitle = t0.replace(PAREN_NOISE, ' ').replace(FEAT_TAIL, '').replace(/\s*\/\s*/g, ' ').trim();
+  const dashSplit = /^.+?\s+[-–—]\s+(.+)$/.exec(cleanTitle);
+  const tailTitle = dashSplit ? dashSplit[1].trim() : '';
+
+  if (cleanArtist && !GENERIC_ARTIST.test(cleanArtist)) {
+    push(`${cleanArtist} ${cleanTitle}`);
+    if (tailTitle) push(`${cleanArtist} ${tailTitle}`);
+  }
+  if (tailTitle) push(tailTitle);
+  if (GENERIC_ARTIST.test(a0) || cleanTitle.toLowerCase() !== t0.toLowerCase()) push(cleanTitle);
+  return out;
 }
 
 /** Readable versions of the same song (the current one included, paywalled ones left out). */
@@ -254,4 +310,57 @@ export async function songsterrHits(q: string): Promise<any[]> {
 export async function songsterrSearch(q: string): Promise<{ id: number; artist: string; title: string }[]> {
   const list = await songsterrHits(q);
   return list.filter((s) => s.hasPlayer !== false).map((s) => ({ id: s.songId, artist: s.artist, title: s.title }));
+}
+
+export interface SongsterrVideoPoints {
+  videoId: string;
+  points: number[];
+  /** True when Songsterr marked this entry as the main official recording (feature === null). */
+  official: boolean;
+  /** Approximate end time (seconds) implied by the last bar point. */
+  durationSec: number;
+}
+
+/**
+ * Pick the best official bar-timestamp track from Songsterr's `/api/video-points/{id}/{rev}/list`
+ * response. Official recording (`feature === null && status === 'done'`) wins; otherwise the first
+ * done entry with valid strictly non-decreasing points.
+ */
+export function parseSongsterrVideoPoints(raw: unknown): SongsterrVideoPoints | null {
+  if (!Array.isArray(raw)) return null;
+  const valid = raw
+    .filter((x: any) => x && typeof x.videoId === 'string' && /^[\w-]{11}$/.test(x.videoId) && x.status === 'done' && Array.isArray(x.points) && x.points.length >= 4)
+    .map((x: any) => {
+      const pts = (x.points as unknown[]).map(Number);
+      if (!pts.every((n) => Number.isFinite(n) && n >= 0)) return null;
+      // Reject non-monotonic point arrays
+      let drops = 0;
+      for (let i = 1; i < pts.length; i++) if (pts[i] < pts[i - 1] - 0.05) drops++;
+      if (drops > 0) return null;
+      const official = x.feature === null || x.feature === undefined;
+      return {
+        videoId: x.videoId as string,
+        points: pts,
+        official,
+        durationSec: Math.round(pts[pts.length - 1] * 10) / 10,
+      };
+    })
+    .filter((x): x is SongsterrVideoPoints => x !== null);
+  return valid.find((v) => v.official) ?? valid[0] ?? null;
+}
+
+/**
+ * Songsterr's human-verified per-bar timestamps (`points[i]` = start of bar i in seconds) for the
+ * official YouTube recording (`videoId`). Returns null when unavailable.
+ */
+export async function songsterrVideoPoints(id: number, revisionId: number | string): Promise<SongsterrVideoPoints | null> {
+  if (!Number.isInteger(id) || id <= 0 || !revisionId) return null;
+  return cached(`ss-vp:${id}:${revisionId}`, async () => {
+    try {
+      const raw: unknown = JSON.parse(await fetchText(`https://www.songsterr.com/api/video-points/${id}/${revisionId}/list`));
+      return parseSongsterrVideoPoints(raw);
+    } catch {
+      return null;
+    }
+  });
 }
