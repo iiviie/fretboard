@@ -20,6 +20,10 @@ const AUDIO = join(CACHE, 'audio');
 const STEMS = join(CACHE, 'stems', 'htdemucs');
 /** The mixer's stems: separate from STEMS so cached sync results (made from those) stay valid. */
 const STEMS6 = join(CACHE, 'stems', 'htdemucs_6s');
+/** FRETBOARD_ENSEMBLE_CHORDS=6s: htdemucs_6s' own stems from the ensemble run (htdemucs-rs --ensemble-own-6s). */
+const STEMS6_OWN = join(CACHE, 'stems', 'htdemucs_6s.own');
+/** Kim Mel-Band RoFormer + MVSEP Mega 53 BS-RoFormer (6 stems, MIT weights, one htdemucs-rs pass). */
+const STEMS_KIMMEGA = join(CACHE, 'stems', 'kimmega');
 const MIXES = join(CACHE, 'mix');
 const TMP = join(CACHE, 'tmp');
 const SYNC = join(CACHE, 'sync');
@@ -44,8 +48,111 @@ export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-require
  * for ~20% more time. See docs/song-pipeline.md, Determinism.
  */
 export const DEMUCS_SHIFTS = 2;
-export const DEMUCS_SEED = 0;
+/** FRETBOARD_DEMUCS_SEED: another seed for the shifts' offsets (measuring run-to-run noise). */
+export const DEMUCS_SEED = Number(process.env.FRETBOARD_DEMUCS_SEED ?? 0);
 const DEMUCS = [...DEMUCS_ENV, 'scripts/demucs_seeded.py', String(DEMUCS_SEED)];
+
+/** Auto-detected local htdemucs-rs binary and weights folder (override with FRETBOARD_HTDEMUCS_RS / FRETBOARD_HTDEMUCS_WEIGHTS). */
+export function resolveHtdemucsBin(): string {
+  if (process.env.FRETBOARD_HTDEMUCS_RS) return process.env.FRETBOARD_HTDEMUCS_RS;
+  const sibling = resolve('..', 'htdemucs-rs', 'target', 'release', 'htdemucs-rs');
+  return existsSync(sibling) ? sibling : 'htdemucs-rs';
+}
+
+export function resolveHtdemucsWeights(): string | undefined {
+  for (const p of [process.env.FRETBOARD_HTDEMUCS_WEIGHTS, process.env.HTDEMUCS_WEIGHTS, resolve('..', 'htdemucs-rs', 'weights')]) {
+    if (p && existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+function hasLocalKimmega(): boolean {
+  const bin = resolveHtdemucsBin();
+  const w = resolveHtdemucsWeights();
+  return (
+    bin !== 'htdemucs-rs' &&
+    existsSync(bin) &&
+    !!w &&
+    existsSync(join(w, 'melroformer.json')) &&
+    (existsSync(join(w, 'melroformer.safetensors')) || existsSync(join(w, 'melroformer-f16.safetensors'))) &&
+    existsSync(join(w, 'mega.json')) &&
+    existsSync(join(w, 'mega.safetensors'))
+  );
+}
+
+/**
+ * What splits the stems:
+ * - `htdemucs-rs-kimmega` (FRETBOARD_SEPARATOR=kimmega, or default outside tests when local binary + weights exist):
+ *   Kim Mel-Band RoFormer vocals + Mega 53 BS-RoFormer (drums, bass, guitar, keys), one Rust pass (Metal/Accelerate/SIMD).
+ * - `htdemucs-rs-ensemble` (FRETBOARD_SEPARATOR=rust-ensemble): htdemucs + htdemucs_6s averaged in one Rust pass.
+ * - `htdemucs-rs` (FRETBOARD_SEPARATOR=rust): htdemucs + htdemucs_6s in Rust (matching PyTorch Demucs).
+ * - `demucs` (FRETBOARD_SEPARATOR=demucs): legacy Python/PyTorch Demucs via uv.
+ */
+export type Separator = 'demucs' | 'htdemucs-rs' | 'htdemucs-rs-ensemble' | 'htdemucs-rs-kimmega';
+export const SEPARATOR: Separator =
+  process.env.FRETBOARD_SEPARATOR === 'kimmega' || process.env.FRETBOARD_SEPARATOR === 'rust-kimmega'
+    ? 'htdemucs-rs-kimmega'
+    : process.env.FRETBOARD_SEPARATOR === 'rust'
+      ? 'htdemucs-rs'
+      : process.env.FRETBOARD_SEPARATOR === 'rust-ensemble'
+        ? 'htdemucs-rs-ensemble'
+        : process.env.FRETBOARD_SEPARATOR === 'demucs'
+          ? 'demucs'
+          : !process.env.VITEST && hasLocalKimmega()
+            ? 'htdemucs-rs-kimmega'
+            : 'demucs';
+const RUST = SEPARATOR !== 'demucs';
+const KIMMEGA = SEPARATOR === 'htdemucs-rs-kimmega';
+/** FRETBOARD_KIMMEGA_FAST: enable htdemucs-rs --fast preset (default true; set to "0" for reference overlap). */
+export const KIMMEGA_FAST = process.env.FRETBOARD_KIMMEGA_FAST !== '0';
+/** FRETBOARD_HTDEMUCS_QUANT: RoFormer linear weight quantization ('f32' default, or 'int8'). */
+export const HTDEMUCS_QUANT: 'f32' | 'int8' = process.env.FRETBOARD_HTDEMUCS_QUANT === 'int8' ? 'int8' : 'f32';
+export const ENSEMBLE_SHIFTS = Number(process.env.FRETBOARD_ENSEMBLE_SHIFTS ?? 0);
+export const ENSEMBLE_4: 'mean' | 'htdemucs' = process.env.FRETBOARD_ENSEMBLE_4 === 'htdemucs' ? 'htdemucs' : 'mean';
+export const ENSEMBLE_CHORDS: 'mean' | '6s' = SEPARATOR === 'htdemucs-rs-ensemble' && process.env.FRETBOARD_ENSEMBLE_CHORDS === '6s' ? '6s' : 'mean';
+export const STEM4_EXT: 'mp3' | 'flac' = RUST ? 'flac' : 'mp3';
+const STEM4_TYPE = STEM4_EXT === 'flac' ? 'audio/flac' : 'audio/mpeg';
+const HTDEMUCS_THREADS = process.env.FRETBOARD_HTDEMUCS_THREADS;
+
+/** Active 6-stem directory root (kimmega or htdemucs_6s). */
+export const STEM6_ROOT = KIMMEGA ? STEMS_KIMMEGA : STEMS6;
+/** Active 4-stem directory root (kimmega or htdemucs). */
+export const STEM4_ROOT = KIMMEGA ? STEMS_KIMMEGA : STEMS;
+
+/** htdemucs-rs separating `input` into CACHE/stems/<model>/<input's name>/ (its progress is tqdm's format, as Demucs'). */
+function htdemucsRs(model: string, input: string, extra: string[], child: (pid: number) => void, onData?: (d: string) => void, shifts?: number) {
+  const weights = resolveHtdemucsWeights();
+  if (!weights) throw new Error(`FRETBOARD_SEPARATOR=${SEPARATOR} needs FRETBOARD_HTDEMUCS_WEIGHTS (the htdemucs-rs weights folder)`);
+  const threads = HTDEMUCS_THREADS ? ['--threads', HTDEMUCS_THREADS] : [];
+  const shiftArgs = shifts !== undefined ? ['--shifts', String(shifts), '--seed', String(DEMUCS_SEED)] : [];
+  return run(resolveHtdemucsBin(), ['separate', '-n', model, ...shiftArgs, '--weights', weights, ...threads, ...extra, '-o', join(CACHE, 'stems'), input], undefined, 60 * 60_000, {
+    env: HTDEMUCS_THREADS ? { VECLIB_MAXIMUM_THREADS: HTDEMUCS_THREADS } : {},
+    group: child,
+    onData,
+  });
+}
+
+/** Decode the recording to float WAV once (the exact ffmpeg decode every sync time refers to), removed afterwards. */
+async function withDecodedWav<T>(id: string, split: string, fn: (wav: string) => Promise<T>): Promise<T> {
+  const dir = join(TMP, split);
+  mkdirSync(dir, { recursive: true });
+  const wav = join(dir, `${id}.wav`);
+  try {
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
+    return await fn(wav);
+  } finally {
+    rmSync(wav, { force: true });
+  }
+}
+
+/** Which separator made the split in `dir` (separated.json; one without the field is Demucs'). */
+function separatorOf(dir: string): string | null {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'separated.json'), 'utf8')).separator ?? 'demucs';
+  } catch {
+    return existsSync(dir) ? 'demucs' : null;
+  }
+}
 export const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
 
 export class AudioError extends Error {
@@ -195,7 +302,7 @@ export async function searchYouTube(artist: string, title: string, lookups = 6, 
  * still running, is killed first, and the lock is moved aside by rename (atomic), never removed
  * and re-created, so two waiters can't both take it.
  */
-export const DEMUCS_LOCK = join(tmpdir(), 'fretboard-demucs.lock');
+export const DEMUCS_LOCK = process.env.FRETBOARD_DEMUCS_LOCK || join(tmpdir(), 'fretboard-demucs.lock');
 /** Where Demucs runs: the Apple GPU (falling back to the CPU), or the CPU only with FRETBOARD_DEMUCS_DEVICE=cpu. */
 const DEMUCS_DEVICE = process.env.FRETBOARD_DEMUCS_DEVICE === 'cpu' ? 'cpu' : 'mps';
 export const DEMUCS_LOCK_STALE_MS = 2 * 3600_000;
@@ -262,9 +369,15 @@ function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return inflight.get(key) as Promise<T>;
 }
 
+/** A 4-stem split file (mp3 or flac, see STEM4_EXT). */
+export const stem4File = (id: string, stem: string) => join(STEM4_ROOT, id, `${stem}.${STEM4_EXT}`);
+/** A 6-stem split file (flac) in the active separator's folder (kimmega or htdemucs_6s). */
+export const stem6Dir = (id: string) => join(STEM6_ROOT, id);
+export const stem6File = (id: string, stem: string) => join(STEM6_ROOT, id, `${stem}.flac`);
+
 function stemsOf(id: string) {
-  const dir = join(STEMS, id);
-  return ['vocals', 'drums', 'bass', 'other'].filter((s) => existsSync(join(dir, `${s}.mp3`)));
+  if (separatorOf(join(STEM4_ROOT, id)) !== SEPARATOR) return [];
+  return ['vocals', 'drums', 'bass', 'other'].filter((s) => existsSync(stem4File(id, s)));
 }
 
 export function trackInfo(id: string): TrackInfo | null {
@@ -332,8 +445,8 @@ export async function installTrack(id: string, file: string, meta: { duration: n
   const dest = join(AUDIO, `${id}.m4a`);
   const same = existsSync(dest) && (await fileSha256(dest)) === (await fileSha256(file));
   if (!same) {
-    for (const d of [join(STEMS, id), join(STEMS6, id), join(MIXES, id)]) rmSync(d, { recursive: true, force: true });
-    for (const f of readdirSync(SYNC)) if (f.startsWith(`${id}-chords-`) || f.startsWith(`${id}-notes-`)) rmSync(join(SYNC, f), { force: true });
+    for (const d of [join(STEMS, id), join(STEMS6, id), join(STEMS6_OWN, id), join(STEMS_KIMMEGA, id), join(MIXES, id)]) rmSync(d, { recursive: true, force: true });
+    for (const f of readdirSync(SYNC)) if (f.startsWith(`${id}-chords-`) || f.startsWith(`${id}-notes-`) || f.startsWith(`${id}-analyze-`)) rmSync(join(SYNC, f), { force: true });
     copyFileSync(file, `${dest}.part`);
     renameSync(`${dest}.part`, dest);
   }
@@ -397,12 +510,23 @@ export async function ensurePinnedTrack(id: string, rec: PinnedRecording, song: 
  * its .json. `meta.source.url` is replaced by the page yt-dlp reports, when it is one a person can
  * open. `audioDir`: where to put it (the song pipeline downloads candidates to a scratch folder).
  */
+/**
+ * FRETBOARD_NO_DOWNLOAD=1: never download a recording (searches and metadata still run): for
+ * reruns that must use only what is cached. Each refusal is logged with its link.
+ */
+function refuseDownload(link: string) {
+  if (!process.env.FRETBOARD_NO_DOWNLOAD) return;
+  console.error(`[no-download] refused: ${link}`);
+  throw new Error(`download refused (FRETBOARD_NO_DOWNLOAD): ${link}`);
+}
+
 export async function downloadTrack(
   id: string,
   link: string,
   meta: { duration: number | null; artist?: string; title?: string; source: { title: string; uploader: string; url: string } },
   audioDir = AUDIO,
 ): Promise<TrackInfo> {
+  refuseDownload(link);
   mkdirSync(audioDir, { recursive: true });
   const tmp = join(audioDir, `${id}.part`);
   let printed = '';
@@ -492,6 +616,7 @@ export interface YouTubeSource {
  * at most 300 MB. A bot check or consent gate throws YouTubeRefused; nothing tries to get around it.
  */
 export async function downloadYouTube(link: string, dir: string, key: string, formatId?: string): Promise<{ file: string; sha256: string; info: YouTubeSource }> {
+  refuseDownload(link);
   mkdirSync(dir, { recursive: true });
   const ytdlp = async (args: string[], timeout: number) => {
     try {
@@ -584,14 +709,15 @@ if (!gr.__fretboardRepairedUrls && !process.env.VITEST) {
  */
 export function ensureStems(id: string): Promise<string[]> {
   if (stemsOf(id).length === 4) return Promise.resolve(stemsOf(id));
+  if (SEPARATOR === 'htdemucs-rs-kimmega') return kimmegaSplit(id).then(() => stemsOf(id));
+  if (SEPARATOR === 'htdemucs-rs-ensemble') return ensembleSplit(id).then(() => stemsOf(id));
   return once('stems:' + id, async () => {
     const t0 = Date.now();
     const demucs = (dev: string, child: (pid: number) => void) =>
       run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
-    // FRETBOARD_DEMUCS_DEVICE=cpu: the CPU only (slower, ~220 s a split, but bit-stable whatever else
-    // runs on the machine; the Apple GPU's stems vary under outside GPU load).
-    let device = DEMUCS_DEVICE;
+    let device = RUST ? 'cpu' : DEMUCS_DEVICE;
     await withDemucsLock(async (child) => {
+      if (SEPARATOR === 'htdemucs-rs') return void (await withDecodedWav(id, 'htdemucs', (wav) => htdemucsRs('htdemucs', wav, ['--flac'], child, undefined, DEMUCS_SHIFTS)));
       try {
         await demucs(device, child);
       } catch (e) {
@@ -601,18 +727,73 @@ export function ensureStems(id: string): Promise<string[]> {
         await demucs('cpu', child);
       }
     });
-    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ separator: SEPARATOR, model: 'htdemucs', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, format: STEM4_EXT, seconds: Math.round((Date.now() - t0) / 1000) }));
     return stemsOf(id);
   });
 }
 
-/* ---------- The mixer's stems: Demucs htdemucs_6s → one 10-channel Opus file ---------- */
+/**
+ * FRETBOARD_SEPARATOR=kimmega: ONE htdemucs-rs run (Kim Mel-Band RoFormer vocals + Mega 53 BS-RoFormer
+ * drums/bass/guitar/keys) writes all six stems (vocals, drums, bass, guitar, piano, other) into
+ * CACHE/stems/kimmega/<id>/. Used by the mixer, aligner, and audio-first analyzer.
+ */
+function kimmegaSplit(id: string, progress?: (p: number) => void): Promise<void> {
+  return once('kimmega:' + id, async () => {
+    if (separated(id)) return;
+    const t0 = Date.now();
+    const extra = ['--flac', '--clip-mode', 'clamp', ...(KIMMEGA_FAST ? ['--fast'] : []), ...(HTDEMUCS_QUANT === 'int8' ? ['--quant', 'int8'] : [])];
+    await withDemucsLock((child) =>
+      withDecodedWav(id, 'kimmega', (wav) => {
+        progress?.(0.02);
+        return htdemucsRs('kimmega', wav, extra, child, progress && ((d) => {
+          const p = demucsProgress(d);
+          if (p !== null) progress(0.02 + 0.88 * p);
+        }));
+      }),
+    );
+    const device = process.platform === 'darwin' ? 'metal' : 'cpu';
+    writeFileSync(
+      join(STEMS_KIMMEGA, id, 'separated.json'),
+      JSON.stringify({
+        separator: SEPARATOR,
+        model: 'kimmega',
+        fast: KIMMEGA_FAST,
+        quant: HTDEMUCS_QUANT,
+        device,
+        format: 'flac',
+        seconds: Math.round((Date.now() - t0) / 1000),
+      }),
+    );
+  });
+}
+
+/**
+ * FRETBOARD_SEPARATOR=rust-ensemble: both stem sets from one htdemucs-rs run on one ffmpeg decode.
+ */
+function ensembleSplit(id: string, progress?: (p: number) => void): Promise<void> {
+  return once('ensemble:' + id, async () => {
+    const t0 = Date.now();
+    await withDemucsLock((child) =>
+      withDecodedWav(id, 'ensemble', (wav) =>
+        htdemucsRs('ensemble', wav, ['--flac', '--clip-mode', 'clamp', '--clip-mode-4', 'rescale', ...(ENSEMBLE_4 === 'mean' ? [] : ['--ensemble-4', ENSEMBLE_4]), ...(ENSEMBLE_CHORDS === '6s' ? ['--ensemble-own-6s'] : [])], child, progress && ((d) => {
+          const p = demucsProgress(d);
+          if (p !== null) progress(0.02 + 0.88 * p);
+        }), ENSEMBLE_SHIFTS),
+      ),
+    );
+    const meta = { separator: SEPARATOR, model: 'ensemble (htdemucs + htdemucs_6s)', device: 'cpu', shifts: ENSEMBLE_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) };
+    writeFileSync(join(STEMS, id, 'separated.json'), JSON.stringify({ ...meta, ...(ENSEMBLE_4 === 'mean' ? {} : { model: 'htdemucs (from the ensemble run)' }), format: STEM4_EXT }));
+    writeFileSync(join(STEMS6, id, 'separated.json'), JSON.stringify({ ...meta, ...(ENSEMBLE_CHORDS === '6s' ? { chords: "htdemucs_6s' own stems (htdemucs_6s.own)" } : {}) }));
+  });
+}
+
+/* ---------- The mixer's stems: 6-stem split → one 10-channel Opus file ---------- */
 
 const SIX = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'] as const;
-const stemDir = (id: string) => join(STEMS6, id);
+const stemDir = (id: string) => join(STEM6_ROOT, id);
 // Versioned: v1 (multi.webm) had no residual in "other". Rebuilt from the flacs on the next split.
 const multiFile = (id: string) => join(stemDir(id), `multi.v${STEMS_VERSION}.webm`);
-const separated = (id: string) => SIX.every((s) => existsSync(join(stemDir(id), `${s}.flac`))) && existsSync(join(stemDir(id), 'separated.json'));
+const separated = (id: string) => SIX.every((s) => existsSync(join(stemDir(id), `${s}.flac`))) && existsSync(join(stemDir(id), 'separated.json')) && separatorOf(stemDir(id)) === SEPARATOR;
 const mixerReady = (id: string) => existsSync(multiFile(id)) && separated(id);
 
 interface Job {
@@ -678,6 +859,8 @@ export function demucsProgress(chunk: string): number | null {
  */
 async function splitForMixer(id: string, progress: (p: number) => void) {
   const dir = stemDir(id);
+  if (!separated(id) && SEPARATOR === 'htdemucs-rs-kimmega') await kimmegaSplit(id, progress);
+  if (!separated(id) && SEPARATOR === 'htdemucs-rs-ensemble') await ensembleSplit(id, progress);
   if (!separated(id)) {
     mkdirSync(TMP, { recursive: true });
     // Decode with ffmpeg ourselves: other decoders' fallbacks can truncate or shift the audio,
@@ -687,7 +870,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       await run('ffmpeg', ['-v', 'error', '-y', '-i', join(AUDIO, `${id}.m4a`), '-c:a', 'pcm_f32le', wav], undefined, 120_000);
       progress(0.02);
       const t0 = Date.now();
-      let device = DEMUCS_DEVICE;
+      let device = RUST ? 'cpu' : DEMUCS_DEVICE;
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
       const demucs = (dev: string, child: (pid: number) => void) =>
@@ -700,6 +883,11 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
           },
         });
       await withDemucsLock(async (child) => {
+        if (SEPARATOR === 'htdemucs-rs')
+          return void (await htdemucsRs('htdemucs_6s', wav, ['--flac', '--clip-mode', 'clamp'], child, (d) => {
+            const p = demucsProgress(d);
+            if (p !== null) progress(0.02 + 0.88 * p);
+          }, DEMUCS_SHIFTS));
         try {
           // Apple GPU: ~30 s for a 5-minute song on an M1 Pro, vs ~3 min on its CPU.
           await demucs(device, child);
@@ -710,7 +898,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
           await demucs('cpu', child);
         }
       });
-      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
+      writeFileSync(join(dir, 'separated.json'), JSON.stringify({ separator: SEPARATOR, model: 'htdemucs_6s', device, shifts: DEMUCS_SHIFTS, seed: DEMUCS_SEED, seconds: Math.round((Date.now() - t0) / 1000) }));
     } finally {
       rmSync(wav, { force: true }); // ~100 MB of float wav, whatever happened
     }
@@ -753,7 +941,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
  * the original recording (8, 9), all 44.1 kHz and sample-aligned (the stems were separated from
  * this very decode).
  */
-const mixInputs = (id: string) => [...['vocals', 'drums', 'bass', 'guitar'].flatMap((s) => ['-i', join(stemDir(id), `${s}.flac`)]), '-i', join(AUDIO, `${id}.m4a`)];
+const mixInputs = (id: string, dir = stemDir(id)) => [...['vocals', 'drums', 'bass', 'guitar'].flatMap((s) => ['-i', join(dir, `${s}.flac`)]), '-i', join(AUDIO, `${id}.m4a`)];
 /**
  * "other" is everything that isn't the four named stems: original − vocals − drums − bass −
  * guitar, i.e. Demucs' piano + other plus whatever it left out of every stem. So all five at
@@ -772,7 +960,10 @@ export async function ensureHarmonic(id: string): Promise<string> {
   if (!separated(id)) throw new AudioError(409, 'Split the song into parts first');
   const part = join(stemDir(id), 'harmonic.part.flac');
   try {
-    await run('ffmpeg', ['-v', 'error', '-y', ...mixInputs(id), '-filter_complex', 'amerge=inputs=5,pan=stereo|c0=c8-c0-c2|c1=c9-c1-c3', '-c:a', 'flac', '-sample_fmt', 's32', part], undefined, 5 * 60_000);
+    // FRETBOARD_ENSEMBLE_CHORDS=6s: vocals and drums from htdemucs_6s' own stems of the ensemble run.
+    const own = join(STEMS6_OWN, id);
+    if (ENSEMBLE_CHORDS === '6s' && !existsSync(join(own, 'drums.flac'))) throw new AudioError(409, `FRETBOARD_ENSEMBLE_CHORDS=6s: no ${own} (split again)`);
+    await run('ffmpeg', ['-v', 'error', '-y', ...mixInputs(id, ENSEMBLE_CHORDS === '6s' ? own : stemDir(id)), '-filter_complex', 'amerge=inputs=5,pan=stereo|c0=c8-c0-c2|c1=c9-c1-c3', '-c:a', 'flac', '-sample_fmt', 's32', part], undefined, 5 * 60_000);
   } catch (e) {
     rmSync(part, { force: true });
     throw e;
@@ -787,7 +978,7 @@ const HOUR = 3600_000;
  * stems files, and decoded wavs, untouched for an hour. The running split's wav is never one.
  * Housekeeping only: it never throws (stray files like .DS_Store, races with other jobs).
  */
-export function sweepStale(dirs = { tmp: TMP, mix: MIXES, stems: STEMS6 }) {
+export function sweepStale(dirs = { tmp: TMP, mix: MIXES, stems: STEM6_ROOT }) {
   const files = (dir: string) => {
     try {
       return readdirSync(dir, { withFileTypes: true });
@@ -909,10 +1100,15 @@ export const roundGains = (g: Levels) => Object.fromEntries(MIX_STEMS.map((s) =>
 /** The aligner's stem inputs (request field → file): which stems a notes request reads. */
 export type AlignerStems = Partial<Record<'vocals' | 'other' | 'bass', string>>;
 
-/** The app's choice of stems for a notes request: the 4-stem split's files, when they exist. */
+/** The app's choice of stems for a notes request: the active split's files, when they exist. */
 export function appAlignerStems(id: string): AlignerStems {
   const out: AlignerStems = {};
-  for (const s of ['vocals', 'other', 'bass'] as const) if (existsSync(join(STEMS, id, `${s}.mp3`))) out[s] = join(STEMS, id, `${s}.mp3`);
+  if (separatorOf(join(STEM4_ROOT, id)) !== SEPARATOR) return out;
+  for (const s of ['vocals', 'other', 'bass'] as const) {
+    // In kimmega, guitar.flac is the isolated guitar stem (+2.65 dB over htdemucs_6s) whereas other.flac is only residual.
+    const target = KIMMEGA && s === 'other' && existsSync(stem6File(id, 'guitar')) ? stem6File(id, 'guitar') : stem4File(id, s);
+    if (existsSync(target)) out[s] = target;
+  }
   return out;
 }
 
@@ -1004,8 +1200,9 @@ export function serveFile(req: IncomingMessage, res: ServerResponse, file: strin
 }
 
 export function audioFile(id: string, stem?: string) {
-  if (!isTrackId(id) || (stem && !/^(vocals|drums|bass|other|multi)$/.test(stem))) throw new AudioError(400, 'Bad track');
+  if (!isTrackId(id) || (stem && !/^(vocals|drums|bass|guitar|piano|other|multi)$/.test(stem))) throw new AudioError(400, 'Bad track');
   if (stem === 'multi') return { file: multiFile(id), type: 'audio/webm' };
-  return stem ? { file: join(STEMS, id, `${stem}.mp3`), type: 'audio/mpeg' } : { file: join(AUDIO, `${id}.m4a`), type: 'audio/mp4' };
+  if (stem === 'guitar' || stem === 'piano') return { file: stem6File(id, stem), type: 'audio/flac' };
+  return stem ? { file: stem4File(id, stem), type: STEM4_TYPE } : { file: join(AUDIO, `${id}.m4a`), type: 'audio/mp4' };
 }
 

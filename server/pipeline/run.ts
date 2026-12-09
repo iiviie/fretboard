@@ -4,15 +4,15 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { appAlignerStems, CACHE, contentKeyOf, envKey, fileSha256, PY, run, syncWithStems, type AlignerStems } from '../audio';
+import { appAlignerStems, CACHE, contentKeyOf, envKey, fileSha256, PY, run, STEM4_ROOT, STEM6_ROOT, syncWithStems, type AlignerStems } from '../audio';
 import { join, resolve } from 'node:path';
 
 export const ROOT = resolve('.');
 export { CACHE };
 export const AUDIO = join(CACHE, 'audio');
 export const SYNC = join(CACHE, 'sync');
-export const STEMS4 = join(CACHE, 'stems', 'htdemucs');
-export const STEMS6 = join(CACHE, 'stems', 'htdemucs_6s');
+export const STEMS4 = STEM4_ROOT;
+export const STEMS6 = STEM6_ROOT;
 export const PROBES = join(CACHE, 'pipeline');
 
 export { BIN_PATH, DEMUCS_ENV, PY, run } from '../audio';

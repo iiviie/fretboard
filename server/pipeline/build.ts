@@ -9,7 +9,7 @@ import { scoreFromFlat, type Score } from '../../src/lib/flat';
 import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
-import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, startStems, stemStatus } from '../audio';
+import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, SEPARATOR, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
 import { flatScore } from '../ug';
 import { getTab, songsterr } from './net';
 import { PIPELINE, recipeHash, tabKey, type Recipe } from './recipe';
@@ -496,7 +496,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
 async function placementChecks(ctx: Ctx, score: Score, bars: number[], spb: number, firstBar: number, end: number): Promise<TabCheck> {
   const t = ctx.recipe.tab!;
   const o = await otherParts(Number(t.id), t.partIndex);
-  const drums = o.drumBeats?.length ? join(STEMS4, ctx.id, 'drums.mp3') : null;
+  const drums = o.drumBeats?.length ? stem4File(ctx.id, 'drums') : null;
   const harmonic = stemStatus(ctx.id).state === 'ready' ? await ensureHarmonic(ctx.id) : null;
   // Every whole-beat shift that keeps the tab inside the recording (the "tab inside" gate's slack).
   const slack = T.tab.endSlackSec;
@@ -534,7 +534,15 @@ async function noteAttacks(ctx: Ctx, bars: number[], spb: number, grid: { beats:
   if (ctx.opts.audio) return null;
   const parts = t.parts ?? [{ index: t.partIndex, name: t.partName, instrument: '', vocal: t.melody === 'voice' }];
   const stem = (p: { instrument: string; name: string; vocal: boolean }) =>
-    join(STEMS4, ctx.id, `${p.vocal ? 'vocals' : /drum|percussion/i.test(`${p.instrument} ${p.name}`) ? 'drums' : /bass/i.test(p.instrument) ? 'bass' : 'other'}.mp3`);
+    p.vocal
+      ? stem4File(ctx.id, 'vocals')
+      : /drum|percussion/i.test(`${p.instrument} ${p.name}`)
+        ? stem4File(ctx.id, 'drums')
+        : /bass/i.test(p.instrument)
+          ? stem4File(ctx.id, 'bass')
+          : SEPARATOR === 'htdemucs-rs-kimmega' && /guitar/i.test(`${p.instrument} ${p.name}`)
+            ? stem6File(ctx.id, 'guitar')
+            : stem4File(ctx.id, 'other');
   const req: { index: number; stem: string; times: number[] }[] = [];
   for (const p of parts) {
     let sc: Score;
@@ -554,7 +562,7 @@ async function noteAttacks(ctx: Ctx, bars: number[], spb: number, grid: { beats:
   }
   if (!req.length) return null;
   const { result } = await probe<{ parts: { index: number; notes: number; stemOnsets: number; within60ms: number | null }[] }>(ctx.id, { kind: 'attacks', parts: req }, ctx.audioSha!);
-  return result.parts.map((r) => ({ ...r, stem: req.find((x) => x.index === r.index)!.stem.replace(/^.*\//, '').replace(/\.mp3$/, ''), pinned: r.index === t.partIndex, placement: 'grid' }));
+  return result.parts.map((r) => ({ ...r, stem: req.find((x) => x.index === r.index)!.stem.replace(/^.*\//, '').replace(/\.(mp3|flac)$/, ''), pinned: r.index === t.partIndex, placement: 'grid' }));
 }
 
 /** The checks' numbers worth keeping in a report (not the null's 300 margins). */
@@ -592,7 +600,7 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
   let alignerError: string | null = null;
   if (ctx.recipe.tab) {
     try {
-      if (appAlignerStems(ctx.id).vocals === undefined) ctx.log('splitting the aligner stems (Demucs htdemucs)…');
+      if (appAlignerStems(ctx.id).vocals === undefined) ctx.log(`splitting stems (${SEPARATOR})…`);
       aligner = await ensureStems(ctx.id);
     } catch (e) {
       alignerError = (e as Error).message.slice(0, 200);
@@ -600,7 +608,7 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
   }
   if (stemStatus(ctx.id).state !== 'ready') {
     // The existing 6-stem job (server/audio.ts), one at a time, as the mixer's split button runs it.
-    ctx.log('splitting stems (Demucs)…');
+    ctx.log(`splitting stems (${SEPARATOR})…`);
     ran = true;
     startStems(ctx.id);
     for (;;) {
@@ -657,13 +665,13 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
  */
 async function stemShas(id: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const [dir, names] of [
-    [join(STEMS6, id), ['vocals.flac', 'drums.flac', 'bass.flac', 'guitar.flac', 'piano.flac', 'other.flac', 'harmonic.flac']],
-    [join(STEMS4, id), ['vocals.mp3', 'drums.mp3', 'bass.mp3', 'other.mp3']],
+  for (const [dir, label, names] of [
+    [join(STEMS6, id), SEPARATOR === 'htdemucs-rs-kimmega' ? 'kimmega' : 'htdemucs_6s', ['vocals.flac', 'drums.flac', 'bass.flac', 'guitar.flac', 'piano.flac', 'other.flac', 'harmonic.flac']],
+    ...(STEMS4 === STEMS6 ? [] : [[join(STEMS4, id), 'htdemucs', ['vocals', 'drums', 'bass', 'other'].map((s) => `${s}.${STEM4_EXT}`)] as const]),
   ] as const)
     for (const n of names) {
       const f = join(dir, n);
-      if (existsSync(f)) out[`${dir === join(STEMS6, id) ? 'htdemucs_6s' : 'htdemucs'}/${n}`] = await sha256File(f);
+      if (existsSync(f)) out[`${label}/${n}`] = await sha256File(f);
     }
   return out;
 }

@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecipeTools } from './recipe';
-import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS } from '../audio';
+import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, ENSEMBLE_4, ENSEMBLE_CHORDS, ENSEMBLE_SHIFTS, HTDEMUCS_QUANT, KIMMEGA_FAST, SEPARATOR, STEM4_EXT } from '../audio';
 import { DEMUCS_ENV, PY, run, sha256, STEMS4, STEMS6 } from './run';
 
 const first = (s: string) => s.trim().split('\n')[0]?.trim() ?? '';
@@ -40,8 +40,15 @@ export function toolVersions(id?: string): Promise<RecipeTools> {
       ffmpeg: ff ? ff.replace(/^ffmpeg version (\S+).*/, '$1') : null,
       ytDlp: yt,
       node: process.version,
-      demucsModel: 'htdemucs_6s (mixer, chords) + htdemucs (tab aligner)',
-      demucsDevice: 'mps',
+      demucsModel:
+        SEPARATOR === 'htdemucs-rs-kimmega'
+          ? `kimmega (Kim Mel-Band RoFormer + Mega 53 BS-RoFormer) via htdemucs-rs${KIMMEGA_FAST ? ' --fast' : ''}${HTDEMUCS_QUANT === 'int8' ? ' --quant int8' : ''}`
+          : SEPARATOR === 'htdemucs-rs-ensemble'
+            ? ENSEMBLE_4 === 'htdemucs'
+              ? `hybrid: one htdemucs-rs ensemble run, shifts ${ENSEMBLE_SHIFTS}; htdemucs' own stems (tab aligner, flac) + the htdemucs / htdemucs_6s ensemble (mixer${ENSEMBLE_CHORDS === '6s' ? "; chords on htdemucs_6s' own stems" : ', chords'})`
+              : `ensemble of htdemucs + htdemucs_6s (both stem sets), one htdemucs-rs run, shifts ${ENSEMBLE_SHIFTS}, 4-stem as flac`
+            : `htdemucs_6s (mixer, chords) + htdemucs (tab aligner)${SEPARATOR === 'htdemucs-rs' ? ', split by htdemucs-rs, 4-stem as flac' : ''}`,
+      demucsDevice: SEPARATOR === 'demucs' ? 'mps' : `${SEPARATOR === 'htdemucs-rs-kimmega' && process.platform === 'darwin' ? 'metal' : 'cpu'} (${SEPARATOR})`,
       demucsShifts: DEMUCS_SHIFTS,
       demucsSeed: DEMUCS_SEED,
       audioEnvLock: lockOf(AUDIO_REQUIREMENTS),
@@ -56,7 +63,9 @@ export function stemsDevice(id?: string): string | null {
   if (!id) return null;
   const dev = (f: string) => {
     try {
-      return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).device as string) ?? null : null;
+      if (!existsSync(f)) return null;
+      const j = JSON.parse(readFileSync(f, 'utf8'));
+      return j.device ? `${j.device}${j.separator && j.separator !== 'demucs' ? ` (${j.separator})` : ''}` : null;
     } catch {
       return null;
     }
@@ -77,6 +86,6 @@ export const NONDETERMINISM = [
   'Demucs averages 2 time-shifted passes with its random generators seeded (scripts/demucs_seeded.py), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).',
   'Recordings are downloaded again only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have another sha256 (checked against the recipe; verify says so).',
   'Songsterr and flat.io serve only their latest revision, and UG sheets can be edited: the build checks the revision and the content hash against the recipe but cannot fetch an older one.',
-  'ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording and encodes the 4-stem mp3s and a requester file.',
+  `ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording${STEM4_EXT === 'mp3' ? ' and encodes the 4-stem mp3s' : ''} and a requester file.`,
   'The Python environments are pinned exactly (Python 3.11.17, scripts/requirements-*.txt), but compiled wheels can still differ between CPU architectures.',
 ];
