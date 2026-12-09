@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Score } from '../src/lib/flat';
-import { cleanSearchQueries, extractSongImageVideoId, parseSongsterrVideoPoints } from './sources';
+import { cleanSearchQueries, extractSongImageVideoId, parseLrc, parseSongsterrVideoPoints } from './sources';
 import { videoPointsToNoteSync } from './pipeline/build';
 
 describe('cleanSearchQueries', () => {
@@ -68,5 +68,16 @@ describe('parseSongsterrVideoPoints & videoPointsToNoteSync', () => {
     expect(sync!.bars).toEqual([1, 3.4, 5.8, 8.2]);
     expect(sync!.secondsPerBeat).toBeCloseTo(0.6, 3);
     expect(sync!.times).toEqual([1, 2.2, 3.4, 7]);
+  });
+});
+
+describe('parseLrc', () => {
+  it('parses synced LRC timestamps and drops blank instrumental spacer lines', () => {
+    const raw = `[01:18.78] 胸がはち切れそうで\n[01:23.65] \n[01:27.26] One word from you and I would`;
+    const lines = parseLrc(raw, 278);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toEqual({ start: 78.78, end: 83.6, text: '胸がはち切れそうで' });
+    expect(lines[1].start).toBeCloseTo(87.26, 2);
+    expect(lines[1].text).toBe('One word from you and I would');
   });
 });

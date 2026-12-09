@@ -364,3 +364,136 @@ export async function songsterrVideoPoints(id: number, revisionId: number | stri
     }
   });
 }
+
+/* ---------------- LRCLIB (open, zero-scraping synced lyrics) ---------------- */
+
+export interface LrcLineRaw {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface LrcResult {
+  source: 'lrclib';
+  matched: string;
+  durationSec: number | null;
+  lines: LrcLineRaw[];
+}
+
+const LRC_TAG = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]/g;
+const LRC_UA = 'Fretboard/1.0 (https://fretboard.iiviie.dev)';
+
+/** Parse LRC-formatted timestamped text (`[mm:ss.xx] line`) into sorted `[start, end, text]` entries. */
+export function parseLrc(lrcText: string, durationSec?: number | null): LrcLineRaw[] {
+  const raw: { t: number; text: string }[] = [];
+  for (const line of lrcText.split(/\r?\n/)) {
+    LRC_TAG.lastIndex = 0;
+    const times: number[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = LRC_TAG.exec(line))) times.push(Number(m[1]) * 60 + Number(m[2]));
+    if (!times.length) continue;
+    const text = line.replace(LRC_TAG, '').trim();
+    for (const t of times) raw.push({ t, text });
+  }
+  raw.sort((a, b) => a.t - b.t);
+  const out: LrcLineRaw[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const { t, text } = raw[i];
+    if (!text) continue;
+    const nextT = i + 1 < raw.length ? raw[i + 1].t : durationSec && durationSec > t ? durationSec : t + 4.5;
+    let end = Math.min(Math.max(t + 0.6, nextT - 0.05), t + 9.0);
+    if (durationSec && durationSec > t + 0.2) end = Math.min(end, durationSec);
+    if (end > t + 0.15) out.push({ start: Math.round(t * 1000) / 1000, end: Math.round(end * 1000) / 1000, text });
+  }
+  return out;
+}
+
+const normWords = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Fetch time-synced lyrics live from LRCLIB (lrclib.net, open-source REST API, zero scraping).
+ * Never stored in the repo; duration-checked against the recording when known.
+ */
+export async function lrclibLyrics(artist: string, song: string, durationSec?: number | null): Promise<LrcResult | null> {
+  const a0 = artist.trim();
+  const s0 = song.trim();
+  if (!s0) return null;
+  const durKey = durationSec && Number.isFinite(durationSec) ? Math.round(durationSec) : '';
+  return cached(`lrclib:${a0.toLowerCase()}|${s0.toLowerCase()}|${durKey}`, async () => {
+    const fetchLrc = async (url: string): Promise<any> => {
+      const res = await fetch(url, { headers: { 'User-Agent': LRC_UA, Accept: 'application/json' } });
+      if (!res.ok) return null;
+      return res.json();
+    };
+    const okDur = (cand: any) => !durationSec || !cand?.duration || Math.abs(Number(cand.duration) - durationSec) <= 14;
+    const cleanA = a0.replace(FEAT_TAIL, '').trim();
+    const cleanS = s0.replace(PAREN_NOISE, ' ').replace(FEAT_TAIL, '').replace(/\s+/g, ' ').trim();
+    const genericA = !cleanA || GENERIC_ARTIST.test(cleanA);
+
+    // 1. Exact /api/get when we have a real artist name
+    if (!genericA) {
+      const q = new URLSearchParams({ artist_name: cleanA, track_name: cleanS });
+      const exact = await fetchLrc(`https://lrclib.net/api/get?${q}`).catch(() => null);
+      if (exact?.syncedLyrics && okDur(exact)) {
+        const lines = parseLrc(String(exact.syncedLyrics), durationSec ?? (Number(exact.duration) || null));
+        if (lines.length >= 2) {
+          return {
+            source: 'lrclib' as const,
+            matched: `${exact.artistName ?? cleanA} – ${exact.trackName ?? cleanS}`,
+            durationSec: typeof exact.duration === 'number' ? exact.duration : null,
+            lines,
+          };
+        }
+      }
+    }
+
+    // 2. Fallback /api/search using cleaned queries (handles movie prefixes, punctuation, artist variants)
+    const queries = cleanSearchQueries(a0, s0);
+    const tWords = new Set(normWords(cleanS.replace(/^.+?\s+[-–—]\s+/, '')).split(' ').filter(Boolean));
+    const aWords = new Set(normWords(cleanA).split(' ').filter(Boolean));
+
+    for (const qStr of queries.slice(0, 2)) {
+      const arr = await fetchLrc(`https://lrclib.net/api/search?${new URLSearchParams({ q: qStr })}`).catch(() => null);
+      if (!Array.isArray(arr) || !arr.length) continue;
+      let best: { cand: any; score: number } | null = null;
+      for (const cand of arr) {
+        if (!cand?.syncedLyrics) continue;
+        const ctWords = new Set(normWords(String(cand.trackName ?? '')).split(' ').filter(Boolean));
+        if (!tWords.size || !ctWords.size) continue;
+        const tHit = [...tWords].filter((w) => ctWords.has(w)).length;
+        const tOverlap = tHit / Math.max(1, new Set([...tWords, ...ctWords]).size);
+        if (tOverlap < 0.45) continue;
+        let sc = tOverlap * 10;
+        if (!genericA && aWords.size) {
+          const caWords = new Set(normWords(String(cand.artistName ?? '')).split(' ').filter(Boolean));
+          const aHit = [...aWords].filter((w) => caWords.has(w)).length;
+          sc += aHit ? (aHit / Math.max(1, new Set([...aWords, ...caWords]).size)) * 5 : -3;
+        }
+        if (durationSec && typeof cand.duration === 'number') {
+          const diff = Math.abs(cand.duration - durationSec);
+          if (diff > 18) continue;
+          sc -= diff * 0.35;
+        }
+        if (!best || sc > best.score) best = { cand, score: sc };
+      }
+      if (best && best.score >= 4) {
+        const lines = parseLrc(String(best.cand.syncedLyrics), durationSec ?? (Number(best.cand.duration) || null));
+        if (lines.length >= 2) {
+          return {
+            source: 'lrclib' as const,
+            matched: `${best.cand.artistName ?? ''} – ${best.cand.trackName ?? ''}`.replace(/^\s*–\s*|\s*–\s*$/g, ''),
+            durationSec: typeof best.cand.duration === 'number' ? best.cand.duration : null,
+            lines,
+          };
+        }
+      }
+    }
+    return null;
+  });
+}

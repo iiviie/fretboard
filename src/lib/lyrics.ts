@@ -91,3 +91,135 @@ export function lyricAt(lines: LyricLine[], t: number): { line: number; word: nu
   });
   return { line, word };
 }
+
+/* ---------------- LRCLIB & sheet lyric reconciliation ---------------- */
+
+export interface RawSyncedLine {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const normLine = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** Convert raw `[start, end, text]` LRCLIB lines into Fretboard's word-timed `LyricLine[]`. */
+export function lrcToLyricLines(
+  raw: RawSyncedLine[],
+  opts: { offsetSec?: number; scale?: number; sectionAt?: (t: number) => string } = {},
+): LyricLine[] {
+  const offset = opts.offsetSec ?? 0;
+  const scale = opts.scale ?? 1;
+  const out: LyricLine[] = [];
+  for (const r of raw) {
+    const text = r.text.trim();
+    if (!text) continue;
+    const start = Math.max(0, r.start * scale + offset);
+    const end = Math.max(start + 0.35, r.end * scale + offset);
+    const tokens = text.split(/\s+/).filter(Boolean);
+    if (!tokens.length) continue;
+    const weights = tokens.map((tok) => Math.max(2, tok.replace(/[^\p{L}\p{N}]/gu, '').length || tok.length));
+    const totalW = weights.reduce((a, b) => a + b, 0);
+    const span = Math.max(0.25, end - start);
+    let acc = 0;
+    const words: TimedWord[] = tokens.map((tok, idx) => {
+      const t = start + (span * acc) / totalW;
+      acc += weights[idx];
+      return { text: tok, t: Math.round(t * 1000) / 1000 };
+    });
+    for (let k = 1; k < words.length; k++) words[k].t = Math.max(words[k].t, words[k - 1].t + 0.05);
+    out.push({
+      section: opts.sectionAt ? opts.sectionAt(start) : '',
+      start: Math.round(start * 1000) / 1000,
+      end: Math.round(end * 1000) / 1000,
+      words,
+    });
+  }
+  return out;
+}
+
+/**
+ * Estimate a global offset (seconds) between LRCLIB lines and chord-synced sheet lines by
+ * matching overlapping lyric text. Catches extra/trimmed intros on YouTube/SoundCloud uploads.
+ */
+export function estimateLyricOffset(lrc: RawSyncedLine[], sheet: LyricLine[]): { offsetSec: number; matched: number } {
+  if (!lrc.length || !sheet.length) return { offsetSec: 0, matched: 0 };
+  const sheetNorms = sheet.map((l) => ({
+    start: l.start,
+    words: new Set(normLine(l.words.map((w) => w.text).join(' ')).split(' ').filter((w) => w.length >= 2)),
+  }));
+  const diffs: number[] = [];
+  for (const r of lrc) {
+    const lw = new Set(normLine(r.text).split(' ').filter((w) => w.length >= 2));
+    if (lw.size < 2) continue;
+    let best: { diff: number; overlap: number } | null = null;
+    for (const s of sheetNorms) {
+      if (s.words.size < 2) continue;
+      let hit = 0;
+      for (const w of lw) if (s.words.has(w)) hit++;
+      const overlap = hit / Math.max(1, new Set([...lw, ...s.words]).size);
+      if (overlap < 0.55) continue;
+      const diff = s.start - r.start;
+      if (Math.abs(diff) > 12) continue;
+      if (!best || overlap > best.overlap || (overlap === best.overlap && Math.abs(diff) < Math.abs(best.diff))) {
+        best = { diff, overlap };
+      }
+    }
+    if (best) diffs.push(best.diff);
+  }
+  if (diffs.length < 3) return { offsetSec: 0, matched: diffs.length };
+  diffs.sort((a, b) => a - b);
+  const q1 = diffs[Math.floor(diffs.length * 0.25)];
+  const med = diffs[Math.floor(diffs.length * 0.5)];
+  const q3 = diffs[Math.floor(diffs.length * 0.75)];
+  // Only shift when matched lines tightly agree (IQR <= 1.8s) and offset is meaningful (>= 0.4s)
+  if (q3 - q1 > 1.8 || Math.abs(med) < 0.4) return { offsetSec: 0, matched: diffs.length };
+  return { offsetSec: Math.round(med * 100) / 100, matched: diffs.length };
+}
+
+/**
+ * Reconcile live LRCLIB vocal-timed lyrics with chord-sheet lyrics:
+ * - Uses LRCLIB's real vocal timestamps (adjusted by vocal-measured or sheet-estimated offset)
+ *   so lyrics don't drift off the voice, don't break on "[Chorus x2]", and work even on Songsterr
+ *   tabs with no linked chord sheet.
+ * - Inherits section names ("Verse 1", "Chorus", …) from the sheet when available.
+ * - Falls back seamlessly to sheet lyrics whenever LRCLIB has no match.
+ */
+export function reconcileLyrics(
+  lrc: RawSyncedLine[] | null | undefined,
+  sheet: LyricLine[] | null | undefined,
+  opts: { offsetSec?: number; scale?: number; sectionAt?: (t: number) => string } = {},
+): { lines: LyricLine[]; source: 'lrclib' | 'reconciled' | 'sheet'; offsetSec: number } {
+  const hasLrc = !!lrc && lrc.length >= 2;
+  const hasSheet = !!sheet && sheet.length > 0;
+  if (!hasLrc) return { lines: hasSheet ? sheet! : [], source: 'sheet', offsetSec: 0 };
+
+  const offset =
+    opts.offsetSec !== undefined
+      ? opts.offsetSec
+      : hasSheet
+        ? estimateLyricOffset(lrc!, sheet!).offsetSec
+        : 0;
+
+  const sectionFromSheet = (t: number): string => {
+    if (opts.sectionAt) {
+      const s = opts.sectionAt(t);
+      if (s) return s;
+    }
+    if (!hasSheet) return '';
+    let label = '';
+    for (const l of sheet!) {
+      if (l.start <= t + 0.5 && l.section) label = l.section;
+      else if (l.start > t + 0.5) break;
+    }
+    return label;
+  };
+
+  const lines = lrcToLyricLines(lrc!, { offsetSec: offset, scale: opts.scale ?? 1, sectionAt: sectionFromSheet });
+  return { lines, source: hasSheet ? 'reconciled' : 'lrclib', offsetSec: offset };
+}

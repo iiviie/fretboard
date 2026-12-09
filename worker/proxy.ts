@@ -5,7 +5,7 @@
  * that failed only 10 minutes). Large answers (a score, a Songsterr part) are passed through as
  * text, never parsed and written out again: the free plan gives a request 10 ms of CPU.
  */
-import { flatScoreText, getTab, HttpError, search, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { flatScoreText, getTab, HttpError, lrclibLyrics, search, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
 import { trimHits } from '../src/lib/related';
 import { isUgUrl, normalizeUgUrl } from '../src/lib/ugUrl';
 import { related, relatedKey, relatedQuery } from '../server/related';
@@ -55,6 +55,21 @@ export function proxied(u: URL): Proxied | Response | null {
         load: async () => {
           const r = await related(a.artist, a.song);
           return { text: JSON.stringify(r), ttl: r.partial ? PARTIAL : DAY };
+        },
+      };
+    }
+    case '/api/lyrics': {
+      const song = (u.searchParams.get('song') ?? '').trim();
+      const artist = (u.searchParams.get('artist') ?? '').trim();
+      if (!song) return error(400, 'Missing song');
+      const rawDur = u.searchParams.get('duration');
+      const dur = rawDur !== null && rawDur !== '' && Number.isFinite(Number(rawDur)) ? Math.round(Number(rawDur)) : undefined;
+      return {
+        key: `lyrics?${qs({ artist: artist.toLowerCase(), song: song.toLowerCase(), dur })}`,
+        ttl: DAY,
+        load: async () => {
+          const r = await lrclibLyrics(artist, song, dur ?? null);
+          return { text: JSON.stringify(r ?? { source: 'none', lines: [] }), ttl: r ? DAY : PARTIAL };
         },
       };
     }

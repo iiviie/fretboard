@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
 import { refuse, songsApi } from './songs/routes';
 import { promoting } from './songs/promote';
-import { flatScore, getTab, HttpError, search, songsterr, songsterrHits, songsterrSearch, youtube } from './sources';
+import { flatScore, getTab, HttpError, lrclibLyrics, search, songsterr, songsterrHits, songsterrSearch, youtube } from './sources';
 import { related, relatedQuery } from './related';
 import { trimHits } from '../src/lib/related';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
@@ -53,6 +53,14 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       // A song's other views (UG chords / tab / bass / ukulele, the Songsterr transcription) and its tempo.
       const { artist, song } = relatedQuery(u.searchParams.get('artist'), u.searchParams.get('song'));
       return send(res, 200, await related(artist, song));
+    }
+    if (u.pathname === '/api/lyrics') {
+      const song = (u.searchParams.get('song') ?? '').trim();
+      const artist = (u.searchParams.get('artist') ?? '').trim();
+      if (!song) return send(res, 400, { error: 'Missing song' });
+      const rawDur = u.searchParams.get('duration');
+      const dur = rawDur !== null && rawDur !== '' && Number.isFinite(Number(rawDur)) ? Number(rawDur) : null;
+      return send(res, 200, (await lrclibLyrics(artist, song, dur)) ?? { source: 'none', lines: [] });
     }
     if (u.pathname === '/api/songsterr/hits') {
       // Songsterr's search with each song's parts: the search page matches its rows as /api/related does.

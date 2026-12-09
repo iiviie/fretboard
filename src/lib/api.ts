@@ -41,3 +41,17 @@ export const fetchRelated = (artist: string, song: string, signal?: AbortSignal)
 
 /** Songsterr's search hits with each song's parts (names, instruments, views), for matching a search row the way /api/related does. */
 export const songsterrHits = (q: string, signal?: AbortSignal) => get<SongsterrHit[]>(`/api/songsterr/hits?q=${encodeURIComponent(q)}`, signal);
+
+export interface SyncedLyricsResponse {
+  source: 'lrclib' | 'none';
+  matched?: string;
+  durationSec?: number | null;
+  lines: { start: number; end: number; text: string }[];
+}
+
+/** Live time-synced lyrics from LRCLIB (matched to artist, title and recording duration). */
+export const fetchLyrics = (artist: string, song: string, duration?: number | null, signal?: AbortSignal) => {
+  const qs = new URLSearchParams({ artist, song });
+  if (duration && Number.isFinite(duration)) qs.set('duration', String(Math.round(duration)));
+  return get<SyncedLyricsResponse>(`/api/lyrics?${qs.toString()}`, signal);
+};

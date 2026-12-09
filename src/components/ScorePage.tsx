@@ -20,7 +20,8 @@ import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSongSync } from './recording';
-import { lineAt, lyricAt, type LyricLine } from '../lib/lyrics';
+import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
+import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
 import { END_SLACK, loopWraps, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
 import { useClickNotDrag } from './clicks';
@@ -211,12 +212,47 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   /* ---------- the song's chord sheet on the same recording: its words, chords and key ---------- */
   const chordsHref = entry?.views.find((v) => v.label === 'chords')?.href;
   const { sheet, state: sheetState } = useChordSheet(entry, !!synced.track, (shownState.pending || synced.state.kind === 'loading') && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords));
-  // The words without a sheet's header, notes and chord definitions (display only, as on the chords page).
-  const lyrics = useMemo(() => {
+
+  // Live synced lyrics from LRCLIB (reconciled with the chord sheet + recording duration so lyrics
+  // lock to actual vocals and still appear on Songsterr tabs with no linked chord sheet).
+  const [lrc, setLrc] = useState<SyncedLyricsResponse | null>(null);
+  useEffect(() => {
+    if (!synced.track || !title) {
+      setLrc(null);
+      return;
+    }
+    const ctl = new AbortController();
+    fetchLyrics(artist, title, synced.track.duration, ctl.signal)
+      .then((res) => !ctl.signal.aborted && setLrc(res.source === 'lrclib' && res.lines.length >= 2 ? res : null))
+      .catch(() => !ctl.signal.aborted && setLrc(null));
+    return () => ctl.abort();
+  }, [synced.track?.id, artist, title, synced.track?.duration]);
+
+  // Where the chord sheet's sections start in the recording (a tab has none of its own, mostly).
+  const sheetSections = useMemo(() => (sheet ? sectionTimes(sheet.song.sections, sheet.sync.changes) : []), [sheet]);
+  const sectionAtTime = useCallback(
+    (t: number) => {
+      let label: string | null = null;
+      for (const sct of sheetSections) if (sct.t <= t + 1e-3) label = sct.label;
+      return label;
+    },
+    [sheetSections],
+  );
+
+  // The words without a sheet's header, notes and chord definitions (display only, as on the chords page),
+  // reconciled with LRCLIB's vocal-timed lyrics when available.
+  const sheetOnlyLyrics = useMemo(() => {
     if (!sheet) return null;
     const played = new Set(chordSequence(sheet.song.sections).map((c) => c.id));
     return sheetLyrics(displaySections(sheet.song.sections, played).shown, sheet.sync.changes);
   }, [sheet]);
+  const lyricsInfo = useMemo(() => {
+    const rec = reconcileLyrics(lrc?.lines ?? null, sheetOnlyLyrics, {
+      sectionAt: (t) => sectionAtTime(t) ?? '',
+    });
+    return rec.lines.length ? rec : null;
+  }, [lrc, sheetOnlyLyrics, sectionAtTime]);
+  const lyrics = lyricsInfo?.lines ?? null;
   // The sheet's chords at sounding pitch (its capo undone, moved to the recording as the chords page
   // moves them, nothing else): the tab is at real pitch.
   const marks = useMemo(() => {
@@ -238,17 +274,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const lyricsOn = prefs.lyrics && lyricsKnown;
   // For checking the words' timing from the console while developing (times only).
   if (import.meta.env.DEV) Object.assign(window, { __lyr: lyrics?.map((l) => ({ start: l.start, end: l.end, section: l.section })) ?? null });
-
-  // Where the chord sheet's sections start in the recording (a tab has none of its own, mostly).
-  const sheetSections = useMemo(() => (sheet ? sectionTimes(sheet.song.sections, sheet.sync.changes) : []), [sheet]);
-  const sectionAtTime = useCallback(
-    (t: number) => {
-      let label: string | null = null;
-      for (const sct of sheetSections) if (sct.t <= t + 1e-3) label = sct.label;
-      return label;
-    },
-    [sheetSections],
-  );
   const sectionAtBar = useCallback(
     (b: number) => {
       if (score.sections?.length) {
