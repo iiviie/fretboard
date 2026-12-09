@@ -123,6 +123,8 @@ export interface Play {
   displayTranspose?: number;
   /** An unverified recording: why, in words (a requester's that looks like another song says so). */
   recordingWhy?: string;
+  /** Vocal-stem reconciliation against LRCLIB (intro offset, cover tempo scale, or mismatch). */
+  lyricSync?: import('../pipeline/lyricsAlign').LyricSync;
 }
 
 /** What play() reads from the world; tests hand it their own. */
@@ -165,12 +167,14 @@ export async function play(whole: Song, view: 'chords' | 'tab', part: number | u
   const d = detailOf(recipe, report);
   const verdict = d.verdicts[view];
   const why = d.reasons[view];
+  const lyricSync = (report?.stages.recording.measurements as { lyricSync?: Play['lyricSync'] } | undefined)?.lyricSync;
   const base = {
     recording: d.verdicts.recording,
     ...(d.offPitch ? { offPitch: true } : {}),
     ...(d.provenance ? { provenance: d.provenance } : {}),
     ...(view === 'chords' && d.displayTranspose ? { displayTranspose: d.displayTranspose } : {}),
     ...(d.verdicts.recording === 'unverified' ? { recordingWhy: d.reasons.recording } : {}),
+    ...(lyricSync ? { lyricSync } : {}),
   };
   if (!recipe.recording) return { ...base, track: null, sync: null, follow: 'none', why: d.reasons.recording };
   const all = deps.jobs();

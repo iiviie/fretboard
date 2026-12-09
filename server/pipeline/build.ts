@@ -12,6 +12,7 @@ import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } fro
 import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, SEPARATOR, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
 import { flatScore } from '../ug';
 import { songsterrVideoPoints } from '../sources';
+import { measureLyricSync } from './lyricsAlign';
 import { getTab, songsterr } from './net';
 import { PIPELINE, recipeHash, tabKey, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
@@ -807,6 +808,26 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
   const noRec = 'There is no recording to line them up with, so they play with the synth only.';
   // Stems before chords: the chords read their pitch from the harmonic stems.
   await step('stems', haveAudio && !opts.audio, 'No recording to split.', () => stemsStage(ctx));
+  // Reconcile LRCLIB vocal timing against the isolated vocals stem (detects intro offsets, covers,
+  // or mismatched/instrumental cuts without storing any lyric text in the report).
+  if (haveAudio && !opts.audio && stages.stems.status !== 'skipped' && stages.stems.status !== 'fail') {
+    const vocFile = existsSync(stem6File(id, 'vocals')) ? stem6File(id, 'vocals') : existsSync(stem4File(id, 'vocals')) ? stem4File(id, 'vocals') : null;
+    const lyricSync = await measureLyricSync(vocFile, recipe.canonical.artist, recipe.canonical.title, ctx.durationSec).catch(() => null);
+    if (lyricSync) {
+      stages.recording.measurements = { ...stages.recording.measurements, lyricSync };
+      const ok = lyricSync.status === 'matched' || lyricSync.status === 'cover-aligned';
+      stages.recording.gates.push(
+        check(
+          'vocals match lyrics',
+          `${lyricSync.status} (${Math.round(lyricSync.overlap * 100)}% vocal overlap${lyricSync.scale !== 1 ? `, ${(1 / lyricSync.scale).toFixed(2)}× tempo` : ''}${lyricSync.offsetSec ? `, ${lyricSync.offsetSec >= 0 ? '+' : ''}${lyricSync.offsetSec} s` : ''})`,
+          ok ? true : false,
+          'vocals align with LRCLIB',
+          lyricSync.note,
+          'soft',
+        ),
+      );
+    }
+  }
   await step('chords', !!recipe.chords && haveAudio, recipe.chords ? `The chords are here, but not lined up: ${noRec}` : 'No chord sheet for this song.', () => chordsStage(ctx), !!recipe.chords);
   await step('tab', !!recipe.tab && haveAudio, recipe.tab ? `The tab is here, but not lined up: ${noRec}` : 'No tab for this song.', () => tabStage(ctx), !!recipe.tab);
   // The recording's final verdict may rest on the content: an unlisted cut whose chords or tab pass.

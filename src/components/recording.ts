@@ -187,7 +187,19 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   // What a request for this song came to (or a file on its way): the status slot says it while nothing else is said.
   const short = outcome && /YouTube is refusing/.test(outcome) ? 'YouTube is refusing this network · try again later' : outcome?.split(' · ')[0] ?? null;
   const shownWithOutcome = outcome && !shown.status ? { ...shown, status: outcome, statusHint: outcome, statusShort: short, pending: /^sending/.test(outcome) } : shown;
-  return { track, sync, status, state, shown: shownWithOutcome, entry: match?.entry ?? null, pinned: !!match?.pinned, lineUp, addRecording, error: state.kind === 'error' ? state.message : null };
+  return {
+    track,
+    sync,
+    status,
+    state,
+    shown: shownWithOutcome,
+    entry: match?.entry ?? null,
+    pinned: !!match?.pinned,
+    lyricSync: play?.lyricSync ?? null,
+    lineUp,
+    addRecording,
+    error: state.kind === 'error' ? state.message : null,
+  };
 }
 
 export interface Stems {

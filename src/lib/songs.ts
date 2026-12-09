@@ -83,6 +83,16 @@ export interface JobView {
 }
 
 export type Follow = 'synced' | 'beats-unreliable' | 'approx' | 'none';
+export interface LyricSyncInfo {
+  status: 'matched' | 'cover-aligned' | 'instrumental' | 'mismatched';
+  offsetSec: number;
+  scale: number;
+  overlap: number;
+  lift: number;
+  vocalDuty: number;
+  note: string;
+}
+
 export interface Play {
   track: Track | null;
   sync: unknown | null;
@@ -95,6 +105,8 @@ export interface Play {
   provenance?: { kind: 'artist' | 'label' | 'requester' | 'third-party'; uploader: string; file: boolean; channel?: { name: string; provenance: string } };
   displayTranspose?: number;
   recordingWhy?: string;
+  /** Vocal-stem reconciliation against LRCLIB (intro offset, cover tempo scale, or mismatch). */
+  lyricSync?: LyricSyncInfo;
 }
 
 /** Whose upload the recording is, in a few dim words; nothing for the artist's or label's own. */

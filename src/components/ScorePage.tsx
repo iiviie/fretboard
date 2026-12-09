@@ -247,11 +247,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     return sheetLyrics(displaySections(sheet.song.sections, played).shown, sheet.sync.changes);
   }, [sheet]);
   const lyricsInfo = useMemo(() => {
-    const rec = reconcileLyrics(lrc?.lines ?? null, sheetOnlyLyrics, {
+    const ls = synced.lyricSync;
+    // If the build detected an instrumental karaoke track or vocals that don't match LRCLIB,
+    // prefer the sheet's own chord-anchored lyrics rather than misplacing LRCLIB text.
+    const usableLrc = ls && (ls.status === 'instrumental' || ls.status === 'mismatched') ? null : lrc?.lines ?? null;
+    const rec = reconcileLyrics(usableLrc, sheetOnlyLyrics, {
+      ...(ls && (ls.status === 'matched' || ls.status === 'cover-aligned') ? { offsetSec: ls.offsetSec, scale: ls.scale } : {}),
       sectionAt: (t) => sectionAtTime(t) ?? '',
     });
     return rec.lines.length ? rec : null;
-  }, [lrc, sheetOnlyLyrics, sectionAtTime]);
+  }, [lrc, sheetOnlyLyrics, sectionAtTime, synced.lyricSync]);
   const lyrics = lyricsInfo?.lines ?? null;
   // The sheet's chords at sounding pitch (its capo undone, moved to the recording as the chords page
   // moves them, nothing else): the tab is at real pitch.
