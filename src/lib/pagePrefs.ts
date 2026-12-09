@@ -17,6 +17,8 @@ export interface Prefs {
   countIn: boolean;
   /** What plays: the real recording (when found) or the built-in synth band. */
   sound: 'recording' | 'synth';
+  /** Play the sheet's synth guitar over the recording's stems (muting the original guitar stem). */
+  synthGuitar: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -34,6 +36,7 @@ export const DEFAULT_PREFS: Prefs = {
   loop: false,
   countIn: false,
   sound: 'recording',
+  synthGuitar: false,
 };
 
 
@@ -47,9 +50,11 @@ export interface ScorePrefs {
   lyrics: boolean;
   /** Four clicks before the synth starts (off: Play starts it at once). */
   countIn: boolean;
+  /** Play the tab's synth guitar over the recording's stems (muting the matched stem). */
+  synthGuitar: boolean;
 }
 
 
 /** A tab page's settings before any are changed: the synth starts at once (no count-in). */
-export const SCORE_DEFAULTS: ScorePrefs = { bpm: null, click: false, sound: 'recording', chords: true, lyrics: true, countIn: false };
+export const SCORE_DEFAULTS: ScorePrefs = { bpm: null, click: false, sound: 'recording', chords: true, lyrics: true, countIn: false, synthGuitar: false };
 

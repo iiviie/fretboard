@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
@@ -365,6 +365,28 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // outside the tab) plays on from there instead of bouncing back.
   // Ran over, not jumped (see loopWraps): a seek in between is a jump, anything else is playback.
   const prevT = useRef<{ t: number; seeks: number } | null>(null);
+  // Synth guitar over backing: plays the tab's exact Karplus-Strong notes locked to rec.now()
+  // while muting the matched stem (guitar, or vocals on a vocal-melody arrangement) so what you
+  // see on the tab is literally what you hear over the band.
+  const synthGuitarOn = useRec && !!clock && rec.stems.active && !!prefs.synthGuitar;
+  const targetStem = score.melody === 'voice' ? 'vocals' : 'guitar';
+  const prevStemOn = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!rec.stems.active) return;
+    if (synthGuitarOn) {
+      if (prevStemOn.current === null) prevStemOn.current = rec.stems.mix.on[targetStem];
+      if (rec.stems.mix.on[targetStem]) rec.stems.toggle(targetStem);
+    } else if (prevStemOn.current !== null) {
+      if (prevStemOn.current && !rec.stems.mix.on[targetStem]) rec.stems.toggle(targetStem);
+      prevStemOn.current = null;
+    }
+  }, [synthGuitarOn, rec.stems.active, targetStem]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const lastPlucked = useRef<{ idx: number; seeks: number }>({ idx: -1, seeks: -1 });
+  useEffect(() => {
+    if (!rec.playing || !synthGuitarOn) lastPlucked.current = { idx: -1, seeks: -1 };
+  }, [rec.playing, synthGuitarOn]);
+
   useFrames(useRec && rec.playing, () => {
     if (!clock) return;
     const t = rec.now();
@@ -377,7 +399,40 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       const back = clock.toTime(loop.from) - 0.05;
       rec.seek(back);
       prevT.current = { t: back, seeks: rec.seeks() };
+      lastPlucked.current = { idx: -1, seeks: rec.seeks() };
       return;
+    }
+    if (synthGuitarOn && eventTimes) {
+      const lp = lastPlucked.current;
+      // Find the latest sounding note whose time <= t + 0.02s
+      let lo = 0;
+      let hi = sounding.length - 1;
+      let cur = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (eventTimes[sounding[mid].i] <= t + 0.02) {
+          cur = mid;
+          lo = mid + 1;
+        } else hi = mid - 1;
+      }
+      if (lp.seeks !== seeks || cur < lp.idx) {
+        lastPlucked.current = { idx: cur, seeks };
+      } else if (cur > lp.idx) {
+        const from = Math.max(lp.idx + 1, cur - 3);
+        const ctxA = audio();
+        const at = ctxA.currentTime + 0.01;
+        for (let k = from; k <= cur; k++) {
+          const ev = sounding[k].e;
+          if (Math.abs(t - eventTimes[sounding[k].i]) > 0.25) continue;
+          const durSec = Math.max(0.18, Math.min(2.5, (ev.dur * (sync?.secondsPerBeat ?? 0.5)) / Math.max(0.25, rec.rate)));
+          ev.notes.forEach((n, ni) => {
+            if (n.tied) return;
+            const midi = score.tuning[n.string] + n.fret;
+            if (Number.isFinite(midi)) pluck(midi, at + ni * 0.012, durSec, 0.22);
+          });
+        }
+        lastPlucked.current = { idx: cur, seeks };
+      }
     }
     showTime(t);
   });
@@ -711,15 +766,53 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
   const statusShown = prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
 
-  // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, and the tuning only when it isn't standard.
+  const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
+  const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
+  const activeBarShare = useMemo(() => {
+    if (!score.measures.length) return 1;
+    const activeBars = score.measures.filter((m) => m.events.some((e) => !e.rest)).length;
+    return activeBars / score.measures.length;
+  }, [score.measures]);
+
+  // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, what
+  // part/arrangement you're looking at, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
   const key = sheet?.song.key ? transposeKey(sheet.song.key, sheet.sounding) : null;
   // Spelled as chord sheets spell tunings (Eb, not D#), as the chords page shows them.
   const tuning = score.tuning.map((m) => pcName(m, true)).join(' ');
+  const partFact = score.melody === 'voice'
+    ? (
+        <Hint key="role" text="A guitar arrangement of the sung melody (not a backing rhythm guitar track)." side="bottom">
+          <span>melody arrangement</span>
+        </Hint>
+      )
+    : partNow && activeBarShare < 0.55
+      ? (
+          <Hint key="role" text={`This track (${partNow}) only plays in ${Math.round(activeBarShare * 100)}% of bars — empty bars are where this guitar rests. Switch parts in the rail or open chords for the whole song.`} side="bottom">
+            <span>{partNow} · {Math.round(activeBarShare * 100)}% of bars</span>
+          </Hint>
+        )
+      : partNow || null;
+  const lyricSyncFact =
+    synced.lyricSync?.status === 'cover-aligned'
+      ? (
+          <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
+            <span>lyrics reconciled to vocals</span>
+          </Hint>
+        )
+      : synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched')
+        ? (
+            <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
+              <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ from lyrics'}</span>
+            </Hint>
+          )
+        : null;
   const facts = [
+    partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     useRec && sync ? `${Math.round(sheet?.sync.tempo ?? 60 / sync.secondsPerBeat)} bpm` : `${bpm} bpm`,
     useRec && shownState.meta,
+    lyricSyncFact,
     (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
@@ -792,8 +885,6 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           loop: loop ? { from: loop.from / score.totalBeats, to: loop.to / score.totalBeats } : null,
         };
 
-  const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
-  const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
   // A catalog song's parts: the one its tab was lined up with first (the others are placed on its bar grid).
   const picks = useMemo(() => {
     const all = (score.tracks ?? []).map((t, k) => ({ index: t.index, name: parts[k] }));
@@ -869,6 +960,14 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
         {recRows && <Mixer stems={rec.stems} waiting={!recOn} />}
+        {useRec && rec.stems.active && (
+          <Row
+            label="synth guitar"
+            hint={`Mutes the recording’s ${targetStem} stem and plays this tab’s exact synth notes in time with the band, so what you see is what you hear.`}
+          >
+            <Switch label="Synth guitar over backing" on={!!prefs.synthGuitar} onChange={(v) => set('synthGuitar', v)} />
+          </Row>
+        )}
         {!recRows && recPending && <MixPending />}
         {!recRows && !recPending && (
           <>
@@ -925,7 +1024,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         )}
         <p className="facts">
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
-          {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.join(' · ')}
+          {dragging ? (
+            <span className="drop-note">{DROP_WORDS}</span>
+          ) : (
+            facts.map((f, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                {f}
+              </Fragment>
+            ))
+          )}
           {!dragging && statusShown && <StatusNote shown={statusShown} />}
           {!dragging && !recOn && !statusShown && <span> · synth plays the tab in time</span>}
         </p>

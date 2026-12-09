@@ -343,8 +343,28 @@ function SongView({ song, href }: { song: Song; href: string }) {
     rec.pause();
   }, [useRec]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Synth guitar over backing: mutes the recording's guitar stem and strums the exact chords on
+  // screen locked to rec.now() so you hear the sheet's chords in pitch with the real band.
+  const synthGuitarOn = useRec && !!sync && rec.stems.active && !!prefs.synthGuitar && !isTabSong;
+  const prevGuitarOn = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!rec.stems.active) return;
+    if (synthGuitarOn) {
+      if (prevGuitarOn.current === null) prevGuitarOn.current = rec.stems.mix.on.guitar;
+      if (rec.stems.mix.on.guitar) rec.stems.toggle('guitar');
+    } else if (prevGuitarOn.current !== null) {
+      if (prevGuitarOn.current && !rec.stems.mix.on.guitar) rec.stems.toggle('guitar');
+      prevGuitarOn.current = null;
+    }
+  }, [synthGuitarOn, rec.stems.active]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Follow the recording: chord, beat and strum slot, re-rendering only when one changes.
   const last = useRef('');
+  const lastStrummed = useRef<{ idx: number; slot: number; beat: number }>({ idx: -1, slot: -1, beat: -1 });
+  useEffect(() => {
+    if (!rec.playing || !synthGuitarOn) lastStrummed.current = { idx: -1, slot: -1, beat: -1 };
+  }, [rec.playing, synthGuitarOn]);
+
   const followRecording = useCallback(() => {
     if (!sync) return;
     const t = rec.now();
@@ -358,8 +378,23 @@ function SongView({ song, href }: { song: Song; href: string }) {
       // An unchecked beat grid: no beat or strum markers rather than wrong ones.
       setBeat(p.beat >= 0 && shownState.beats ? p.beat : null);
       setSlot(sl >= 0 && shownState.beats ? sl : null);
+
+      if (synthGuitarOn && idx >= 0) {
+        const notes = seqNotes.current[idx]?.notes;
+        const prev = lastStrummed.current;
+        if (notes?.length) {
+          if (pattern && shownState.beats && sl >= 0 && (sl !== prev.slot || p.beat !== prev.beat || idx !== prev.idx)) {
+            const st = pattern.strokes[sl];
+            if (st && st !== '-') strum(notes, audio().currentTime + 0.01, st);
+            lastStrummed.current = { idx, slot: sl, beat: p.beat };
+          } else if (idx !== prev.idx) {
+            strum(notes, audio().currentTime + 0.01, 'D');
+            lastStrummed.current = { idx, slot: sl, beat: p.beat };
+          }
+        }
+      }
     }
-  }, [sync, rec, phase, song.beatsPerBar, pattern, shownState.beats]);
+  }, [sync, rec, phase, song.beatsPerBar, pattern, shownState.beats, synthGuitarOn]);
   useFrames(useRec && rec.playing, followRecording);
 
   const [playingTab, setPlayingTab] = useState<number | null>(null);
@@ -647,7 +682,17 @@ function SongView({ song, href }: { song: Song; href: string }) {
       </Hint>
     ),
     useRec && sync && shownState.meta,
-    baseShift !== 0 && 'transposed to match the recording',
+    baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`,
+    synced.lyricSync?.status === 'cover-aligned' && (
+      <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
+        <span>cover reconciled</span>
+      </Hint>
+    ),
+    synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched') && (
+      <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
+        <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ'}</span>
+      </Hint>
+    ),
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
     song.difficulty && song.difficulty.toLowerCase(),
@@ -812,6 +857,14 @@ function SongView({ song, href }: { song: Song; href: string }) {
           />
         </Row>
         {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
+        {useRec && sync && rec.stems.active && !isTabSong && (
+          <Row
+            label="synth guitar"
+            hint="Mutes the recording’s guitar stem and strums these exact chords in time with the band, so what you see is what you hear."
+          >
+            <Switch label="Synth guitar over backing" on={!!prefs.synthGuitar} onChange={(v) => set('synthGuitar', v)} />
+          </Row>
+        )}
         {/* Still looking for the recording: hold the mix row's place, so nothing below moves. */}
         {!recRows && recPending && <MixPending />}
         {!recRows && !recPending && (
