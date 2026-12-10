@@ -16,7 +16,7 @@ export interface SongsterrTrack {
 export function songsterrTracks(meta: any): SongsterrTrack[] {
   return (meta?.tracks ?? []).map((t: any, index: number) => ({
     index,
-    name: String(t.name ?? t.instrument ?? `Track ${index + 1}`),
+    name: String((typeof t.name === 'string' && t.name.trim()) || (typeof t.instrument === 'string' && t.instrument.trim()) || `Track ${index + 1}`),
     instrument: String(t.instrument ?? ''),
     vocal: !!t.isVocalTrack || String(t.hash ?? '').startsWith('vocals'),
   }));

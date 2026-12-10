@@ -31,6 +31,8 @@ export interface SwipeHandlers {
   step: (n: number) => void;
   /** Move this many seconds; called at most once an animation frame with what added up. */
   seconds: (s: number) => void;
+  /** Called shortly after a sideways swipe gesture stops (e.g. to commit a coalesced audio seek). */
+  settle?: () => void;
 }
 
 /**
@@ -52,6 +54,15 @@ export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector
     let pending = 0;
     let raf = 0;
     let timer = 0;
+    let settleTimer = 0;
+    const armSettle = () => {
+      clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        settleTimer = 0;
+        flush();
+        h.current.settle?.();
+      }, 150);
+    };
     // Seconds add up between frames and are applied once a frame (a timer stands in when frames
     // are held back, as in a background window), so the audio isn't sought on every event.
     const flush = () => {
@@ -70,6 +81,7 @@ export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector
       if (!out.horizontal) return;
       e.preventDefault();
       flashTimeline();
+      armSettle();
       if (mode === 'notes') {
         if (out.steps) h.current.step(out.steps);
       } else if (out.seconds) {
@@ -86,6 +98,7 @@ export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector
       el.removeEventListener('wheel', on);
       cancelAnimationFrame(raf);
       clearTimeout(timer);
+      clearTimeout(settleTimer);
     };
   }, [root, mode, selector]);
 }

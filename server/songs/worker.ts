@@ -91,10 +91,11 @@ async function main(jobId: string) {
         save(finish(job, Date.now(), now, stageLines(recipe, report), detailOf(recipe, report).fixes));
         return;
       }
-      const differ = was ? (['chords', 'tab', 'recording', 'stems'] as const).filter((k) => was[k] !== now[k]) : [];
-      if (differ.length) {
-        // Like verify: a different result is named, never accepted silently.
-        save(failJob(job, Date.now(), `checked again here, the result differs (${differ.map((k) => `${k} ${was![k]} → ${now[k]}`).join(', ')}) · it won't follow the recording until that's resolved`));
+      // Same or strictly better verdicts (e.g. synced-approx -> synced from cleaner htdemucs-rs
+      // stems) are accepted; any regression is refused and named plainly.
+      const worse = was ? worseVerdicts(was, now) : [];
+      if (worse.length) {
+        save(failJob(job, Date.now(), `checked again here, the result differs (${worse.join(', ')}) · it won't follow the recording until that's resolved`));
         return;
       }
       // The same verdicts, from this cache's own stems: the times those gates judged are the ones to follow here.

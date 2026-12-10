@@ -300,7 +300,15 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const tab = useRef<TabHandle>(null);
   const tape = useRef<TapeHandle>(null);
   const player = useRef<ScorePlayer | null>(null);
-  const playing = useRec ? rec.playing : synthPlaying;
+  /** True when the user chose "record" and the recording/sync is still loading: never fall back to synth silently. */
+  const recordLoading = prefs.sound === 'recording' && !useRec && !free && synced.status !== 'none';
+  const [pendingPlay, setPendingPlay] = useState(false);
+  const pendingPlayRef = useRef(false);
+  const armPendingPlay = useCallback((on: boolean) => {
+    pendingPlayRef.current = on;
+    setPendingPlay(on);
+  }, []);
+  const playing = useRec || free ? rec.playing : recordLoading ? pendingPlay : synthPlaying;
   const live = useRef(false);
   live.current = playing;
 
@@ -508,10 +516,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     if (pos !== null && lead.current?.beat != null && pos >= lead.current.beat) lead.current = null;
     show(scrub.target ?? pos ?? cue);
   });
+  const recMode = useRec || free;
   useEffect(() => {
-    stopSynth();
-    rec.pause();
-  }, [useRec, free]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (recMode) stopSynth();
+    else rec.pause();
+  }, [recMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Cancel any armed recording-play if the user explicitly switches to synth or no recording exists.
+  useEffect(() => {
+    if (prefs.sound === 'synth' || synced.status === 'none') armPendingPlay(false);
+  }, [prefs.sound, synced.status, armPendingPlay]);
 
   /*
    * With the recording, the paused audio is where the page is: every cue (a clicked note, a bar,
@@ -536,6 +550,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
 
   const start = useCallback(
     (beat: number) => {
+      stepped.current = null;
+      // Never start the synth while "record" is selected and still loading: arm play until ready.
+      if (recordLoading) {
+        armPendingPlay(true);
+        return;
+      }
+      if (free) {
+        rec.play();
+        return;
+      }
       // A second of the song first, so you hear where you are. From the very end (the recording
       // ran out), from the cue again rather than the last second over.
       if (useRec && clock) {
@@ -546,13 +570,30 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         rec.play();
       } else {
         lead.current = { beat, time: null };
-        playSynth(beat);
+        playSynth(Math.min(Math.max(0, beat), Math.max(0, score.totalBeats - 0.1)));
       }
     },
-    [useRec, clock, rec, playSynth, inTab],
+    [recordLoading, armPendingPlay, free, useRec, clock, rec, playSynth, inTab, score.totalBeats],
   );
 
+  // If the user hit Play while "record" was still loading, start the recording the moment it's ready.
+  useEffect(() => {
+    if (!pendingPlayRef.current) return;
+    if (useRec && clock && rec.ready) {
+      armPendingPlay(false);
+      start(cue);
+    } else if (free && rec.ready) {
+      armPendingPlay(false);
+      rec.play();
+    }
+  }, [useRec, free, clock, rec.ready, cue, start, rec, armPendingPlay]);
+
   const toggle = useCallback(() => {
+    stepped.current = null;
+    if (recordLoading) {
+      armPendingPlay(!pendingPlayRef.current);
+      return;
+    }
     if (free) {
       // The record on its own: play / pause where it is; the tab's cue stays where you put it.
       if (rec.playing) rec.pause();
@@ -576,12 +617,13 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       }
       if (next !== cue) setCue(next, true);
     } else start(cue);
-  }, [playing, free, useRec, rec, stopSynth, score, start, cue, clock, inTab, barOf, setCue, scrub]);
+  }, [recordLoading, armPendingPlay, playing, free, useRec, rec, stopSynth, score, start, cue, clock, inTab, barOf, setCue, scrub]);
 
   const seek = useCallback(
     (e: ScoreEvent) => {
+      stepped.current = null;
       setCue(e.t);
-      if (playing) {
+      if (playing && !recordLoading) {
         if (useRec && clock) rec.seek(clock.toTime(e.t) - 0.05);
         else playSynth(e.t);
         return;
@@ -592,28 +634,30 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       const t = audio().currentTime + 0.02;
       e.notes.filter((n) => !n.tied).forEach((n) => pluck((score.tuning[n.string] ?? 40) + n.fret, t, 0.45, 1.4));
     },
-    [playing, useRec, clock, rec, playSynth, show, score.tuning],
+    [playing, recordLoading, useRec, clock, rec, playSynth, show, score.tuning, setCue],
   );
 
   // Clicking a chord name, a word or a line of the words jumps to that moment of the recording.
   const seekTime = useCallback(
     (t: number) => {
+      stepped.current = null;
       // The record on its own: a line of the words goes there in the recording.
       if (free) return rec.seek(Math.max(0, t));
       if (!clock) return;
       lead.current = null;
       const beat = Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(t)));
       if (useRec) {
-        rec.seek(Math.max(0, playing ? t - 0.05 : t));
+        const target = Math.max(0, playing ? t - 0.05 : t);
+        rec.seek(target);
         if (inTab(t)) setCue(beat);
-        if (!playing) showTime(t);
+        showTime(target);
         return;
       }
       // The synth plays only the tab: a moment outside it goes to the tab's nearest end.
       setCue(beat);
-      if (playing) playSynth(beat);
+      if (playing && !recordLoading) playSynth(beat);
     },
-    [clock, score, playing, useRec, free, rec, playSynth, inTab, showTime],
+    [clock, score, playing, recordLoading, useRec, free, rec, playSynth, inTab, showTime, setCue],
   );
 
   /** Where the page is now, paused: the recording's position (in the tab or not), or the synth's cue. */
@@ -642,14 +686,15 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     (b: number, leadIn = 0.05, countIn = true, holdLoop = false, scrubbing?: 'drag' | 'swipe') => {
       setCue(b, holdLoop);
       if (useRec && clock) {
-        rec.seek(Math.max(0, clock.toTime(b) - (playing ? leadIn : 0)));
-        if (!playing) show(b, clock.toTime(b));
-      } else if (playing) {
+        const target = Math.max(0, clock.toTime(b) - (playing ? leadIn : 0));
+        rec.seek(target, !!scrubbing);
+        show(b, target);
+      } else if (playing && !recordLoading) {
         if (scrubbing) scrubSynth(b, scrubbing === 'swipe');
         else playSynth(b, countIn);
       }
     },
-    [useRec, clock, rec, playing, show, playSynth, scrubSynth, setCue],
+    [useRec, clock, rec, playing, recordLoading, show, playSynth, scrubSynth, setCue],
   );
 
   const toBar = (d: number) => goBeat(score.measures[Math.max(0, Math.min(score.measures.length - 1, barNow() + d))].start);
@@ -675,7 +720,9 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     step: (n) => {
       let at = posNow();
       const s = stepped.current;
-      if (s && performance.now() - s.at < 400) at = n > 0 ? Math.max(at, s.beat) : Math.min(at, s.beat);
+      // Build consecutive rapid swipe steps directly on the last stepped beat so changing direction
+      // never jumps backwards to a lagging audio clock.
+      if (s && performance.now() - s.at < 400) at = s.beat;
       // Inside a loop, steps stay inside it.
       const b = stepThrough(onsets, at, n, loop?.from ?? -Infinity, loop ? loop.to - 0.01 : Infinity);
       if (b === null) return;
@@ -684,13 +731,19 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       goBeat(b, 0, false, true, 'swipe');
     },
     seconds: (sec) => {
+      stepped.current = null;
+      if (free) {
+        const hi = (rec.duration || Infinity) - 0.05;
+        const t = Math.max(0, Math.min(hi, rec.now() + sec));
+        rec.seek(t, true);
+        return;
+      }
       if (useRec && clock) {
         const lo = loop ? clock.toTime(loop.from) : 0;
         const hi = loop ? clock.toTime(loop.to) - 0.05 : (rec.duration || clock.end + 1) - 0.05;
         const t = Math.max(lo, Math.min(hi, rec.now() + sec));
-        rec.seek(t);
+        rec.seek(t, true);
         if (loop && loopAt === null) setLoopAt(loopBar);
-        if (rec.playing) return;
         if (inTab(t)) setCue(Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(t))), true);
         showTime(t);
         return;
@@ -701,7 +754,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       const b = Math.max(lo, Math.min(hi, posNow() + (sec * bpm) / 60));
       if (loop && loopAt === null) setLoopAt(loopBar);
       setCue(b, true);
-      if (synthPlaying) scrubSynth(b, true);
+      if (synthPlaying && !recordLoading) scrubSynth(b, true);
+    },
+    settle: () => {
+      if (useRec || free) rec.commitSeek();
     },
   });
 
@@ -839,7 +895,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           duration: dur,
           ready: dur > 0,
           at: () => (dur ? rec.now() / dur : 0),
-          seek: (f) => rec.seek(f * dur),
+          seek: (f, scrubbing) => rec.seek(f * dur, !!scrubbing),
+          settle: () => rec.commitSeek(),
           describe: (f) => fmt(f * dur),
           marks: [],
         }
@@ -848,15 +905,18 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           duration: dur,
           ready: dur > 0,
           at: () => (dur ? (placed.current === clock ? rec.now() : clock.toTime(cue)) / dur : 0),
-          seek: (f) => {
+          seek: (f, scrubbing) => {
+            stepped.current = null;
+            lead.current = null;
             const t = f * dur;
-            rec.seek(t);
+            rec.seek(t, !!scrubbing);
             // As a clicked note does: the cue (and a loop with it) moves there, playing or paused;
-            // paused, Play starts from here (a second before it).
+            // dragging before the tab resets the cue to bar 1 so resume never jumps back to an old bar.
             if (inTab(t)) setCue(Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(t))));
-            if (rec.playing) return;
+            else if (t < clock.start) setCue(0);
             showTime(t);
           },
+          settle: () => rec.commitSeek(),
           describe: (f) => {
             const t = f * dur;
             const b = inTab(t) ? barOf(Math.max(0, clock.toBeat(t))) : -1;
@@ -1035,7 +1095,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             ))
           )}
           {!dragging && statusShown && <StatusNote shown={statusShown} />}
-          {!dragging && !recOn && !statusShown && <span> · synth plays the tab in time</span>}
+          {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
         </p>
       </div>
 

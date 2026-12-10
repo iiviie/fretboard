@@ -462,6 +462,17 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
   const handoff = useRef<{ track: string | null; time: number; play: boolean } | null>(null);
   /** Where a swapped-in element should start, and whether it should play, until it has loaded. */
   const carry = useRef<{ time: number; play: boolean } | null>(null);
+  /**
+   * Logical target of an in-flight or throttled seek: `now()` returns this until the element
+   * finishes seeking, so rapid swipes / drags and an immediate Play never read stale `currentTime`.
+   */
+  const seekTarget = useRef<number | null>(null);
+  const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAudioSeek = useRef(0);
+  /** Whether playback should be running (guards against AbortError during rapid seek/swipe). */
+  const wantPlay = useRef(false);
+  /** Monotonic counter so an older aborted play() promise never clears a newer play(). */
+  const playToken = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const gainsRef = useRef(stems.gains);
@@ -469,13 +480,47 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
   const stateRef = useRef(stems.state);
   stateRef.current = stems.state;
 
+  const clearSeekTimer = useCallback(() => {
+    if (seekTimer.current !== null) {
+      clearTimeout(seekTimer.current);
+      seekTimer.current = null;
+    }
+  }, []);
+
+  /** Apply a pending target time to the <audio> element once metadata is loaded. */
+  const applyAudioSeek = useCallback((a: HTMLAudioElement, t: number) => {
+    const clamped = Math.max(0, Number.isFinite(a.duration) && a.duration > 0 ? Math.min(a.duration - 0.01, t) : t);
+    if (a.readyState < 1) {
+      carry.current = { time: clamped, play: carry.current?.play || wantPlay.current || !a.paused };
+      return;
+    }
+    carry.current = null;
+    // If the element is already at `clamped` and not seeking, browsers won't fire 'seeked': clear target now.
+    if (!a.seeking && Math.abs(a.currentTime - clamped) < 0.02) {
+      if (seekTimer.current === null) seekTarget.current = null;
+      lastAudioSeek.current = performance.now();
+      return;
+    }
+    try {
+      a.currentTime = clamped;
+    } catch {
+      carry.current = { time: clamped, play: wantPlay.current || !a.paused };
+    }
+    lastAudioSeek.current = performance.now();
+  }, []);
+
   const play = useCallback(() => {
     const a = elRef.current;
     if (!a) return;
+    wantPlay.current = true;
+    const tok = ++playToken.current;
+    clearSeekTimer();
+    if (seekTarget.current !== null) applyAudioSeek(a, seekTarget.current);
     if (isMulti(a)) {
       try {
         attachGraph(a, gainsRef.current);
-        audioContext();
+        const c = audioContext();
+        if (c.state === 'suspended') void c.resume().catch(() => {});
       } catch (e) {
         // Never play the raw 10-channel file (every part at once, in odd channels): fall back to
         // the plain recording, as when the file itself won't play, and start that instead.
@@ -485,15 +530,28 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
         return;
       }
     } else if (stateRef.current === 'running') audioContext(); // a split is on its way: see split()
-    void a.play().catch(() => setPlaying(false));
-  }, []);
+    setPlaying(true);
+    void a.play().catch((err: unknown) => {
+      if (playToken.current !== tok || elRef.current !== a) return;
+      // A seek right before/during play() can reject with AbortError while the decoder repositions:
+      // keep wantPlay armed so 'seeked' / 'canplay' resumes cleanly instead of stranding playback.
+      const name = err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name) : '';
+      if (name === 'AbortError' && wantPlay.current) return;
+      wantPlay.current = false;
+      setPlaying(false);
+    });
+  }, [applyAudioSeek, clearSeekTimer]);
 
   // One element per source, made and torn down here, so nothing plays or downloads unseen.
   useEffect(() => {
     const h = handoff.current;
     handoff.current = null;
+    clearSeekTimer();
+    seekTarget.current = null;
     if (!actual) {
       elRef.current = null;
+      wantPlay.current = false;
+      playToken.current++;
       setEl(null);
       setPlaying(false);
       return;
@@ -511,46 +569,101 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
     // Same song, new source (the split just finished): pick up where it was, and keep playing
     // if it was, even from 0:00 (play pressed before the old source had moved).
     carry.current = h && h.track === trackId && (h.time > 0 || h.play) ? { time: h.time, play: h.play } : null;
-    if (carry.current) a.currentTime = carry.current.time;
+    if (carry.current) {
+      seekTarget.current = carry.current.time;
+      if (carry.current.play) wantPlay.current = true;
+    }
     elRef.current = a;
     setEl(a);
     // For checking playback from the browser console while developing.
     if (import.meta.env.DEV) (window as unknown as { __rec?: HTMLAudioElement }).__rec = a;
 
-    const on = () => setPlaying(!a.paused);
+    const resumeIfWanted = () => {
+      if (!wantPlay.current || elRef.current !== a || a.ended) return;
+      if (a.paused) {
+        const tok = ++playToken.current;
+        void a.play().catch((err: unknown) => {
+          if (playToken.current !== tok || elRef.current !== a) return;
+          const name = err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name) : '';
+          if (name === 'AbortError' && wantPlay.current) return;
+          wantPlay.current = false;
+          setPlaying(false);
+        });
+      }
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => {
+      // Ignore transient pauses while we're actively resuming after a seek/swap.
+      if (wantPlay.current && a.seeking) return;
+      if (!wantPlay.current || a.ended) setPlaying(false);
+    };
+    const onEnded = () => {
+      wantPlay.current = false;
+      seekTarget.current = null;
+      setPlaying(false);
+    };
     const seeking = () => seekCount.current++;
+    const seeked = () => {
+      // Clear seekTarget once the element has landed where we asked (unless a newer throttled seek is queued).
+      if (seekTimer.current === null && seekTarget.current !== null && Math.abs(a.currentTime - seekTarget.current) < 0.35) {
+        seekTarget.current = null;
+      }
+      resumeIfWanted();
+    };
     const meta = () => {
       setDuration(a.duration || 0);
       const c = carry.current;
-      if (c && Math.abs(a.currentTime - c.time) > 0.05) a.currentTime = c.time;
+      if (c) {
+        const target = Math.max(0, Number.isFinite(a.duration) && a.duration > 0 ? Math.min(a.duration - 0.01, c.time) : c.time);
+        if (Math.abs(a.currentTime - target) > 0.05) a.currentTime = target;
+        if (c.play) wantPlay.current = true;
+      } else if (seekTarget.current !== null && Math.abs(a.currentTime - seekTarget.current) > 0.05) {
+        applyAudioSeek(a, seekTarget.current);
+      }
     };
-    const loaded = () => (carry.current = null);
+    const loaded = () => {
+      carry.current = null;
+      if (seekTimer.current === null && seekTarget.current !== null && Math.abs(a.currentTime - seekTarget.current) < 0.35) {
+        seekTarget.current = null;
+      }
+      resumeIfWanted();
+    };
+    const onTimeUpdate = () => {
+      if (seekTimer.current === null && !a.seeking && seekTarget.current !== null) seekTarget.current = null;
+    };
     const error = () => {
       if (!isMulti(a)) return;
       console.error('Could not play the stems file, using the plain recording', a.error);
       setFailed(multiEls.get(a) ?? null);
     };
     a.addEventListener('seeking', seeking);
-    a.addEventListener('play', on);
-    a.addEventListener('pause', on);
-    a.addEventListener('ended', on);
+    a.addEventListener('seeked', seeked);
+    a.addEventListener('play', onPlay);
+    a.addEventListener('pause', onPause);
+    a.addEventListener('ended', onEnded);
     a.addEventListener('loadedmetadata', meta);
     a.addEventListener('canplay', loaded);
+    a.addEventListener('timeupdate', onTimeUpdate);
     a.addEventListener('error', error);
     if (carry.current?.play) play();
-    // The old element's 'pause' never arrives (its listeners are gone): take the state from this one.
-    setPlaying(!a.paused);
+    else setPlaying(!a.paused);
     return () => {
+      clearSeekTimer();
       const c = carry.current;
+      const curTime = seekTarget.current ?? (c ? c.time : a.currentTime);
       // `!a.paused` is already true while a play() is still starting, so a fresh press counts too.
-      handoff.current = { track: trackId, time: c ? c.time : a.currentTime, play: (c ? c.play : !a.paused) || playWanted.current };
+      handoff.current = { track: trackId, time: curTime, play: (c ? c.play : wantPlay.current || !a.paused) || playWanted.current };
       playWanted.current = false;
+      wantPlay.current = false;
+      playToken.current++;
       a.removeEventListener('seeking', seeking);
-      a.removeEventListener('play', on);
-      a.removeEventListener('pause', on);
-      a.removeEventListener('ended', on);
+      a.removeEventListener('seeked', seeked);
+      a.removeEventListener('play', onPlay);
+      a.removeEventListener('pause', onPause);
+      a.removeEventListener('ended', onEnded);
       a.removeEventListener('loadedmetadata', meta);
       a.removeEventListener('canplay', loaded);
+      a.removeEventListener('timeupdate', onTimeUpdate);
       a.removeEventListener('error', error);
       a.pause();
       graphs.get(a)?.nodes.forEach((n) => n.disconnect());
@@ -570,24 +683,73 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
     if (gr) setGains(gr, g);
   };
 
-  const pause = useCallback(() => elRef.current?.pause(), []);
+  const pause = useCallback(() => {
+    wantPlay.current = false;
+    playToken.current++;
+    clearSeekTimer();
+    const a = elRef.current;
+    if (a && seekTarget.current !== null) applyAudioSeek(a, seekTarget.current);
+    a?.pause();
+    setPlaying(false);
+  }, [applyAudioSeek, clearSeekTimer]);
   /** How many times the position was jumped (every seek, counted when it's asked for, and the element's own 'seeking'). */
   const seekCount = useRef(0);
   const seeks = useCallback(() => seekCount.current, []);
-  const seek = useCallback((t: number) => {
+  /**
+   * Jump to `t` seconds. When `scrubbing` is true (active drag or rapid swipe), updates `now()`
+   * immediately for 60 fps UI feedback while coalescing actual <audio> currentTime writes to ~90 ms
+   * so 10-channel Opus WebM decoding never stalls or aborts playback.
+   */
+  const seek = useCallback(
+    (t: number, scrubbing = false) => {
+      const a = elRef.current;
+      const clamped = Math.max(0, a && Number.isFinite(a.duration) && a.duration > 0 ? Math.min(a.duration - 0.01, t) : t);
+      seekCount.current++;
+      seekTarget.current = clamped;
+      if (!a) return;
+      if (!scrubbing) {
+        clearSeekTimer();
+        applyAudioSeek(a, clamped);
+        return;
+      }
+      const elapsed = performance.now() - lastAudioSeek.current;
+      if (elapsed >= 90) {
+        clearSeekTimer();
+        applyAudioSeek(a, clamped);
+      } else {
+        clearSeekTimer();
+        seekTimer.current = setTimeout(() => {
+          seekTimer.current = null;
+          const cur = elRef.current;
+          if (cur && seekTarget.current !== null) applyAudioSeek(cur, seekTarget.current);
+        }, Math.max(20, 90 - elapsed));
+      }
+    },
+    [applyAudioSeek, clearSeekTimer],
+  );
+  /** Flush any coalesced drag/swipe seek to the <audio> element and ensure playback resumes if playing. */
+  const commitSeek = useCallback(() => {
+    clearSeekTimer();
     const a = elRef.current;
-    seekCount.current++;
-    carry.current = null;
-    if (a) a.currentTime = Math.max(0, t);
-  }, []);
+    if (!a) return;
+    if (seekTarget.current !== null) applyAudioSeek(a, seekTarget.current);
+    if (wantPlay.current && a.paused && !a.ended) play();
+  }, [applyAudioSeek, clearSeekTimer, play]);
   const setRate = useCallback((r: number) => {
     const a = elRef.current;
     rateRef.current = r;
     if (a) a.defaultPlaybackRate = a.playbackRate = r;
     setRateState(r);
   }, []);
-  // While a swapped-in element loads its position reads 0: report where it is going instead.
-  const now = useCallback(() => carry.current?.time ?? elRef.current?.currentTime ?? 0, []);
+  // While a seek or swapped-in element is genuinely in flight, report the target time;
+  // once metadata is ready and the element is no longer seeking, always read live currentTime.
+  const now = useCallback(() => {
+    const a = elRef.current;
+    if (seekTarget.current !== null && seekTimer.current === null && a && a.readyState >= 1 && !a.seeking) {
+      seekTarget.current = null;
+    }
+    return seekTarget.current ?? carry.current?.time ?? a?.currentTime ?? 0;
+  }, []);
 
   const stemsOut: Stems = useMemo(() => ({ ...stems, active, failed: failedHere }), [stems, active, failedHere]);
   // Console access while developing (e.g. __stems.preset('no guitar')).
@@ -595,8 +757,8 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
 
   // One stable object per state, so callbacks that depend on it don't change every render.
   return useMemo(
-    () => ({ ready: !!el, playing, duration, rate, play, pause, seek, seeks, setRate, now, stems: stemsOut }),
-    [el, playing, duration, rate, play, pause, seek, seeks, setRate, now, stemsOut],
+    () => ({ ready: !!el, playing, duration, rate, play, pause, seek, commitSeek, seeks, setRate, now, stems: stemsOut }),
+    [el, playing, duration, rate, play, pause, seek, commitSeek, seeks, setRate, now, stemsOut],
   );
 }
 

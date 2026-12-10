@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scoreFromSongsterr } from './songsterr';
+import { scoreFromSongsterr, songsterrTracks } from './songsterr';
 
 // One bar, one note on Songsterr's string 0, in the shape Songsterr serves its parts.
 const part = (tuning: number[]) => ({ tuning, measures: [{ signature: [4, 4], voices: [{ beats: [{ duration: [1, 4], type: 4, notes: [{ fret: 3, string: 0 }] }] }] }] });
@@ -16,5 +16,15 @@ describe('a Songsterr part’s string order', () => {
     const s: any = scoreFromSongsterr(meta, part([40, 45, 50, 55, 59, 64]), 0);
     expect(s.tuning).toEqual([40, 45, 50, 55, 59, 64]);
     expect(pitch(s)).toBe(43);
+  });
+  it('falls back to instrument name when Songsterr track name is an empty string', () => {
+    const tracks = songsterrTracks({
+      tracks: [
+        { name: 'Mitski - Vocals', instrument: 'Acoustic Grand Piano', isVocalTrack: true },
+        { name: '', instrument: 'Drums' },
+        { name: '   ', instrument: 'Distortion Guitar' },
+      ],
+    });
+    expect(tracks.map((t) => t.name)).toEqual(['Mitski - Vocals', 'Drums', 'Distortion Guitar']);
   });
 });
