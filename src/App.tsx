@@ -33,6 +33,7 @@ export default function App() {
   const route = useHashRoute();
   const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', 'dark'));
   const [palette, setPalette] = useState(false);
+  const [help, setHelp] = useState(false);
   // The public site checks for a person before anything else (the local server never asks).
   const { me, gate, error } = useSession();
   useEffect(() => void loadMe(), []);
@@ -51,12 +52,21 @@ export default function App() {
       const typing = (e.target as Element | null)?.closest?.('input, textarea, select');
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
+        setHelp(false);
         setPalette(true);
+      } else if (e.key === '?' && !typing && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setPalette(false);
+        setHelp((h) => !h);
+      } else if (e.key === 'Escape' && help) {
+        e.preventDefault();
+        e.stopPropagation();
+        setHelp(false);
       }
     };
-    addEventListener('keydown', on);
-    return () => removeEventListener('keydown', on);
-  }, []);
+    addEventListener('keydown', on, true);
+    return () => removeEventListener('keydown', on, true);
+  }, [help]);
 
   return (
     <div className={`app ${route.name === 'flat' || route.name === 'songsterr' ? 'wide' : ''}`}>
@@ -71,6 +81,9 @@ export default function App() {
               search <kbd>⌘K</kbd>
             </button>
           )}
+          <button className="link" onClick={() => setHelp((h) => !h)} aria-label="Keyboard shortcuts" aria-expanded={help}>
+            keys <kbd>?</kbd>
+          </button>
           <button className="link" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
             {theme === 'dark' ? 'light' : 'dark'}
           </button>
@@ -93,6 +106,42 @@ export default function App() {
         )}
       </main>
       {palette && !checking && <Palette onClose={() => setPalette(false)} />}
+      {help && !checking && <ShortcutsModal onClose={() => setHelp(false)} />}
+    </div>
+  );
+}
+
+const SHORTCUTS: [string, string][] = [
+  ['Space', 'Play or pause'],
+  ['←  →', 'Previous / next chord or bar'],
+  ['Esc', 'Jump back to start'],
+  ['1 – 5', 'Toggle vocals, drums, bass, guitar, other'],
+  ['0', 'Turn all stems back on'],
+  ['[  ]', 'Transpose key down / up'],
+  ['Swipe ↔', 'Scrub through notes or seconds'],
+  ['⌘K  or  /', 'Search songs'],
+  ['?', 'Show or hide shortcuts'],
+];
+
+function ShortcutsModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="palette-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+      <div className="palette shortcuts-card" onClick={(e) => e.stopPropagation()}>
+        <div className="shortcuts-head">
+          <span>keyboard shortcuts</span>
+          <button className="text-btn" onClick={onClose} aria-label="Close shortcuts">
+            esc
+          </button>
+        </div>
+        <div className="shortcuts-list">
+          {SHORTCUTS.map(([keys, desc]) => (
+            <div className="shortcut-row" key={keys}>
+              <kbd>{keys}</kbd>
+              <span>{desc}</span>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

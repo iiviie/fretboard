@@ -18,7 +18,7 @@ import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
-import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
+import { Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSongSync } from './recording';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
@@ -718,15 +718,19 @@ function SongView({ song, href }: { song: Song; href: string }) {
       </Hint>
     ),
     useRec && sync && shownState.meta,
-    baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`,
+    baseShift !== 0 && (
+      <span key="shift" className="fact-pill">
+        shifted {baseShift > 0 ? '+' : ''}{baseShift} to match recording
+      </span>
+    ),
     synced.lyricSync?.status === 'cover-aligned' && (
       <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-        <span>cover reconciled</span>
+        <span className="fact-pill">cover reconciled</span>
       </Hint>
     ),
     synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched') && (
       <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-        <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ'}</span>
+        <span className="fact-pill">{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ'}</span>
       </Hint>
     ),
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
@@ -1095,7 +1099,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         keys={
           isTabSong
             ? 'Space plays or pauses the tab.'
-            : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song, or click the words or a heading to go there.${swipe !== 'off' ? ` Swipe sideways over the song or here to move ${swipe === 'notes' ? 'a chord at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''}`
+            : 'Space plays or pauses · ← → move a chord · press ? for all shortcuts.'
         }
       >
         {isTabSong ? (
