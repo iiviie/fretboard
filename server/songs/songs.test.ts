@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { detailOf, entryOf, fixesOf, foundLine, keepsOld, listNote, worseVerdicts, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
+import { detailOf, entryOf, fixesOf, foundLine, isStaleUpgradeDiff, keepsOld, listNote, worseVerdicts, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
 import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, withPumpLock, workerState, type Job } from './jobs';
 import { judgeProbe, UPLOAD } from './upload';
@@ -401,6 +401,12 @@ describe('a rebuild under a newer pipeline', () => {
     expect(worseVerdicts(v(), v({ tab: 'synced-approx' }))).toEqual(['tab synced → synced-approx']);
     expect(worseVerdicts(v(), v({ recording: 'ok-other-cut' }))).toEqual(['recording ok → ok-other-cut']);
     expect(worseVerdicts(v({ chords: 'synced-approx' }), v({ chords: 'synced-beats-unreliable' }))).toEqual([]);
+  });
+  it('recognizes stale upgrade-only result-differs errors so old failed builds do not block playback', () => {
+    expect(isStaleUpgradeDiff("checked again here, the result differs (tab synced-approx → synced) · it won't follow the recording until that's resolved")).toBe(true);
+    expect(isStaleUpgradeDiff("checked again here, the result differs (chords synced → unsynced) · it won't follow")).toBe(false);
+    expect(isStaleUpgradeDiff("checked again here, the result differs (tab synced-approx → synced, chords synced → unsynced)")).toBe(false);
+    expect(isStaleUpgradeDiff('some other failure')).toBe(false);
   });
 });
 

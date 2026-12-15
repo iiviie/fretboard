@@ -252,6 +252,16 @@ describe('filling the cache for a song', () => {
     const rebuilt = song({ ...report(), builtAt: '2027-01-01' } as Report);
     expect(R.prepareWith(rebuilt, [failed], start)).toMatchObject({ job: { kind: 'build' } });
   });
+  it('retries automatically when a stale failed build only reported a verdict upgrade', () => {
+    const stale = {
+      ...J.newJob('build', { id: 'some-band-a-song', artist: '', title: '' }, undefined, 1),
+      state: 'failed',
+      endedAt: 2,
+      error: "checked again here, the result differs (tab synced-approx → synced) · it won't follow the recording until that's resolved",
+      basis: R.basisOf(s),
+    } as Job;
+    expect(R.prepareWith(s, [stale], start)).toMatchObject({ job: { kind: 'build', basis: R.basisOf(s) } });
+  });
 });
 
 describe('removing a song', () => {

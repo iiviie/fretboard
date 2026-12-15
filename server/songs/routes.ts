@@ -5,7 +5,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CACHE, trackIdFor, type TrackInfo } from '../audio';
 import { SONGS } from '../pipeline/song';
-import { detailOf, entryOf, readCatalog, readSong, usable, verdictsOf, withTab, type Song, type SyncVerdict } from './catalog';
+import { detailOf, entryOf, isStaleUpgradeDiff, readCatalog, readSong, usable, verdictsOf, withTab, type Song, type SyncVerdict } from './catalog';
 import { UPLOADS } from './common';
 import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, sweepScratch, waiting, type Job } from './jobs';
 import { join } from 'node:path';
@@ -92,7 +92,7 @@ export function prepareWith(song: Song, all: Job[], start: (job: Job) => Job): {
   if (pending) return { job: pending };
   const basis = basisOf(song);
   const last = latestBySong(all.filter((j) => j.basis === basis), 'build').get(id);
-  if (last?.state === 'failed') return { why: last.error ?? 'lining it up failed' };
+  if (last?.state === 'failed' && !isStaleUpgradeDiff(last.error)) return { why: last.error ?? 'lining it up failed' };
   if (last?.state === 'done') return { why: 'the checked alignment can’t be made on this machine · build the song again' };
   if (waiting(all) >= QUEUE_CAP) return { why: 'too many songs are being lined up right now · try again in a few minutes' };
   return { job: start({ ...newJob('build', { id, artist: song.recipe.canonical.artist, title: song.recipe.canonical.title }, undefined, Date.now()), basis }) };
@@ -178,9 +178,9 @@ export async function play(whole: Song, view: 'chords' | 'tab', part: number | u
   };
   if (!recipe.recording) return { ...base, track: null, sync: null, follow: 'none', why: d.reasons.recording };
   const all = deps.jobs();
-  // A rebuild here disagreed with the committed result: nothing follows until that's resolved.
+  // A rebuild here disagreed with the committed result (and regressed): nothing follows until that's resolved.
   const lastBuild = latestBySong(all, 'build').get(recipe.canonical.id);
-  const disagrees = lastBuild?.state === 'failed' && /result differs/.test(lastBuild.error ?? '') ? lastBuild.error! : null;
+  const disagrees = lastBuild?.state === 'failed' && /result differs/.test(lastBuild.error ?? '') && !isStaleUpgradeDiff(lastBuild.error) ? lastBuild.error! : null;
   // Its request's result is being moved into place: nothing of it is served half-moved.
   if (deps.promoting(recipe.canonical.id)) {
     const p = pendingFor(all, recipe.canonical.id);

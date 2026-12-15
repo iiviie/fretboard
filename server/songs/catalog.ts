@@ -483,3 +483,29 @@ export function worseVerdicts(was: Verdicts, now: Verdicts): string[] {
   if (was.stems === 'ok' && now.stems !== 'ok') out.push('stems ok → none');
   return out;
 }
+
+/** True when a stored "result differs (...)" build failure only reported verdict upgrades/ties from an older worker. */
+export function isStaleUpgradeDiff(error?: string | null): boolean {
+  if (!error) return false;
+  const m = /result differs \(([^)]+)\)/.exec(error);
+  if (!m) return false;
+  const parts = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return false;
+  for (const p of parts) {
+    const pm = /^(chords|tab|recording|stems)\s+([a-z-]+)\s+→\s+([a-z-]+)$/.exec(p);
+    if (!pm) return false;
+    const [, field, was, now] = pm;
+    if (field === 'chords' || field === 'tab') {
+      const a = SYNC_RANK[was as SyncVerdict];
+      const b = SYNC_RANK[now as SyncVerdict];
+      if (a === undefined || b === undefined || b < a) return false;
+    } else if (field === 'recording') {
+      const a = REC_RANK[was as RecordingVerdict];
+      const b = REC_RANK[now as RecordingVerdict];
+      if (a === undefined || b === undefined || b < a) return false;
+    } else if (field === 'stems') {
+      if (was === 'ok' && now !== 'ok') return false;
+    }
+  }
+  return true;
+}
