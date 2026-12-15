@@ -11,6 +11,7 @@
  * touch the disk or processes.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { killTree } from '../proc';
 import { mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -120,12 +121,12 @@ export function workerState(job: Job, store: JobStore, now = Date.now()): Worker
 /** Stop a worker and everything it started (it leads its own process group: it was spawned detached). */
 export function killWorker(pid: number | undefined) {
   if (!pid) return;
-  for (const target of [-pid, pid])
-    try {
-      process.kill(target, 'SIGKILL');
-    } catch {
-      /* gone */
-    }
+  killTree(pid);
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    /* gone */
+  }
 }
 
 /**
@@ -201,6 +202,7 @@ export function spawnWorker(store: JobStore) {
       const p = spawn(process.execPath, [resolve('node_modules/vite-node/vite-node.mjs'), '-c', 'scripts/song.config.ts', 'server/songs/worker.ts', job.id], {
         cwd: resolve('.'),
         detached: true,
+        windowsHide: true,
         stdio: ['ignore', out, out],
         env: { ...process.env, FRETBOARD_JOBS: store.dir },
       });

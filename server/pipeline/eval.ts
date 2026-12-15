@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { VITE_NODE } from '../proc';
 import { appAlignerStems, CACHE, fileSha256, syncCached } from '../audio';
 import { loadScore, tabRequestFor } from './build';
 import { approxTabGates } from './judge';
@@ -193,7 +194,7 @@ export async function runEval(ids: string[], log: (s: string) => void): Promise<
 export function evalInChild(ids: string[]): Promise<number> {
   const dir = resolve('.cache/eval');
   return new Promise((ok, fail) => {
-    const p = spawn(resolve('node_modules/.bin/vite-node'), ['-c', 'scripts/song.config.ts', 'scripts/song.ts', 'eval-child', ...ids], {
+    const p = spawn(process.execPath, [VITE_NODE, '-c', 'scripts/song.config.ts', 'scripts/song.ts', 'eval-child', ...ids], {
       env: { ...process.env, FRETBOARD_CACHE: join(dir, 'cache'), FRETBOARD_SONGS: join(dir, 'songs'), FRETBOARD_SONGS_OUT: join(dir, 'songs') },
       stdio: ['ignore', 'inherit', 'inherit'],
     });

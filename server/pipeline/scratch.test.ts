@@ -13,7 +13,7 @@ const tree = (root: string): Record<string, string> => {
     for (const e of readdirSync(d)) {
       const p = join(d, e);
       if (statSync(p).isDirectory()) walk(p);
-      else out[relative(root, p)] = createHash('sha256').update(readFileSync(p)).digest('hex');
+      else out[relative(root, p).replaceAll('\\', '/')] = createHash('sha256').update(readFileSync(p)).digest('hex');
     }
   };
   if (existsSync(root)) walk(root);

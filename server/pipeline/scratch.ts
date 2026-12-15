@@ -11,7 +11,8 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { VITE_NODE } from '../proc';
 import { CACHE, fileSha256, trackIdFor } from '../audio';
 import type { BuildOptions } from './build';
 import type { Recipe } from './recipe';
@@ -49,7 +50,7 @@ export async function requestSongScratch(
     const refresh = opts.refresh ?? [];
     if (!opts.audio && !refresh.includes('recording') && !refresh.includes('all')) await seedScratch(scratch, CACHE);
     await new Promise<void>((ok, fail) => {
-      const p = spawn(resolve('node_modules/.bin/vite-node'), ['-c', 'scripts/song.config.ts', 'scripts/song.ts', 'request-scratch'], {
+      const p = spawn(process.execPath, [VITE_NODE, '-c', 'scripts/song.config.ts', 'scripts/song.ts', 'request-scratch'], {
         env: { ...process.env, FRETBOARD_CACHE: cacheOf(scratch), FRETBOARD_SONGS_OUT: songsOf(scratch), FRETBOARD_PROGRESS: '1' },
         stdio: ['pipe', 'ignore', 'pipe'],
       });
@@ -99,7 +100,7 @@ export async function seedScratch(scratch: Scratch, live: string, songs = SONGS)
     if (existsSync(f)) cpSync(f, join(to, ...d, id), { recursive: true });
   }
   const probes = join(live, 'pipeline', id);
-  if (existsSync(probes)) cpSync(probes, join(to, 'pipeline', id), { recursive: true, filter: (src) => !src.includes(`${id}/candidates`) });
+  if (existsSync(probes)) cpSync(probes, join(to, 'pipeline', id), { recursive: true, filter: (src) => !src.includes(join(id, 'candidates')) });
   const sync = join(live, 'sync');
   if (existsSync(sync)) for (const f of readdirSync(sync).filter((x) => x.startsWith(`${id}-chords-`) || x.startsWith(`${id}-notes-`))) cpSync(join(sync, f), join(to, 'sync', f));
   return true;

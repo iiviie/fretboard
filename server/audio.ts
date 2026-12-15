@@ -7,10 +7,11 @@ import { createHash } from 'node:crypto';
 import { closeSync, copyFileSync, createReadStream, existsSync, openSync, writeSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
 import { isPageUrl } from '../src/lib/track';
+import { killTree, WINDOWS } from './proc';
 import type { ScHit } from './sourcePick';
 
 
@@ -153,7 +154,7 @@ function separatorOf(dir: string): string | null {
     return existsSync(dir) ? 'demucs' : null;
   }
 }
-export const BIN_PATH = `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
+export const BIN_PATH = WINDOWS ? (process.env.PATH ?? '') : `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`;
 
 export class AudioError extends Error {
   constructor(
@@ -190,13 +191,13 @@ interface RunOpts {
 /** Run a command; its stdout, or an Error carrying the real message (a Python traceback's last error line). */
 export function run(cmd: string, args: string[], input?: string, timeout = 15 * 60_000, opts: RunOpts = {}): Promise<string> {
   return new Promise((ok, fail) => {
-    const p = spawn(cmd, args, { env: { ...process.env, PATH: BIN_PATH, ...opts.env }, cwd: resolve('.'), detached: !!opts.group });
+    const p = spawn(cmd, args, { env: { ...process.env, PATH: BIN_PATH, PYTHONUTF8: '1', ...opts.env }, cwd: resolve('.'), detached: !!opts.group, windowsHide: true });
     if (opts.group && p.pid) opts.group(p.pid);
     let out = '';
     let err = '';
     const kill = () => {
       try {
-        if (opts.group && p.pid) process.kill(-p.pid, 'SIGKILL');
+        if (opts.group && p.pid) killTree(p.pid);
         else p.kill('SIGKILL');
       } catch {
         /* gone */
@@ -303,8 +304,8 @@ export async function searchYouTube(artist: string, title: string, lookups = 6, 
  * and re-created, so two waiters can't both take it.
  */
 export const DEMUCS_LOCK = process.env.FRETBOARD_DEMUCS_LOCK || join(tmpdir(), 'fretboard-demucs.lock');
-/** Where Demucs runs: the Apple GPU (falling back to the CPU), or the CPU only with FRETBOARD_DEMUCS_DEVICE=cpu. */
-const DEMUCS_DEVICE = process.env.FRETBOARD_DEMUCS_DEVICE === 'cpu' ? 'cpu' : 'mps';
+/** Where Demucs runs: the Apple GPU (falling back to the CPU), or the CPU only on Windows or with FRETBOARD_DEMUCS_DEVICE=cpu. */
+const DEMUCS_DEVICE = WINDOWS || process.env.FRETBOARD_DEMUCS_DEVICE === 'cpu' ? 'cpu' : 'mps';
 export const DEMUCS_LOCK_STALE_MS = 2 * 3600_000;
 const alive = (pid: number) => {
   try {
@@ -336,13 +337,7 @@ export async function withDemucsLock<T>(fn: (child: (pid: number) => void) => Pr
       const stale = !!held && ((held.pid !== undefined && !alive(held.pid)) || (held.at !== undefined && Date.now() - held.at > DEMUCS_LOCK_STALE_MS));
       if (stale) {
         // The owner died (or hung): stop its Demucs, then move the lock aside atomically.
-        if (held!.child && alive(held!.child)) {
-          try {
-            process.kill(-held!.child, 'SIGKILL');
-          } catch {
-            /* already gone */
-          }
-        }
+        if (held!.child && alive(held!.child)) killTree(held!.child);
         try {
           renameSync(lockFile, `${lockFile}.stale-${process.pid}-${Date.now()}`);
         } catch {
@@ -359,7 +354,7 @@ export async function withDemucsLock<T>(fn: (child: (pid: number) => void) => Pr
     return await fn(child);
   } finally {
     if (readLock(lockFile)?.pid === process.pid) rmSync(lockFile, { force: true });
-    for (const f of readdirSync(join(lockFile, '..')).filter((x) => x.startsWith(`${lockFile.split('/').pop()}.stale-`))) rmSync(join(lockFile, '..', f), { force: true });
+    for (const f of readdirSync(join(lockFile, '..')).filter((x) => x.startsWith(`${basename(lockFile)}.stale-`))) rmSync(join(lockFile, '..', f), { force: true });
   }
 }
 
@@ -411,7 +406,7 @@ export function fileSha256(path: string): Promise<string> {
 export async function contentKeyOf(v: unknown): Promise<unknown> {
   if (Array.isArray(v)) return Promise.all(v.map(contentKeyOf));
   if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await contentKeyOf(x)])));
-  if (typeof v === 'string' && v.startsWith('/') && existsSync(v)) {
+  if (typeof v === 'string' && isAbsolute(v) && existsSync(v)) {
     const st = statSync(v);
     if (st.isFile()) return `sha256:${await fileSha256(v)}`;
     if (st.isDirectory()) {

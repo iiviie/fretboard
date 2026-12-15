@@ -7,7 +7,8 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { VITE_NODE } from '../proc';
 import { STAGES, type Gate, type Report } from './report';
 
 /** How far a fresh build's numbers may be from the committed report's and still count as the same. */
@@ -158,7 +159,7 @@ export async function freshBuild(id: string, log: (s: string) => void, keep = fa
   const t0 = Date.now();
   log(`building ${id} from its recipe into a fresh cache (${dir})…`);
   await new Promise<void>((ok, fail) => {
-    const p = spawn(resolve('node_modules/.bin/vite-node'), ['-c', 'scripts/song.config.ts', 'scripts/song.ts', 'build', id, '--out', out], {
+    const p = spawn(process.execPath, [VITE_NODE, '-c', 'scripts/song.config.ts', 'scripts/song.ts', 'build', id, '--out', out], {
       env: { ...process.env, FRETBOARD_CACHE: join(dir, 'cache') },
       stdio: ['ignore', 'ignore', 'pipe'],
     });

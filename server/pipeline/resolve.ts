@@ -3,6 +3,7 @@
  * decision. Milestone 1 uses today's selection rules only (what the app would open / play), and
  * records why.
  */
+import { basename } from 'node:path';
 import { LEARNING } from '../../src/data/library';
 import { normalizeUgUrl } from '../../src/lib/ugUrl';
 import { parseFlatUrl, scoreFromFlat } from '../../src/lib/flat';
@@ -443,7 +444,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     tab,
     ...(alsoTabs.length ? { alsoTabs } : {}),
     tools,
-    requesterLinks: { ...(old?.requesterLinks ?? {}), ...(opts.chords ? { chords: opts.chords } : {}), ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.audio ? { audio: opts.audio.startsWith('/') || !/^https?:/i.test(opts.audio) ? `file:${opts.audio.split('/').pop()}` : opts.audio } : {}) },
+    requesterLinks: { ...(old?.requesterLinks ?? {}), ...(opts.chords ? { chords: opts.chords } : {}), ...(opts.tab ? { tab: opts.tab } : {}), ...(opts.audio ? { audio: !/^https?:/i.test(opts.audio) ? `file:${basename(opts.audio)}` : opts.audio } : {}) },
     resolvedAt: new Date().toISOString(),
   };
   log('recording…');
