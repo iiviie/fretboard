@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Score } from '../src/lib/flat';
-import { cleanSearchQueries, extractSongImageVideoId, parseLrc, parseSongsterrVideoPoints } from './sources';
+import { cleanSearchQueries, extractSongImageVideoId, lrclibLyrics, parseLrc, parseSongsterrVideoPoints } from './sources';
 import { videoPointsToNoteSync } from './pipeline/build';
 
 describe('cleanSearchQueries', () => {
@@ -79,5 +79,23 @@ describe('parseLrc', () => {
     expect(lines[0]).toEqual({ start: 78.78, end: 83.6, text: '胸がはち切れそうで' });
     expect(lines[1].start).toBeCloseTo(87.26, 2);
     expect(lines[1].text).toBe('One word from you and I would');
+  });
+});
+
+describe('lrclibLyrics', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const version = (duration: number, first: string) => ({ artistName: 'Some Band', trackName: 'Some Song', duration, syncedLyrics: `[${first}] one line\n[01:00.00] another line` });
+  const answers = (exact: unknown, found: unknown[]) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.includes('/api/get') ? exact : found))));
+
+  it('takes the version as long as the recording, not whichever the exact lookup names', async () => {
+    answers(version(303, '00:41.12'), [version(303, '00:41.12'), version(287, '00:34.95')]);
+    const r = await lrclibLyrics('Some Band', 'Some Song', 290);
+    expect(r?.durationSec).toBe(287);
+    expect(r?.lines[0].start).toBe(34.95);
+  });
+  it('keeps the exact lookup’s when the search has none closer', async () => {
+    answers(version(303, '00:41.12'), [version(306, '00:44.00')]);
+    expect((await lrclibLyrics('Some Band', 'Some Song', 291))?.durationSec).toBe(303);
   });
 });

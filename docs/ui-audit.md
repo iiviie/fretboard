@@ -71,26 +71,33 @@ and size measured, in both versions.
 19. **390: lyric lines lose their ends.** Both. They were indented to the playhead (`src/styles.css:1881`).
     Fixed: the page's left edge, 14 px (`cebaf4f`, `1a5b76e`). The longest lines can still end in "…".
 
+20. **Tab page: the words run about 6 s late on Wicked Game**, against its own chords page. New
+    (`ba22e59`). LRCLIB's exact lookup returned a 303 s version for a 290 s recording, and up to 14 s of
+    difference was accepted (`server/sources.ts`, `lrclibLyrics`). Fixed: the version closest in length is
+    used, then moved by the chord sheet's timing as before. The first three lines now start at 35.2, 43.2
+    and 51.5 s; the voice in the vocals stem comes in at about 35.0, 43.3 and 51.8 s. Not checked by stem on
+    other songs; Hallelujah still gets a 415 s version for a 430 s recording, the closest found.
+
 ### Request
 
-20. **390: "up to 60 MB" and the "optional" hints are cut.** Both (`src/components/RequestPage.tsx:27`, `:297`,
+21. **390: "up to 60 MB" and the "optional" hints are cut.** Both (`src/components/RequestPage.tsx:27`, `:297`,
     `src/styles.css:3618`). Fixed: shorter hints, and the help line wraps (`6d8ef91`).
 
 ### Shortcuts and palette
 
-21. **The shortcuts window is a different design, and lists keys that don't work on the page you're on;
+22. **The shortcuts window is a different design, and lists keys that don't work on the page you're on;
     `S` is missing.** New (`src/App.tsx:119`, `:131`). Fixed: the palette's look, per page (`299509f`).
-22. **Retune can't be found from the palette.** New. Fixed (`299509f`, `7520070`).
+23. **Retune can't be found from the palette.** New. Fixed (`299509f`, `7520070`).
 
 ### Retune
 
-23. **First use on a fresh checkout hangs, and tests time out at 5 s.** Every request, the ffmpeg stand-in's
+24. **First use on a fresh checkout hangs, and tests time out at 5 s.** Every request, the ffmpeg stand-in's
     included, waited for `uv run … --list` (`server/retune.ts:125`, `:142`, `:366`), and uv first had to build
     the lab's Python environment. Reproduced with a copy of the lab without `.venv`: 4 of 11 tests timed out
     at 5 s and a fifth took 4.8 s. Fixed: a listing is waited for 3.5 s, then the stand-in is offered with
     `settingUp` and the page asks again; a request for the stand-in never asks the lab; the tests point at no
     lab (`492fbf0`).
-24. **On the public site every take would end in an endless "couldn't retune · try again".** The Worker has no
+25. **On the public site every take would end in an endless "couldn't retune · try again".** The Worker has no
     retune, and the page invented an ffmpeg method when the list failed (`src/components/RetunePage.tsx:166`).
     Fixed: the Worker answers 501 and the page says once that this site can't shift recordings yet; recording
     and playing the original still work (`dfdb816`, `b17116a`).
@@ -100,7 +107,7 @@ and size measured, in both versions.
 | Change | Decision | Why |
 | --- | --- | --- |
 | `675fbae` playback resume, swipe and scrub sync, track names | keep | real fixes |
-| `581669c`, `ba22e59` lyrics matched to the vocals | keep | behaviour; said as plain text |
+| `581669c`, `ba22e59` lyrics matched to the vocals | keep, fixed | behaviour; picked the wrong version for some songs (20) |
 | `19e83d7`, `50cdf5f`, `64f92a2` several lined-up tabs per song | keep | behaviour |
 | `7998bcb` tuning order; `494bfb0` time signature; `28d265b` part names | keep | correctness |
 | `70efb21` capo and key; `efeeb14` ukulele and bass | keep | correctness |

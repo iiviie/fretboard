@@ -65,7 +65,7 @@ export function proxied(u: URL): Proxied | Response | null {
       const rawDur = u.searchParams.get('duration');
       const dur = rawDur !== null && rawDur !== '' && Number.isFinite(Number(rawDur)) ? Math.round(Number(rawDur)) : undefined;
       return {
-        key: `lyrics?${qs({ artist: artist.toLowerCase(), song: song.toLowerCase(), dur })}`,
+        key: `lyrics2?${qs({ artist: artist.toLowerCase(), song: song.toLowerCase(), dur })}`,
         ttl: DAY,
         load: async () => {
           const r = await lrclibLyrics(artist, song, dur ?? null);
