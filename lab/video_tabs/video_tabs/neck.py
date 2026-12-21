@@ -118,12 +118,24 @@ def search(g, centres, angles=None, wide=(.02, .035, .055), n=7):
 
 # --- following it through the clip -------------------------------------------------------------------------------
 
+def between(tip_lists, size, share=.5):
+    """Angles worth trying when two hands are in view: the neck runs roughly from one to the other."""
+    A = []
+    for t in tip_lists:
+        if len(t) < 2: continue
+        m = [h.mean(0) for h in t]; a, b = max(((x, y) for i, x in enumerate(m) for y in m[:i]), key=lambda q: np.hypot(*(q[0] - q[1])))
+        if np.hypot(*(a - b)) > .16 * size: A.append(np.arctan2(*(a - b)[::-1]))
+    if len(A) < share * len(tip_lists): return None
+    A = np.array(A); mid = np.rad2deg(np.angle(np.exp(2j * A).mean()) / 2)
+    return [(mid + o) % 180 for o in range(-16, 17, 2)]
+
+
 def reference(G, tip_lists, tries=10):
     """The sampled frame whose ladder is clearest, agreeing with the others on the angle."""
-    idx = np.linspace(len(G) * .08, len(G) * .92, tries).astype(int); R = []
+    idx = np.linspace(len(G) * .08, len(G) * .92, tries).astype(int); R = []; line = between(tip_lists, np.hypot(*G.shape[1:]))
     for i in idx:
         cs = [t.mean(0) for t in tip_lists[i] if len(t)] or [np.array([G.shape[2] * x, G.shape[1] * y]) for x in (.35, .65) for y in (.4, .6)]
-        R.append((i, search(G[i], cs, n=5)))
+        R.append((i, search(G[i], cs, angles=line, n=5)))
     R = [r for r in R if len(r[1]) > 1]
     vote = lambda r: sum(q[1][0] for q in R if abs((np.rad2deg(q[1][2] - r[1][2]) + 90) % 180 - 90) < 8) * r[1][0] ** .5
     return max(R, key=vote)

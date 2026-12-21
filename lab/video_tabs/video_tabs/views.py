@@ -1,0 +1,50 @@
+"""Clips with cuts: find the shots, put shots from one camera together, read each camera on its own, join the hands."""
+import cv2, numpy as np
+from . import watch, eye
+from .finger import assign
+
+
+def shots(F, ratio=6, floor=12):
+    """[(first, last+1)] split where one frame differs from the last far more than playing ever does."""
+    s = 160 / max(F.shape[1:3]); g = np.stack([cv2.cvtColor(cv2.resize(f, None, fx=s, fy=s, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY) for f in F]).astype("float32")
+    d = np.abs(np.diff(g, axis=0)).mean((1, 2)); c = np.flatnonzero((d > ratio * (np.median(d) + .5)) & (d > floor)) + 1
+    return [(int(a), int(b)) for a, b in zip([0, *c], [*c, len(F)])], g
+
+
+def cameras(F, near=.5, least=15):
+    """[array of frame numbers] per camera, longest first; end cards and flashes shorter than 1.5 s in all are dropped."""
+    S, g = shots(F)
+    if len(S) == 1: return [np.arange(len(F))]
+    step = np.median(np.abs(np.diff(g, axis=0)).mean((1, 2))) + .5; pics = [np.median(g[a:b][::max(1, (b - a) // 9)], 0) for a, b in S]
+    jump = np.median([np.abs(g[a] - g[a - 1]).mean() for a, _ in S[1:]]); G = []
+    for i in np.argsort([a - b for a, b in S]):
+        hit = [q for q in G if np.abs(pics[q[0]] - pics[i]).mean() < near * jump]
+        hit[0].append(i) if hit else G.append([i])
+    R = [np.concatenate([np.arange(*S[i]) for i in sorted(q)]) for q in G]
+    return sorted([r for r in R if len(r) >= least], key=len, reverse=True)
+
+
+def look(F):
+    """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed."""
+    out, lost = [], []
+    for idx in cameras(F):
+        f = F[idx]
+        try: out.append((idx, eye.study_frames(f, watch.hands(f))))
+        except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
+    return out, lost
+
+
+def fuse(seen, n, ns):
+    """Number each camera's neck with the notes heard while it was on, then finger the whole piece with every hand known."""
+    hand = np.full((n, 2), np.nan); info = []
+    for idx, d in seen:
+        at = {int(f): i for i, f in enumerate(idx)}; own = []
+        for x in ns:
+            i = at.get(int(x["t"] * watch.FPS))
+            if i is not None: own.append(dict(x, t=i / watch.FPS + (x["t"] * watch.FPS) % 1 / watch.FPS))
+        if len(own) < 6: continue
+        R = eye.number_frets(d, own)
+        if not R: continue
+        h = R[0][6]; hand[idx] = h[:len(idx)]
+        info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in R[0][5]], margin=round(float(R[1][0] - R[0][0]), 2) if len(R) > 1 else None, dots=round(float(R[0][2]), 2), wires=round(float(R[0][1]), 2)))
+    return assign(ns, eye.seer(hand) if info else None), hand, info

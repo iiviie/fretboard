@@ -4,11 +4,11 @@ ffmpeg -> Rust splitter (guitar alone) -> pitch path -> notes      (sound: what 
 ffmpeg -> Apple hand pose -> fret wires -> fret numbers -> hand    (video: where)
 both   -> string and fret for every note
 """
-import sys, json, time, subprocess, argparse, numpy as np, soundfile as sf
+import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as sf
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import librosa
-from video_tabs import lead, articulate, watch, eye
+from video_tabs import lead, articulate, watch, views
 from video_tabs.finger import assign
 from video_tabs.notes import DATA
 
@@ -35,7 +35,7 @@ def hear(wav):
 
 def see(video):
     F = watch.frames(video); y0, y1, x0, x1 = watch.picture_box(F); F, _ = watch.brighten(F[:, y0:y1, x0:x1])
-    return eye.study_frames(F, watch.hands(F))
+    return len(F), *views.look(F)
 
 
 def text(ns, width=96, per=12):
@@ -64,15 +64,13 @@ def main():
     with ThreadPoolExecutor(1) as ex:
         eyes = ex.submit(clock, "video", see, a.video); g = Path(a.guitar) if a.guitar else clock("split", isolate, a.video, out)
         ns, tune = clock("pitch", hear, g)
-        try: d = eyes.result(); why = None
-        except Exception as e: d = None; why = f"{type(e).__name__}: {e}"
-    ns = [dict(n) for n in ns]; R = eye.number_frets(d, ns) if d is not None else []
-    if R: ns = R[0][7]
-    else: ns = assign(ns)
+        try: n, seen, lost = eyes.result()
+        except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
+    ns, hand, cams = views.fuse(seen, n, [dict(x) for x in ns])
+    if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
     ns = [n for n in ns if n.get("fret") is not None]
-    info = dict(strings_from="video" if R else "playability only", video_problem=why, tuning_cents=round(tune * 100), margin=round(R[1][0] - R[0][0], 2) if len(R) > 1 else None,
-                law=[round(float(v), 2) for v in R[0][5]] if R else None, seconds=round(time.time() - t, 1), took=took)
+    info = dict(strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, tuning_cents=round(tune * 100), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=[pick(n) for n in ns]))); (out / "tab.txt").write_text(text(ns))
     print(json.dumps(info)); print(text(ns)[:2200])
 
