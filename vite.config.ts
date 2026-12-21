@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { apiMiddleware } from './server/ug';
+import { retuneMiddleware } from './server/retune';
 
 export default defineConfig({
   plugins: [
@@ -8,9 +9,11 @@ export default defineConfig({
     {
       name: 'fretboard-api',
       configureServer(server) {
+        server.middlewares.use(retuneMiddleware);
         server.middlewares.use(apiMiddleware);
       },
       configurePreviewServer(server) {
+        server.middlewares.use(retuneMiddleware);
         server.middlewares.use(apiMiddleware);
       },
     },

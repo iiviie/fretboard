@@ -1,0 +1,47 @@
+[project]
+name = "retune-lab"
+version = "0.1.0"
+description = "Fretboard Retune: corpus, metrics and A/B harness for pitch-shifting guitar recordings"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.5.4",
+  "scipy==1.18.1",
+  "librosa==1.0.0",
+  "numba==0.68.1",
+  "soundfile==0.14.0",
+  "matplotlib==3.11.2",
+  "visqol-python==3.8.0",
+  "pyloudnorm==0.2.0",
+  "pedalboard==0.9.26",
+  "python-stretch==0.3.1",
+  "pylibrb==0.1.2",
+  "signalsmith-ext",
+  "soxr==1.1.0",
+  # per-string note tracking (retune_lab/strings/_basicpitch.py runs basic-pitch's ONNX model, Apache-2.0, taken
+  # from its pinned PyPI wheel into the retune cache; the basic-pitch package itself pins TensorFlow)
+  "onnxruntime==1.32.0",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+# Neural methods (bigvgan_*): `uv sync --group neural`. Kept out of the base lab, which stays light; the method
+# files import torch lazily and say what to install when it's missing. Weights go to the retune cache.
+neural = ["torch==2.15.0", "huggingface-hub==2.4.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["retune_lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.uv.workspace]
+members = [
+    "ext/signalsmith_ext",
+]
+
+[tool.uv.sources]
+signalsmith-ext = { workspace = true, editable = false }  # a C++ extension: build it, never link the source dir

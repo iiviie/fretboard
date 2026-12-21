@@ -1,0 +1,14 @@
+{
+ "note": "seconds of CPU per second of audio, single process, warm, best of 3 over 4 items (A/idmt_LP_gsphrase k2,k4 and C/gs_03_rock1_90_c_comp k2,k4); MacBook arm64, idle",
+ "rtf": {
+  "librosa_pv": 0.004548468904095114,
+  "rb_r3": 0.02899802510274976,
+  "rb_r3_formant": 0.03127452767121711,
+  "rb_r3_formant75_level": 0.035279442020538065,
+  "rb_r3_hybrid": 0.05397064356165087,
+  "rb_r3_hybrid_tx": 0.053663939760264394,
+  "signalsmith": 0.00620374006849513,
+  "signalsmith_formant": 0.008058354691774471,
+  "signalsmith_hybrid": 0.03046621284246525
+ }
+}

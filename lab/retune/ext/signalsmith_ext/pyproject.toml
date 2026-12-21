@@ -1,0 +1,21 @@
+# Our own binding of Signalsmith Stretch (MIT), built from vendored headers so the build needs no network
+# beyond PyPI: vendor/signalsmith-stretch.h is Signalsmith Stretch 1.4.0 (tag 1.4.0, a670068d9aeb),
+# vendor/signalsmith-linear/{fft,stft}.h are signalsmith-linear 0.6.4 (MIT), both unmodified.
+# sha256: signalsmith-stretch.h 1188667959ac19dd40c0a6abbce694e44705615ec4f0e8db8af0f1cfb4c5dea7
+#         fft.h  fb55f69ac14cdbac66b9c76053069ff63bc36d18af20d8c028b9acc0aad6516a
+#         stft.h 7422ff5ddc2a017dc0587dcce99ce5ba30a2414bc2996081f6b00d56905d9b8c
+# Needs a C++17 compiler (Apple clang 17 on macOS arm64, g++ 16 on Arch x86_64 both build it).
+[build-system]
+requires = ["setuptools==84.2.1", "pybind11==3.1.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "signalsmith-ext"
+version = "1.4.0.1"
+description = "Offline Signalsmith Stretch 1.4.0 pitch shift with formant and frequency-map controls (Retune lab)"
+requires-python = ">=3.12"
+dependencies = ["numpy"]
+license = "MIT"
+
+[tool.setuptools]
+py-modules = []
