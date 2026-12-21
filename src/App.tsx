@@ -233,8 +233,8 @@ function Palette({ onClose }: { onClose: () => void }) {
       : [{ title: 'request a song', sub: 'line it up · about 5 min', href: hrefFor.request() }];
     // The app's other page, found by its name (or with nothing typed yet).
     const retune: Item[] = !t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : [];
-    // What you already know comes first; a fresh search, then a request, always last.
-    return [...local.slice(0, 7), ...search, ...request, ...retune];
+    // What you already know comes first (the app's own page too, once its name is typed); a fresh search, then a request, last.
+    return t.length > 2 ? [...local.slice(0, 7), ...retune, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...retune];
   }, [q, known, songs]);
 
   useEffect(() => input.current?.focus(), []);
