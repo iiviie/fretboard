@@ -182,7 +182,7 @@ def comp(r, T, H, ev, pick):
                 if not down: o = o[:int(r.integers(2, len(o) + 1))]
                 pm = r.random() < .1; dead = r.random() < .08; stop = r.random() < .25
                 for j, (st, f) in enumerate(o):
-                    e = dict(t=t + a + j * spread * r.uniform(.7, 1.3), off=t + a + l * .6 if stop else end, s=st, m=int(OPEN[st] + f), kind=DEAD if dead else PICK, vel=r.uniform(.5, 1))
+                    e = dict(t=t + a + j * spread * r.uniform(.7, 1.3), off=t + a + l * .6 if stop else end, s=st, m=int(OPEN[st] + f), kind=DEAD if dead else PICK, vel=r.uniform(.25, 1))
                     if pm: e["pm"] = r.uniform(.12, .4)
                     ev.append(e)
         t = end
@@ -283,7 +283,7 @@ def render(r, ev, T, k):
                 mixd[s:s + m3] += (thump * v * np.exp(-tt / r.uniform(.006, .02)) * np.sin(2 * np.pi * r.uniform(50, 130) * tt)).astype("float32")
             e["zz"] = zz; prev = e
         y = 0
-        for det, w in (((0, 1.0),) if not twin else ((0, .65), (r.uniform(.003, .02), .35))):
+        for det, w in (((0, 1.0),) if not twin else ((0, .65), (r.uniform(.003, .05), r.uniform(.15, .5)))):
             f = 440 * 2 ** ((p + off_ + det - 69) / 12); per = FS / f; wv = 2 * np.pi / per
             g = 10 ** (-3 * per / (FS * t60)); d = per - lp_delay(lp, wv)
             y = y + w * _string(exc, d.astype("float32"), g.astype("float32"), lp.astype("float32"))
@@ -380,7 +380,12 @@ def leak(r, y, stems):
         for a, b in zip(ed, ed[1:]):
             g = np.interp(np.arange(n), np.linspace(0, n, 40), np.clip(r.normal(.3, .5, 40), 0, 1.2))
             out += (g * sosfilt(butter(1, [a, b], "band", fs=SR, output="sos"), x)).astype("float32")
-    return y + out * np.sqrt(np.mean(y ** 2)) / (np.sqrt(np.mean(out ** 2)) + 1e-6) * 10 ** (r.uniform(-36, -14) / 20)
+    return y + out * np.sqrt(np.mean(y ** 2)) / (np.sqrt(np.mean(out ** 2)) + 1e-6) * 10 ** (r.uniform(-36, -9) / 20)
+
+
+def ripple(r, y):
+    n = len(y); k = max(4, int(n / SR * r.uniform(3, 18))); d = r.uniform(1, 7)
+    return y * 10 ** (np.interp(np.arange(n), np.linspace(0, n, k), np.clip(r.normal(0, d / 2, k), -2 * d, d)) / 20).astype("float32")
 
 
 def take(seed, T=30.0, dry=False, drive=None):

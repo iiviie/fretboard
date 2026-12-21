@@ -85,6 +85,8 @@ class Front(nn.Module):
         if aug:  # a random smooth EQ, a noise floor
             e = F.interpolate(torch.randn(len(y), 1, 7, device=y.device) * .22, ear.BINS, mode="linear", align_corners=True)
             fl = torch.rand(len(y), 1, 1, 1, device=y.device) * 1.6 - 2.5; S = torch.maximum(S + e[:, :, None], fl + torch.randn_like(S) * .08)
+            if len(y) > 1:  # a separator's holes: patches of time and pitch turned down
+                h = F.interpolate((torch.rand(len(y), 1, max(2, T // 24), 12, device=y.device) < .06).float(), (T, ear.BINS), mode="bilinear", align_corners=True); S = S - h * .9 * (torch.rand(len(y), 1, 1, 1, device=y.device) < .5)
         S = F.pad(S.clamp(min=-2.5), (0, max(0, ear.SHIFT[-1] + NB - ear.BINS)), value=-2.5)
         return torch.cat([S[..., a:a + NB] for a in ear.SHIFT], 1)
 
@@ -98,7 +100,7 @@ def loss(o, L, C):
 
 def run(net, X):
     """posteriors for a whole clip on the training device"""
-    out = [[], [], [], []]; T = X.shape[1]; W, H = 1024, 64
+    out = [[], [], [], []]; T = X.shape[1]; W, H = 512, 64
     with torch.no_grad():
         for a in range(0, T, W - 2 * H):
             r = net(torch.tensor(X[None, :, a:a + W], device=D)); u = 0 if a == 0 else H; v = None if a + W >= T else W - H
@@ -124,7 +126,7 @@ def check(net, dev, ths=(.3, .5, .7)):
     for g, X, r, sp in dev:
         p = run(net, X)
         for t in ths: R.setdefault(t, {}).setdefault(g, []).append(score(r, ear.decode(p, t, t, held=min(.95, t + .15)), span=sp)["note"]["f"])
-    net.train(); return {t: {g: round(float(np.mean(v)), 3) for g, v in x.items()} for t, x in R.items()}
+    net.train(); D == 'mps' and torch.mps.empty_cache(); return {t: {g: round(float(np.mean(v)), 3) for g, v in x.items()} for t, x in R.items()}
 
 
 def export(net, path):
@@ -134,7 +136,7 @@ def export(net, path):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("out"); a.add_argument("steps", type=int); a.add_argument("sets", nargs="+"); a.add_argument("--lr", type=float, default=2e-3)
-    a.add_argument("--bs", type=int, default=12); a.add_argument("--T", type=int, default=320); a.add_argument("--ch", default="24,56"); a.add_argument("--init"); a.add_argument("--every", type=int, default=400); a.add_argument("--workers", type=int, default=2)
+    a.add_argument("--bs", type=int, default=8); a.add_argument("--T", type=int, default=320); a.add_argument("--ch", default="24,56"); a.add_argument("--init"); a.add_argument("--every", type=int, default=400); a.add_argument("--workers", type=int, default=2)
     a = a.parse_args(); torch.manual_seed(0); data = Set(a.sets, a.T); net = Ear(*map(int, a.ch.split(","))).to(D); front = Front().to(D)
     if a.init: net.load_state_dict(torch.load(a.init, map_location=D)["net"])
     print("params", sum(p.numel() for p in net.parameters()), "takes", len(data.A), D, flush=True)
@@ -144,15 +146,19 @@ if __name__ == "__main__":
         r = np.random.default_rng([k, int(time.time())])
         while True: q.put(data.batch(r, a.bs))
     for k in range(a.workers): threading.Thread(target=feed, args=(k,), daemon=True).start()
+    ema = Ear(*net.cfg).to(D); ema.load_state_dict(net.state_dict())
     dev = devset(); t0 = time.time(); run_l = []
     (DATA / "models").mkdir(exist_ok=True)
     for i in range(1, a.steps + 1):
         y, L, C, u = q.get(); y, L, C = (torch.tensor(z, device=D) for z in (y, L, C))
         with torch.no_grad(): x = front(y, a.T, u, True)
         l = loss(net(x), L, C); opt.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 2.); opt.step(); sch.step()
+        with torch.no_grad():
+            k = min(.995, i / (i + 20))
+            for e, p in zip(ema.state_dict().values(), net.state_dict().values()): e.lerp_(p, 1 - k) if e.is_floating_point() else e.copy_(p)
         if i % 20 == 0: run_l.append(l.item())
         if i % 100 == 0: print(i, "loss %.4f" % np.mean(run_l[-5:]), round(time.time() - t0), "s", flush=True)
         if i % a.every == 0 or i == a.steps:
-            for t, v in check(net, dev).items(): print("   th", t, v, flush=True)
-            torch.save(dict(net=net.state_dict(), cfg=net.cfg), DATA / f"models/{a.out}.pt")
-    net.eval(); export(net, DATA / f"models/{a.out}.onnx")
+            for t, v in check(ema, dev).items(): print("   th", t, v, flush=True)
+            torch.save(dict(net=ema.state_dict(), cfg=net.cfg), DATA / f"models/{a.out}.pt")
+    ema.eval(); export(ema, DATA / f"models/{a.out}.onnx")

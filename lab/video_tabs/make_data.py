@@ -32,6 +32,7 @@ def one(seed):
             x = synth.resample_poly(x.mean(1) if x.ndim > 1 else x, 1, 2) if sr == 44100 else None
             if x is not None and len(x) >= N: xs.append(x)
         if xs: y = synth.leak(r, y, xs)
+    if r.random() < .35: y = synth.ripple(r, y)
     if r.random() < .3: y = aac(np.clip(y / (abs(y).max() + 1e-9) * .9, -1, 1), int(r.choice([32, 48, 64])))
     y = y[:N] / (np.abs(y).max() + 1e-9)
     return (y * 32000).astype("int16"), np.array(notes, "float32").reshape(-1, 7), np.pad(pitch, ((0, 0), (0, max(0, F - pitch.shape[1]))))[:, :F].astype("float16"), (m["style"], m["drive"])
