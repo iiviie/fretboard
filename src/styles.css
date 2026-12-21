@@ -4125,3 +4125,21 @@ button.step-val:hover {
     display: none;
   }
 }
+
+/* A phone: the words take the page's own left edge (from the playhead most lines lost their end), and
+   the facts go on to a second line rather than ending in "…". */
+@media (max-width: 640px) {
+  .stage .lyrics-view {
+    padding-left: 0;
+  }
+
+  .facts {
+    white-space: normal;
+    line-height: 1.6;
+  }
+}
+
+/* The playhead passes behind the chord names, as it does behind the notes and words. */
+.tape .t-chords .ch:not(.active) {
+  background: var(--bg);
+}
