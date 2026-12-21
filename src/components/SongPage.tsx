@@ -1056,7 +1056,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       {layout === 'focus' && !isTabSong ? (
         <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing}>
           <Sheet
             sections={shownSheet.shown}
             display={display}
@@ -1175,12 +1175,12 @@ function snapTop(win: HTMLElement, want: number, lineTop: number) {
 }
 
 /** Layout A: the whole sheet in a window that glides to keep the current line in place. */
-function SheetWindow({ activeId, follow, children }: { activeId: number | null; follow: boolean; children: React.ReactNode }) {
+function SheetWindow({ activeId, follow, playing, children }: { activeId: number | null; follow: boolean; playing: boolean; children: React.ReactNode }) {
   const win = useRef<HTMLDivElement>(null);
   const userAt = useRef(0);
   const pointerAt = useRef(0);
-  const live = useRef({ activeId, follow });
-  live.current = { activeId, follow };
+  const live = useRef({ activeId, follow, playing });
+  live.current = { activeId, follow, playing };
   /** Bring the cued line about a third of the way down, its top edge on a line's edge. */
   const place = useCallback((smooth: boolean) => {
     const el = win.current;
@@ -1194,6 +1194,9 @@ function SheetWindow({ activeId, follow, children }: { activeId: number | null; 
       const top = target.offsetTop - el.scrollTop;
       if (top >= el.clientHeight * 0.12 && top + target.offsetHeight <= el.clientHeight * 0.8) return;
     }
+    // Waiting at the first chord: the page is at its top, whatever comes before that chord (a tab, notes).
+    if (!live.current.playing && el.querySelector('[data-chord-id]')?.getAttribute('data-chord-id') === String(id))
+      return el.scrollTo({ top: 0, behavior: smooth ? scrollBehavior() : 'auto' });
     el.scrollTo({ top: snapTop(el, target.offsetTop - el.clientHeight * 0.3, target.offsetTop), behavior: smooth ? scrollBehavior() : 'auto' });
   }, []);
   useEffect(() => {
