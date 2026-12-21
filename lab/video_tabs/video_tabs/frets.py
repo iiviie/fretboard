@@ -16,7 +16,9 @@ def profile(strip):
         # a wire is lighter (or darker) than its surroundings all the way across
         v = np.maximum(np.percentile(sg, 25, axis=0), np.percentile(-sg, 25, axis=0))
         best = np.maximum(best, v / (4 + 1.2 * cv2.blur(rd, (41, 1)).mean(0)))
-    return np.clip(best, 0, 1.0)
+    seen = np.percentile(g[lo:hi], 10, axis=0) > 0                       # the straightened strip runs past the picture
+    seen = cv2.erode(seen[None].astype("uint8"), np.ones((1, 13)))[0] > 0
+    return np.where(seen, np.clip(best, 0, 1.0), np.nan)
 
 
 def law(p, n):
@@ -34,9 +36,11 @@ def inverse(p, x):
 
 def fit(prof, keep=40, minlen=.25):
     """Best fret laws: wires where the law says, none halfway between. Returns [(score, params)], best first."""
-    L = len(prof); f = np.maximum(cv2.GaussianBlur(prof[None].astype("float32"), (0, 0), 1.3)[0], 0); f = np.append(f, 0.0)
+    L = len(prof); bad = np.isnan(prof)
+    f = cv2.GaussianBlur(np.where(bad, 0, prof)[None].astype("float32"), (0, 0), 1.3)[0]
+    f = np.append(np.where(bad, 0, f - .13), 0.0)                        # a wire that should show and doesn't counts against
     X12 = np.arange(0, L, 3); out = []
-    for c in np.linspace(-.85, 2.5, 24):
+    for c in np.linspace(-.8, 1.5, 20):
         x0, x12 = np.meshgrid(np.arange(-L * .6, L * 1.6, 3), X12, indexing="ij")
         x0, x12 = x0.ravel(), x12.ravel(); d = np.abs(x12 - x0); ok = (d > minlen * L * .5) & (d < 1.4 * L); x0, x12 = x0[ok], x12[ok]
         s = lambda n: x0[:, None] + (x12 - x0)[:, None] * (1 - R ** n) * (1 + c * .5) / (.5 * (1 + c * (1 - R ** n)))
@@ -54,3 +58,62 @@ def fit(prof, keep=40, minlen=.25):
         res.append((-float(r.fun), tuple(r.x)))
         if len(res) >= 14: break
     return sorted(res, reverse=True)
+
+
+def shifted(p, k):
+    """The same wires with every number moved by k (exact: a shift only re-parametrises the projective law)."""
+    x0, x12, x24 = law(p, k), law(p, 12 + k), law(p, 24 + k)
+    if abs(x12 - x0) < 1: return None
+    q = (x24 - x0) / (x12 - x0) / 1.5; d = .75 * q - .5
+    if abs(d) < 1e-3: return None
+    c = (1 - q) / d
+    return (float(x0), float(x12), float(c)) if -.93 < c < 6 else None
+
+
+DOTS = {3, 5, 7, 9, 12, 15, 17, 19, 21}
+
+
+def dots(strip):
+    """Round spots, light or dark: both curvatures large and of one sign, which wires, strings and edges don't have."""
+    g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32") if strip.ndim == 3 else strip.astype("float32")
+    H = g.shape[0]; best = np.zeros_like(g)
+    for s in (H * .028, H * .042, H * .06):
+        b = cv2.GaussianBlur(g, (0, 0), s)
+        xx, yy, xy = cv2.Sobel(b, cv2.CV_32F, 2, 0), cv2.Sobel(b, cv2.CV_32F, 0, 2), cv2.Sobel(b, cv2.CV_32F, 1, 1)
+        m = (xx + yy) / 2; r = np.sqrt(((xx - yy) / 2) ** 2 + xy ** 2)
+        best = np.maximum(best, np.maximum(np.abs(m) - r, 0) * s ** 2)
+    loc = cv2.blur(np.abs(g - cv2.blur(g, (15, 15))), (61, 15)) + 4
+    return best / loc
+
+
+def barcode(blob, p):
+    """How much better the marked frets (3 5 7 9 12 ...) are dotted than the others."""
+    H, L = blob.shape; a, b = int(H * .24), int(H * .8); z = {}
+    x = law(p, np.arange(0, 22))
+    for n in range(1, 22):
+        u, v = sorted((x[n - 1], x[n])); w = v - u
+        if w < 7 or u < 0 or v >= L: continue
+        cell = blob[a:b, int(u + .12 * w):int(np.ceil(v - .12 * w)) + 1]
+        if cell.size: z[n] = float(cell.max())
+    on = [v for n, v in z.items() if n in DOTS]; off = [v for n, v in z.items() if n not in DOTS]
+    if len(on) < 2 or len(off) < 3: return 0.0
+    med = np.median(list(z.values())) + 1e-6; f = lambda v: np.minimum(np.array(v) / med, 4)
+    return float((f(on).mean() - f(off).mean()) / (np.std(f(list(z.values()))) + .35) * np.sqrt(min(len(on), len(off)) / 4))
+
+
+def laws(strip, top=8, reach=9):
+    """Candidate numberings: [(wires, dots, params)]."""
+    pr = profile(strip); L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 1.3)[0]
+    f = np.where(bad, 0, f - .13); B = dots(strip); out = []
+    def wires(p):
+        x = law(p, N[:21]); on = (x >= 0) & (x < L)
+        if on.sum() < 5 or np.abs(np.diff(x)).min() < 2.5: return -9
+        g = lambda v: np.interp(v, np.arange(L), f, 0, 0)
+        return float((g(x).sum() - g(law(p, N[:20] + .5)).sum()) / np.sqrt(max(9, on.sum())))
+    for sc, p in fit(pr)[:top]:
+        for k in range(-reach, reach + 1):
+            q = shifted(p, k)
+            if q is None: continue
+            w = wires(q)
+            if w > .3 and not any(abs(law(q, 3) - law(o[2], 3)) + abs(law(q, 12) - law(o[2], 12)) < 6 for o in out): out.append((w, barcode(B, q), q))
+    return sorted(out, key=lambda o: -(o[0] + .6 * o[1]))

@@ -9,7 +9,7 @@ from .notes import OPEN
 W = dict(shift=.32, hop=.18, reach=.9, slur=2.5, slide_stay=0.0, open=.55, high=.02, low=.0, time=.35)
 
 
-def assign(ns, see=None, nfret=22, w=None):
+def assign(ns, see=None, nfret=22, w=None, full=False):
     w = {**W, **(w or {})}
     P = np.arange(1, nfret - 2)                       # index-finger fret
     groups = []                                       # notes starting together are a chord
@@ -57,10 +57,10 @@ def assign(ns, see=None, nfret=22, w=None):
             back.append((pa, qa))
         D = N; choice.append(combos); prev_t = ns[g[0]]["t"]
     if D is None: return ns
-    p, b = np.unravel_index(D.argmin(), D.shape); out = [dict(n) for n in ns]
+    total = float(D.min()); p, b = np.unravel_index(D.argmin(), D.shape); out = [dict(n) for n in ns]
     for k in range(len(groups) - 1, -1, -1):
         for i, x in zip(groups[k], choice[k][b]):
             if x: out[i].update(string=x[0], fret=x[1], pos=int(P[p]))
             else: out[i].update(string=None, fret=None)
         if back[k]: pa, qa = back[k]; p0 = pa[p, b]; p, b = p0, qa[p0, b]
-    return out
+    return (out, total) if full else out
