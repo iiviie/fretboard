@@ -16,21 +16,37 @@ def study_frames(F, H):
     G = np.stack([cv2.cvtColor(x, cv2.COLOR_BGR2GRAY) for x in f])
     T = [[neck.tips(q) * sc for q in x["hands"] if len(neck.tips(q)) >= 3] for x in H]
     i0, b = neck.reference(G, T); _, c, t, hw, sh, bp = b; size = np.hypot(*G.shape[1:]); half = size * .5
+    c, t, hw = neck.level(G[i0], c, t, hw, bp[0], bp[-1])
     u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); q = lambda a, d: c + u * a + n * d
     lo, hi = bp[0] - .12 * size, bp[-1] + .12 * size
     band = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(band, [np.int32([q(lo, -1.8 * hw), q(hi, -1.8 * hw), q(hi, 1.8 * hw), q(lo, 1.8 * hw)])], 255)
     for h in T[i0]: cv2.circle(band, tuple(int(v) for v in h.mean(0)), int(.07 * size), 0, -1)
     M, Q = neck.track(G, i0, band); W = 96
-    S = np.stack([neck.warp(cv2.warpAffine(x, m, (f.shape[2], f.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP), c, t, hw * 1.7, half, W=W) for x, m in zip(f, M)])
-    med = np.median(S[::max(1, len(S) // 60)], 0)
-    # hands' joints in strip coordinates: x along the neck, y across it (0..W)
+    cut = lambda ii, c, t, hw: np.stack([neck.warp(cv2.warpAffine(f[i], M[i], (f.shape[2], f.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP), c, t, hw * 1.7, half, W=W) for i in ii])
+    slant = 0.0; few = range(0, len(f), max(1, len(f) // 30))
+    for _ in range(2):                                                   # fit the strip to the neck: its wires say how wide it is
+        try1 = np.median(cut(few, c, t, hw), 0).astype("uint8"); fit = frets.snug(try1)
+        if fit is None: break
+        slope, mid, tall, slant = fit; k = 2 * hw * 1.7 / W; u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]])
+        c = c + n * (mid - W / 2) * k; t = t + np.arctan(slope * k); hw = float(np.clip(tall * k / 2, .5 * hw, 1.6 * hw))
+    u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]])
+    # hands' joints: along the neck from its middle in px, and across it (0..W)
     P = []
     for m, ts in zip(M, T):
         inv = cv2.invertAffineTransform(m); row = []
         for h in ts:
             z = cv2.transform(h[None].astype("float32"), inv)[0] - c
-            row.append(np.stack([z @ u + half, (z @ n / (hw * 1.7) + 1) * W / 2], 1))
+            y = (z @ n / (hw * 1.7) + 1) * W / 2; row.append(np.stack([z @ u - slant * (y - W / 2), y], 1))
         P.append(row)
+    # the final strip is cut from the full-size frames and zoomed until wires and both hands fill it
+    near = [np.median(h[:, 0]) for row in P for h in row if -.6 * W < np.median(h[:, 1]) < 1.6 * W]; span = bp[-1] - bp[0]
+    ends = [bp[0] - .2 * span, bp[-1] + .2 * span] + ([np.percentile(near, 5), np.percentile(near, 95)] if near else [])
+    left, right = max(-half, min(ends)), min(half, max(ends)); L = 1000; zoom = min(3.5, L / (right - left)); fx = F.shape[2] / f.shape[2]; L = int((right - left) * zoom)
+    A = np.vstack([np.float32([[u[0] / zoom, n[0] * 3.4 * hw / W + u[0] * slant, c[0] + u[0] * (left - slant * W / 2) - n[0] * 1.7 * hw], [u[1] / zoom, n[1] * 3.4 * hw / W + u[1] * slant, c[1] + u[1] * (left - slant * W / 2) - n[1] * 1.7 * hw]]), [0, 0, 1]])
+    S = np.stack([cv2.warpAffine(x, (np.vstack([m, [0, 0, 1]]) @ A)[:2] * fx, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
+    med = np.median(S[::max(1, len(S) // 60)], 0)
+    for row in P:
+        for h in row: h[:, 0] = (h[:, 0] - left) * zoom
     # second look, zoomed in and upright: small, dark or steeply angled hands are found here that the whole frame hides
     a0, a1 = max(-half, lo - .05 * size), min(half, hi + .05 * size); zh = 4.2 * hw; out_h = 448; k = out_h / (2 * zh); out_w = int(min(1280, (a1 - a0) * k)) // 2 * 2
     fx = F.shape[2] / f.shape[2]; Z = []
@@ -41,8 +57,17 @@ def study_frames(F, H):
         for h in q2["hands"]:
             z = neck.tips(h)
             if len(z) >= 3:
-                z = np.stack([z[:, 0] / k + a0 + half, ((z[:, 1] / k - zh) / (hw * 1.7) + 1) * W / 2], 1)
-                if all(abs(np.median(z[:, 0]) - np.median(o[:, 0])) > .05 * size for o in row): row.append(z)
+                y = ((z[:, 1] / k - zh) / (hw * 1.7) + 1) * W / 2; z = np.stack([(z[:, 0] / k + a0 - left - slant * (y - W / 2)) * zoom, y], 1)
+                if all(abs(np.median(z[:, 0]) - np.median(o[:, 0])) > .05 * size * zoom for o in row): row.append(z)
+    # flatten: perspective makes one end of the neck thinner; bring its edges to the same two rows everywhere
+    for _ in range(2):
+        e = frets.rows(med.astype("uint8"))
+        if e is None: break
+        top, bot = e; yy = np.arange(W, dtype="float32")[:, None]; my = (top + (yy / W - .2) / .6 * (bot - top)).astype("float32"); mx = np.tile(np.arange(L, dtype="float32"), (W, 1))
+        S = np.stack([cv2.remap(x, mx, my, cv2.INTER_LINEAR) for x in S]); med = np.median(S[::max(1, len(S) // 60)], 0)
+        for row in P:
+            for h in row:
+                i = np.clip(h[:, 0], 0, L - 1).astype(int); h[:, 1] = ((h[:, 1] - top[i]) / (bot - top)[i] * .6 + .2) * W
     # where the neck is covered: change against the clean neck, inside the neck's width
     D = np.abs(S.astype("float32") - med).max(3)[:, int(W * .25):int(W * .85)]
     cover = np.stack([np.median(d, 0) for d in D]); cover = cv2.GaussianBlur(cover, (0, 0), 3, sigmaY=.6)
@@ -53,7 +78,7 @@ def hand_at(d, law, fps=watch.FPS):
     """[frames, 2] low and high fret under the fretting hand; nan where unknown."""
     n = len(d["joints"]); out = np.full((n, 2), np.nan); W = d["W"]
     if "lean" not in d: d["lean"] = frets.profile(d["strip"], True)[1]
-    slide = lambda x, y: x - np.clip(d["lean"][0] * x + d["lean"][1], -.95, .95) * (y - W / 2)      # along the wire to mid-neck
+    slide = lambda x, y: x - np.clip(d["lean"][0] * x + d["lean"][1], -1.25, 1.25) * (y - W / 2)      # along the wire to mid-neck
     fr = frets.inverse(law, np.arange(d["cover"].shape[1])); on = (fr > .3) & (fr < 20.5)
     v = pairs(d); wall = np.inf                                            # the picking hand's side, in frets
     if v is not None: wall = float(np.max(frets.inverse(law, np.array([v[0] * .35 + v[1] * .65, v[0] * .65 + v[1] * .35])))) 
@@ -132,5 +157,5 @@ def bridge_side(d):
     """+1 if the bridge is towards larger x, -1 if smaller, 0 unknown. Beyond the picking hand there are no fret wires."""
     v = pairs(d)
     if v is None: return 0.0
-    pr = np.nan_to_num(frets.profile(d["strip"])); pr = np.where(pr > .25, pr, 0); a, b = v; L, R_ = pr[:int(a)].sum(), pr[int(b):].sum()
+    pr = np.nan_to_num(frets.profile(d["strip"])); pr = np.where(pr > .25, pr, 0); a, b = np.clip(v, 0, len(pr)); L, R_ = pr[:int(a)].sum(), pr[int(b):].sum()
     return float((L - R_) / (L + R_ + 1.0))

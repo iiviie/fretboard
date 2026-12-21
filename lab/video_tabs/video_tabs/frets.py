@@ -10,7 +10,7 @@ def profile(strip, lean=False):
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32") if strip.ndim == 3 else strip.astype("float32")
     H, L = g.shape; best = np.zeros(L); at = np.zeros(L)
     lo, hi = int(H * .22), int(H * .78)
-    for sh in np.linspace(-.9, .9, 19):
+    for sh in np.linspace(-1.2, 1.2, 25):
         A = np.float32([[1, sh, -sh * H / 2], [0, 1, 0]])
         s = cv2.warpAffine(g, A, (L, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)[lo:hi]
         rd = np.abs(2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1)); sg = 2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1)
@@ -19,6 +19,7 @@ def profile(strip, lean=False):
         v = v / (4 + 1.2 * cv2.blur(rd, (41, 1)).mean(0)); at = np.where(v > best, sh, at); best = np.maximum(best, v)
     seen = np.percentile(g[lo:hi], 10, axis=0) > 0                       # the straightened strip runs past the picture
     seen = cv2.erode(seen[None].astype("uint8"), np.ones((1, 13)))[0] > 0
+    seen[:8] = seen[-8:] = False
     pr = np.where(seen, np.clip(best, 0, 1.0), np.nan)
     if not lean: return pr
     w = np.where(seen, np.clip(best, 0, 1), 0) ** 2; w[w < .06] = 0; x = np.arange(L); keep = w > 0
@@ -150,7 +151,7 @@ def edges(strip, lean, raw=None):
     if len(pk) < 6: return (0, H * .22), (0, H * .78)
     rows = []
     for x in pk:
-        q = np.clip(lean[0] * x + lean[1], -.95, .95); X = (x + q * (Y - H / 2)).astype("float32")
+        q = np.clip(lean[0] * x + lean[1], -1.25, 1.25); X = (x + q * (Y - H / 2)).astype("float32")
         at = lambda o: cv2.remap(g, (X + o)[:, None], Y[:, None], cv2.INTER_LINEAR)[:, 0]
         rows.append(np.abs(2 * at(0) - at(-3) - at(3)))
     rows = np.array(rows); T = []
@@ -169,6 +170,26 @@ def edges(strip, lean, raw=None):
     return f(ta, tb), f(ba, bb)
 
 
+def snug(strip):
+    """(slope, height at mid strip, thickness, slant of its wires) of the neck inside the strip, or None if its edges don't show."""
+    pr, lean = profile(strip, True); (ta, tb), (ba, bb) = edges(strip, lean)
+    if ta == 0 and ba == 0: return None
+    p = np.nan_to_num(pr); pk = np.flatnonzero(p > .22); x = np.median(pk); L = strip.shape[1]; top, bot = ta * x + tb, ba * x + bb
+    if bot - top < .15 * strip.shape[0]: return None
+    s = (ta + ba) / 2; m = (top + bot) / 2 + s * (L / 2 - x)
+    return float(s), float(m), float(bot - top), float(np.clip(lean[0] * x + lean[1], -1.25, 1.25))
+
+
+def rows(strip):
+    """Top and bottom row of the neck for every column, or None. Beyond the visible wires the thickness stops changing much."""
+    pr, lean = profile(strip, True); (ta, tb), (ba, bb) = edges(strip, lean)
+    if ta == 0 and ba == 0: return None
+    pk = np.flatnonzero(np.nan_to_num(pr) > .22); x = np.arange(strip.shape[1], dtype=float); m = np.median(pk); q = np.percentile(pk, [5, 95]); w = q[1] - q[0]
+    x = np.clip(x, q[0] - .15 * w, q[1] + .15 * w); top, bot = ta * x + tb, ba * x + bb; mid = bot[int(m)] - top[int(m)]
+    if mid < .15 * strip.shape[0] or (bot - top).min() < .35 * mid: return None
+    return top, bot
+
+
 CELL, TALL = 20, 40
 
 
@@ -176,7 +197,7 @@ def flat(strip, p, lean, ed, first=0, last=22):
     """The neck redrawn with wires vertical and every fret CELL wide."""
     phi = np.arange(first * CELL, last * CELL) / CELL + .5 / CELL; x = law(p, phi); (ta, tb), (ba, bb) = ed
     y = (np.arange(TALL) + .5) / TALL; top, bot = ta * x + tb, ba * x + bb; H = strip.shape[0]
-    Yy = top[None] + (bot - top)[None] * y[:, None]; q = np.clip(lean[0] * x + lean[1], -.95, .95)
+    Yy = top[None] + (bot - top)[None] * y[:, None]; q = np.clip(lean[0] * x + lean[1], -1.25, 1.25)
     Xx = x[None] + q[None] * (Yy - H / 2)
     return cv2.remap(strip, Xx.astype("float32"), Yy.astype("float32"), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
@@ -184,7 +205,7 @@ def flat(strip, p, lean, ed, first=0, last=22):
 def read_dots(strip, p, lean, ed):
     """-1..1: do single dots sit on 3 5 7 9 15 17 19 21, a pair on 12, and none elsewhere?"""
     g = cv2.cvtColor(flat(strip, p, lean, ed, 0, 22), cv2.COLOR_BGR2GRAY).astype("float32"); yy, xx = np.mgrid[:TALL, :CELL]
-    x = law(p, np.arange(23)); L = strip.shape[1]; idx, V = [], []; ys = np.linspace(.14, .88, 20)
+    x = law(p, np.arange(23)); L = strip.shape[1]; idx, V = [], []; ys = np.linspace(.12, .88, 20)
     def spot(c, cy):
         r = np.hypot((xx - CELL / 2 + .5) / (CELL * .23), (yy - cy * TALL) / (TALL * .115)); a = c[r < 1].mean(); ring = c[(r > 1.45) & (r < 2.3)]
         return (a - np.median(ring)) / (ring.std() + 5)
@@ -197,14 +218,17 @@ def read_dots(strip, p, lean, ed):
     mark = np.isin(idx, list(DOTS - {12})).astype(float); rest = idx != 12
     if mark.sum() < 2 or mark.sum() > len(mark) - 3: return 0.0
     best = 0.0
-    for j in range(len(ys)):                                              # the single dots share one line along the neck
-        v = V[:, j]; m = mark[rest]; corr = np.corrcoef(v[rest], m)[0, 1] if v[rest].std() > .05 else 0.0
-        if not np.isfinite(corr): continue
-        size = min(1.0, abs(v[rest][m > 0].mean() - v[rest][m == 0].mean()) / .5); sc = abs(corr) * size
-        if 12 in idx:                                                     # the 12th wears its pair above and below that line
-            t = np.sign(corr) * V[idx == 12][0]; away = np.abs(ys - ys[j]) > .17
-            sc += .25 * float(np.clip(t[away].max() - max(0, t[j]), -1, 1)) if away.any() else 0
-        best = max(best, sc)
+    for j in range(len(ys)):                                              # the single dots share one line along the neck,
+        for flip in (False, True):                                        # or change to the opposite edge above the 12th
+            if flip and not (abs(ys[j] - .5) > .15 and (idx > 13).sum() >= 3): continue
+            v = np.where(idx > 12, V[:, len(ys) - 1 - j], V[:, j]) if flip else V[:, j]
+            m = mark[rest]; corr = np.corrcoef(v[rest], m)[0, 1] if v[rest].std() > .05 else 0.0
+            if not np.isfinite(corr): continue
+            size = min(1.0, abs(v[rest][m > 0].mean() - v[rest][m == 0].mean()) / .5); sc = abs(corr) * size
+            if 12 in idx:                                                 # the 12th wears a pair: another dot beside that line
+                t = np.sign(corr) * V[idx == 12][0]; away = np.abs(ys - ys[j]) > .17
+                sc += .25 * float(np.clip(t[away].max() - max(0, t[j]), -1, 1)) if away.any() else 0
+            best = max(best, sc)
     return float(best * min(1, len(idx) / 12) ** .5)
 
 

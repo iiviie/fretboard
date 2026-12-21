@@ -64,7 +64,7 @@ def bars(s):
     s = s.astype("float32"); s = cv2.GaussianBlur(s, (1, 5), 0)
     ridge = np.abs(2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1))
     ridge /= 12 + cv2.blur(np.abs(s - cv2.blur(s, (31, 1))), (31, 1)) * 2
-    return np.percentile(ridge, 30, axis=0)
+    r = ridge[1::3]; return np.partition(r, int(.3 * (len(r) - 1)), axis=0)[int(.3 * (len(r) - 1))]      # rows are blurred: every third says it all
 
 
 def ladder(b, lo=5, hi=150):
@@ -117,6 +117,21 @@ def search(g, centres, angles=None, wide=(.02, .035, .055), n=7):
 
 
 # --- following it through the clip -------------------------------------------------------------------------------
+
+def level(g, c, t, hw, lo, hi):
+    """Turn and centre the strip on the strings and neck edges, the long lines that run along it: (c, t, hw)."""
+    s = segments(g); d = s[:, 2:] - s[:, :2]; L = np.hypot(*d.T); th = np.arctan2(d[:, 1], d[:, 0]); size = np.hypot(*g.shape)
+    for tol, wide in ((14, 1.7), (7, 1.5), (4, 1.4)):
+        u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); m = (s[:, :2] + s[:, 2:]) / 2 - c
+        a = (th - t + np.pi / 2) % np.pi - np.pi / 2; x, y = m @ u, m @ n
+        ok = (np.abs(a) < np.deg2rad(tol)) & (np.abs(y) < wide * hw) & (x > lo - .03 * size) & (x < hi + .03 * size) & (L > .02 * size)
+        if L[ok].sum() < .5 * (hi - lo): return c, t, hw
+        t = t + float((a * L)[ok].sum() / L[ok].sum())
+        u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); y = m[ok] @ n; o = np.argsort(y); w = np.cumsum(L[ok][o]) / L[ok].sum()
+        a_, b_ = y[o][np.searchsorted(w, .06)], y[o][min(len(o) - 1, np.searchsorted(w, .94))]
+        c = c + n * (a_ + b_) / 2; hw = float(np.clip((b_ - a_) / 2, .8 * hw, 1.35 * hw))
+    return c, t, hw
+
 
 def between(tip_lists, size, share=.5):
     """Angles worth trying when two hands are in view: the neck runs roughly from one to the other."""
