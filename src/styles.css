@@ -368,7 +368,8 @@ kbd {
 }
 
 .recent-rows.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Only over the last whole row's empty foot (13px), never its words. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 .row {
@@ -518,6 +519,12 @@ kbd {
 
 .song-head h1 {
   grid-column: 1 / -1;
+}
+
+/* The lit view's line hangs below the artist's line without pushing the page down. */
+.song-head .views {
+  padding-bottom: 0;
+  margin-bottom: -6px;
 }
 
 .song-head h1 {
@@ -2941,7 +2948,8 @@ button.step-val:hover {
 }
 
 .shape-grid.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Only over the last whole row's empty foot (13px), never its words. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 .shape-grid .hint-anchor {
@@ -3128,7 +3136,8 @@ button.step-val:hover {
 }
 
 .song-rows.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Only over the last whole row's empty foot (13px), never its words. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 /* Title and artist, then one fixed column of dim words (empty for a song that follows its
@@ -3148,7 +3157,7 @@ button.step-val:hover {
 }
 
 .songs .row-views {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .list-foot {
