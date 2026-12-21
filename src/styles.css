@@ -415,6 +415,10 @@ kbd {
   flex-shrink: 0;
 }
 
+.row-views a {
+  white-space: nowrap;
+}
+
 .row-views a:hover {
   color: var(--accent-text);
 }
@@ -3117,8 +3121,9 @@ button.step-val:hover {
    recording), then the views: every row lines up, whatever it says. */
 .songs .row {
   display: grid;
-  /* Fixed widths after the title: the words column starts at the same x on every row. */
-  grid-template-columns: minmax(0, 1fr) 20ch 96px 52px;
+  /* Fixed widths after the title: the words column starts at the same x on every row, however many
+     views a song has (the views' column is as wide as "chords  full tab"). */
+  grid-template-columns: minmax(0, 1fr) 18ch 128px 52px;
   column-gap: 16px;
 }
 
@@ -3137,20 +3142,25 @@ button.step-val:hover {
   flex: none;
 }
 
+/* A phone: the song on one line; under it, from the same left edge, its views and the dim words. */
 @media (max-width: 600px) {
   .songs .row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    row-gap: 4px;
   }
 
-  .songs .row-note {
-    grid-row: 2;
+  .songs .row-main {
     grid-column: 1 / -1;
-    margin-top: 4px;
   }
 
-  .songs .row-note:empty,
-  .songs .hint-anchor:has(.row-note:empty) {
-    display: none;
+  .songs .row-views {
+    grid-area: 2 / 1;
+    justify-content: flex-start;
+  }
+
+  .songs .row > .row-note,
+  .songs .row > .hint-anchor:has(.row-note) {
+    grid-area: 2 / 2;
   }
 }
 
