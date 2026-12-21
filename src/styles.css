@@ -368,7 +368,7 @@ kbd {
 }
 
 .recent-rows.more {
-  /* Only over the last whole row's empty foot (13px), never its words. */
+  /* A short fade, over the last whole row's empty foot. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
@@ -1170,9 +1170,21 @@ kbd {
   fill: var(--accent-soft);
 }
 
-/* The cursor runs behind the notes, so the fret being played stays readable. */
+/* The cursor is a whole line over the staff, and runs behind the notes: the fret being played stays readable. */
 .score-row > svg {
   position: relative;
+  display: block;
+}
+
+.score-row > svg.staff {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* (The chord names stay on top, to be clicked.) */
+.score-row > .t-chords {
+  z-index: 1;
 }
 
 .cursor {
@@ -2995,7 +3007,7 @@ button.step-val:hover {
 }
 
 .shape-grid.more {
-  /* Only over the last whole row's empty foot (13px), never its words. */
+  /* A short fade, over the last whole row's empty foot. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
@@ -3183,7 +3195,7 @@ button.step-val:hover {
 }
 
 .song-rows.more {
-  /* Only over the last whole row's empty foot (13px), never its words. */
+  /* A short fade, over the last whole row's empty foot. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 

@@ -1313,6 +1313,7 @@ const Tape = memo(
     }
   >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false }, ref) {
     const strip = useRef<HTMLDivElement>(null);
+    const staff = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(900);
     useEffect(() => {
@@ -1380,6 +1381,9 @@ const Tape = memo(
     const shiftAt = useRef(0);
     const sounding = useRef(-1);
     const stuck = useRef<HTMLElement | null>(null);
+    const slide = () => {
+      for (const el of [staff.current, strip.current]) if (el) el.style.transform = `translateX(${shiftAt.current}px)`;
+    };
     const pin = () => {
       const root = strip.current;
       const i = sounding.current;
@@ -1432,7 +1436,7 @@ const Tape = memo(
     const at = useRef<number | null>(null);
     useLayoutEffect(() => {
       shiftAt.current = head - x(at.current ?? times[0] ?? 0);
-      if (strip.current) strip.current.style.transform = `translateX(${shiftAt.current}px)`;
+      slide();
       pin();
       placeNote(at.current);
     }, [head, chordX, span]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1445,7 +1449,7 @@ const Tape = memo(
           if (!strip.current) return;
           const tt = time ?? times[0] ?? 0;
           shiftAt.current = head - x(tt);
-          strip.current.style.transform = `translateX(${shiftAt.current}px)`;
+          slide();
           pin();
           placeNote(time);
         },
@@ -1473,27 +1477,36 @@ const Tape = memo(
 
     return (
       <div className="tape" ref={box} style={{ height: H }}>
-        {/* First, so the notes and words pass over it: the fret being played is never struck through. */}
+        {/* The staff, moving with the notes, lies under the playhead; the notes and words pass over it:
+            the line is whole, and the fret being played is never struck through. */}
+        <div className="tape-view" aria-hidden="true">
+          <div className="tape-strip" ref={staff} style={{ width: total }}>
+            <svg width={total} height={H} viewBox={`0 0 ${total} ${H}`}>
+              {loop && <rect x={x(loop.from)} y={0} width={x(loop.to) - x(loop.from)} height={H} className="loop-bg" />}
+              <path d={path} className="contour" />
+              {Array.from({ length: strings }, (_, s) => (
+                <line key={s} x1={0} x2={total} y1={sy(s)} y2={sy(s)} className="t-line" />
+              ))}
+              {bars.map((t, b) => (
+                <line key={b} x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
+              ))}
+            </svg>
+          </div>
+        </div>
         <div className="playhead" style={{ left: head + 36 }} />
         {/* Only the transform moves the tape: anything that scrolls this box (focus, find) is undone. */}
         <div className="tape-view" onScroll={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollTop = 0)}>
         <div className="tape-strip" ref={strip} style={{ width: total }}>
           <svg width={total} height={H} viewBox={`0 0 ${total} ${H}`}>
-            {loop && <rect x={x(loop.from)} y={0} width={x(loop.to) - x(loop.from)} height={H} className="loop-bg" />}
-            <path d={path} className="contour" />
-            {Array.from({ length: strings }, (_, s) => (
-              <line key={s} x1={0} x2={total} y1={sy(s)} y2={sy(s)} className="t-line" />
-            ))}
             {bars.map((t, b) => {
               const section = score.sections?.find((s) => s.measure === b);
               return (
                 <g key={b}>
-                  <line x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
-                  <text x={x(t) + 4} y={sy(strings - 1) - 8} className="t-num">
+                  <text x={x(t) + 4} y={sy(strings - 1) - 12} className="t-num">
                     {barName(score, b)}
                   </text>
                   {section && (
-                    <text x={x(t) + 4} y={sy(strings - 1) - 22} className="t-section">
+                    <text x={x(t) + 4} y={sy(strings - 1) - 25} className="t-section">
                       {section.label.toLowerCase()}
                     </text>
                   )}
@@ -1733,9 +1746,10 @@ const ScoreTab = memo(
       <div className="score-tab" ref={wrap}>
         {rows.map((row, ri) => (
           <div key={ri} className="score-row">
+            <StaffSvg row={row} width={width} height={height} top={top} y={y} strings={strings} staffBottom={staffBottom} loop={loop} />
             <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
             {chords && rowChords && <ChordNames placed={rowChords[ri]} marks={chords.marks} onChord={onChord} />}
-            <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} strings={strings} staffBottom={staffBottom} indexOf={indexOf} loop={loop} onSeek={onSeek} />
+            <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} staffBottom={staffBottom} indexOf={indexOf} onSeek={onSeek} />
           </div>
         ))}
       </div>
@@ -1743,64 +1757,22 @@ const ScoreTab = memo(
   }),
 );
 
-function RowSvg({
-  row,
-  width,
-  height,
-  top,
-  y,
-  labels,
-  strings,
-  staffBottom,
-  indexOf,
-  loop,
-  onSeek,
-}: {
-  row: TabRow;
-  width: number;
-  height: number;
-  top: number;
-  y: (s: number) => number;
-  labels: string[];
-  strings: number;
-  staffBottom: number;
-  indexOf: Map<ScoreEvent, number>;
-  loop: { from: number; to: number } | null;
-  onSeek: (e: ScoreEvent) => void;
-}) {
+/** What lies under the cursor: the strings, the bar lines, the slides, the loop's stretch. */
+function StaffSvg({ row, width, height, top, y, strings, staffBottom, loop }: { row: TabRow; width: number; height: number; top: number; y: (s: number) => number; strings: number; staffBottom: number; loop: { from: number; to: number } | null }) {
   const end = row.measures[row.measures.length - 1];
   const right = end.x + end.w;
-  const stemTop = staffBottom + 12;
   const placed = row.measures.flatMap((m) => m.events);
-
-  const click = (ev: React.MouseEvent<SVGSVGElement>) => {
-    const r = ev.currentTarget.getBoundingClientRect();
-    const x = ((ev.clientX - r.left) * width) / r.width;
-    const hit = placed.filter((p) => !p.e.rest).reduce<(typeof placed)[number] | null>((b, p) => (!b || Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b), null);
-    if (hit) onSeek(hit.e);
-  };
-
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} onClick={click} role="img" aria-label={`Tab, bars ${row.measures[0].m.number} to ${end.m.number}`}>
+    <svg className="staff" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       {loop &&
         row.measures
           .filter((p) => p.m.start >= loop.from && p.m.start < loop.to)
           .map((p) => <rect key={'l' + p.m.index} x={p.x} y={top - 4} width={p.w} height={staffBottom - top + 16} className="loop-bg" />)}
-      {labels.map((l, s) => (
-        <text key={'n' + s} x={8} y={y(s) + 3.5} className="t-label">
-          {l}
-        </text>
-      ))}
-      {labels.map((_, s) => (
+      {Array.from({ length: strings }, (_, s) => (
         <line key={'s' + s} x1={LEFT} x2={right} y1={y(s)} y2={y(s)} className="t-line" />
       ))}
       {row.measures.map((p) => (
-        <g key={'m' + p.m.index}>
-          <line x1={p.x} x2={p.x} y1={y(strings - 1)} y2={staffBottom} className="t-bar" />
-          <text x={p.x + 3} y={top - 6} className="t-num">
-            {p.m.number}
-          </text>
-        </g>
+        <line key={'m' + p.m.index} x1={p.x} x2={p.x} y1={y(strings - 1)} y2={staffBottom} className="t-bar" />
       ))}
       <line x1={right} x2={right} y1={y(strings - 1)} y2={staffBottom} className="t-bar" />
 
@@ -1816,6 +1788,55 @@ function RowSvg({
             return <line key={`sl${i}-${n.string}`} x1={p.x + 9} x2={to.x - 9} y1={y(n.string) + (up ? 3 : -3)} y2={y(n.string) + (up ? -3 : 3)} className="t-slide" />;
           }),
       )}
+    </svg>
+  );
+}
+
+/** What the cursor passes behind: the frets, the bar numbers, the rhythm. */
+function RowSvg({
+  row,
+  width,
+  height,
+  top,
+  y,
+  labels,
+  staffBottom,
+  indexOf,
+  onSeek,
+}: {
+  row: TabRow;
+  width: number;
+  height: number;
+  top: number;
+  y: (s: number) => number;
+  labels: string[];
+  staffBottom: number;
+  indexOf: Map<ScoreEvent, number>;
+  onSeek: (e: ScoreEvent) => void;
+}) {
+  const end = row.measures[row.measures.length - 1];
+  const stemTop = staffBottom + 12;
+  const placed = row.measures.flatMap((m) => m.events);
+
+  const click = (ev: React.MouseEvent<SVGSVGElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) * width) / r.width;
+    const hit = placed.filter((p) => !p.e.rest).reduce<(typeof placed)[number] | null>((b, p) => (!b || Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b), null);
+    if (hit) onSeek(hit.e);
+  };
+
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} onClick={click} role="img" aria-label={`Tab, bars ${row.measures[0].m.number} to ${end.m.number}`}>
+      {labels.map((l, s) => (
+        <text key={'n' + s} x={8} y={y(s) + 3.5} className="t-label">
+          {l}
+        </text>
+      ))}
+      {row.measures.map((p) => (
+        <text key={'m' + p.m.index} x={p.x + 3} y={top - 6} className="t-num">
+          {p.m.number}
+        </text>
+      ))}
 
       {placed.map((p, i) => {
         return (
