@@ -844,11 +844,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       )
     : partNow && activeBarShare < 0.55
       ? (
-          <Hint key="role" text={`This track (${partNow}) only plays in ${Math.round(activeBarShare * 100)}% of bars — empty bars are where this guitar rests. Switch parts in the rail or open chords for the whole song.`} side="bottom">
-            <span>{partNow} · {Math.round(activeBarShare * 100)}% of bars</span>
+          <Hint key="role" text={`This track (${partNow}) only plays in ${Math.round(activeBarShare * 100)}% of bars; the empty bars are where it rests. Choose another part in the setup, or open chords for the whole song.`} side="bottom">
+            <span>plays in {Math.round(activeBarShare * 100)}% of bars</span>
           </Hint>
         )
-      : partNow || null;
+      : // The setup's "part" row (or the one-column summary) names it already; folded away, this line does.
+        (wide && !setupOpen && partNow) || null;
   const lyricSyncFact =
     synced.lyricSync?.status === 'cover-aligned'
       ? (
@@ -1636,12 +1637,17 @@ const ScoreTab = memo(
     const rowChords = useMemo(() => {
       if (!chords) return null;
       const all = marksInRange(chords.marks, 0, score.totalBeats, (m) => chords.beatOf(m.t));
-      return rows.map((row) => {
-        const here = all.filter((p) => p.at >= row.from && p.at < row.to);
-        const xs = spread(here.map((p) => ({ x: (xOfBeat(row, p.at) ?? LEFT) - 3, w: chordWidth(chords.marks[p.i].name) })));
+      // A chord a hair before a row's end is the next row's first (it's sung on that bar line).
+      const HAIR = 0.25;
+      return rows.map((row, r) => {
+        const here = all.filter((p) => p.at >= row.from - (r > 0 ? HAIR : 0) && p.at < row.to - (r < rows.length - 1 ? HAIR : 0));
+        const w = here.map((p) => chordWidth(chords.marks[p.i].name));
+        const xs = spread(here.map((p, k) => ({ x: (xOfBeat(row, Math.max(row.from, p.at)) ?? LEFT) - 3, w: w[k] })));
+        // None runs past the row's end, where it would be cut.
+        for (let k = xs.length - 1, end = width; k >= 0; k--) end = (xs[k] = Math.min(xs[k], end - w[k])) - 6;
         return here.map((p, k) => ({ i: p.i, x: xs[k] }));
       });
-    }, [chords, rows, score.totalBeats]);
+    }, [chords, rows, score.totalBeats, width]);
 
     // Cursor on the row holding `beat`; a new row turns the page. Re-placed when the rows reflow.
     const beatAt = useRef<number | null>(null);
