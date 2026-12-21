@@ -48,7 +48,7 @@ weights, more steps), so which of them helped isn't known.
 
 ## What doesn't work yet
 
-- Quick bends: when the bend starts with the attack, the note is reported a semitone high (4-5 of killshot's 13 misses).
+- Quick bends: when the bend starts with the attack, the note is reported a semitone high (3 of killshot's 13 misses).
 - A separated guitar with holes in it (gt_mix): recall .55 on test, .75 on dev.
 - Same-pitch re-picks: missed under distortion, invented in reflections.
 - Palm-muted riffs (avivi): twice basic-pitch, still only .5.
