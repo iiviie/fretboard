@@ -1,14 +1,13 @@
 """One command: guitar video in, tab out.   uv run python tab.py video.mp4 [out-name] [--guitar isolated.wav]
 
-ffmpeg -> Rust splitter (guitar alone) -> pitch path -> notes      (sound: what and when)
+ffmpeg -> Rust splitter (guitar alone) -> trained ear -> notes       (sound: what and when)
 ffmpeg -> Apple hand pose -> fret wires -> fret numbers -> hand    (video: where)
 both   -> string and fret for every note
 """
 import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as sf
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import librosa
-from video_tabs import lead, articulate, watch, views
+from video_tabs import ear, watch, views
 from video_tabs.finger import assign
 from video_tabs.notes import DATA
 
@@ -25,12 +24,12 @@ def isolate(video, out):
     return g
 
 
+EAR = Path(__file__).parent / "models/ear-a2.onnx"; TUNED = dict(on=.6, soft=.5, held=.9, again=.12)      # settings chosen on the dev clips only
+
+
 def hear(wav):
     y, sr = sf.read(wav); y = y.mean(1) if y.ndim > 1 else y
-    y = librosa.resample(y.astype("float32"), orig_sr=sr, target_sr=lead.SR); y /= np.percentile(abs(y), 99.5) + 1e-9
-    f = lead.flux(y); p, E = lead.follow(lead.salience(y), voice=.32, jump=3.0); tn = lead.tuning(p); q = lead.quantise(p, 5.0, tn)
-    f = np.pad(f, (0, max(0, len(p) - len(f))))[:len(p)]; f = f / (np.percentile(f, 99) + 1e-9)
-    return articulate.notes(dict(p=np.where(p > 0, p - tn, p), q=q, f=f, E=E)), float(tn)
+    return [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(y.astype("float32"), sr, str(EAR), **TUNED)]
 
 
 def see(video):
@@ -63,14 +62,14 @@ def main():
         z = time.time(); r = f(*x); took[k] = round(time.time() - z, 1); return r
     with ThreadPoolExecutor(1) as ex:
         eyes = ex.submit(clock, "video", see, a.video); g = Path(a.guitar) if a.guitar else clock("split", isolate, a.video, out)
-        ns, tune = clock("pitch", hear, g)
+        ns = clock("pitch", hear, g)
         try: n, seen, lost = eyes.result()
         except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
     ns, hand, cams = views.fuse(seen, n, [dict(x) for x in ns])
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
     ns = [n for n in ns if n.get("fret") is not None]
-    info = dict(strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, tuning_cents=round(tune * 100), seconds=round(time.time() - t, 1), took=took)
+    info = dict(strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=[pick(n) for n in ns]))); (out / "tab.txt").write_text(text(ns))
     print(json.dumps(info)); print(text(ns)[:2200])
 

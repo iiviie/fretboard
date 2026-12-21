@@ -183,13 +183,13 @@ def track(G, i0, box, ref=None, start=None, seen=None):
     for y in range(max(0, y0), min(ref.shape[0], y0 + h) - st // 2, st):
         for x in range(max(0, x0), min(ref.shape[1], x0 + w) - st // 2, st):
             if (mask[y:y + st, x:x + st] > 0).sum() > .4 * st * st and ref[y:y + st, x:x + st].std() > 4: cells.append((y, y + st, x, x + st))
-    sift = cv2.SIFT_create(1500, contrastThreshold=.015); k0, d0 = sift.detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); bf = cv2.BFMatcher()
+    more = cv2.SIFT_create(4000, contrastThreshold=.015); sift = cv2.SIFT_create(1500, contrastThreshold=.015); k0, d0 = sift.detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); bf = cv2.BFMatcher()
     c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen
 
     def by_features(i, near):
         lim = cv2.perspectiveTransform(box[None].astype("float32"), near)[0]; m = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(m, [np.int32(lim)], 255); m = cv2.dilate(m, np.ones((int(size * .08) | 1,) * 2))
         if i not in seen:                                                 # one detection per frame, in a region wide enough for every try
-            k, d = sift.detectAndCompute(G[i], cv2.dilate(m, np.ones((int(size * .06) | 1,) * 2))); seen[i] = (np.float32([x.pt for x in k]).reshape(-1, 2), d)
+            k, d = more.detectAndCompute(G[i], cv2.dilate(m, np.ones((int(size * .06) | 1,) * 2))); seen[i] = (np.float32([x.pt for x in k]).reshape(-1, 2), d)
         p, d = seen[i]
         if d is None or len(p) < 12 or d0 is None: return None
         ok = m[np.clip(p[:, 1].astype(int), 0, m.shape[0] - 1), np.clip(p[:, 0].astype(int), 0, m.shape[1] - 1)] > 0; p, d = p[ok], d[ok]
