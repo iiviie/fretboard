@@ -66,6 +66,9 @@ export default function ScorePage({ source }: { source: ScoreSource }) {
     return (
       <div className="page">
         <p className="note">couldn’t open this score: {error}</p>
+        <a className="link" href="#/">
+          ← home
+        </a>
       </div>
     );
   if (!score) return <ScreenSkeleton chordRail={false} />;

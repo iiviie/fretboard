@@ -3206,7 +3206,7 @@ button.step-val:hover {
   /* Fixed widths after the title: the words column starts at the same x on every row, however many
      views a song has (the views' column is as wide as "chords  full tab"). */
   grid-template-columns: minmax(0, 1fr) 18ch 128px 52px;
-  column-gap: 16px;
+  column-gap: 24px;
 }
 
 .row-note {

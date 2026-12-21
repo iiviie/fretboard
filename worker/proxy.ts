@@ -120,7 +120,7 @@ export function proxied(u: URL): Proxied | Response | null {
 /** Upstream JSON passed through: only checked to be an object or a list (never parsed). */
 function jsonObject(text: string): string {
   const t = text.trim();
-  if (!((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']')))) throw new HttpError(502, 'Upstream returned something that isn’t JSON');
+  if (!((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']')))) throw new HttpError(502, 'the site it’s on sent something unreadable. Try again in a while');
   return t;
 }
 
