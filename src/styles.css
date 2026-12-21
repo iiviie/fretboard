@@ -508,12 +508,16 @@ kbd {
 
 /* ---------- song page ---------- */
 
+/* The title has its line to itself; the views sit at the end of the artist's line, whatever the title's length. */
 .song-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  column-gap: 20px;
+}
+
+.song-head h1 {
+  grid-column: 1 / -1;
 }
 
 .song-head h1 {
@@ -551,14 +555,6 @@ kbd {
   border-bottom-color: var(--accent);
 }
 
-/* The views, and under them a transcription's parts (lead · rhythm · acoustic · bass), right-aligned. */
-.views-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
 /* "more ⌄": the version picker's select, quiet as the views around it (not bold, not lit). */
 .view-more .select {
   height: auto;
@@ -573,8 +569,28 @@ kbd {
   opacity: 0.85;
 }
 
+/* The same foot as the views' links (room, then the lit one's line), so the word sits on their line. */
 .view-more {
   color: var(--sub);
+}
+
+.views .view-more {
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid transparent;
+}
+
+/* What the page is about (key, tempo, …) and, at its end, a transcription's parts by name. */
+.facts-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 24px;
+}
+
+.facts-row .facts {
+  flex: 1 1 260px;
+  min-width: 0;
 }
 
 .view-more:hover .select {
@@ -583,13 +599,9 @@ kbd {
 }
 
 .views.parts {
-  justify-content: flex-end;
-}
-
-/* "more": quieter than the views, its chevron turning when open; what it unfolds stays dim. */
-.views.parts {
   font-size: 12px;
   gap: 14px;
+  padding: 10px 0 0;
 }
 
 /* A guessed tempo: the "~" and the number a shade quieter. */

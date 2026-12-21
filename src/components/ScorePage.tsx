@@ -1065,7 +1065,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded"><RailToggle open={false} onToggle={toggleSetup} /></aside>)}
       <div className="center" ref={centre}>
       <div className="screen-top">
-        <SongHeader title={title} artist={artist} views={views} current={href} sub={picksRow} />
+        <SongHeader title={title} artist={artist} views={views} current={href} />
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
             <span className="summary">
@@ -1082,21 +1082,24 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             {setup}
           </div>
         )}
-        <p className="facts">
-          {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
-          {dragging ? (
-            <span className="drop-note">{DROP_WORDS}</span>
-          ) : (
-            facts.map((f, i) => (
-              <Fragment key={i}>
-                {i > 0 && ' · '}
-                {f}
-              </Fragment>
-            ))
-          )}
-          {!dragging && statusShown && <StatusNote shown={statusShown} />}
-          {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
-        </p>
+        <div className="facts-row">
+          <p className="facts">
+            {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
+            {dragging ? (
+              <span className="drop-note">{DROP_WORDS}</span>
+            ) : (
+              facts.map((f, i) => (
+                <Fragment key={i}>
+                  {i > 0 && ' · '}
+                  {f}
+                </Fragment>
+              ))
+            )}
+            {!dragging && statusShown && <StatusNote shown={statusShown} />}
+            {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
+          </p>
+          {picksRow}
+        </div>
       </div>
 
       {layout === 'page' && lyricsOn && (
