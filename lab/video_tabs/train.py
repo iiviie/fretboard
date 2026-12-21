@@ -123,7 +123,7 @@ def check(net, dev, ths=(.3, .5, .7)):
     net.eval(); R = {}
     for g, X, r, sp in dev:
         p = run(net, X)
-        for t in ths: R.setdefault(t, {}).setdefault(g, []).append(score(r, ear.decode(p, t, t), span=sp)["note"]["f"])
+        for t in ths: R.setdefault(t, {}).setdefault(g, []).append(score(r, ear.decode(p, t, t, held=min(.95, t + .15)), span=sp)["note"]["f"])
     net.train(); return {t: {g: round(float(np.mean(v)), 3) for g, v in x.items()} for t, x in R.items()}
 
 

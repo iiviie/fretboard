@@ -64,20 +64,26 @@ def posteriors(y, sr, path):
     return dict(note=out[0], onset=out[1], soft=out[2], contour=out[3])
 
 
-def decode(p, on=.5, soft=.5, fr=.35, minlen=.045, again=.05):
-    """An attack or a legato arrival starts a note; it lasts while its pitch stays active."""
-    N, A, L = p["note"], p["onset"], p["soft"]; O = np.maximum(A / on, L / soft); out = []; T = len(N)
+def decode(p, on=.6, soft=.6, fr=.35, minlen=.045, again=.12, held=.8, w=0.):
+    """An attack or a legato arrival starts a note; it lasts while its pitch stays active.
+    A new attack on a pitch that is already sounding must clear a higher bar (`held`): ripple in a held note looks like one.
+    w: share of basic-pitch in the onset and note maps (needs p["bp"])."""
+    N, A, L = p["note"], p["onset"], p["soft"]
+    if w:
+        T = min(len(N), len(p["bp"]["note"])); q = [p["bp"][k][:T, LOW - 21:LOW - 21 + NOTES] for k in ("note", "onset")]
+        N = (1 - w) * N[:T] + w * q[0]; A = (1 - w) * np.maximum(A, L)[:T] + w * q[1]; L = A * 0
+    O = np.maximum(A / on, L / soft); out = []; T = len(N); g = int(round(again * FPS))
     for m in range(N.shape[1]):
-        o = O[:, m]; pk = []
-        for t in np.flatnonzero(o >= 1):
-            if o[t] < o[max(0, t - 2):t + 3].max(): continue
-            if pk and t - pk[-1] < again * FPS: continue
-            pk.append(int(t))
+        o = O[:, m]; c = [t for t in np.flatnonzero(o >= 1) if o[t] >= o[max(0, t - 2):t + 3].max()]; pk = []
+        for t in sorted(c, key=lambda t: -o[t]):  # strongest first, neighbours within `again` give way
+            if all(abs(t - u) >= g for u in pk): pk.append(int(t))
+        pk.sort(); cur = None
         for i, t in enumerate(pk):
             stop = pk[i + 1] if i + 1 < len(pk) else T; e = t + 1
             while e < stop and (N[e, m] > fr or (e + 2 < stop and N[e + 2, m] > fr)): e += 1
+            if cur and t - cur["e"] <= 1 and A[t, m] < held: cur["e"] = e; cur["off"] = e / FPS; continue
             if (e - t) / FPS >= minlen and N[t:t + 5, m].max() > fr:
-                out.append(dict(t=t / FPS, off=e / FPS, midi=m + LOW, conf=float(o[t]), how="pick" if A[t, m] / on >= L[t, m] / soft else "legato"))
+                cur = dict(t=t / FPS, off=e / FPS, e=e, midi=m + LOW, conf=float(o[t]), how="pick" if A[t, m] / on >= L[t, m] / soft else "legato"); out.append(cur)
     return sorted(out, key=lambda n: n["t"])
 
 
