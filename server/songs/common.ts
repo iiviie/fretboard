@@ -45,8 +45,8 @@ export function plainError(e: unknown): string {
   if (/YouTube is refusing/.test(m)) return m.replace(/^Error: /, '').slice(0, 200);
   if (/Couldn't download/.test(m)) return `that recording couldn't be downloaded · ${m.replace(/^Couldn't download \S+: /, '').slice(0, 120)}`;
   if (/Not a Songsterr or flat\.io link/.test(m)) return 'that tab link isn’t a Songsterr or flat.io song';
-  if (/Upstream returned 404/.test(m)) return 'a linked page doesn’t exist (404)';
-  if (/Upstream returned/.test(m)) return `a source site didn’t answer (${m.slice(0, 80)})`;
+  if (/nothing is there\./.test(m)) return 'a linked page doesn’t exist (404)';
+  if (/isn’t answering \(it said \d+\)/.test(m)) return `a source site didn’t answer (${/\d+/.exec(m)![0]})`;
   if (/no readable text/.test(m)) return 'that chord sheet has no readable text (a Pro / Official sheet)';
   return m.slice(0, 200);
 }

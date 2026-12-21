@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
@@ -1905,6 +1905,48 @@ function Rhythm({ e, x, next, top }: { e: ScoreEvent; x: number; next?: { e: Sco
  * lines gone by fainter still. Each line is a click away (pointer only: ← → and the headings
  * already reach every part by keyboard).
  */
+/**
+ * Keeps a line that's wider than its room whole: said smaller, down to 12px; one still too long at
+ * that size moves sideways while it's sung, so the word being sung is always in sight. Lines that
+ * fit (nearly all, on a wide screen) are left alone.
+ */
+function useLineFit(win: RefObject<HTMLElement>, lines: LyricLine[]) {
+  const [room, setRoom] = useState({ w: 0, base: 16, sung: 16, family: 'sans-serif' });
+  useLayoutEffect(() => {
+    const el = win.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setRoom({ w: el.clientWidth, base: parseFloat(cs.getPropertyValue('--lv-fs')) || 16, sung: parseFloat(cs.getPropertyValue('--lv-fs-now')) || 16, family: cs.getPropertyValue('--sans') || cs.fontFamily });
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [win]);
+  /** How wide each line is per pixel of its size, as it's sung (a little bolder), and up to each word. */
+  const widths = useMemo(() => {
+    const c = document.createElement('canvas').getContext('2d');
+    if (!c || !room.w) return null;
+    c.font = `500 100px ${room.family}`;
+    return lines.map((l) => {
+      const words = l.words.map((w) => w.text);
+      return { all: c.measureText(words.join(' ')).width / 100, upTo: (k: number) => c.measureText(words.slice(0, k + 1).join(' ')).width / 100 };
+    });
+  }, [lines, room.w, room.family]);
+  return (i: number, word: number): React.CSSProperties | undefined => {
+    const w = widths?.[i];
+    const size = word >= 0 ? room.sung : room.base;
+    if (!w || w.all * size <= room.w - 2) return;
+    const small = Math.max(12, Math.floor(((room.w - 2) / w.all) * 10) / 10);
+    // Still too long: kept so the word being sung ends at about two thirds of the way across.
+    const over = w.all * small - room.w + 2;
+    const back = word >= 0 && over > 0 ? Math.min(over, Math.max(0, w.upTo(word) * small - room.w * 0.66)) : 0;
+    return { fontSize: small, ...(back ? { textIndent: -back, textOverflow: 'clip' } : {}) };
+  };
+}
+
 const LyricsView = memo(function LyricsView({
   lines,
   at,
@@ -1933,14 +1975,16 @@ const LyricsView = memo(function LyricsView({
     prev.current = pos;
   });
   const now = (i: number) => i === at && sung && i === line;
+  const win = useRef<HTMLDivElement>(null);
+  const fit = useLineFit(win, lines);
   const cls = (i: number) => (now(i) ? 'lv-now' : at >= 0 && i <= at ? 'lv-past' : 'lv-soon');
   return (
     <div className={`lyrics-view after-${after}`} onPointerDown={click.onPointerDown} aria-label="Lyrics">
       <div className="lv-section">{section ?? ''}</div>
-      <div className="lv-window">
+      <div className="lv-window" ref={win}>
         <div className={`lv-lines ${glide ? 'glide' : ''}`} style={{ transform: `translateY(calc(${1 - pos} * var(--lv-lh)))` }}>
           {lines.map((l, i) => (
-            <p key={i} className={`lv-line ${cls(i)}`} onClick={(e) => click.isClick(e) && onSeek(l.start)}>
+            <p key={i} className={`lv-line ${cls(i)}`} style={fit(i, now(i) ? word : -1)} onClick={(e) => click.isClick(e) && onSeek(l.start)}>
               {now(i)
                 ? l.words.map((w, k) => (
                     <span key={k} className={k < word ? 'sung' : k === word ? 'on' : ''}>

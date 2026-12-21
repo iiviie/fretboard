@@ -1810,6 +1810,9 @@ kbd {
    the line around it, with its section's name. Both speak one highlight language. */
 .lyrics-view {
   --lv-lh: 26px;
+  /* A line's size, and the size it's sung at (a line too long for its room is said smaller: useLineFit). */
+  --lv-fs: 16px;
+  --lv-fs-now: 16px;
   flex: none;
   position: relative;
   margin-top: 40px;
@@ -1818,6 +1821,7 @@ kbd {
 
 .lyrics-view.after-1 {
   --lv-lh: 25px;
+  --lv-fs-now: 18px;
   margin: 14px 0 0;
   padding-left: 0;
 }
@@ -1853,7 +1857,7 @@ kbd {
   margin: 0;
   height: var(--lv-lh);
   line-height: var(--lv-lh);
-  font: 400 16px/var(--lv-lh) var(--sans);
+  font: 400 var(--lv-fs)/var(--lv-lh) var(--sans);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1890,8 +1894,8 @@ kbd {
   opacity: 1;
 }
 
-.after-1 .lv-line.lv-now {
-  font-size: 18px;
+.lv-line.lv-now {
+  font-size: var(--lv-fs-now);
 }
 
 .t-section {
@@ -4127,7 +4131,7 @@ button.step-val:hover {
   }
 
   .rt-strings {
-    --rt-col: 40px;
+    --rt-col: 48px;
   }
 
   .rt-mini .step {
@@ -4170,8 +4174,10 @@ button.step-val:hover {
     padding-left: 0;
   }
 
-  .lv-line {
-    font-size: 14px;
+  .lyrics-view,
+  .lyrics-view.after-1 {
+    --lv-fs: 14px;
+    --lv-fs-now: 14px;
   }
 
   .facts {
