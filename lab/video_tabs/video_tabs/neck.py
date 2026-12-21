@@ -67,12 +67,13 @@ def bars(s):
     r = ridge[1::3]; return np.partition(r, int(.3 * (len(r) - 1)), axis=0)[int(.3 * (len(r) - 1))]      # rows are blurred: every third says it all
 
 
-def ladder(b, lo=5, hi=150):
+def ladder(b, lo=5, hi=150, beat=0.0):
     """Best run of crossbars whose spacing changes slowly: (score, positions)."""
     k = np.flatnonzero((b > .22) & (b >= np.roll(b, 1)) & (b > np.roll(b, -1)) & (b >= cv2.dilate(b[None].astype("float32"), np.ones((1, 7)))[0]))
     k = k[(k > 5) & (k < len(b) - 5)]
     if len(k) < 5: return 0.0, k[:0]
     k = k[np.argsort(-b[k])[:45]]; k.sort(); m = len(k)
+    if np.minimum(b[k], .8).sum() <= beat: return 0.0, k[:0]             # even using every bar it couldn't win
     D = {}; best = (0.0, None)
     for j in range(m):
         for i in range(j):
@@ -111,7 +112,7 @@ def search(g, centres, angles=None, wide=(.02, .035, .055), n=7):
                 for o in np.linspace(-2, 2, n):
                     p = np.asarray(c) + nrm * o * hw
                     for sh in SHEAR:
-                        q, k = ladder(bars(warp(g, p, t, hw, half, shear=sh)))
+                        q, k = ladder(bars(warp(g, p, t, hw, half, shear=sh)), beat=best[0])
                         if q > best[0]: best = (q, p, t, hw, sh, k - half)
     return best
 
@@ -173,7 +174,7 @@ def sane(H, box, size):
     return cv2.contourArea(p.astype("float32"), True) * cv2.contourArea(box.astype("float32"), True) > 0 and r.min() > .45 and r.max() < 2.2 and np.isfinite(p).all() and np.abs(p).max() < 3 * size
 
 
-def track(G, i0, box, ref=None, start=None):
+def track(G, i0, box, ref=None, start=None, seen=None):
     """3x3 maps from reference pixels to each frame. The neck is a flat board, so a homography says it all.
     box: its four corners in the reference. Two guesses per frame, flow from the last frame and matched features;
     the one that makes the neck look most like the reference wins."""
@@ -183,13 +184,17 @@ def track(G, i0, box, ref=None, start=None):
         for x in range(max(0, x0), min(ref.shape[1], x0 + w) - st // 2, st):
             if (mask[y:y + st, x:x + st] > 0).sum() > .4 * st * st and ref[y:y + st, x:x + st].std() > 4: cells.append((y, y + st, x, x + st))
     sift = cv2.SIFT_create(1500, contrastThreshold=.015); k0, d0 = sift.detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); bf = cv2.BFMatcher()
-    c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H = [None] * n; q = np.zeros(n)
+    c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen
 
     def by_features(i, near):
         lim = cv2.perspectiveTransform(box[None].astype("float32"), near)[0]; m = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(m, [np.int32(lim)], 255); m = cv2.dilate(m, np.ones((int(size * .08) | 1,) * 2))
-        k, d = sift.detectAndCompute(G[i], m)
-        if d is None or len(k) < 12 or d0 is None: return None
-        p = np.float32([x.pt for x in k]); at = cv2.perspectiveTransform(p0[None], near)[0]; a, b = [], []
+        if i not in seen:                                                 # one detection per frame, in a region wide enough for every try
+            k, d = sift.detectAndCompute(G[i], cv2.dilate(m, np.ones((int(size * .06) | 1,) * 2))); seen[i] = (np.float32([x.pt for x in k]).reshape(-1, 2), d)
+        p, d = seen[i]
+        if d is None or len(p) < 12 or d0 is None: return None
+        ok = m[np.clip(p[:, 1].astype(int), 0, m.shape[0] - 1), np.clip(p[:, 0].astype(int), 0, m.shape[1] - 1)] > 0; p, d = p[ok], d[ok]
+        if len(p) < 12: return None
+        at = cv2.perspectiveTransform(p0[None], near)[0]; a, b = [], []
         for ms in bf.knnMatch(d0, d, k=4):                                 # frets repeat: among the look-alikes, only near ones count
             ms = [x for x in ms if np.hypot(*(p[x.trainIdx] - at[x.queryIdx])) < .07 * size]
             if ms and (len(ms) < 2 or ms[0].distance < .85 * ms[1].distance): a.append(p0[ms[0].queryIdx]); b.append(p[ms[0].trainIdx])
@@ -221,11 +226,11 @@ def track(G, i0, box, ref=None, start=None):
 
 def settle(G, i0, box, rounds=2):
     """Track, then track again against the average of the frames that fitted best: there the hand has moved out of the way."""
-    H, q = track(G, i0, box)
+    seen = {}; H, q = track(G, i0, box, seen=seen)
     for _ in range(rounds):
         top = np.argsort(-q)[:max(12, int(.4 * len(q)))]; top = top[np.linspace(0, len(top) - 1, min(45, len(top))).astype(int)]
         ref = np.median(np.stack([cv2.warpPerspective(G[i], H[i], (G.shape[2], G.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for i in top]), 0).astype("uint8")
-        H, q = track(G, None, box, ref=ref, start=H)
+        H, q = track(G, None, box, ref=ref, start=H, seen=seen)
     return H, q
 
 
