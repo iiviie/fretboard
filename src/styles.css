@@ -3827,6 +3827,16 @@ button.step-val:hover {
   margin: 0 0 0 -5px;
 }
 
+/* The method's name sits on its first line of choices, and a note among them on the same line. */
+.rt-more .rt-row {
+  align-items: baseline;
+}
+
+.rt-opts > .rt-dim {
+  padding: 0 5px;
+  line-height: 28px;
+}
+
 /* Record: a dot that goes amber and breathes while recording; the time, the meter, a warning. */
 .rt-rec {
   display: flex;

@@ -579,7 +579,7 @@ export default function RetunePage() {
 
   const status = (() => {
     if (!take) return null;
-    if (elsewhere) return <span className="rt-dim">original only</span>;
+    if (elsewhere) return null; // said under the tunings
     if (nothing) return <span className="rt-dim">same tuning · nothing to shift</span>;
     if (noStringMethod) return <span className="rt-dim">original only</span>;
     if (!result || result.state === 'working')
@@ -679,7 +679,7 @@ export default function RetunePage() {
         {elsewhere && (
           <div className="rt-row rt-note">
             <span />
-            <span className="rt-wide rt-dim">this site can’t shift recordings yet · you can record and listen here, and retune them in Fretboard on your own computer</span>
+            <span className="rt-wide rt-dim">this site can’t shift recordings yet, only record and play them · Fretboard on your own computer can</span>
           </div>
         )}
         {uneven && !elsewhere && (
