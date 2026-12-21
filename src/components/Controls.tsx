@@ -17,10 +17,12 @@ let warmUntil = 0;
  */
 type Side = 'right' | 'left' | 'top' | 'bottom';
 
-export function Hint({ title, children, text, side = 'right', block = false }: { title?: string; text: React.ReactNode; children: React.ReactNode; side?: Side; block?: boolean }) {
+export function Hint({ title, children, text, side = 'right', block = false, off = false }: { title?: string; text: React.ReactNode; children: React.ReactNode; side?: Side; block?: boolean; /** Nothing to say now (and what it said closes). */ off?: boolean }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const timer = useRef(0);
+  // Pressing the control means it's understood: its card goes, and stays away until the pointer has left.
+  const used = useRef(false);
   const hide = () => {
     clearTimeout(timer.current);
     timer.current = 0;
@@ -31,7 +33,7 @@ export function Hint({ title, children, text, side = 'right', block = false }: {
   const show = (e: React.SyntheticEvent) => {
     const own = (e.target as Element).closest?.('.hint-anchor') === anchor.current;
     if (!own) return hide();
-    if (open || timer.current) return;
+    if (open || timer.current || used.current || off) return;
     timer.current = window.setTimeout(() => {
       timer.current = 0;
       setOpen(true);
@@ -45,9 +47,24 @@ export function Hint({ title, children, text, side = 'right', block = false }: {
     [],
   );
   return (
-    <span className={`hint-anchor ${block ? 'block' : ''}`} ref={anchor} onMouseOver={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+    <span
+      className={`hint-anchor ${block ? 'block' : ''}`}
+      ref={anchor}
+      onMouseOver={show}
+      onMouseLeave={() => {
+        used.current = false;
+        hide();
+      }}
+      onFocus={show}
+      onBlur={hide}
+      onPointerDownCapture={(e) => {
+        if (!(e.target as Element).closest('button, a, select, input')) return;
+        used.current = true;
+        hide();
+      }}
+    >
       {children}
-      {open && anchor.current && createPortal(<HintCard anchor={anchor.current} title={title} text={text} side={side} />, document.body)}
+      {open && !off && anchor.current && createPortal(<HintCard anchor={anchor.current} title={title} text={text} side={side} />, document.body)}
     </span>
   );
 }

@@ -795,6 +795,7 @@ export default function RetunePage() {
             </>
           }
           side="bottom"
+          off={recording || recState === 'starting'}
         >
           <button className={`text-btn rt-rec-btn ${recording ? 'on' : ''}`} onMouseDown={noFocus} onClick={toggleRecording} disabled={recState === 'starting' || recState === 'stopping'} aria-pressed={recording}>
             <i aria-hidden="true" />
