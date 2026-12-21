@@ -501,6 +501,39 @@ kbd {
   color: var(--sub);
 }
 
+/* "?": the page's keys, in the palette's frame. */
+.shortcuts {
+  width: min(400px, calc(100% - 32px));
+  padding: 18px 20px 14px;
+}
+
+.shortcuts dl {
+  margin: 0;
+}
+
+.shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: baseline;
+  padding: 6px 0;
+}
+
+.shortcuts dt {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--sub);
+}
+
+.shortcuts dd {
+  margin: 0;
+  font: 14px var(--sans);
+}
+
+.shortcuts kbd {
+  background: var(--bg);
+}
+
 @keyframes fade {
   from {
     opacity: 0;

@@ -1159,7 +1159,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         }
         timeline={timeline}
         section={sectionNow}
-        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start of the tab. Click or drag the line above to move through the song, or click a word or a line of the lyrics to go there.${swipe !== 'off' ? ` Swipe sideways over the tab or here to move ${swipe === 'notes' ? 'a note at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''}`}
+        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start of the tab. Click or drag the line above to move through the song, or click a word or a line of the lyrics to go there.${swipe !== 'off' ? ` Swipe sideways over the tab or here to move ${swipe === 'notes' ? 'a note at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`}
       >
         <span className="now">
           <b className="bar-no">

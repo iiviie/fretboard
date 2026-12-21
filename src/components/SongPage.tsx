@@ -1095,7 +1095,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         keys={
           isTabSong
             ? 'Space plays or pauses the tab.'
-            : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song, or click the words or a heading to go there.${swipe !== 'off' ? ` Swipe sideways over the song or here to move ${swipe === 'notes' ? 'a chord at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''}`
+            : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song, or click the words or a heading to go there.${swipe !== 'off' ? ` Swipe sideways over the song or here to move ${swipe === 'notes' ? 'a chord at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`
         }
       >
         {isTabSong ? (
