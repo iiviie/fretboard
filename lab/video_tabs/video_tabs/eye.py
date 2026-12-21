@@ -43,7 +43,7 @@ def study_frames(F, H):
     ends = [bp[0] - .2 * span, bp[-1] + .2 * span] + ([np.percentile(near, 5), np.percentile(near, 95)] if near else [])
     left, right = max(-half, min(ends)), min(half, max(ends)); L = 1000; zoom = min(3.5, L / (right - left)); fx = F.shape[2] / f.shape[2]; L = int((right - left) * zoom)
     A = np.vstack([np.float32([[u[0] / zoom, n[0] * 3.4 * hw / W + u[0] * slant, c[0] + u[0] * (left - slant * W / 2) - n[0] * 1.7 * hw], [u[1] / zoom, n[1] * 3.4 * hw / W + u[1] * slant, c[1] + u[1] * (left - slant * W / 2) - n[1] * 1.7 * hw]]), [0, 0, 1]])
-    S = np.stack([cv2.warpAffine(x, (np.vstack([m, [0, 0, 1]]) @ A)[:2] * fx, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
+    A0 = A.copy();     S = np.stack([cv2.warpAffine(x, (np.vstack([m, [0, 0, 1]]) @ A)[:2] * fx, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
     med = np.median(S[::max(1, len(S) // 60)], 0)
     for row in P:
         for h in row: h[:, 0] = (h[:, 0] - left) * zoom
@@ -69,9 +69,19 @@ def study_frames(F, H):
             for h in row:
                 i = np.clip(h[:, 0], 0, L - 1).astype(int); h[:, 1] = ((h[:, 1] - top[i]) / (bot - top)[i] * .6 + .2) * W
     # where the neck is covered: change against the clean neck, inside the neck's width
-    D = np.abs(S.astype("float32") - med).max(3)[:, int(W * .25):int(W * .85)]
-    cover = np.stack([np.median(d, 0) for d in D]); cover = cv2.GaussianBlur(cover, (0, 0), 3, sigmaY=.6)
-    return dict(strip=med.astype("uint8"), joints=P, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)))
+    lab = lambda x: cv2.cvtColor(np.clip(x, 0, 255).astype("uint8"), cv2.COLOR_BGR2LAB).astype("float32") * np.float32([.5, 1.6, 1.6])
+    low, top_ = int(W * .22), int(W * .8); back = lab(med); LS = np.stack([lab(x) for x in S]); D = np.linalg.norm(LS - back, axis=3)
+    skin = []                                                            # its colour, from where joints were seen on the neck or beside it
+    for i, row in enumerate(P):
+        for h in row:
+            x, y = np.round(h[:, 0]).astype(int), np.round(h[:, 1]).astype(int); ok = (x > 3) & (x < L - 3) & (y > 2) & (y < W - 2)
+            skin += [LS[i, v, u_] for u_, v in zip(x[ok], y[ok])]
+    if len(skin) > 60:
+        skin = np.array(skin); mid = np.median(skin, 0); wide = 1.5 * np.median(np.abs(skin - mid), 0) + 4
+        like = np.exp(-.5 * (((LS - mid) / (2 * wide)) ** 2).sum(3)); D = D * (.25 + .75 * like)
+    D = np.stack([cv2.GaussianBlur(x, (0, 0), 3) for x in D[:, low:top_]])
+    cover = np.percentile(D, 80, axis=1).astype("float32"); cover = cv2.GaussianBlur(cover, (0, 0), 3, sigmaY=.6)
+    return dict(strip=med.astype("uint8"), joints=P, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A0, fx=fx, L=L))
 
 
 def hand_at(d, law, fps=watch.FPS):
