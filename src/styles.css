@@ -633,6 +633,19 @@ kbd {
   min-width: 0;
 }
 
+/* One column: the parts sit in the setup's summary line, in its own type. */
+.config .views.parts {
+  display: inline-flex;
+  padding: 0;
+  /* The lit one's line hangs below, so the words sit on the line's own. */
+  margin-bottom: -5.5px;
+  font-size: inherit;
+}
+
+.is-playing .config .views {
+  opacity: 1;
+}
+
 .view-more:hover .select {
   color: var(--text);
   opacity: 1;
@@ -805,7 +818,8 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 0 1 20px;
+  flex: 0 1 auto;
+  width: 20px;
   min-width: 0;
 }
 
@@ -3768,7 +3782,7 @@ button.step-val:hover {
 
 /* Each string a column as wide as its move's ‹ +2 › below, the note centred over it. */
 .rt-strings > span:not(.hint-anchor) {
-  width: var(--rt-col, 46px);
+  width: var(--rt-col, 58px);
   text-align: center;
 }
 
@@ -3821,8 +3835,8 @@ button.step-val:hover {
 }
 
 .rt-mini .step {
-  width: 12px;
-  font-size: 13px;
+  width: 18px;
+  font-size: 15px;
 }
 
 .rt-mini .step-val {
@@ -4135,7 +4149,7 @@ button.step-val:hover {
   }
 
   .rt-mini .step {
-    width: 10px;
+    width: 14px;
   }
 
   .rt-mini .step-val {
@@ -4168,7 +4182,7 @@ button.step-val:hover {
 }
 
 /* A phone: the words take the page's own left edge (from the playhead most lines lost their end), and
-   the facts go on to a second line rather than ending in "…". */
+   the facts keep to one line. */
 @media (max-width: 640px) {
   .stage .lyrics-view {
     padding-left: 0;
@@ -4180,9 +4194,39 @@ button.step-val:hover {
     --lv-fs-now: 14px;
   }
 
-  .facts {
-    white-space: normal;
-    line-height: 1.6;
+  /* The facts keep to one line, as on a wide screen; what doesn't fit slides in under a finger. */
+  .screen .facts {
+    overflow-x: auto;
+    text-overflow: clip;
+    scrollbar-width: none;
+    padding-right: 14px;
+    word-spacing: -1.5px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+
+  .screen .facts::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phone-hide {
+    display: none;
+  }
+
+  /* Four views beside a longer artist's name. */
+  .song-head {
+    column-gap: 12px;
+  }
+
+  .song-head .views {
+    gap: 12px;
+  }
+
+  .artist {
+    font-size: 15px;
+  }
+
+  .config .views.parts {
+    gap: 11px;
   }
 }
 

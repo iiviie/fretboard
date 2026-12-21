@@ -875,7 +875,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     lyricSyncFact,
     (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
-    useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
+    useRec && clock && (
+      <Fragment key="clock">
+        <span className="phone-hide">in the recording </span>
+        {fmt(clock.start)}–{fmt(clock.end)}
+      </Fragment>
+    ),
   ].filter(Boolean);
 
   /* ---------- the timeline under the tab: the whole recording, or the notation for the synth ---------- */
@@ -982,6 +987,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       ))}
     </nav>
   );
+  const partAt = score.tracks ? score.tracks.findIndex((t) => t.index === score.part) : -1;
+  const onPick = !!partPicks?.picks.some((p) => p.index === score.part);
+  /** The parts take most of a phone's line: the loop is then said by the setup and the player only. */
+  const crowded = !!partPicks && (partPicks.picks.length > 3 || !onPick);
   const partSelect = score.tracks && score.tracks.length > 1 && (
     <PartSelect
       names={picks.map((p) => p.name)}
@@ -1072,9 +1081,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <SongHeader title={title} artist={artist} views={views} current={href} />
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
+            {/* The part: its lead / rhythm / bass links, the lit one being this one; by name when it's none of them. */}
             <span className="summary">
-              {partNow && <><b>{partNow}</b> · </>}
-              {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+              {!onPick && partNow && <b>{picksRow ? faceNames(parts, 10)[partAt] : partNow}</b>}
+              {!onPick && partNow && ' · '}
+              {picksRow}
+              {picksRow && ' · '}
+              {layout}
+              <span className={crowded ? 'phone-hide' : undefined}>
+                {' '}· loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+              </span>
             </span>
             <button ref={adjustRef} className={`text-btn adjust ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
               {adjust ? 'done' : 'adjust'}
@@ -1102,7 +1118,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             {!dragging && statusShown && <StatusNote shown={statusShown} />}
             {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
           </p>
-          {picksRow}
+          {wide && picksRow}
         </div>
       </div>
 
@@ -1934,7 +1950,7 @@ function useLineFit(win: RefObject<HTMLElement>, lines: LyricLine[]) {
       const words = l.words.map((w) => w.text);
       return { all: c.measureText(words.join(' ')).width / 100, upTo: (k: number) => c.measureText(words.slice(0, k + 1).join(' ')).width / 100 };
     });
-  }, [lines, room.w, room.family]);
+  }, [lines, room]); // (measured again once the font is in: same room, other widths)
   return (i: number, word: number): React.CSSProperties | undefined => {
     const w = widths?.[i];
     const size = word >= 0 ? room.sung : room.base;

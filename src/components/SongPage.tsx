@@ -705,11 +705,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
   // With the setup folded away, its key and capo are said here instead (as the one column says them).
   const folded = wide && !setupOpen;
+  const difficulty = song.difficulty && song.difficulty.toLowerCase();
   const facts = [
     folded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     folded && `capo ${capo || 'none'}`,
     // Otherwise the key lives in the setup; mention it here only when it's a guess.
-    !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
+    wide && !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
     useRec && sync ? (
       `${Math.round(sync.tempo)} bpm`
     ) : (
@@ -731,7 +732,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     ),
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
-    song.difficulty && song.difficulty.toLowerCase(),
+    wide && difficulty,
   ].filter(Boolean);
 
   // Which section each chord is in (by its id), and where each section starts in the chord sequence.
@@ -1015,7 +1016,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
         {!wide && setup && (
           <div className="config" role="toolbar" aria-label="Song settings">
             <span className="summary">
-              key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
+              key <b>{keyLabel}</b>
+              {soundingKey && !song.keyFromSource && ' (est.)'} · capo <b>{capo || 'none'}</b>
               {prefs.simplify && ' · simplified'}
             </span>
             <button ref={adjustRef} className={`text-btn adjust ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
@@ -1033,6 +1035,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
           {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>)}
           {!dragging && statusShown && <StatusNote shown={statusShown} />}
+          {/* One column: last, after what you can act on. */}
+          {!dragging && !wide && difficulty && ` · ${difficulty}`}
         </p>
         {!wide && tip && !more && (
           <div className="suggest inline">
