@@ -103,7 +103,14 @@ def number_frets(d, ns, wires=1.0, dots=.6, sound=1.0, wood=1.0, top=24):
     """Pick the numbering that the wires, the inlay dots and the notes heard agree on."""
     R = []; side = bridge_side(d); cand = frets.laws(d["strip"])
     if abs(side) > .3: cand = [c for c in cand if (c[2][1] > c[2][0]) == (side > 0)] or cand
-    v = pairs(d); _, lean = frets.profile(d["strip"], True); ed = frets.edges(d["strip"], lean); near = None
+    v = pairs(d)
+    if v is not None and abs(side) > .3:      # the fretting hand is on the neck, the picking hand at or past its end
+        a, b = v if side > 0 else v[::-1]
+        def sits(p):
+            grid = np.arange(0, 60, .25); x = frets.law(p, grid) * np.sign(p[1] - p[0]); a_, b_ = a * np.sign(p[1] - p[0]), b * np.sign(p[1] - p[0])
+            return x[4] <= a_ + 5 and a_ < x[80] and b_ > x[52]      # hand between frets 0 and 20, picking past fret 13
+        cand = [c for c in cand if sits(c[2])] or cand
+    _, lean = frets.profile(d["strip"], True); ed = frets.edges(d["strip"], lean); near = None
     if v is not None and abs(side) > .3: x = v[0] if side > 0 else v[1]; near = (x, x)
     for w, b, p in cand[:top]:
         odd = frets.not_board(d["strip"], p, lean, ed, near) if near else 0.0
