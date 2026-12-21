@@ -21,11 +21,14 @@ def posteriors(y, sr):
     for i in range(0, len(x), step):
         w = x[i:i + WIN]; w = np.pad(w, (0, WIN - len(w)))
         for k, r in enumerate(_s.run(names, {_s.get_inputs()[0].name: w[None, :, None]})): out[k].append(r[0, 15:-15])
-    T = int(n / HOP)
-    res = {}
-    arr = [np.concatenate(o)[:T] for o in out]
+    # A window gives 142 frames but moves on by only 141.27 hops, so stitched frames drift (~8 ms per window, 150 ms by
+    # the end of a 30 s clip). Put every frame back at its own time on an even grid.
+    T = int(n / HOP); K = len(out[0]); per = out[0][0].shape[0]
+    at = (np.arange(K)[:, None] * step + (np.arange(per) + 15) * HOP - ov // 2).ravel()
+    idx = np.clip(np.searchsorted(at, np.arange(T) * HOP - HOP / 2), 0, len(at) - 1)
+    arr = [np.concatenate(o)[idx] for o in out]
     con = next(a for a in arr if a.shape[1] == 264)
     n88 = [a for a in arr if a.shape[1] == 88]
     # output order is note, onset (the note map is the denser of the two)
     n88.sort(key=lambda a: -a.mean())
-    return dict(note=n88[0], onset=n88[1], contour=con, fps=T / (n / SR))
+    return dict(note=n88[0], onset=n88[1], contour=con, fps=FPS)

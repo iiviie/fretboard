@@ -8,9 +8,9 @@ def one(n):
     y, sr = sf.read(DATA / f"audio/gt{n:02d}_di.wav"); y = y.mean(1) if y.ndim > 1 else y
     p = posteriors(y / abs(y).max(), sr); O = p["onset"]; f = p["fps"]; T = len(O)
     best = []
-    for tr in range(-12, 13):
-        for rate in (1.0, 120/110, 110/120, .5, 2):
-            for lag in np.arange(-3, 3, .02):
+    for tr in (0,):
+        for rate in (.998, .999, 1.0, 1.001, 1.002):
+            for lag in np.arange(-.3, .3, .01):
                 i = np.round((np.array([x["t"] for x in r]) * rate + lag) * f).astype(int); m = np.array([x["midi"] for x in r]) - 21 + tr
                 ok = (i > 1) & (i < T - 2) & (m >= 0) & (m < 88)
                 best.append((np.maximum(np.maximum(O[i[ok]-1, m[ok]], O[i[ok], m[ok]]), O[i[ok]+1, m[ok]]).sum() / len(r), tr, round(rate, 3), round(lag, 2)))

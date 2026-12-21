@@ -45,8 +45,8 @@ def astra():
             subprocess.run(["ffmpeg", "-v", "error", "-i", str(W / f), "-vn", "-ar", "44100", "-ac", "2", str(out)], check=True)
 
 
-# Constant label lag per take, measured by lag.py (tracker onsets against labels; pitch and rate offsets were 0 and 1).
-LAG = {1: .07, 2: .15, 3: .02, 4: .01, 5: .06, 6: .05, 7: .02, 8: .05, 9: .10, 10: .02, 11: .02, 12: .10}
+# Constant label lag, measured by lag.py: every take within 0.01 s of -0.02.
+LAG = {n: -0.02 for n in range(1, 13)}
 
 
 def tidy(notes, lag):
