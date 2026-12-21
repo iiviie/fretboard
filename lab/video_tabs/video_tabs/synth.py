@@ -224,7 +224,7 @@ def render(r, ev, T, k):
     tune = r.uniform(-.3, .3) * r.choice([.3, 1]); drop = int(r.choice([0, 0, 0, 0, 0, -1, -2])); low = -2 if r.random() < .12 else 0
     if k == 0 and r.random() < .5: drop = 0
     stiff = r.uniform(.6, 1.5); hard = r.uniform(.15, 1) ; beta = r.uniform(.05, .3); pu = r.uniform(.04, .28)
-    t60a = r.uniform(3, 9); twin = r.random() < .6; touch = r.uniform(.03, .12)
+    thump = r.uniform(0, .5) * r.choice([0, 1]); t60a = r.uniform(3, 9); twin = r.random() < .6; touch = r.uniform(.03, .12)
     mixd = np.zeros(n, "float32"); notes = []; F = n * SR // FS // HOP + 1; pitch = np.zeros((6, F), "float32")
     for st in range(6):
         es = sorted((dict(e) for e in ev if e["s"] == st and 0 <= e["t"] < T - .1), key=lambda e: e["t"])
@@ -278,6 +278,9 @@ def render(r, ev, T, k):
                 if e["kind"] == PULL: x[:6] += v * r.uniform(.05, .5)
             m2 = min(ln, n - s)
             if m2 > 0: exc[s:s + m2] += x[:m2].astype("float32")
+            if thump and e["kind"] in (PICK, DEAD):
+                m3 = min(int(.05 * FS), n - s); tt = np.arange(max(m3, 0)) / FS
+                mixd[s:s + m3] += (thump * v * np.exp(-tt / r.uniform(.006, .02)) * np.sin(2 * np.pi * r.uniform(50, 130) * tt)).astype("float32")
             e["zz"] = zz; prev = e
         y = 0
         for det, w in (((0, 1.0),) if not twin else ((0, .65), (r.uniform(.003, .02), .35))):
@@ -367,6 +370,17 @@ def amp(r, y, drive=None):
     if r.random() < .4:
         e = follow(y, fs, .01, r.uniform(.08, .4)); y = y / np.maximum(1, e / r.uniform(.15, .5)) ** r.uniform(.3, .8)
     return (y / (np.percentile(np.abs(y), 99.8) + 1e-9)).astype("float32"), int(kind)
+
+
+def leak(r, y, stems):
+    """What a separator leaves behind of the band: other stems, quiet, coming and going per band."""
+    n = len(y); out = np.zeros(n, "float32")
+    for x in stems:
+        x = x[:n] / (np.sqrt(np.mean(x[:n] ** 2)) + 1e-4); k = 6; ed = np.geomspace(60, 9000, k + 1)
+        for a, b in zip(ed, ed[1:]):
+            g = np.interp(np.arange(n), np.linspace(0, n, 40), np.clip(r.normal(.3, .5, 40), 0, 1.2))
+            out += (g * sosfilt(butter(1, [a, b], "band", fs=SR, output="sos"), x)).astype("float32")
+    return y + out * np.sqrt(np.mean(y ** 2)) / (np.sqrt(np.mean(out ** 2)) + 1e-6) * 10 ** (r.uniform(-36, -14) / 20)
 
 
 def take(seed, T=30.0, dry=False, drive=None):
