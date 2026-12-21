@@ -114,3 +114,45 @@ def search(g, centres, angles=None, wide=(.02, .035, .055), n=7):
                         q, k = ladder(bars(warp(g, p, t, hw, half, shear=sh)))
                         if q > best[0]: best = (q, p, t, hw, sh, k - half)
     return best
+
+
+# --- following it through the clip -------------------------------------------------------------------------------
+
+def reference(G, tip_lists, tries=10):
+    """The sampled frame whose ladder is clearest, agreeing with the others on the angle."""
+    idx = np.linspace(len(G) * .08, len(G) * .92, tries).astype(int); R = []
+    for i in idx:
+        cs = [t.mean(0) for t in tip_lists[i] if len(t)] or [np.array([G.shape[2] * x, G.shape[1] * y]) for x in (.35, .65) for y in (.4, .6)]
+        R.append((i, search(G[i], cs, n=5)))
+    R = [r for r in R if len(r[1]) > 1]
+    vote = lambda r: sum(q[1][0] for q in R if abs((np.rad2deg(q[1][2] - r[1][2]) + 90) % 180 - 90) < 8) * r[1][0] ** .5
+    return max(R, key=vote)
+
+
+def track(G, i0, band):
+    """2x3 maps taking reference pixels to each frame, by optical flow on the neck band, chained and re-anchored."""
+    n = len(G); M = [None] * n; q = [0.0] * n; M[i0] = np.float32([[1, 0, 0], [0, 1, 0]]); q[i0] = 1.0
+    p0 = cv2.goodFeaturesToTrack(G[i0], 500, .005, 4, mask=band)
+    lk = dict(winSize=(25, 25), maxLevel=3)
+    for rng in (range(i0 + 1, n), range(i0 - 1, -1, -1)):
+        last = M[i0]
+        for i in rng:
+            guess = cv2.transform(p0, last).astype("float32")
+            p, st, _ = cv2.calcOpticalFlowPyrLK(G[i0], G[i], p0, guess.copy(), flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+            back, st2, _ = cv2.calcOpticalFlowPyrLK(G[i], G[i0], p, p0.copy(), flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
+            ok = (st[:, 0] > 0) & (st2[:, 0] > 0) & (np.hypot(*(back - p0)[:, 0].T) < 1.5)
+            if ok.sum() >= 12:
+                A, inl = cv2.estimateAffinePartial2D(p0[ok], p[ok], ransacReprojThreshold=2.0)
+                s = np.hypot(A[0, 0], A[1, 0]) if A is not None else 0
+                if A is not None and inl.sum() >= 10 and .7 < s < 1.4: last = A.astype("float32"); q[i] = float(inl.sum()) / len(p0)
+            M[i] = last
+    return M, np.array(q)
+
+
+def clean(F, M, c, t, hw, half, sel, W=96, shear=0.0):
+    """Median of the straightened neck over the clip: hands and captions move, the fretboard doesn't."""
+    S = []
+    for i in sel:
+        im = cv2.warpAffine(F[i], M[i], (F.shape[2], F.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        S.append(warp(im, c, t, hw, half, W=W, shear=shear))
+    return np.median(np.stack(S), 0).astype("uint8")
