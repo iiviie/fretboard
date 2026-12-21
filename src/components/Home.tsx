@@ -303,9 +303,6 @@ export default function Home() {
         <span>
           <kbd>↵</kbd> search the web
         </span>
-        <span>
-          <kbd>?</kbd> all keys
-        </span>
       </footer>
     </div>
   );
