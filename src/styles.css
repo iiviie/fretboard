@@ -1550,6 +1550,8 @@ kbd {
   display: none;
 }
 
+/* (The shapes sit in hover-hint wrappers: those must keep their width too, or the diagrams pile up.) */
+.screen .shapes > *,
 .screen .shape {
   flex: none;
 }
