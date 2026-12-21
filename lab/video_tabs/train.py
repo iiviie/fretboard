@@ -27,12 +27,12 @@ class Ear(nn.Module):
         s.fine = nn.Sequential(Res(a, (3, 5)), Res(a, (3, 5), (2, 1)))
         s.down = nn.Sequential(nn.Conv2d(a, b, (3, 3), stride=(1, 3), padding=(1, 0), bias=False), nn.BatchNorm2d(b), nn.ReLU())
         s.body = nn.Sequential(*[Res(b, (3, 3), (d, 1), w) for d, w in ((1, 0), (2, 25), (4, 0), (8, 25), (1, 0), (4, 25), (2, 0))])
-        s.head = nn.Conv2d(b, 3, 1); s.up = nn.Conv2d(b, a, 1); s.con = nn.Conv2d(a, 1, (3, 5), padding=(1, 2))
+        s.head = nn.Conv2d(b, 5, 1); s.up = nn.Conv2d(b, a, 1); s.con = nn.Conv2d(a, 1, (3, 5), padding=(1, 2))
         s.head.bias.data[:] = -4; s.con.bias.data[:] = -4
     def forward(s, x):  # [N, 16, T, 159]
         f = s.fine(s.inp(x)); h = s.body(s.down(f)); o = s.head(h)
         c = s.con(F.relu(f + F.interpolate(s.up(h), scale_factor=(1., 3.), mode="nearest")))
-        return o[:, 0], o[:, 1], o[:, 2], c[:, 0]
+        return o[:, 0], o[:, 1], o[:, 2], c[:, 0], o[:, 3], o[:, 4]  # note, onset, soft, contour, slide, bend
 
 
 class Export(nn.Module):
@@ -48,7 +48,7 @@ class Set:
             nt, tk = z["notes"], z["take"]; P = z["pitch"]
             for i in range(len(A)): s.A.append(A[i]); s.N.append(nt[tk == i]); s.P.append(P[i])
     def batch(s, r, bs):
-        T = s.T; n = T * ear.HOP; y = np.zeros((bs, n + 4096), "float32"); L = np.zeros((bs, 3, T, ear.NOTES), "float32"); C = np.zeros((bs, T, NB), "float32"); us = np.zeros(bs, int)
+        T = s.T; n = T * ear.HOP; y = np.zeros((bs, n + 4096), "float32"); L = np.zeros((bs, 5, T, ear.NOTES), "float32"); C = np.zeros((bs, T, NB), "float32"); us = np.zeros(bs, int)
         for b in range(bs):
             i = r.integers(len(s.A)); a = s.A[i]; F0 = int(r.integers(0, len(a) // ear.HOP - T)); up = int(r.choice([0, 0, -3, -2, -1, 1, 2, 3])); x0 = F0 * ear.HOP - 2048
             seg = np.asarray(a[max(0, x0):x0 + n + 4096], "float32") / 32000; y[b, max(0, -x0):max(0, -x0) + len(seg)] = seg
@@ -59,7 +59,10 @@ class Set:
                 if k == 4 or not 0 <= m < ear.NOTES or e < 0 or f >= T: continue
                 L[b, 0, max(0, int(round(f))):max(0, int(round(e))), m] = 1
                 q = np.arange(int(f) - 2, int(f) + 4); q = q[(q >= 0) & (q < T)]; h = 1 if k == 0 else 2
-                L[b, h, q, m] = np.maximum(L[b, h, q, m], np.clip(1.6 - np.abs(q - f) * (.8 if h == 1 else .55), 0, 1))
+                v_ = np.clip(1.6 - np.abs(q - f) * (.8 if h == 1 else .55), 0, 1); L[b, h, q, m] = np.maximum(L[b, h, q, m], v_)
+                if k == 3: L[b, 3, q, m] = np.maximum(L[b, 3, q, m], v_)
+                if bend > .5:  # held on this fret, sounding higher: the fret's own row says so
+                    q = np.arange(max(0, int(round(f))), min(T, int(round(e)))); z = s.P[i][int(st), F0 + q].astype("float32") + up - ear.LOW - m; L[b, 4, q[z > .55], m] = 1
             p = s.P[i][:, F0:F0 + T].astype("float32")
             for st in range(6):
                 on = np.flatnonzero(p[st] > 0); c = (p[st, on] + up - ear.LOW) * ear.B + 1
@@ -86,59 +89,67 @@ class Front(nn.Module):
             e = F.interpolate(torch.randn(len(y), 1, 7, device=y.device) * .22, ear.BINS, mode="linear", align_corners=True)
             fl = torch.rand(len(y), 1, 1, 1, device=y.device) * 1.6 - 2.5; S = torch.maximum(S + e[:, :, None], fl + torch.randn_like(S) * .08)
             if len(y) > 1:  # a separator's holes: patches of time and pitch turned down
-                h = F.interpolate((torch.rand(len(y), 1, max(2, T // 24), 12, device=y.device) < .06).float(), (T, ear.BINS), mode="bilinear", align_corners=True); S = S - h * .9 * (torch.rand(len(y), 1, 1, 1, device=y.device) < .5)
+                hole = torch.rand(len(y), device=y.device); h = F.interpolate((torch.rand(len(y), 1, max(2, T // 24), 12, device=y.device) < hole[:, None, None, None] * .16).float(), (T, ear.BINS), mode="bilinear", align_corners=True); S = S - h * 1.4 * (hole > .3)[:, None, None, None]
         S = F.pad(S.clamp(min=-2.5), (0, max(0, ear.SHIFT[-1] + NB - ear.BINS)), value=-2.5)
         return torch.cat([S[..., a:a + NB] for a in ear.SHIFT], 1)
 
 
 def loss(o, L, C):
     l = 0
-    for h, w, pw in ((0, 1, 1.5), (1, 2.5, 3), (2, 2, 3)):
-        l = l + w * F.binary_cross_entropy_with_logits(o[h], L[:, h], pos_weight=torch.tensor(float(pw), device=C.device)) * 10
+    for h, w, pw in ((0, 1, 1.5), (1, 2.5, 3), (2, 2, 3), (4, 1, 3), (5, 1, 2)):
+        l = l + w * F.binary_cross_entropy_with_logits(o[h], L[:, h if h < 3 else h - 1], pos_weight=torch.tensor(float(pw), device=C.device)) * 10
     return l + 10 * F.binary_cross_entropy_with_logits(o[3], C)
 
 
 def run(net, X):
     """posteriors for a whole clip on the training device"""
-    out = [[], [], [], []]; T = X.shape[1]; W, H = 512, 64
+    out = [[] for _ in ear.OUT]; X = ear.stack(X.astype("float32")); T = X.shape[1]; W, H = 512, 64
     with torch.no_grad():
         for a in range(0, T, W - 2 * H):
             r = net(torch.tensor(X[None, :, a:a + W], device=D)); u = 0 if a == 0 else H; v = None if a + W >= T else W - H
             for q, z in zip(out, r): q.append(torch.sigmoid(z[0, u:v]).cpu().numpy())
             if a + W >= T: break
-    return dict(zip(("note", "onset", "soft", "contour"), (np.concatenate(q) for q in out)))
+    return dict(zip(ear.OUT, (np.concatenate(q) for q in out)))
 
 
 def devset():
     import librosa; o = []
     for k in DEV:
         if k.endswith("_di"): continue
-        y, sr, r, sp = clip(k); o.append((group(k), ear.stack(ear.spectra(ear.level(librosa.resample(y, orig_sr=sr, target_sr=ear.SR)))), r, sp))
-    z = np.load(DATA / "synth/val/labels.npz"); A = np.load(DATA / "synth/val/audio.npy", mmap_mode="r")
+        y, sr, r, sp = clip(k); o.append((group(k), (ear.spectra(ear.level(librosa.resample(y, orig_sr=sr, target_sr=ear.SR))).astype("float16"), r, sp))
+    z = np.load(DATA / "synth/val2/labels.npz"); A = np.load(DATA / "synth/val2/audio.npy", mmap_mode="r")
     for i in range(0, 48, 3):
         r = [dict(t=float(n[0]), off=float(n[1]), midi=int(n[3]), string=int(n[2])) for n in z["notes"][z["take"] == i] if n[4] != 4]
-        if r: o.append(("synth", ear.stack(ear.spectra(ear.level(A[i].astype("float32") / 32000))), r, None))
+        if r: o.append(("synth", (ear.spectra(ear.level(A[i].astype("float32") / 32000)).astype("float16"), r, None))
     return o
+
+
+def warm(net, old):
+    new = net.state_dict()
+    for k, v in old.items():
+        if new[k].shape == v.shape: new[k] = v
+        else: new[k][:len(v)] = v  # the head grew: keep what it knew
+    net.load_state_dict(new)
 
 
 def check(net, dev, ths=(.3, .5, .7)):
     net.eval(); R = {}
     for g, X, r, sp in dev:
         p = run(net, X)
-        for t in ths: R.setdefault(t, {}).setdefault(g, []).append(score(r, ear.decode(p, t, t, held=min(.95, t + .15)), span=sp)["note"]["f"])
+        for t in ths: R.setdefault(t, {}).setdefault(g, []).append(score(r, ear.decode(p, t, t - .1), span=sp)["note"]["f"])
     net.train(); D == 'mps' and torch.mps.empty_cache(); return {t: {g: round(float(np.mean(v)), 3) for g, v in x.items()} for t, x in R.items()}
 
 
 def export(net, path):
     m = Export(net).cpu().eval(); x = torch.zeros(1, 2 * len(ear.HARM), 1024, NB)
-    torch.onnx.export(m, x, str(path), input_names=["x"], output_names=["note", "onset", "soft", "contour"], opset_version=17, dynamo=False); net.to(D)
+    torch.onnx.export(m, x, str(path), input_names=["x"], output_names=list(ear.OUT), opset_version=17, dynamo=False); net.to(D)
 
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("out"); a.add_argument("steps", type=int); a.add_argument("sets", nargs="+"); a.add_argument("--lr", type=float, default=2e-3)
     a.add_argument("--bs", type=int, default=8); a.add_argument("--T", type=int, default=320); a.add_argument("--ch", default="24,56"); a.add_argument("--init"); a.add_argument("--every", type=int, default=400); a.add_argument("--workers", type=int, default=2)
-    a = a.parse_args(); torch.manual_seed(0); data = Set(a.sets, a.T); net = Ear(*map(int, a.ch.split(","))).to(D); front = Front().to(D)
-    if a.init: net.load_state_dict(torch.load(a.init, map_location=D)["net"])
+    a = a.parse_args(); D == 'mps' and torch.mps.set_per_process_memory_fraction(.3); torch.manual_seed(0); data = Set(a.sets, a.T); net = Ear(*map(int, a.ch.split(","))).to(D); front = Front().to(D)
+    if a.init: warm(net, torch.load(a.init, map_location=D)["net"])
     print("params", sum(p.numel() for p in net.parameters()), "takes", len(data.A), D, flush=True)
     opt = torch.optim.AdamW(net.parameters(), a.lr, weight_decay=.02); sch = torch.optim.lr_scheduler.OneCycleLR(opt, a.lr, a.steps, pct_start=.1)
     import queue, threading; q = queue.Queue(6)
@@ -157,6 +168,7 @@ if __name__ == "__main__":
             k = min(.995, i / (i + 20))
             for e, p in zip(ema.state_dict().values(), net.state_dict().values()): e.lerp_(p, 1 - k) if e.is_floating_point() else e.copy_(p)
         if i % 20 == 0: run_l.append(l.item())
+        if i % 200 == 0 and D == 'mps': torch.mps.empty_cache()
         if i % 100 == 0: print(i, "loss %.4f" % np.mean(run_l[-5:]), round(time.time() - t0), "s", flush=True)
         if i % a.every == 0 or i == a.steps:
             for t, v in check(ema, dev).items(): print("   th", t, v, flush=True)
