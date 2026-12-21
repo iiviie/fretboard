@@ -70,6 +70,29 @@ export default function App() {
     return () => removeEventListener('keydown', on, true);
   }, [help]);
 
+  // A control you clicked doesn't hold on to the keyboard: the next key is the page's (Space plays, arrows
+  // move), and no focus ring lights up around a word you clicked a while ago. Tab and Enter still work it,
+  // and a control reached with Tab keeps its focus.
+  useEffect(() => {
+    let clicked = false;
+    const down = () => (clicked = true);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') clicked = false;
+      const el = document.activeElement;
+      if (clicked && e.key !== 'Tab' && e.key !== 'Enter' && !['Shift', 'Meta', 'Control', 'Alt'].includes(e.key) && el instanceof HTMLElement && el.matches('button, a')) el.blur();
+    };
+    // A menu keeps swallowing Space and the arrows after you've chosen from it.
+    const chose = (e: Event) => clicked && e.target instanceof HTMLSelectElement && e.target.blur();
+    addEventListener('pointerdown', down, true);
+    addEventListener('keydown', key, true);
+    addEventListener('change', chose);
+    return () => {
+      removeEventListener('pointerdown', down, true);
+      removeEventListener('keydown', key, true);
+      removeEventListener('change', chose);
+    };
+  }, []);
+
   return (
     <div className={`app ${route.name === 'flat' || route.name === 'songsterr' ? 'wide' : ''}`}>
       <header className="top">
