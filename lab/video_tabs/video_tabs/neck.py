@@ -156,30 +156,83 @@ def reference(G, tip_lists, tries=10):
     return max(R, key=vote)
 
 
-def track(G, i0, band):
-    """2x3 maps taking reference pixels to each frame, by optical flow on the neck band, chained and re-anchored."""
-    n = len(G); M = [None] * n; q = [0.0] * n; M[i0] = np.float32([[1, 0, 0], [0, 1, 0]]); q[i0] = 1.0
-    p0 = cv2.goodFeaturesToTrack(G[i0], 500, .005, 4, mask=band)
-    lk = dict(winSize=(25, 25), maxLevel=3)
-    for rng in (range(i0 + 1, n), range(i0 - 1, -1, -1)):
-        last = M[i0]
+def likeness(g, ref, H, mask, cells):
+    """How well frame g, brought back by H, matches the reference neck: mean over cells of their correlation, so a hand
+    over part of the neck costs only that part."""
+    w = cv2.warpPerspective(g, H, (ref.shape[1], ref.shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32"); v = []
+    for y0, y1, x0, x1 in cells:
+        m = mask[y0:y1, x0:x1] > 0; a, b = w[y0:y1, x0:x1][m], ref[y0:y1, x0:x1][m].astype("float32"); a = a - a.mean(); b = b - b.mean()
+        v.append(max(0.0, float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 60 * len(a) ** .5))))
+    return float(np.mean(v)) if v else 0.0
+
+
+def sane(H, box, size):
+    """A neck seen again: not mirrored, not blown up, not folded."""
+    if H is None or not np.isfinite(H).all() or abs(H[2, 2]) < 1e-6: return False
+    p = cv2.perspectiveTransform(box[None].astype("float32"), H)[0]; e = lambda q: np.hypot(*(q - np.roll(q, 1, 0)).T); r = e(p) / e(box)
+    return cv2.contourArea(p.astype("float32"), True) * cv2.contourArea(box.astype("float32"), True) > 0 and r.min() > .45 and r.max() < 2.2 and np.isfinite(p).all() and np.abs(p).max() < 3 * size
+
+
+def track(G, i0, box, ref=None, start=None):
+    """3x3 maps from reference pixels to each frame. The neck is a flat board, so a homography says it all.
+    box: its four corners in the reference. Two guesses per frame, flow from the last frame and matched features;
+    the one that makes the neck look most like the reference wins."""
+    n = len(G); size = np.hypot(*G.shape[1:]); ref = G[i0] if ref is None else ref; mask = np.zeros(ref.shape[:2], "uint8"); cv2.fillPoly(mask, [np.int32(box)], 255)
+    x0, y0, w, h = cv2.boundingRect(np.int32(box)); st = max(14, int(size / 45)); cells = []
+    for y in range(max(0, y0), min(ref.shape[0], y0 + h) - st // 2, st):
+        for x in range(max(0, x0), min(ref.shape[1], x0 + w) - st // 2, st):
+            if (mask[y:y + st, x:x + st] > 0).sum() > .4 * st * st and ref[y:y + st, x:x + st].std() > 4: cells.append((y, y + st, x, x + st))
+    sift = cv2.SIFT_create(1500, contrastThreshold=.015); k0, d0 = sift.detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); bf = cv2.BFMatcher()
+    c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H = [None] * n; q = np.zeros(n)
+
+    def by_features(i, near):
+        lim = cv2.perspectiveTransform(box[None].astype("float32"), near)[0]; m = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(m, [np.int32(lim)], 255); m = cv2.dilate(m, np.ones((int(size * .08) | 1,) * 2))
+        k, d = sift.detectAndCompute(G[i], m)
+        if d is None or len(k) < 12 or d0 is None: return None
+        p = np.float32([x.pt for x in k]); at = cv2.perspectiveTransform(p0[None], near)[0]; a, b = [], []
+        for ms in bf.knnMatch(d0, d, k=4):                                 # frets repeat: among the look-alikes, only near ones count
+            ms = [x for x in ms if np.hypot(*(p[x.trainIdx] - at[x.queryIdx])) < .07 * size]
+            if ms and (len(ms) < 2 or ms[0].distance < .85 * ms[1].distance): a.append(p0[ms[0].queryIdx]); b.append(p[ms[0].trainIdx])
+        return cv2.findHomography(np.float32(a), np.float32(b), cv2.USAC_MAGSAC, 2.5, maxIters=3000)[0] if len(a) >= 10 else None
+
+    def by_flow(i, j, near):
+        a = cv2.perspectiveTransform(c0, near).astype("float32"); b, s1, _ = cv2.calcOpticalFlowPyrLK(G[j], G[i], a, None, **lk); r, s2, _ = cv2.calcOpticalFlowPyrLK(G[i], G[j], b, None, **lk)
+        ok = (s1[:, 0] > 0) & (s2[:, 0] > 0) & (np.hypot(*(r - a)[:, 0].T) < 1.0)
+        return cv2.findHomography(c0[ok], b[ok], cv2.USAC_MAGSAC, 2.0, maxIters=2000)[0] if ok.sum() >= 12 else None
+
+    def best(i, guesses):
+        good = [(likeness(G[i], ref, g, mask, cells), g) for g in guesses if sane(g, box, size)]
+        return max(good, key=lambda z: z[0]) if good else (0.0, None)
+
+    if start is not None:
+        for i in range(n):
+            near = [start[i]] + ([H[i - 1]] if i else []); near += [by_features(i, x) for x in near]; q[i], H[i] = best(i, [x for x in near if x is not None])
+            if H[i] is None: H[i] = start[i]
+        return H, q
+    H[i0] = np.eye(3); q[i0] = 1.0
+    for rng, step in ((range(i0 + 1, n), 1), (range(i0 - 1, -1, -1), -1)):
+        last = H[i0]
         for i in rng:
-            guess = cv2.transform(p0, last).astype("float32")
-            p, st, _ = cv2.calcOpticalFlowPyrLK(G[i0], G[i], p0, guess.copy(), flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
-            back, st2, _ = cv2.calcOpticalFlowPyrLK(G[i], G[i0], p, p0.copy(), flags=cv2.OPTFLOW_USE_INITIAL_FLOW, **lk)
-            ok = (st[:, 0] > 0) & (st2[:, 0] > 0) & (np.hypot(*(back - p0)[:, 0].T) < 1.5)
-            if ok.sum() >= 12:
-                A, inl = cv2.estimateAffinePartial2D(p0[ok], p[ok], ransacReprojThreshold=2.0)
-                s = np.hypot(A[0, 0], A[1, 0]) if A is not None else 0
-                if A is not None and inl.sum() >= 10 and .7 < s < 1.4: last = A.astype("float32"); q[i] = float(inl.sum()) / len(p0)
-            M[i] = last
-    return M, np.array(q)
+            f = by_flow(i, i - step, last); near = f if sane(f, box, size) else last; g = by_features(i, near); q[i], h_ = best(i, [x for x in (last, f, g) if x is not None])
+            if h_ is not None: last = h_
+            H[i] = last
+    return H, q
+
+
+def settle(G, i0, box, rounds=2):
+    """Track, then track again against the average of the frames that fitted best: there the hand has moved out of the way."""
+    H, q = track(G, i0, box)
+    for _ in range(rounds):
+        top = np.argsort(-q)[:max(12, int(.4 * len(q)))]; top = top[np.linspace(0, len(top) - 1, min(45, len(top))).astype(int)]
+        ref = np.median(np.stack([cv2.warpPerspective(G[i], H[i], (G.shape[2], G.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for i in top]), 0).astype("uint8")
+        H, q = track(G, None, box, ref=ref, start=H)
+    return H, q
 
 
 def clean(F, M, c, t, hw, half, sel, W=96, shear=0.0):
     """Median of the straightened neck over the clip: hands and captions move, the fretboard doesn't."""
     S = []
     for i in sel:
-        im = cv2.warpAffine(F[i], M[i], (F.shape[2], F.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        im = cv2.warpPerspective(F[i], M[i], (F.shape[2], F.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         S.append(warp(im, c, t, hw, half, W=W, shear=shear))
     return np.median(np.stack(S), 0).astype("uint8")

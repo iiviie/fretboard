@@ -6,8 +6,8 @@ R=number_frets(d,[dict(t=n["t"],midi=n["midi"]) for n in r]); p,h=R[0][5],R[0][6
 import collections; e=[h[min(len(h)-1,int(n["t"]*10))].mean()-n["fret"] for n in r]; print("offset by note",np.round(e,1))
 C=d["cut"]; up=np.diag([1,1/2.2,1]); L=C["L"]
 def V(f,i):
-    o=np.array([[1,0,0],[0,1/2.2,-20],[0,0,1]]); m=(np.vstack([C["M"][i],[0,0,1]])@C["A"]@o)[:2]*C["fx"]
-    return cv2.warpAffine(f,m,(L,300),flags=cv2.INTER_LINEAR|cv2.WARP_INVERSE_MAP)
+    o=np.array([[1,0,0],[0,1/2.2,-20],[0,0,1]]); m=np.diag([C["fx"],C["fx"],1])@C["M"][i]@C["A"]@o
+    return cv2.warpPerspective(f,m,(L,300),flags=cv2.INTER_LINEAR|cv2.WARP_INVERSE_MAP)
 V=V; out=[]
 for t in [float(x) for x in sys.argv[2:]]:
     n=min(r,key=lambda n:abs(n["t"]-t)); i=min(len(F)-1,int(round((n["t"]+.03)*10))); s=V(F[i],i)

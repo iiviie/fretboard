@@ -19,10 +19,9 @@ def study_frames(F, H):
     c, t, hw = neck.level(G[i0], c, t, hw, bp[0], bp[-1])
     u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); q = lambda a, d: c + u * a + n * d
     lo, hi = bp[0] - .12 * size, bp[-1] + .12 * size
-    band = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(band, [np.int32([q(lo, -1.8 * hw), q(hi, -1.8 * hw), q(hi, 1.8 * hw), q(lo, 1.8 * hw)])], 255)
-    for h in T[i0]: cv2.circle(band, tuple(int(v) for v in h.mean(0)), int(.07 * size), 0, -1)
-    M, Q = neck.track(G, i0, band); W = 96
-    cut = lambda ii, c, t, hw: np.stack([neck.warp(cv2.warpAffine(f[i], M[i], (f.shape[2], f.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP), c, t, hw * 1.7, half, W=W) for i in ii])
+    box = np.float32([q(lo, -1.15 * hw), q(hi, -1.15 * hw), q(hi, 1.15 * hw), q(lo, 1.15 * hw)])
+    M, Q = neck.settle(G, i0, box); W = 96
+    cut = lambda ii, c, t, hw: np.stack([neck.warp(cv2.warpPerspective(f[i], M[i], (f.shape[2], f.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP), c, t, hw * 1.7, half, W=W) for i in ii])
     slant = 0.0; few = range(0, len(f), max(1, len(f) // 30))
     for _ in range(2):                                                   # fit the strip to the neck: its wires say how wide it is
         try1 = np.median(cut(few, c, t, hw), 0).astype("uint8"); fit = frets.snug(try1)
@@ -33,9 +32,9 @@ def study_frames(F, H):
     # hands' joints: along the neck from its middle in px, and across it (0..W)
     P = []
     for m, ts in zip(M, T):
-        inv = cv2.invertAffineTransform(m); row = []
+        inv = np.linalg.inv(m); row = []
         for h in ts:
-            z = cv2.transform(h[None].astype("float32"), inv)[0] - c
+            z = cv2.perspectiveTransform(h[None].astype("float32"), inv)[0] - c
             y = (z @ n / (hw * 1.7) + 1) * W / 2; row.append(np.stack([z @ u - slant * (y - W / 2), y], 1))
         P.append(row)
     # the final strip is cut from the full-size frames and zoomed until wires and both hands fill it
@@ -43,7 +42,7 @@ def study_frames(F, H):
     ends = [bp[0] - .2 * span, bp[-1] + .2 * span] + ([np.percentile(near, 5), np.percentile(near, 95)] if near else [])
     left, right = max(-half, min(ends)), min(half, max(ends)); L = 1000; zoom = min(3.5, L / (right - left)); fx = F.shape[2] / f.shape[2]; L = int((right - left) * zoom)
     A = np.vstack([np.float32([[u[0] / zoom, n[0] * 3.4 * hw / W + u[0] * slant, c[0] + u[0] * (left - slant * W / 2) - n[0] * 1.7 * hw], [u[1] / zoom, n[1] * 3.4 * hw / W + u[1] * slant, c[1] + u[1] * (left - slant * W / 2) - n[1] * 1.7 * hw]]), [0, 0, 1]])
-    A0 = A.copy();     S = np.stack([cv2.warpAffine(x, (np.vstack([m, [0, 0, 1]]) @ A)[:2] * fx, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
+    A0 = A.copy();     S = np.stack([cv2.warpPerspective(x, np.diag([fx, fx, 1]) @ m @ A, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
     med = np.median(S[::max(1, len(S) // 60)], 0)
     for row in P:
         for h in row: h[:, 0] = (h[:, 0] - left) * zoom
@@ -52,7 +51,7 @@ def study_frames(F, H):
     fx = F.shape[2] / f.shape[2]; Z = []
     for x, m in zip(F, M):
         A = np.float32([[u[0] / k, n[0] / k, c[0] + u[0] * a0 - n[0] * zh], [u[1] / k, n[1] / k, c[1] + u[1] * a0 - n[1] * zh]])
-        B = np.vstack([m, [0, 0, 1]]) @ np.vstack([A, [0, 0, 1]]); Z.append(cv2.warpAffine(x, (B[:2] * fx).astype("float32"), (out_w, out_h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP))
+        B = np.diag([fx, fx, 1]) @ m @ np.vstack([A, [0, 0, 1]]); Z.append(cv2.warpPerspective(x, B, (out_w, out_h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP))
     for row, q2 in zip(P, watch.hands(np.stack(Z))):
         for h in q2["hands"]:
             z = neck.tips(h)
