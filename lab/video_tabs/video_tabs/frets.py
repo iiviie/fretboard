@@ -4,10 +4,11 @@ R = 2 ** (-1 / 12)
 N = np.arange(0, 23)
 
 
-def profile(strip):
-    """Crossbar strength per column, whatever way each bar leans, from the middle of the neck."""
+def profile(strip, lean=False):
+    """Crossbar strength per column, whatever way each bar leans, from the middle of the neck.
+    lean=True adds the lean itself as a line over x: seen at an angle, wires slant, and more so at one end."""
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32") if strip.ndim == 3 else strip.astype("float32")
-    H, L = g.shape; best = np.zeros(L)
+    H, L = g.shape; best = np.zeros(L); at = np.zeros(L)
     lo, hi = int(H * .22), int(H * .78)
     for sh in np.linspace(-.9, .9, 19):
         A = np.float32([[1, sh, -sh * H / 2], [0, 1, 0]])
@@ -15,10 +16,16 @@ def profile(strip):
         rd = np.abs(2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1)); sg = 2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1)
         # a wire is lighter (or darker) than its surroundings all the way across
         v = np.maximum(np.percentile(sg, 25, axis=0), np.percentile(-sg, 25, axis=0))
-        best = np.maximum(best, v / (4 + 1.2 * cv2.blur(rd, (41, 1)).mean(0)))
+        v = v / (4 + 1.2 * cv2.blur(rd, (41, 1)).mean(0)); at = np.where(v > best, sh, at); best = np.maximum(best, v)
     seen = np.percentile(g[lo:hi], 10, axis=0) > 0                       # the straightened strip runs past the picture
     seen = cv2.erode(seen[None].astype("uint8"), np.ones((1, 13)))[0] > 0
-    return np.where(seen, np.clip(best, 0, 1.0), np.nan)
+    pr = np.where(seen, np.clip(best, 0, 1.0), np.nan)
+    if not lean: return pr
+    w = np.where(seen, np.clip(best, 0, 1), 0) ** 2; w[w < .06] = 0; x = np.arange(L); keep = w > 0
+    for _ in range(6):                                                   # robust line: most strong bars are frets
+        if keep.sum() < 8: return pr, (0.0, 0.0)
+        a, b = np.polyfit(x[keep], at[keep], 1, w=np.sqrt(w[keep])); r = np.abs(at - (a * x + b)); keep = (w > 0) & (r < max(.12, np.median(r[keep]) * 2))
+    return pr, (float(a), float(b))
 
 
 def law(p, n):

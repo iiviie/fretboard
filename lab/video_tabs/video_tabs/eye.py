@@ -31,6 +31,18 @@ def study_frames(F, H):
             z = cv2.transform(h[None].astype("float32"), inv)[0] - c
             row.append(np.stack([z @ u + half, (z @ n / (hw * 1.7) + 1) * W / 2], 1))
         P.append(row)
+    # second look, zoomed in and upright: small, dark or steeply angled hands are found here that the whole frame hides
+    a0, a1 = max(-half, lo - .05 * size), min(half, hi + .05 * size); zh = 4.2 * hw; out_h = 448; k = out_h / (2 * zh); out_w = int(min(1280, (a1 - a0) * k)) // 2 * 2
+    fx = F.shape[2] / f.shape[2]; Z = []
+    for x, m in zip(F, M):
+        A = np.float32([[u[0] / k, n[0] / k, c[0] + u[0] * a0 - n[0] * zh], [u[1] / k, n[1] / k, c[1] + u[1] * a0 - n[1] * zh]])
+        B = np.vstack([m, [0, 0, 1]]) @ np.vstack([A, [0, 0, 1]]); Z.append(cv2.warpAffine(x, (B[:2] * fx).astype("float32"), (out_w, out_h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP))
+    for row, q2 in zip(P, watch.hands(np.stack(Z))):
+        for h in q2["hands"]:
+            z = neck.tips(h)
+            if len(z) >= 3:
+                z = np.stack([z[:, 0] / k + a0 + half, ((z[:, 1] / k - zh) / (hw * 1.7) + 1) * W / 2], 1)
+                if all(abs(np.median(z[:, 0]) - np.median(o[:, 0])) > .05 * size for o in row): row.append(z)
     # where the neck is covered: change against the clean neck, inside the neck's width
     D = np.abs(S.astype("float32") - med).max(3)[:, int(W * .25):int(W * .85)]
     cover = np.stack([np.median(d, 0) for d in D]); cover = cv2.GaussianBlur(cover, (0, 0), 3, sigmaY=.6)
@@ -39,13 +51,18 @@ def study_frames(F, H):
 
 def hand_at(d, law, fps=watch.FPS):
     """[frames, 2] low and high fret under the fretting hand; nan where unknown."""
-    n = len(d["joints"]); out = np.full((n, 2), np.nan)
+    n = len(d["joints"]); out = np.full((n, 2), np.nan); W = d["W"]
+    if "lean" not in d: d["lean"] = frets.profile(d["strip"], True)[1]
+    slide = lambda x, y: x - np.clip(d["lean"][0] * x + d["lean"][1], -.95, .95) * (y - W / 2)      # along the wire to mid-neck
     fr = frets.inverse(law, np.arange(d["cover"].shape[1])); on = (fr > .3) & (fr < 20.5)
+    v = pairs(d); wall = np.inf                                            # the picking hand's side, in frets
+    if v is not None: wall = float(np.max(frets.inverse(law, np.array([v[0] * .35 + v[1] * .65, v[0] * .65 + v[1] * .35])))) 
+    on &= fr < wall
     noise = np.median(d["cover"][:, on]) if on.any() else 1
     for i in range(n):
         best = None
         for h in d["joints"][i]:
-            y = h[:, 1] / d["W"]; x = frets.inverse(law, h[:, 0]); ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21)
+            y = h[:, 1] / d["W"]; x = frets.inverse(law, slide(h[:, 0], h[:, 1])); ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21) & (np.median(x) < wall)
             if ok.sum() >= 3:
                 v = np.percentile(x[ok], [15, 85])
                 if best is None or v.mean() < best.mean(): best = v
@@ -84,8 +101,26 @@ def bill(ns, see):
 
 def number_frets(d, ns, wires=1.0, dots=.6, sound=1.0, top=24):
     """Pick the numbering that the wires, the inlay dots and the notes heard agree on."""
-    R = []
-    for w, b, p in frets.laws(d["strip"])[:top]:
+    R = []; side = bridge_side(d); cand = frets.laws(d["strip"])
+    if abs(side) > .3: cand = [c for c in cand if (c[2][1] > c[2][0]) == (side > 0)] or cand
+    for w, b, p in cand[:top]:
         h = hand_at(d, p); known = np.mean([not np.isnan(h[min(len(h) - 1, int(n["t"] * watch.FPS))][0]) for n in ns])
         c, a = bill(ns, seer(h)); R.append((sound * (c + 1.5 * (1 - known)) - wires * w - dots * b, w, b, c, known, p, h, a))
     return sorted(R, key=lambda r: r[0])
+
+
+def pairs(d):
+    """Where the two hands usually are along the neck: (left, right) or None."""
+    W, L = d["W"], d["strip"].shape[1]; v = []
+    for row in d["joints"]:
+        xs = sorted(np.median(h[:, 0]) for h in row if -.6 * W < np.median(h[:, 1]) < 1.6 * W)
+        if len(xs) >= 2 and xs[-1] - xs[0] > .06 * L: v.append((xs[0], xs[-1]))
+    return np.median(v, 0) if len(v) >= 8 else None
+
+
+def bridge_side(d):
+    """+1 if the bridge is towards larger x, -1 if smaller, 0 unknown. Beyond the picking hand there are no fret wires."""
+    v = pairs(d)
+    if v is None: return 0.0
+    pr = np.nan_to_num(frets.profile(d["strip"])); pr = np.where(pr > .25, pr, 0); a, b = v; L, R_ = pr[:int(a)].sum(), pr[int(b):].sum()
+    return float((L - R_) / (L + R_ + 1.0))
