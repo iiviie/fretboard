@@ -18,7 +18,7 @@ import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState'
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
-import { Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
+import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
@@ -839,29 +839,27 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const partFact = score.melody === 'voice'
     ? (
         <Hint key="role" text="A guitar arrangement of the sung melody (not a backing rhythm guitar track)." side="bottom">
-          <span className="fact-pill">melody arrangement</span>
+          <span>melody arrangement</span>
         </Hint>
       )
     : partNow && activeBarShare < 0.55
       ? (
           <Hint key="role" text={`This track (${partNow}) only plays in ${Math.round(activeBarShare * 100)}% of bars — empty bars are where this guitar rests. Switch parts in the rail or open chords for the whole song.`} side="bottom">
-            <span className="fact-pill">{partNow} · {Math.round(activeBarShare * 100)}% of bars</span>
+            <span>{partNow} · {Math.round(activeBarShare * 100)}% of bars</span>
           </Hint>
         )
-      : partNow
-        ? <span key="role" className="fact-tag">{partNow}</span>
-        : null;
+      : partNow || null;
   const lyricSyncFact =
     synced.lyricSync?.status === 'cover-aligned'
       ? (
           <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-            <span className="fact-pill">lyrics reconciled to vocals</span>
+            <span>lyrics reconciled to vocals</span>
           </Hint>
         )
       : synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched')
         ? (
             <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-              <span className="fact-pill">{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ from lyrics'}</span>
+              <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ from lyrics'}</span>
             </Hint>
           )
         : null;
@@ -1157,7 +1155,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         }
         timeline={timeline}
         section={sectionNow}
-        keys="Space plays or pauses · ← → move a bar · press ? for all shortcuts."
+        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start of the tab. Click or drag the line above to move through the song, or click a word or a line of the lyrics to go there.${swipe !== 'off' ? ` Swipe sideways over the tab or here to move ${swipe === 'notes' ? 'a note at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''}`}
       >
         <span className="now">
           <b className="bar-no">
