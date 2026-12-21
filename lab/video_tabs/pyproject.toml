@@ -4,7 +4,22 @@ version = "0.1.0"
 description = "Guitar video in, tab out, with no large model in the loop"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "numpy", "scipy", "soundfile", "librosa", "mido", "onnxruntime", "opencv-python-headless",
+  "numpy",
+  "scipy",
+  "soundfile",
+  "librosa",
+  "mido",
+  "onnxruntime",
+  "opencv-python-headless",
+  "torch>=2.16.0",
+  "onnx>=1.24.0",
+  "onnxscript>=0.7.2",
+  "numba>=0.68.1",
 ]
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.11.2",
+]

@@ -27,8 +27,6 @@ def posteriors(y, sr):
     at = (np.arange(K)[:, None] * step + (np.arange(per) + 15) * HOP - ov // 2).ravel()
     idx = np.clip(np.searchsorted(at, np.arange(T) * HOP - HOP / 2), 0, len(at) - 1)
     arr = [np.concatenate(o)[idx] for o in out]
-    con = next(a for a in arr if a.shape[1] == 264)
-    n88 = [a for a in arr if a.shape[1] == 88]
-    # output order is note, onset (the note map is the denser of the two)
-    n88.sort(key=lambda a: -a.mean())
-    return dict(note=n88[0], onset=n88[1], contour=con, fps=FPS)
+    # by name: 0 contour, 1 note, 2 onset. (Telling the last two apart by density swapped them on dense, sustained takes.)
+    by = {n[-1]: a for n, a in zip(names, arr)}
+    return dict(note=by["1"], onset=by["2"], contour=by["0"], fps=FPS)
