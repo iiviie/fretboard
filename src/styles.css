@@ -4133,6 +4133,10 @@ button.step-val:hover {
     padding-left: 0;
   }
 
+  .lv-line {
+    font-size: 14px;
+  }
+
   .facts {
     white-space: normal;
     line-height: 1.6;
