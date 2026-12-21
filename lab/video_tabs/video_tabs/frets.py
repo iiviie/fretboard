@@ -110,17 +110,121 @@ def barcode(blob, p):
 
 def laws(strip, top=8, reach=9):
     """Candidate numberings: [(wires, dots, params)]."""
-    pr = profile(strip); L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 1.3)[0]
-    f = np.where(bad, 0, f - .13); B = dots(strip); out = []
-    def wires(p):
-        x = law(p, N[:21]); on = (x >= 0) & (x < L)
-        if on.sum() < 5 or np.abs(np.diff(x)).min() < 2.5: return -9
-        g = lambda v: np.interp(v, np.arange(L), f, 0, 0)
-        return float((g(x).sum() - g(law(p, N[:20] + .5)).sum()) / np.sqrt(max(9, on.sum())))
+    pr, lean = profile(strip, True); ed = edges(strip, lean); L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 1.3)[0]
+    f = np.where(bad, 0, f - .13); out = []
+    raw = np.where(bad, 0, cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 1.3)[0])
+    top3 = lambda x: np.maximum(np.maximum(np.interp(x - 1, np.arange(L), raw, 0, 0), np.interp(x, np.arange(L), raw, 0, 0)), np.interp(x + 1, np.arange(L), raw, 0, 0))
+    seen = ~bad; strong = np.percentile(raw[(raw > .15)], 50) if (raw > .15).any() else .3
+    def wires(p, full=False):
+        """Share of the wires this law predicts inside the picture that are there, over what sits halfway between."""
+        x, m = law(p, N[:20]), law(p, N[:19] + .5); on = (x >= 0) & (x < L - 1); on[on] = seen[x[on].astype(int)]
+        mo = (m >= 0) & (m < L - 1); mo[mo] = seen[m[mo].astype(int)]
+        if on.sum() < 6 or np.abs(np.diff(x)).min() < 2.5: return -9.0
+        hit = np.minimum(top3(x[on]) / strong, 1); mid = np.minimum(np.interp(m[mo], np.arange(L), raw) / strong, 1)
+        P = max(0.0, hit.mean() - mid.mean())
+        near = np.abs(PK[:, None] - law(p, np.arange(0, 25))[None]).min(1) if len(PK) else np.zeros(0)
+        Rc = float((PW * np.clip(1.5 - near / 2.5, 0, 1)).sum() / PW.sum()) if len(PK) else 0.0
+        return float(2 * P * Rc / (P + Rc + 1e-6)) * 2
+    PK = np.flatnonzero((raw >= np.roll(raw, 1)) & (raw > np.roll(raw, -1)) & (raw > .18) & seen); PW = np.minimum(raw[PK], strong * 1.5)
+    from scipy.optimize import minimize
+    def polish(p):
+        r = minimize(lambda z: -wires(z), p, method="Nelder-Mead", options=dict(maxiter=120, initial_simplex=[p, (p[0] + 5, p[1], p[2]), (p[0], p[1] + 5, p[2]), (p[0], p[1], p[2] + .1)]))
+        return -float(r.fun), tuple(float(v) for v in r.x)
     for sc, p in fit(pr)[:top]:
         for k in range(-reach, reach + 1):
             q = shifted(p, k)
             if q is None: continue
             w = wires(q)
-            if w > .3 and not any(abs(law(q, 3) - law(o[2], 3)) + abs(law(q, 12) - law(o[2], 12)) < 6 for o in out): out.append((w, barcode(B, q), q))
+            if w < .2: continue
+            w, q = polish(q)
+            if w > .3 and not any(abs(law(q, 3) - law(o[2], 3)) + abs(law(q, 12) - law(o[2], 12)) < 6 for o in out): out.append((w, read_dots(strip, q, lean, ed), q))
     return sorted(out, key=lambda o: -(o[0] + .6 * o[1]))
+
+
+# --- the flat fretboard: one equal cell per fret ------------------------------------------------------------------
+
+def edges(strip, lean, raw=None):
+    """Top and bottom of the neck across the strip, as lines over x: the rows where wires exist."""
+    g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32"); H, L = g.shape
+    pr = np.nan_to_num(profile(strip)); pk = np.flatnonzero((pr >= np.roll(pr, 1)) & (pr > np.roll(pr, -1)) & (pr > .22)); Y = np.arange(H, dtype="float32")
+    if len(pk) < 6: return (0, H * .22), (0, H * .78)
+    rows = []
+    for x in pk:
+        q = np.clip(lean[0] * x + lean[1], -.95, .95); X = (x + q * (Y - H / 2)).astype("float32")
+        at = lambda o: cv2.remap(g, (X + o)[:, None], Y[:, None], cv2.INTER_LINEAR)[:, 0]
+        rows.append(np.abs(2 * at(0) - at(-3) - at(3)))
+    rows = np.array(rows); T = []
+    for part in (pk <= np.median(pk), pk > np.median(pk)):
+        r = cv2.GaussianBlur(np.median(rows[part], 0)[:, None], (1, 0), 0, sigmaY=2.5)[:, 0] if part.sum() > 1 else rows[part].mean(0)
+        hot = r > .38 * np.percentile(r, 92); best = (0, 0); a = None
+        for y in range(H + 1):
+            if y < H and hot[y]: a = y if a is None else a
+            elif a is not None:
+                if y - a > best[1] - best[0]: best = (a, y)
+                a = None
+        T.append((np.mean(pk[part]), *best))
+    (xa, ta, ba), (xb, tb, bb) = T
+    if min(ba - ta, bb - tb) < H * .2: return (0, H * .22), (0, H * .78)
+    f = lambda u, v: ((v - u) / (xb - xa), u - (v - u) / (xb - xa) * xa)
+    return f(ta, tb), f(ba, bb)
+
+
+CELL, TALL = 20, 40
+
+
+def flat(strip, p, lean, ed, first=0, last=22):
+    """The neck redrawn with wires vertical and every fret CELL wide."""
+    phi = np.arange(first * CELL, last * CELL) / CELL + .5 / CELL; x = law(p, phi); (ta, tb), (ba, bb) = ed
+    y = (np.arange(TALL) + .5) / TALL; top, bot = ta * x + tb, ba * x + bb; H = strip.shape[0]
+    Yy = top[None] + (bot - top)[None] * y[:, None]; q = np.clip(lean[0] * x + lean[1], -.95, .95)
+    Xx = x[None] + q[None] * (Yy - H / 2)
+    return cv2.remap(strip, Xx.astype("float32"), Yy.astype("float32"), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+
+
+def read_dots(strip, p, lean, ed):
+    """-1..1: do single dots sit on 3 5 7 9 15 17 19 21, a pair on 12, and none elsewhere?"""
+    g = cv2.cvtColor(flat(strip, p, lean, ed, 0, 22), cv2.COLOR_BGR2GRAY).astype("float32"); yy, xx = np.mgrid[:TALL, :CELL]
+    x = law(p, np.arange(23)); L = strip.shape[1]; idx, V = [], []; ys = np.linspace(.14, .88, 20)
+    def spot(c, cy):
+        r = np.hypot((xx - CELL / 2 + .5) / (CELL * .23), (yy - cy * TALL) / (TALL * .115)); a = c[r < 1].mean(); ring = c[(r > 1.45) & (r < 2.3)]
+        return (a - np.median(ring)) / (ring.std() + 5)
+    for n in range(1, 23):
+        c = g[:, (n - 1) * CELL:n * CELL]; u, v = sorted((x[n - 1], x[n]))
+        if u < 2 or v > L - 2 or v - u < 5 or (c < 1).mean() > .05: continue
+        V.append([spot(c, y) for y in ys]); idx.append(n)
+    if len(idx) < 8: return 0.0
+    V, idx = np.clip(np.array(V), -3, 3), np.array(idx); V = V - np.median(V, 0)       # strings and light run along the neck
+    mark = np.isin(idx, list(DOTS - {12})).astype(float); rest = idx != 12
+    if mark.sum() < 2 or mark.sum() > len(mark) - 3: return 0.0
+    best = 0.0
+    for j in range(len(ys)):                                              # the single dots share one line along the neck
+        v = V[:, j]; m = mark[rest]; corr = np.corrcoef(v[rest], m)[0, 1] if v[rest].std() > .05 else 0.0
+        if not np.isfinite(corr): continue
+        size = min(1.0, abs(v[rest][m > 0].mean() - v[rest][m == 0].mean()) / .5); sc = abs(corr) * size
+        if 12 in idx:                                                     # the 12th wears its pair above and below that line
+            t = np.sign(corr) * V[idx == 12][0]; away = np.abs(ys - ys[j]) > .17
+            sc += .25 * float(np.clip(t[away].max() - max(0, t[j]), -1, 1)) if away.any() else 0
+        best = max(best, sc)
+    return float(best * min(1, len(idx) / 12) ** .5)
+
+
+def not_board(strip, p, lean, ed, near):
+    """Share of the frets 1-19 this numbering puts inside the picture that don't look like the wood under the hand.
+    near: (x0, x1) along the strip where the hand usually is, which has to be fretboard."""
+    f = flat(strip, p, lean, ed, 0, 20); lab = cv2.cvtColor(f, cv2.COLOR_BGR2LAB).astype("float32"); C, X = [], []; L = strip.shape[1]
+    x = law(p, np.arange(21)); m = slice(int(TALL * .2), int(TALL * .8))
+    for n in range(1, 20):
+        u, v = sorted((x[n - 1], x[n]))
+        if u < 2 or v > L - 2 or v - u < 2.5: continue
+        c = lab[m, (n - 1) * CELL + 4:n * CELL - 4].reshape(-1, 3)
+        if (c[:, 0] < 1).mean() > .2: continue
+        C.append([*np.median(c, 0), c[:, 0].std()]); X.append((u + v) / 2)
+    if len(C) < 6: return 0.0
+    C, X = np.array(C), np.array(X); C[:, 0] *= .5; order = np.argsort(np.abs(X - np.mean(near)))
+    # walk outwards from the hand: a cell is board if it resembles board already accepted next to it
+    ok = {int(order[0])}; seed = [i for i in order[:4]]; ok |= set(int(i) for i in seed); ref = {i: C[i] for i in ok}; bad = 0
+    for i in order[4:]:
+        j = min(ref, key=lambda q: abs(q - i)); d = np.abs(C[i] - ref[j]); dist = np.hypot(np.hypot(d[0], 1.6 * d[1]), 1.6 * d[2]) + .7 * max(0, C[i][3] - ref[j][3])
+        if dist < 17: ref[int(i)] = C[i]
+        else: bad += 1
+    return bad / len(C)
