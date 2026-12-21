@@ -153,16 +153,9 @@ function StemRow({ stems, stem, n }: { stems: Stems; stem: Stem; n: number }) {
       }
       block
     >
-      <div className={`srow stem-row ${solo ? 'is-solo' : ''} ${!on ? 'is-muted' : ''}`}>
-        <button
-          className={`srow-label stem-name ${solo ? 'solo' : ''} ${!on ? 'muted' : ''}`}
-          data-act={solo ? 'all' : 'only'}
-          onClick={() => stems.solo(stem)}
-          aria-label={solo ? 'Play every part again' : `Play only the ${stem}`}
-        >
-          <kbd className="stem-key" aria-hidden="true">{n}</kbd>
-          <span>{stem}</span>
-          {solo && <span className="stem-badge">solo</span>}
+      <div className="srow stem-row">
+        <button className="srow-label stem-name" data-act={solo ? 'all' : 'only'} onClick={() => stems.solo(stem)} aria-label={solo ? 'Play every part again' : `Play only the ${stem}`}>
+          {stem}
         </button>
         <div className="srow-control">
           <Level

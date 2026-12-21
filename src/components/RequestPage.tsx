@@ -27,9 +27,9 @@ const LABELS: Record<Field, string> = { artist: 'artist', title: 'title', chords
 const PLACEHOLDERS: Record<Field, string> = {
   artist: '',
   title: '',
-  chordsUrl: 'an ultimate guitar link · optional',
-  tabUrl: 'a songsterr or flat.io link · optional',
-  audioUrl: 'a youtube or soundcloud link, or drop an audio file · optional',
+  chordsUrl: 'ultimate guitar link · optional',
+  tabUrl: 'songsterr or flat.io link · optional',
+  audioUrl: 'youtube or soundcloud link · optional',
 };
 const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab' };
 /** Which field a request's failure is about, so the form marks it there (its words stay as given). */
@@ -276,7 +276,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <input
             ref={(el) => (inputs.current[f] = el)}
             value={isAudio && dragging ? '' : values[f]}
-            placeholder={isAudio && dragging ? 'drop it here' : isAudio && !uploads ? 'a youtube or soundcloud link · optional' : PLACEHOLDERS[f]}
+            placeholder={isAudio && dragging ? 'drop it here' : PLACEHOLDERS[f]}
             onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
             disabled={!!job && (f === 'artist' || f === 'title')}
             spellCheck={false}
@@ -294,7 +294,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
               <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>
                 choose a file
               </button>
-              {' '}· 20 s – 20 min, up to 60 MB
+              , or drop one here · 20 s – 20 min, up to 60 MB
             </span>
           ) : '')}
         </span>

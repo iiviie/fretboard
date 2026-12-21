@@ -86,10 +86,16 @@ export interface MethodList {
   stringMethods?: Method[];
   stringDefault?: string;
   stringError?: string;
+  /** The lab is still being set up (a fresh checkout): ask again in a little while. */
+  settingUp?: boolean;
+  /** This server can't shift recordings at all (the public site): recording and listening still work. */
+  unavailable?: boolean;
 }
 
 export async function loadMethods(): Promise<MethodList> {
   const r = await fetch('/api/retune/methods');
+  // The public site says 501; one deployed before it knew of retune, 404.
+  if (r.status === 501 || r.status === 404) return { methods: [], default: '', lab: false, stringMethods: [], unavailable: true };
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `methods: HTTP ${r.status}`);
   return r.json();
 }

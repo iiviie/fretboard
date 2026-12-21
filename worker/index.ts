@@ -72,6 +72,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (m === 'POST') return stemsPost(env, id, who.sid, who.uid);
   }
   if (p.startsWith('/api/audio/') && m === 'GET') return audioRoute(env, p.slice('/api/audio/'.length));
+  // Shifting a take needs Python and minutes of CPU: the page says so and keeps recording and listening.
+  if (p === '/api/retune' || p === '/api/retune/methods') return error(501, 'this site can’t shift recordings yet', { unavailable: true });
   if (p.startsWith('/api/mix/') || p === '/api/mix') return error(410, 'mixes are made in your browser now');
   if (m === 'GET') {
     const px = proxied(u);

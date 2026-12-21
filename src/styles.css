@@ -146,7 +146,6 @@ kbd {
   height: 9px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .top-nav {
@@ -293,7 +292,7 @@ kbd {
 }
 
 .home-search input:focus {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--sub);
 }
 
 .home-search input::placeholder {
@@ -362,8 +361,6 @@ kbd {
   overflow-y: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
-  margin: 0 -10px;
-  padding: 0 10px;
 }
 
 .recent-rows::-webkit-scrollbar {
@@ -371,7 +368,8 @@ kbd {
 }
 
 .recent-rows.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Only over the last whole row's empty foot (13px), never its words. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 .row {
@@ -381,25 +379,6 @@ kbd {
   gap: 16px;
   padding: 13px 0;
   border-top: 1px solid var(--line);
-}
-
-.song-rows .row,
-.recent-rows .row {
-  margin: 0 -10px;
-  padding: 13px 10px;
-  border-radius: 8px;
-  transition: background 0.14s ease-out;
-}
-
-.song-rows .row:not(.empty):hover,
-.recent-rows .row:not(.empty):hover {
-  background: var(--bg-2);
-  border-top-color: transparent;
-}
-
-.song-rows .row:not(.empty):hover + .row,
-.recent-rows .row:not(.empty):hover + .row {
-  border-top-color: transparent;
 }
 
 .row:last-child {
@@ -435,6 +414,9 @@ kbd {
   font-size: 13px;
   color: var(--sub);
   flex-shrink: 0;
+}
+
+.row-views a {
   white-space: nowrap;
 }
 
@@ -519,57 +501,37 @@ kbd {
   color: var(--sub);
 }
 
-/* ---------- keyboard shortcuts modal ---------- */
-
-.shortcuts-card {
-  width: min(460px, calc(100% - 32px));
+/* "?": the page's keys, in the palette's frame. */
+.shortcuts {
+  width: min(400px, calc(100% - 32px));
+  padding: 18px 20px 14px;
 }
 
-.shortcuts-head {
+.shortcuts dl {
+  margin: 0;
+}
+
+.shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: baseline;
+  padding: 6px 0;
+}
+
+.shortcuts dt {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  font: 500 12px var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  align-items: baseline;
+  gap: 4px;
   color: var(--sub);
 }
 
-.shortcuts-head .text-btn {
-  font: 11px var(--mono);
-  text-transform: lowercase;
-  padding: 2px 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
+.shortcuts dd {
+  margin: 0;
+  font: 14px var(--sans);
 }
 
-.shortcuts-list {
-  padding: 10px 18px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.shortcut-row {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 6px 0;
-  font: 13.5px var(--sans);
-  color: var(--text);
-}
-
-.shortcut-row kbd {
-  justify-self: start;
-  padding: 2px 7px;
+.shortcuts kbd {
   background: var(--bg);
-  border-color: var(--line-strong);
-  color: var(--text-hi);
-  font-size: 11.5px;
-  white-space: nowrap;
 }
 
 @keyframes fade {
@@ -580,12 +542,22 @@ kbd {
 
 /* ---------- song page ---------- */
 
+/* The title has its line to itself; the views sit at the end of the artist's line, whatever the title's length. */
 .song-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  column-gap: 20px;
+}
+
+.song-head h1 {
+  grid-column: 1 / -1;
+}
+
+/* The lit view's line hangs below the artist's line without pushing the page down. */
+.song-head .views {
+  padding-bottom: 0;
+  margin-bottom: -6px;
 }
 
 .song-head h1 {
@@ -623,14 +595,6 @@ kbd {
   border-bottom-color: var(--accent);
 }
 
-/* The views, and under them a transcription's parts (lead · rhythm · acoustic · bass), right-aligned. */
-.views-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
 /* "more ⌄": the version picker's select, quiet as the views around it (not bold, not lit). */
 .view-more .select {
   height: auto;
@@ -645,8 +609,28 @@ kbd {
   opacity: 0.85;
 }
 
+/* The same foot as the views' links (room, then the lit one's line), so the word sits on their line. */
 .view-more {
   color: var(--sub);
+}
+
+.views .view-more {
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid transparent;
+}
+
+/* What the page is about (key, tempo, …) and, at its end, a transcription's parts by name. */
+.facts-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 24px;
+}
+
+.facts-row .facts {
+  flex: 1 1 260px;
+  min-width: 0;
 }
 
 .view-more:hover .select {
@@ -655,13 +639,9 @@ kbd {
 }
 
 .views.parts {
-  justify-content: flex-end;
-}
-
-/* "more": quieter than the views, its chevron turning when open; what it unfolds stays dim. */
-.views.parts {
   font-size: 12px;
   gap: 14px;
+  padding: 10px 0 0;
 }
 
 /* A guessed tempo: the "~" and the number a shade quieter. */
@@ -682,32 +662,10 @@ kbd {
 .facts {
   margin: 10px 0 0;
   font-size: 13px;
-  line-height: 1.75;
   color: var(--sub);
 }
 
-.fact-pill,
-.fact-tag {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font: 500 11.5px/1.45 var(--mono);
-  vertical-align: 1px;
-}
-
-.fact-pill {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-}
-
-.fact-tag {
-  background: var(--bg-2);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-}
-
-/* While the song plays, everything that isn't the song steps back gently; pointing at it brings it forward. */
+/* While the song plays, everything that isn't the song steps back; pointing at it brings it forward. */
 .config,
 .facts,
 .views,
@@ -715,29 +673,28 @@ kbd {
 .rail-left > .setup > *,
 .shape-grid,
 .grid-label {
-  transition: opacity 0.35s ease-out;
+  transition: opacity 0.4s;
 }
 
 .is-playing .config,
 .is-playing .facts,
 .is-playing .views {
-  opacity: 0.56;
+  opacity: 0.2;
 }
 
 .is-playing .rail-left.folded,
 .is-playing .rail-left > .setup > *,
 .is-playing .shape-grid,
 .is-playing .grid-label {
-  opacity: 0.62;
+  opacity: 0.35;
 }
 
-/* The sound group is used while the song plays (mix, parts, speed): it stays clearly readable. */
+/* The sound group is used while the song plays (mix, parts, speed): it stays readable. */
 .is-playing .rail-left:not(:hover, :has(:focus-visible)) > .setup > .sgroup[aria-label='sound'] {
-  opacity: 0.85;
+  opacity: 0.65;
 }
 
 .is-playing .config:hover,
-.is-playing .facts:hover,
 .is-playing .views:hover,
 .is-playing .rail-left.folded:hover,
 .is-playing .rail-left:hover > .setup > *,
@@ -751,36 +708,21 @@ kbd {
 .shapes {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 10px;
-  margin: 26px 0 8px;
+  gap: 8px 14px;
+  margin: 30px 0 8px;
 }
 
 .shape {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 6px 8px 4px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    transform 0.12s;
+  padding: 4px 2px;
+  border-radius: 8px;
+  transition: background 0.15s;
 }
 
 .shape:hover {
-  background: var(--bg-2);
-  border-color: var(--line-strong);
-}
-
-.shape.on {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-}
-
-.shape.cued {
-  background: var(--bg-2);
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--hover);
 }
 
 .shape-name {
@@ -860,12 +802,7 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 22px;
-  padding: 3px 0 2px;
-  border-radius: 6px;
-  transition:
-    background 0.1s,
-    transform 0.1s;
+  width: 20px;
 }
 
 .stroke b {
@@ -886,13 +823,7 @@ kbd {
   color: var(--sub);
 }
 
-.stroke.on {
-  background: var(--accent-soft);
-  transform: translateY(-1px);
-}
-
-.stroke.on b,
-.stroke.on i {
+.stroke.on b {
   color: var(--accent-text);
 }
 
@@ -1239,6 +1170,11 @@ kbd {
   fill: var(--accent-soft);
 }
 
+/* The cursor runs behind the notes, so the fret being played stays readable. */
+.score-row > svg {
+  position: relative;
+}
+
 .cursor {
   position: absolute;
   left: -1px;
@@ -1257,8 +1193,6 @@ kbd {
   position: relative;
   flex: none;
   margin: 4px 0 12px;
-  padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
   font-size: 13px;
 }
 
@@ -1313,7 +1247,6 @@ kbd {
   left: 0;
   right: 0;
   background: var(--accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent);
   transform-origin: left;
   transform: scaleX(0);
 }
@@ -1373,16 +1306,6 @@ kbd {
   pointer-events: none;
 }
 
-.timeline:not(.idle, .waiting) .tl-dot {
-  opacity: 0.65;
-  transform: scale(0.65);
-}
-
-.is-playing .timeline:not(.idle, .waiting) .tl-dot {
-  opacity: 0.92;
-  transform: scale(0.78);
-}
-
 .timeline.hot .tl-dot,
 .timeline.swiped .tl-dot {
   opacity: 1;
@@ -1401,13 +1324,11 @@ kbd {
   position: absolute;
   bottom: 17px;
   transform: translateX(-50%);
-  padding: 3px 9px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 5px;
   background: var(--bg-2);
-  border: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   font: 12px var(--mono);
-  font-variant-numeric: tabular-nums;
   color: var(--text);
   white-space: nowrap;
   pointer-events: none;
@@ -1430,20 +1351,13 @@ kbd {
   border-radius: 50%;
   background: var(--accent);
   color: var(--accent-ink);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent);
   transition:
     transform 0.1s,
-    filter 0.12s,
-    box-shadow 0.18s;
+    filter 0.12s;
 }
 
 .play:hover {
   filter: brightness(1.08);
-  box-shadow: 0 3px 14px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.is-playing .play {
-  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 
 .play:active {
@@ -1520,7 +1434,6 @@ kbd {
 
 .beats {
   display: inline-flex;
-  align-items: center;
   gap: 5px;
 }
 
@@ -1529,21 +1442,10 @@ kbd {
   height: 5px;
   border-radius: 50%;
   background: var(--line-strong);
-  transition:
-    background 0.1s,
-    transform 0.12s,
-    box-shadow 0.12s;
-}
-
-.beats i:first-child {
-  width: 6px;
-  height: 6px;
 }
 
 .beats i.on {
   background: var(--accent);
-  transform: scale(1.25);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 .tempo {
@@ -1705,6 +1607,8 @@ kbd {
   display: none;
 }
 
+/* (The shapes sit in hover-hint wrappers: those must keep their width too, or the diagrams pile up.) */
+.screen .shapes > *,
 .screen .shape {
   flex: none;
 }
@@ -1755,7 +1659,6 @@ kbd {
 
 .shape.next {
   background: var(--bg-2);
-  border-color: var(--line-strong);
 }
 
 /* tabs on one screen: rows turn like pages, or a tape runs past a playhead */
@@ -1813,7 +1716,8 @@ kbd {
   position: absolute;
   inset: 0 0 0 36px;
   overflow: hidden;
-  mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 calc(100% - 60px), transparent 100%);
+  /* Clear of the lane names on the left ("chords", "words") before anything shows. */
+  mask-image: linear-gradient(to right, transparent 12px, #000 40px, #000 calc(100% - 60px), transparent 100%);
 }
 
 .tape-strip {
@@ -1835,6 +1739,14 @@ kbd {
   transition:
     fill 0.12s,
     opacity 0.12s;
+}
+
+/* The playhead runs behind the words: each keeps a little clear ground, so the line never strikes one through. */
+.tape .word {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
 }
 
 /* The words' one highlight language (the lyrics view speaks it too): sung amber, the word now
@@ -1906,8 +1818,6 @@ kbd {
 
 .lv-window {
   overflow: hidden;
-  padding-left: 10px;
-  margin-left: -10px;
   height: calc(var(--lv-lh) * 4);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
@@ -1946,22 +1856,7 @@ kbd {
 
 /* The line being sung: words sung in the amber "played" tone, the word now bright, the rest dim. */
 .lv-line.lv-now {
-  position: relative;
   font-weight: 500;
-  padding-left: 10px;
-  margin-left: -10px;
-}
-
-.lv-line.lv-now::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 2px;
-  height: 14px;
-  margin-top: -7px;
-  border-radius: 1px;
-  background: var(--accent);
 }
 
 .lv-line.lv-now .sung {
@@ -2027,7 +1922,6 @@ kbd {
 .tn.on .head {
   fill: var(--chip);
   stroke: var(--chip);
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent));
 }
 
 .tn.on .fret {
@@ -2513,9 +2407,9 @@ button.step-val:hover {
   position: relative;
   display: flex;
   align-items: center;
-  width: 48px;
+  width: 56px;
   height: 22px;
-  margin-right: 6px;
+  margin-right: 8px;
   cursor: ew-resize;
   touch-action: none;
   opacity: 0;
@@ -2569,10 +2463,6 @@ button.step-val:hover {
 
 /* The part's name solos it: "only" (or "all", to undo) shows while you point at it. */
 .srow .stem-name {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   height: 28px;
   /* Room either side, so a focus ring sits clear of the word (inside the rail's side room). */
   padding: 0 5px;
@@ -2580,95 +2470,22 @@ button.step-val:hover {
   cursor: pointer;
   text-align: left;
   border-radius: 4px;
-  transition:
-    color 0.12s,
-    opacity 0.15s;
-}
-
-.stem-key {
-  font: 10px var(--mono);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--sub);
-  opacity: 0.5;
-  min-width: 1ch;
-  transition:
-    opacity 0.12s,
-    color 0.12s;
-}
-
-.stem-row:hover .stem-key {
-  opacity: 0.9;
-}
-
-.stem-name.solo {
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
-.stem-name.solo .stem-key {
-  color: var(--accent-text);
-  opacity: 0.85;
-}
-
-.stem-name.muted {
-  color: var(--sub);
-  opacity: 0.55;
-}
-
-.stem-row:hover .stem-name.muted {
-  opacity: 0.9;
-}
-
-.stem-badge {
-  font: 600 9.5px/1.3 var(--mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  transition:
-    background 0.12s,
-    color 0.12s,
-    border-color 0.12s;
-}
-
-.stem-name.solo:hover .stem-badge,
-.stem-name.solo:focus-visible .stem-badge {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
 }
 
 .stem-name::after {
-  /* Out of the row's layout (placed right after the button): "only" shows in
-     the gap and never pushes the controls. Soloed rows already show the badge. */
+  /* Out of the row's layout (placed by the row, where the text would run on): "only" shows in
+     the gap and never pushes the controls. */
   position: absolute;
-  left: calc(100% + 2px);
   white-space: pre;
-  content: attr(data-act);
-  font-size: 11px;
-  font-weight: 400;
+  content: ' ' attr(data-act);
   color: var(--sub);
   opacity: 0;
   transition: opacity 0.12s;
 }
 
-.stem-name.solo::after {
-  content: none;
-}
-
 .stem-name:hover::after,
 .stem-name:focus-visible::after {
   opacity: 1;
-}
-
-.rails-compact .level {
-  width: 38px;
-  margin-right: 6px;
 }
 
 /* A row that only says something (the parts can't play here; the mix being looked up). */
@@ -2715,11 +2532,9 @@ button.step-val:hover {
    a row's name in the text colour; a choice dim until chosen, chosen ones (and values shown)
    brightest. */
 .sgroup-title {
-  font: 500 10px var(--mono);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font: 500 10.5px var(--mono);
+  letter-spacing: 0.18em;
   color: var(--sub);
-  opacity: 0.85;
 }
 
 .srow {
@@ -3104,25 +2919,13 @@ button.step-val:hover {
   overflow: hidden;
 }
 
-/* The chord now and the one after it, side by side, in a studio card that never changes size. */
+/* The chord now and the one after it, side by side, in a block that never changes size. */
 .now-next {
   flex: none;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 14px;
-  padding: 14px 12px 10px;
-  border-radius: 14px;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.is-playing .now-next {
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  box-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 .nn {
@@ -3178,15 +2981,9 @@ button.step-val:hover {
   flex: none;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
   overflow-y: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
-}
-
-.shape-grid .shape {
-  width: 100%;
-  padding: 5px 2px 3px;
 }
 
 .shape-grid::-webkit-scrollbar {
@@ -3198,7 +2995,8 @@ button.step-val:hover {
 }
 
 .shape-grid.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Only over the last whole row's empty foot (13px), never its words. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 .shape-grid .hint-anchor {
@@ -3378,8 +3176,6 @@ button.step-val:hover {
   overflow-y: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
-  margin: 0 -10px;
-  padding: 0 10px;
 }
 
 .song-rows::-webkit-scrollbar {
@@ -3387,15 +3183,17 @@ button.step-val:hover {
 }
 
 .song-rows.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Only over the last whole row's empty foot (13px), never its words. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 /* Title and artist, then one fixed column of dim words (empty for a song that follows its
    recording), then the views: every row lines up, whatever it says. */
 .songs .row {
   display: grid;
-  /* Fixed widths after the title: the words column starts at the same x on every row. */
-  grid-template-columns: minmax(0, 1fr) 18ch max-content 52px;
+  /* Fixed widths after the title: the words column starts at the same x on every row, however many
+     views a song has (the views' column is as wide as "chords  full tab"). */
+  grid-template-columns: minmax(0, 1fr) 18ch 128px 52px;
   column-gap: 16px;
 }
 
@@ -3406,7 +3204,7 @@ button.step-val:hover {
 }
 
 .songs .row-views {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .list-foot {
@@ -3414,20 +3212,25 @@ button.step-val:hover {
   flex: none;
 }
 
+/* A phone: the song on one line; under it, from the same left edge, its views and the dim words. */
 @media (max-width: 600px) {
   .songs .row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    row-gap: 4px;
   }
 
-  .songs .row-note {
-    grid-row: 2;
+  .songs .row-main {
     grid-column: 1 / -1;
-    margin-top: 4px;
   }
 
-  .songs .row-note:empty,
-  .songs .hint-anchor:has(.row-note:empty) {
-    display: none;
+  .songs .row-views {
+    grid-area: 2 / 1;
+    justify-content: flex-start;
+  }
+
+  .songs .row > .row-note,
+  .songs .row > .hint-anchor:has(.row-note) {
+    grid-area: 2 / 2;
   }
 }
 
@@ -3658,6 +3461,21 @@ button.step-val:hover {
     column-gap: 10px;
   }
 
+  /* What a field asks for, and what's said under it, in full. */
+  .req-row {
+    grid-template-rows: auto minmax(18px, auto);
+  }
+
+  .req-row input::placeholder {
+    font-size: 12px;
+  }
+
+  .req-err {
+    white-space: normal;
+    line-height: 1.5;
+    padding-bottom: 4px;
+  }
+
   .req-actions {
     padding-left: 0;
     flex-wrap: wrap;
@@ -3802,11 +3620,6 @@ button.step-val:hover {
 .row-remove:focus-visible,
 .row-remove.asking {
   opacity: 1;
-  color: var(--text);
-}
-
-.row-remove:hover {
-  color: var(--text-hi);
 }
 
 .row-remove.asking {
@@ -4027,6 +3840,16 @@ button.step-val:hover {
 .rt-opts {
   flex-wrap: wrap;
   margin: 0 0 0 -5px;
+}
+
+/* The method's name sits on its first line of choices, and a note among them on the same line. */
+.rt-more .rt-row {
+  align-items: baseline;
+}
+
+.rt-opts > .rt-dim {
+  padding: 0 5px;
+  line-height: 28px;
 }
 
 /* Record: a dot that goes amber and breathes while recording; the time, the meter, a warning. */
@@ -4301,4 +4124,26 @@ button.step-val:hover {
   .rt-key {
     display: none;
   }
+}
+
+/* A phone: the words take the page's own left edge (from the playhead most lines lost their end), and
+   the facts go on to a second line rather than ending in "…". */
+@media (max-width: 640px) {
+  .stage .lyrics-view {
+    padding-left: 0;
+  }
+
+  .lv-line {
+    font-size: 14px;
+  }
+
+  .facts {
+    white-space: normal;
+    line-height: 1.6;
+  }
+}
+
+/* The playhead passes behind the chord names, as it does behind the notes and words. */
+.tape .t-chords .ch:not(.active) {
+  background: var(--bg);
 }

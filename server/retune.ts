@@ -1,7 +1,7 @@
 /**
  * Retune's API on the dev / preview server (chained before ./ug's in vite.config.ts):
  *
- *   GET  /api/retune/methods              → { methods: [{ name, label }], default, lab, labError?,
+ *   GET  /api/retune/methods              → { methods: [{ name, label }], default, lab, labError?, settingUp?,
  *                                             stringMethods: [{ name, label }], stringDefault?, stringError? }
  *   POST /api/retune?semitones=-2&method= → the take (a WAV body) shifted, as a WAV of the same length
  *   POST /api/retune?strings=-2,0,0,0,0,0&open=E2,A2,D3,G3,B3,E4&method=
@@ -13,6 +13,10 @@
  * one; `--list-strings` names the per-string methods and `--strings=… --open=… --method <m> in.wav out.wav`
  * runs one (strings all moved alike are just a uniform shift). Until that CLI exists (or if it fails to list), the stand-in `ffmpeg` method moves the pitch with
  * asetrate + aresample and puts the length back with atempo, trimmed or padded to the exact frame count.
+ *
+ * On a fresh checkout the first --list makes uv build the lab's Python environment, which takes from half a
+ * minute to a few. Nobody waits for that: until it's there the answer is the stand-in with `settingUp: true`
+ * (the page asks again), and a request that names the stand-in never asks the lab at all.
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -33,6 +37,8 @@ export const RETUNE = {
   /** The first --list may have uv set the lab's environment up. */
   listTimeoutMs: 3 * 60_000,
   listTtlMs: 30_000,
+  /** How long an answer waits for the lab's list (about 2 s once its environment is there). */
+  listWaitMs: 3500,
 } as const;
 
 // FRETBOARD_RETUNE_LAB points the server at another copy of the lab (one on another branch, or a stub).
@@ -117,32 +123,47 @@ interface Listing {
   /** Methods that move each string by its own amount: none until the lab has them. */
   stringMethods: Method[];
   stringError?: string;
+  /** The lab's environment is still being built (a fresh checkout): its methods come in a minute or so. */
+  settingUp?: boolean;
 }
 
-let listed: { at: number; lab: boolean; value: Promise<Listing> } | null = null;
+/** What's offered while the lab's environment is still being built. */
+const SETTING_UP: Listing = { methods: [FFMPEG], stringMethods: [], settingUp: true };
+
+/** `value`, or `meanwhile` when it takes longer than `ms` (it goes on; the next ask finds it done). */
+export async function soon<T>(value: Promise<T>, ms: number, meanwhile: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<T>((ok) => (timer = setTimeout(() => ok(meanwhile), ms)));
+  return Promise.race([value, late]).finally(() => clearTimeout(timer));
+}
+
+/** `at`: when the list came (null while it's still being asked for: never asked twice at once). */
+let listed: { at: number | null; lab: boolean; value: Promise<Listing> } | null = null;
 
 /** The lab's methods (when its CLI exists) and the ffmpeg stand-in, cached for a little while. */
 export function methods(): Promise<Listing & { lab: boolean }> {
   const lab = existsSync(SHIFT_PY);
-  if (!listed || listed.lab !== lab || Date.now() - listed.at > RETUNE.listTtlMs) {
+  if (!listed || listed.lab !== lab || (listed.at !== null && Date.now() - listed.at > RETUNE.listTtlMs)) {
     const value: Promise<Listing> = lab
       ? Promise.all([listLab(), listStrings()]).then(([u, s]) => ({ ...u, ...s }))
       : Promise.resolve({ methods: [FFMPEG], stringMethods: [], stringError: 'the lab isn’t there' });
-    listed = { at: Date.now(), lab, value };
-    // A failed listing isn't kept: the next call tries again.
+    listed = { at: null, lab, value };
     void value.then((v) => {
-      if (v.labError && listed?.value === value) listed = null;
+      if (listed?.value !== value) return;
+      // A failed listing isn't kept: the next call tries again.
+      if (v.labError) listed = null;
+      else listed.at = Date.now();
     });
   }
-  return listed.value.then((v) => ({ ...v, lab }));
+  return soon(listed.value, RETUNE.listWaitMs, SETTING_UP).then((v) => ({ ...v, lab }));
 }
 
 async function listLab(): Promise<{ methods: Method[]; labError?: string }> {
   try {
     const out = await run('uv', ['run', '--project', LAB, 'python', '-m', 'retune_lab.shift', '--list'], { cwd: LAB, timeoutMs: RETUNE.listTimeoutMs });
     const found = parseMethodList(out);
-    // The stand-in stays last, as a baseline to compare by ear (unless the lab has its own "ffmpeg").
-    return { methods: found.some((m) => m.name === FFMPEG.name) ? found : [...found, FFMPEG] };
+    // The stand-in stays last, as a baseline to compare by ear ("ffmpeg" always means it).
+    return { methods: [...found.filter((m) => m.name !== FFMPEG.name), FFMPEG] };
   } catch (e) {
     console.warn('[retune] the lab’s method list failed; only ffmpeg is offered:', (e as Error).message);
     return { methods: [FFMPEG], labError: (e as Error).message };
@@ -354,6 +375,7 @@ export async function retuneMiddleware(req: IncomingMessage, res: ServerResponse
         default: m.methods[0].name,
         lab: m.lab,
         ...(m.labError ? { labError: m.labError } : {}),
+        ...(m.settingUp ? { settingUp: true } : {}),
         stringMethods: m.stringMethods,
         ...(m.stringMethods.length ? { stringDefault: m.stringMethods[0].name } : {}),
         ...(m.stringError ? { stringError: m.stringError } : {}),
@@ -363,10 +385,13 @@ export async function retuneMiddleware(req: IncomingMessage, res: ServerResponse
     const no = refuse(req, 'audio');
     if (no) return req.resume(), send(res, no.status, { error: no.error });
     const job = parseJob(u.searchParams);
-    const listed = await methods();
+    // One shift with the stand-in runs right here, whatever state the lab is in.
+    const standIn = job.kind === 'uniform' && u.searchParams.get('method') === FFMPEG.name;
+    const listed = standIn ? SETTING_UP : await methods();
     // Each string its own: only the lab's per-string methods can; one shift: the usual ones.
     const offered = job.kind === 'strings' ? listed.stringMethods : listed.methods;
-    if (!offered.length) return req.resume(), send(res, 501, { error: 'moving strings by different amounts isn’t available yet: the lab has no per-string method' });
+    if (!offered.length)
+      return req.resume(), send(res, 501, { error: `moving strings by different amounts isn’t available yet: the lab ${listed.settingUp ? 'is still being set up' : 'has no per-string method'}` });
     const method = u.searchParams.get('method') || offered[0].name;
     if (!offered.some((m) => m.name === method))
       return req.resume(), send(res, 400, { error: `no ${job.kind === 'strings' ? 'per-string ' : ''}method “${method.slice(0, 48)}” · there are ${offered.map((m) => m.name).join(', ')}` });
@@ -374,9 +399,7 @@ export async function retuneMiddleware(req: IncomingMessage, res: ServerResponse
     // The page moved on (another tuning, another take): stop working on this one.
     const stop = new AbortController();
     res.on('close', () => !res.writableFinished && stop.abort());
-    // The stand-in runs here; a method of the lab's own (even one it calls "ffmpeg") runs there.
-    const standIn = job.kind === 'uniform' && listed.methods.find((m) => m.name === method) === FFMPEG;
-    const { wav, ms } = await shift(body, job, method, standIn, stop.signal);
+    const { wav, ms } = await shift(body, job, method, method === FFMPEG.name, stop.signal);
     if (res.destroyed) return;
     res.statusCode = 200;
     res.setHeader('Content-Type', 'audio/wav');

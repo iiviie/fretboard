@@ -432,23 +432,30 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
       return res.json();
     };
     const okDur = (cand: any) => !durationSec || !cand?.duration || Math.abs(Number(cand.duration) - durationSec) <= 14;
+    /** How far a version's length is from the recording's (0 when either isn't known). */
+    const off = (dur: unknown) => (durationSec && typeof dur === 'number' ? Math.abs(dur - durationSec) : 0);
     const cleanA = a0.replace(FEAT_TAIL, '').trim();
     const cleanS = s0.replace(PAREN_NOISE, ' ').replace(FEAT_TAIL, '').replace(/\s+/g, ' ').trim();
     const genericA = !cleanA || GENERIC_ARTIST.test(cleanA);
 
-    // 1. Exact /api/get when we have a real artist name
+    // 1. Exact /api/get when we have a real artist name. It answers with any version of the song: one as
+    // long as the recording is taken as it is, another (Wicked Game's 303 s cut for the 290 s recording,
+    // sung 6 s later) only when the search below has none closer.
+    let otherLength: LrcResult | null = null;
     if (!genericA) {
       const q = new URLSearchParams({ artist_name: cleanA, track_name: cleanS });
       const exact = await fetchLrc(`https://lrclib.net/api/get?${q}`).catch(() => null);
       if (exact?.syncedLyrics && okDur(exact)) {
         const lines = parseLrc(String(exact.syncedLyrics), durationSec ?? (Number(exact.duration) || null));
         if (lines.length >= 2) {
-          return {
+          const found: LrcResult = {
             source: 'lrclib' as const,
             matched: `${exact.artistName ?? cleanA} – ${exact.trackName ?? cleanS}`,
             durationSec: typeof exact.duration === 'number' ? exact.duration : null,
             lines,
           };
+          if (off(found.durationSec) <= 2) return found;
+          otherLength = found;
         }
       }
     }
@@ -484,6 +491,7 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
       }
       if (best && best.score >= 4) {
         const lines = parseLrc(String(best.cand.syncedLyrics), durationSec ?? (Number(best.cand.duration) || null));
+        if (otherLength && off(best.cand.duration) >= off(otherLength.durationSec)) return otherLength;
         if (lines.length >= 2) {
           return {
             source: 'lrclib' as const,
@@ -494,6 +502,6 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
         }
       }
     }
-    return null;
+    return otherLength;
   });
 }

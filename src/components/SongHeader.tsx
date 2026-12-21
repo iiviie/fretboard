@@ -39,24 +39,17 @@ export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { vi
   );
 }
 
-/** Title, artist and the views switch, shared by every kind of song page. `sub` sits under the switch (a transcription's parts). */
-export default function SongHeader({ title, artist, views, current, sub }: { title: string; artist: string; views: ViewSet; current: string; sub?: React.ReactNode }) {
+/** Title, artist and the views switch, shared by every kind of song page. */
+export default function SongHeader({ title, artist, views, current }: { title: string; artist: string; views: ViewSet; current: string }) {
   const shown = views.main.length + views.more.length > 1;
   return (
     <header className="song-head">
-      <div>
-        <h1>{title}</h1>
-        <p className="artist">{artist}</p>
-      </div>
-      {(shown || sub) && (
-        <div className="views-col">
-          {shown && (
-            <nav className="views" aria-label="Views">
-              <ViewLinks views={views} current={current} />
-            </nav>
-          )}
-          {sub}
-        </div>
+      <h1>{title}</h1>
+      <p className="artist">{artist}</p>
+      {shown && (
+        <nav className="views" aria-label="Views">
+          <ViewLinks views={views} current={current} />
+        </nav>
       )}
     </header>
   );

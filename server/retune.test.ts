@@ -1,9 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeWav, readWavMono } from '../src/lib/retuneWav';
-import { ffmpegArgs, labArgs, lastLine, parseJob, parseMethodList, parseOpen, parseSemitones, parseStrings, retuneMiddleware } from './retune';
+import { ffmpegArgs, labArgs, lastLine, parseJob, parseMethodList, parseOpen, parseSemitones, parseStrings, retuneMiddleware, soon } from './retune';
+
+// These test the server and its ffmpeg stand-in, not the lab: with the real lab, a fresh checkout's first
+// request had uv build a Python environment (half a minute or more) inside a 5-second test.
+vi.hoisted(() => {
+  process.env.FRETBOARD_RETUNE_LAB = '/nonexistent/fretboard-retune-lab';
+});
 
 describe('retune API helpers', () => {
   it('reads the semitones within ±12', () => {
@@ -61,6 +67,14 @@ describe('retune API helpers', () => {
     expect(af).toContain('atempo=1.122466');
     expect(af).toContain('apad=whole_len=96000');
     expect(af).toContain('atrim=end_sample=96000');
+  });
+
+  it('answers with what there is while the lab is still being set up', async () => {
+    let ready: (v: string) => void = () => {};
+    const slow = new Promise<string>((ok) => (ready = ok));
+    expect(await soon(slow, 20, 'meanwhile')).toBe('meanwhile');
+    ready('the lab’s');
+    expect(await soon(slow, 20, 'meanwhile')).toBe('the lab’s');
   });
 
   it('finds the line that says what went wrong', () => {
@@ -141,19 +155,17 @@ describe.skipIf(!hasFfmpeg)('POST /api/retune (ffmpeg stand-in)', () => {
     expect(Math.abs(1200 * Math.log2(f / 155.56))).toBeLessThan(5);
   });
 
-  it('lists the per-string methods (none until the lab has them) and refuses uneven moves without one', async () => {
+  it('refuses uneven moves without a per-string method', async () => {
     const j = await (await fetch(`${base}/api/retune/methods`)).json();
-    expect(Array.isArray(j.stringMethods)).toBe(true);
+    expect(j.lab).toBe(false);
+    expect(j.stringMethods).toEqual([]);
     const r = await fetch(`${base}/api/retune?strings=-2,0,0,0,0,0&open=E2,A2,D3,G3,B3,E4&method=ffmpeg`, {
       method: 'POST',
       headers: { 'Content-Type': 'audio/wav' },
       body: encodeWav(new Float32Array(8000), 8000),
     });
-    if (j.stringMethods.length) expect(r.status).toBe(400); // ffmpeg isn't a per-string method
-    else {
-      expect(r.status).toBe(501);
-      expect((await r.json()).error).toMatch(/isn’t available yet/);
-    }
+    expect(r.status).toBe(501);
+    expect((await r.json()).error).toMatch(/isn’t available yet/);
   });
 
   it('refuses what it can’t use, saying why', async () => {

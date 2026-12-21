@@ -18,7 +18,7 @@ import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState'
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
-import { Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
+import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
@@ -839,29 +839,28 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const partFact = score.melody === 'voice'
     ? (
         <Hint key="role" text="A guitar arrangement of the sung melody (not a backing rhythm guitar track)." side="bottom">
-          <span className="fact-pill">melody arrangement</span>
+          <span>melody arrangement</span>
         </Hint>
       )
     : partNow && activeBarShare < 0.55
       ? (
-          <Hint key="role" text={`This track (${partNow}) only plays in ${Math.round(activeBarShare * 100)}% of bars — empty bars are where this guitar rests. Switch parts in the rail or open chords for the whole song.`} side="bottom">
-            <span className="fact-pill">{partNow} · {Math.round(activeBarShare * 100)}% of bars</span>
+          <Hint key="role" text={`This track (${partNow}) only plays in ${Math.round(activeBarShare * 100)}% of bars; the empty bars are where it rests. Choose another part in the setup, or open chords for the whole song.`} side="bottom">
+            <span>plays in {Math.round(activeBarShare * 100)}% of bars</span>
           </Hint>
         )
-      : partNow
-        ? <span key="role" className="fact-tag">{partNow}</span>
-        : null;
+      : // The setup's "part" row (or the one-column summary) names it already; folded away, this line does.
+        (wide && !setupOpen && partNow) || null;
   const lyricSyncFact =
     synced.lyricSync?.status === 'cover-aligned'
       ? (
           <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-            <span className="fact-pill">lyrics reconciled to vocals</span>
+            <span>lyrics reconciled to vocals</span>
           </Hint>
         )
       : synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched')
         ? (
             <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-              <span className="fact-pill">{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ from lyrics'}</span>
+              <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ from lyrics'}</span>
             </Hint>
           )
         : null;
@@ -1067,7 +1066,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded"><RailToggle open={false} onToggle={toggleSetup} /></aside>)}
       <div className="center" ref={centre}>
       <div className="screen-top">
-        <SongHeader title={title} artist={artist} views={views} current={href} sub={picksRow} />
+        <SongHeader title={title} artist={artist} views={views} current={href} />
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
             <span className="summary">
@@ -1084,21 +1083,24 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             {setup}
           </div>
         )}
-        <p className="facts">
-          {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
-          {dragging ? (
-            <span className="drop-note">{DROP_WORDS}</span>
-          ) : (
-            facts.map((f, i) => (
-              <Fragment key={i}>
-                {i > 0 && ' · '}
-                {f}
-              </Fragment>
-            ))
-          )}
-          {!dragging && statusShown && <StatusNote shown={statusShown} />}
-          {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
-        </p>
+        <div className="facts-row">
+          <p className="facts">
+            {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
+            {dragging ? (
+              <span className="drop-note">{DROP_WORDS}</span>
+            ) : (
+              facts.map((f, i) => (
+                <Fragment key={i}>
+                  {i > 0 && ' · '}
+                  {f}
+                </Fragment>
+              ))
+            )}
+            {!dragging && statusShown && <StatusNote shown={statusShown} />}
+            {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
+          </p>
+          {picksRow}
+        </div>
       </div>
 
       {layout === 'page' && lyricsOn && (
@@ -1157,7 +1159,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         }
         timeline={timeline}
         section={sectionNow}
-        keys="Space plays or pauses · ← → move a bar · press ? for all shortcuts."
+        keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start of the tab. Click or drag the line above to move through the song, or click a word or a line of the lyrics to go there.${swipe !== 'off' ? ` Swipe sideways over the tab or here to move ${swipe === 'notes' ? 'a note at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`}
       >
         <span className="now">
           <b className="bar-no">
@@ -1227,7 +1229,7 @@ function ChordNames({ placed, marks, onChord }: { placed: { i: number; x: number
 }
 
 /** Where the sounding chord's name stops on the tape once the tab carries it off to the left (px into the view, past its fade). */
-const PIN = 37;
+const PIN = 42;
 
 /**
  * The part picker: the open list shows every part's full name. Closed, a name that doesn't fit
@@ -1471,6 +1473,8 @@ const Tape = memo(
 
     return (
       <div className="tape" ref={box} style={{ height: H }}>
+        {/* First, so the notes and words pass over it: the fret being played is never struck through. */}
+        <div className="playhead" style={{ left: head + 36 }} />
         {/* Only the transform moves the tape: anything that scrolls this box (focus, find) is undone. */}
         <div className="tape-view" onScroll={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollTop = 0)}>
         <div className="tape-strip" ref={strip} style={{ width: total }}>
@@ -1567,7 +1571,6 @@ const Tape = memo(
             </span>
           )}
         </div>
-        <div className="playhead" style={{ left: head + 36 }} />
         {span && (
           <div className="tape-note" ref={note} data-where="" style={{ left: head + 36 + 16, top: (sy(strings - 1) + sy(0)) / 2 - 14 }}>
             <button type="button" className="text-btn tn-before" onClick={() => onJump(span.from)}>
@@ -1634,12 +1637,17 @@ const ScoreTab = memo(
     const rowChords = useMemo(() => {
       if (!chords) return null;
       const all = marksInRange(chords.marks, 0, score.totalBeats, (m) => chords.beatOf(m.t));
-      return rows.map((row) => {
-        const here = all.filter((p) => p.at >= row.from && p.at < row.to);
-        const xs = spread(here.map((p) => ({ x: (xOfBeat(row, p.at) ?? LEFT) - 3, w: chordWidth(chords.marks[p.i].name) })));
+      // A chord a hair before a row's end is the next row's first (it's sung on that bar line).
+      const HAIR = 0.25;
+      return rows.map((row, r) => {
+        const here = all.filter((p) => p.at >= row.from - (r > 0 ? HAIR : 0) && p.at < row.to - (r < rows.length - 1 ? HAIR : 0));
+        const w = here.map((p) => chordWidth(chords.marks[p.i].name));
+        const xs = spread(here.map((p, k) => ({ x: (xOfBeat(row, Math.max(row.from, p.at)) ?? LEFT) - 3, w: w[k] })));
+        // None runs past the row's end, where it would be cut.
+        for (let k = xs.length - 1, end = width; k >= 0; k--) end = (xs[k] = Math.min(xs[k], end - w[k])) - 6;
         return here.map((p, k) => ({ i: p.i, x: xs[k] }));
       });
-    }, [chords, rows, score.totalBeats]);
+    }, [chords, rows, score.totalBeats, width]);
 
     // Cursor on the row holding `beat`; a new row turns the page. Re-placed when the rows reflow.
     const beatAt = useRef<number | null>(null);
@@ -1725,9 +1733,9 @@ const ScoreTab = memo(
       <div className="score-tab" ref={wrap}>
         {rows.map((row, ri) => (
           <div key={ri} className="score-row">
+            <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
             {chords && rowChords && <ChordNames placed={rowChords[ri]} marks={chords.marks} onChord={onChord} />}
             <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} strings={strings} staffBottom={staffBottom} indexOf={indexOf} loop={loop} onSeek={onSeek} />
-            <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
           </div>
         ))}
       </div>

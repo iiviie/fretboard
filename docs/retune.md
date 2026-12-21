@@ -4,6 +4,10 @@ Play in a tuning your strings can't reach. Record your guitar (laptop mic is fin
 pick the tuning you're in (e.g. drop C#) and the tuning you want (drop B, drop A, …), and the recording
 comes back sounding as if it had been played in that tuning.
 
+It opens from "retune" in the top bar or the ⌘K palette. On a fresh checkout the lab's Python environment is
+built the first time the page asks for its methods; until then the page offers the ffmpeg stand-in and says
+so. The public site can't shift recordings (the Worker answers 501): there the page only records and plays.
+
 Local playground first, on the `retune` branch (never `main`); deploy later once processing can run in a
 container.
 

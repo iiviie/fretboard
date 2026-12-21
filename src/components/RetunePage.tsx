@@ -160,19 +160,38 @@ export default function RetunePage() {
   const [methodsError, setMethodsError] = useState<string | null>(null);
   const [savedMethod, setSavedMethod] = useState<string>(() => load('retuneMethod', ''));
   useEffect(() => {
-    loadMethods().then(setMethods, (e: Error) => {
-      // The page still works: the server's own default is used.
-      setMethodsError(e.message);
-      setMethods({ methods: [{ name: 'ffmpeg', label: 'ffmpeg' }], default: 'ffmpeg', lab: false });
-    });
+    let timer = 0;
+    let gone = false;
+    const ask = () =>
+      loadMethods().then(
+        (m) => {
+          if (gone) return;
+          setMethods(m);
+          // A fresh checkout's lab is still being set up: its methods take over once they're there.
+          if (m.settingUp) timer = window.setTimeout(ask, 5000);
+        },
+        (e: Error) => {
+          if (gone) return;
+          // The page still works: the server's own default is used.
+          setMethodsError(e.message);
+          setMethods({ methods: [{ name: 'ffmpeg', label: 'ffmpeg' }], default: 'ffmpeg', lab: false });
+        },
+      );
+    void ask();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
   }, []);
+  /** This site can't shift at all: say so once, and leave recording and listening as they are. */
+  const elsewhere = !!methods?.unavailable;
   const [savedStringMethod, setSavedStringMethod] = useState<string>(() => load('retuneStringMethod', ''));
   // Strings moved by different amounts take the lab's per-string methods; one shift the usual ones.
   const offered = methods ? (uneven ? methods.stringMethods ?? [] : methods.methods) : null;
   const defaultMethod = methods ? (uneven ? methods.stringDefault ?? offered?.[0]?.name : methods.default) ?? null : null;
   const wanted = uneven ? savedStringMethod : savedMethod;
   const method = offered ? (offered.some((m) => m.name === wanted) ? wanted : defaultMethod) : null;
-  const noStringMethod = uneven && !!offered && !offered.length;
+  const noStringMethod = uneven && !elsewhere && !!offered && !offered.length;
   const chooseMethod = (m: string) => {
     if (uneven) {
       setSavedStringMethod(m);
@@ -560,6 +579,7 @@ export default function RetunePage() {
 
   const status = (() => {
     if (!take) return null;
+    if (elsewhere) return null; // said under the tunings
     if (nothing) return <span className="rt-dim">same tuning · nothing to shift</span>;
     if (noStringMethod) return <span className="rt-dim">original only</span>;
     if (!result || result.state === 'working')
@@ -656,7 +676,13 @@ export default function RetunePage() {
             ))}
           </span>
         </div>
-        {uneven && (
+        {elsewhere && (
+          <div className="rt-row rt-note">
+            <span />
+            <span className="rt-wide rt-dim">this site can’t shift recordings yet, only record and play them · Fretboard on your own computer can</span>
+          </div>
+        )}
+        {uneven && !elsewhere && (
           <div className="rt-row rt-note">
             <span />
             <span className="rt-wide rt-dim">
@@ -665,13 +691,13 @@ export default function RetunePage() {
                 text={
                   <>
                     <p>Different shifts per string need the strings told apart in one mic recording, so expect artefacts. Strings all moved alike are one clean shift.</p>
-                    {noStringMethod && <p>The lab has no per-string method yet, so only the original plays.</p>}
+                    {noStringMethod && <p>{methods?.settingUp ? 'The tools for it are being set up, once, on this computer. It starts by itself when they’re ready.' : 'The lab has no per-string method yet, so only the original plays.'}</p>}
                   </>
                 }
                 side="bottom"
               >
                 {noStringMethod ? (
-                  <span>per-string shifting isn’t available yet</span>
+                  <span>{methods?.settingUp ? 'per-string shifting is being set up · a few minutes, once' : 'per-string shifting isn’t available yet'}</span>
                 ) : (
                   <span>
                     <span className="rt-exp">experimental</span> · strings told apart in one recording: expect artefacts
@@ -739,7 +765,9 @@ export default function RetunePage() {
                   </button>
                 ))}
                 {!methods && <span className="rt-dim">…</span>}
-                {noStringMethod && <span className="rt-dim">no per-string method yet</span>}
+                {methods?.settingUp && <span className="rt-dim">better ones are being set up · a few minutes, once</span>}
+                {elsewhere && <span className="rt-dim">none on this site</span>}
+                {noStringMethod && !methods?.settingUp && <span className="rt-dim">no per-string method yet</span>}
               </span>
             </span>
           </div>
