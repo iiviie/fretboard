@@ -1228,7 +1228,7 @@ function ChordNames({ placed, marks, onChord }: { placed: { i: number; x: number
 }
 
 /** Where the sounding chord's name stops on the tape once the tab carries it off to the left (px into the view, past its fade). */
-const PIN = 37;
+const PIN = 42;
 
 /**
  * The part picker: the open list shows every part's full name. Closed, a name that doesn't fit
@@ -1472,6 +1472,8 @@ const Tape = memo(
 
     return (
       <div className="tape" ref={box} style={{ height: H }}>
+        {/* First, so the notes and words pass over it: the fret being played is never struck through. */}
+        <div className="playhead" style={{ left: head + 36 }} />
         {/* Only the transform moves the tape: anything that scrolls this box (focus, find) is undone. */}
         <div className="tape-view" onScroll={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollTop = 0)}>
         <div className="tape-strip" ref={strip} style={{ width: total }}>
@@ -1568,7 +1570,6 @@ const Tape = memo(
             </span>
           )}
         </div>
-        <div className="playhead" style={{ left: head + 36 }} />
         {span && (
           <div className="tape-note" ref={note} data-where="" style={{ left: head + 36 + 16, top: (sy(strings - 1) + sy(0)) / 2 - 14 }}>
             <button type="button" className="text-btn tn-before" onClick={() => onJump(span.from)}>
@@ -1726,9 +1727,9 @@ const ScoreTab = memo(
       <div className="score-tab" ref={wrap}>
         {rows.map((row, ri) => (
           <div key={ri} className="score-row">
+            <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
             {chords && rowChords && <ChordNames placed={rowChords[ri]} marks={chords.marks} onChord={onChord} />}
             <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} strings={strings} staffBottom={staffBottom} indexOf={indexOf} loop={loop} onSeek={onSeek} />
-            <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
           </div>
         ))}
       </div>

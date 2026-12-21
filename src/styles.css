@@ -1137,6 +1137,11 @@ kbd {
   fill: var(--accent-soft);
 }
 
+/* The cursor runs behind the notes, so the fret being played stays readable. */
+.score-row > svg {
+  position: relative;
+}
+
 .cursor {
   position: absolute;
   left: -1px;
@@ -1678,7 +1683,8 @@ kbd {
   position: absolute;
   inset: 0 0 0 36px;
   overflow: hidden;
-  mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 calc(100% - 60px), transparent 100%);
+  /* Clear of the lane names on the left ("chords", "words") before anything shows. */
+  mask-image: linear-gradient(to right, transparent 12px, #000 40px, #000 calc(100% - 60px), transparent 100%);
 }
 
 .tape-strip {
@@ -1700,6 +1706,14 @@ kbd {
   transition:
     fill 0.12s,
     opacity 0.12s;
+}
+
+/* The playhead runs behind the words: each keeps a little clear ground, so the line never strikes one through. */
+.tape .word {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
 }
 
 /* The words' one highlight language (the lyrics view speaks it too): sung amber, the word now
