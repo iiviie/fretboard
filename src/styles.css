@@ -3461,6 +3461,21 @@ button.step-val:hover {
     column-gap: 10px;
   }
 
+  /* What a field asks for, and what's said under it, in full. */
+  .req-row {
+    grid-template-rows: auto minmax(18px, auto);
+  }
+
+  .req-row input::placeholder {
+    font-size: 12px;
+  }
+
+  .req-err {
+    white-space: normal;
+    line-height: 1.5;
+    padding-bottom: 4px;
+  }
+
   .req-actions {
     padding-left: 0;
     flex-wrap: wrap;
