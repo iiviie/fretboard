@@ -320,6 +320,10 @@ describe('the Worker’s routes', () => {
     expect((await call(env, 'GET', '/api/runner/state')).status).toBe(401);
     expect((await call(env, 'GET', '/api/nope', { sid: 's' })).status).toBe(404);
     expect((await call(env, 'GET', '/api/mix/x', { sid: 's' })).status).toBe(410);
+    // Retune's page is told plainly that shifting isn't here.
+    const retune = await call(env, 'GET', '/api/retune/methods', { sid: 's' });
+    expect(retune.status).toBe(501);
+    expect(retune.body).toMatchObject({ unavailable: true });
   });
 
   afterEach(() => vi.restoreAllMocks());
