@@ -16,9 +16,9 @@ def fetch():
     sh(f"cd {M}; [ -d msst ] || git clone -q https://github.com/ZFTurbo/Music-Source-Separation-Training msst; for f in {CK} {YA}; do [ -s $f ] || curl -sSL --retry 5 -o $f {REL}$f; done; ls -la; pip install -q beartype rotary_embedding_torch einops pyyaml")
     z = D / "musdb18.zip"; B = D / "backing"; B.mkdir(exist_ok=True)
     if len(list(B.glob("*.flac"))) < 100:
-        if not z.exists(): sh(f"curl -sSL --retry 5 -C - -o {z}.part 'https://zenodo.org/api/records/1117372/files/musdb18.zip/content' && mv {z}.part {z}")
+        if not z.exists(): sh(f"cd {D}; aria2c -q -x 6 -s 6 -o musdb18.zip.tmp https://zenodo.org/api/records/1117372/files/musdb18.zip/content && mv musdb18.zip.tmp musdb18.zip")
         sh(f"mkdir -p {D}/musdb18; cd {D}/musdb18; unzip -qn {z}"); F = sorted(glob.glob(f"{D}/musdb18/**/*.mp4", recursive=True)); print(len(F), "songs")
-        with ProcessPoolExecutor(8) as ex: list(ex.map(band, F))
+        with ProcessPoolExecutor(6) as ex: list(ex.map(band, F))
     print(len(list(B.glob("*.flac"))), "backings ready", flush=True)
 
 
@@ -46,6 +46,7 @@ def splitter(dev="cuda"):
 def separate(net, y, chunk=441000, batch=6):
     """[n, 2] -> guitar [n, 2]: 10 s pieces, half overlapping, faded, as `htdemucs-rs separate -n megaguitar --mega-chunk-size 441000`"""
     import torch
+    v = getattr(torch, "_vac", torch.view_as_complex); torch._vac = v; torch.view_as_complex = lambda t: v(t.float() if t.dtype == torch.bfloat16 else t)  # complex numbers need full precision
     d = next(net.parameters()).device; st = chunk // 2; x = torch.from_numpy(np.pad(y.T, ((0, 0), (st, st)), mode="reflect").astype("float32")); n = x.shape[1]; fade = chunk // 10; w = torch.ones(chunk); w[:fade] = torch.linspace(0, 1, fade); w[-fade:] = torch.linspace(1, 0, fade); w = w + 1e-6; out = torch.zeros(2, n + chunk); c = torch.zeros(n + chunk); at = list(range(0, n - st, st)); x = torch.nn.functional.pad(x, (0, chunk))
     with torch.no_grad(), torch.autocast(d.type, torch.bfloat16):
         for i in range(0, len(at), batch):

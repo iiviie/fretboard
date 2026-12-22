@@ -3,7 +3,8 @@ import sys, time, argparse, numpy as np, torch, torch.nn as nn, torch.nn.functio
 from pathlib import Path
 from video_tabs import ear
 from video_tabs.notes import DATA, score
-from evaluate import clip, DEV, group
+try: from evaluate import clip, DEV, group
+except ImportError: pass
 
 D = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
 NB = ear.NOTES * ear.B
@@ -42,15 +43,19 @@ class Export(nn.Module):
 
 class Set:
     def __init__(s, names, T):
-        s.A, s.N, s.P = [], [], []; s.T = T
-        for n in names:
+        import glob; s.A, s.N, s.P, s.R, s.K = [], [], [], [], []; s.T = T; w = []
+        for n, share in [(str(Path(f).parent.relative_to(DATA / 'synth')), float((n.split('=') + ['1'])[1]) / max(1, len(glob.glob(str(DATA / 'synth' / n.split('=')[0] / 'labels.npz'))))) for n in names for f in sorted(glob.glob(str(DATA / 'synth' / n.split('=')[0] / 'labels.npz')))]:
             A = np.load(DATA / f"synth/{n}/audio.npy", mmap_mode="r"); z = np.load(DATA / f"synth/{n}/labels.npz")
             nt, tk = z["notes"], z["take"]; P = z["pitch"]
-            for i in range(len(A)): s.A.append(A[i]); s.N.append(nt[tk == i]); s.P.append(P[i])
+            real = [str(m[0]) in "6789" for m in z["meta"]] if "meta" in z.files else [False] * len(A); K = z["kept"] if "kept" in z.files else None
+            for i in range(len(A)):
+                if K is not None and np.median(np.where(K[i] > 90, 0, K[i])) < -14: continue
+                s.A.append(A[i]); s.N.append(nt[tk == i]); s.P.append(P[i]); s.R.append(real[i]); w.append(share / len(A))
+        s.w = np.array(w) / np.sum(w)
     def batch(s, r, bs):
-        T = s.T; n = T * ear.HOP; y = np.zeros((bs, n + 4096), "float32"); L = np.zeros((bs, 6, T, ear.NOTES), "float32"); C = np.zeros((bs, T, NB), "float32"); us = np.zeros(bs, int)
+        T = s.T; n = T * ear.HOP; y = np.zeros((bs, n + 4096), "float32"); L = np.zeros((bs, 6, T, ear.NOTES), "float32"); C = np.zeros((bs, T, NB), "float32"); us = np.zeros(bs, int); real = np.zeros(bs, "float32")
         for b in range(bs):
-            i = r.integers(len(s.A)); a = s.A[i]; F0 = int(r.integers(0, len(a) // ear.HOP - T)); up = int(r.choice([0, 0, -3, -2, -1, 1, 2, 3])); x0 = F0 * ear.HOP - 2048
+            i = r.choice(len(s.A), p=s.w); real[b] = s.R[i]; a = s.A[i]; F0 = int(r.integers(0, len(a) // ear.HOP - T)); up = int(r.choice([0, 0, -3, -2, -1, 1, 2, 3])); x0 = F0 * ear.HOP - 2048
             seg = np.asarray(a[max(0, x0):x0 + n + 4096], "float32") / 32000; y[b, max(0, -x0):max(0, -x0) + len(seg)] = seg
             y[b] *= 10 ** (r.uniform(-4, 8) / 20)
             us[b] = up
@@ -71,7 +76,7 @@ class Set:
                 on = np.flatnonzero(p[st] > 0); c = (p[st, on] + up - ear.LOW) * ear.B + 1
                 for j in range(-2, 3):
                     q = np.rint(c).astype(int) + j; ok = (q >= 0) & (q < NB); C[b, on[ok], q[ok]] = np.maximum(C[b, on[ok], q[ok]], np.exp(-.5 * ((q - c)[ok] / .8) ** 2))
-        return y, L, C, us
+        return y, L, C, us, real
 
 
 class Front(nn.Module):
@@ -97,13 +102,15 @@ class Front(nn.Module):
         return torch.cat([S[..., a:a + NB] for a in ear.SHIFT], 1)
 
 
-def loss(o, L, C, repeats=1.):
-    l = 0
+def loss(o, L, C, repeats=1., real=None):
+    l = 0; g = torch.ones(len(L), device=L.device) if real is None else 1 - real; r = 1 - g
+    if r.any():  # a real take says that a note starts, not how: either head may say so
+        a = torch.maximum(o[1], o[2]); t = torch.maximum(L[:, 1], L[:, 2]); l = l + 2.5 * (F.binary_cross_entropy_with_logits(a, t, pos_weight=torch.tensor(3., device=C.device), reduction='none').mean((1, 2)) * r).mean() * 10
     for h, w, pw in ((0, 1, 1.5), (1, 2.5, 3), (2, 2, 3), (4, 1, 3), (5, 1, 2)):
         W = None  # a held note heard twice, or a repeat missed, costs `repeats` times as much
         if h == 1 and repeats > 1: W = 1 + (repeats - 1) * torch.maximum(((L[:, 0] > 0) & (L[:, 1] + L[:, 2] == 0)).float(), L[:, 5])
-        l = l + w * F.binary_cross_entropy_with_logits(o[h], L[:, h if h < 3 else h - 1], W, pos_weight=torch.tensor(float(pw), device=C.device)) * 10
-    return l + 10 * F.binary_cross_entropy_with_logits(o[3], C)
+        e = F.binary_cross_entropy_with_logits(o[h], L[:, h if h < 3 else h - 1], W, pos_weight=torch.tensor(float(pw), device=C.device), reduction='none').mean((1, 2)); l = l + w * (e * (g if h else 1)).mean() * 10
+    return l + 10 * (F.binary_cross_entropy_with_logits(o[3], C, reduction='none').mean((1, 2)) * g).mean()
 
 
 def run(net, X):
@@ -119,6 +126,11 @@ def run(net, X):
 
 def devset():
     import librosa; o = []
+    if not (DATA / "audio").exists():  # on Colab: EGDB's held-out pieces
+        import egdb
+        for n, i in enumerate(egdb.held()):
+            for k in ("DI", "Marshall", "Mesa") if n % 2 else ("Ftwin", "Plexi", "JCjazz"): q = egdb.label(i); o.append((k, ear.spectra(ear.level(librosa.resample(egdb.sound(i, k), orig_sr=44100, target_sr=ear.SR))).astype("float16"), [dict(t=float(t), off=float(z), midi=int(m), string=int(st)) for t, z, st, m, v in q], (float(q[0, 0]) - .1, float(q[-1, 1]))))
+        return o
     for k in DEV:
         if k.endswith("_di"): continue
         y, sr, r, sp = clip(k); o.append((group(k), (ear.spectra(ear.level(librosa.resample(y, orig_sr=sr, target_sr=ear.SR)))).astype("float16"), r, sp))
@@ -166,9 +178,9 @@ if __name__ == "__main__":
     dev = devset(); t0 = time.time(); run_l = []
     (DATA / "models").mkdir(exist_ok=True)
     for i in range(1, a.steps + 1):
-        y, L, C, u = q.get(); y, L, C = (torch.tensor(z, device=D) for z in (y, L, C))
+        y, L, C, u, real = q.get(); y, L, C, real = (torch.tensor(z, device=D) for z in (y, L, C, real))
         with torch.no_grad(): x = front(y, a.T, u, True)
-        l = loss(net(x), L, C, a.repeats); opt.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 2.); opt.step(); sch.step()
+        l = loss(net(x), L, C, a.repeats, real); opt.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 2.); opt.step(); sch.step()
         with torch.no_grad():
             k = min(.995, i / (i + 20))
             for e, p in zip(ema.state_dict().values(), net.state_dict().values()): e.lerp_(p, 1 - k) if e.is_floating_point() else e.copy_(p)
