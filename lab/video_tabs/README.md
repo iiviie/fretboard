@@ -75,34 +75,38 @@ or avivi clips, but its second round of training data aimed at weaknesses first 
 
 Weakest link now: the notes. A perfect hand position would not score higher than the one seen.
 
-### Fourth round (2026-12-23): hearing is not the problem, judging is
+### Fourth round (2026-12-23): judging, and hearing through distortion
 
-- **85-99 % of the missed notes were already heard**, below the bar (`exp_cands.py`). What is missing is the judgement which faint
-  notes are real. Everything in this round is about that.
+Two independent reviewers went through this round's data and scores; what they corrected is in here.
+
+- **Many missed notes were heard, below the bar.** On the older clips 89 % of the missed notes are among the candidates at a bar of .08,
+  38 % would be there by chance. On distorted guitar it is 72-77 % against 32-52 % by chance: there, about half of the misses really
+  are not heard (`exp_cands.py`; the first version of this line had no chance level and said 85-99 %).
 - **The splitter as a critic.** Put a generated guitar into a band and split it again: our waveguide strings were erased (-54 to
   -73 dB), so the ear had been trained on something that is not a guitar. Real recorded notes playing generated riffs
   (`video_tabs/sampler.py`) and real players through random amps (`real.py`) survive. Training takes now come from those, part of
-  them really split (`make_split.py`), most just amped (`make_amped.py`, an hour of labelled audio in 28 s).
-- **Riffs correct themselves** (`video_tabs/riff.py`). Find the pulse, lay the clip on it, judge every note together with the same
-  cell of the passages most like it, repeat four times. No model: avivi guitar 1 .68 -> .79. Where nothing repeats, nothing moves.
-- **Stacked bars make cheap models good** (`bars.py`, `handover.py`). Nine blind clips, text only, one run each:
+  them really split (`make_split.py`), most just amped (`make_amped.py`, an hour of labelled audio in half a minute).
+- **Stacked bars make cheap models good** (`bars.py`, `handover.py`). Eight blind clips, text only, one run each:
 
-  | finishes the draft (.801) | flat list of notes | bars stacked, repeats in columns | about, per clip |
+  | finishes the draft (.820) | flat list of notes | bars stacked, repeats in columns | about, per clip |
   |---|---|---|---|
-  | Haiku 5.5 | .802 | .823 | $0.006 |
-  | Sonnet 5.6 | .816 | .826 | $0.02 |
-  | Opus 5.6 | .825 | .834 | $0.08 |
+  | Haiku 5.5 | .820 | .840 | $0.006 |
+  | Sonnet 5.6 | .830 | .838 | $0.02 |
+  | Opus 5.6 | .835 | .852 | $0.08 |
 
-  Most of the gain is on avivi, whose reference Astra also wrote by reasoning about the riff; on the four clips with exact truth it
-  is +.006 (Haiku) to +.009 (Opus). Guards on the evidence don't help: the models' own judgement is better.
+  Most of it is one clip, avivi, whose reference Astra wrote as a pattern pasted five times, which rewards reasoning about
+  repeats. On the four clips with exact truth the bars give +.007 (Haiku), +.003 (Sonnet), +.010 (Opus): a few notes, one run.
+- **Riffs that correct themselves** (`video_tabs/riff.py`) take that same clip from .68 to .79 without any model, for the same reason, and
+  do nothing for exact clips (.872 -> .870). So it is off by default.
 - **It knows when it is unsure** (`exp_sure.py`): its own expectation ranks the clips as their true scores do (rank correlation
-  .78), and of the notes it believes at .9 or more 94 % are right. Only the rest needs a second opinion.
-- **An exam** (`make_exam.py`, `ladder.py --exam`): EGSet12, exact labels, never trained or tuned on, through an amp chain used
-  nowhere else, a reel's backing, AAC and the splitter. Last round's pipeline: clean .93, crunch .75, high gain .65, mean .78.
-  The big ear (Kong's network, Riley's guitar weights, `video_tabs/big.py`) helped on Astra's clips and *lost* here (.70)
-  before it was trained on distortion: a warning about judging by Astra's clips alone.
-- **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes, the hand's logic alone .45-.59, our own
-  small listener (`strings.py`) .51. With a hand in view the camera is far better (.93), so this is for clips without one.
+  .78, and .98 on the exam), and of the notes it believes at .9 or more 94 % are right. The expected score itself is too high; only the
+  order is usable.
+- **An exam** (`make_exam.py`, `ladder.py score --exam`): EGSet12, exact labels, never trained or tuned on, every piece through three
+  settings of an amp used nowhere else, over reels no training take uses, AAC and the splitter.
+- **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
+- **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
+  the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better
+  (.93), so this is for clips without one.
 - Astra's `reflections` tab leaves out notes that come back identically in both passes with all listeners sure, so that clip
   has a ceiling below 1.
 

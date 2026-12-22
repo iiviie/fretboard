@@ -7,12 +7,13 @@ from concurrent.futures import ProcessPoolExecutor
 from video_tabs.notes import DATA, load, score
 
 DEV = ["killshot", "reflections"] + [f"gt{n:02d}_{k}" for k in ("di", "amp", "mix") for n in range(1, 7)]
-TEST = ["zeher_yt", "zeher_ig", "avivi_g1", "avivi_g2"] + [f"gt{n:02d}_{k}" for k in ("di", "amp") for n in range(7, 13)] + ["gt07_mix", "gt08_mix"]
+HG = [f"gt{n:02d}_hg" for n in range(1, 7)]  # dev: the held-out player through heavy distortion
+TEST = ["zeher_yt", "zeher_ig", "avivi_both"] + [f"gt{n:02d}_{k}" for k in ("di", "amp") for n in range(7, 13)] + ["gt07_mix", "gt08_mix"]
 
 
 def clip(k):
     """mono audio, sr, reference notes, the span that is scored"""
-    p = DATA / (f"audio/{k}.wav" if k[-3:] in ("_di", "amp") else f"sep/megaguitar/{k.split('_g')[0]}/guitar.wav")
+    p = DATA / (f"audio/{k}.wav" if k[-3:] in ("_di", "amp", "_hg") else f"sep/megaguitar/{k.split('_g')[0].split('_both')[0]}/guitar.wav")
     y, sr = sf.read(p, dtype="float32"); y = y.mean(1) if y.ndim > 1 else y
     r = load(DATA / f"ref/{k[:4] if k[:2] == 'gt' else k}.json")["notes"]
     end = min(r[-1]["off"], len(y) / sr - .1)

@@ -3,7 +3,7 @@ the song away.   python handover.py OUTDIR   then   python handover.py OUTDIR --
 import sys,json,pickle,numpy as np,warnings; warnings.simplefilter("ignore")
 from pathlib import Path
 from evaluate import clip; from exp_three import fuse,KS; from video_tabs import judge; from video_tabs.notes import *
-CLIPS=dict(A="reflections",B="gt02_mix",C="avivi_g1",D="killshot",E="gt04_mix",F="zeher_yt",G="gt07_mix",H="avivi_g2",I="gt06_mix"); P="C C# D D# E F F# G G# A A# B".split(); W=(.4,.2,.4); BAR=.47
+CLIPS=dict(A="reflections",B="gt02_mix",C="avivi_both",D="killshot",E="gt04_mix",F="zeher_yt",G="gt07_mix",I="gt06_mix"); P="C C# D D# E F F# G G# A A# B".split(); W=(.4,.2,.4); BAR=.47
 name=lambda m:P[m%12]+str(m//12-1)
 def sheet(k):
     d=pickle.load(open(DATA/f"judge/three_{k}.pkl","rb")); p={q:v.astype("float32") for q,v in d["p"].items()}; c=[n for n in fuse(p,W,.2,.15) if d["span"][0]<=n["t"]<=d["span"][1]]; C=[(int(round(n["t"]*judge.FPS)),n["midi"]-judge.LOW) for n in c]
@@ -25,6 +25,7 @@ if __name__=="__main__":
         A=json.loads(Path(sys.argv[sys.argv.index("--score")+1]).read_text()); T={}
         for who,ans in A.items():
             for a in ans:
+                if a["clip"] not in CLIPS: continue
                 c,d=S[a["clip"]]; f=lambda K:score(d["ref"],[dict(t=c[i]["t"],midi=c[i]["midi"]) for i in K],span=d["span"])["note"]; D={n["id"] for n in c if n["draft"]}; ok=set(np.flatnonzero(judge.label([(n["t"]*judge.FPS,n["midi"]-judge.LOW) for n in c],d["ref"])))
                 dr,ad={x for x in a["drop"] if x in D},{x for x in a["add"] if 0<=x<len(c)}-D; K=(D-dr)|ad; T.setdefault(who,[]).append((a["clip"],f(D)["f"],f(K)["f"],len(dr-ok),len(dr&ok),len(ad&ok),len(ad-ok)))
         for who,r in T.items():

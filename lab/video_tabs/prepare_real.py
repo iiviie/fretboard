@@ -38,7 +38,8 @@ def tech(a):
     zf, n = a; q = zipfile.ZipFile(zf); key = Path(n).stem.split("_", 1)[1]; w = [x for x in q.namelist() if x.endswith(".wav") and "directinput" in x and "MACOSX" not in x and Path(x).stem.split("_", 1)[1] == key]
     if not w: return n, 0, 0, 0, 0
     y, sr = sf.read(io.BytesIO(q.read(w[0])), dtype="float32", always_2d=True); y = y.mean(1); y = resample_poly(y, FS, sr) if sr != FS else y
-    L = [x for x in labels(q.open(n)) if x[4] >= 25 and x[1] - x[0] >= .04 and 0 <= x[3] - OPEN[x[2]] <= 24]
+    L = labels(q.open(n)); v0 = .3 * np.median([x[4] for x in L]) if L else 0; short = .15 if "_chords" in zf.name else .04  # player 2's pickup writes low velocities; muted strings leave short ghosts
+    L = [x for x in L if x[4] >= v0 and x[1] - x[0] >= short and 0 <= x[3] - OPEN[x[2]] <= 24]
     if len(L) < 5: return n, 0, 0, 0, 0
     d, v = lag(y, L); return (*put(f"{zf.name[:2]}_{key}", y, [(t + d, o + d, s, m, x) for t, o, s, m, x in L]), round(d, 2), round(v, 1))
 

@@ -14,13 +14,14 @@ class Data:
         for p in pats:
             w = 1.
             if "=" in p: p, w = p.split("="); w = float(w)
-            fs = [Path(f).parent for f in sorted(glob.glob(str(DATA / "synth" / p / "labels.npz")))]
+            fs = [Path(f).parent for f in sorted(glob.glob(str(DATA / "synth" / p / "labels.npz")))]; n0 = len(s.S)
             for d in fs:
                 z = np.load(d / "labels.npz"); A = np.load(d / "audio.npy", mmap_mode="r"); K = z["kept"] if "kept" in z.files else None; nt, tk = z["notes"], z["take"]
                 for i in range(len(A)):
                     k = K[i] if K is not None else np.full(60, 0.)
                     if np.median(np.where(k > 90, 0, k)) < -14: continue                     # the separator threw this guitar away
-                    s.S.append((A[i], nt[tk == i], k)); s.P.append(w / max(1, len(fs)))
+                    s.S.append((A[i], nt[tk == i], k)); s.P.append(w)
+            s.P[n0:] = [w / max(1, len(s.S) - n0)] * (len(s.S) - n0); print(p, len(s.S) - n0, "takes, share", w, flush=True)
         s.P = np.array(s.P) / np.sum(s.P); print("takes", len(s.S), flush=True)
     def one(s, r):
         A, nt, k = s.S[r.choice(len(s.S), p=s.P)]; T0 = len(A) / 22050; a = r.uniform(0, T0 - s.sec - .05); i = int(a * 22050); a = i / 22050; y = np.asarray(A[i:i + int(s.sec * 22050) + 64], "float32") / 32000; y = resample_poly(y, 320, 441)[:s.n].astype("float32"); y = np.pad(y, (0, s.n - len(y))); y /= np.abs(y).max() + 1e-4
@@ -35,12 +36,12 @@ class Data:
 
 def devset():
     o = []
-    for k in ["killshot", "reflections"] + [f"gt{i:02d}_mix" for i in range(1, 7)] + ["gt02_amp", "gt05_amp"]:
+    for k in ["killshot", "reflections"] + [f"gt{i:02d}_mix" for i in range(1, 7)] + ["gt02_amp", "gt05_amp"] + [f"gt{i:02d}_hg" for i in range(1, 7)]:
         y, sr, r, sp = clip(k); o.append((group(k), y, sr, r, sp))
     return o
 
 
-def check(net, dev, ths=(.2, .3, .4)):
+def check(net, dev, ths=(.2, .3, .4, .5, .6)):
     net.eval(); R = {}
     for g, y, sr, r, sp in dev:
         p = big.posteriors(net, y, sr)
@@ -78,7 +79,7 @@ if __name__ == "__main__":
             z, _ = net.reg_onset_gru(torch.cat([on, (on + 1e-6) ** .5 * v], 2)); on = torch.sigmoid(net.reg_onset_fc(F.dropout(z, .3))); fr = None
         T = min(on.shape[1], O.shape[1])
         with torch.autocast(D, enabled=False):
-            l = (F.binary_cross_entropy(on[:, :T].clamp(1e-6, 1 - 1e-6), O[:, :T], w[:, :T] * (1 + 2 * O[:, :T])) * 1.6 + (0 if fr is None else F.binary_cross_entropy(fr[:, :T].clamp(1e-6, 1 - 1e-6), N[:, :T], w[:, :T].expand_as(N[:, :T])) * .7))
+            l = (F.binary_cross_entropy(on[:, :T].clamp(1e-6, 1 - 1e-6), O[:, :T], w[:, :T].expand_as(O[:, :T])) * 1.6 + (0 if fr is None else F.binary_cross_entropy(fr[:, :T].clamp(1e-6, 1 - 1e-6), N[:, :T], w[:, :T].expand_as(N[:, :T])) * .7))
         opt.zero_grad(set_to_none=True); l.backward(); torch.nn.utils.clip_grad_norm_(P, 1.); opt.step(); sch.step(); L.append(float(l.detach()) if i % 10 == 0 else np.nan)
         with torch.no_grad():
             k = min(.998, i / (i + 20))

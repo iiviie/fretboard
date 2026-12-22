@@ -10,7 +10,7 @@ def pulse(t, w, a=.095, b=.27):
     return S[k], float(np.angle(z[k]) / 2 / np.pi * S[k]), float(np.abs(z[k]))
 
 
-def settle(t, midi, conf, k=1.2, rounds=4, half=12, passes=5, need=.5, mid=.47, slope=1.4):
+def settle(t, midi, conf, k=.5, rounds=4, half=16, passes=5, need=.6, mid=.5, slope=1.4):
     """conf of each candidate -> belief (0-1, 0.5 = keep) after listening to the other passes; also the step index of each"""
     t, m, s = np.asarray(t), np.asarray(midi), np.asarray(conf); w = np.clip(s - .3, 0, 1) + 1e-6; st, ph, q = pulse(t, w); n = np.rint((t - ph) / st).astype(int); n -= n.min(); N = n.max() + 1; z0 = slope * (lo(s) - lo(mid)); z = z0.copy(); d = np.arange(-half, half + 1); wt = np.sqrt(np.exp(-np.abs(d) / (half * .7)))[None, :, None]
     for _ in range(rounds):

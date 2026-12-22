@@ -17,12 +17,13 @@ RS = Path.home() / "htdemucs-rs"; SR = 44100; L = int(T * SR); PER = 20
 EVAL = ("reflection", "zeher", "killshot", "avivi", "neighbo")
 
 
-def backings():
+def backings(exam=False):
+    """every eighth reel is kept back for the exam"""
     o = []
     for f in sorted(glob.glob(str(DATA / "rsep/*/no_guitar.flac"))):
         i = DATA / f"reels/{Path(f).parent.name}.info.json"; t = json.loads(i.read_text()).get("description", "") or ""
         if not any(w in t.lower() for w in EVAL): o.append(f)
-    return o
+    return [f for i, f in enumerate(o) if (i % 8 == 3) == exam]
 
 
 def backing(r, B):
