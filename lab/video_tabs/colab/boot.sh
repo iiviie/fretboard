@@ -1,6 +1,6 @@
 # a fresh machine, unattended. code is in /content/lab. progress: /content/boot.log
 set -u; cd /content; export PYTHONPATH=/content/lab; Z=https://zenodo.org/api/records; H=https://huggingface.co/xavriley/midi-transcription-models/resolve/main; D=/root/datasets; N=$(nproc); say(){ echo "$(date +%T) $*"; }
-get(){ mkdir -p "$(dirname "$2")"; [ -f "$2" ] || aria2c -q -x 4 -s 4 -d "$(dirname "$2")" -o "$(basename "$2").tmp" "$1" && mv "$2.tmp" "$2"; }
+get(){ mkdir -p "$(dirname "$2")"; for k in 1 2 3 4 5; do [ -f "$2" ] && return; aria2c -q -c -x 4 -s 4 -d "$(dirname "$2")" -o "$(basename "$2").tmp" "$1" && mv "$2.tmp" "$2"; sleep 3; done; say "MISSING $2"; }
 (apt-get install -y -q aria2; pip install -q mido soundfile librosa beartype rotary_embedding_torch einops pyyaml; pip install -q -U gdown) > pip.log 2>&1; say tools
 get $H/guitar-gaps.pth $D/models/riley/guitar-gaps.pth; get $H/guitar-fl.pth $D/models/riley/guitar-fl.pth; say weights
 (python egdb_get.py > egdb.log 2>&1; say egdb; cd lab; JOBS=$((N/3)) python egdb.py eg 0 24 > /content/egshard.log 2>&1; say eg-takes) &

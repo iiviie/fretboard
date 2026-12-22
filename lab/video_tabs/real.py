@@ -33,7 +33,7 @@ def chords(r, C):
         ring = min(d * (r.uniform(.45, .8) if short else 1.), z - a + .3); s0 = int((a - .012) * FS); x = Y[max(0, s0):s0 + int((ring + .02) * FS)].copy()
         if len(x) < 2000: t += d; continue
         f = int(.006 * FS); x[:f] *= np.linspace(0, 1, f); x[-3 * f:] *= np.linspace(1, 0, 3 * f); p = int((t - .012) * FS); x = x * r.uniform(.6, 1) / (np.abs(x).max() + 1e-6); e = min(len(x), len(y) - p); y[p:p + e] += x[:e]
-        o += [(t + q[0] - a, t + min(q[1] - a, ring), q[2], q[3], q[4]) for q in g]; t += d
+        o += [(t + q[0] - a, t + min(q[1] - a, ring), q[2], q[3], q[4]) for q in g if q[0] - a < ring - .03]; t += d  # strings struck after the cut are not in the sound
     return y, np.array(o, "float32")
 
 
