@@ -42,6 +42,7 @@ def text(ns, width=96, per=12):
     if not ns: return ""
     t0 = ns[0]["t"]; put = []; last = -9
     for n in ns:
+        if n.get("string") is None: continue                             # heard, but no free string can play it
         c = max(int(round((n["t"] - t0) * per)), last + 1); s = str(n["fret"]); s = {"hammer": "h", "pull": "p", "slide": "/"}.get(n["how"], "") + s
         if n["how"] == "bend": s += "b"
         put.append((c, n["string"], s)); last = c + len(s)
@@ -69,7 +70,7 @@ def main():
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
     ns = [n for n in ns if n.get("fret") is not None]
-    info = dict(strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, seconds=round(time.time() - t, 1), took=took)
+    info = dict(strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=[pick(n) for n in ns]))); (out / "tab.txt").write_text(text(ns))
     print(json.dumps(info)); print(text(ns)[:2200])
 

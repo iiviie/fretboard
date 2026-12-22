@@ -14,7 +14,7 @@ stitching, not the measuring.
 ## How it works
 
 1. **Split.** The Rust splitter (`~/htdemucs-rs`, megaguitar) takes the guitar out of the mix.
-2. **Hear** (`video_tabs/ear.py`, `models/ear-a2.onnx`, 1.5 MB). A small CNN trained only on generated guitar says which
+2. **Hear** (`video_tabs/ear.py`, `models/ear-b1.onnx`, 1.5 MB). A small CNN trained only on generated guitar says which
    notes start when. Details and tables: `docs-audio.md`.
 3. **Shots** (`views.py`). Cuts are found and shots from the same camera put together.
 4. **Neck** (`neck.py`). Fret wires make a ladder whose rungs get closer; the best ladder near the line between the hands is
@@ -33,19 +33,23 @@ Only 2 is trained. Steps 1 and 6 need this Mac (Metal, Vision), so today it runs
 
 | clip | notes | tab, sound only | tab, with video |
 |---|---|---|---|
-| killshot | .79 | .13 | .59 |
-| reflections | .80 | .05 | .72 |
-| zeher_yt | .83 | .15 | .71 |
-| zeher_ig | .90 | .35 | .86 |
-| **mean** | **.83** | **.17** | **.72** |
+| killshot | .86 | .18 | .50 |
+| reflections | .84 | .04 | .79 |
+| zeher_yt | .87 | .03 | .70 |
+| zeher_ig | .87 | .64 | .80 |
+| **mean** | **.86** | **.22** | **.70** |
 
-These use saved looks at the video. `tab.py` from the raw video, just before the ear learnt to name bends and pull-offs,
-gave .82 notes and .70 tab (.67 .67 .70 .77). Single clips move by about .1 between versions; trust the mean.
+These use saved looks at the video. `tab.py` from the raw video: .86 notes and .66 tab (.35 .79 .70 .80). The gap is
+killshot, where several fret numberings are nearly tied and the wrong one won. `tab.json` says `frets_unsure` when the
+winner's margin is under .1; reflections is flagged too, though it came out right.
+
+With the earlier ear (a2) the same table read .82 notes and .70 tab. b1 is used because it hears more right notes and does
+better on avivi.
 
 Read them with care. Astra's tabs are an opinion, not truth. The video code was developed while looking at these same four
 clips. Avivi was not used to develop it until its fret numbers were checked by eye: they are right from both cameras, but
-its two layered guitars are only half heard (notes .54 / .51, tab .50 / .48). The ear never saw the zeher or avivi clips
-while its settings were chosen.
+its two layered guitars are only partly heard (notes .64 / .59, tab .62 / .57). The ear's settings were chosen without the zeher
+or avivi clips, but its second round of training data aimed at weaknesses first seen on them.
 
 Weakest link: which fret is number one. The right answer often wins by a small margin (killshot, reflections).
 On killshot the reading differs from Astra's by about two frets before the camera angle is allowed for.
