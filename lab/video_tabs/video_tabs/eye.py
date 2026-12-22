@@ -10,6 +10,23 @@ def study(path, cache=None):
     return study_frames(F, H)
 
 
+def square_up(g, c, t, hw, half, W=96):
+    """Turn, move and size the strip until fret wires cross the whole neck as clearly as they can. g: the hand-free picture."""
+    def worth(c, t, hw):
+        b = np.nan_to_num(frets.profile(neck.warp(g, c, t, hw * 1.7, half, W=W))); b[b < .15] = 0
+        return neck.ladder(b, lo=4)[0] * hw ** .4                        # a thinner strip is always easier to cross
+    best = (worth(c, t, hw), c, t, hw)
+    for turn, move, size in ((range(-28, 29, 4), np.arange(-2.4, 2.5, .4), (1,)), (range(-3, 4, 3), (-.4, 0, .4), (.65, .8, 1, 1.25, 1.5)), (range(-9, 10, 3), (-.6, -.3, 0, .3, .6), (.8, 1, 1.25)), ((-2, -1, 0, 1, 2), (-.2, 0, .2), (.88, 1, 1.12))):
+        _, c, t, hw = best
+        for a in turn:
+            v = t + np.deg2rad(a); n = np.array([-np.sin(v), np.cos(v)])
+            for o in move:
+                for k in size:
+                    q = worth(c + n * o * hw, v, hw * k)
+                    if q > best[0]: best = (q, c + n * o * hw, v, hw * k)
+    return best[1:]
+
+
 def study_frames(F, H):
     sc = min(1, 900 / max(F.shape[1:3]))
     f = np.stack([cv2.resize(x, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA) for x in F]) if sc < 1 else F
@@ -20,7 +37,7 @@ def study_frames(F, H):
     u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); q = lambda a, d: c + u * a + n * d
     lo, hi = bp[0] - .12 * size, bp[-1] + .12 * size
     box = np.float32([q(lo, -1.15 * hw), q(hi, -1.15 * hw), q(hi, 1.15 * hw), q(lo, 1.15 * hw)])
-    M, Q = neck.settle(G, i0, box); W = 96
+    M, Q, still = neck.settle(G, i0, box); W = 96; c, t, hw = square_up(still, c, t, hw, half, W)
     cut = lambda ii, c, t, hw: np.stack([neck.warp(cv2.warpPerspective(f[i], M[i], (f.shape[2], f.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP), c, t, hw * 1.7, half, W=W) for i in ii])
     slant = 0.0; few = range(0, len(f), max(1, len(f) // 30))
     for _ in range(2):                                                   # fit the strip to the neck: its wires say how wide it is
@@ -59,11 +76,12 @@ def study_frames(F, H):
                 y = ((z[:, 1] / k - zh) / (hw * 1.7) + 1) * W / 2; z = np.stack([(z[:, 0] / k + a0 - left - slant * (y - W / 2)) * zoom, y], 1)
                 if all(abs(np.median(z[:, 0]) - np.median(o[:, 0])) > .05 * size * zoom for o in row): row.append(z)
     # flatten: perspective makes one end of the neck thinner; bring its edges to the same two rows everywhere
+    bent = []
     for _ in range(2):
         e = frets.rows(med.astype("uint8"))
         if e is None: break
         top, bot = e; yy = np.arange(W, dtype="float32")[:, None]; my = (top + (yy / W - .2) / .6 * (bot - top)).astype("float32"); mx = np.tile(np.arange(L, dtype="float32"), (W, 1))
-        S = np.stack([cv2.remap(x, mx, my, cv2.INTER_LINEAR) for x in S]); med = np.median(S[::max(1, len(S) // 60)], 0)
+        bent.append((top, bot)); S = np.stack([cv2.remap(x, mx, my, cv2.INTER_LINEAR) for x in S]); med = np.median(S[::max(1, len(S) // 60)], 0)
         for row in P:
             for h in row:
                 i = np.clip(h[:, 0], 0, L - 1).astype(int); h[:, 1] = ((h[:, 1] - top[i]) / (bot - top)[i] * .6 + .2) * W
@@ -80,7 +98,38 @@ def study_frames(F, H):
         like = np.exp(-.5 * (((LS - mid) / (2 * wide)) ** 2).sum(3)); D = D * (.25 + .75 * like)
     D = np.stack([cv2.GaussianBlur(x, (0, 0), 3) for x in D[:, low:top_]])
     cover = np.percentile(D, 80, axis=1).astype("float32"); cover = cv2.GaussianBlur(cover, (0, 0), 3, sigmaY=.6)
-    return dict(strip=med.astype("uint8"), joints=P, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A0, fx=fx, L=L))
+    return dict(strip=med.astype("uint8"), joints=P, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A0, fx=fx, L=L, bent=bent, frame=G.shape[1:]))
+
+
+SCALE, HOVER = 648.0, 8.0                                               # mm: string length of a common guitar; fingertips and their next joints, on average, above the board
+
+
+def camera(d, law):
+    """Where the camera stands, in mm along, across and above the fretboard, or None. The board's size is known, so its
+    picture gives the viewpoint away (focal length assumed: .8 of the picture's diagonal, a phone or a webcam)."""
+    if "cut" not in d or "bent" not in d["cut"]: return None
+    C, W, L = d["cut"], d["W"], d["cut"]["L"]; e = frets.edges(d["strip"], d.setdefault("lean", frets.profile(d["strip"], True)[1])); obj, img = [], []
+    for n in range(0, 21):
+        x = float(frets.law(law, n)); X = SCALE * (1 - 2 ** (-n / 12))
+        if not 0 <= x < L: continue
+        for side, (a, b) in ((-1, e[0]), (1, e[1])):
+            y = a * x + b; sx = x + np.clip(d["lean"][0] * x + d["lean"][1], -1.25, 1.25) * (y - W / 2)
+            for top, bot in reversed(C["bent"]): i = int(np.clip(sx, 0, L - 1)); y = top[i] + (y / W - .2) / .6 * (bot[i] - top[i])
+            q = C["A"] @ np.array([sx, y, 1.0]); obj.append([X, side * (43 + 13 * X / 485) / 2, 0]); img.append(q[:2] / q[2])
+    if len(obj) < 12: return None
+    h, w = C["frame"]; f = .8 * np.hypot(h, w); K = np.float64([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]])
+    ok, r, t, err = cv2.solvePnPGeneric(np.float64(obj), np.float64(img), K, None, flags=cv2.SOLVEPNP_IPPE)
+    if not ok: return None
+    j = int(np.argmin(err)); at = -cv2.Rodrigues(r[j])[0].T @ t[j]; at = at[:, 0]; at[2] = abs(at[2])
+    return at if at[2] > 60 and float(err[j].item()) < .03 * np.hypot(h, w) else None
+
+
+def unhover(d, law, hand):
+    """Joints float above the board, so a camera off to one side sees them over the wrong fret. Put them back."""
+    c = camera(d, law)
+    if c is None: return hand
+    X = SCALE * (1 - 2 ** (-np.asarray(hand) / 12)); X = X + np.clip((c[0] - X) / c[2], -2.5, 2.5) * HOVER
+    return -12 * np.log2(np.clip(1 - X / SCALE, .2, 1.1))
 
 
 def hand_at(d, law, fps=watch.FPS):
@@ -116,7 +165,7 @@ def hand_at(d, law, fps=watch.FPS):
         if ok.sum() > 2:
             x = np.interp(np.arange(n), np.flatnonzero(ok), m[ok, j]); far = np.abs(np.arange(n)[:, None] - np.flatnonzero(ok)[None]).min(1) > 10
             m[:, j] = np.where(far, np.nan, x)
-    return m
+    return unhover(d, law, m)
 
 
 def seer(hand, fps=watch.FPS, cost=.55, slack=1.0, cap=4.0):

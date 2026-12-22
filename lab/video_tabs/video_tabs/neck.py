@@ -231,7 +231,7 @@ def settle(G, i0, box, rounds=2):
         top = np.argsort(-q)[:max(12, int(.4 * len(q)))]; top = top[np.linspace(0, len(top) - 1, min(45, len(top))).astype(int)]
         ref = np.median(np.stack([cv2.warpPerspective(G[i], H[i], (G.shape[2], G.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for i in top]), 0).astype("uint8")
         H, q = track(G, None, box, ref=ref, start=H, seen=seen)
-    return H, q
+    return H, q, ref
 
 
 def clean(F, M, c, t, hw, half, sel, W=96, shear=0.0):
