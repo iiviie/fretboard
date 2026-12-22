@@ -33,15 +33,22 @@ Only 2 is trained. Steps 1 and 6 need this Mac (Metal, Vision), so today it runs
 
 | clip | notes | tab, sound only | tab, with video |
 |---|---|---|---|
-| killshot | .79 | .17 | .67 |
-| reflections | .80 | .03 | .63 |
-| zeher_yt | .83 | .13 | .79 |
-| zeher_ig | .90 | .44 | .67 |
-| **mean** | **.83** | **.19** | **.69** |
+| killshot | .79 | .13 | .59 |
+| reflections | .80 | .05 | .72 |
+| zeher_yt | .83 | .15 | .71 |
+| zeher_ig | .90 | .35 | .86 |
+| **mean** | **.83** | **.17** | **.72** |
+
+These use saved looks at the video. `tab.py` from the raw video, just before the ear learnt to name bends and pull-offs,
+gave .82 notes and .70 tab (.67 .67 .70 .77). Single clips move by about .1 between versions; trust the mean.
 
 Read them with care. Astra's tabs are an opinion, not truth. The video code was developed while looking at these same four
-clips; Avivi, not used for that, got its frets numbered right from both cameras but its two layered guitars are only half
-heard (notes ~.5). The ear never saw the zeher or avivi clips while its settings were chosen.
+clips. Avivi was not used to develop it until its fret numbers were checked by eye: they are right from both cameras, but
+its two layered guitars are only half heard (notes .54 / .51, tab .50 / .48). The ear never saw the zeher or avivi clips
+while its settings were chosen.
+
+Weakest link: which fret is number one. The right answer often wins by a small margin (killshot, reflections).
+On killshot the reading differs from Astra's by about two frets before the camera angle is allowed for.
 
 ## References, never mixed up
 
