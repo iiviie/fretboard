@@ -12,6 +12,7 @@ LOW, NOTES, B = 38, 53, 3                       # MIDI 38-90, 3 bins a semitone
 HARM = (.5, 1, 2, 3, 4, 5, 6, 8)
 BINS = (12 + NOTES + 36) * B                    # an octave below LOW up to three octaves above the top
 WINS = ((4096, 8192), (1024, 4096))
+OUT = ("note", "onset", "soft", "contour", "slide", "bend")  # a2 has only the first four
 SHIFT = [int(round(12 * B * (1 + np.log2(h)))) for h in HARM]
 
 
@@ -61,10 +62,10 @@ def posteriors(y, sr, path):
         u = 0 if a == 0 else H
         for o, z in zip(out, r): o[a + u:a + k] = z[0, u:k]
         if a + W >= T: break
-    return dict(note=out[0], onset=out[1], soft=out[2], contour=out[3])
+    return dict(zip((o.name for o in s.get_outputs()), out))
 
 
-def decode(p, on=.6, soft=.6, fr=.35, minlen=.045, again=.12, held=.8, w=0.):
+def decode(p, on=.6, soft=.5, fr=.35, minlen=.045, again=.12, held=.9, w=0., bend=.5):
     """An attack or a legato arrival starts a note; it lasts while its pitch stays active.
     A new attack on a pitch that is already sounding must clear a higher bar (`held`): ripple in a held note looks like one.
     w: share of basic-pitch in the onset and note maps (needs p["bp"])."""
@@ -84,7 +85,52 @@ def decode(p, on=.6, soft=.6, fr=.35, minlen=.045, again=.12, held=.8, w=0.):
             if cur and t - cur["e"] <= 1 and A[t, m] < held: cur["e"] = e; cur["off"] = e / FPS; continue
             if (e - t) / FPS >= minlen and N[t:t + 5, m].max() > fr:
                 cur = dict(t=t / FPS, off=e / FPS, e=e, midi=m + LOW, conf=float(o[t]), how="pick" if A[t, m] / on >= L[t, m] / soft else "legato"); out.append(cur)
-    return sorted(out, key=lambda n: n["t"])
+    return how(sorted(out, key=lambda n: n["t"]), p, bend)
+
+
+def track(C, t, e, p, lo=1.0, hi=1.0):
+    """Follow one line on the contour from pitch p. The first frame may look lo below and hi above; nan where it's lost."""
+    m = LOW + (np.arange(C.shape[1]) - 1) / B; out = np.full(max(0, e - t), np.nan); cur = p
+    for i in range(len(out)):
+        k = np.flatnonzero((m >= cur - (.8 if i else lo)) & (m <= cur + (.8 if i else hi))); c = C[t + i, k]
+        if not len(k) or c.max() < .15: continue
+        j = c.argmax(); q = slice(max(0, j - 1), j + 2); cur = out[i] = (c[q] * m[k][q]).sum() / c[q].sum()
+    return out
+
+
+def tuning(C):
+    t, k = np.nonzero(C > .5)
+    return float(np.angle(np.exp(2j * np.pi * (k - 1) / B).mean()) / (2 * np.pi)) if len(t) > 50 else 0.0
+
+
+def how(notes, p, bend=.5):
+    """Name each note's articulation: pick, hammer, pull, slide or bend (midi = the fret held, peak = highest pitch reached)."""
+    if "contour" not in p: return notes
+    C = np.asarray(p["contour"], "float32"); tn = tuning(C); out = []
+    for n in notes:
+        a, e, m = int(round(n["t"] * FPS)), min(n["e"], len(C)), n["midi"]
+        prev = max((q for q in out if q["t"] < n["t"] - .03 and q["off"] > n["t"] - .06 and 0 < abs(q["midi"] - m) <= 12), key=lambda q: (abs(q["midi"] - m) <= 5, q["t"]), default=None)
+        if "bend" in p:
+            # a fast bend is first heard a fret or two high; on the way back the bend output lights up on the fret really held
+            z2 = min(e + int(.12 * FPS), len(C))
+            for b in (m - 1, m - 2):
+                if b < LOW: break
+                r = b - LOW; q = np.flatnonzero(p["bend"][a + 2:z2, r] > bend)
+                if len(q) >= 3 and max(p["onset"][a + 3:a + 3 + q[-1], r].max(initial=0), p["soft"][a + 3:a + 3 + q[-1], r].max(initial=0)) < .5:
+                    e2 = a + 3 + int(q[-1]); n["midi"] = m = b; e = max(e, e2); n["off"] = max(n["off"], e2 / FPS); break
+            z = np.flatnonzero(p["bend"][a:e, m - LOW] > bend)
+            if len(z) >= 3:
+                x = track(C, a + int(z[0]), e, m + tn + 1, 1.2, 2.5) - tn; top = np.nanmax(x) if np.isfinite(x).any() else m
+                if top > m + .4: n.update(how="bend", peak=int(max(m + 1, round(top))))
+        if n["how"] == "pick" and "slide" in p and prev:  # a hammer-on also sounds like an attack: half as much "soft" is enough
+            w = slice(max(0, a - 3), a + 4)
+            if p["soft"][w, m - LOW].max() > max(.3, .5 * p["onset"][w, m - LOW].max()): n["how"] = "legato"
+        if n["how"] == "legato":
+            n["how"] = "pick" if prev is None else "slide" if "slide" in p and p["slide"][max(0, a - 2):a + 3, m - LOW].max() > .5 * p["soft"][max(0, a - 2):a + 3, m - LOW].max() \
+                else "hammer" if m > prev["midi"] else "pull"
+        out.append(n)
+    for n in out: n.pop("e", None)
+    return out
 
 
 def transcribe(y, sr, path, **k): return decode(posteriors(y, sr, path), **k)

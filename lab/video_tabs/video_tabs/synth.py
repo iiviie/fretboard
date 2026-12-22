@@ -96,8 +96,11 @@ def lead(r, T, H, ev, legato, wild):
             if t + dt > T - 1: break
             step = int(r.choice([-3, -2, -1, 0, 1, 2, 3, 5, -5], p=[.05, .13, .26, .12, .26, .1, .04, .02, .02]))
             i = int(np.clip(i + step, 0, len(g) - 1)); m, st, f = g[i]
-            prev = ev[-1] if ev else None; on = t + dt + r.normal(0, .006)
-            kind = PICK
+            prev = ev[-1] if ev else None
+            if prev and prev["kind"] != DEAD and r.random() < legato * .7:  # stay on the string, as a legato line does
+                c = [q for q in range(max(0, H.pos - 3), min(22, H.pos + 6) + 1) if (OPEN[prev["s"]] + q) % 12 in H.pcs and 0 < abs(OPEN[prev["s"]] + q - prev["m"]) <= 5]
+                if c: st = prev["s"]; f = int(r.choice(c)); m = int(OPEN[st] + f)
+            on = t + dt + r.normal(0, .006); kind = PICK
             if prev and prev["s"] == st and prev["kind"] != DEAD and on - prev["t"] < 1.5 and prev["m"] != m and prev["off"] > on - .12 and r.random() < legato:
                 d = f - (prev["m"] - OPEN[st])
                 kind = SLIDE if r.random() < .35 and f > 0 and prev["m"] > OPEN[st] else (HAMMER if d > 0 else PULL)
@@ -105,9 +108,12 @@ def lead(r, T, H, ev, legato, wild):
                 d = int(r.choice([1, 2])); gl = r.uniform(.045, .09)
                 ev.append(dict(t=on - gl, off=on, s=st, m=m - d, kind=PICK, vel=r.uniform(.5, 1), legato=True))
                 kind = int(r.choice([HAMMER, SLIDE])) if f - d > 0 else HAMMER
+            if prev and prev["kind"] != DEAD and "bend" not in prev and prev["m"] - OPEN[prev["s"]] >= 3 and prev["s"] <= 3 and ln > .2 and r.random() < .05 * wild:
+                st, m, f, kind = prev["s"], prev["m"], prev["m"] - OPEN[prev["s"]], PICK  # the same fret again, now bent
+                e = dict(t=on, off=on + ln, s=st, m=m, kind=PICK, vel=r.uniform(.5, 1.1)); bend(r, e, ln); prev["off"] = max(prev["off"], on - r.choice([0, .03])); ev.append(e); continue
             hold = ln * r.choice([1.0, .9, .55], p=[.65, .25, .1])
             e = dict(t=on, off=on + max(hold, .06), s=st, m=m, kind=kind, vel=float(np.clip(r.normal(.8, .2), .25, 1.2)))
-            if hold > .16 and f >= 3 and st <= 3 and r.random() < .14 * wild: bend(r, e, hold)
+            if hold > .16 and f >= 3 and st <= 3 and r.random() < .2 * wild: bend(r, e, hold)
             elif hold > .3 and r.random() < .4: e["vib"] = (r.uniform(.12, .3), r.uniform(4, 7), r.uniform(.08, .45))
             elif kind == PICK and f > 3 and hold > .15 and r.random() < .07 * wild: e["scoop"] = (-r.uniform(1.5, 5), r.uniform(.04, .1))
             if hold > .3 and f > 5 and r.random() < .05 * wild: e["fall"] = (r.uniform(2, 6), r.uniform(.08, .2))
@@ -119,7 +125,7 @@ def lead(r, T, H, ev, legato, wild):
 
 
 def bend(r, e, hold):
-    amt = float(r.choice([1, 2, 2, 2, 3, .5])); a = r.choice([0, r.uniform(0, .4 * hold)]); up = r.uniform(.05, min(.3, .5 * hold))
+    amt = float(r.choice([1, 2, 2, 2, 3, .5])); a = 0. if r.random() < .65 else r.uniform(0, .4 * hold); up = r.uniform(.035, min(.3, .5 * hold))
     pts = [(0, 0), (a, 0), (a + up, amt)]; rel = a + up + r.uniform(.02, .5) * hold
     if rel < hold * .8 and r.random() < .5: pts += [(rel, amt), (rel + r.uniform(.05, .2), 0)]
     e["bend"] = pts
@@ -144,10 +150,14 @@ def riff(r, T, H, ev):
     """low-string chug: palm-muted pedal with power chords or single notes on top"""
     beat = 60 / r.uniform(70, 170); t = r.uniform(.1, .6); st = int(r.choice([5, 5, 4])); ped = int(r.choice([0, 0, 0, 3, 5]))
     base = [f for f in range(0, 13) if (OPEN[st] + f) % 12 in H.pcs] or [0, 3, 5]
-    pat = None; mute = r.uniform(.1, .45); pmp = r.uniform(.3, 1); dyads = r.random() < .7
+    pat = None; mute = r.uniform(.1, .45); pmp = r.uniform(.3, 1); chug = r.random() < .6; dyads = r.random() < .7
     while t < T - 1:
         if pat is None or r.random() < .3:
             cells = rhythm(r, beat); pat = []
+            if chug:
+                c = [[.25] * 4, [.5, .25, .25], [.25, .25, .5], [.5, .5]][r.integers(4)]; cells = []; q = 0
+                while q < 4 - 1e-6:
+                    for x in c: cells.append((q * beat, x * beat)); q += x
             for dt, ln in cells:
                 if r.random() < .08: continue
                 acc = r.random() < .35
@@ -156,6 +166,11 @@ def riff(r, T, H, ev):
             on = t + dt + r.normal(0, .005)
             if on > T - 1: break
             pm = (not acc and r.random() < pmp) or r.random() < .1
+            pv = ev[-1] if ev else None
+            if pv and not pm and pv["s"] == st and pv["kind"] != DEAD and pv["m"] != OPEN[st] + f and abs(pv["m"] - OPEN[st] - f) <= 5 and r.random() < .35:
+                d = OPEN[st] + f - pv["m"]; k = SLIDE if r.random() < .4 and f > 0 and pv["m"] > OPEN[st] else HAMMER if d > 0 else PULL
+                pv["off"] = max(pv["off"], on); pv.pop("pm", None)
+                ev.append(dict(t=on, off=on + ln, s=st, m=int(OPEN[st] + f), kind=k, vel=r.uniform(.6, 1))); continue
             ns = power(r, f, st) if (acc and dyads) or r.random() < .25 else [(st, f)]
             for j, (s2, f2) in enumerate(ns):
                 e = dict(t=on + j * r.uniform(.001, .006), off=on + ln * r.uniform(.7, 1), s=s2, m=int(OPEN[s2] + f2), kind=DEAD if dead else PICK, vel=r.uniform(.6, 1.1))
@@ -205,8 +220,8 @@ def doubles(r, T, H, ev):
 
 
 def play(r, T):
-    H = Hand(r); ev = []; k = r.choice(5, p=[.46, .18, .1, .16, .1])
-    if k == 0: lead(r, T, H, ev, r.choice([.1, .4, .75]), r.choice([.5, 1, 2]))
+    H = Hand(r); ev = []; k = r.choice(5, p=[.42, .28, .08, .13, .09])
+    if k == 0: lead(r, T, H, ev, r.choice([.2, .55, .9]), r.choice([.5, 1, 2]))
     elif k == 1: riff(r, T, H, ev)
     elif k == 2: comp(r, T, H, ev, False)
     elif k == 3:
