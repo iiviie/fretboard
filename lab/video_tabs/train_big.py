@@ -4,7 +4,8 @@ from pathlib import Path
 from scipy.signal import resample_poly
 from video_tabs import big
 from video_tabs.notes import DATA, score
-from evaluate import clip, group
+try: from evaluate import clip, group
+except ImportError: pass
 D = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"; J = 5
 
 
