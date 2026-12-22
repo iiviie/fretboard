@@ -93,3 +93,24 @@ Notes:
 - `how` against labels on 48 synthetic takes, notes found: hammer 253/291, pull 201/233, slide 249/259, bend 93/97. Against Astra's
   symbols (killshot, reflections): bend 4/5, slide 31/43, hammer 6/14, pull 1/8; it says "slide" 74 times where Astra writes 46.
 - The defaults of `ear.transcribe` are tuned for b1; with a2 they cost about .01 on dev.
+
+# Stage 3: held notes (c1, not adopted) and listening together (adopted)
+
+`exp_wrong.py`: b1 hears held notes twice (reflections: 11 of 27 wrong notes) and also misses real repeats (killshot finds 9 of 14), so
+no single threshold fixes both. c1 = b1 + 5000 steps with 1600 more takes of held notes, repeats and separator dropouts
+(`make_data.py e 1600 60000000 held`) and three times the cost on those mistakes (`train.py --repeats 3`).
+
+| dev, own tuned settings | mean | killshot | reflections | gt_di | gt_amp | gt_mix | false repeats (reflections, gt_di, gt_amp) |
+|---|---|---|---|---|---|---|---|
+| b1 | .859 | .864 | .836 | .883 | .875 | .837 | 11, 25, 20 |
+| c1, step 5000 | .850 | .848 | .860 | .881 | .878 | .782 | 6, 12, 12 |
+| best of 6 weight blends | .862 | .880 | .869 | .877 | .879 | .804 | 9, 8, 9 |
+| b1 + basic-pitch | **.884** | .906 | .872 | .903 | .890 | .850 | |
+| b1 + c1 + basic-pitch | .881 | .891 | .888 | .906 | .890 | .831 | |
+
+c1 does what it was made for and loses notes in separated stems (gt_mix), so it stays out: the generated dropouts are not what a
+real separator does. Next try: train on generated guitar that really went through the splitter.
+
+basic-pitch is nearly deaf on muted low riffs. `fuse="auto"` lets it in only when its median certainty about the ear's notes is
+over .5 (`exp_gate.py`): .33 and .38 on avivi's guitars, .66 or more on the 36 others. It helps 28 of those 36 and costs at most
+.02 on the rest. The rule was drawn with avivi in view, so avivi no longer tests it.

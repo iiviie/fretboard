@@ -14,8 +14,8 @@ stitching, not the measuring.
 ## How it works
 
 1. **Split.** The Rust splitter (`~/htdemucs-rs`, megaguitar) takes the guitar out of the mix.
-2. **Hear** (`video_tabs/ear.py`, `models/ear-b1.onnx`, 1.5 MB). A small CNN trained only on generated guitar says which
-   notes start when. Details and tables: `docs-audio.md`.
+2. **Hear** (two panned guitars are separated first, `pan.py`; `video_tabs/ear.py`, `models/ear-b1.onnx`, 1.5 MB). A small CNN trained only on generated guitar says which
+   notes start when. basic-pitch (Apache-2.0) has a say where it hears the guitar. Details: `docs-audio.md`.
 3. **Shots** (`views.py`). Cuts are found and shots from the same camera put together.
 4. **Neck** (`neck.py`). Fret wires make a ladder whose rungs get closer; the best ladder near the line between the hands is
    the neck. A neck is a flat board, so a homography follows it through the clip: first against one frame, then twice
@@ -33,15 +33,16 @@ Only 2 is trained. Steps 1 and 6 need this Mac (Metal, Vision), so today it runs
 
 | clip | notes | tab, sound only | tab, with video |
 |---|---|---|---|
-| killshot | .86 | .18 | .80 |
-| reflections | .84 | .04 | .80 |
-| zeher_yt | .87 | .03 | .80 |
-| zeher_ig | .87 | .64 | .82 |
-| **mean** | **.86** | **.22** | **.80** |
+| killshot | .91 | .28 | .83 |
+| reflections | .87 | .05 | .81 |
+| zeher_yt | .86 | .13 | .78 |
+| zeher_ig | .89 | .28 | .85 |
+| **mean** | **.88** | **.18** | **.82** |
+| avivi, guitar 1 (`av.py`) | .71 | | .71 |
+| avivi, guitar 2 | .67 | | .66 |
 
-These use saved looks at the video. `tab.py` from the raw video: .86 notes and .80 tab (.80 .79 .80 .80); it was .66 before
-the round below. `tab.json` says `frets_unsure` when the winning numbering's margin is under .1 (killshot, reflections; both
-came out right).
+`tab.py` from the raw videos gives the same scores. Two to five and a half minutes a clip with three running at once.
+`tab.json` says `frets_unsure` when the winning numbering's margin is under .1 (killshot, reflections; both came out right).
 
 ### What was blocking it (2026-12-22, second round)
 
@@ -58,12 +59,18 @@ Tried and dropped: string from the fingertip (the detector guesses curled tips, 
 pick by its burst (a coin flip); kimmega stems (a tie with megaguitar); dropping weak notes out of the hand's reach (loses as
 many right notes). Stricter re-picks look better against Astra's tabs but worse against true notes, so they stay mild.
 
-Next: avivi's two guitars are panned. Splitting them by stereo as Astra did (L - .35 R) gives notes .64 -> .73 and
-.58 -> .66 (`exp_pan.py`). Not in `tab.py` yet.
+### Third round (2026-12-22)
+
+- **Two guitars panned apart** (`pan.py`) are told from one by how much loud sound sits to one side, separated with the leak
+  measured from the recording, and written as two tabs (`guitar: left / right`). avivi tab .63 / .58 -> .71 / .66. The picture
+  cannot say whose hand it shows (both play in one place there), so both use it.
+- **basic-pitch joins the ear** where it hears the guitar at all: notes .86 -> .88, tab .80 -> .82. zeher_yt lost .01.
+- **Retraining on held notes** halved false repeats and lost notes in separated stems: not adopted. See `docs-audio.md`.
 
 Read them with care. Astra's tabs are an opinion, not truth. The video code was developed while looking at these same four
 clips. Avivi was not used to develop it until its fret numbers were checked by eye: they are right from both cameras, but
-its two layered guitars are only partly heard (notes .64 / .58, tab .63 / .58). The ear's settings were chosen without the zeher
+about four in ten of its notes are still missed. The stereo split and the basic-pitch rule were drawn with it in view.
+The ear's settings were chosen without the zeher
 or avivi clips, but its second round of training data aimed at weaknesses first seen on them.
 
 Weakest link now: the notes. A perfect hand position would not score higher than the one seen.

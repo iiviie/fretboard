@@ -7,7 +7,7 @@ from video_tabs.finger import assign
 from video_tabs.notes import *
 def one(a):
     k,model=a; y,sr=sf.read(DATA/f"sep/megaguitar/{k}/guitar.wav"); y=y.mean(1) if y.ndim>1 else y
-    n=ear.transcribe(y.astype("float32"),sr,model); r=load(DATA/f"ref/{k}.json")["notes"]; sp=(r[0]["t"]-.1,r[-1]["off"])
+    n=ear.transcribe(y.astype("float32"),sr,model,fuse="auto"); r=load(DATA/f"ref/{k}.json")["notes"]; sp=(r[0]["t"]-.1,r[-1]["off"])
     n=[{**x,"how":x.get("how","pick")} for x in n]; blind=score(r,assign([dict(x) for x in n]),span=sp)
     d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); R=number_frets(d,n); s=score(r,R[0][7],span=sp)
     save(DATA/f"out_{k}.json",[{q:(v.item() if hasattr(v,"item") else v) for q,v in x.items()} for x in R[0][7]])
