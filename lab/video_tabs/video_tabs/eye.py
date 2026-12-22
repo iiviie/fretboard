@@ -182,9 +182,9 @@ def bill(ns, see):
     a = assign(ns, see, full=True); return a[1] / max(1, len(ns)), a[0]
 
 
-def number_frets(d, ns, wires=1.0, dots=.6, sound=1.0, wood=1.0, top=24):
+def number_frets(d, ns, wires=2.0, dots=1.0, sound=1.0, wood=1.0, top=24):
     """Pick the numbering that the wires, the inlay dots and the notes heard agree on."""
-    R = []; side = bridge_side(d); cand = frets.laws(d["strip"])
+    R = []; side = bridge_side(d); cand = frets.laws(d["strip"], free=clear_share(d))
     if abs(side) > .3: cand = [c for c in cand if (c[2][1] > c[2][0]) == (side > 0)] or cand
     v = pairs(d)
     if v is not None and abs(side) > .3:      # the fretting hand is on the neck, the picking hand at or past its end
@@ -200,6 +200,11 @@ def number_frets(d, ns, wires=1.0, dots=.6, sound=1.0, wood=1.0, top=24):
         h = hand_at(d, p); known = np.mean([not np.isnan(h[min(len(h) - 1, int(n["t"] * watch.FPS))][0]) for n in ns])
         c, a = bill(ns, seer(h)); R.append((sound * (c + 1.5 * (1 - known)) - wires * w - dots * b + wood * odd, w, b, c, known, p, h, a, odd))
     return sorted(R, key=lambda r: r[0])
+
+
+def clear_share(d):
+    """Per column, how much to trust the averaged picture there: 1 where the neck lay open most of the time, 0 under the hand."""
+    c = d["cover"]; quiet = np.percentile(c, 20) + 6; f = (c < quiet).mean(0); return np.clip((f - .35) / .4, 0, 1)
 
 
 def pairs(d):

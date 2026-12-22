@@ -109,7 +109,7 @@ def barcode(blob, p):
     return float((f(on).mean() - f(off).mean()) / (np.std(f(list(z.values()))) + .35) * np.sqrt(min(len(on), len(off)) / 4))
 
 
-def laws(strip, top=8, reach=14, probe=None):
+def laws(strip, top=8, reach=14, probe=None, free=None):
     """Candidate numberings: [(wires, dots, params)]."""
     pr, lean = profile(strip, True); ed = edges(strip, lean); L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 1.3)[0]
     f = np.where(bad, 0, f - .13); out = []
@@ -131,7 +131,7 @@ def laws(strip, top=8, reach=14, probe=None):
     def polish(p):
         r = minimize(lambda z: -wires(z), p, method="Nelder-Mead", options=dict(maxiter=120, initial_simplex=[p, (p[0] + 5, p[1], p[2]), (p[0], p[1] + 5, p[2]), (p[0], p[1], p[2] + .1)]))
         return -float(r.fun), tuple(float(v) for v in r.x)
-    if probe is not None: return [(round(wires(q), 2), round(read_dots(strip, q, lean, ed, pr), 2)) for q in probe]
+    if probe is not None: return [(round(wires(q), 2), round(read_dots(strip, q, lean, ed, pr, free), 2)) for q in probe]
     for sc, p in fit(pr)[:top]:
         for k in range(-reach, reach + 1):
             q = shifted(p, k)
@@ -139,7 +139,7 @@ def laws(strip, top=8, reach=14, probe=None):
             w = wires(q)
             if w < .2: continue
             w, q = polish(q)
-            if w > .3 and not any(abs(law(q, 3) - law(o[2], 3)) + abs(law(q, 12) - law(o[2], 12)) < 6 for o in out): out.append((w, read_dots(strip, q, lean, ed, pr), q))
+            if w > .3 and not any(abs(law(q, 3) - law(o[2], 3)) + abs(law(q, 12) - law(o[2], 12)) < 6 for o in out): out.append((w, read_dots(strip, q, lean, ed, pr, free), q))
     return sorted(out, key=lambda o: -(o[0] + .6 * o[1]))
 
 
@@ -203,44 +203,40 @@ def flat(strip, p, lean, ed, first=0, last=22):
     return cv2.remap(strip, Xx.astype("float32"), Yy.astype("float32"), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
 
-def wcorr(a, b, w):
-    a, b = a - (w * a).sum(), b - (w * b).sum(); d = np.sqrt((w * a * a).sum() * (w * b * b).sum()); return float((w * a * b).sum() / d) if d > 1e-6 else 0.0
-
-
-def read_dots(strip, p, lean, ed, pr=None):
+def read_dots(strip, p, lean, ed, pr=None, free=None):
     """-1..1: do single dots sit on 3 5 7 9 15 17 19 21, a pair on 12, and none elsewhere?"""
-    g = cv2.cvtColor(flat(strip, p, lean, ed, 0, 22), cv2.COLOR_BGR2GRAY).astype("float32"); yy, xx = np.mgrid[:TALL, :CELL]
+    (ta, tb), (ba, bb) = ed; wide = ((ta - .14 * (ba - ta), tb - .14 * (bb - tb)), (ba + .14 * (ba - ta), bb + .14 * (bb - tb)))      # pairs sit near the edges
+    g = cv2.cvtColor(flat(strip, p, lean, wide, 0, 22), cv2.COLOR_BGR2GRAY).astype("float32"); yy, xx = np.mgrid[:TALL, :CELL]
     x = law(p, np.arange(23)); L = strip.shape[1]; idx, V, sure = [], [], []; ys = np.linspace(.12, .88, 20)
     clear = np.nan_to_num(profile(strip) if pr is None else pr)              # a fret whose own wires are smeared can't show its dot either
     def spot(c, cy):
-        r = np.hypot((xx - CELL / 2 + .5) / (CELL * .23), (yy - cy * TALL) / (TALL * .115)); a = c[r < 1].mean(); ring = c[(r > 1.45) & (r < 2.3)]
-        return (a - np.median(ring)) / (ring.std() + 5)
+        """How much a dot-sized disc stands out, + light or - dark, from its surroundings on three sides of four: streaks manage two."""
+        dx, dy = (xx - CELL / 2 + .5) / (CELL * .17), (yy - cy * TALL) / (TALL * .1); r = np.hypot(dx, dy); mid = c[r < 1].mean(); ring = (r > 1.5) & (r < 2.4) & (np.abs(xx - CELL / 2 + .5) < CELL * .36); g_ = []
+        for side in (dx > np.abs(dy), -dx > np.abs(dy), dy > np.abs(dx), -dy > np.abs(dx)):
+            q = c[ring & side]
+            if len(q) > 3: g_.append(mid - np.median(q))
+        g_ = np.sort(g_); v = g_[1] if g_[1] > 0 else g_[-2] if g_[-2] < 0 else 0.0           # one side may touch a string
+        return v / (c[ring].std() * .5 + 5)
     for n in range(1, 23):
         c = g[:, (n - 1) * CELL:n * CELL]; u, v = sorted((x[n - 1], x[n]))
         if u < 2 or v > L - 2 or v - u < 5 or (c < 1).mean() > .05: continue
         V.append([spot(c, y) for y in ys]); idx.append(n)
         near = lambda q: float(np.nanmax(np.append(clear[max(0, int(q) - 4):int(q) + 5], 0))); sure.append(.1 + min(1, near(x[n - 1]) / .6) * min(1, near(x[n]) / .6))
+        if free is not None: sure[-1] *= float(free[max(0, int(u)):int(v) + 1].mean())
     if len(idx) < 8: return 0.0
-    V, idx = np.clip(np.array(V), -3, 3), np.array(idx); V = V - np.median(V, 0)       # strings and light run along the neck
-    mark = np.isin(idx, list(DOTS - {12})).astype(float); rest = idx != 12; sure = np.array(sure); u_ = sure[rest] / sure[rest].sum()
-    if mark.sum() < 2 or mark.sum() > len(mark) - 3: return 0.0
-    best = 0.0
-    rowat = lambda y: np.clip(np.round((y - ys[0]) / (ys[1] - ys[0])).astype(int), 0, len(ys) - 1)
-    lines = [(y + tilt * (idx - 12.0), False) for y in ys for tilt in (-.03, -.015, 0, .015, .03)]       # single dots share one line along
-    if (idx > 13).sum() >= 3: lines += [(np.where(idx > 12, 1 - y, y), True) for y in ys if abs(y - .5) > .15]    # the neck, or change edge above the 12th
-    for line, flip in lines:
-            if ((line < .05) | (line > .95)).sum() > 2: continue
-            v = V[np.arange(len(idx)), rowat(line)]; j = rowat(np.array([line[idx == 12][0] if 12 in idx else .5]))[0]
-            m = mark[rest]
-            for sign in (1, -1):                                          # light dots or dark dots; a cell without one counts as empty
-                z = np.maximum(0, sign * v); corr = wcorr(z[rest], m, u_) if z[rest].std() > .05 else 0.0
-                if not np.isfinite(corr) or corr <= 0: continue
-                sc = corr * min(1.0, (np.average(z[rest][m > 0], weights=u_[m > 0]) - np.average(z[rest][m == 0], weights=u_[m == 0])) / .5)
-                if 12 in idx:                                             # the 12th wears a pair: another dot beside that line
-                    t = sign * V[idx == 12][0]; away = np.abs(ys - ys[j]) > .17
-                    sc += .25 * float(np.clip(t[away].max() - max(0, t[j]), -1, 1)) * min(1, float(sure[idx == 12][0])) if away.any() else 0
-                best = max(best, sc)
-    return float(best * min(1, sure.sum() / 8) ** .5)                     # few clear frets, little to say
+    V, idx, sure = np.clip(np.array(V), -3, 3), np.array(idx), np.minimum(1, np.array(sure))
+    # what every fret shows at some height is a string, not a dot
+    V = np.sign(V) * np.maximum(0, np.abs(V) - np.median(np.abs(V), 0)); mark = np.isin(idx, list(DOTS)); best = 0.0
+    if mark.sum() < 2 or (~mark).sum() < 3: return 0.0
+    for sign in (1, -1):                                                  # light dots or dark ones
+        E = np.minimum(np.maximum(0, sign * V).max(1), 1.5) * sure; on, off = E[mark].mean(), E[~mark].mean()
+        sc = (on - off) / (on + off + .15) * min(1.0, E[mark].sum() / 2)  # do the dots seen sit where dots belong, and nowhere else?
+        # the 12th alone wears two
+        Z = np.minimum(np.maximum(0, sign * V), 1.5); far = np.abs(ys[:, None] - ys[None]) > .25
+        two = np.array([(np.minimum(z[:, None], z[None]) * far).max() for z in Z]) * sure; at12 = idx == 12
+        if two.max() > .3: sc += .5 * float(np.clip((two[at12].max() if at12.any() else 0) - two[~at12].max(), -1, 1))
+        read_dots.last = (sign, idx, np.round(E, 1), np.round(two, 1)); best = max(best, sc)
+    return float(best)
 
 
 def not_board(strip, p, lean, ed, near):
