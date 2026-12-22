@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { audio, pluck } from '../lib/audio';
 import { scoreFromFlat, type Score, type ScoreEvent } from '../lib/flat';
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
@@ -66,6 +66,9 @@ export default function ScorePage({ source }: { source: ScoreSource }) {
     return (
       <div className="page">
         <p className="note">couldn’t open this score: {error}</p>
+        <a className="link" href="#/">
+          ← home
+        </a>
       </div>
     );
   if (!score) return <ScreenSkeleton chordRail={false} />;
@@ -872,7 +875,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     lyricSyncFact,
     (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
-    useRec && clock && `in the recording ${fmt(clock.start)}–${fmt(clock.end)}`,
+    useRec && clock && (
+      <Fragment key="clock">
+        <span className="phone-hide">in the recording </span>
+        {fmt(clock.start)}–{fmt(clock.end)}
+      </Fragment>
+    ),
   ].filter(Boolean);
 
   /* ---------- the timeline under the tab: the whole recording, or the notation for the synth ---------- */
@@ -979,6 +987,10 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
       ))}
     </nav>
   );
+  const partAt = score.tracks ? score.tracks.findIndex((t) => t.index === score.part) : -1;
+  const onPick = !!partPicks?.picks.some((p) => p.index === score.part);
+  /** The parts take most of a phone's line: the loop is then said by the setup and the player only. */
+  const crowded = !!partPicks && (partPicks.picks.length > 3 || !onPick);
   const partSelect = score.tracks && score.tracks.length > 1 && (
     <PartSelect
       names={picks.map((p) => p.name)}
@@ -1069,9 +1081,16 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         <SongHeader title={title} artist={artist} views={views} current={href} />
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
+            {/* The part: its lead / rhythm / bass links, the lit one being this one; by name when it's none of them. */}
             <span className="summary">
-              {partNow && <><b>{partNow}</b> · </>}
-              {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+              {!onPick && partNow && <b>{picksRow ? faceNames(parts, 10)[partAt] : partNow}</b>}
+              {!onPick && partNow && ' · '}
+              {picksRow}
+              {picksRow && ' · '}
+              {layout}
+              <span className={crowded ? 'phone-hide' : undefined}>
+                {' '}· loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+              </span>
             </span>
             <button ref={adjustRef} className={`text-btn adjust ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
               {adjust ? 'done' : 'adjust'}
@@ -1099,7 +1118,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             {!dragging && statusShown && <StatusNote shown={statusShown} />}
             {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
           </p>
-          {picksRow}
+          {wide && picksRow}
         </div>
       </div>
 
@@ -1313,6 +1332,7 @@ const Tape = memo(
     }
   >(function Tape({ score, events, times, bars, contour, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false }, ref) {
     const strip = useRef<HTMLDivElement>(null);
+    const staff = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(900);
     useEffect(() => {
@@ -1380,6 +1400,9 @@ const Tape = memo(
     const shiftAt = useRef(0);
     const sounding = useRef(-1);
     const stuck = useRef<HTMLElement | null>(null);
+    const slide = () => {
+      for (const el of [staff.current, strip.current]) if (el) el.style.transform = `translateX(${shiftAt.current}px)`;
+    };
     const pin = () => {
       const root = strip.current;
       const i = sounding.current;
@@ -1432,7 +1455,7 @@ const Tape = memo(
     const at = useRef<number | null>(null);
     useLayoutEffect(() => {
       shiftAt.current = head - x(at.current ?? times[0] ?? 0);
-      if (strip.current) strip.current.style.transform = `translateX(${shiftAt.current}px)`;
+      slide();
       pin();
       placeNote(at.current);
     }, [head, chordX, span]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1445,7 +1468,7 @@ const Tape = memo(
           if (!strip.current) return;
           const tt = time ?? times[0] ?? 0;
           shiftAt.current = head - x(tt);
-          strip.current.style.transform = `translateX(${shiftAt.current}px)`;
+          slide();
           pin();
           placeNote(time);
         },
@@ -1473,27 +1496,36 @@ const Tape = memo(
 
     return (
       <div className="tape" ref={box} style={{ height: H }}>
-        {/* First, so the notes and words pass over it: the fret being played is never struck through. */}
+        {/* The staff, moving with the notes, lies under the playhead; the notes and words pass over it:
+            the line is whole, and the fret being played is never struck through. */}
+        <div className="tape-view" aria-hidden="true">
+          <div className="tape-strip" ref={staff} style={{ width: total }}>
+            <svg width={total} height={H} viewBox={`0 0 ${total} ${H}`}>
+              {loop && <rect x={x(loop.from)} y={0} width={x(loop.to) - x(loop.from)} height={H} className="loop-bg" />}
+              <path d={path} className="contour" />
+              {Array.from({ length: strings }, (_, s) => (
+                <line key={s} x1={0} x2={total} y1={sy(s)} y2={sy(s)} className="t-line" />
+              ))}
+              {bars.map((t, b) => (
+                <line key={b} x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
+              ))}
+            </svg>
+          </div>
+        </div>
         <div className="playhead" style={{ left: head + 36 }} />
         {/* Only the transform moves the tape: anything that scrolls this box (focus, find) is undone. */}
         <div className="tape-view" onScroll={(e) => (e.currentTarget.scrollLeft = e.currentTarget.scrollTop = 0)}>
         <div className="tape-strip" ref={strip} style={{ width: total }}>
           <svg width={total} height={H} viewBox={`0 0 ${total} ${H}`}>
-            {loop && <rect x={x(loop.from)} y={0} width={x(loop.to) - x(loop.from)} height={H} className="loop-bg" />}
-            <path d={path} className="contour" />
-            {Array.from({ length: strings }, (_, s) => (
-              <line key={s} x1={0} x2={total} y1={sy(s)} y2={sy(s)} className="t-line" />
-            ))}
             {bars.map((t, b) => {
               const section = score.sections?.find((s) => s.measure === b);
               return (
                 <g key={b}>
-                  <line x1={x(t)} x2={x(t)} y1={sy(strings - 1)} y2={sy(0)} className="t-bar" />
-                  <text x={x(t) + 4} y={sy(strings - 1) - 8} className="t-num">
+                  <text x={x(t) + 4} y={sy(strings - 1) - 12} className="t-num">
                     {barName(score, b)}
                   </text>
                   {section && (
-                    <text x={x(t) + 4} y={sy(strings - 1) - 22} className="t-section">
+                    <text x={x(t) + 4} y={sy(strings - 1) - 25} className="t-section">
                       {section.label.toLowerCase()}
                     </text>
                   )}
@@ -1733,9 +1765,10 @@ const ScoreTab = memo(
       <div className="score-tab" ref={wrap}>
         {rows.map((row, ri) => (
           <div key={ri} className="score-row">
+            <StaffSvg row={row} width={width} height={height} top={top} y={y} strings={strings} staffBottom={staffBottom} loop={loop} />
             <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
             {chords && rowChords && <ChordNames placed={rowChords[ri]} marks={chords.marks} onChord={onChord} />}
-            <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} strings={strings} staffBottom={staffBottom} indexOf={indexOf} loop={loop} onSeek={onSeek} />
+            <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} staffBottom={staffBottom} indexOf={indexOf} onSeek={onSeek} />
           </div>
         ))}
       </div>
@@ -1743,64 +1776,22 @@ const ScoreTab = memo(
   }),
 );
 
-function RowSvg({
-  row,
-  width,
-  height,
-  top,
-  y,
-  labels,
-  strings,
-  staffBottom,
-  indexOf,
-  loop,
-  onSeek,
-}: {
-  row: TabRow;
-  width: number;
-  height: number;
-  top: number;
-  y: (s: number) => number;
-  labels: string[];
-  strings: number;
-  staffBottom: number;
-  indexOf: Map<ScoreEvent, number>;
-  loop: { from: number; to: number } | null;
-  onSeek: (e: ScoreEvent) => void;
-}) {
+/** What lies under the cursor: the strings, the bar lines, the slides, the loop's stretch. */
+function StaffSvg({ row, width, height, top, y, strings, staffBottom, loop }: { row: TabRow; width: number; height: number; top: number; y: (s: number) => number; strings: number; staffBottom: number; loop: { from: number; to: number } | null }) {
   const end = row.measures[row.measures.length - 1];
   const right = end.x + end.w;
-  const stemTop = staffBottom + 12;
   const placed = row.measures.flatMap((m) => m.events);
-
-  const click = (ev: React.MouseEvent<SVGSVGElement>) => {
-    const r = ev.currentTarget.getBoundingClientRect();
-    const x = ((ev.clientX - r.left) * width) / r.width;
-    const hit = placed.filter((p) => !p.e.rest).reduce<(typeof placed)[number] | null>((b, p) => (!b || Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b), null);
-    if (hit) onSeek(hit.e);
-  };
-
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} onClick={click} role="img" aria-label={`Tab, bars ${row.measures[0].m.number} to ${end.m.number}`}>
+    <svg className="staff" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       {loop &&
         row.measures
           .filter((p) => p.m.start >= loop.from && p.m.start < loop.to)
           .map((p) => <rect key={'l' + p.m.index} x={p.x} y={top - 4} width={p.w} height={staffBottom - top + 16} className="loop-bg" />)}
-      {labels.map((l, s) => (
-        <text key={'n' + s} x={8} y={y(s) + 3.5} className="t-label">
-          {l}
-        </text>
-      ))}
-      {labels.map((_, s) => (
+      {Array.from({ length: strings }, (_, s) => (
         <line key={'s' + s} x1={LEFT} x2={right} y1={y(s)} y2={y(s)} className="t-line" />
       ))}
       {row.measures.map((p) => (
-        <g key={'m' + p.m.index}>
-          <line x1={p.x} x2={p.x} y1={y(strings - 1)} y2={staffBottom} className="t-bar" />
-          <text x={p.x + 3} y={top - 6} className="t-num">
-            {p.m.number}
-          </text>
-        </g>
+        <line key={'m' + p.m.index} x1={p.x} x2={p.x} y1={y(strings - 1)} y2={staffBottom} className="t-bar" />
       ))}
       <line x1={right} x2={right} y1={y(strings - 1)} y2={staffBottom} className="t-bar" />
 
@@ -1816,6 +1807,55 @@ function RowSvg({
             return <line key={`sl${i}-${n.string}`} x1={p.x + 9} x2={to.x - 9} y1={y(n.string) + (up ? 3 : -3)} y2={y(n.string) + (up ? -3 : 3)} className="t-slide" />;
           }),
       )}
+    </svg>
+  );
+}
+
+/** What the cursor passes behind: the frets, the bar numbers, the rhythm. */
+function RowSvg({
+  row,
+  width,
+  height,
+  top,
+  y,
+  labels,
+  staffBottom,
+  indexOf,
+  onSeek,
+}: {
+  row: TabRow;
+  width: number;
+  height: number;
+  top: number;
+  y: (s: number) => number;
+  labels: string[];
+  staffBottom: number;
+  indexOf: Map<ScoreEvent, number>;
+  onSeek: (e: ScoreEvent) => void;
+}) {
+  const end = row.measures[row.measures.length - 1];
+  const stemTop = staffBottom + 12;
+  const placed = row.measures.flatMap((m) => m.events);
+
+  const click = (ev: React.MouseEvent<SVGSVGElement>) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) * width) / r.width;
+    const hit = placed.filter((p) => !p.e.rest).reduce<(typeof placed)[number] | null>((b, p) => (!b || Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b), null);
+    if (hit) onSeek(hit.e);
+  };
+
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} onClick={click} role="img" aria-label={`Tab, bars ${row.measures[0].m.number} to ${end.m.number}`}>
+      {labels.map((l, s) => (
+        <text key={'n' + s} x={8} y={y(s) + 3.5} className="t-label">
+          {l}
+        </text>
+      ))}
+      {row.measures.map((p) => (
+        <text key={'m' + p.m.index} x={p.x + 3} y={top - 6} className="t-num">
+          {p.m.number}
+        </text>
+      ))}
 
       {placed.map((p, i) => {
         return (
@@ -1881,6 +1921,84 @@ function Rhythm({ e, x, next, top }: { e: ScoreEvent; x: number; next?: { e: Sco
  * lines gone by fainter still. Each line is a click away (pointer only: ← → and the headings
  * already reach every part by keyboard).
  */
+/**
+ * Under the tape in a short window the words show what fits above the player, in whole lines: first
+ * their section's name goes (the player says it), then lines, the one being sung last. With no room
+ * for one, the tape's own words lane is what's left.
+ */
+function useClearOfPlayer(view: RefObject<HTMLElement>, after: number) {
+  useLayoutEffect(() => {
+    const el = view.current;
+    const player = el?.closest('.center')?.querySelector('.player');
+    if (!el || !player || !el.closest('.stage')) return;
+    const all = after + 2;
+    const say = (lines: number, section: boolean) => {
+      el.style.setProperty('--lv-n', String(lines));
+      el.style.setProperty('--lv-before', lines > 2 ? '1' : '0');
+      el.classList.toggle('no-section', !section);
+      el.classList.toggle('no-room', lines < 1);
+    };
+    const over = () => el.getBoundingClientRect().bottom + 6 > player.getBoundingClientRect().top;
+    const fit = () => {
+      say(all, true);
+      if (!over()) return;
+      for (let n = all; n >= 1; n--) {
+        say(n, false);
+        if (!over()) return;
+      }
+      say(0, false);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.closest('.center')!);
+    const tape = el.closest('.stage')!.querySelector('.tape');
+    if (tape) ro.observe(tape);
+    return () => ro.disconnect();
+  }, [view, after]);
+}
+
+/**
+ * Keeps a line that's wider than its room whole: said smaller, down to 12px; one still too long at
+ * that size moves sideways while it's sung, so the word being sung is always in sight. Lines that
+ * fit (nearly all, on a wide screen) are left alone.
+ */
+function useLineFit(win: RefObject<HTMLElement>, lines: LyricLine[]) {
+  const [room, setRoom] = useState({ w: 0, base: 16, sung: 16, family: 'sans-serif' });
+  useLayoutEffect(() => {
+    const el = win.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      setRoom({ w: el.clientWidth, base: parseFloat(cs.getPropertyValue('--lv-fs')) || 16, sung: parseFloat(cs.getPropertyValue('--lv-fs-now')) || 16, family: cs.getPropertyValue('--sans') || cs.fontFamily });
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [win]);
+  /** How wide each line is per pixel of its size, as it's sung (a little bolder), and up to each word. */
+  const widths = useMemo(() => {
+    const c = document.createElement('canvas').getContext('2d');
+    if (!c || !room.w) return null;
+    c.font = `500 100px ${room.family}`;
+    return lines.map((l) => {
+      const words = l.words.map((w) => w.text);
+      return { all: c.measureText(words.join(' ')).width / 100, upTo: (k: number) => c.measureText(words.slice(0, k + 1).join(' ')).width / 100 };
+    });
+  }, [lines, room]); // (measured again once the font is in: same room, other widths)
+  return (i: number, word: number): React.CSSProperties | undefined => {
+    const w = widths?.[i];
+    const size = word >= 0 ? room.sung : room.base;
+    if (!w || w.all * size <= room.w - 2) return;
+    const small = Math.max(12, Math.floor(((room.w - 2) / w.all) * 10) / 10);
+    // Still too long: kept so the word being sung ends at about two thirds of the way across.
+    const over = w.all * small - room.w + 2;
+    const back = word >= 0 && over > 0 ? Math.min(over, Math.max(0, w.upTo(word) * small - room.w * 0.66)) : 0;
+    return { fontSize: small, ...(back ? { textIndent: -back, textOverflow: 'clip' } : {}) };
+  };
+}
+
 const LyricsView = memo(function LyricsView({
   lines,
   at,
@@ -1909,14 +2027,18 @@ const LyricsView = memo(function LyricsView({
     prev.current = pos;
   });
   const now = (i: number) => i === at && sung && i === line;
+  const view = useRef<HTMLDivElement>(null);
+  useClearOfPlayer(view, after);
+  const win = useRef<HTMLDivElement>(null);
+  const fit = useLineFit(win, lines);
   const cls = (i: number) => (now(i) ? 'lv-now' : at >= 0 && i <= at ? 'lv-past' : 'lv-soon');
   return (
-    <div className={`lyrics-view after-${after}`} onPointerDown={click.onPointerDown} aria-label="Lyrics">
+    <div className={`lyrics-view after-${after}`} ref={view} onPointerDown={click.onPointerDown} aria-label="Lyrics">
       <div className="lv-section">{section ?? ''}</div>
-      <div className="lv-window">
-        <div className={`lv-lines ${glide ? 'glide' : ''}`} style={{ transform: `translateY(calc(${1 - pos} * var(--lv-lh)))` }}>
+      <div className="lv-window" ref={win}>
+        <div className={`lv-lines ${glide ? 'glide' : ''}`} style={{ transform: `translateY(calc((var(--lv-before, 1) - ${pos}) * var(--lv-lh)))` }}>
           {lines.map((l, i) => (
-            <p key={i} className={`lv-line ${cls(i)}`} onClick={(e) => click.isClick(e) && onSeek(l.start)}>
+            <p key={i} className={`lv-line ${cls(i)}`} style={fit(i, now(i) ? word : -1)} onClick={(e) => click.isClick(e) && onSeek(l.start)}>
               {now(i)
                 ? l.words.map((w, k) => (
                     <span key={k} className={k < word ? 'sung' : k === word ? 'on' : ''}>

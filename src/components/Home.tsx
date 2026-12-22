@@ -137,7 +137,8 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
   return (
     <div className="row job-row">
       <a className="row-main" href={hrefFor.request({ job: j.id })}>
-        <span className="row-title">{j.title}</span>
+        {/* A request made with a link alone is named by it, without the parts every link has. */}
+        <span className="row-title">{j.title.replace(/^https?:\/\/(www\.)?/, '')}</span>
         <span className="row-sub">{j.artist}</span>
       </a>
       <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={j.state === 'running'} />

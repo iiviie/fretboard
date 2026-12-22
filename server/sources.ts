@@ -41,7 +41,8 @@ export class HttpError extends Error {
 
 export async function fetchText(url: string): Promise<string> {
   const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' } });
-  if (!res.ok) throw new HttpError(res.status === 404 ? 404 : 502, `Upstream returned ${res.status}`);
+  if (res.status === 404) throw new HttpError(404, 'nothing is there. The link may be mistyped, or it was taken down');
+  if (!res.ok) throw new HttpError(502, `the site it’s on isn’t answering (it said ${res.status}). Try again in a while`);
   return res.text();
 }
 
@@ -58,7 +59,7 @@ function decodeEntities(s: string): string {
 /** UG embeds its whole page state as JSON in <div class="js-store" data-content="...">. */
 export function extractStore(html: string): any {
   const m = html.match(/class="js-store"\s+data-content="([^"]*)"/);
-  if (!m) throw new HttpError(502, 'Could not find tab data on the page');
+  if (!m) throw new HttpError(502, 'there’s no tab on that page');
   return JSON.parse(decodeEntities(m[1]));
 }
 
@@ -283,7 +284,7 @@ export async function songsterrText(id: number, part?: number): Promise<{ meta: 
   const idx = part !== undefined && part >= 0 && part < tracks.length ? part : (meta.popularTrackGuitar ?? meta.defaultTrack ?? 0);
   const url = `https://dqsljvtekg760.cloudfront.net/${id}/${meta.revisionId}/${meta.image}/${idx}.json`;
   const res = await fetch(url, { headers: { 'User-Agent': UA } });
-  if (!res.ok) throw new HttpError(502, `Songsterr part returned ${res.status}`);
+  if (!res.ok) throw new HttpError(502, `Songsterr isn’t giving this part (it said ${res.status}). Try again in a while`);
   const buf = new Uint8Array(await res.arrayBuffer());
   // Stored gzipped, sometimes without a Content-Encoding header.
   const text = isGzip(buf) ? await gunzip(buf) : new TextDecoder().decode(buf);

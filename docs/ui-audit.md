@@ -1,4 +1,4 @@
-# UI audit, stage 1
+# UI audit
 
 The deployed version (`ed243b9`) beside `main` + `retune` as they stood before this branch, at 1000×820,
 1440×900 and 390×844. Dark was covered on every page at 1000, and on most at 1440 and 390; light on fewer
@@ -117,9 +117,33 @@ and size measured, in both versions.
 | `f778a0d` synth guitar toggle, role and lyric status | restyle | toggle kept; pills are now plain words |
 | `fb7e4bb` hierarchy, mixer, cards, transport, shortcuts | revert | the look that wasn't liked. Kept: the `?` list, restyled, and row views that never wrap |
 
+## Stage 2: an independent grader's findings
+
+Several of these were side effects of the stage 1 fixes above; where the two differ, this section is current.
+
+| # | Finding | Fix | Commit |
+| --- | --- | --- | --- |
+| 1 | Retune at 390: messages printed over the record row | their own line, its room kept | `483d2d2` |
+| 2 | Page layout: string lines cut the playhead into dashes (from the fix of 13) | strings, bars and loop are drawn under the playhead, numbers and words over it | `a5193e3` |
+| 3 | Retune: the record note covered the waveform | notes close on press; this one stays away while recording | `f3b0067` |
+| 4 | 390 header taller than deployed and uneven | parts sit in the summary line; facts keep to one line and slide when longer | `d08c381` |
+| 5 | "forget" invisible on touch | shown where there is no hover, on its take's line | `483d2d2`, `fc79129` |
+| 6 | Home: a long title touched its note | wider gap; a request named by its link drops "https://www." | `f1e43a3`, `30cf7fd` |
+| 7 | 390: the line being sung was cut | set smaller, down to 12 px, then moves sideways with the words | `69c32e2` |
+| 8 | 1024x600: words drawn over the player | whole lines only, as many as fit; at 768x600 a flat.io tab has room for none and keeps the tape's words lane | `ab35702` |
+| 9 | Long strum pattern clipped, "from the tab" stacked | strokes shrink; sixteen to a line, two bars take two | `aad0c13`, `30cf7fd` |
+| 10 | Text tabs opened part-way down | open at the top | `aad0c13` |
+| 11 | Tape: bar number behind the top string's note | number moved up 4 px | `a5193e3` |
+| 12 | Recording credit cut mid-letter | wraps | `aad0c13` |
+| 13 | Score error page: no way home, "Upstream returned 404" | "← home", and plain words in the server and the Worker | `f1e43a3` |
+| – | Retune's per-string arrows hard to hit | wider targets | `d08c381` |
+
+Still open: at 390 the facts of a few songs are longer than the line (Never Too Late by 184 px) and must be
+slid to read the end; a sung line too long even at 12 px shows its end only as it is sung.
+
 ## Not covered
 
 - Light: at 1000 only seven pages before the fixes; at 1440 and 390 only after them, and at 1440 not search,
   request, retune or a flat.io tab.
 - Real phones and Safari: everything ran in headless Chrome, 390 px wide.
-- Recording from a microphone in Retune (a file was used), and the Worker's answer on the real site.
+- Recording from a real microphone in Retune (a file and a made-up microphone signal were used), and the Worker's answer on the real site.

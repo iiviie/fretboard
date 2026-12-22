@@ -314,7 +314,7 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
           : view === 'chords'
             ? 'not lined up with this recording · try another version'
             : 'not lined up with this recording · the tab won’t follow it';
-        const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · the tab won’t follow';
+        const statusShort = p.unchecked ? 'not checked' : view === 'chords' ? 'not lined up · another version?' : 'not lined up · won’t follow';
         return { ...NOTHING, plays: true, status, statusShort, statusHint: p.why, recordingNote, recordingNotes, provenance: p.provenance, recordingWhy: p.recordingWhy ?? null, offer: p.unchecked ? 'check' : view === 'chords' ? 'another-sheet' : null };
       }
       const meta = p.follow === 'beats-unreliable' ? 'beats unchecked' : p.follow === 'approx' ? 'timing approximate' : null;

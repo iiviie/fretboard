@@ -705,11 +705,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
   // With the setup folded away, its key and capo are said here instead (as the one column says them).
   const folded = wide && !setupOpen;
+  const difficulty = song.difficulty && song.difficulty.toLowerCase();
   const facts = [
     folded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     folded && `capo ${capo || 'none'}`,
     // Otherwise the key lives in the setup; mention it here only when it's a guess.
-    !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
+    wide && !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
     useRec && sync ? (
       `${Math.round(sync.tempo)} bpm`
     ) : (
@@ -731,7 +732,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     ),
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
-    song.difficulty && song.difficulty.toLowerCase(),
+    wide && difficulty,
   ].filter(Boolean);
 
   // Which section each chord is in (by its id), and where each section starts in the chord sequence.
@@ -963,7 +964,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       <div className="strum">
         <span className="label">strum</span>
         <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
-        <button className="strum-row" onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
+        <button className="strum-row" style={{ '--n': Math.min(16, pattern.strokes.length) } as React.CSSProperties} onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
           {pattern.strokes.map((s, i) => (
             <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
               <b>{ARROW[s]}</b>
@@ -1015,7 +1016,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
         {!wide && setup && (
           <div className="config" role="toolbar" aria-label="Song settings">
             <span className="summary">
-              key <b>{keyLabel}</b> · capo <b>{capo || 'none'}</b>
+              key <b>{keyLabel}</b>
+              {soundingKey && !song.keyFromSource && ' (est.)'} · capo <b>{capo || 'none'}</b>
               {prefs.simplify && ' · simplified'}
             </span>
             <button ref={adjustRef} className={`text-btn adjust ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
@@ -1033,6 +1035,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
           {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>)}
           {!dragging && statusShown && <StatusNote shown={statusShown} />}
+          {/* One column: last, after what you can act on. */}
+          {!dragging && !wide && difficulty && ` · ${difficulty}`}
         </p>
         {!wide && tip && !more && (
           <div className="suggest inline">
@@ -1056,7 +1060,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       {layout === 'focus' && !isTabSong ? (
         <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null}>
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing}>
           <Sheet
             sections={shownSheet.shown}
             display={display}
@@ -1175,12 +1179,12 @@ function snapTop(win: HTMLElement, want: number, lineTop: number) {
 }
 
 /** Layout A: the whole sheet in a window that glides to keep the current line in place. */
-function SheetWindow({ activeId, follow, children }: { activeId: number | null; follow: boolean; children: React.ReactNode }) {
+function SheetWindow({ activeId, follow, playing, children }: { activeId: number | null; follow: boolean; playing: boolean; children: React.ReactNode }) {
   const win = useRef<HTMLDivElement>(null);
   const userAt = useRef(0);
   const pointerAt = useRef(0);
-  const live = useRef({ activeId, follow });
-  live.current = { activeId, follow };
+  const live = useRef({ activeId, follow, playing });
+  live.current = { activeId, follow, playing };
   /** Bring the cued line about a third of the way down, its top edge on a line's edge. */
   const place = useCallback((smooth: boolean) => {
     const el = win.current;
@@ -1194,6 +1198,9 @@ function SheetWindow({ activeId, follow, children }: { activeId: number | null; 
       const top = target.offsetTop - el.scrollTop;
       if (top >= el.clientHeight * 0.12 && top + target.offsetHeight <= el.clientHeight * 0.8) return;
     }
+    // Waiting at the first chord: the page is at its top, whatever comes before that chord (a tab, notes).
+    if (!live.current.playing && el.querySelector('[data-chord-id]')?.getAttribute('data-chord-id') === String(id))
+      return el.scrollTo({ top: 0, behavior: smooth ? scrollBehavior() : 'auto' });
     el.scrollTo({ top: snapTop(el, target.offsetTop - el.clientHeight * 0.3, target.offsetTop), behavior: smooth ? scrollBehavior() : 'auto' });
   }, []);
   useEffect(() => {

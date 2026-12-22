@@ -368,7 +368,7 @@ kbd {
 }
 
 .recent-rows.more {
-  /* Only over the last whole row's empty foot (13px), never its words. */
+  /* A short fade, over the last whole row's empty foot. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
@@ -396,6 +396,8 @@ kbd {
 .row-title {
   font: 500 16px var(--sans);
   letter-spacing: -0.01em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .row-main:hover .row-title {
@@ -633,6 +635,19 @@ kbd {
   min-width: 0;
 }
 
+/* One column: the parts sit in the setup's summary line, in its own type. */
+.config .views.parts {
+  display: inline-flex;
+  padding: 0;
+  /* The lit one's line hangs below, so the words sit on the line's own. */
+  margin-bottom: -5.5px;
+  font-size: inherit;
+}
+
+.is-playing .config .views {
+  opacity: 1;
+}
+
 .view-more:hover .select {
   color: var(--text);
   opacity: 1;
@@ -793,16 +808,20 @@ kbd {
   justify-self: start;
 }
 
+/* A stroke is 20px wide, less when a long pattern has less room: never cut. Sixteen to a line (two bars take two). */
 .strum-row {
-  display: flex;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 8), minmax(0, 20px));
+  gap: 6px 1px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .stroke {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 20px;
+  min-width: 0;
 }
 
 .stroke b {
@@ -1170,9 +1189,21 @@ kbd {
   fill: var(--accent-soft);
 }
 
-/* The cursor runs behind the notes, so the fret being played stays readable. */
+/* The cursor is a whole line over the staff, and runs behind the notes: the fret being played stays readable. */
 .score-row > svg {
   position: relative;
+  display: block;
+}
+
+.score-row > svg.staff {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+/* (The chord names stay on top, to be clicked.) */
+.score-row > .t-chords {
+  z-index: 1;
 }
 
 .cursor {
@@ -1624,8 +1655,15 @@ kbd {
   gap: 16px;
 }
 
+.screen-top .strum .strum-row {
+  /* As wide as its strokes at full size, giving way to the words beside it. */
+  flex: 0 1 calc(var(--n, 8) * 21px);
+}
+
 .screen-top .strum .strum-name {
   order: 1;
+  flex: none;
+  white-space: nowrap;
 }
 
 .sheet-window {
@@ -1792,6 +1830,9 @@ kbd {
    the line around it, with its section's name. Both speak one highlight language. */
 .lyrics-view {
   --lv-lh: 26px;
+  /* A line's size, and the size it's sung at (a line too long for its room is said smaller: useLineFit). */
+  --lv-fs: 16px;
+  --lv-fs-now: 16px;
   flex: none;
   position: relative;
   margin-top: 40px;
@@ -1800,6 +1841,7 @@ kbd {
 
 .lyrics-view.after-1 {
   --lv-lh: 25px;
+  --lv-fs-now: 18px;
   margin: 14px 0 0;
   padding-left: 0;
 }
@@ -1818,12 +1860,23 @@ kbd {
 
 .lv-window {
   overflow: hidden;
-  height: calc(var(--lv-lh) * 4);
+  height: calc(var(--lv-lh) * var(--lv-n, 4));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 .after-1 .lv-window {
-  height: calc(var(--lv-lh) * 3);
+  height: calc(var(--lv-lh) * var(--lv-n, 3));
+}
+
+/* A short window (useClearOfPlayer): the section's name goes first, then lines, whole ones. */
+/* (Whole lines, so no fade over the last.) */
+.lyrics-view.no-section .lv-window {
+  mask-image: none;
+}
+
+.lyrics-view.no-section .lv-section,
+.lyrics-view.no-room {
+  display: none;
 }
 
 .lv-lines.glide {
@@ -1835,7 +1888,7 @@ kbd {
   margin: 0;
   height: var(--lv-lh);
   line-height: var(--lv-lh);
-  font: 400 16px/var(--lv-lh) var(--sans);
+  font: 400 var(--lv-fs)/var(--lv-lh) var(--sans);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1872,8 +1925,8 @@ kbd {
   opacity: 1;
 }
 
-.after-1 .lv-line.lv-now {
-  font-size: 18px;
+.lv-line.lv-now {
+  font-size: var(--lv-fs-now);
 }
 
 .t-section {
@@ -2968,6 +3021,7 @@ button.step-val:hover {
 
 .rail-right .strum-row {
   justify-self: stretch;
+  grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr));
   justify-content: space-between;
 }
 
@@ -2995,7 +3049,7 @@ button.step-val:hover {
 }
 
 .shape-grid.more {
-  /* Only over the last whole row's empty foot (13px), never its words. */
+  /* A short fade, over the last whole row's empty foot. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
@@ -3183,7 +3237,7 @@ button.step-val:hover {
 }
 
 .song-rows.more {
-  /* Only over the last whole row's empty foot (13px), never its words. */
+  /* A short fade, over the last whole row's empty foot. */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
@@ -3193,8 +3247,8 @@ button.step-val:hover {
   display: grid;
   /* Fixed widths after the title: the words column starts at the same x on every row, however many
      views a song has (the views' column is as wide as "chords  full tab"). */
-  grid-template-columns: minmax(0, 1fr) 18ch 128px 52px;
-  column-gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 145px 128px 52px;
+  column-gap: 24px;
 }
 
 .row-note {
@@ -3634,7 +3688,6 @@ button.step-val:hover {
 
 /* "uploaded by …", "another cut": dim, each kept whole on its line. */
 .rec-note {
-  white-space: nowrap;
   font-size: 12px;
 }
 
@@ -3747,7 +3800,7 @@ button.step-val:hover {
 
 /* Each string a column as wide as its move's ‹ +2 › below, the note centred over it. */
 .rt-strings > span:not(.hint-anchor) {
-  width: var(--rt-col, 46px);
+  width: var(--rt-col, 58px);
   text-align: center;
 }
 
@@ -3800,8 +3853,8 @@ button.step-val:hover {
 }
 
 .rt-mini .step {
-  width: 12px;
-  font-size: 13px;
+  width: 18px;
+  font-size: 15px;
 }
 
 .rt-mini .step-val {
@@ -4057,7 +4110,7 @@ button.step-val:hover {
 
 .rt-take {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   height: 30px;
 }
 
@@ -4110,11 +4163,11 @@ button.step-val:hover {
   }
 
   .rt-strings {
-    --rt-col: 40px;
+    --rt-col: 48px;
   }
 
   .rt-mini .step {
-    width: 10px;
+    width: 14px;
   }
 
   .rt-mini .step-val {
@@ -4124,22 +4177,74 @@ button.step-val:hover {
   .rt-key {
     display: none;
   }
+
+  /* What went wrong (or "clipping") has a line of its own under the record row, its room always kept. */
+  .rt-rec {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .rt-problem,
+  .rt-clip {
+    flex: 1 1 100%;
+    min-height: 18px;
+    overflow: visible;
+  }
+}
+
+/* No pointer to hover with: "forget" is simply there. */
+@media (hover: none) {
+  .rt-forget {
+    opacity: 1;
+  }
 }
 
 /* A phone: the words take the page's own left edge (from the playhead most lines lost their end), and
-   the facts go on to a second line rather than ending in "…". */
+   the facts keep to one line. */
 @media (max-width: 640px) {
   .stage .lyrics-view {
     padding-left: 0;
   }
 
-  .lv-line {
-    font-size: 14px;
+  .lyrics-view,
+  .lyrics-view.after-1 {
+    --lv-fs: 14px;
+    --lv-fs-now: 14px;
   }
 
-  .facts {
-    white-space: normal;
-    line-height: 1.6;
+  /* The facts keep to one line, as on a wide screen; what doesn't fit slides in under a finger. */
+  .screen .facts {
+    overflow-x: auto;
+    text-overflow: clip;
+    scrollbar-width: none;
+    padding-right: 14px;
+    word-spacing: -1.5px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+
+  .screen .facts::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phone-hide {
+    display: none;
+  }
+
+  /* Four views beside a longer artist's name. */
+  .song-head {
+    column-gap: 12px;
+  }
+
+  .song-head .views {
+    gap: 12px;
+  }
+
+  .artist {
+    font-size: 15px;
+  }
+
+  .config .views.parts {
+    gap: 11px;
   }
 }
 
