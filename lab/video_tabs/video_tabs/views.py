@@ -34,17 +34,21 @@ def look(F, raw=None):
     return out, lost
 
 
-def fuse(seen, n, ns):
-    """Number each camera's neck with the notes heard while it was on, then finger the whole piece with every hand known."""
+def fuse(seen, n, parts):
+    """Number each camera's neck with the notes heard while it was on, then finger each guitar with every hand known.
+
+    parts: the notes of each guitar heard (usually one). Two guitars vote on the numbering together and are fingered apart, both
+    with the hand on screen: the picture does not say whose it is."""
     hand = np.full((n, 2), np.nan); info = []
     for idx, d in seen:
-        at = {int(f): i for i, f in enumerate(idx)}; own = []
-        for x in ns:
-            i = at.get(int(x["t"] * watch.FPS))
-            if i is not None: own.append(dict(x, t=i / watch.FPS + (x["t"] * watch.FPS) % 1 / watch.FPS))
-        if len(own) < 6: continue
-        R = eye.number_frets(d, own)
+        at = {int(f): i for i, f in enumerate(idx)}; votes = {}; own = []; P = 0
+        for ns in parts:
+            o = [dict(x, t=at[int(x["t"] * watch.FPS)] / watch.FPS + (x["t"] * watch.FPS) % 1 / watch.FPS) for x in ns if int(x["t"] * watch.FPS) in at]
+            if len(o) < 6: continue
+            own += o; P += 1
+            for r in eye.number_frets(d, o): votes.setdefault(tuple(np.round(r[5], 4)), []).append(r)
+        R = sorted(((np.mean([r[0] for r in v]), v[0]) for v in votes.values() if len(v) == P), key=lambda q: q[0])
         if not R: continue
-        h = R[0][6]; hand[idx] = h[:len(idx)]
-        info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in R[0][5]], margin=round(float(R[1][0] - R[0][0]), 2) if len(R) > 1 else None, dots=round(float(R[0][2]), 2), wires=round(float(R[0][1]), 2)))
-    return assign(ns, eye.seer(hand) if info else None), hand, info
+        b = R[0][1]; hand[idx] = b[6][:len(idx)]
+        info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=round(float(R[1][0] - R[0][0]), 2) if len(R) > 1 else None, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
+    return [assign(ns, eye.seer(hand) if info else None) for ns in parts], hand, info

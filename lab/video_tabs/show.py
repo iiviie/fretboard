@@ -1,9 +1,10 @@
 """The clip with tabs scrolling under it: the reference on top, this pipeline below.   show.py <clip> <video>  -> data/show/<clip>.mp4"""
 import sys,json,subprocess,cv2,numpy as np
 from video_tabs.notes import *; from video_tabs.watch import probe
-k,v=sys.argv[1:3]; A=load(DATA/f"ref/{k}.json")["notes"]; B=json.load(open(DATA/f"tab/{k}/tab.json"))["notes"]
+k,v=sys.argv[1:3]; g=sys.argv[3] if len(sys.argv)>3 else None                # a guitar's name: left or right
+A=load(DATA/f"ref/{k}{dict(left='_g1',right='_g2').get(g,'')}.json")["notes"]; B=[n for n in json.load(open(DATA/f"tab/{k}/tab.json"))["notes"] if n.get("guitar")==g]
 hit=lambda n,o:any(abs(n["t"]-x["t"])<=.08 and x["midi"]==n["midi"] for x in o); full=lambda n,o:any(abs(n["t"]-x["t"])<=.08 and x["midi"]==n["midi"] and x["string"]==n["string"] for x in o)
-w,h=probe(v); H=720; Wv=int(w*H/h)//2*2; W=max(1000,Wv); FPS=30; LANE=190; PX=150; X0=260; (DATA/"show").mkdir(exist_ok=True); out=DATA/f"show/{k}.mp4"
+w,h=probe(v); H=720; Wv=int(w*H/h)//2*2; W=max(1000,Wv); FPS=30; LANE=190; PX=150; X0=260; (DATA/"show").mkdir(exist_ok=True); out=DATA/f"show/{k}{"_"+g if g else ""}.mp4"
 r=subprocess.Popen(["ffmpeg","-v","error","-i",v,"-vf",f"fps={FPS},scale={Wv}:{H}","-pix_fmt","bgr24","-f","rawvideo","-"],stdout=subprocess.PIPE)
 o=subprocess.Popen(["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","bgr24","-s",f"{W}x{H+2*LANE}","-r",str(FPS),"-i","-","-i",v,"-map","0:v","-map","1:a?","-c:v","h264_videotoolbox","-b:v","5M","-pix_fmt","yuv420p","-c:a","aac","-shortest",str(out)],stdin=subprocess.PIPE)
 def lane(im,y,name,ns,t,colour):

@@ -7,7 +7,7 @@ both   -> string and fret for every note
 import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as sf
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from video_tabs import ear, watch, views
+from video_tabs import ear, pan, watch, views
 from video_tabs.finger import assign
 from video_tabs.notes import DATA
 
@@ -28,8 +28,10 @@ EAR = Path(__file__).parent / "models/ear-b1.onnx"
 
 
 def hear(wav):
-    y, sr = sf.read(wav); y = y.mean(1) if y.ndim > 1 else y
-    return [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(y.astype("float32"), sr, str(EAR))]
+    """[(guitar's name, notes)]: one guitar, or two when they are panned apart"""
+    y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
+    return [(k, [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(x.astype("float32"), sr, str(EAR))])
+            for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
 
 
 def see(video):
@@ -63,16 +65,18 @@ def main():
         z = time.time(); r = f(*x); took[k] = round(time.time() - z, 1); return r
     with ThreadPoolExecutor(1) as ex:
         eyes = ex.submit(clock, "video", see, a.video); g = Path(a.guitar) if a.guitar else clock("split", isolate, a.video, out)
-        ns = clock("pitch", hear, g)
+        heard = clock("pitch", hear, g)
         try: n, seen, lost = eyes.result()
         except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
-    ns, hand, cams = views.fuse(seen, n, [dict(x) for x in ns])
+    done, hand, cams = views.fuse(seen, n, [[dict(x) for x in ns] for _, ns in heard])
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
-    ns = [n for n in ns if n.get("fret") is not None]
-    info = dict(strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
-    (out / "tab.json").write_text(json.dumps(dict(info=info, notes=[pick(n) for n in ns]))); (out / "tab.txt").write_text(text(ns))
-    print(json.dumps(info)); print(text(ns)[:2200])
+    parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
+    notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
+    tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)
+    info = dict(guitars=len(parts), strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
+    (out / "tab.json").write_text(json.dumps(dict(info=info, notes=notes))); (out / "tab.txt").write_text(tab)
+    print(json.dumps(info)); print(tab[:2200])
 
 
 if __name__ == "__main__": main()

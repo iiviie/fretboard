@@ -1,8 +1,8 @@
 import json,pickle
 from look import *; from video_tabs import views; from video_tabs.eye import *; from video_tabs.notes import *
 A=load(DATA/"ref/avivi_g1.json")["notes"]; B=load(DATA/"ref/avivi_g2.json")["notes"]; o=json.load(open(DATA/"tab/avivi/tab.json"))["notes"]
-for nm,r in (("g1",A),("g2",B),("both",sorted(A+B,key=lambda n:n["t"]))):
-    s=score(r,o,span=(r[0]["t"]-.1,r[-1]["off"])); print(nm,"note",s["note"],"8va",s["octave"]["f"],"tab",s["tab"])
+for nm,r,g in (("g1",A,"left"),("g2",B,"right"),("both",sorted(A+B,key=lambda n:n["t"]),None)):
+    s=score(r,[n for n in o if g is None or n.get("guitar",g)==g],span=(r[0]["t"]-.1,r[-1]["off"])); print(nm,"note",s["note"],"8va",s["octave"]["f"],"tab",s["tab"])
 print("frets used g1",np.percentile([n["fret"] for n in A],[0,10,50,90,100]),"g2",np.percentile([n["fret"] for n in B],[0,10,50,90,100]))
 n,seen=pickle.load(open(DATA/"tab/avivi/seen.pkl","rb")); pic=[]
 for (idx,d) in seen:
