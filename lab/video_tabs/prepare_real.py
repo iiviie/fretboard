@@ -49,6 +49,6 @@ if __name__ == "__main__":
         if "gset" in sys.argv:
             N = [n for n in zipfile.ZipFile(D / "guitarset/audio_mono-pickup_mix.zip").namelist() if n.endswith(".wav") and "MACOSX" not in n]; R = list(ex.map(gset, N))
             print("GuitarSet", len(R), "takes", sum(r[1] for r in R), "notes", sum(r[2] for r in R), "s; lag median %.3f, 5-95 %% %.2f %.2f; peak %.1f" % (np.median([r[3] for r in R]), *np.percentile([r[3] for r in R], [5, 95]), np.median([r[4] for r in R])))
-        if "tech" in sys.argv:
-            for z in sorted((D / "guitar-techs").glob("P[12]_*.zip")): J += [(z, n) for n in zipfile.ZipFile(z).namelist() if n.endswith(".mid") and "MACOSX" not in n and not any(w in n for w in ("Bend", "Harmonics"))]
+        if "tech" in sys.argv or "chords" in sys.argv:
+            for z in sorted((D / "guitar-techs").glob("P[12]_chords.zip" if "chords" in sys.argv else "P[12]_*.zip")): J += [(z, n) for n in zipfile.ZipFile(z).namelist() if n.endswith(".mid") and "MACOSX" not in n and not any(w in n for w in ("Bend", "Harmonics"))]
             for r in ex.map(tech, J): print(*r)

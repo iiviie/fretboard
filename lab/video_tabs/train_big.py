@@ -52,9 +52,9 @@ def check(net, dev, ths=(.2, .3, .4)):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("out"); p.add_argument("steps", type=int); p.add_argument("sets", nargs="+"); p.add_argument("--init", default=str(Path.home() / "datasets/models/riley/guitar-gaps.pth")); p.add_argument("--lr", type=float, default=1e-4)
-    p.add_argument("--bs", type=int, default=4); p.add_argument("--sec", type=float, default=8.); p.add_argument("--every", type=int, default=250); p.add_argument("--nocheck", action="store_true"); a = p.parse_args(); torch.manual_seed(0)
+    p.add_argument("--bs", type=int, default=4); p.add_argument("--sec", type=float, default=8.); p.add_argument("--every", type=int, default=250); p.add_argument("--nocheck", action="store_true"); p.add_argument("--part", default="onset", choices=["onset", "all"]); a = p.parse_args(); torch.manual_seed(0)
     data = Data(a.sets, a.sec); net = big.load(a.init, D); net.train()
-    for m in (net.velocity_model, net.reg_offset_model): m.requires_grad_(False)
+    for m in [net.velocity_model, net.reg_offset_model] + ([net.frame_model, net.frame_gru, net.frame_fc, net.bn0] if a.part == "onset" else []): m.requires_grad_(False)
     def settle():  # batch norms keep what the piano and guitar corpora taught them
         for m in net.modules():
             if isinstance(m, (torch.nn.BatchNorm2d, torch.nn.BatchNorm1d)): m.eval()
@@ -70,9 +70,15 @@ if __name__ == "__main__":
         y, O, N, W = (torch.tensor(z, device=D) for z in q.get())
         with torch.no_grad():
             x = net.mel(y); e = F.interpolate(torch.randn(len(y), 1, 8, device=D) * 3.5, 229, mode="linear", align_corners=True); x = torch.maximum(x + e, x.amax((1, 2), keepdim=True) - torch.rand(len(y), 1, 1, device=D) * 45 - 55 + torch.randn_like(x) * 2)
-        on, fr = net(mel=x); w = W[..., None]; T = min(on.shape[1], O.shape[1])
+        w = W[..., None]
+        if a.part == "all": on, fr = net(mel=x)
+        else:
+            z = net.bn0(x.transpose(1, 2)[..., None])[..., 0].transpose(1, 2)[:, None]; on = net.reg_onset_model(z)
+            with torch.no_grad(): v = net.velocity_model(z)
+            z, _ = net.reg_onset_gru(torch.cat([on, (on + 1e-6) ** .5 * v], 2)); on = torch.sigmoid(net.reg_onset_fc(F.dropout(z, .3))); fr = None
+        T = min(on.shape[1], O.shape[1])
         with torch.autocast(D, enabled=False):
-            l = (F.binary_cross_entropy(on[:, :T].clamp(1e-6, 1 - 1e-6), O[:, :T], w[:, :T] * (1 + 2 * O[:, :T])) * 1.6 + F.binary_cross_entropy(fr[:, :T].clamp(1e-6, 1 - 1e-6), N[:, :T], w[:, :T].expand_as(N[:, :T])) * .7)
+            l = (F.binary_cross_entropy(on[:, :T].clamp(1e-6, 1 - 1e-6), O[:, :T], w[:, :T] * (1 + 2 * O[:, :T])) * 1.6 + (0 if fr is None else F.binary_cross_entropy(fr[:, :T].clamp(1e-6, 1 - 1e-6), N[:, :T], w[:, :T].expand_as(N[:, :T])) * .7))
         opt.zero_grad(set_to_none=True); l.backward(); torch.nn.utils.clip_grad_norm_(P, 1.); opt.step(); sch.step(); L.append(float(l.detach()) if i % 10 == 0 else np.nan)
         with torch.no_grad():
             k = min(.998, i / (i + 20))

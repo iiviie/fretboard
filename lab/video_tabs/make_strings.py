@@ -54,5 +54,6 @@ if __name__ == "__main__":
             L = labels(q.open(n)); c = cut(y, L, kind, z.name[:2]); A += c
             print(z.name, key, kind, "labels", len(L), "kept", len(c), "tuning %.2f +- %.2f" % (np.mean([x[2] - x[1] for x in c]), np.std([x[2] - x[1] for x in c])) if c else "", flush=True)
     X = np.concatenate([a[5] for a in A]); e = np.cumsum([0] + [len(a[5]) for a in A])
-    np.savez(DATA / "strings.npz", audio=(X * 32000).astype("int16"), edge=e, string=[a[0] for a in A], midi=[a[1] for a in A], pitch=np.array([a[2] for a in A], "float32"), kind=[a[3] for a in A], who=[a[4] for a in A])
+    np.savez(DATA / "strings_new.npz", audio=(X * 32000).astype("int16"), edge=e, string=[a[0] for a in A], midi=[a[1] for a in A], pitch=np.array([a[2] for a in A], "float32"), kind=[a[3] for a in A], who=[a[4] for a in A])
+    (DATA / "strings_new.npz").replace(DATA / "strings.npz")
     print(len(A), "notes", round(len(X) / FS), "s")
