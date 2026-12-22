@@ -103,8 +103,15 @@ Two independent reviewers went through this round's data and scores; what they c
   order is usable.
 - **An exam** (`make_exam.py`, `ladder.py score --exam`): EGSet12, exact labels, never trained or tuned on, every piece through three
   settings of an amp used nowhere else, over reels no training take uses, AAC and the splitter.
-  Starting line: last round's pipeline .795 (clean .871, crunch .797, high gain .716); the three listeners with the big ear
-  untrained .803. Settings come from the dev clips only.
+
+  | exam, notes F | clean | crunch | high gain | mean |
+  |---|---|---|---|---|
+  | last round's pipeline | .871 | .797 | .716 | .795 |
+  | big ear untrained + the two others | .901 | .788 | .720 | .803 |
+  | big ear b2 (trained here on the Mac) + the two others | .905 | .824 | .759 | **.829** |
+
+  Same step on the dev clips: .795 -> .840, heavy distortion .46 -> .69; avivi with both guitars .64 -> .82 (heard, not guessed from
+  the pattern). The mix is the best one on dev; killshot alone went down, .91 -> .83.
 - **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
 - **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
   the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better
