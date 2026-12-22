@@ -65,7 +65,7 @@ def posteriors(y, sr, path):
     return dict(zip((o.name for o in s.get_outputs()), out))
 
 
-def decode(p, on=.6, soft=.5, fr=.35, minlen=.045, again=.12, held=.9, w=0., bend=.5):
+def decode(p, on=.7, soft=.4, fr=.25, minlen=.045, again=.12, held=.8, w=0., bend=.5):
     """An attack or a legato arrival starts a note; it lasts while its pitch stays active.
     A new attack on a pitch that is already sounding must clear a higher bar (`held`): ripple in a held note looks like one.
     w: share of basic-pitch in the onset and note maps (needs p["bp"])."""
@@ -133,4 +133,13 @@ def how(notes, p, bend=.5):
     return out
 
 
-def transcribe(y, sr, path, **k): return decode(posteriors(y, sr, path), **k)
+FUSED = dict(on=.55, held=.8, again=.07, fr=.35, w=.5)  # tuned on dev for ear-b1, like the defaults of decode()
+
+
+def transcribe(y, sr, path, fuse=False, **k):
+    """Notes: t, off, midi, conf, how (pick, hammer, pull, slide, bend) and, for a bend, peak. fuse: average with basic-pitch."""
+    p = posteriors(y, sr, path)
+    if fuse:
+        from . import bp
+        p["bp"] = bp.posteriors(np.clip(np.asarray(y, "float32") / (np.percentile(np.abs(y), 99.8) + 1e-9) * .8, -1, 1), sr); k = {**FUSED, **k}
+    return decode(p, **k)
