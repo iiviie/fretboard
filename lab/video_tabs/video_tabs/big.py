@@ -45,13 +45,15 @@ def load(path, dev="cpu"):
 
 
 @torch.no_grad()
-def posteriors(net, y, sr, sec=10.):
+def posteriors(net, y, sr, sec=10., batch=8):
     """dict(onset, note): [frames, 88] at 100 a second"""
     import librosa
     y = librosa.resample(np.asarray(y, "float32"), orig_sr=sr, target_sr=SR) if sr != SR else np.asarray(y, "float32"); y = y / (np.abs(y).max() + 1e-9); n = int(sec * SR); d = next(net.parameters()).device; T = len(y) // HOP + 1; A, N, W = np.zeros((T, 88), "float32"), np.zeros((T, 88), "float32"), np.zeros((T, 1), "float32") + 1e-9
     w = np.minimum(np.arange(int(sec * FPS) + 1), np.arange(int(sec * FPS) + 1)[::-1])[:, None] / FPS + .02; w = np.minimum(w, 1)
-    for a in range(0, max(1, len(y) - n // 4), n // 2):
-        x = y[a:a + n]; x = np.pad(x, (0, n - len(x))); on, f = net(torch.tensor(x[None], device=d)); i = a // HOP; k = min(T - i, on.shape[1]); A[i:i + k] += w[:k] * on[0, :k].cpu().numpy(); N[i:i + k] += w[:k] * f[0, :k].cpu().numpy(); W[i:i + k] += w[:k]
+    at = list(range(0, max(1, len(y) - n // 4), n // 2)); X = np.stack([np.pad(y[a:a + n], (0, n - len(y[a:a + n]))) for a in at])
+    for b in range(0, len(at), batch):
+        on, f = (z.float().cpu().numpy() for z in net(torch.from_numpy(X[b:b + batch]).to(d)))
+        for a, o, g in zip(at[b:b + batch], on, f): i = a // HOP; k = min(T - i, len(o)); A[i:i + k] += w[:k] * o[:k]; N[i:i + k] += w[:k] * g[:k]; W[i:i + k] += w[:k]
     return dict(onset=A / W, note=N / W)
 
 

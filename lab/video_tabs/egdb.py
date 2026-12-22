@@ -10,7 +10,16 @@ from video_tabs.notes import DATA, OPEN
 D = Path.home() / "datasets/egdb"; AMPS = ("Marshall", "Mesa", "Plexi", "Ftwin", "JCjazz"); T = 30.0; F = int(T * SR) // HOP + 1; SHIFT = 0.
 
 
-def held(): return list(range(10, 241, 10))
+BROKEN = {1, 6, 10, 11, 12, 23, 40, 47, 50, 89, 90, 91}  # labels off the neck or missing; whole() finds the rest
+
+
+def held(): return [i for i in range(10, 241, 10) if whole(i)]
+
+
+@lru_cache(400)
+def whole(i):
+    """nearly every written note is playable where it is written"""
+    n = sum(x.type == "note_on" and x.velocity > 0 for x in mido.MidiFile(D / f"audio_label/{i}.midi")); return i not in BROKEN and n >= 20 and len(label(i)) >= .97 * n
 
 
 @lru_cache(400)
@@ -34,7 +43,7 @@ def take(seed):
     r = np.random.default_rng(seed); H = set(held()); up = float(r.choice([0, 0, 0, -3, -2, -1, 1, 2, 3])) + r.uniform(-.3, .3); k = 2 ** (up / 12); a = "DI" if r.random() < .4 else AMPS[r.integers(5)]; y = np.zeros(int(T * FS * k) + 2000, "float32"); L = []; p = 0
     while p < len(y) - FS:
         i = int(r.integers(1, 241))
-        if i in H: continue
+        if i in H or not whole(i): continue
         q = label(i)
         if not len(q): continue
         x = sound(i, a); s = max(0, int((q[0, 0] - r.uniform(.1, .5)) * FS)) if p or r.random() < .6 else int(r.integers(0, max(1, len(x) - 8 * FS))); x = x[s:]; e = min(len(x), len(y) - p); y[p:p + e] += x[:e] / (np.abs(x).max() + 1e-6)

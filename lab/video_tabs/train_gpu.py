@@ -11,14 +11,16 @@ import egdb
 class Loader(torch.utils.data.IterableDataset):
     def __init__(s, sets, sec, bs): s.a = (sets, sec); s.bs = bs
     def __iter__(s):
-        w = torch.utils.data.get_worker_info(); d = Data(*s.a); r = np.random.default_rng([w.id if w else 0, int(time.time())])
-        while True: yield [torch.from_numpy(z) for z in d.batch(r, s.bs)]
+        w = torch.utils.data.get_worker_info(); r = np.random.default_rng([w.id if w else 0, int(time.time())])
+        while True:  # look again now and then: new takes keep arriving
+            d = Data(*s.a)
+            for _ in range(150): yield [torch.from_numpy(z) for z in d.batch(r, s.bs)]
 
 
 def devset():
     o = []
     for n, i in enumerate(egdb.held()):
-        for a in ("DI", "Marshall", "Mesa") if n % 2 else ("Ftwin", "Plexi", "JCjazz"): q = egdb.label(i); o.append((a, egdb.sound(i, a), [dict(t=float(t), off=float(z), midi=int(m)) for t, z, s, m, v in q], (float(q[0, 0]) - .1, float(q[-1, 1]))))
+        for a in ("DI", "Marshall", "Mesa") if n % 2 else ("Ftwin", "Plexi", "JCjazz"): q = egdb.label(i); o.append((a, egdb.sound(i, a), [dict(t=float(t), off=float(z), midi=int(m), string=int(s)) for t, z, s, m, v in q], (float(q[0, 0]) - .1, float(q[-1, 1]))))
     return o
 
 
