@@ -24,12 +24,12 @@ def isolate(video, out):
     return g
 
 
-EAR = Path(__file__).parent / "models/ear-a2.onnx"; TUNED = dict(on=.6, soft=.5, held=.9, again=.12)      # settings chosen on the dev clips only
+EAR = Path(__file__).parent / "models/ear-b1.onnx"
 
 
 def hear(wav):
     y, sr = sf.read(wav); y = y.mean(1) if y.ndim > 1 else y
-    return [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(y.astype("float32"), sr, str(EAR), **TUNED)]
+    return [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(y.astype("float32"), sr, str(EAR))]
 
 
 def see(video):

@@ -24,7 +24,7 @@ def assign(ns, see=None, nfret=22, w=None, full=False):
             o = [(s, ns[i]["midi"] - OPEN[s]) for s in range(6) if 0 <= ns[i]["midi"] - OPEN[s] <= nfret]
             opts.append(o)
         combos = [[]]
-        for o in opts: combos = [c + [x] for c in combos for x in o if x[0] not in [y[0] for y in c]] or [c + [None] for c in combos]
+        for o in opts: combos = [c + [x] for c in combos for x in o if x[0] not in [y[0] for y in c if y]] or [c + [None] for c in combos]
         combos = combos[:400]
         C = np.zeros((len(P), len(combos)))
         vis = see(ns[g[0]]["t"]) if see else None
