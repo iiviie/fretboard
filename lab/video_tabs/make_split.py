@@ -28,7 +28,7 @@ def backings(exam=False):
 
 def backing(r, B):
     """30 s of stereo band without guitar"""
-    if r.random() < .75 and B:
+    if B and (r.random() < .75 or not SONGS):
         for _ in range(9):
             f = B[r.integers(len(B))]; n = sf.info(f).frames
             if n < 8 * SR: continue

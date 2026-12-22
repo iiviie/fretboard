@@ -1,0 +1,3 @@
+"""weights brought home from Colab (only what changed, half precision) + the public ones here -> data/models/NAME.pth   python join.py FILE.pt NAME [base.pth]"""
+import sys,torch; from pathlib import Path; from video_tabs import big; from video_tabs.notes import DATA
+b=sys.argv[3] if len(sys.argv)>3 else str(Path.home()/"datasets/models/riley/guitar-gaps.pth"); n=big.load(b); s=n.state_dict(); d=torch.load(sys.argv[1],map_location="cpu",weights_only=True); s.update({k:v.float() if v.is_floating_point() else v for k,v in d.items()}); torch.save(s,DATA/f"models/{sys.argv[2]}.pth"); print("saved",sys.argv[2],len(d),"changed tensors")
