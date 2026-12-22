@@ -173,4 +173,5 @@ if __name__ == "__main__":
         if i % a.every == 0 or i == a.steps:
             for t, v in check(ema, dev).items(): print("   th", t, v, flush=True)
             torch.save(dict(net=ema.state_dict(), cfg=net.cfg), DATA / f"models/{a.out}.pt")
+            torch.save(dict(net=ema.state_dict(), cfg=net.cfg), DATA / f"models/{a.out}_{i}.pt")
     ema.eval(); export(ema, DATA / f"models/{a.out}.onnx")
