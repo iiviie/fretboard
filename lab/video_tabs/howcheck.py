@@ -17,10 +17,11 @@ def rows(m):
     for k in ("killshot", "reflections"):
         y, sr, r, sp = clip(k); out["astra"].append(([dict(n, how=sym(n["sym"])) for n in r], ear.transcribe(y, sr, m)))
     return out
-for name, R in rows(sys.argv[1]).items():
-    M, tot, est, f = Counter(), Counter(), Counter(), []
-    for r, n in R:
-        tot.update(x["how"] for x in r); est.update(x["how"] for x in n); f.append(score([dict(x, string=0) for x in r], n)["note"]["f"])
-        for i, j in match(r, n): M[r[i]["how"], n[j]["how"]] += 1
-    print(name, "note F %.3f" % np.mean(f)); K = ["pick", "hammer", "pull", "slide", "bend"]
-    for a in K: print(f"  {a:7s} of {tot[a]:4d} found {sum(M[a, b] for b in K):4d} named", {b: M[a, b] for b in K if M[a, b]}, "| said", est[a])
+if __name__ == "__main__":
+    for name, R in rows(sys.argv[1]).items():
+        M, tot, est, f = Counter(), Counter(), Counter(), []
+        for r, n in R:
+            tot.update(x["how"] for x in r); est.update(x["how"] for x in n); f.append(score([dict(x, string=0) for x in r], n)["note"]["f"])
+            for i, j in match(r, n): M[r[i]["how"], n[j]["how"]] += 1
+        print(name, "note F %.3f" % np.mean(f)); K = ["pick", "hammer", "pull", "slide", "bend"]
+        for a in K: print(f"  {a:7s} of {tot[a]:4d} found {sum(M[a, b] for b in K):4d} named", {b: M[a, b] for b in K if M[a, b]}, "| said", est[a])

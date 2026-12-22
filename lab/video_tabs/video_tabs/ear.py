@@ -122,6 +122,9 @@ def how(notes, p, bend=.5):
             if len(z) >= 3:
                 x = track(C, a + int(z[0]), e, m + tn + 1, 1.2, 2.5) - tn; top = np.nanmax(x) if np.isfinite(x).any() else m
                 if top > m + .4: n.update(how="bend", peak=int(max(m + 1, round(top))))
+        if n["how"] == "pick" and "slide" in p and prev:  # a hammer-on also sounds like an attack: half as much "soft" is enough
+            w = slice(max(0, a - 3), a + 4)
+            if p["soft"][w, m - LOW].max() > max(.3, .5 * p["onset"][w, m - LOW].max()): n["how"] = "legato"
         if n["how"] == "legato":
             n["how"] = "pick" if prev is None else "slide" if "slide" in p and p["slide"][max(0, a - 2):a + 3, m - LOW].max() > .5 * p["soft"][max(0, a - 2):a + 3, m - LOW].max() \
                 else "hammer" if m > prev["midi"] else "pull"
