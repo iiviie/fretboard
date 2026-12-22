@@ -65,7 +65,7 @@ def one(seed, src, B):
     r = np.random.default_rng(seed + 7 * 10 ** 8)
     if src == "real":
         import real
-        g, n, p, m = real.take(seed)
+        g, n, p, m = real.take(seed); n = np.array(n, 'float32').reshape(-1, 7); m = (str(m['style']), str(m['drive']))
     else: g, n, p, m = generated(seed, src == "held")
     g = np.pad(g, (0, max(0, L - len(g))))[:L]
     return mix(r, g, B).astype("float32"), n, p, m, (resample_poly(g, 1, 2) / np.abs(g).max() * 32000).astype("int16")
@@ -74,7 +74,7 @@ def one(seed, src, B):
 def kept(a, g, W=11025):
     """how much of the guitar g is left in the stem a, dB per half second (99 = no guitar there to keep)"""
     k = min(len(a), len(g)) // W; a, g = (z[:k * W].astype("float64").reshape(k, W) for z in (a, g)); G = (g * g).sum(1); s = np.abs((a * g).sum(1)); top = np.percentile(G, 90) + 1e-9
-    r = 20 * np.log10(s / (G + 1e-9) + 1e-9); r[G < top * 1e-4] = 99; return r.astype("float32")
+    r = 20 * np.log10(32000 * s / (G + 1e-9) + 1e-9); r[G < top * 1e-4] = 99; return r.astype("float32")
 
 
 def split(y, d):
