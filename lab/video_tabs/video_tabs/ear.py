@@ -111,6 +111,13 @@ def how(notes, p, bend=.5):
         a, e, m = int(round(n["t"] * FPS)), min(n["e"], len(C)), n["midi"]
         prev = max((q for q in out if q["t"] < n["t"] - .03 and q["off"] > n["t"] - .06 and 0 < abs(q["midi"] - m) <= 12), key=lambda q: (abs(q["midi"] - m) <= 5, q["t"]), default=None)
         if "bend" in p:
+            # a fast bend is first heard a fret or two high; on the way back the bend output lights up on the fret really held
+            z2 = min(e + int(.12 * FPS), len(C))
+            for b in (m - 1, m - 2):
+                if b < LOW: break
+                r = b - LOW; q = np.flatnonzero(p["bend"][a + 2:z2, r] > bend)
+                if len(q) >= 3 and max(p["onset"][a + 3:a + 3 + q[-1], r].max(initial=0), p["soft"][a + 3:a + 3 + q[-1], r].max(initial=0)) < .5:
+                    e2 = a + 3 + int(q[-1]); n["midi"] = m = b; e = max(e, e2); n["off"] = max(n["off"], e2 / FPS); break
             z = np.flatnonzero(p["bend"][a:e, m - LOW] > bend)
             if len(z) >= 3:
                 x = track(C, a + int(z[0]), e, m + tn + 1, 1.2, 2.5) - tn; top = np.nanmax(x) if np.isfinite(x).any() else m

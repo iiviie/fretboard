@@ -108,6 +108,9 @@ def lead(r, T, H, ev, legato, wild):
                 d = int(r.choice([1, 2])); gl = r.uniform(.045, .09)
                 ev.append(dict(t=on - gl, off=on, s=st, m=m - d, kind=PICK, vel=r.uniform(.5, 1), legato=True))
                 kind = int(r.choice([HAMMER, SLIDE])) if f - d > 0 else HAMMER
+            if prev and prev["kind"] != DEAD and "bend" not in prev and prev["m"] - OPEN[prev["s"]] >= 3 and prev["s"] <= 3 and ln > .2 and r.random() < .05 * wild:
+                st, m, f, kind = prev["s"], prev["m"], prev["m"] - OPEN[prev["s"]], PICK  # the same fret again, now bent
+                e = dict(t=on, off=on + ln, s=st, m=m, kind=PICK, vel=r.uniform(.5, 1.1)); bend(r, e, ln); prev["off"] = max(prev["off"], on - r.choice([0, .03])); ev.append(e); continue
             hold = ln * r.choice([1.0, .9, .55], p=[.65, .25, .1])
             e = dict(t=on, off=on + max(hold, .06), s=st, m=m, kind=kind, vel=float(np.clip(r.normal(.8, .2), .25, 1.2)))
             if hold > .16 and f >= 3 and st <= 3 and r.random() < .2 * wild: bend(r, e, hold)

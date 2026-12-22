@@ -116,11 +116,11 @@ def devset():
     import librosa; o = []
     for k in DEV:
         if k.endswith("_di"): continue
-        y, sr, r, sp = clip(k); o.append((group(k), (ear.spectra(ear.level(librosa.resample(y, orig_sr=sr, target_sr=ear.SR))).astype("float16"), r, sp))
+        y, sr, r, sp = clip(k); o.append((group(k), (ear.spectra(ear.level(librosa.resample(y, orig_sr=sr, target_sr=ear.SR)))).astype("float16"), r, sp))
     z = np.load(DATA / "synth/val2/labels.npz"); A = np.load(DATA / "synth/val2/audio.npy", mmap_mode="r")
     for i in range(0, 48, 3):
         r = [dict(t=float(n[0]), off=float(n[1]), midi=int(n[3]), string=int(n[2])) for n in z["notes"][z["take"] == i] if n[4] != 4]
-        if r: o.append(("synth", (ear.spectra(ear.level(A[i].astype("float32") / 32000)).astype("float16"), r, None))
+        if r: o.append(("synth", (ear.spectra(ear.level(A[i].astype("float32") / 32000))).astype("float16"), r, None))
     return o
 
 
