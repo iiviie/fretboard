@@ -30,7 +30,7 @@ EAR = Path(__file__).parent / "models/ear-b1.onnx"
 def hear(wav):
     """[(guitar's name, notes)]: one guitar, or two when they are panned apart"""
     y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
-    return [(k, [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(x.astype("float32"), sr, str(EAR))])
+    return [(k, [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(x.astype("float32"), sr, str(EAR), fuse="auto")])
             for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
 
 

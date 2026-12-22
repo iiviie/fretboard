@@ -1,6 +1,6 @@
 """basic-pitch (Apache-2.0, 230 KB ONNX): onset / note / contour posteriors for a recording."""
 import numpy as np, librosa, onnxruntime as ort
-from .notes import DATA
+from pathlib import Path
 
 SR, HOP, WIN = 22050, 256, 43844
 FPS = SR / HOP
@@ -12,7 +12,7 @@ def posteriors(y, sr):
     global _s
     if _s is None:
         o = ort.SessionOptions(); o.intra_op_num_threads = 3
-        _s = ort.InferenceSession(str(DATA / "nmp.onnx"), o, providers=["CPUExecutionProvider"])
+        _s = ort.InferenceSession(str(Path(__file__).parents[1] / "models/basic-pitch.onnx"), o, providers=["CPUExecutionProvider"])
     if sr != SR: y = librosa.resample(y, orig_sr=sr, target_sr=SR)
     n = len(y); ov = 30 * HOP; step = WIN - ov
     x = np.concatenate([np.zeros(ov // 2, "float32"), y.astype("float32")])

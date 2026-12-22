@@ -137,10 +137,17 @@ def how(notes, p, bend=.5):
 FUSED = dict(on=.55, held=.8, again=.07, fr=.35, w=.5, ring=0.)  # tuned on dev for ear-b1, like the defaults of decode()
 
 
+HEARS = .5  # basic-pitch joins in when its typical certainty about the ear's notes is above this: muted low riffs .33-.38, all else .66 up
+
+
 def transcribe(y, sr, path, fuse=False, **k):
-    """Notes: t, off, midi, conf, how (pick, hammer, pull, slide, bend) and, for a bend, peak. fuse: average with basic-pitch."""
-    p = posteriors(y, sr, path)
+    """Notes: t, off, midi, conf, how (pick, hammer, pull, slide, bend) and, for a bend, peak.
+    fuse: average with basic-pitch; "auto": only when it hears what the ear hears."""
+    p = posteriors(y, sr, path); q = {**p}
     if fuse:
         from . import bp
-        p["bp"] = bp.posteriors(np.clip(np.asarray(y, "float32") / (np.percentile(np.abs(y), 99.8) + 1e-9) * .8, -1, 1), sr); k = {**FUSED, **k}
-    return decode(p, **k)
+        q["bp"] = bp.posteriors(np.clip(np.asarray(y, "float32") / (np.percentile(np.abs(y), 99.8) + 1e-9) * .8, -1, 1), sr)
+    if fuse == "auto":
+        ns = decode(p, **k); h = [q["bp"]["note"][int(n["t"] * FPS):int(n["t"] * FPS) + 8, n["midi"] - 21].max(initial=0) for n in ns]
+        if not h or np.median(h) < HEARS: return ns
+    return decode(q, **({**FUSED, **k} if fuse else k))
