@@ -59,3 +59,37 @@ weights, more steps), so which of them helped isn't known.
 
 Leakage is taken from Cambridge-MT multitracks (r4/cmtx: vocals, drums, bass), not from MUSDB: MUSDB's 12 songs
 on this Mac are all backings of the evaluation mixes. No tab files were used; note patterns are generated.
+
+# Stage 2: ear b1
+
+More legato, bends that start with the attack, sixteenth chugs, stronger separator holes; two more outputs (slide arrivals, and
+"this fret is being bent"); notes carry `how` and bends a `peak`. 4000 takes, warm start a2 -> s1 -> b1, 20 000 steps (2.6 h).
+
+Dev, each method at its own tuned settings:
+
+| method | mean | killshot | reflections | gt_di | gt_amp | gt_mix |
+|---|---|---|---|---|---|---|
+| a2 alone | .837 | .794 | .795 | .880 | .884 | .834 |
+| **b1 alone** | **.859** | .864 | .836 | .883 | .875 | .837 |
+| a2 + basic-pitch | .858 | .844 | .810 | .895 | .894 | .846 |
+| **b1 + basic-pitch** | **.884** | .906 | .872 | .903 | .890 | .850 |
+
+Held-out, second and last read (a2's row is from the first; b1's settings were committed before the read):
+
+| method | mean | zeher_yt | zeher_ig | avivi_g1 | avivi_g2 | gt_di | gt_amp | gt_mix |
+|---|---|---|---|---|---|---|---|---|
+| a2 alone | .717 | .826 | .895 | .539 | .505 | .791 | .786 | .674 |
+| **b1 alone** | **.762** | .874 | .870 | .640 | .584 | .826 | .827 | .711 |
+| a2 + basic-pitch | .712 | .829 | .872 | .452 | .376 | .847 | .843 | .769 |
+| b1 + basic-pitch | .759 | .855 | .887 | .597 | .526 | .845 | .843 | .756 |
+
+Notes:
+- The generator changes were aimed at weaknesses the first held-out read had shown (avivi's riffs, gt_mix), so the second read is
+  not fully blind.
+- Control: the same short run on the old data gave .835 on dev, the new data .839, a2 .838 (same decoder). The new data is no worse;
+  the gain came with the long run.
+- More training is not better. The synthetic score rose to the end (.93 -> .96) while gt_mix fell from about step 4000
+  (threshold .5: .868 -> .824). Step 12 000 was picked on dev out of six checkpoints.
+- `how` against labels on 48 synthetic takes, notes found: hammer 253/291, pull 201/233, slide 249/259, bend 93/97. Against Astra's
+  symbols (killshot, reflections): bend 4/5, slide 31/43, hammer 6/14, pull 1/8; it says "slide" 74 times where Astra writes 46.
+- The defaults of `ear.transcribe` are tuned for b1; with a2 they cost about .01 on dev.
