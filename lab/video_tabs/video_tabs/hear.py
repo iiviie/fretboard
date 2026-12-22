@@ -1,9 +1,10 @@
-"""Several passes over one guitar: three listeners propose, their evidence is weighed, repeats of a riff correct each other.
+"""Several passes over one guitar: three listeners propose, their evidence is weighed against what the clip itself makes plain;
+repeats of a riff can correct each other (`repeat`, off: it only won on a reference that assumes repetition).
 Every note carries `conf`, the pipeline's own belief that it is right; `doubts` are the ones it was least sure about, kept or not."""
 import numpy as np
 from . import ear, judge, riff
 from .notes import DATA
-B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.4, .2, .4), bar=.5)
+B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.4, .2, .4), gain=1.6, bar=.5, rel=.6, held=.15, repeat=0.)
 
 
 def big_posteriors(y, sr, path):
@@ -29,24 +30,25 @@ def evidence(y, sr, weights):
 def weigh(p, w=None, floor=.15, rings=.15, gap=.06):
     """candidates [dict(t, midi, conf)] and the summed note activity"""
     from scipy.ndimage import maximum_filter1d, gaussian_filter1d
-    a, b, g = w or MIX["w"]; A = np.maximum(p["onset"], p["soft"]).astype("float32"); O = gaussian_filter1d(a * A + b * p["bo"].astype("float32") + g * np.minimum(1, 1.6 * p["go"].astype("float32")), .6, axis=0); N = a * p["note"].astype("float32") + b * p["bn"].astype("float32") + g * p["gn"].astype("float32")
+    a, b, g = w or MIX["w"]; A = np.maximum(p["onset"], p["soft"]).astype("float32"); O = gaussian_filter1d(a * A + b * p["bo"].astype("float32") + g * np.minimum(1, MIX["gain"] * p["go"].astype("float32")), .6, axis=0); N = a * p["note"].astype("float32") + b * p["bn"].astype("float32") + g * p["gn"].astype("float32")
     M = maximum_filter1d(O, 2 * int(gap * judge.FPS) + 1, axis=0); T, P = np.nonzero((O >= floor) & (O >= M)); return [dict(t=t / judge.FPS, f=int(t), midi=int(m) + judge.LOW, conf=float(O[t, m])) for t, m in zip(T, P) if N[t:t + 6, m].max(initial=0) >= rings], N
 
 
-def settle(c, bar=None):
-    """belief per candidate after the riff has corrected itself, and which to keep"""
-    if len(c) < 4: return np.array([float(n["conf"] > (bar or MIX["bar"])) for n in c]), [i for i, n in enumerate(c) if n["conf"] > (bar or MIX["bar"])], {}
-    z, step, info = riff.settle([n["t"] for n in c], [n["midi"] for n in c], [n["conf"] for n in c], k=.5, half=16, need=.6, mid=bar or MIX["bar"]); C = [(n["f"], n["midi"] - judge.LOW) for n in c]
-    for n, s, b in zip(c, step, z): n.update(step=int(s), belief=float(b))
-    return z, judge.select(C, z, .5, .06), info
+def settle(c, N):
+    """belief per candidate (0.5 = the bar) and which to keep"""
+    s = np.array([n["conf"] for n in c]); q = s[s > .25]; bar = min(MIX["bar"], MIX["rel"] * np.percentile(q, 75)) if len(q) else MIX["bar"]; C = [(n["f"], n["midi"] - judge.LOW) for n in c]
+    s = s - np.array([MIX["held"] if N[max(0, f - 6):f, m].min(initial=1) > .5 else 0 for f, m in C]) if len(c) else s  # a pitch that never stopped must show a real attack
+    z, step, info = riff.settle([n["t"] for n in c], [n["midi"] for n in c], np.clip(s, .001, 1), k=MIX["repeat"], mid=bar) if len(c) >= 4 else ((s > bar).astype(float), np.zeros(len(c), int), {})
+    for n, st, b in zip(c, step, z): n.update(step=int(st), belief=float(b))
+    return z, judge.select(C, z, .5, .06), dict(info, bar=float(bar))
 
 
-def transcribe(y, sr, weights, w=None, bar=None):
+def transcribe(y, sr, weights):
     """(notes, everything considered, info). Notes: t, off, midi, conf, how"""
-    p = evidence(y, sr, weights); c, N = weigh(p, w); z, K, info = settle(c, bar); out = []; T = len(N); by = {}
+    p = evidence(y, sr, weights); c, N = weigh(p); z, K, info = settle(c, N); out = []; T = len(N); by = {}
     for i in K: by.setdefault(c[i]["midi"], []).append(c[i]["f"])
     for i in K:
         n, m = c[i], c[i]["midi"] - judge.LOW; e = n["f"] + 3; stop = min([f for f in by[n["midi"]] if f > n["f"]], default=T)
         while e < stop and N[e, m] > .28: e += 1
         q = slice(max(0, n["f"] - 3), n["f"] + 4); soft = p["soft"][q, m].max() > p["onset"][q, m].max(); out.append(dict(t=n["t"], off=e / judge.FPS, e=e, midi=n["midi"], conf=float(z[i]), how="legato" if soft and p["go"][q, m].max() < .5 else "pick"))
-    sure = float(np.mean(np.abs(z - .5) > .3)) if len(z) else 0.; info.update(doubtful=float(np.sum(np.abs(z - .5) < .3) / max(1, len(K)))); return ear.how(sorted(out, key=lambda n: n["t"]), p), c, info
+    info.update(doubtful=float(np.sum(np.abs(z - .5) < .3) / max(1, len(K)))); return ear.how(sorted(out, key=lambda n: n["t"]), p), c, info
