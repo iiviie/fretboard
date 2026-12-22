@@ -33,8 +33,8 @@ def hear(wav):
 
 
 def see(video):
-    F = watch.frames(video); y0, y1, x0, x1 = watch.picture_box(F); F, _ = watch.brighten(F[:, y0:y1, x0:x1])
-    return len(F), *views.look(F)
+    F = watch.frames(video); y0, y1, x0, x1 = watch.picture_box(F); raw = F[:, y0:y1, x0:x1]; F, _ = watch.brighten(raw)
+    return len(F), *views.look(F, raw)
 
 
 def text(ns, width=96, per=12):

@@ -1,6 +1,6 @@
 """Video in, "which frets is the hand over" out."""
 import cv2, numpy as np
-from . import watch, neck, frets
+from . import watch, neck, frets, fingers
 from .finger import assign
 
 
@@ -27,7 +27,7 @@ def square_up(g, c, t, hw, half, W=96):
     return best[1:]
 
 
-def study_frames(F, H):
+def study_frames(F, H, raw=None):
     sc = min(1, 900 / max(F.shape[1:3]))
     f = np.stack([cv2.resize(x, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA) for x in F]) if sc < 1 else F
     G = np.stack([cv2.cvtColor(x, cv2.COLOR_BGR2GRAY) for x in f])
@@ -38,6 +38,10 @@ def study_frames(F, H):
     lo, hi = bp[0] - .12 * size, bp[-1] + .12 * size
     box = np.float32([q(lo, -1.15 * hw), q(hi, -1.15 * hw), q(hi, 1.15 * hw), q(lo, 1.15 * hw)])
     M, Q, still = neck.settle(G, i0, box); W = 96; c, t, hw = square_up(still, c, t, hw, half, W)
+    M = np.array(M, float); M, moved, like_ = neck.unslip(G, M, c, t, half, hw)
+    if (moved > .01 * size).mean() > .02:                                # some frames had slipped: the clean neck is worth another look
+        good = np.argsort(-like_)[:max(10, len(M) // 2)]; good = good[::max(1, len(good) // 60)]
+        still = np.median(np.stack([cv2.warpPerspective(G[i], M[i], (G.shape[2], G.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for i in good]), 0).astype("uint8"); c, t, hw = square_up(still, c, t, hw, half, W)
     cut = lambda ii, c, t, hw: np.stack([neck.warp(cv2.warpPerspective(f[i], M[i], (f.shape[2], f.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP), c, t, hw * 1.7, half, W=W) for i in ii])
     slant = 0.0; few = range(0, len(f), max(1, len(f) // 30))
     for _ in range(2):                                                   # fit the strip to the neck: its wires say how wide it is
@@ -47,13 +51,17 @@ def study_frames(F, H):
         c = c + n * (mid - W / 2) * k; t = t + np.arctan(slope * k); hw = float(np.clip(tall * k / 2, .5 * hw, 1.6 * hw))
     u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]])
     # hands' joints: along the neck from its middle in px, and across it (0..W)
-    P = []
-    for m, ts in zip(M, T):
+    P = []; named = []                                                   # named: the same joints kept apart by name, for reading single fingers
+    for m, ts, hs in zip(M, T, H):
         inv = np.linalg.inv(m); row = []
         for h in ts:
             z = cv2.perspectiveTransform(h[None].astype("float32"), inv)[0] - c
             y = (z @ n / (hw * 1.7) + 1) * W / 2; row.append(np.stack([z @ u - slant * (y - W / 2), y], 1))
-        P.append(row)
+        P.append(row); few_ = []
+        for h in (neck.joints(q) for q in hs["hands"] if len(neck.tips(q)) >= 3):
+            z = cv2.perspectiveTransform((h[None, :, :2] * sc).astype("float32"), inv)[0] - c; y = (z @ n / (hw * 1.7) + 1) * W / 2
+            few_.append(np.stack([z @ u - slant * (y - W / 2), y, h[:, 2]], 1))
+        named.append(few_)
     # the final strip is cut from the full-size frames and zoomed until wires and both hands fill it
     near = [np.median(h[:, 0]) for row in P for h in row if -.6 * W < np.median(h[:, 1]) < 1.6 * W]; span = bp[-1] - bp[0]
     ends = [bp[0] - .2 * span, bp[-1] + .2 * span] + ([np.percentile(near, 5), np.percentile(near, 95)] if near else [])
@@ -61,7 +69,7 @@ def study_frames(F, H):
     A = np.vstack([np.float32([[u[0] / zoom, n[0] * 3.4 * hw / W + u[0] * slant, c[0] + u[0] * (left - slant * W / 2) - n[0] * 1.7 * hw], [u[1] / zoom, n[1] * 3.4 * hw / W + u[1] * slant, c[1] + u[1] * (left - slant * W / 2) - n[1] * 1.7 * hw]]), [0, 0, 1]])
     A0 = A.copy();     S = np.stack([cv2.warpPerspective(x, np.diag([fx, fx, 1]) @ m @ A, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
     med = np.median(S[::max(1, len(S) // 60)], 0)
-    for row in P:
+    for row in P + named:
         for h in row: h[:, 0] = (h[:, 0] - left) * zoom
     # second look, zoomed in and upright: small, dark or steeply angled hands are found here that the whole frame hides
     a0, a1 = max(-half, lo - .05 * size), min(half, hi + .05 * size); zh = 4.2 * hw; out_h = 448; k = out_h / (2 * zh); out_w = int(min(1280, (a1 - a0) * k)) // 2 * 2
@@ -69,9 +77,12 @@ def study_frames(F, H):
     for x, m in zip(F, M):
         A = np.float32([[u[0] / k, n[0] / k, c[0] + u[0] * a0 - n[0] * zh], [u[1] / k, n[1] / k, c[1] + u[1] * a0 - n[1] * zh]])
         B = np.diag([fx, fx, 1]) @ m @ np.vstack([A, [0, 0, 1]]); Z.append(cv2.warpPerspective(x, B, (out_w, out_h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP))
-    for row, q2 in zip(P, watch.hands(np.stack(Z))):
+    for row, few_, q2 in zip(P, named, watch.hands(np.stack(Z))):
         for h in q2["hands"]:
             z = neck.tips(h)
+            if len(z) >= 3:                                              # by name, the closer look is kept beside the first
+                j = neck.joints(h); y = ((j[:, 1] / k - zh) / (hw * 1.7) + 1) * W / 2
+                few_.append(np.stack([(j[:, 0] / k + a0 - left - slant * (y - W / 2)) * zoom, y, j[:, 2]], 1))
             if len(z) >= 3:
                 y = ((z[:, 1] / k - zh) / (hw * 1.7) + 1) * W / 2; z = np.stack([(z[:, 0] / k + a0 - left - slant * (y - W / 2)) * zoom, y], 1)
                 if all(abs(np.median(z[:, 0]) - np.median(o[:, 0])) > .05 * size * zoom for o in row): row.append(z)
@@ -82,9 +93,9 @@ def study_frames(F, H):
         if e is None: break
         top, bot = e; yy = np.arange(W, dtype="float32")[:, None]; my = (top + (yy / W - .2) / .6 * (bot - top)).astype("float32"); mx = np.tile(np.arange(L, dtype="float32"), (W, 1))
         bent.append((top, bot)); S = np.stack([cv2.remap(x, mx, my, cv2.INTER_LINEAR) for x in S]); med = np.median(S[::max(1, len(S) // 60)], 0)
-        for row in P:
+        for row in P + named:
             for h in row:
-                i = np.clip(h[:, 0], 0, L - 1).astype(int); h[:, 1] = ((h[:, 1] - top[i]) / (bot - top)[i] * .6 + .2) * W
+                i = np.clip(np.nan_to_num(h[:, 0]), 0, L - 1).astype(int); h[:, 1] = ((h[:, 1] - top[i]) / (bot - top)[i] * .6 + .2) * W
     # where the neck is covered: change against the clean neck, inside the neck's width
     lab = lambda x: cv2.cvtColor(np.clip(x, 0, 255).astype("uint8"), cv2.COLOR_BGR2LAB).astype("float32") * np.float32([.5, 1.6, 1.6])
     low, top_ = int(W * .22), int(W * .8); back = lab(med); LS = np.stack([lab(x) for x in S]); D = np.linalg.norm(LS - back, axis=3)
@@ -96,9 +107,14 @@ def study_frames(F, H):
     if len(skin) > 60:
         skin = np.array(skin); mid = np.median(skin, 0); wide = 1.5 * np.median(np.abs(skin - mid), 0) + 4
         like = np.exp(-.5 * (((LS - mid) / (2 * wide)) ** 2).sum(3)); D = D * (.25 + .75 * like)
+    touch = np.stack([cv2.resize(cv2.GaussianBlur(x.astype("float32"), (0, 0), 1.2), (L // 2, W // 2), interpolation=cv2.INTER_AREA) for x in D]).clip(0, 255).astype("uint8")
     D = np.stack([cv2.GaussianBlur(x, (0, 0), 3) for x in D[:, low:top_]])
     cover = np.percentile(D, 80, axis=1).astype("float32"); cover = cv2.GaussianBlur(cover, (0, 0), 3, sigmaY=.6)
-    return dict(strip=med.astype("uint8"), joints=P, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A0, fx=fx, L=L, bent=bent, frame=G.shape[1:]))
+    d = dict(slipped=moved, likeness=like_, strip=med.astype("uint8"), joints=P, named=named, touch=touch, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A0, fx=fx, L=L, bent=bent, frame=G.shape[1:]))
+    d["fingers"], _ = fingers.find(F if raw is None else raw, d, fx)       # the untouched picture: brightening hides hands from the detector
+    lost = like_ < np.median(like_) - .15                                # the neck itself is uncertain there: say nothing rather than something wrong
+    d["old"] = d["joints"]; d["joints"] = [[] if lost[i] else [h[:7, :2][np.isfinite(h[:7, 0])] for h in hs] for i, hs in enumerate(d["fingers"])]
+    return d
 
 
 SCALE, HOVER = 648.0, 8.0                                               # mm: string length of a common guitar; fingertips and their next joints, on average, above the board

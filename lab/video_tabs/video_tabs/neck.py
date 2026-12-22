@@ -93,8 +93,16 @@ def ladder(b, lo=5, hi=150, beat=0.0):
     return best[0], np.array(out[::-1])
 
 
+JOINTS = ("indexTip", "middleTip", "ringTip", "littleTip", "indexDIP", "indexPIP", "middlePIP", "ringPIP", "littlePIP")
+
+
 def tips(hand):
-    p = hand["pts"]; return np.array([p[x][:2] for x in ("indexTip", "middleTip", "ringTip", "littleTip", "indexDIP", "indexPIP", "middlePIP") if x in p])
+    p = hand["pts"]; return np.array([p[x][:2] for x in JOINTS[:7] if x in p])
+
+
+def joints(hand):
+    """Every joint by name: [9, 3] x, y, confidence; nan where not seen. In the order of JOINTS."""
+    p = hand["pts"]; return np.array([p.get(x, [np.nan] * 3) for x in JOINTS], float)
 
 
 def search(g, centres, angles=None, wide=(.02, .035, .055), n=7):
@@ -241,3 +249,70 @@ def clean(F, M, c, t, hw, half, sel, W=96, shear=0.0):
         im = cv2.warpPerspective(F[i], M[i], (F.shape[2], F.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         S.append(warp(im, c, t, hw, half, W=W, shear=shear))
     return np.median(np.stack(S), 0).astype("uint8")
+
+
+def unslip(G, M, c, t, half, hw, reach=.16, rounds=2):
+    """One fret looks like the next, so a tracker can lock on a fret too far and stay there. Every frame is tried shifted
+    and stretched along the neck; nut, inlays and body, seen over the whole strip, say which is right. Returns M, moved."""
+    from concurrent.futures import ThreadPoolExecutor
+    L, W, nb = 480, 32, 16; k = 2 * half / L; u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); w = 1.9 * hw
+    A = np.float64([[u[0] * k, n[0] * 2 * w / W, c[0] - u[0] * half - n[0] * w], [u[1] * k, n[1] * 2 * w / W, c[1] - u[1] * half - n[1] * w], [0, 0, 1]])
+    def strip(i, a=1.0, b=0.0):
+        T = np.float64([[a, 0, b + L / 2 * (1 - a)], [0, 1, 0], [0, 0, 1]])
+        return cv2.warpPerspective(G[i], M[i] @ A @ T, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    def blocks(s):
+        s = cv2.GaussianBlur(s.astype("float32"), (0, 0), 1.0); b = s.reshape(W, nb, -1).transpose(1, 0, 2).reshape(nb, -1); b = b - b.mean(1, keepdims=True); sd = np.linalg.norm(b, axis=1)
+        return b / (sd[:, None] + 60), sd
+    def alike(x, ref):                                                   # the best two thirds: a hand hides the rest
+        q = np.sort((x[0] * ref[0]).sum(1)[ref[1] > 90]); return q[len(q) // 3:].mean() if len(q) > 4 else 0.0
+    some = np.linspace(0, len(M) - 1, min(40, len(M))).astype(int); B = [blocks(strip(i)) for i in some]
+    ref = B[int(np.argmax([np.median([alike(x, y) for x in B]) for y in B]))]; steps = np.arange(-reach * L, reach * L + 1, 6)
+    M0 = np.array(M, float); move = np.zeros((len(M), 2)); move[:, 0] = 1
+    for r in range(rounds):
+        def best(i):
+            f = lambda a, b: alike(blocks(strip(i, a, b)), ref)
+            here = f(1.0, 0.0); T = [(f(a, b), a, b) for a in (.93, 1.0, 1.07) for b in steps]; q, a, b = max(T)
+            q, a, b = max((f(a + da, b + db), a + da, b + db) for da in (-.035, 0, .035) for db in (-4, -2, 0, 2, 4))
+            return (a, b, q) if q > here + .06 else (1.0, 0.0, here)
+        with ThreadPoolExecutor(6) as ex: R = np.array(list(ex.map(best, range(len(M)))))
+        for i, (a, b, _) in enumerate(R):
+            if a != 1 or b: M[i] = M[i] @ A @ np.float64([[a, 0, b + L / 2 * (1 - a)], [0, 1, 0], [0, 0, 1]]) @ np.linalg.inv(A)
+        good = np.argsort(-R[:, 2])[:max(10, len(M) // 2)]; ref = blocks(np.median(np.stack([strip(i) for i in good[::max(1, len(good) // 60)]]), 0))
+        if r == 0: moved = np.abs(R[:, 1]) * k
+    # frames that still fit badly are seen from another angle: a full perspective fit, begun from several frets
+    clean = cv2.GaussianBlur(np.median(np.stack([strip(i) for i in good[::max(1, len(good) // 60)]]), 0).astype("float32"), (0, 0), 1.0); score = np.array([alike(blocks(strip(i)), ref) for i in range(len(M))])
+    def again(i):
+        top, keep = score[i], None
+        for b in (0, -40, -20, 20, 40):
+            for lean in (0, -.03, .03):
+                H = np.float32([[1, 0, b], [lean, 1, -lean * L / 2], [0, 0, 1]])
+                # fit in picture space: cut with the current guess, refine, cut again
+                for _ in range(2):
+                    now = cv2.warpPerspective(G[i], M[i] @ A @ H.astype("float64"), (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+                    try: _, D = cv2.findTransformECC(clean, now.astype("float32"), np.eye(3, dtype="float32"), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 25, 1e-4), None, 5)
+                    except cv2.error: break
+                    H = H @ D; H = H / H[2, 2]
+                if not (.75 < H[0, 0] < 1.3 and abs(H[1, 0]) < .08 and abs(H[2, 0]) * L < .35 and .6 < H[1, 1] < 1.6): continue
+                q = alike(blocks(cv2.warpPerspective(G[i], M[i] @ A @ H.astype("float64"), (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)), ref)
+                if q > top + .04: top, keep = q, H.astype("float64")
+        return top, keep
+    line = np.median(score) - .05; bad = np.flatnonzero(score < line)
+    with ThreadPoolExecutor(6) as ex:
+        for i, (q, H) in zip(bad, ex.map(again, bad)):
+            if H is not None: M[i] = M[i] @ A @ H @ np.linalg.inv(A); moved[i] = max(moved[i], abs(H[0, 2]) * k); score[i] = q
+    # and from the next frame that fits well: a tenth of a second is too short for the neck to move a fret
+    sure = score >= line; far = np.array([np.abs(np.flatnonzero(sure) - i).min() if sure.any() else 99 for i in range(len(M))])
+    for i in sorted(np.flatnonzero(~sure), key=lambda i: far[i]):
+        for j in (i - 1, i + 1):
+            if not (0 <= j < len(M) and sure[j]): continue
+            H = np.eye(3)
+            for _ in range(3):
+                now = cv2.warpPerspective(G[i], M[j] @ A @ H, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32")
+                like = cv2.GaussianBlur(cv2.warpPerspective(G[j], M[j] @ A, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32"), (0, 0), 1.0)
+                try: _, D = cv2.findTransformECC(like, now, np.eye(3, dtype="float32"), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-4), None, 5)
+                except cv2.error: break
+                H = H @ D; H = H / H[2, 2]
+            if abs(H[0, 2]) > 40 or not .8 < H[0, 0] < 1.25: continue
+            q = alike(blocks(cv2.warpPerspective(G[i], M[j] @ A @ H, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)), ref)
+            if q > score[i] + .02: M[i] = M[j] @ A @ H @ np.linalg.inv(A); score[i] = max(q, score[i]); sure[i] = True
+    return M, moved, score

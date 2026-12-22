@@ -24,12 +24,12 @@ def cameras(F, near=.5, least=15):
     return sorted([r for r in R if len(r) >= least], key=len, reverse=True)
 
 
-def look(F):
+def look(F, raw=None):
     """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed."""
     out, lost = [], []
     for idx in cameras(F):
         f = F[idx]
-        try: out.append((idx, eye.study_frames(f, watch.hands(f))))
+        try: out.append((idx, eye.study_frames(f, watch.hands(f), None if raw is None else raw[idx])))
         except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
     return out, lost
 

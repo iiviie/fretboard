@@ -36,9 +36,13 @@ def brighten(F):
     return (255 * (np.arange(256) / 255) ** g).astype("uint8")[F], g
 
 
-def hands(F, fps=FPS):
+def ready():
     if not BIN.exists():
         subprocess.run(["swiftc", "-suppress-warnings", "-O", str(ROOT / "native/hands.swift"), "-o", str(BIN)], check=True)
+
+
+def hands(F, fps=FPS):
+    ready()
     n, h, w, _ = F.shape
     bgra = np.concatenate([F, np.full((n, h, w, 1), 255, "uint8")], 3)
     o = subprocess.run([str(BIN), str(w), str(h), str(fps)], input=bgra.tobytes(), capture_output=True, check=True).stdout
