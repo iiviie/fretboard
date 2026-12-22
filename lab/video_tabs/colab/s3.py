@@ -1,0 +1,2 @@
+import subprocess,re,os
+s=open("/content/train.log").read(); L=[l for l in s.splitlines() if re.search(r"\d loss|th 0\.|Error|Traceback|out of mem",l)]; print("\n".join(L[-9:])); m=sorted((int(f.split("_")[1][:-4]) for f in os.listdir("/content/lab/data/models") if f.startswith("g2_")),reverse=True); print("STEP",*[f"{x} checked" for x in m[:3]] or ["none"]); print(open("/content/lab/amped.log").read().splitlines()[-1])

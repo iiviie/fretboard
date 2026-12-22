@@ -96,6 +96,9 @@ Two independent reviewers went through this round's data and scores; what they c
 
   Most of it is one clip, avivi, whose reference Astra wrote as a pattern pasted five times, which rewards reasoning about
   repeats. On the four clips with exact truth the bars give +.007 (Haiku), +.003 (Sonnet), +.010 (Opus): a few notes, one run.
+  **On the exam, with exact labels** (12 clips, one per piece, the current pipeline's drafts, `finish.py`): draft .818, Haiku .826 (45 right
+  changes, 14 wrong), Sonnet .822 (24/7), Opus .831 (54/10). So the gain is real but small, and Haiku gets more than half of it for about
+  a fourteenth of the price.
 - **Riffs that correct themselves** (`video_tabs/riff.py`) take that same clip from .68 to .79 without any model, for the same reason, and
   do nothing for exact clips (.872 -> .870). So it is off by default.
 - **It knows when it is unsure** (`exp_sure.py`): its own expectation ranks the clips as their true scores do (rank correlation
