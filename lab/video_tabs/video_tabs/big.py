@@ -16,7 +16,8 @@ class Tower(nn.Module):
         s.fc5 = nn.Linear(1792, 768, bias=False); s.bn5 = nn.BatchNorm1d(768); s.gru = nn.GRU(768, 256, 2, batch_first=True, bidirectional=True); s.fc = nn.Linear(512, n)
     def forward(s, x):
         for i, b in enumerate((s.conv_block1, s.conv_block2, s.conv_block3, s.conv_block4)): x = F.dropout(b(x), .2, s.training)
-        x = x.transpose(1, 2).flatten(2); x = F.relu(s.bn5(s.fc5(x).transpose(1, 2)).transpose(1, 2)); x, _ = s.gru(F.dropout(x, .5, s.training)); return torch.sigmoid(s.fc(F.dropout(x, .5, s.training)))
+        with torch.autocast(x.device.type, enabled=False):  # half precision is for the convolutions only
+            x = x.float().transpose(1, 2).flatten(2); x = F.relu(s.bn5(s.fc5(x).transpose(1, 2)).transpose(1, 2)); x, _ = s.gru(F.dropout(x, .5, s.training)); return torch.sigmoid(s.fc(F.dropout(x, .5, s.training)))
 
 
 class Mel(nn.Module):
@@ -33,8 +34,9 @@ class Big(nn.Module):
     def forward(s, y=None, mel=None):
         x = s.mel(y) if mel is None else mel; x = s.bn0(x.transpose(1, 2)[..., None])[..., 0].transpose(1, 2)[:, None]
         f, on, off, v = s.frame_model(x), s.reg_onset_model(x), s.reg_offset_model(x), s.velocity_model(x)
-        z, _ = s.reg_onset_gru(torch.cat([on, (on ** .5) * v.detach()], 2)); on = torch.sigmoid(s.reg_onset_fc(F.dropout(z, .5, s.training)))
-        z, _ = s.frame_gru(torch.cat([f, on.detach(), off.detach()], 2)); return on, torch.sigmoid(s.frame_fc(F.dropout(z, .5, s.training)))
+        with torch.autocast(x.device.type, enabled=False):
+            z, _ = s.reg_onset_gru(torch.cat([on, ((on + 1e-6) ** .5) * v.detach()], 2)); on = torch.sigmoid(s.reg_onset_fc(F.dropout(z, .3, s.training)))
+            z, _ = s.frame_gru(torch.cat([f, on.detach(), off.detach()], 2)); return on, torch.sigmoid(s.frame_fc(F.dropout(z, .3, s.training)))
 
 
 def load(path, dev="cpu"):

@@ -3,19 +3,18 @@ python finish.py sheet SUFFIX OUTDIR clip...            blind bar sheets A.txt, 
 python finish.py score SUFFIX OUTDIR answers.json       fixed / spoiled per model"""
 import sys,json,pickle,warnings; warnings.simplefilter("ignore"); import numpy as np
 from pathlib import Path
-from video_tabs import judge,riff; from video_tabs.notes import *; from exp_three import fuse; import bars
-W=(.4,.2,.4)
+from video_tabs import judge,hear; from video_tabs.notes import *; import bars
 def evidence(k,suf):
-    d=pickle.load(open(DATA/f"judge/three{suf}_{k}.pkl","rb")); p={q:v.astype("float32") for q,v in d["p"].items()}; c=[n for n in fuse(p,W,.2,.15) if d["span"][0]<=n["t"]<=d["span"][1]]; N=np.maximum(p["note"],p["gn"]); z,_,info=riff.settle([n["t"] for n in c],[n["midi"] for n in c],[n["conf"] for n in c],k=.5,half=16,need=.6,mid=.5)
-    C=[(int(round(n["t"]*judge.FPS)),n["midi"]-judge.LOW) for n in c]; K=set(judge.select(C,z,.5,.06))
-    for i,(n,(t,m)) in enumerate(zip(c,C)): n.update(id=i,raw=n["conf"],conf=float(z[i]),draft=i in K,rang=int(99*N[max(0,t-6):max(1,t-1),m].min()))
-    return c,d,C,info
+    """the pipeline's own draft (hear.py) and everything it considered"""
+    d=pickle.load(open(DATA/f"judge/three{suf}_{k}.pkl","rb")); p={q:v.astype("float32") for q,v in d["p"].items()}; c,N=hear.weigh(p); c=[n for n in c if d["span"][0]<=n["t"]<=d["span"][1]]; z,K,info=hear.settle(c,N); K=set(K); keep=[i for i in range(len(c)) if z[i]>.12 or i in K]; R=np.maximum(p["note"],p["gn"]); o=[]
+    for j,i in enumerate(keep): n=c[i]; o.append(dict(n,id=j,raw=n["conf"],conf=float(z[i]),draft=i in K,rang=int(99*R[max(0,n["f"]-6):max(1,n["f"]-1),n["midi"]-judge.LOW].min())))
+    return o,d,[(n["f"],n["midi"]-judge.LOW) for n in o],info
 if __name__=="__main__":
     how,suf,out=sys.argv[1],sys.argv[2],Path(sys.argv[3]); out.mkdir(parents=True,exist_ok=True)
     if how=="sheet":
         key={}
         for a,k in zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ",sys.argv[4:]):
-            c,d,C,i=evidence(k,suf); (out/f"{a}.txt").write_text(bars.text(c)); key[a]=k; print(a,k,len(c),"candidates, draft",sum(n["draft"] for n in c),"repeat %.2f"%i["repeat"],len((out/f"{a}.txt").read_text()),"chars")
+            c,d,C,i=evidence(k,suf); (out/f"{a}.txt").write_text(bars.text(c)); key[a]=k; print(a,k,len(c),"candidates, draft",sum(n["draft"] for n in c),len((out/f"{a}.txt").read_text()),"chars")
         (out.parent/f"{out.name}_key.json").write_text(json.dumps(key))
     else:
         key=json.loads((out.parent/f"{out.name}_key.json").read_text()); A=json.loads(Path(sys.argv[4]).read_text()); E={a:evidence(k,suf) for a,k in key.items()}
