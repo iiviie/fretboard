@@ -1,6 +1,6 @@
 """One table for every method. dev = killshot, reflections, gt01-06; test = the rest (only for a final candidate).
 
-    python evaluate.py bp salience model:models/x.onnx [--test]
+    python evaluate.py bp salience model:models/x.onnx fused:models/x.onnx [--test]
 """
 import sys, numpy as np, soundfile as sf
 from concurrent.futures import ProcessPoolExecutor
@@ -36,7 +36,7 @@ def one(a):
     elif m == "salience": n = salience(y, sr)
     else:
         from video_tabs import ear
-        n = ear.transcribe(y, sr, m.split(":", 1)[1])
+        n = ear.transcribe(y, sr, m.split(":", 1)[1], fuse=m.startswith("fused"))
     return score(r, n, span=sp)
 
 
