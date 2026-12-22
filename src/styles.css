@@ -4110,7 +4110,7 @@ button.step-val:hover {
 
 .rt-take {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   height: 30px;
 }
 
