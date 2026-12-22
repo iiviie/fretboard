@@ -964,7 +964,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       <div className="strum">
         <span className="label">strum</span>
         <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
-        <button className="strum-row" onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
+        <button className="strum-row" style={{ '--n': Math.min(16, pattern.strokes.length) } as React.CSSProperties} onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
           {pattern.strokes.map((s, i) => (
             <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
               <b>{ARROW[s]}</b>

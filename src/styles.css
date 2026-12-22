@@ -396,6 +396,8 @@ kbd {
 .row-title {
   font: 500 16px var(--sans);
   letter-spacing: -0.01em;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .row-main:hover .row-title {
@@ -806,10 +808,11 @@ kbd {
   justify-self: start;
 }
 
-/* A stroke is 20px wide, less when a long pattern (sixteen of them) has less room: never cut. */
+/* A stroke is 20px wide, less when a long pattern has less room: never cut. Sixteen to a line (two bars take two). */
 .strum-row {
-  display: flex;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 8), minmax(0, 20px));
+  gap: 6px 1px;
   min-width: 0;
   max-width: 100%;
 }
@@ -818,8 +821,6 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: 0 1 auto;
-  width: 20px;
   min-width: 0;
 }
 
@@ -1652,6 +1653,11 @@ kbd {
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.screen-top .strum .strum-row {
+  /* As wide as its strokes at full size, giving way to the words beside it. */
+  flex: 0 1 calc(var(--n, 8) * 21px);
 }
 
 .screen-top .strum .strum-name {
@@ -3015,6 +3021,7 @@ button.step-val:hover {
 
 .rail-right .strum-row {
   justify-self: stretch;
+  grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr));
   justify-content: space-between;
 }
 
@@ -3240,7 +3247,7 @@ button.step-val:hover {
   display: grid;
   /* Fixed widths after the title: the words column starts at the same x on every row, however many
      views a song has (the views' column is as wide as "chords  full tab"). */
-  grid-template-columns: minmax(0, 1fr) 18ch 128px 52px;
+  grid-template-columns: minmax(0, 1fr) 145px 128px 52px;
   column-gap: 24px;
 }
 

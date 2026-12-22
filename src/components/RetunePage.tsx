@@ -367,7 +367,9 @@ export default function RetunePage() {
       }
       if (wav) ({ samples, sampleRate } = readWavMono(bytes));
       else {
-        const buf = await getCtx().decodeAudioData(bytes.buffer.slice(0));
+        const buf = await getCtx()
+          .decodeAudioData(bytes.buffer.slice(0))
+          .catch(() => Promise.reject(new Error('this browser can’t read it as audio')));
         sampleRate = buf.sampleRate;
         samples = new Float32Array(buf.length);
         for (let c = 0; c < buf.numberOfChannels; c++) {
