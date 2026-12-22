@@ -75,6 +75,37 @@ or avivi clips, but its second round of training data aimed at weaknesses first 
 
 Weakest link now: the notes. A perfect hand position would not score higher than the one seen.
 
+### Fourth round (2026-12-23): hearing is not the problem, judging is
+
+- **85-99 % of the missed notes were already heard**, below the bar (`exp_cands.py`). What is missing is the judgement which faint
+  notes are real. Everything in this round is about that.
+- **The splitter as a critic.** Put a generated guitar into a band and split it again: our waveguide strings were erased (-54 to
+  -73 dB), so the ear had been trained on something that is not a guitar. Real recorded notes playing generated riffs
+  (`video_tabs/sampler.py`) and real players through random amps (`real.py`) survive. Training takes now come from those, part of
+  them really split (`make_split.py`), most just amped (`make_amped.py`, an hour of labelled audio in 28 s).
+- **Riffs correct themselves** (`video_tabs/riff.py`). Find the pulse, lay the clip on it, judge every note together with the same
+  cell of the passages most like it, repeat four times. No model: avivi guitar 1 .68 -> .79. Where nothing repeats, nothing moves.
+- **Stacked bars make cheap models good** (`bars.py`, `handover.py`). Nine blind clips, text only, one run each:
+
+  | finishes the draft (.801) | flat list of notes | bars stacked, repeats in columns | about, per clip |
+  |---|---|---|---|
+  | Haiku 5.5 | .802 | .823 | $0.006 |
+  | Sonnet 5.6 | .816 | .826 | $0.02 |
+  | Opus 5.6 | .825 | .834 | $0.08 |
+
+  Most of the gain is on avivi, whose reference Astra also wrote by reasoning about the riff; on the four clips with exact truth it
+  is +.006 (Haiku) to +.009 (Opus). Guards on the evidence don't help: the models' own judgement is better.
+- **It knows when it is unsure** (`exp_sure.py`): its own expectation ranks the clips as their true scores do (rank correlation
+  .78), and of the notes it believes at .9 or more 94 % are right. Only the rest needs a second opinion.
+- **An exam** (`make_exam.py`, `ladder.py --exam`): EGSet12, exact labels, never trained or tuned on, through an amp chain used
+  nowhere else, a reel's backing, AAC and the splitter. Last round's pipeline: clean .93, crunch .75, high gain .65, mean .78.
+  The big ear (Kong's network, Riley's guitar weights, `video_tabs/big.py`) helped on Astra's clips and *lost* here (.70)
+  before it was trained on distortion: a warning about judging by Astra's clips alone.
+- **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes, the hand's logic alone .45-.59, our own
+  small listener (`strings.py`) .51. With a hand in view the camera is far better (.93), so this is for clips without one.
+- Astra's `reflections` tab leaves out notes that come back identically in both passes with all listeners sure, so that clip
+  has a ceiling below 1.
+
 ## References, never mixed up
 
 - `gtNN`: Guitar-TECHS player 3, per-string MIDI pickup. Truth.
