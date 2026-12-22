@@ -1854,12 +1854,23 @@ kbd {
 
 .lv-window {
   overflow: hidden;
-  height: calc(var(--lv-lh) * 4);
+  height: calc(var(--lv-lh) * var(--lv-n, 4));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
 
 .after-1 .lv-window {
-  height: calc(var(--lv-lh) * 3);
+  height: calc(var(--lv-lh) * var(--lv-n, 3));
+}
+
+/* A short window (useClearOfPlayer): the section's name goes first, then lines, whole ones. */
+/* (Whole lines, so no fade over the last.) */
+.lyrics-view.no-section .lv-window {
+  mask-image: none;
+}
+
+.lyrics-view.no-section .lv-section,
+.lyrics-view.no-room {
+  display: none;
 }
 
 .lv-lines.glide {

@@ -1922,6 +1922,42 @@ function Rhythm({ e, x, next, top }: { e: ScoreEvent; x: number; next?: { e: Sco
  * already reach every part by keyboard).
  */
 /**
+ * Under the tape in a short window the words show what fits above the player, in whole lines: first
+ * their section's name goes (the player says it), then lines, the one being sung last. With no room
+ * for one, the tape's own words lane is what's left.
+ */
+function useClearOfPlayer(view: RefObject<HTMLElement>, after: number) {
+  useLayoutEffect(() => {
+    const el = view.current;
+    const player = el?.closest('.center')?.querySelector('.player');
+    if (!el || !player || !el.closest('.stage')) return;
+    const all = after + 2;
+    const say = (lines: number, section: boolean) => {
+      el.style.setProperty('--lv-n', String(lines));
+      el.style.setProperty('--lv-before', lines > 2 ? '1' : '0');
+      el.classList.toggle('no-section', !section);
+      el.classList.toggle('no-room', lines < 1);
+    };
+    const over = () => el.getBoundingClientRect().bottom + 6 > player.getBoundingClientRect().top;
+    const fit = () => {
+      say(all, true);
+      if (!over()) return;
+      for (let n = all; n >= 1; n--) {
+        say(n, false);
+        if (!over()) return;
+      }
+      say(0, false);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.closest('.center')!);
+    const tape = el.closest('.stage')!.querySelector('.tape');
+    if (tape) ro.observe(tape);
+    return () => ro.disconnect();
+  }, [view, after]);
+}
+
+/**
  * Keeps a line that's wider than its room whole: said smaller, down to 12px; one still too long at
  * that size moves sideways while it's sung, so the word being sung is always in sight. Lines that
  * fit (nearly all, on a wide screen) are left alone.
@@ -1991,14 +2027,16 @@ const LyricsView = memo(function LyricsView({
     prev.current = pos;
   });
   const now = (i: number) => i === at && sung && i === line;
+  const view = useRef<HTMLDivElement>(null);
+  useClearOfPlayer(view, after);
   const win = useRef<HTMLDivElement>(null);
   const fit = useLineFit(win, lines);
   const cls = (i: number) => (now(i) ? 'lv-now' : at >= 0 && i <= at ? 'lv-past' : 'lv-soon');
   return (
-    <div className={`lyrics-view after-${after}`} onPointerDown={click.onPointerDown} aria-label="Lyrics">
+    <div className={`lyrics-view after-${after}`} ref={view} onPointerDown={click.onPointerDown} aria-label="Lyrics">
       <div className="lv-section">{section ?? ''}</div>
       <div className="lv-window" ref={win}>
-        <div className={`lv-lines ${glide ? 'glide' : ''}`} style={{ transform: `translateY(calc(${1 - pos} * var(--lv-lh)))` }}>
+        <div className={`lv-lines ${glide ? 'glide' : ''}`} style={{ transform: `translateY(calc((var(--lv-before, 1) - ${pos}) * var(--lv-lh)))` }}>
           {lines.map((l, i) => (
             <p key={i} className={`lv-line ${cls(i)}`} style={fit(i, now(i) ? word : -1)} onClick={(e) => click.isClick(e) && onSeek(l.start)}>
               {now(i)
