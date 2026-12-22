@@ -115,6 +115,9 @@ Two independent reviewers went through this round's data and scores; what they c
 
   Same step on the dev clips: .795 -> .840, heavy distortion .46 -> .69; avivi with both guitars .64 -> .82 (heard, not guessed from
   the pattern). The mix is the best one on dev; killshot alone went down, .91 -> .83.
+- **Real amps** (`egdb.py`, `train_gpu.py`, `colab/`): EGDB's 240 pieces through five real amps, trained on Colab's GPU. On the dev clips (other
+  guitar, player and amps) the pipeline goes .840 -> .846 -> .856 after 0, 750 and 1500 steps; heavy distortion .69 -> .74. Its takes had never
+  been through a splitter, which cost a little on split audio, so the same splitter now runs there too (`split_gpu.py`, over MUSDB18).
 - **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
 - **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
   the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better
