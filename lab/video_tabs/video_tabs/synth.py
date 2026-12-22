@@ -219,8 +219,45 @@ def doubles(r, T, H, ev):
         t += 4 * beat; H.pos = int(np.clip(H.pos + r.integers(-4, 5), 0, 16))
 
 
-def play(r, T):
-    H = Hand(r); ev = []; k = r.choice(5, p=[.42, .28, .08, .13, .09])
+def holds(r, T, H, ev):
+    """Notes held long, with and without being struck again: what is one ringing note and what is two?"""
+    beat = 60 / r.uniform(60, 160); t = r.uniform(.1, .8); again = r.choice([.15, .5, .85]); low = r.random() < .35
+    while t < T - 1.5:
+        if r.random() < .3: H.pos = int(np.clip(H.pos + r.choice([-5, -3, 2, 4]), 0, 17))
+        g = [q for q in H.grid() if (q[1] >= 4) == low] or H.grid(); m, st, f = g[r.integers(len(g))]
+        ln = beat * float(r.choice([1, 2, 3, 4])); step = beat * float(r.choice([.25, .5, 1], p=[.3, .4, .3])); x = 0.; pm = r.uniform(.12, .4) if low and r.random() < .4 else None
+        over = r.random() < .4                                             # other strings are picked while it rings
+        while x < ln - .05 and t + x < T - 1:
+            n = step * (1 if r.random() < again else int(r.integers(2, 7))); n = min(n, ln - x)
+            e = dict(t=t + x + r.normal(0, .005), off=t + x + n * r.choice([1, 1, 1, .8]), s=st, m=m, kind=PICK, vel=float(np.clip(r.normal(.7, .25), .2, 1.2)))
+            if pm: e["pm"] = pm
+            elif n > .3:
+                q = r.random()
+                if q < .45: e["vib"] = (r.uniform(.05, .3), r.uniform(4, 7), r.uniform(.08, .5))
+                elif q < .55 and f >= 3 and st <= 3: bend(r, e, n)
+            ev.append(e); x += n
+        if over:
+            for y in np.arange(step, ln, step):
+                q = [z for z in H.grid() if z[1] != st]
+                if r.random() < .6 and q and t + y < T - 1:
+                    m2, s2, _ = q[r.integers(len(q))]; ev.append(dict(t=t + y + r.normal(0, .008), off=t + y + step * r.choice([1, 2]), s=s2, m=m2, kind=PICK, vel=r.uniform(.4, 1)))
+        t += ln + (beat * r.uniform(.2, 1) if r.random() < .3 else 0)
+
+
+def flutter(r, y):
+    """A held note as a separator returns it: it sinks, in some bands or in all, and comes back at once, without a pick."""
+    n = len(y); f = np.exp(r.uniform(np.log(250), np.log(2500))); lo = sosfiltfilt(butter(2, f, fs=SR, output="sos"), y); g = np.ones((2, n // 64 + 2))
+    for t in np.cumsum(r.exponential(1 / r.uniform(.5, 3), 120)):
+        a = int(t * SR / 64); d = int(r.uniform(.01, .12) * SR / 64); u = max(1, int(r.uniform(.002, .03) * SR / 64)); h = 10 ** (-r.uniform(3, 22) / 20)
+        if a + d + u >= g.shape[1]: break
+        w = np.concatenate([np.linspace(1, h, d), np.linspace(h, 1, u)])
+        for b in ((0, 1) if r.random() < .5 else (int(r.integers(2)),)): g[b, a:a + d + u] = np.minimum(g[b, a:a + d + u], w)
+    i = np.arange(n) / 64; return (lo * np.interp(i, np.arange(g.shape[1]), g[0]) + (y - lo) * np.interp(i, np.arange(g.shape[1]), g[1])).astype("float32")
+
+
+def play(r, T, held=False):
+    H = Hand(r); ev = []; k = r.choice(6, p=[.2, .22, .06, .12, .05, .35]) if held else r.choice(5, p=[.42, .28, .08, .13, .09])
+    if k == 5: holds(r, T, H, ev); return ev, 5
     if k == 0: lead(r, T, H, ev, r.choice([.2, .55, .9]), r.choice([.5, 1, 2]))
     elif k == 1: riff(r, T, H, ev)
     elif k == 2: comp(r, T, H, ev, False)
@@ -403,8 +440,8 @@ def ripple(r, y):
     return y * 10 ** (np.interp(np.arange(n), np.linspace(0, n, k), np.clip(r.normal(0, d / 2, k), -2 * d, d)) / 20).astype("float32")
 
 
-def take(seed, T=30.0, dry=False, drive=None):
-    r = np.random.default_rng(seed); ev, k = play(r, T); y, notes, pitch = render(r, ev, T, k)
+def take(seed, T=30.0, dry=False, drive=None, held=False):
+    r = np.random.default_rng(seed); ev, k = play(r, T, held); y, notes, pitch = render(r, ev, T, k)
     w, kind = amp(r, y, drive)
     out = resample_poly(w, SR, FS).astype("float32")
     meta = dict(style=k, drive=kind)

@@ -1,4 +1,4 @@
-"""Write a training set: data/synth/<name>/audio.i16 (takes x samples), labels.npz.   python make_data.py NAME N [SEED0]
+"""Write a training set: data/synth/<name>/audio.i16 (takes x samples), labels.npz.   python make_data.py NAME N [SEED0] [held]
 
 Leakage comes from the Cambridge-MT multitracks in r4/cmtx (vocals, drums, bass). Not from MUSDB's test songs: all
 twelve are the backing of the evaluation mixes.
@@ -6,6 +6,7 @@ twelve are the backing of the evaluation mixes.
 import sys, subprocess, numpy as np, soundfile as sf, glob, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from functools import partial
 from video_tabs import synth
 from video_tabs.notes import DATA
 
@@ -21,8 +22,8 @@ def aac(y, kbps):
     return np.pad(z, (0, max(0, len(y) - len(z))))[:len(y)]
 
 
-def one(seed):
-    y, notes, pitch, m = synth.take(seed, T); r = np.random.default_rng(seed + 10 ** 7)
+def one(seed, held=False):
+    y, notes, pitch, m = synth.take(seed, T, held=held); r = np.random.default_rng(seed + 10 ** 7)
     if r.random() < .55 and SONGS:
         d = SONGS[r.integers(len(SONGS))]; st = [s for s in ("vocals", "drums", "bass") if r.random() < .7]; xs = []
         for s in st:
@@ -32,6 +33,7 @@ def one(seed):
             x = synth.resample_poly(x.mean(1) if x.ndim > 1 else x, 1, 2) if sr == 44100 else None
             if x is not None and len(x) >= N: xs.append(x)
         if xs: y = synth.leak(r, y, xs)
+    if held and r.random() < .5: y = synth.flutter(r, y)
     if r.random() < .35: y = synth.ripple(r, y)
     if r.random() < .3: y = aac(np.clip(y / (abs(y).max() + 1e-9) * .9, -1, 1), int(r.choice([32, 48, 64])))
     y = y[:N] / (np.abs(y).max() + 1e-9)
@@ -43,7 +45,7 @@ if __name__ == "__main__":
     d = DATA / "synth" / name; d.mkdir(parents=True, exist_ok=True); t = time.time()
     A = np.lib.format.open_memmap(d / "audio.npy", "w+", "int16", (n, N)); P = np.zeros((n, 6, F), "float16"); notes, idx, M = [], [], []
     with ProcessPoolExecutor(4) as ex:
-        for i, (y, e, p, m) in enumerate(ex.map(one, range(s0, s0 + n), chunksize=4)):
+        for i, (y, e, p, m) in enumerate(ex.map(partial(one, held="held" in sys.argv), range(s0, s0 + n), chunksize=4)):
             A[i] = y; P[i] = p; notes.append(e); idx += [i] * len(e); M.append(m)
             if i % 200 == 199: print(i + 1, round(time.time() - t), "s", flush=True)
     np.savez(d / "labels.npz", pitch=P, notes=np.concatenate(notes), take=np.array(idx), meta=np.array(M)); print("done", round(time.time() - t), "s")

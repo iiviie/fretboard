@@ -48,18 +48,21 @@ class Set:
             nt, tk = z["notes"], z["take"]; P = z["pitch"]
             for i in range(len(A)): s.A.append(A[i]); s.N.append(nt[tk == i]); s.P.append(P[i])
     def batch(s, r, bs):
-        T = s.T; n = T * ear.HOP; y = np.zeros((bs, n + 4096), "float32"); L = np.zeros((bs, 5, T, ear.NOTES), "float32"); C = np.zeros((bs, T, NB), "float32"); us = np.zeros(bs, int)
+        T = s.T; n = T * ear.HOP; y = np.zeros((bs, n + 4096), "float32"); L = np.zeros((bs, 6, T, ear.NOTES), "float32"); C = np.zeros((bs, T, NB), "float32"); us = np.zeros(bs, int)
         for b in range(bs):
             i = r.integers(len(s.A)); a = s.A[i]; F0 = int(r.integers(0, len(a) // ear.HOP - T)); up = int(r.choice([0, 0, -3, -2, -1, 1, 2, 3])); x0 = F0 * ear.HOP - 2048
             seg = np.asarray(a[max(0, x0):x0 + n + 4096], "float32") / 32000; y[b, max(0, -x0):max(0, -x0) + len(seg)] = seg
             y[b] *= 10 ** (r.uniform(-4, 8) / 20)
             us[b] = up
+            end = {}  # until when each pitch sounded: struck again before that, it's a repeat
             for t, off, st, m, k, bend, v in s.N[i]:
                 m = int(m) + up - ear.LOW; f = t * ear.FPS - F0; e = off * ear.FPS - F0
                 if k == 4 or not 0 <= m < ear.NOTES or e < 0 or f >= T: continue
                 L[b, 0, max(0, int(round(f))):max(0, int(round(e))), m] = 1
                 q = np.arange(int(f) - 2, int(f) + 4); q = q[(q >= 0) & (q < T)]; h = 1 if k == 0 else 2
                 v_ = np.clip(1.6 - np.abs(q - f) * (.8 if h == 1 else .55), 0, 1); L[b, h, q, m] = np.maximum(L[b, h, q, m], v_)
+                if k == 0 and t - end.get(m, -9) < .06: L[b, 5, q, m] = 1
+                end[m] = max(end.get(m, -9), off)
                 if k == 3: L[b, 3, q, m] = np.maximum(L[b, 3, q, m], v_)
                 if bend > .5:  # held on this fret, sounding higher: the fret's own row says so
                     q = np.arange(max(0, int(round(f))), min(T, int(round(e)))); z = s.P[i][int(st), F0 + q].astype("float32") + up - ear.LOW - m; L[b, 4, q[z > .55], m] = 1
@@ -94,10 +97,12 @@ class Front(nn.Module):
         return torch.cat([S[..., a:a + NB] for a in ear.SHIFT], 1)
 
 
-def loss(o, L, C):
+def loss(o, L, C, repeats=1.):
     l = 0
     for h, w, pw in ((0, 1, 1.5), (1, 2.5, 3), (2, 2, 3), (4, 1, 3), (5, 1, 2)):
-        l = l + w * F.binary_cross_entropy_with_logits(o[h], L[:, h if h < 3 else h - 1], pos_weight=torch.tensor(float(pw), device=C.device)) * 10
+        W = None  # a held note heard twice, or a repeat missed, costs `repeats` times as much
+        if h == 1 and repeats > 1: W = 1 + (repeats - 1) * torch.maximum(((L[:, 0] > 0) & (L[:, 1] + L[:, 2] == 0)).float(), L[:, 5])
+        l = l + w * F.binary_cross_entropy_with_logits(o[h], L[:, h if h < 3 else h - 1], W, pos_weight=torch.tensor(float(pw), device=C.device)) * 10
     return l + 10 * F.binary_cross_entropy_with_logits(o[3], C)
 
 
@@ -147,7 +152,7 @@ def export(net, path):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(); a.add_argument("out"); a.add_argument("steps", type=int); a.add_argument("sets", nargs="+"); a.add_argument("--lr", type=float, default=2e-3)
-    a.add_argument("--bs", type=int, default=8); a.add_argument("--T", type=int, default=320); a.add_argument("--ch", default="24,56"); a.add_argument("--init"); a.add_argument("--every", type=int, default=400); a.add_argument("--workers", type=int, default=2)
+    a.add_argument("--bs", type=int, default=8); a.add_argument("--T", type=int, default=320); a.add_argument("--ch", default="24,56"); a.add_argument("--init"); a.add_argument("--repeats", type=float, default=1.); a.add_argument("--every", type=int, default=400); a.add_argument("--workers", type=int, default=2)
     a = a.parse_args(); D == 'mps' and torch.mps.set_per_process_memory_fraction(.3); torch.manual_seed(0); data = Set(a.sets, a.T); net = Ear(*map(int, a.ch.split(","))).to(D); front = Front().to(D)
     if a.init: warm(net, torch.load(a.init, map_location=D)["net"])
     print("params", sum(p.numel() for p in net.parameters()), "takes", len(data.A), D, flush=True)
@@ -163,7 +168,7 @@ if __name__ == "__main__":
     for i in range(1, a.steps + 1):
         y, L, C, u = q.get(); y, L, C = (torch.tensor(z, device=D) for z in (y, L, C))
         with torch.no_grad(): x = front(y, a.T, u, True)
-        l = loss(net(x), L, C); opt.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 2.); opt.step(); sch.step()
+        l = loss(net(x), L, C, a.repeats); opt.zero_grad(set_to_none=True); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 2.); opt.step(); sch.step()
         with torch.no_grad():
             k = min(.995, i / (i + 20))
             for e, p in zip(ema.state_dict().values(), net.state_dict().values()): e.lerp_(p, 1 - k) if e.is_floating_point() else e.copy_(p)
