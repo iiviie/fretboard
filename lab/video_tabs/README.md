@@ -33,26 +33,40 @@ Only 2 is trained. Steps 1 and 6 need this Mac (Metal, Vision), so today it runs
 
 | clip | notes | tab, sound only | tab, with video |
 |---|---|---|---|
-| killshot | .86 | .18 | .50 |
-| reflections | .84 | .04 | .79 |
-| zeher_yt | .87 | .03 | .70 |
-| zeher_ig | .87 | .64 | .80 |
-| **mean** | **.86** | **.22** | **.70** |
+| killshot | .86 | .18 | .80 |
+| reflections | .84 | .04 | .80 |
+| zeher_yt | .87 | .03 | .80 |
+| zeher_ig | .87 | .64 | .82 |
+| **mean** | **.86** | **.22** | **.80** |
 
-These use saved looks at the video. `tab.py` from the raw video: .86 notes and .66 tab (.35 .79 .70 .80). The gap is
-killshot, where several fret numberings are nearly tied and the wrong one won. `tab.json` says `frets_unsure` when the
-winner's margin is under .1; reflections is flagged too, though it came out right.
+These use saved looks at the video. `tab.py` from the raw video: .86 notes and .80 tab (.80 .79 .80 .80); it was .66 before
+the round below. `tab.json` says `frets_unsure` when the winning numbering's margin is under .1 (killshot, reflections; both
+came out right).
 
-With the earlier ear (a2) the same table read .82 notes and .70 tab. b1 is used because it hears more right notes and does
-better on avivi.
+### What was blocking it (2026-12-22, second round)
+
+Found by handing the pipeline the right answer for one step at a time (`exp_budget.py`: numbering .79, notes .78, both .88).
+
+- **Hands were not found.** The detector was shown brightened, badly framed pictures. Whole-hand crops of the untouched
+  picture (`fingers.py`): zeher_ig 42 % -> 100 % of the sampled frames in a side test.
+- **The tracker slipped a fret** on reflections in about a quarter of the frames, and slipped back. `neck.unslip` tries each
+  frame shifted along the neck and lets nut, inlays and body decide.
+- **Inlays were drowned** by strings and wire shadows. A dot is neither a row nor a column: take both away first.
+- **Fingertips only, 12 mm above the board.** Knuckles blurred the reading; one height fits the camera geometry of the clips.
+
+Tried and dropped: string from the fingertip (the detector guesses curled tips, several strings off); telling a repeated
+pick by its burst (a coin flip); kimmega stems (a tie with megaguitar); dropping weak notes out of the hand's reach (loses as
+many right notes). Stricter re-picks look better against Astra's tabs but worse against true notes, so they stay mild.
+
+Next: avivi's two guitars are panned. Splitting them by stereo as Astra did (L - .35 R) gives notes .64 -> .73 and
+.58 -> .66 (`exp_pan.py`). Not in `tab.py` yet.
 
 Read them with care. Astra's tabs are an opinion, not truth. The video code was developed while looking at these same four
 clips. Avivi was not used to develop it until its fret numbers were checked by eye: they are right from both cameras, but
-its two layered guitars are only partly heard (notes .64 / .59, tab .62 / .57). The ear's settings were chosen without the zeher
+its two layered guitars are only partly heard (notes .64 / .58, tab .63 / .58). The ear's settings were chosen without the zeher
 or avivi clips, but its second round of training data aimed at weaknesses first seen on them.
 
-Weakest link: which fret is number one. The right answer often wins by a small margin (killshot, reflections).
-On killshot the reading differs from Astra's by about two frets before the camera angle is allowed for.
+Weakest link now: the notes. A perfect hand position would not score higher than the one seen.
 
 ## References, never mixed up
 

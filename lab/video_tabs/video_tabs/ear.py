@@ -65,9 +65,10 @@ def posteriors(y, sr, path):
     return dict(zip((o.name for o in s.get_outputs()), out))
 
 
-def decode(p, on=.7, soft=.4, fr=.25, minlen=.045, again=.12, held=.8, w=0., bend=.5):
+def decode(p, on=.7, soft=.4, fr=.25, minlen=.045, again=.12, held=.7, w=0., bend=.5, ring=.12):
     """An attack or a legato arrival starts a note; it lasts while its pitch stays active.
     A new attack on a pitch that is already sounding must clear a higher bar (`held`): ripple in a held note looks like one.
+    The more steadily it rang on until then, the higher (`ring`): a string struck again dips first.
     w: share of basic-pitch in the onset and note maps (needs p["bp"])."""
     N, A, L = p["note"], p["onset"], p["soft"]
     if w:
@@ -82,7 +83,7 @@ def decode(p, on=.7, soft=.4, fr=.25, minlen=.045, again=.12, held=.8, w=0., ben
         for i, t in enumerate(pk):
             stop = pk[i + 1] if i + 1 < len(pk) else T; e = t + 1
             while e < stop and (N[e, m] > fr or (e + 2 < stop and N[e + 2, m] > fr)): e += 1
-            if cur and t - cur["e"] <= 1 and A[t, m] < held: cur["e"] = e; cur["off"] = e / FPS; continue
+            if cur and t - cur["e"] <= 1 and A[t, m] < held + ring * float(N[max(0, t - 5):t + 1, m].min()): cur["e"] = e; cur["off"] = e / FPS; continue
             if (e - t) / FPS >= minlen and N[t:t + 5, m].max() > fr:
                 cur = dict(t=t / FPS, off=e / FPS, e=e, midi=m + LOW, conf=float(o[t]), how="pick" if A[t, m] / on >= L[t, m] / soft else "legato"); out.append(cur)
     return how(sorted(out, key=lambda n: n["t"]), p, bend)
@@ -133,7 +134,7 @@ def how(notes, p, bend=.5):
     return out
 
 
-FUSED = dict(on=.55, held=.8, again=.07, fr=.35, w=.5)  # tuned on dev for ear-b1, like the defaults of decode()
+FUSED = dict(on=.55, held=.8, again=.07, fr=.35, w=.5, ring=0.)  # tuned on dev for ear-b1, like the defaults of decode()
 
 
 def transcribe(y, sr, path, fuse=False, **k):

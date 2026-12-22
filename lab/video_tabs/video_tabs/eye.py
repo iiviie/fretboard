@@ -113,11 +113,11 @@ def study_frames(F, H, raw=None):
     d = dict(slipped=moved, likeness=like_, strip=med.astype("uint8"), joints=P, named=named, touch=touch, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A0, fx=fx, L=L, bent=bent, frame=G.shape[1:]))
     d["fingers"], _ = fingers.find(F if raw is None else raw, d, fx)       # the untouched picture: brightening hides hands from the detector
     lost = like_ < np.median(like_) - .15                                # the neck itself is uncertain there: say nothing rather than something wrong
-    d["old"] = d["joints"]; d["joints"] = [[] if lost[i] else [h[:7, :2][np.isfinite(h[:7, 0])] for h in hs] for i, hs in enumerate(d["fingers"])]
+    d["old"] = d["joints"]; d["joints"] = [[] if lost[i] else [h[:4, :2][np.isfinite(h[:4, 0])] for h in hs] for i, hs in enumerate(d["fingers"])]
     return d
 
 
-SCALE, HOVER = 648.0, 8.0                                               # mm: string length of a common guitar; fingertips and their next joints, on average, above the board
+SCALE, HOVER = 648.0, 12.0                                               # mm: string length of a common guitar; a seen fingertip above the board
 
 
 def camera(d, law):
