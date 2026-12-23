@@ -1,6 +1,6 @@
 """Clips with cuts: find the shots, put shots from one camera together, read each camera on its own, join the hands."""
 import cv2, numpy as np
-from . import watch, eye, sharp, number
+from . import watch, eye, sharp, number, count, find
 from .finger import assign
 
 
@@ -24,13 +24,27 @@ def cameras(F, near=.5, least=15):
     return sorted([r for r in R if len(r) >= least], key=len, reverse=True)
 
 
+def study(f, H, raw=None, ref=None):
+    """(everything the picture says about this camera, how much the neck found looks like one)"""
+    d = eye.study_frames(f, H, raw, ref); T, V, _, _ = sharp.stack(f if raw is None else raw, d); d["sharp"] = sharp.picture(T, V, d["strip"]); G = count.ladder(d["sharp"], top=1)[0]; return d, float(G[0][0]) if G else 0.
+
+
 def look(F, raw=None):
     """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed."""
     out, lost = [], []
     for idx in cameras(F):
-        f = F[idx]
+        f = F[idx]; r = None if raw is None else raw[idx]
         try:
-            d = eye.study_frames(f, watch.hands(f), None if raw is None else raw[idx]); T, V, _, _ = sharp.stack(f if raw is None else raw[idx], d); d["sharp"] = sharp.picture(T, V, d["strip"]); out.append((idx, d))
+            H = watch.hands(f); d, q = None, 0.
+            try: d, q = study(f, H, r)
+            except Exception as e: why = e
+            if q < number.NECK and find.net() is not None:                 # that was no neck: ask our own vision model where it is
+                ref = find.reference(f if r is None else r, min(1, 900 / max(f.shape[1:3])))
+                if ref is not None:
+                    d2, q2 = study(f, H, r, ref)
+                    if d is None or q2 > q: d, q = d2, q2; d["found"] = "board net"
+            if d is None: raise why
+            out.append((idx, d))
         except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
     return out, lost
 

@@ -27,12 +27,12 @@ def square_up(g, c, t, hw, half, W=96):
     return best[1:]
 
 
-def study_frames(F, H, raw=None):
+def study_frames(F, H, raw=None, ref=None):
     sc = min(1, 900 / max(F.shape[1:3]))
     f = np.stack([cv2.resize(x, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA) for x in F]) if sc < 1 else F
     G = np.stack([cv2.cvtColor(x, cv2.COLOR_BGR2GRAY) for x in f])
     T = [[neck.tips(q) * sc for q in x["hands"] if len(neck.tips(q)) >= 3] for x in H]
-    i0, b = neck.reference(G, T); _, c, t, hw, sh, bp = b; size = np.hypot(*G.shape[1:]); half = size * .5
+    i0, b = ref or neck.reference(G, T); _, c, t, hw, sh, bp = b; size = np.hypot(*G.shape[1:]); half = size * .5
     c, t, hw = neck.level(G[i0], c, t, hw, bp[0], bp[-1])
     u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); q = lambda a, d: c + u * a + n * d
     lo, hi = bp[0] - .12 * size, bp[-1] + .12 * size

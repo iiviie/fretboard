@@ -19,7 +19,7 @@ def neck(k,F,T):
     if isinstance(f,str) or not f or t.get("neck") is False: return None
     q=sorted(f,key=number.total)
     if t.get("frets"):
-        ok=[x for x in q if (lambda a,b:abs(a)<.7 and b<.9)(*off(x["law"],k,t["frets"]))]; return (ok[0],"true") if ok else None
+        ok=[x for x in q if x["ladder"]>=number.NECK and (lambda a,b:abs(a)<.7 and b<.9)(*off(x["law"],k,t["frets"]))]; return (ok[0],"true") if ok else None
     return (q[0],"sure") if q[0]["ladder"]>=number.NECK and number.chances([number.total(x) for x in q])[0]>=number.SURE else None
 def reel(k):
     cv2.setNumThreads(1); F=pickle.load(open(DATA/"judge/number_f.pkl","rb")); T=json.loads((N/"truth.json").read_text()); n,seen,_=pickle.load(open(DATA/f"seen/{k}.pkl","rb")); hand=np.full((n,2),np.nan); ok=np.zeros(n,bool); how=[]
@@ -48,5 +48,5 @@ if __name__=="__main__":
         with ProcessPoolExecutor(2) as ex: R={k:v for k,v in ex.map(reel,K) if v}
         (P/"labels.json").write_text(json.dumps(R)); tot=0
         for k,v in R.items():
-            for p in v["parts"]: z=[x for x in p["notes"] if max(x["q"])>=.9 and x["seen"]]; tot+=len(z); print(k,v["how"],p["guitar"],"expect",p["expect"],"bill",p["bill"],"notes",len(p["notes"]),"claimed .9 and seen",len(z),"strings",np.bincount([int(np.argmax(x["q"])) for x in z],minlength=6))
+            for p in v["parts"]: z=[x for x in p["notes"] if max(x["q"])>=.9 and x["seen"] and x["reach"]]; tot+=len(z); print(k,v["how"],p["guitar"],"expect",p["expect"],"bill",p["bill"],"notes",len(p["notes"]),"certain",len(z),"strings",np.bincount([int(np.argmax(x["q"])) for x in z],minlength=6))
         print(len(R),"reels,",tot,"labels")
