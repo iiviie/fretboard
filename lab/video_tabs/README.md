@@ -112,6 +112,7 @@ Two independent reviewers went through this round's data and scores; what they c
   | last round's pipeline | .871 | .797 | .716 | .795 |
   | big ear untrained + the two others | .901 | .788 | .720 | .803 |
   | big ear b2 (trained here on the Mac) + the two others | .905 | .824 | .759 | **.829** |
+  | both big ears from Colab + the two others | .892 | .835 | .781 | **.836** |
 
   Same step on the dev clips: .795 -> .840, heavy distortion .46 -> .69; avivi with both guitars .64 -> .82 (heard, not guessed from
   the pattern). The mix is the best one on dev; killshot alone went down, .91 -> .83.
@@ -122,6 +123,13 @@ Two independent reviewers went through this round's data and scores; what they c
   the pipeline scores .853 with the first, .855 with the second, .860 with their mean; as listeners alone .818, .838, .847 (`together.py`).
   After 5000 steps each: .858, .858 and .862 together; only heavy distortion still moved (.742 -> .767). More steps on the same takes no longer
   pay, so the GPU went to our own model (`video_tabs/tabnet.py`).
+  The mix is the best one on dev (.862). One with a lower bar and more weight on the big ears, (.3, .1, .6), is .857 there but .848 against .833 on the
+  other test clips and .853 on the exam: the dev set is too small to tell such mixes apart, and picking by the exam would spoil it.
+- **An honest gauge** (`expect` in `hear.py`, `data/sure2.py`): kept beliefs against all beliefs give the F the pipeline expects of itself; on 14 clips with
+  known answers it is mostly within .05-.1 of the truth (rank correlation .85), too high on the worst ones.
+- **Reels without labels** (`pair.py`, `bandalign.py`): two people playing one song are lined up by the band behind them. The Walls: .27 of the notes agree against
+  .08 at wrong shifts; Reflections .18 against .02. The shift found from the notes alone is the band's within .05 s. They play different parts,
+  so this shows that the notes are real, not how many are right.
 - **Not better on Astra's four filmed clips.** `e2e.py big`: notes .88 -> .87, tab .82 -> .80, mostly killshot. The gains are on exact labels and on
   distortion; these four are fairly clean and were what the last round was tuned on. The hand-set mix is suspected (short notes both small
   ears are sure of get outvoted, though a rule for that alone changed nothing), hence a learned one (`blend.py`).
