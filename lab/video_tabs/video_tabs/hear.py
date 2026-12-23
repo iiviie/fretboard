@@ -52,3 +52,15 @@ def transcribe(y, sr, weights):
         while e < stop and N[e, m] > .28: e += 1
         q = slice(max(0, n["f"] - 3), n["f"] + 4); soft = p["soft"][q, m].max() > p["onset"][q, m].max(); out.append(dict(t=n["t"], off=e / judge.FPS, e=e, midi=n["midi"], conf=float(z[i]), how="legato" if soft and p["go"][q, m].max() < .5 else "pick"))
     info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); return ear.how(sorted(out, key=lambda n: n["t"]), p), c, info
+
+
+def voices(notes, y, sr, path):
+    """every note learns which string it sounded like: `voice`, six log chances (our own model, tabnet.py)"""
+    from . import tabnet
+    import torch
+    if not notes: return notes
+    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+    if ("tab", path) not in _nets: _nets["tab", path] = tabnet.load(path, d)
+    p = tabnet.posteriors(_nets["tab", path], y, sr); S = np.nan_to_num(np.asarray(tabnet.strings(p, [dict(t=n["t"], off=max(n["off"], n["t"] + .05), midi=n["midi"]) for n in notes])), nan=1 / 6)
+    for n, s in zip(notes, S): n["voice"] = np.log(s + .02)
+    return notes

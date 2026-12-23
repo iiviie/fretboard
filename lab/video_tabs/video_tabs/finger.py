@@ -1,12 +1,13 @@
 """Pitches to strings and frets: the cheapest way a hand could play them, given what the camera saw.
 
 State = (position of the index finger, string). A note costs reaching outside the hand's four-fret span; moving the
-hand costs distance, less when there's time for it; slurs want one string. `see(t)` may add a cost per fret from video.
+hand costs distance, less when there's time for it; slurs want one string. `see(t)` may add a cost per fret from video; a note's
+`voice` says which string it sounded like.
 """
 import numpy as np
 from .notes import OPEN
 
-W = dict(shift=.32, hop=.18, reach=.9, slur=2.5, slide_stay=0.0, open=.55, high=.02, low=.0, time=.35)
+W = dict(shift=.32, hop=.18, reach=.9, slur=2.5, slide_stay=0.0, open=.55, high=.02, low=.0, time=.35, voice=1.2)
 
 
 def assign(ns, see=None, nfret=22, w=None, full=False):
@@ -29,9 +30,10 @@ def assign(ns, see=None, nfret=22, w=None, full=False):
         C = np.zeros((len(P), len(combos)))
         vis = see(ns[g[0]]["t"]) if see else None
         for j, c in enumerate(combos):
-            for x in c:
+            for i, x in zip(g, c):
                 if x is None: C[:, j] += 5; continue
                 s, f = x
+                if ns[i].get("voice") is not None: C[:, j] -= w["voice"] * ns[i]["voice"][s]  # what the string sounds like (tabnet.strings, log chances)
                 if f == 0: C[:, j] += w["open"]
                 else:
                     d = np.maximum(P - f, 0) + np.maximum(f - (P + 3), 0)

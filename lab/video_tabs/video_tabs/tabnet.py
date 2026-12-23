@@ -136,7 +136,7 @@ def can(m):
 
 def heard(p, t, m, off=None, span=.09):
     """[6] how clearly each string takes this pitch just after t (its share of the frames), and [6] how clearly each was struck then"""
-    S, P = p["string"], p["pick"]; T = len(S); c = int(round(t * FPS)); a = min(c + 1, T - 1); b = min(T, max(a + 2, int(min(off or 1e9, t + span) * FPS) + 1)); v = np.zeros(6)
+    S, P = p["string"], p["pick"]; T = len(S); c = int(round(t * FPS)); a = min(max(c + 1, 0), T - 1); b = min(T, max(a + 2, int(min(off or 1e9, t + span) * FPS) + 1)); v = np.zeros(6)
     for s in can(m):
         if 0 <= m - OPEN[s] <= FRETS: v[s] = S[a:b, s, m - OPEN[s] + 1].mean()
     i = np.arange(max(0, c - 3), min(T, c + 4)); return v, (P[i] * (1 - .1 * np.abs(i - t * FPS))[:, None]).max(0, initial=0)
