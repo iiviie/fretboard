@@ -4,8 +4,8 @@ import os,sys,time,json,pickle,subprocess,warnings; warnings.simplefilter("ignor
 from guifir import labels,video,rulers,place,fret,OUT; from video_tabs.notes import *
 D=DATA/"guifir"; D.mkdir(exist_ok=True); LAG=0.                              # labels minus our starts, one number for all clips, measured on val (score val prints it)
 def truth(Q):
-    """the tab as notes, capo counted: an open string sounds at the capo"""
-    return [note(q["t"],q["t"]+.3,s,f+q["capo"]) for q in Q for s,f in enumerate(q["tab"]) if f!=20]
+    """the tab as notes, frets from the nut: an open string under a capo sounds at the capo's fret"""
+    return [note(q["t"],q["t"]+.3,s,f) for q in Q for s,f in enumerate(q["tab"]) if f!=20]
 def hear(k):
     import soundfile as sf,tab; from video_tabs import hear as ears; w=D/f"{k}.wav"; subprocess.run(["ffmpeg","-v","error","-y","-i",str(video(k)),"-vn","-ar","44100","-ac","2",str(w)],check=True); y,sr=sf.read(w,dtype="float32",always_2d=True); w.unlink(); return ears.guitars(y.mean(1,keepdims=True),sr,tab.BIG,str(tab.TAB))
 def look(k):

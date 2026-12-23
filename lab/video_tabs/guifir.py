@@ -10,11 +10,12 @@ import sys,json,re; from pathlib import Path; import numpy as np
 G=Path.home()/"datasets/guifir/x/GuiFiR"
 OUT={"CinnamonGirl_2"}                                                       # board only: the labelled corners do not follow the neck there (seen while checking all 100 straightened necks by eye, before any reading)
 def labels(part):
-    """{clip: [dict(n frame number, tab six frets from the low or high string as given, capo, corners rt rb lb lt in pixels, tips)]}"""
-    o={}
+    """{clip: [dict(n frame number, tab: six frets counted from the NUT, the high e first, 20 = not struck, capo, corners rt rb lb lt in pixels, tips)]}
+    The test file counts frets from the capo, train and val from the nut (an open string is written as the capo's fret): the labelled fingertips say so on every song, .1-.2 frets away one way, 2-5 the other."""
+    o={}; add=lambda q:[f if f==20 or part!="test" else f+q["frame_capo"] for f in q["frame_tab"]]
     for l in open(G/f"annotations/guifir_{part}_coco_anno_box.jsonl"):
         q=json.loads(l); k,f=q["filename"].split("/"); s=q["frame_width"]/640; P=q.get("frame_gt_pose") or {}
-        n=int(re.search(r"_(\d+)\.png",f)[1]); o.setdefault(k,[]).append(dict(n=n,t=(n-1)/30,tab=q["frame_tab"],capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
+        n=int(re.search(r"_(\d+)\.png",f)[1]); o.setdefault(k,[]).append(dict(n=n,t=(n-1)/30,tab=add(q),capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
     for v in o.values(): v.sort(key=lambda q:q["n"])
     return o
 def frames(k,Q):
