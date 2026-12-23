@@ -158,7 +158,7 @@ def _shift(g, P, k):
 
 def _peek(h, xy):
     """the heat map h at pixels xy (nan outside)"""
-    u = (xy + .5) / STEP - .5; out = cv2.remap(h.astype("float32"), u[..., 0].astype("float32"), u[..., 1].astype("float32"), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=-1.); return out
+    u = (xy + .5) / STEP - .5; out = cv2.remap(h.astype("float32"), u[..., 0].astype("float32"), u[..., 1].astype("float32"), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=-1.); return out.reshape(u.shape[:-1])                      # some versions of cv2 keep a last axis of 1
 
 
 def _back(g, mid, half): G = np.append(g, 1.).reshape(3, 3) @ np.array([[1 / half, 0, -mid[0] / half], [0, 1 / half, -mid[1] / half], [0, 0, 1]]); return Board(np.linalg.inv(G))
