@@ -52,11 +52,22 @@ SETS = dict(all=strum.NAMES, plain=["on0", "on1", "on2", "on3", "on4", "s", "min
 cols = lambda s: [strum.NAMES.index(n) for n in SETS[s]]
 
 
-def cv(Tr, names, folds=5, seeds=2, **k):
+def few(X, which="full"):
+    """a handful of ideas, for a judge that is a weighed sum"""
+    c = {n: X[:, i] for i, n in enumerate(strum.NAMES)}; u = np.clip((c["sure"] - 1) / 2, 0, 1); h = (c["bef"] > .5).astype("float32"); over = np.maximum.reduce([c["d-12"], c["d-19"], c["d-24"], c["d-28"]])
+    F = dict(s=c["s"], lo=strum.lo(c["s"]), held=h, heldfree=h * u, crowd=u, min2=c["min2"], over=np.clip(over, -.3, .6), overlone=np.clip(over, -.3, .6) * (1 - u), near=np.clip(np.maximum(c["d1"], c["d-1"]), -.3, .5), pool=np.clip(c["pool"], -.4, .4) * np.minimum(c["poolw"], 1), fits=c["fits"], level=c["level"], len=c["len"], ac=c["ac3"] / 4, jump=c["jump"], many=(c["sure"] > 5).astype("float32"))
+    S = dict(rule=["s", "held", "heldfree", "crowd"], full=list(F), mid=["s", "lo", "held", "heldfree", "crowd", "min2", "over", "near", "len", "ac", "jump"], midpool=["s", "lo", "held", "heldfree", "crowd", "min2", "over", "near", "len", "ac", "jump", "pool", "fits"]); return np.stack([F[n] for n in S[which]], 1).astype("float32")
+
+
+def cv_few(Tr, which, **k):
+    n = few(Tr[0]["X"], which).shape[1]; return cv([dict(d, X=few(d["X"], which)) for d in Tr], None, seeds=1, hid=(), wd=.01, noise=.0, drop=0., use=list(range(n)), **k)
+
+
+def cv(Tr, names, folds=5, seeds=2, use=None, **k):
     """every clip judged by models that never saw its piece"""
     P = sorted({piece(d["k"]) for d in Tr}); Q = {}
     for f in range(folds):
-        te = set(P[f::folds]); A = [d for d in Tr if piece(d["k"]) not in te]; M = [mlp(A, cols(names), s, **k) for s in range(seeds)]
+        te = set(P[f::folds]); A = [d for d in Tr if piece(d["k"]) not in te]; M = [mlp(A, use or cols(names), s, **k) for s in range(seeds)]
         for d in Tr:
             if piece(d["k"]) in te: Q[d["k"]] = strum_sig(np.mean([logit(m, d["X"]) for m in M], 0))
     return Q
@@ -77,7 +88,10 @@ strum_sig = lambda z: 1 / (1 + np.exp(-z))
 if __name__ == "__main__":
     A, B = strums(); gt = [k for k in D_ if k[:2] == "gt"]; Tr = tables(A + gt); ed = [d for d in Tr if d["k"][:2] == "ed"]; g = [d for d in Tr if d["k"][:2] == "gt"]
     print(len(A), "tune clips", len(gt), "gt;", sum(len(d["y"]) for d in Tr), "candidates, right", int(sum(d["y"].sum() for d in Tr))); line("now, tune", ed, lambda d: d["base"]); line("now, gt dev", g, lambda d: d["base"])
-    for n in [a for a in sys.argv[1:] if a in SETS] or ["all", "plain"]:
+    for w in [a[4:] for a in sys.argv[1:] if a[:4] == "few:"]:
+        Q = cv_few(Tr, w)
+        for b in (.4, .5): line(f"few {w} {b} tune", ed, lambda d: notes(d, Q[d["k"]], b)); line(f"few {w} {b} gt dev", g, lambda d: notes(d, Q[d["k"]], b))
+    for n in [a for a in sys.argv[1:] if a in SETS]:
         Q = cv(Tr, n)
         V = {n: Q}
         if "--second" in sys.argv: V.update({n + " +2": second(Tr, Q), n + " +own": second(Tr, Q, use=[0]), n + " +shape": second(Tr, Q, use=[0, 1, 2, 3]), n + " +again": second(Tr, Q, use=[0, 2, 3, 4, 5])})

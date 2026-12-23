@@ -46,7 +46,7 @@ def show(R, ms, sets):
         gs = list(dict.fromkeys(map(lambda k: KIND(k) if k[:2] == "ed" else grp(k), S)))
         for m in ms:
             G = {g: [R[k][m] for k in S if (KIND(k) if k[:2] == "ed" else grp(k)) == g] for g in gs}; C = sum(R[k][m][1] for k in S)
-            print("%-6s %-22s F %.3f | "%(nm, m[:22], np.mean([np.mean([x[0]["f"] for x in v]) for v in G.values()])) + " ".join("%s %.3f"%(g, np.mean([x[0]["f"] for x in v])) for g, v in G.items()) + " | recall " + " ".join("%d:%.3f"%(n, C[n, 1] / C[n, 0]) for n in range(1, 7) if C[n, 0] > 20) + " | prec " + " ".join("%d:%.3f"%(n, C[n, 3] / C[n, 2]) for n in range(1, 7) if C[n, 2] > 20), flush=True)
+            print("%-5s %-34s F %.3f | "%(nm, m[-34:], np.mean([np.mean([x[0]["f"] for x in v]) for v in G.values()])) + " ".join("%s %.3f"%(g, np.mean([x[0]["f"] for x in v])) for g, v in G.items()) + " | R " + " ".join("%d:%.3f"%(n, C[n, 1] / C[n, 0]) for n in range(1, 7) if C[n, 0] > 20) + " | P " + " ".join("%d:%.3f"%(n, C[n, 3] / C[n, 2]) for n in range(1, 7) if C[n, 2] > 20), flush=True)
 
 
 if __name__ == "__main__":  # methods: name:key=value;key=value

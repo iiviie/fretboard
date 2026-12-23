@@ -165,6 +165,47 @@ def reference(G, tip_lists, tries=10):
     return max(R, key=vote)
 
 
+def fretlike(g, r):
+    """How well the bars along this candidate follow the one law fret wires obey (count.ladder): real necks reach .7 and more, writing and stripes don't."""
+    from . import count
+    _, c, t, hw, sh, bp = r; size = np.hypot(*g.shape); half = size * .5; c, t, hw = level(g, c, t, hw, bp[0], bp[-1]); span = bp[-1] - bp[0]; lo, hi = max(-half, bp[0] - .5 * span), min(half, bp[-1] + .5 * span)
+    u = np.array([np.cos(t), np.sin(t)]); p = warp(g, c + u * (lo + hi) / 2, t, hw * 1.7, (hi - lo) / 2, W=160, step=max(.2, (hi - lo) / 1600)); G = count.ladder(cv2.cvtColor(p, cv2.COLOR_GRAY2BGR), top=1)[0]
+    return float(G[0][0]) if G else 0.0
+
+
+def still(G, share=.9):
+    """writing laid over the clip: sharp pixels that never change while the rest moves"""
+    S = G[np.linspace(0, len(G) - 1, min(24, len(G))).astype(int)].astype("float32"); m = np.median(S, 0); same = (np.abs(S - m) < 9).mean(0) > share; e = np.abs(cv2.Laplacian(m, cv2.CV_32F)) > 25
+    return cv2.dilate((same & e).astype("uint8"), np.ones((9, 9))) > 0, float(same.mean())
+
+
+def reference2(G, tip_lists, tries=10, enough=.8):
+    """Like reference, but every candidate has to look like frets. More frames, wider search and hidden captions if none does."""
+    size = np.hypot(*G.shape[1:]); line = between(tip_lists, size); best = None; seen = []
+    def hunt(idx, angles, hide=None, spread=0):
+        R = []
+        for i in idx:
+            g = G[i] if hide is None else np.where(hide, cv2.blur(G[i], (31, 31)), G[i]).astype("uint8"); cs = [t.mean(0) for t in tip_lists[i] if len(t)]
+            if spread or not cs: cs = cs + [np.array([G.shape[2] * x, G.shape[1] * y]) for x in (.35, .65) for y in ((.4, .6) if not spread else (.3, .5, .7))]
+            r = search(g, cs, angles=angles, n=5)
+            if len(r) > 1: R.append((int(i), r))
+        return R
+    even = lambda n, o=.08: np.linspace(len(G) * o, len(G) * (1 - o), n).astype(int); mask, static = still(G)
+    for step in range(3):
+        if step == 0: R = hunt(even(tries), line)
+        elif step == 1:
+            if static > .5: mask = None                                    # a camera on a stand: most of the picture is still, so stillness means nothing
+            R = hunt(even(tries, .05), None, mask)
+        else: R = hunt(even(8, .12), None, mask, 1)
+        vote = lambda r: sum(q[1][0] for q in R if abs((np.rad2deg(q[1][2] - r[1][2]) + 90) % 180 - 90) < 8) * r[1][0] ** .5
+        for i, r in sorted(R, key=vote, reverse=True)[:6]:
+            f = fretlike(G[i], r); seen.append((f, vote((i, r)), i, r))
+            if f >= enough and step == 0 and len(seen) >= 2 and max(seen, key=lambda q: q[0])[0] >= enough: break
+        if seen and max(seen, key=lambda q: q[0])[0] >= enough: break
+    if not seen: return max([], key=vote)
+    f, _, i, r = max(seen, key=lambda q: min(q[0], 1.) * (1 + .1 * q[1] / max(1e-6, max(z[1] for z in seen)))); reference2.last = (round(f, 2), step, len(seen)); return i, r
+
+
 def likeness(g, ref, H, mask, cells):
     """How well frame g, brought back by H, matches the reference neck: mean over cells of their correlation, so a hand
     over part of the neck costs only that part."""
