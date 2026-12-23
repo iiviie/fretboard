@@ -4,7 +4,7 @@ Every note carries `conf`, the pipeline's own belief that it is right; `doubts` 
 import numpy as np
 from . import ear, judge, riff
 from .notes import DATA
-B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=0., repeat=0.)  # best on dev with b2 (ladder.py)
+B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=.15, repeat=0.)  # best on dev with both big ears (devline.py); a learned mix was no better (fit_blend.py)
 
 
 _nets = {}
