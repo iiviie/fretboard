@@ -18,15 +18,31 @@ def load(k):
     d = pickle.load(open(O / f"ev_{k}.pkl" if k[:2] == "ed" else DATA / f"judge/allTF_{k}.pkl", "rb")); return {q: v.astype("float32") for q, v in d["p"].items()}, d["ref"], d["span"]
 
 
+def quick(ref, est, tol=.08):
+    """notes.match for whole pitches, without comparing every pair"""
+    by = {}; P = []
+    for j, e in enumerate(est): by.setdefault(e["midi"], []).append(j)
+    for i, r in enumerate(ref): P += [(abs(r["t"] - est[j]["t"]), i, j) for j in by.get(r["midi"], ()) if abs(r["t"] - est[j]["t"]) <= tol]
+    a, b, o = set(), set(), []
+    for d, i, j in sorted(P):
+        if i not in a and j not in b: a.add(i); b.add(j); o.append((i, j))
+    return o
+
+
 def together(T, w=.05): T = np.asarray(T); return np.array([(np.abs(T - t) < w).sum() for t in T], int)
 
 
 def count(ref, est, sp):
     """by how many start together: [7, 4] reference notes, found; notes written, right (both within 80 ms, as the F score)"""
-    R = [n for n in ref if sp[0] <= n["t"] <= sp[1]]; E = [n for n in est if sp[0] <= n["t"] <= sp[1]]; m = match(R, E); a = {i for i, _ in m}; b = {j for _, j in m}; o = np.zeros((7, 4), int); g = together([n["t"] for n in R]) if R else []; h = together([n["t"] for n in E]) if E else []
+    R = [n for n in ref if sp[0] <= n["t"] <= sp[1]]; E = [n for n in est if sp[0] <= n["t"] <= sp[1]]; m = quick(R, E); a = {i for i, _ in m}; b = {j for _, j in m}; o = np.zeros((7, 4), int); g = together([n["t"] for n in R]) if R else []; h = together([n["t"] for n in E]) if E else []
     for i, k in enumerate(g): o[min(k, 6), 0] += 1; o[min(k, 6), 1] += i in a
     for j, k in enumerate(h): o[min(k, 6), 2] += 1; o[min(k, 6), 3] += j in b
     return o
+
+
+def f1(ref, est, sp):
+    """score(...)["note"], quicker"""
+    R = [n for n in ref if sp[0] <= n["t"] <= sp[1]]; E = [n for n in est if sp[0] <= n["t"] <= sp[1]]; m = len(quick(R, E)); a, b = m / max(1, len(E)), m / max(1, len(R)); return dict(p=a, r=b, f=2 * a * b / (a + b) if m else 0.)
 
 
 def base(p):
@@ -35,7 +51,7 @@ def base(p):
 
 def job(a):
     k, ms = a; p, r, sp = load(k); import exp_strum_methods as M; o = {}
-    for m in ms: n = base(p) if m == "base" else M.run(m, p); o[m] = (score(r, n, span=sp)["note"], count(r, n, sp))
+    for m in ms: n = base(p) if m == "base" else M.run(m, p); o[m] = (f1(r, n, sp), count(r, n, sp))
     return k, o
 
 

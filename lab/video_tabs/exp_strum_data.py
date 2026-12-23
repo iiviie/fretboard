@@ -58,7 +58,7 @@ def clip(k):
 def evidence():
     """all clips, or those named; --cpu leaves the GPU alone"""
     import torch
-    from video_tabs import hear; L = DATA / "models/live"; K = [a for a in sys.argv[2:] if a[:2] == "ed"] or sorted(f.stem for f in O.glob("ed*.flac")); t = time.time()
+    from video_tabs import hear; L = DATA / "models/live"; K = [a for a in sys.argv[2:] if a[:2] == "ed"] or sorted((f.stem for f in O.glob("ed*.flac")), key=lambda k: (k[5] not in SPLIT, k)); t = time.time()
     if "--cpu" in sys.argv: torch.backends.mps.is_available = lambda: False; torch.set_num_threads(2)
     for n, k in enumerate(K):
         f = O / f"ev_{k}.pkl"

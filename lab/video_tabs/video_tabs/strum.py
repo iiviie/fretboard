@@ -152,6 +152,21 @@ def chances(X, path=None):
     return 1 / (1 + np.exp(-o - shift))
 
 
+def crowd(T, K, s, w=SIDE, a=.35, b=.3):
+    """how many other pitches surely start with each candidate: the best evidence of each within w frames, .35 counts as none and .65 as one"""
+    u = np.clip((np.asarray(s) - a) / b, 0, 1); o = np.zeros(len(T))
+    for i in range(len(T)): q = (np.abs(T - T[i]) <= w) & (K != K[i]) & (u > 0); z = np.zeros(NOTES); np.maximum.at(z, K[q], u[q]); o[i] = z.sum()
+    return o
+
+
+def rule(p, bar=.55, held=.15, drop=.2, start=2., full=3., r=2, w=W5, a=.35, b=.3):
+    """A note needs evidence of `bar`, and `held` more when its pitch never stopped sounding. In a strum (from `start` other sure notes on, fully from `full`)
+    the bar is `drop` lower and ringing costs nothing: a chord struck again strikes what still rings. r: listeners may be that many frames apart.
+    -> candidates (belief: 0.5 = the bar), activity, beliefs, which to keep, info"""
+    T, K, s, O, N, P, A = candidates(p, w, r); u = np.clip((crowd(T, K, s, a=a, b=b) - start) / max(full - start, 1e-3), 0, 1); need = bar - drop * u; h = held * (before(N, T, K) > .5) * (1 - u); z = 1 / (1 + np.exp(-1.4 * (lo(np.clip(s - h, .001, 1)) - lo(need))))
+    return [dict(t=t / FPS, f=int(t), midi=int(m) + LOW, conf=float(x), belief=float(q)) for t, m, x, q in zip(T, K, s, z)], N, z, judge.select(list(zip(T, K)), z, .5, .06), dict(bar=bar, strums=float(np.mean(u > .5)) if len(u) else 0.)
+
+
 def decide(p, path=None):
     """what hear.weigh and hear.settle give, for the five listeners: candidates, activity, belief of each (0.5 = the bar), which to keep, info"""
     T, K, s, O, N, P, A = candidates(p, r=2); z = chances(describe(p, T, K, s, O, N, P, A), path) if len(T) else np.zeros(0); c = [dict(t=t / FPS, f=int(t), midi=int(m) + LOW, conf=float(x), belief=float(q)) for t, m, x, q in zip(T, K, s, z)]

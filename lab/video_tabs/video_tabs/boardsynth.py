@@ -6,7 +6,7 @@ really wrap round the neck and cover what they should. Behind it: photographs (a
 
     from video_tabs.boardsynth import Synth
     s = Synth(seed=0, photos="/content/bg")          # one per worker process
-    img, lab = s.sample()                             # [512, 512, 3] uint8 RGB, [8, 128, 128] float16, see CHANNELS
+    img, lab = s.sample()                             # [512, 512, 4] uint8 RGB and where a caption lies, [8, 128, 128] float16, see CHANNELS
 
 Light, colour, noise, blur and video damage are cheaper on the graphics card: train_board.py adds them (`dirty`).
 
@@ -19,7 +19,7 @@ scale * (1 - 2^(-n/12)). Pixels: x right, y down, the centre of the first pixel 
 import glob, math, os, sys, time, cv2, numpy as np
 from numba import njit
 
-SIZE, STEP = 512, 4                                      # model input, and label cells of 4 x 4 pixels
+SIZE, STEP = int(os.environ.get("BOARD_SIZE", 512)), 4     # model input (256: four times as fast, for trying things out), and label cells of 4 x 4 pixels
 CHANNELS = ("mask", "fret", "across", "wire", "inlay", "nut", "seen", "skip")
 # mask: share of the cell that is fingerboard, covered or not. fret: 0 at the nut, 12 at half the string (s = 1 - 2^(-fret/12)).
 # across: 0 at the low E edge, 1 at the high e edge. wire, inlay, nut: heat, only where not covered. seen: not covered. skip: not to be judged
@@ -61,8 +61,13 @@ def line(im, P, c, t, closed=False):
 
 
 def lay(im, m, c):
-    """paint colour (or picture) c on float image im through mask m (0..255 or 0..1)"""
-    m = (m.astype("float32") / 255 if m.dtype == np.uint8 else m)[..., None]; im += m * (np.asarray(c, "float32") - im)
+    """paint colour (or picture) c on float image im through mask m (0..255 or 0..1), only where the mask is"""
+    c = np.asarray(c, "float32")
+    if m.dtype == np.uint8:
+        x, y, w, h = cv2.boundingRect(m)
+        if not w: return
+        q = slice(y, y + h), slice(x, x + w); im, m, c = im[q], m[q].astype("float32") / 255, c[q] if c.ndim == 3 else c
+    im += m[..., None] * (c - im)
 
 
 # --- the guitar, from above ------------------------------------------------------------------------------------------
@@ -178,7 +183,7 @@ class Guitar:
         if bind: lay(col, np.clip(3 - dist, 0, 1), (200, 225, 232))
         lay(im, mb, col); A = np.maximum(A, mb); br = s.scale; S = lambda X: ((X - o[0]) * k); hard = np.float32(pick(r, {(200, 202, 206): 5, (110, 180, 215): 1.3, (40, 40, 43): 1.6}))
         def blob(P, c, up=.0):
-            m = np.zeros((H, W), "uint8"); poly(m, P, 255, k, o); m = cv2.bitwise_and(m, mb); d = np.roll(m, (3, 3), (0, 1)); lay(im, d.astype("float32") / 255 * .35, (0, 0, 0)); lay(im, m, np.float32(c) * r.uniform(.9, 1.1)); return m
+            m = np.zeros((H, W), "uint8"); poly(m, P, 255, k, o); m = cv2.bitwise_and(m, mb); lay(im, np.roll(m, (3, 3), (0, 1)) // 3, (0, 0, 0)); lay(im, m, np.float32(c) * r.uniform(.9, 1.1)); return m
         rect = lambda X, Y, a, b, turn=0.: np.float32([(X + dx * np.cos(turn) - dy * np.sin(turn), Y + dx * np.sin(turn) + dy * np.cos(turn)) for dx, dy in ((-a / 2, -b / 2), (a / 2, -b / 2), (a / 2, b / 2), (-a / 2, b / 2))])
         if s.acoustic:
             c = r.uniform(498, 512) / 648 * s.scale; t = np.linspace(0, 2 * np.pi, 40); blob(np.stack([c + 58 * np.cos(t), 58 * np.sin(t)], 1), (60, 80, 110)); blob(np.stack([c + 50 * np.cos(t), 50 * np.sin(t)], 1), (12, 14, 18)); blob(rect(br + 4, 0, 26, 155), (28, 34, 52)); blob(rect(br, 0, 3, 74), (215, 230, 235))
@@ -250,6 +255,7 @@ class Camera:
 def _lay(dst, tex, off, sz, H, f, cx, cy, bend, ex, ey, ez, rad, ox, oy, k, gain, x0, y0, x1, y1, bias, top):
     """texture sheets of a plane drawn into dst, pixel by pixel, from the copy whose size suits the distance"""
     for v in range(y0, y1):
+        have = 0
         for u in range(x0, x1):
             x, y = (u - cx) / f, (v - cy) / f; q = 1 + bend * (x * x + y * y); x *= q; y *= q
             w = H[2, 0] * x + H[2, 1] * y + H[2, 2]
@@ -258,19 +264,14 @@ def _lay(dst, tex, off, sz, H, f, cx, cy, bend, ex, ey, ez, rad, ox, oy, k, gain
             if rad > 0: z = -Y * Y / (2 * rad); X += (ex - X) * z / ez; Y += (ey - Y) * z / ez
             tx, ty = (X - ox) * k, (Y - oy) * k
             if tx < 0 or ty < 0 or tx >= sz[0, 1] - 1 or ty >= sz[0, 0] - 1: continue
-            # size of this pixel on the sheet: the smaller side counts a little more, or slanted views turn to fog
-            a, b = (H[0, 0] - X * H[2, 0]) / w, (H[0, 1] - X * H[2, 1]) / w; c, d = (H[1, 0] - Y * H[2, 0]) / w, (H[1, 1] - Y * H[2, 1]) / w; e1, e2 = a * a + c * c, b * b + d * d; ar = abs(a * d - b * c); big = math.sqrt(max(e1 + e2, 1e-12)); small = ar / big
-            l = math.log2(max(1e-3, (big * .5 + small * .5) * k / f)) + bias; l = min(max(l, 0.), top); i = int(l); g = l - i; r0 = r1 = r2 = r3 = 0.
-            for j in range(2):
-                m = i + j; wt = (1 - g) if j == 0 else g
-                if wt <= 0.02 or m > top: continue
-                sc = 1. / (1 << m); px, py = max(0., (tx + .5) * sc - .5), max(0., (ty + .5) * sc - .5); ix, iy = int(px), int(py); W, Hh = sz[m, 1], sz[m, 0]
-                if ix >= W - 1: ix = W - 2
-                if iy >= Hh - 1: iy = Hh - 2
-                fx, fy = min(px - ix, 1.), min(py - iy, 1.); p = off[m] + (iy * W + ix) * 4; n = p + W * 4; w0, w1, w2, w3 = (1 - fx) * (1 - fy) * wt, fx * (1 - fy) * wt, (1 - fx) * fy * wt, fx * fy * wt
-                r0 += tex[p] * w0 + tex[p + 4] * w1 + tex[n] * w2 + tex[n + 4] * w3; r1 += tex[p + 1] * w0 + tex[p + 5] * w1 + tex[n + 1] * w2 + tex[n + 5] * w3
-                r2 += tex[p + 2] * w0 + tex[p + 6] * w1 + tex[n + 2] * w2 + tex[n + 6] * w3; r3 += tex[p + 3] * w0 + tex[p + 7] * w1 + tex[n + 3] * w2 + tex[n + 7] * w3
+            # size of this pixel on the sheet, asked anew every few pixels: the smaller side counts as much as the larger, or slanted views turn to fog
+            if have == 0:
+                a, b = (H[0, 0] - X * H[2, 0]) / w, (H[0, 1] - X * H[2, 1]) / w; c, d = (H[1, 0] - Y * H[2, 0]) / w, (H[1, 1] - Y * H[2, 1]) / w; big = math.sqrt(max(a * a + b * b + c * c + d * d, 1e-12)); small = abs(a * d - b * c) / big
+                m = int(min(max(math.log2(max(1e-3, (big + small) * .5 * k / f)) + bias + .5, 0.), top)); sc = 1. / (1 << m); W, Hh = sz[m, 1], sz[m, 0]; have = 6
+            have -= 1; px, py = tx * sc, ty * sc; ix, iy = min(int(px), W - 2), min(int(py), Hh - 2); fx, fy = min(px - ix, 1.), min(py - iy, 1.); p = off[m] + (iy * W + ix) * 4; n = p + W * 4; w0, w1, w2, w3 = (1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy
+            r3 = tex[p + 3] * w0 + tex[p + 7] * w1 + tex[n + 3] * w2 + tex[n + 7] * w3
             if r3 < 1: continue
+            r0 = tex[p] * w0 + tex[p + 4] * w1 + tex[n] * w2 + tex[n + 4] * w3; r1 = tex[p + 1] * w0 + tex[p + 5] * w1 + tex[n + 1] * w2 + tex[n + 5] * w3; r2 = tex[p + 2] * w0 + tex[p + 6] * w1 + tex[n + 2] * w2 + tex[n + 6] * w3
             h = 1 - r3 / 255.; dst[v, u, 0] = dst[v, u, 0] * h + r0 * gain[0]; dst[v, u, 1] = dst[v, u, 1] * h + r1 * gain[1]; dst[v, u, 2] = dst[v, u, 2] * h + r2 * gain[2]
 
 
@@ -322,27 +323,20 @@ def _limbs(C, H, W):
 
 
 @njit(cache=True, fastmath=True)
-def _shade(dst, h, m, al, col, tone, tex, x0, y0, sc, lx, ly, lz, amb, tx, ty):
-    """light the height field and lay it over dst; sc: limbs were drawn sc times coarser. tone rows per material: gloss, share of cloth pattern, pattern size"""
-    H, W = h.shape; D, E = dst.shape[:2]; TH, TW = tex.shape[:2]
-    for v in range(max(0, y0), min(D, y0 + H * sc)):
-        for u in range(max(0, x0), min(E, x0 + W * sc)):
-            fy, fx = (v - y0 + .5) / sc - .5, (u - x0 + .5) / sc - .5; i, j = min(max(int(fy), 0), H - 2), min(max(int(fx), 0), W - 2); gy, gx = min(max(fy - i, 0.), 1.), min(max(fx - j, 0.), 1.)
-            a = (al[i, j] * (1 - gx) + al[i, j + 1] * gx) * (1 - gy) + (al[i + 1, j] * (1 - gx) + al[i + 1, j + 1] * gx) * gy if sc > 1 else al[v - y0, u - x0]
-            if a <= .02: continue
-            if sc == 1: i, j = v - y0, u - x0
-            elif m[i, j] < 0:
-                if m[i + 1, j] >= 0: i += 1
-                elif m[i, j + 1] >= 0: j += 1
-                else: i += 1; j += 1
-            if i >= H or j >= W or m[i, j] < 0: continue
-            q = m[i, j]; c = h[i, j]; l_, r_, t_, b_ = c, c, c, c; s = 2 if sc == 1 else 1
+def _shade(dst, h, m, al, col, tone, tex, x0, y0, lx, ly, lz, amb, tx, ty):
+    """light the height field and lay it over dst, its corner at x0, y0. tone rows per material: gloss, share of cloth pattern, skin or not"""
+    H, W = h.shape; D, E = dst.shape[:2]; TH, TW = tex.shape[:2]; s = 2
+    for v in range(max(0, y0), min(D, y0 + H)):
+        for u in range(max(0, x0), min(E, x0 + W)):
+            i, j = v - y0, u - x0; a = al[i, j]
+            if a <= .02 or m[i, j] < 0: continue
+            q = m[i, j]; c = h[i, j]; l_, r_, t_, b_ = c, c, c, c
             if j >= s and m[i, j - s] >= 0: l_ = h[i, j - s]
             if j + s < W and m[i, j + s] >= 0: r_ = h[i, j + s]
             if i >= s and m[i - s, j] >= 0: t_ = h[i - s, j]
             if i + s < H and m[i + s, j] >= 0: b_ = h[i + s, j]
             nx, ny = -(r_ - l_) / (2 * s), -(b_ - t_) / (2 * s); hole = max(0., (l_ + r_ + t_ + b_) * .25 - c) / (2 * s); nx = min(max(nx, -4.), 4.); ny = min(max(ny, -4.), 4.); n = 1 / math.sqrt(nx * nx + ny * ny + 1); d = (nx * lx + ny * ly + lz) * n; d = max(0., .75 * d + .25)
-            g = max(0., d) ** 18 * tone[q, 0]; f = (amb * (.5 + .5 * n) + (1 - amb) * d) / (1 + 1.5 * hole); p = tex[(v + ty + int(q) * 37) % TH, (u + tx + int(q) * 91) % TW]; w = tone[q, 1]
+            g = max(0., d) ** 18 * tone[q, 0]; f = (amb * (.5 + .5 * n) + (1 - amb) * d) / (1 + 1.5 * hole); e1, e2 = (v + ty + int(q) * 37) % (2 * TH), (u + tx + int(q) * 91) % (2 * TW); e1 = min(e1, 2 * TH - 1 - e1); e2 = min(e2, 2 * TW - 1 - e2); p = tex[e1, e2]; w = tone[q, 1]
             for z in range(3):
                 # skin lets red through where it turns away from the light
                 e = f ** (1.15 - .15 * z) if tone[q, 2] > 0 else f; dst[v, u, z] = dst[v, u, z] * (1 - a) + a * min(255., col[q, z] * e * (1 - w + w * p[z] / 128.) + 255 * g)
@@ -369,15 +363,16 @@ class Limbs:
         R = np.maximum(C[:, 2], C[:, 6]) + 2; H, W = dst.shape[:2]; pad = 0 if blur is None else 16; x0, y0 = max(-pad, int(np.floor(min((C[:, 0] - R).min(), (C[:, 4] - R).min())))), max(-pad, int(np.floor(min((C[:, 1] - R).min(), (C[:, 5] - R).min())))); x1, y1 = min(W + pad, int(max((C[:, 0] + R).max(), (C[:, 4] + R).max())) + 1), min(H + pad, int(max((C[:, 1] + R).max(), (C[:, 5] + R).max())) + 1)
         if x1 - x0 < 3 or y1 - y0 < 3: return None
         C[:, [0, 4]] -= x0; C[:, [1, 5]] -= y0; C[:, :8] /= sc; C[:, 9] /= sc; h, m, al = _limbs(C, (y1 - y0) // sc + 2, (x1 - x0) // sc + 2)
-        on = (m >= 0).astype("float32"); k = int(np.clip(.3 * np.median(np.maximum(C[:, 2], C[:, 6])), 1, 12)) | 1                                                          # flesh and cloth have no seams
+        on = (m >= 0).astype("float32"); k = int(np.clip(.42 * np.median(np.maximum(C[:, 2], C[:, 6])), 1, 14)) | 1                                                          # flesh and cloth have no seams
         if k > 1: q = cv2.GaussianBlur(np.where(m >= 0, h, 0.).astype("float32"), (k * 2 + 1,) * 2, k * .5); h = np.where(m >= 0, q / np.maximum(cv2.GaussianBlur(on, (k * 2 + 1,) * 2, k * .5), 1e-3), h).astype("float32")
         L = sun / np.linalg.norm(sun); args = (np.array(s.M, "float32") * dim, np.array(s.T, "float32"), tex)
         light = (float(L[0]), float(L[1]), float(L[2]), float(r.uniform(.3, .6)), int(r.integers(0, 300)), int(r.integers(0, 300)))
-        cover = np.zeros((H, W), "float32"); a, b = max(0, y0), max(0, x0); part = al if sc == 1 else cv2.resize(al, None, fx=sc, fy=sc, interpolation=cv2.INTER_LINEAR); part = part[a - y0:min(H, y0 + part.shape[0]) - y0, b - x0:min(W, x0 + part.shape[1]) - x0]
-        if blur is None:
-            _shade(dst, h, m, al, *args, x0, y0, sc, *light); s.details(dst, see, f, (h, m, x0, y0, sc, z0, g)); cover[a:a + part.shape[0], b:b + part.shape[1]] = part; return cover
-        # a moving hand: drawn on its own, smeared, then laid over
-        hh, ww = y1 - y0, x1 - x0; own = np.zeros((hh, ww, 3), "float32"); _shade(own, h, m, al, *args, 0, 0, sc, *light); al = al if sc == 1 else cv2.resize(al, None, fx=sc, fy=sc); al = al[:hh, :ww]; own = own[:al.shape[0], :al.shape[1]]; own = cv2.filter2D(own, -1, blur); al = cv2.filter2D(al, -1, blur)
+        cover = np.zeros((H, W), "float32"); a, b = max(0, y0), max(0, x0)
+        if blur is None and sc == 1: _shade(dst, h, m, al, *args, x0, y0, *light); s.details(dst, see, f, (h, m, x0, y0, sc, z0, g)); cover[a:a + (y1 - y0) - (a - y0), b:b + (x1 - x0) - (b - x0)] = al[a - y0:y1 - y0, b - x0:x1 - x0]; return cover
+        # drawn on its own first, then enlarged or, a moving hand, smeared, and laid over
+        own = np.zeros((*al.shape, 3), "float32"); _shade(own, h, m, al, *args, 0, 0, *light)
+        if sc > 1: own, al = (cv2.resize(q, None, fx=sc, fy=sc, interpolation=cv2.INTER_LINEAR) for q in (own, al))
+        if blur is not None: own, al = (cv2.filter2D(q, -1, blur) for q in (own, al))
         a1, b1 = min(H, y0 + al.shape[0]), min(W, x0 + al.shape[1])
         if a1 <= a or b1 <= b: return None
         q = al[a - y0:a1 - y0, b - x0:b1 - x0]; dst[a:a1, b:b1] = dst[a:a1, b:b1] * (1 - q[..., None]) + own[a - y0:a1 - y0, b - x0:b1 - x0]; cover[a:a1, b:b1] = q; return cover
@@ -439,7 +434,7 @@ def fret_hand(r, g, skin, shoulder=None):
         if r.random() < .16: a, b = J[0] + (J[1] - J[0]) * .55, J[0] + (J[1] - J[0]) * .68; q = rad[i][0] * .5 + rad[i][1] * .5; L.add(a, q * 1.14, b, q * 1.14, metal, 0.)
     wr = np.array([X0 + 30 + r.normal() * 28, out + r.uniform(62, 95) * hs, kz + r.uniform(-60, 0)])
     for i, k in enumerate(K): L.add(wr + (i * 9 - 13, 0, 0), 17 * hs, k, rad[i][0] * 1.12, m, .8)
-    L.add(wr + (-14, -28, -14), 17 * hs, K[0] + (4, 14, -14), 13 * hs, m, .8); el = np.array([r.uniform(-90, 170), r.uniform(150, 260), r.uniform(-140, 50)]) + (0 if shoulder is None else (shoulder - wr) * .12); el = wr + el / np.linalg.norm(el) * 255 * hs; L.add(wr, 24 * hs, el, 40 * hs, m, .5)
+    L.add(wr + (-14, -28, -14), 17 * hs, K[0] + (4, 14, -14), 13 * hs, m, .8); el = np.array([r.uniform(-90, 170), r.uniform(150, 260), r.uniform(-140, 50)]) + (0 if shoulder is None else (shoulder - wr) * .12); el = wr + el / np.linalg.norm(el) * (255 if shoulder is not None else 520) * hs; [L.add(wr + (q, 0, -4), 17 * hs, el + (q, 0, 0), 38 * hs, m, 1.4) for q in (-7 * hs, 7 * hs)]
     if shoulder is not None: back.add(el, 42 * hs, shoulder, 58, m if sleeve is None else sleeve, .3)
     if sleeve is not None: a = wr + (el - wr) * r.uniform(-.02, .6); L.add(a, r.uniform(30, 40) * hs, el, 50 * hs, sleeve, .1)
     if r.random() < .15: a = wr + (el - wr) * .06; L.add(a, 27 * hs, a + (el - wr) * .05, 28 * hs, metal if r.random() < .6 else L.stuff(rgb(r, 0, .6)), 0.)
@@ -456,7 +451,7 @@ def pick_hand(r, g, skin, X=None, shoulder=None):
         J, n = finger(L, kn[i], tips[i], lens[i], (.15, -.1, 1.), rad[i], m); K.append(J[0]); e = J[3] - J[2]; e = e / np.linalg.norm(e); sd = n - e * (n @ e); q = J[3] + sd * rad[i][3] * .8 - e * 2; L.spots.append((q, q + e * 5, 6. * hs, 4.7 * hs, nail, .75))
         for j in (1, 2): e2 = J[j + 1] - J[j - 1]; e2 = e2 / np.linalg.norm(e2); q = J[j] + n * rad[i][j] * .9; L.spots.append((q, q + np.cross(e2, n) * 5, rad[i][j] * .75, rad[i][j] * .16, skin * .55, .5))
     for i, k in enumerate(K): L.add(wr, 18 * hs, k, rad[i][0] * 1.1, m, .8)
-    t1 = at(30, -34, 24); t2 = at(8, -20, 18); t3 = at(-10, 2, 10); L.add(wr, 17 * hs, t1, 13 * hs, m, .7); L.add(t1, 12 * hs, t2, 10.5 * hs, m, .3); L.add(t2, 10.5 * hs, t3, 8 * hs, m, .3); el = np.array([r.uniform(60, 230), -r.uniform(110, 240), r.uniform(-30, 50)]) + (0 if shoulder is None else (shoulder - wr) * .2); el = wr + el / np.linalg.norm(el) * 255 * hs; L.add(wr, 23 * hs, el, 42 * hs, m, .5)
+    t1 = at(30, -34, 24); t2 = at(8, -20, 18); t3 = at(-10, 2, 10); L.add(wr, 17 * hs, t1, 13 * hs, m, .7); L.add(t1, 12 * hs, t2, 10.5 * hs, m, .3); L.add(t2, 10.5 * hs, t3, 8 * hs, m, .3); el = np.array([r.uniform(60, 230), -r.uniform(110, 240), r.uniform(-30, 50)]) + (0 if shoulder is None else (shoulder - wr) * .2); el = wr + el / np.linalg.norm(el) * (255 if shoulder is not None else 520) * hs; [L.add(wr + (q, 0, -4), 16 * hs, el + (q, 0, 0), 38 * hs, m, 1.4) for q in (-7 * hs, 7 * hs)]
     if shoulder is not None: L.add(el, 44 * hs, shoulder, 60, m if sleeve is None else sleeve, .3)
     if r.random() < .7: q = L.stuff(rgb(r, .1, 1.)); L.add(at(-10, 8, 5), 4.5 * hs, at(-13, 13, 0), 1.5, q, 0.)
     if sleeve is not None: b = wr + (el - wr) * r.uniform(0, .6); L.add(b, r.uniform(30, 40) * hs, el, 52 * hs, sleeve, .1)
@@ -466,16 +461,16 @@ def pick_hand(r, g, skin, X=None, shoulder=None):
 
 def stance(r, cam, g):
     """where hips, chest and the two shoulders are, from where the guitar is; the camera's frame"""
-    c = cam.R @ np.array([g.scale * 1.02, 0, -60.]) + cam.t; k = r.uniform(.9, 1.1); up, side = np.array([r.normal() * .12, -1, r.normal() * .1]), np.array([1., 0, 0]); far = np.array([0, 0, 1.]); hips, chest = c - up * 90 + far * 120, c + up * 230 * k + far * 110
-    n = cam.R @ np.array([-1., 0, 0]); q = np.sign(n[0]) or 1.; S = [np.linalg.inv(cam.R) @ (chest + up * 85 + side * d * 165 * k - cam.t) for d in (q, -q)]; return (c, k, up, side, far, hips, chest), S     # S: fretting side, picking side, in board millimetres
+    c = cam.R @ np.array([g.scale * 1.02, 0, -60.]) + cam.t; k = r.uniform(.9, 1.1); up, side = np.array([r.normal() * .12, -1, r.normal() * .1]), np.array([1., 0, 0]); far = np.array([0, 0, 1.]); n = cam.R @ np.array([-1., 0, 0]); m = c + side * n[0] * r.uniform(0, 210); hips, chest = m - up * 130 + far * r.uniform(110, 190), m + up * 230 * k + far * r.uniform(90, 170)
+    q = np.sign(n[0]) or 1.; S = [np.linalg.inv(cam.R) @ (chest + up * 85 + side * d * 165 * k - cam.t) for d in (q, -q)]; return (c, k, up, side, far, hips, chest), S     # S: fretting side, picking side, in board millimetres
 
 
 def player(r, cam, frame, skin, arms):
     """whoever holds the guitar, very roughly, in the camera's own frame (y down): torso, head, arms, legs"""
     L = Limbs(); shirt = L.stuff(rgb(r, .02, .95, .8) if r.random() < .5 else np.float32((20, 20, 22)) * r.uniform(.4, 2.5), 0., r.uniform(.3, 1.)); m = L.stuff(skin, .05, .1, 1.); hair = L.stuff(np.float32(pick(r, {(18, 20, 26): 4, (40, 60, 95): 3, (90, 150, 200): 1.5, tuple(rgb(r).tolist()): .5})), .08, 1.); legs = L.stuff(rgb(r, .05, .9, .6), 0., r.uniform(.3, 1.))
-    c, k, up, side, far, hips, chest = frame; L.add(hips, 150 * k, chest, 160 * k, shirt, .4)
+    c, k, up, side, far, hips, chest = frame; L.add(hips - side * 40, 150 * k, chest - side * 50, 160 * k, shirt, .4); L.add(hips + side * 40, 150 * k, chest + side * 50, 160 * k, shirt, .8); shins = r.random() < .45
     n = np.sign((cam.R @ np.array([-1., 0, 0]))[0]) or 1.
-    for q in (-1, 1): sh = chest + up * 90 + side * q * 150 * k; L.add(chest + up * 80, 90, sh, 62, shirt, .8); kn = hips - up * r.uniform(-60, 60) + side * q * r.uniform(120, 260) - far * r.uniform(60, 260); L.add(hips + side * q * 70, 95, kn, 72, legs, .4); L.add(kn, 70, kn - up * 330 + side * r.normal() * 60, 50, legs, .3)
+    for q in (-1, 1): sh = chest + up * 90 + side * q * 150 * k; L.add(chest + up * 80, 90, sh, 62, shirt, .8); kn = hips - up * r.uniform(20, 130) + side * q * r.uniform(120, 260) - far * r.uniform(60, 260); L.add(hips + side * q * 70, 95, kn, 72, legs, .4); L.add(kn, 70, kn - up * 330 + side * r.normal() * 60, 50, legs, .3) if shins else None
     for q, there in ((n, arms & 1), (-n, arms & 2)):                                                     # an arm whose hand is not drawn elsewhere hangs down
         if not there: sh = chest + up * 90 + side * q * 150 * k; el = sh - up * 230 + side * q * r.uniform(20, 90) - far * r.uniform(0, 80); L.add(sh, 60, el, 44, shirt if r.random() < .8 else m, .3)
     hd = chest + up * (285 + r.uniform(-20, 30)) * k + side * r.normal() * 30 - far * r.uniform(0, 60); L.add(chest + up * 120, 60, hd - up * 40, 52, m, .5); L.add(hd - up * 38, 62, hd + up * 30, 80, m, .5); lo = r.uniform(-1, 1); L.add(hd + up * 52 + far * 30, 92, hd - up * (30 + 120 * max(0, lo)) + far * 60, 88 if lo > 0 else 78, hair, .3); L.add(hd + up * 66, 72, hd + up * 50 - far * 14, 74, hair, .3)
@@ -573,7 +568,7 @@ def rot(ax, a):
 
 class Synth:
     """draws samples; keeps a shelf of guitars, photographs, clutter and captions, and exchanges them one at a time"""
-    def __init__(s, seed=0, photos=None, guitars=16, uses=40, negatives=.14):
+    def __init__(s, seed=0, photos=None, guitars=16, uses=90, negatives=.14):
         cv2.setNumThreads(1); s.r = r = np.random.default_rng(seed); s.files = sorted(f for e in ("jpg", "jpeg", "png") for f in glob.glob(os.path.join(photos, "**", "*." + e), recursive=True)) if photos else []; s.negatives, s.uses, s.many = negatives, uses, guitars; s.n = 0
         if photos and not s.files: raise SystemExit(f"no photographs under {photos}: fetch them first (python -m video_tabs.boardsynth photos {photos} 12000)")
         s.G, s.B, s.L, s.T = [], [], [], []
@@ -591,25 +586,27 @@ class Synth:
     def picture(s):
         """a background, as it comes: [h, w, 3] uint8"""
         def new():
-            if s.files and s.r.random() < .85:
+            if s.files and s.r.random() < .92:
                 for _ in range(5):
                     im = cv2.imread(s.files[int(s.r.integers(len(s.files)))])
-                    if im is not None and min(im.shape[:2]) > 60: k = 700 / max(im.shape[:2]); return cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else im
+                    if im is not None and min(im.shape[:2]) > 60: k = 700 / max(im.shape[:2]); return cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < .95 else im
             return shapes(s.r)
-        return s.shelf(s.B, 60, new, 2.5 if s.files else 12)
+        return s.shelf(s.B, 60, new, 3 if s.files else 40)
 
     def cloth(s):
         """a pattern for clothes, mid grey on average, 256 x 256"""
-        q = s.picture(); r = s.r; y, x = int(r.integers(0, max(1, q.shape[0] - 256))), int(r.integers(0, max(1, q.shape[1] - 256))); q = cv2.resize(q[y:y + 256, x:x + 256], (256, 256)).astype("float32"); n = 128 + 70 * noise(r, 256, 256, 60, 25)[..., None]
+        r = s.r; q = s.B[int(r.integers(len(s.B)))] if s.B else s.picture(); y, x = int(r.integers(0, max(1, q.shape[0] - 256))), int(r.integers(0, max(1, q.shape[1] - 256))); q = cv2.resize(q[y:y + 256, x:x + 256], (256, 256)).astype("float32"); n = 128 + 70 * noise(r, 256, 256, 60, 25)[..., None]
         return ((q - q.mean((0, 1))) * r.uniform(.2, .9) + n).clip(20, 250).astype("float32")
 
-    def view(s, w, h, x0, y0, g):
-        """a camera that shows a good part of the neck inside the picture w x h at x0, y0; None if this try shows too little"""
+    def view(s, w, h, x0, y0, g, level=False):
+        """a camera that shows a good part of the neck inside the picture w x h at x0, y0; None if this try shows too little. level: as boardnet's second look cuts it out"""
         r = s.r; f = math.hypot(w, h) * math.exp(r.normal(math.log(.85), .25)); B = np.array([[-1., 0, 0], [0, 1, 0], [0, 0, -1]]); roll = r.normal(.33, .3) if r.random() < .8 else r.uniform(-np.pi, np.pi); q = r.random(); yaw = r.normal(0, .3) if q < .5 else r.normal(.72, .28) if q < .8 else r.normal(-.45, .25); tilt = r.normal(0, .42)
-        R = rot("z", roll) @ rot("y", yaw) @ B @ rot("x", tilt); near = 1.1 if r.random() < .55 else 4.2; k = math.exp(r.uniform(math.log(.24 if near > 2 else .5), math.log(near))) * max(w, h) / 512; X = r.uniform(-15, 500); Z = f / k
+        R = rot("z", roll) @ rot("y", yaw) @ B @ rot("x", tilt); a, b = [(.45, 1.7), (1.4, 4.2), (.2, .55)][int(r.choice(3, p=[.62, .23, .15]))]; k = math.exp(r.uniform(math.log(a), math.log(b))) * max(w, h) / 512; X = np.clip(r.normal(270, 110), -10, 490) if r.random() < .7 else r.uniform(-15, 500)
+        if level: R = rot("z", r.normal(0, .05) + np.pi * (r.random() < .5)) @ rot("y", yaw) @ B @ rot("x", tilt); k = math.exp(r.uniform(math.log(.72), math.log(2.4))) * max(w, h) / 512; X = r.uniform(150, 330)
+        Z = f / k
         if Z < 95: return None
         if r.random() < .5: R[0] *= -1
-        p = np.array([x0 + w * np.clip(r.normal(.5, .22), .03, .97), y0 + h * np.clip(r.normal(.55, .2), .03, .97)]); c = np.array([x0 + w / 2, y0 + h / 2]); d = np.array([*(p - c) / f, 1.]); t = d * Z - R @ np.array([X, 0, 0]); bend = r.uniform(-.02, .12) if r.random() < .35 else 0.; cam = Camera(R, t, f, c, bend)
+        p = np.array([x0 + w * np.clip(r.normal(.5, .18 - .1 * level), .03, .97), y0 + h * np.clip(r.normal(.55 - .05 * level, .2 - .15 * level), .03, .97)]); c = np.array([x0 + w / 2, y0 + h / 2]); d = np.array([*(p - c) / f, 1.]); t = d * Z - R @ np.array([X, 0, 0]); bend = r.uniform(-.02, .12) if r.random() < .35 else 0.; cam = Camera(R, t, f, c, bend)
         if cam.eye[2] < 60 or cam.eye[2] / np.linalg.norm(cam.eye - (X, 0, 0)) < .22: return None
         n = np.arange(0, g.nf + 1); x = g.X(n); P, z = cam.see(np.stack([x, 0 * x, 0 * x], 1)); inside = (z > 60) & (P[:, 0] > x0) & (P[:, 0] < x0 + w) & (P[:, 1] > y0) & (P[:, 1] < y0 + h); wide = cam.see(np.stack([x, g.width(x) / 2, 0 * x], 1))[0] - cam.see(np.stack([x, -g.width(x) / 2, 0 * x], 1))[0]; wide = np.hypot(*wide.T)[inside]
         if inside.sum() < 5 or np.median(wide) < 6 or z[inside].min() < 80: return None
@@ -648,15 +645,15 @@ class Synth:
         """want: "neck" or "none", else by chance. s.last tells how it was made"""
         r = s.r; s.n += 1; N = SIZE; none = want == "none" or (want is None and r.random() < s.negatives); im = np.zeros((N, N, 3), "float32")
         # the picture's shape inside the square; now and then a clip inside a taller black frame, so smaller
-        sh = pick(r, {(9, 16): 4.5, (16, 9): 2.6, (4, 5): .8, (1, 1): 1., (4, 3): .6, (2, 1): .3}); k = N / max(sh); w, h = max(64, int(round(sh[0] * k))), max(64, int(round(sh[1] * k))); q = 1. if r.random() < .8 else r.uniform(.5, .95); w, h = int(w * q), int(h * q); x0, y0 = (N - w) // 2, (N - h) // 2
+        sh = pick(r, {(9, 16): 4.5, (16, 9): 2.6, (4, 5): .8, (1, 1): 1., (4, 3): .6, (2, 1): .3}); level = not none and r.random() < .18; sh = (1, 1) if level else sh; k = N / max(sh); w, h = max(64, int(round(sh[0] * k))), max(64, int(round(sh[1] * k))); q = 1. if level or r.random() < .8 else r.uniform(.5, .95); w, h = int(w * q), int(h * q); x0, y0 = (N - w) // 2, (N - h) // 2
         if q < 1: x0, y0 = int(r.integers(0, N - w + 1)), int(r.integers(0, N - h + 1))
         light = np.clip(r.normal(1, .1, 3), .7, 1.3) * math.exp(r.normal(0, .2)); behind = 1. if r.random() < .45 else r.uniform(.03, .8); sun = np.array([r.normal(), -abs(r.normal()) + r.normal() * .3, r.uniform(.4, 2)]); im[y0:y0 + h, x0:x0 + w] = s.back(w, h) * behind; pic = im[y0:y0 + h, x0:x0 + w]; box = (0, 0, w, h); cloth = s.cloth(); skin = hand_stuff(r); lab = np.zeros((8, N // STEP, N // STEP), "float32"); lab[6] = 1
-        for _ in range(int(r.choice([0, 1, 2, 3], p=[.6, .25, .1, .05])) + none * int(r.integers(1, 4))): s.clutter(pic, box, behind * r.uniform(.6, 1.3))
-        g = cam = None; cover = np.zeros((h, w), "float32"); s.last = dict(kind="none", box=(x0, y0, w, h))
+        for _ in range(int(r.choice([0, 1, 2, 3], p=[.68, .22, .07, .03])) + none * int(r.integers(1, 4))): s.clutter(pic, box, behind * r.uniform(.6, 1.3))
+        g = cam = None; cover = np.zeros((h, w), "float32"); over = np.zeros((N, N), "uint8"); s.last = dict(kind="none", box=(x0, y0, w, h))
         if not none:
             g = s.guitar()
             for _ in range(60):
-                cam = s.view(w, h, 0, 0, g)
+                cam = s.view(w, h, 0, 0, g, level)
                 if cam is not None: break
             if cam is None: none = True
         hands = 0
@@ -669,10 +666,12 @@ class Synth:
                     c2 = s.view(w, h, 0, 0, g2)
                     if c2 is not None: break
                 if c2 is not None:
-                    far = r.uniform(1.6, 3.5); c2 = Camera(c2.R, c2.t * (1, 1, 1) + (0, 0, c2.t[2] * (far - 1)), c2.f, c2.c + (r.uniform(-.4, .4) * w, r.uniform(-.4, .3) * h)); s.guitar_on(pic, c2, g2, light, behind)
+                    far = max(r.uniform(1.6, 3.5), 1.2 * cam.t[2] * c2.f / (cam.f * max(c2.t[2], 1.))); c2 = Camera(c2.R, c2.t * (1, 1, 1) + (0, 0, c2.t[2] * (far - 1)), c2.f, c2.c + (r.uniform(-.4, .4) * w, r.uniform(-.4, .3) * h)); s.guitar_on(pic, c2, g2, light, behind)
                     if hands == 0 or (hands == 2 and r.random() < .5): P = s.cells(c2, g2, x0, y0)[0]; lab[7] = np.maximum(lab[7], cv2.dilate((P > 0).astype("float32"), np.ones((5, 5))))
             frame, S = stance(r, cam, g)
-            if r.random() < .85: player(r, cam, frame, skin, hands).draw(pic, cam, r, sun, cloth, sc=2 if max(w, h) > 200 else 1, camera_frame=True, dim=math.exp(r.normal(-.15, .35)) * light.mean())
+            someone = r.random() < .88
+            if not someone: S = (None, None)
+            if someone: player(r, cam, frame, skin, hands).draw(pic, cam, r, sun, cloth, sc=2 if max(w, h) > 200 else 1, camera_frame=True, dim=math.exp(r.normal(-.15, .35)) * light.mean())
             if r.random() < .3: P = cam.see([(470 / 648 * g.scale, -140, -20), (560, -300, -40)])[0]; line(pic, P, tuple((rgb(r, 0, .8) * light).tolist()), 48 * cam.f / max(90, cam.t[2]))       # a strap
             fh = fret_hand(r, g, skin, S[0]) if hands & 1 else None
             if fh: fh[0].draw(pic, cam, r, sun, cloth, dim=light.mean())
@@ -682,9 +681,9 @@ class Synth:
             for L, moving in draw:
                 blur = None
                 if r.random() < moving: n = int(r.integers(2, 12)) | 1; a = r.uniform(0, 3.14); K = np.zeros((n, n), "float32"); c = n // 2; cv2.line(K, (int(c - np.cos(a) * c), int(c - np.sin(a) * c)), (int(c + np.cos(a) * c), int(c + np.sin(a) * c)), 1.); blur = K / K.sum()
-                before = pic.copy() if r.random() < .8 else None; c = L.draw(pic, cam, r, sun, cloth, blur=blur, dim=light.mean())
+                shadow = r.random() < .8; c = L.draw(pic, cam, r, sun, cloth, blur=blur, dim=light.mean())
                 if c is not None:
-                    if before is not None:                                                               # the shadow it throws on what lies below
+                    if shadow:                                                               # the shadow it throws on what lies below
                         q = max(1., 14 * cam.f / max(120, cam.t[2])); sh_ = cv2.resize(cv2.GaussianBlur(cv2.resize(c, (w // 4, h // 4), interpolation=cv2.INTER_AREA), (0, 0), max(.6, q / 4)), (w, h)); sh_ = cv2.warpAffine(sh_, np.float32([[1, 0, -sun[0] * q * .6], [0, 1, -sun[1] * q * .6]]), (w, h)); pic *= 1 - (.55 * sh_ * (1 - c))[..., None]
                     cover = np.maximum(cover, c)
         elif r.random() < .6 or want == "none":                                                          # arms and hands without a neck
@@ -694,6 +693,7 @@ class Synth:
         # captions and other things laid over the clip
         for _ in range(int(r.choice([0, 1, 2], p=[.62, .28, .1])) + none * int(r.integers(0, 3))):
             q = s.shelf(s.T, 40, lambda: caption(r), 10); k = min(w * r.uniform(.25, .95) / q.shape[1], h * .4 / q.shape[0]); a = 0. if r.random() < .85 else r.normal(0, .2); c, z = k * np.cos(a), k * np.sin(a); p = (r.normal(.5, .12) * w, r.uniform(.1, .95) * h); M = np.array([[c, -z, p[0] - c * q.shape[1] / 2 + z * q.shape[0] / 2], [z, c, p[1] - z * q.shape[1] / 2 - c * q.shape[0] / 2], [0, 0, 1]]); o = paste(pic, q, M)
+            if o and r.random() < .85: al, a_, b_ = o; q = over[y0 + a_[1]:y0 + b_[1], x0 + a_[0]:x0 + b_[0]]; np.maximum(q, (al * 255).astype("uint8"), out=q)                  # laid on by the app, so no lamp and no lens touches it
             if o: al, a_, b_ = o; cover[a_[1]:b_[1], a_[0]:b_[0]] = np.maximum(cover[a_[1]:b_[1], a_[0]:b_[0]], al)
         if r.random() < .08:                                                                             # a thing in front of the lens' view: cable, mic, plant
             m = np.zeros((h, w), "uint8"); P = np.cumsum(r.normal(0, w / 6, (5, 2)), 0) + (r.uniform(0, w), r.uniform(0, h)); line(m, smooth(P, 2)[:-6], 255, r.uniform(2, 10)); lay(pic, m, rgb(r, 0, .6)); cover = np.maximum(cover, m.astype("float32") / 255)
@@ -701,10 +701,10 @@ class Synth:
         if g is not None and cam is not None and not none:
             full = Camera(cam.R, cam.t, cam.f, cam.c + (x0, y0), cam.bend); cov = np.zeros((N, N), "float32"); cov[y0:y0 + h, x0:x0 + w] = cover; cov = cv2.resize(cov, (N // STEP,) * 2, interpolation=cv2.INTER_AREA); ins = np.zeros((N, N), "float32"); ins[y0:y0 + h, x0:x0 + w] = 1; ins = cv2.resize(ins, (N // STEP,) * 2, interpolation=cv2.INTER_AREA)
             m, n, v, heat = s.cells(full, g, 0, 0, marks=True); lab[0], lab[1], lab[2] = m * ins, n, v; seen = 1 - cov; lab[3:6] = heat * seen * ins; lab[6] = seen; lab[7] *= m < .02
-            s.last = dict(kind="neck", box=(x0, y0, w, h), cam=full, guitar=g, hands=hands, inlays=g.inlays)
-        if r.random() < .07 and not none:                                                                # turned upright and cut out again, as the second look does: black corners
-            M = np.zeros((N, N), "uint8"); a = r.uniform(-.8, .8); P = np.float32([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * (r.uniform(.45, .8) * N, r.uniform(.35, .7) * N) @ np.float32([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]]) + N / 2; poly(M, P, 255); im *= (M[..., None] > 127); q = cv2.resize(M, (N // STEP,) * 2, interpolation=cv2.INTER_AREA).astype("float32") / 255; lab[0] *= q; lab[3:6] *= q
-        return im.clip(0, 255).astype("uint8")[..., ::-1].copy(), lab.astype("float16")
+            s.last = dict(kind="neck", box=(x0, y0, w, h), cam=full, guitar=g, hands=hands, inlays=g.inlays, level=level)
+        if r.random() < (.55 if level else .02) and not none:                                                                # turned upright and cut out again, as the second look does: black corners
+            M = np.zeros((N, N), "uint8"); a = r.uniform(-.8, .8); P = np.float32([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * (r.uniform(.5, .85) * N, r.uniform(.3, .7) * N) @ np.float32([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]]) + N / 2; poly(M, P, 255); im *= (M[..., None] > 127); over = np.where(M > 127, over, 0).astype("uint8"); q = cv2.resize(M, (N // STEP,) * 2, interpolation=cv2.INTER_AREA).astype("float32") / 255; lab[0] *= q; lab[3:6] *= q
+        return np.dstack([im.clip(0, 255).astype("uint8")[..., ::-1], over]), lab.astype("float16")
 
     def cells(s, cam, g, x0, y0, marks=False):
         """(mask, fret, across, heat [3]) on the label grid"""
@@ -725,7 +725,7 @@ class Synth:
 
 def drawn(img, lab, frets=True):
     """BGR picture with its labels on it: mask outline, every fret line (12th thick, nut red), low E side blue, inlay heat"""
-    o = img[..., ::-1].copy(); k = STEP; up = lambda a: cv2.resize(a.astype("float32"), (o.shape[1], o.shape[0]), interpolation=cv2.INTER_LINEAR); m, n, v, wire, dot, nut, seen, skip = (up(a) for a in lab)
+    o = img[..., 2::-1].copy(); k = STEP; up = lambda a: cv2.resize(a.astype("float32"), (o.shape[1], o.shape[0]), interpolation=cv2.INTER_LINEAR); m, n, v, wire, dot, nut, seen, skip = (up(a) for a in lab)
     if m.max() > .3:
         f = np.floor(n + .5); near = np.abs(n - f); g = np.hypot(*np.gradient(n)); on = (near < g * .7) & (m > .5) & (f >= 0); c = np.where((f == 0)[..., None], (0, 0, 255), np.where((f % 12 == 0)[..., None], (0, 255, 255), (0, 255, 0))); o[on] = (o[on] * .35 + c[on] * .65).astype("uint8")
         e = (np.abs(v - .02) < np.hypot(*np.gradient(v)) * .8) & (m > .4); o[e] = (255, 120, 0); o[dot > .6] = (255, 0, 255)
@@ -733,7 +733,7 @@ def drawn(img, lab, frets=True):
     return o
 
 
-def photos(out, many=12000, side=640):
+def photos(out, many=12000, side=704):
     """Open Images V7, validation part: photographs under CC BY 2.0 (labels CC BY 4.0). Those labelled with a string instrument are left out, those with people or rooms come first."""
     import csv, io, urllib.request; from concurrent.futures import ThreadPoolExecutor
     os.makedirs(out, exist_ok=True); B = "https://storage.googleapis.com/openimages/v7/"; get = lambda u, t=60: urllib.request.urlopen(u, timeout=t).read()
@@ -746,7 +746,7 @@ def photos(out, many=12000, side=640):
         f = os.path.join(out, i + ".jpg")
         if os.path.exists(f): return 1
         for _ in range(3):
-            try: im = cv2.imdecode(np.frombuffer(get(f"https://open-images-dataset.s3.amazonaws.com/validation/{i}.jpg"), "uint8"), 1); k = min(1, side / min(im.shape[:2])); cv2.imwrite(f, cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA), [1, 88]); return 1
+            try: im = cv2.imdecode(np.frombuffer(get(f"https://open-images-dataset.s3.amazonaws.com/validation/{i}.jpg"), "uint8"), 1); k = min(1, side / max(im.shape[:2])); cv2.imwrite(f, cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA), [1, 88]); return 1
             except Exception: time.sleep(1)
         return 0
     with ThreadPoolExecutor(24) as ex:
@@ -760,7 +760,7 @@ if __name__ == "__main__":
     if a[0] == "photos": photos(a[1], int(a[2]) if len(a) > 2 else 12000)
     elif a[0] == "look":
         s = Synth(int(a[3]) if len(a) > 3 else 0, a[4] if len(a) > 4 else None); n = int(a[2]) if len(a) > 2 else 12; T = []
-        for i in range(n): im, l = s.sample(); T.append(np.hstack([im[..., ::-1], drawn(im, l.astype("float32"))]))
+        for i in range(n): im, l = s.sample(); T.append(np.hstack([im[..., 2::-1], drawn(im, l.astype("float32"))]))
         c = 3; T += [np.zeros_like(T[0])] * (-n % c); cv2.imwrite(a[1], np.vstack([np.hstack(T[i:i + c]) for i in range(0, len(T), c)]), [1, 88])
     elif a[0] == "time":
-        s = Synth(0, a[1] if len(a) > 1 else None); [s.sample() for _ in range(60)]; t = time.process_time(); [s.sample() for _ in range(200)]; print("%.1f ms of processor time per sample" % ((time.process_time() - t) * 5))
+        s = Synth(0, a[1] if len(a) > 1 else None); [s.sample() for _ in range(250)]; t, w = time.process_time(), time.time(); [s.sample() for _ in range(300)]; print("%.1f ms of processor time per sample, %.1f by the clock (once the shelves are full)" % ((time.process_time() - t) / .3, (time.time() - w) / .3))
