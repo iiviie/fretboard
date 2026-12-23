@@ -1,11 +1,11 @@
-"""The four filmed clips from the kept studies and notes (data/judge/<VOICED>, voiced2.pkl), numbered, joined and fingered exactly as tab.py does it.
+"""The four filmed clips from the kept studies and notes (data/judge/<VOICED>, voiced3.pkl), numbered, joined and fingered exactly as tab.py does it.
 python exp_film.py [loose]        loose: the straightened neck as it was before 2026-12-24, when its frames were often not laid on each other"""
 import os,sys,pickle,warnings; os.environ["OMP_NUM_THREADS"]="1"; warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ProcessPoolExecutor
 import tab; from video_tabs import sharp; from video_tabs.notes import *
 def old_ridge(g): g=g.astype("float32"); m=cv2.blur(g,(31,31)); s=np.sqrt(cv2.blur((g-m)**2,(61,61)))+4; return np.clip((g-m)/s,-3,3)
 def one(k):
-    cv2.setNumThreads(1); F=np.load(DATA/f"cache/{k}.frames.npy"); d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); ns=[{**x,"how":x.get("how","pick")} for x in pickle.load(open(DATA/"judge"/os.environ.get("VOICED","voiced2.pkl"),"rb"))[k]]
+    cv2.setNumThreads(1); F=np.load(DATA/f"cache/{k}.frames.npy"); d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); ns=[{**x,"how":x.get("how","pick")} for x in pickle.load(open(DATA/"judge"/os.environ.get("VOICED","voiced3.pkl"),"rb"))[k]]
     if "loose" in sys.argv: sharp.ridge=old_ridge
     T,V,_,r=sharp.stack(F,d); d["sharp"]=sharp.picture(T,V,d["strip"]); cv2.imwrite(str(DATA/f"necks/film_{k}.sharp.png"),d["sharp"]); n=len(d["joints"]); seen=[(np.arange(n),d)]
     if "eye" in sys.argv: from video_tabs import find; d["eye"]=find.votes(F,d)

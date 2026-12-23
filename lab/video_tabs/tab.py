@@ -44,7 +44,7 @@ def text(ns, width=96, per=None):
     """Plain tab, spaced by time: `per` columns a second, more where notes crowd. A chord stands in one column; every row says when it starts."""
     ns = [n for n in sorted(ns, key=lambda n: n["t"]) if n.get("string") is not None]; G = []; out = []                    # heard, but no free string: left out
     for n in ns: G[-1].append(n) if G and n["t"] - G[-1][0]["t"] < .05 and n["string"] not in [m["string"] for m in G[-1]] else G.append([n])
-    def sign(n): return {"hammer": "h", "pull": "p", "slide": "/"}.get(n["how"], "") + str(n["fret"]) + ("b" if n["how"] == "bend" else "")
+    def sign(n): return {"hammer": "h", "pull": "p", "slide": "/"}.get(n["how"], "") + str(n["fret"]) + (f"b{n['fret'] + n['peak'] - n['midi']}" if n["how"] == "bend" and n.get("peak", 0) > n["midi"] else "b" if n["how"] == "bend" else "")
     if per is None:  # room enough that all but the very fastest notes stand where they are played
         need = [(max(len(sign(n)) for n in a) + 1) / max(.05, b[0]["t"] - a[0]["t"]) for a, b in zip(G, G[1:])]; per = min(32., max(14., float(np.percentile(need, 85)))) if need else 14.
     i = 0
@@ -97,7 +97,7 @@ def main():
         except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
     done, hand, cams, voiced = join(heard, n, seen)
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
-    pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
+    pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "peak", "conf") if n.get(k) is not None}
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
     notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
     tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)

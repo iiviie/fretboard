@@ -2,7 +2,7 @@
 repeats of a riff can correct each other (`repeat`, off: it only won on a reference that assumes repetition).
 Every note carries `conf`, the pipeline's own belief that it is right; `doubts` are the ones it was least sure about, kept or not."""
 import numpy as np
-from . import ear, judge, riff, strike, strum
+from . import bend, ear, judge, riff, strike, strum
 from .notes import DATA
 B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=.15, repeat=0.)  # three kinds of ear, best on dev (devline.py)
 D1 = str(DATA.parent / "models/ear-d1.onnx"); MIX5 = dict(w=(.1, .1, .2, .4, .2), gain=1.6, bar=.5, rel=0., held=.15, repeat=0.)  # with the retrained small ear and our own model: b1, d1, basic-pitch, big ears, TabNet (combo.py)
@@ -80,7 +80,7 @@ def transcribe(y, sr, weights, tab=None):
         n, m = c[i], c[i]["midi"] - judge.LOW; e = n["f"] + 3; stop = min([f for f in by[n["midi"]] if f > n["f"]], default=T)
         while e < stop and N[e, m] > .28: e += 1
         q = slice(max(0, n["f"] - 3), n["f"] + 4); soft = p["soft"][q, m].max() > p["onset"][q, m].max(); out.append(dict(t=n["t"], off=e / judge.FPS, e=e, midi=n["midi"], conf=float(z[i]), how="legato" if soft and p["go"][q, m].max() < .5 else "pick"))
-    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); ns = ear.how(sorted(out, key=lambda n: n["t"]), p, repitch=False)
+    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); ns = bend.find(ear.how(sorted(out, key=lambda n: n["t"]), p, repitch=False), y, sr)         # a bend is written on the fret that is pressed
     if tab is not None: voices(ns, y, sr, tab, p["tab"])
     return ns, c, info
 

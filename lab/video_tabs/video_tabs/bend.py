@@ -1,12 +1,13 @@
 """Bends. The ears name one pitch per note, so a string pushed up a whole step comes out as the note it arrives at, or as two notes at once, and lands on a wrong string and fret.
 Here the pitch is followed finely (every 5 ms, a tenth of a semitone) around every heard note: a bend starts on the fret that is pressed and climbs smoothly by one to three semitones;
-a slide takes the same way in steps, one per fret, and a hammer-on in a single leap; vibrato does not get far. Limits set on half of IDMT-SMT-Guitar's dataset2 (exp_bend.py)."""
+a slide takes the same way in steps, one per fret, and a hammer-on in a single leap; vibrato does not get far. And most of the climb comes after the string is struck: a note struck or hammered on
+after a lower one has its pitch at once (without this rule 13 of 98 labelled licks and takes lost a note and none won one). Limits set on half of IDMT-SMT-Guitar's dataset2 (exp_bend.py)."""
 import numpy as np
 from scipy.signal import resample_poly
 
 SR, HOP, N, STEP = 22050, 110, 1024, .1                     # 5 ms, 46 ms windows, tenths of a semitone
 LEAD = .13                                                  # the path starts this long before the attack that was heard
-LIM = dict(rise=.8, most=3.4, slow=.035, long=.7, even=.13, touch=.045, hold=.13)
+LIM = dict(rise=.8, most=3.4, slow=.035, long=.7, even=.13, touch=.045, hold=.13, left=.6)
 
 
 def ready(y, sr):
@@ -44,7 +45,7 @@ def shape(x, tune=0., stay=.07):
         if np.ptp(w) < .16 and w.mean() < top - .5: start, i0 = float(np.median(w)), i; break
     if start is None: return dict(start=float(np.median(x[:q])), top=top, rise=0., took=0., even=0., at=0.)
     rise = top - start; up = x[i0:j + n]; lo = np.flatnonzero(up <= start + .2 * rise); lo = lo[-1] if len(lo) else 0; hi = np.flatnonzero(up[lo:] >= start + .8 * rise); hi = lo + (hi[0] if len(hi) else len(up) - lo - 1); way = up[lo:hi + 1] - start
-    return dict(start=start, top=top, rise=rise, took=(hi - lo) * dt, even=float(np.abs(way - np.round(way)).mean()) if len(way) else 0., at=(i0 + hi) * dt - LEAD)
+    z = min(len(x) - 1, int((LEAD + .03) / dt)); return dict(start=start, top=top, rise=rise, left=top - float(x[z]), took=(hi - lo) * dt, even=float(np.abs(way - np.round(way)).mean()) if len(way) else 0., at=(i0 + hi) * dt - LEAD)
 
 
 def tuning(M, ns):
@@ -60,7 +61,7 @@ def judge(x, tune=0., lim=LIM):
     """the shape of a bend, or None. A whole step up need only be held for a moment; half a step must stay, or it is vibrato"""
     for stay, a, b in ((lim["touch"], 1.4, lim["most"]), (lim["hold"], lim["rise"], 1.4)):
         s = shape(x, tune, stay)
-        if s is not None and a <= s["rise"] < b and lim["slow"] <= s["took"] <= lim["long"] and (s["rise"] < 1.3 or s["even"] >= lim["even"]): return s
+        if s is not None and a <= s["rise"] < b and lim["slow"] <= s["took"] <= lim["long"] and s["left"] >= lim["left"] and (s["rise"] < 1.3 or s["even"] >= lim["even"]): return s
     return None
 
 
