@@ -1,0 +1,22 @@
+"""Which fret is which, from everything known: the dots, the ends of the board, the hands, and how well the heard notes can be played there."""
+import numpy as np
+from . import count, frets, eye, watch
+W = dict(marks=1., any=.4, ladder=1., ends=.35, cost=1., known=1.5, wood=.5); NECK = .72; SURE = .8      # below NECK the ladder is no neck at all; from SURE on the best numbering has never been wrong so far
+
+
+def features(d, ns, pic, most=16):
+    """[dict]: one per way to number the neck"""
+    side = eye.bridge_side(d); v = eye.pairs(d); C = count.read(pic); up = lambda p: np.sign(p[1] - p[0])
+    if abs(side) > .3: C = [c for c in C if up(c[2]) == np.sign(side)] or C
+    if v is not None and abs(side) > .3:
+        a, b = v if side > 0 else v[::-1]
+        def sits(p): x = lambda n: float(frets.law(p, n)) * up(p); return x(1) <= a * up(p) + 5 and a * up(p) < x(20) and b * up(p) > x(13)   # hand on the neck, picking past the 13th
+        C = [c for c in C if sits(c[2])] or C
+    C = C[:most]; lean = frets.profile(d["strip"], True)[1]; ed = frets.edges(d["strip"], lean); near = None if v is None or abs(side) <= .3 else (v[0] if side > 0 else v[1],) * 2; o = []
+    for z, lad, p, i in C:
+        h = eye.hand_at(d, p); known = np.mean([not np.isnan(h[min(len(h) - 1, int(n["t"] * watch.FPS))][0]) for n in ns]) if ns else 0.; cost = eye.bill(ns, eye.seer(h))[0] if ns else 0.
+        o.append(dict(law=p, hand=h, marks=z, ladder=lad, ends=i["ends"], any=i["any"], cost=cost, known=known, wood=frets.not_board(d["strip"], p, lean, ed, near) if near else 0., run=i["run"], cells=i["cells"]))
+    return o
+
+
+def total(f, w=W): return w["cost"] * f["cost"] + w["known"] * (1 - f["known"]) + w["wood"] * f["wood"] - w["marks"] * f["marks"] - w["ladder"] * f["ladder"] - w["ends"] * f["ends"] - w["any"] * f["any"]

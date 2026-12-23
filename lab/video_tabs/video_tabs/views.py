@@ -1,6 +1,6 @@
 """Clips with cuts: find the shots, put shots from one camera together, read each camera on its own, join the hands."""
 import cv2, numpy as np
-from . import watch, eye
+from . import watch, eye, sharp, number
 from .finger import assign
 
 
@@ -29,7 +29,8 @@ def look(F, raw=None):
     out, lost = [], []
     for idx in cameras(F):
         f = F[idx]
-        try: out.append((idx, eye.study_frames(f, watch.hands(f), None if raw is None else raw[idx])))
+        try:
+            d = eye.study_frames(f, watch.hands(f), None if raw is None else raw[idx]); T, V, _, _ = sharp.stack(f if raw is None else raw[idx], d); d["sharp"] = sharp.picture(T, V, d["strip"]); out.append((idx, d))
         except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
     return out, lost
 
@@ -41,14 +42,19 @@ def fuse(seen, n, parts):
     with the hand on screen: the picture does not say whose it is."""
     hand = np.full((n, 2), np.nan); info = []
     for idx, d in seen:
-        at = {int(f): i for i, f in enumerate(idx)}; votes = {}; own = []; P = 0
+        at = {int(f): i for i, f in enumerate(idx)}; votes = {}; own = []; P = 0; new = "sharp" in d
         for ns in parts:
             o = [dict(x, t=at[int(x["t"] * watch.FPS)] / watch.FPS + (x["t"] * watch.FPS) % 1 / watch.FPS) for x in ns if int(x["t"] * watch.FPS) in at]
             if len(o) < 6: continue
             own += o; P += 1
-            for r in eye.number_frets(d, o): votes.setdefault(tuple(np.round(r[5], 4)), []).append(r)
+            if new:
+                for f in number.features(d, o, d["sharp"]): votes.setdefault(tuple(np.round(f["law"], 4)), []).append((number.total(f), f["ladder"], f["marks"], 0, 0, f["law"], f["hand"]))
+            else:
+                for r in eye.number_frets(d, o): votes.setdefault(tuple(np.round(r[5], 4)), []).append(r)
         R = sorted(((np.mean([r[0] for r in v]), v[0]) for v in votes.values() if len(v) == P), key=lambda q: q[0])
         if not R: continue
-        b = R[0][1]; hand[idx] = b[6][:len(idx)]
-        info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=round(float(R[1][0] - R[0][0]), 2) if len(R) > 1 else None, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
-    return [assign(ns, eye.seer(hand) if info else None) for ns in parts], hand, info
+        b = R[0][1]; m = float(R[1][0] - R[0][0]) if len(R) > 1 else None
+        if new and b[1] < number.NECK: info.append(dict(frames=len(idx), notes=len(own), no_neck=True, wires=round(float(b[1]), 2))); continue      # what was followed is not a neck: say nothing
+        hand[idx] = b[6][:len(idx)]; info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), sure=new and m is not None and m >= number.SURE, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
+    good = [c for c in info if not c.get("no_neck")]
+    return [assign(ns, eye.seer(hand) if good else None) for ns in parts], hand, info

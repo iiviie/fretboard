@@ -4,9 +4,10 @@ R = 2 ** (-1 / 12)
 N = np.arange(0, 23)
 
 
-def profile(strip, lean=False):
+def profile(strip, lean=False, sign=0):
     """Crossbar strength per column, whatever way each bar leans, from the middle of the neck.
-    lean=True adds the lean itself as a line over x: seen at an angle, wires slant, and more so at one end."""
+    lean=True adds the lean itself as a line over x: seen at an angle, wires slant, and more so at one end.
+    sign: 1 only light bars, -1 only dark ones (a wire next to its own shadow is two bars)."""
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32") if strip.ndim == 3 else strip.astype("float32")
     H, L = g.shape; best = np.zeros(L); at = np.zeros(L)
     lo, hi = int(H * .22), int(H * .78)
@@ -15,7 +16,7 @@ def profile(strip, lean=False):
         s = cv2.warpAffine(g, A, (L, H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)[lo:hi]
         rd = np.abs(2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1)); sg = 2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1)
         # a wire is lighter (or darker) than its surroundings all the way across
-        v = np.maximum(np.percentile(sg, 25, axis=0), np.percentile(-sg, 25, axis=0))
+        v = np.maximum(np.percentile(sg, 25, axis=0), np.percentile(-sg, 25, axis=0)) if not sign else np.maximum(np.percentile(sign * sg, 25, axis=0), 0)
         v = v / (4 + 1.2 * cv2.blur(rd, (41, 1)).mean(0)); at = np.where(v > best, sh, at); best = np.maximum(best, v)
     seen = np.percentile(g[lo:hi], 10, axis=0) > 0                       # the straightened strip runs past the picture
     seen = cv2.erode(seen[None].astype("uint8"), np.ones((1, 13)))[0] > 0
@@ -30,16 +31,16 @@ def profile(strip, lean=False):
 
 
 def law(p, n):
-    """x of fret n: p = (x of fret 0, x of fret 12, perspective)."""
-    x0, x12, c = p; s = 1 - R ** np.asarray(n, float)        # 0 at the nut, .5 at the 12th, 1 at the bridge
+    """x of fret n: p = (x of fret 0, x of fret 12, perspective[, what to add to every number])."""
+    x0, x12, c, *k = p; s = 1 - R ** (np.asarray(n, float) - (k[0] if k else 0))        # 0 at the nut, .5 at the 12th, 1 at the bridge
     # projective map with s=0 -> x0, s=.5 -> x12
     return x0 + (x12 - x0) * s * (1 + c * .5) / (.5 * (1 + c * s))
 
 
 def inverse(p, x):
-    x0, x12, c = p; z = (np.asarray(x, float) - x0) / (x12 - x0) * .5 / (1 + c * .5)
+    x0, x12, c, *k = p; z = (np.asarray(x, float) - x0) / (x12 - x0) * .5 / (1 + c * .5)
     s = np.clip(z / np.where(np.abs(1 - c * z) < 1e-6, 1e-6, 1 - c * z), -1, .95)
-    return -12 * np.log2(1 - s)
+    return -12 * np.log2(1 - s) + (k[0] if k else 0)
 
 
 def fit(prof, keep=40, minlen=.25):

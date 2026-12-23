@@ -1,14 +1,14 @@
 """A dev set with strums: EGDB's held-out pieces (exact labels, no listener was trained on them) -> data/strum/
 python exp_strum_data.py sounds      direct and five real amps as they are; four versions of each piece laid over a band, coded and split (needs the GPU: run through gpulock)
 python exp_strum_data.py evidence    what the live listeners hear in each (GPU too)
-Clips: ed<piece><v>, v = d direct, j f p m r real amps | w real clean amp, x real driven amp, y z an own crunch and high gain, these four over a band and through the splitter.
+Clips: ed<piece><v>, v = d direct, j f p m r real amps, c h an own crunch and high gain | w real clean amp, x real driven amp, y z the own amp again (other knobs), these four over a band and through the splitter.
 The own amp is not the exam's (make_exam.rig) and not the training one (synth.amp); the backings are not the exam's."""
 import os; os.environ["OMP_NUM_THREADS"] = "1"
 import sys, json, pickle, time, warnings; warnings.simplefilter("ignore"); import numpy as np, soundfile as sf
 from pathlib import Path
 from scipy.signal import butter, sosfilt, iirpeak, lfilter, resample_poly
 from video_tabs.notes import DATA, OPEN
-SR = 44100; O = DATA / "strum"; RAW = dict(d="DI", j="JCjazz", f="Ftwin", p="Plexi", m="Marshall", r="Mesa"); SPLIT = "wxyz"
+SR = 44100; O = DATA / "strum"; RAW = dict(d="DI", j="JCjazz", f="Ftwin", p="Plexi", m="Marshall", r="Mesa"); OWN = "ch"; SPLIT = "wxyz"
 PIECES = [20, 30, 60, 70, 80, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240]
 TUNE = {110, 20, 200, 70, 190, 100, 160, 170, 230, 240}; CHECK = set(PIECES) - TUNE  # ranked by notes in strums, dealt out A B B A, before any score was seen
 
@@ -28,13 +28,13 @@ def source(i, v):
     if v in RAW: return egdb.sound(i, RAW[v])
     if v == "w": return egdb.sound(i, ("JCjazz", "Ftwin")[n % 2])
     if v == "x": return egdb.sound(i, ("Plexi", "Marshall", "Mesa")[n % 3])
-    return own(egdb.sound(i, "DI"), r, 1 if v == "y" else 2).astype("float32")
+    return own(egdb.sound(i, "DI"), r, 1 if v in "yc" else 2).astype("float32")
 
 
 def sounds():
     from make_split import backings, split; B = backings(exam=False); O.mkdir(exist_ok=True); print(len(B), "backings, none of the exam's", flush=True)
     for i in PIECES:
-        for v in RAW:
+        for v in [*RAW, *OWN]:
             if not (O / f"ed{i:03d}{v}.flac").exists(): y = source(i, v); sf.write(O / f"ed{i:03d}{v}.flac", y / (np.abs(y).max() + 1e-9) * .9, SR)
         if all((O / f"ed{i:03d}{v}.flac").exists() for v in SPLIT): continue
         M = []; W = []; t = time.time(); r = np.random.default_rng(5000 + i)

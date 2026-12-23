@@ -48,6 +48,12 @@ def stack(F, d, most=36):
     b = lab(med); D = np.stack([cv2.GaussianBlur(np.linalg.norm(lab(x) - b, axis=2), (0, 0), 4) for x in T]); return T, D < 14, np.array(at), np.array([out[i][0] for i in at])
 
 
-def picture(T, O):
-    """the open neck, pixel by pixel from the frames where it shows"""
-    M = np.ma.array(T, mask=np.repeat(~O[..., None], 3, 3)); m = np.ma.median(M, 0); return np.where(np.ma.getmaskarray(m), np.median(T, 0), m.filled(0)).astype("uint8")
+def picture(T, O, like=None):
+    """the open neck, pixel by pixel from the frames where it shows; like: the study's strip, on which the result is laid"""
+    M = np.ma.array(T, mask=np.repeat(~O[..., None], 3, 3)); m = np.ma.median(M, 0); P = np.where(np.ma.getmaskarray(m), np.median(T, 0), m.filled(0)).astype("uint8")
+    if like is not None:
+        try:
+            r, A = cv2.findTransformECC(ridge(cv2.cvtColor(cv2.resize(like, (L, H), interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2GRAY)), ridge(cv2.cvtColor(P, cv2.COLOR_BGR2GRAY)), np.eye(2, 3, dtype="float32"), cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-4), None, 5)
+            if r > .5 and np.abs(A[:, 2]).max() < 60: P = cv2.warpAffine(P, A, (L, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP)
+        except cv2.error: pass
+    return P
