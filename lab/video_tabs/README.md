@@ -142,6 +142,11 @@ Two independent reviewers went through this round's data and scores; what they c
 - **Camera and string sound together** (`voice_weight.py`). As it is, string sound helps only where there is no camera (.18 -> .34-.39) and overrules a camera that was right: on bright
   guitars it always errs by one string, to the thinner side. Let each song correct its string sounds by what the camera chose, and it does no harm at a light
   weight (.808 -> .815, within noise) and carries .65 from sound alone: a hand seen for part of a clip is enough to tune the ear for the rest.
+- **Where we and Astra differ, the recording mostly backs Astra** (`adjudicate.py`): a clear strike under 77 % of the notes only Astra wrote, under 50 % of those only we have (32 % at random
+  moments, 94 % where both agree). 20 of our 48 extra notes were a ringing string counted twice.
+- **Struck again or still ringing?** (`video_tabs/strike.py`) A new strike makes a note's overtones jump by 6 dB. Asked of doubtful repeats, except in steady runs of one note: reflections
+  .87 -> .90, both zeher +.01, avivi -.01, exact clips level.
+- **Filmed clips stay put**: all five listeners, tab .81 with video, as before; what grew is the exam and what sound can do alone.
 - **Dev no longer tells listeners apart** (`combo.py`): all five .864 there against .862 for three, but .864 against .836 on the exam. Dev is six pieces of one player, with the
   pickup's ghosts in its labels, and two tabs by Astra; the exam's labels are clean and its players many. The mix is still the one dev prefers (a tie, broken by the other test clips).
 - **What the labels call missed** (`ghosts.py`, `data/passing.py`). On the held-out player notes longer than .2 s are missed 6 % of the time, shorter than .06 s always. By the
