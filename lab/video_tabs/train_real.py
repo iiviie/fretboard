@@ -5,8 +5,8 @@ python train_real.py test WEIGHTS.pt FOLD [--frames N]               frames of t
 --minutes: stops in time and goes on with the same command (OUT_last.pt), so that others get their turn on the machine."""
 import sys,json,time,pickle,argparse,threading,queue,warnings; warnings.simplefilter("ignore"); import cv2,numpy as np,torch
 from pathlib import Path
-import train_board as tb; from video_tabs import boardnet as bn,boardsynth as bs,count; from video_tabs.notes import DATA
-O=DATA/"realboard"; S,Q=bs.SIZE,bs.STEP; LEAVE={"DNdQBo8BsWm_0","DbGPU03M_bV_0"}                      # counted from a single lipstick mark; no frame fits
+import train_board as tb; from video_tabs import boardnet as bn,boardsynth as bs,count; from video_tabs.notes import DATA,private
+O=DATA/"realboard"; S,Q=bs.SIZE,bs.STEP; LEAVE=set(private("leave"))                      # one counted from a single mark, one where no frame fits
 def players():
     """{key: fold}: all reels of one player on the same side"""
     U={}

@@ -5,16 +5,14 @@ variants: head (string and pick heads), one (and the last attention layer), two 
 import os,sys,json,time,zlib,warnings; warnings.simplefilter("ignore"); import numpy as np,torch,torch.nn.functional as F
 from video_tabs import tabnet as tn,teach; from video_tabs.notes import *
 P=DATA/"teach"; D="mps" if torch.backends.mps.is_available() else "cpu"
-NEVER=("DhA0mkDBdEH","DhDJyn4AGzc","Dci4tjYoEWh","DdzyJm_P3aq")                                # the zeher clips themselves, and two covers of reflections: judged on, never learned from
-SAME=dict(Tanya="C4Dwy3bN96v Cumd4UTgC9I",Mark="DCHLOo9NyN6 DECxP0ENv7e",BLSS="DMsgvUpS2KO DMvJoZjyHH9",Shinunoga="DMsgvUpS2KO DTqidwZDqHC Da5murNyDqC",Walls="DMiF0_UTCdt DaG_2UuNTvB",Adviteeya="DRj_ZzCgR8Z DRpChZDgQQ-",Attention="DRj_ZzCgR8Z Daz5LhBv3PA DbUAiAlsmRZ",Harrison="DXHyEj0k0eV DaKEvuGzKj0",
-    chavenn="DaP70yzTzTd Df2trDEg97J DgISqxxzC5I",Snowman="Df2trDEg97J De7_O7Evstt",Somang="DdzyJm_P3aq De7_O7Evstt DfQiibPB8Cw",Reflections="Dci4tjYoEWh DdzyJm_P3aq",Pasin="DbGPU03M_bV DbLbeEWMMD7",Freaked="DbGPU03M_bV DbVwwQqMCd9",Muskan="DbVwwQqMCd9 Df4j_75sBDC",Loser="Dbt4JSyJug4 Dc_q3g-znT8",Doi="DdeZL0PxFVg DeWzYB-hg4Q Df90izkRYUH",Chokehold="Df90izkRYUH DgtqRC5hiYq",Zeher="DhA0mkDBdEH DhDJyn4AGzc")
+NEVER,SAME=(private(k) for k in ("never","same"))                                                       # reels only judged on, never learned from; groups of reels that share a player or a song
 NF=6
 def groups(K):
     """reels that share a player or a song stay together; then six folds of about equally many reels"""
     g={k:k for k in K}
     for _ in range(9):
-        for v in SAME.values():
-            v=[k for k in v.split() if k in g]
+        for v in SAME:
+            v=[k for k in v if k in g]
             for k in v: g[k]=min(g[x] for x in v)
     G={}; [G.setdefault(g[k],[]).append(k) for k in K]; fold=[[] for _ in range(NF)]
     for v in sorted(G.values(),key=lambda v:(-len(v),v[0])): min(fold,key=len).extend(v)

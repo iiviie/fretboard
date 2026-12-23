@@ -1,8 +1,8 @@
 """Does the board net find the necks the old search missed? The chosen view of each reel -> data/necks/find2.jpg   python exp_find2.py WEIGHTS [ID_CAMERA...]"""
 import sys,time,warnings; warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ThreadPoolExecutor
-from video_tabs import watch,neck,views,find,boardnet as bn; from video_tabs.notes import DATA
-LOST="CmB4SANDlWq_0 DgtqRC5hiYq_0 Df2trDEg97J_0 DYSEAanvGpG_0 DeJ1r8Tvmj1_0 DNYJl5qT-cq_1 DOV48SQkXrw_0 DQOpQXTCLn__0 DTqidwZDqHC_0 DXHyEj0k0eV_0 DaKEvuGzKj0_0".split(); C=DATA/"necks/views"; C.mkdir(exist_ok=True)
+from video_tabs import watch,neck,views,find,boardnet as bn; from video_tabs.notes import DATA,private
+LOST=private("lost_views"); C=DATA/"necks/views"; C.mkdir(exist_ok=True)
 def frames(key):
     """24 frames of that camera, kept for the next try"""
     f=C/f"{key}.npy"

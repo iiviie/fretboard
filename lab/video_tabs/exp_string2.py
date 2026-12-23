@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from evaluate import clip,group,DEV,TEST; from video_tabs import finger,strings; from exp_string import heard; from video_tabs.notes import *
 HAND=dict(shift=.915,hop=.648,reach=2.209,slur=.381,open=1.253,high=.023,low=.012,time=.225)
 def f(k):
-    y,sr,r,sp=clip(k); ns=[dict(t=n["t"],off=n["off"],midi=n["midi"]) for n in r]; Q=strings.guess(y,sr,ns,"models/strings-a1.npz"); G=np.load(DATA/f"judge/guitab_{k}.npy").astype("float32"); Hg=np.stack([heard(G,n) for n in ns]); T=np.array([n["t"] for n in ns]); o={}
+    y,sr,r,sp=clip(k); ns=[dict(t=n["t"],off=n["off"],midi=n["midi"]) for n in r]; Q=strings.guess(y,sr,ns,"data/models/strings-a1.npz"); G=np.load(DATA/f"judge/guitab_{k}.npy").astype("float32"); Hg=np.stack([heard(G,n) for n in ns]); T=np.array([n["t"] for n in ns]); o={}
     ok=lambda S:float(np.mean([s==n["string"] for s,n in zip(S,r)])); q=np.exp(-Hg[:,:,0]); q=q/q.sum(1,keepdims=True); o["ours"]=ok(Q.argmax(1)); o["guitab"]=ok(q.argmax(1)); m=.5*np.log(Q+.02)+.5*np.log(q+.02); m[[[not 0<=n["midi"]-OPEN[s]<=22 for s in range(6)] for n in ns]]=-99; o["two"]=ok(m.argmax(1))
     for nm,L in (("ours",np.log(Q+.02)),("two",m)):
         for w in (.5,1,2):

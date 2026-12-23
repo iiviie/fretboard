@@ -2,8 +2,8 @@
 python exp_teach_feats.py MIN    resumable, stops by itself after MIN minutes
 reels: once as they are and five times disturbed (loudness, tone, noise floor, shifted by -3..3 frets); test clips as they are; old material (r, s, h under data/synth): two windows a take, disturbed"""
 import sys,time,json,zlib,warnings; warnings.simplefilter("ignore"); import numpy as np,torch,soundfile as sf
-from evaluate import clip,DEV,HG,TEST; from video_tabs import tabnet as tn,teach; from video_tabs.notes import DATA
-O=DATA/"teach/feats"; O.mkdir(parents=True,exist_ok=True); end=time.time()+60*float(sys.argv[1]); d="mps" if torch.backends.mps.is_available() else "cpu"; DEPTH=3; AGAIN=5; NEVER=("DhA0mkDBdEH","DhDJyn4AGzc")
+from evaluate import clip,DEV,HG,TEST; from video_tabs import tabnet as tn,teach; from video_tabs.notes import DATA,private
+O=DATA/"teach/feats"; O.mkdir(parents=True,exist_ok=True); end=time.time()+60*float(sys.argv[1]); d="mps" if torch.backends.mps.is_available() else "cpu"; DEPTH=3; AGAIN=5; NEVER=private("never")[:2]
 net=tn.load(str(DATA/"models/live/tab.pt"),d); net.front.tone=3.; torch.manual_seed(0)
 def feats(X,aug):
     o=[teach.below(net,torch.from_numpy(X[b:b+8]).to(d),DEPTH,aug) for b in range(0,len(X),8)]; return [torch.cat([q[i] for q in o]).half().cpu().numpy() for i in (0,1)]

@@ -137,7 +137,7 @@ What each step gave:
 One run each. Laying the evidence out well lets the cheapest model do what the best one did from a list; most of the 8-clip gain is one riff. Drafts were from the middle of the round.
 
 **What the pipeline expects of itself** (`expect`) puts clips in order (rank correlation .75 over 67 clips, .65 over their 29 pieces), it does not measure them: mean error .052, where always saying .88 is .073 off. **Clips that are
-really under .8 are rated .12 too high, every one of them** (.76 -> .94, .65 -> .87). Rated .95 and over, clips have .93 on average and go down to .76. A reel of a man talking about programming gets .60: read .6 as "knows nothing".
+really under .8 are rated .12 too high, every one of them** (.76 -> .94, .65 -> .87). Rated .95 and over, clips have .93 on average and go down to .76. A clip with no guitar in it at all, only talk, gets .60: read .6 as "knows nothing".
 
 **Reels**: two people playing one song, lined up by the band behind them (`bandalign.py`): The Walls .27 of the notes agree against .08 at wrong shifts, Reflections .18 against .02. They play different parts, so this
 shows that the notes are real, not how many are right.
@@ -204,7 +204,9 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
 - **Bends** (`video_tabs/bend.py`, `exp_bend.py`). The ears write the note a bend arrives at, so `13b15` came out as fret 15's pitch on another string, often twice. Following the pitch finely around each note shows the pressed fret before the climb.
 - **Repeats of a pitch still ringing** (20 of the 41 extras). Under half show a strike. But where labels are true, repeats without a clear strike are still real 70-90 % of the time (`exp_repeat.py`), so asking harder would delete real notes. Left as it is.
 
-**Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
+**Licences, and what is not in this repository.** The weights behind the scores above are not published: they learned from EGDB (no licence stated, only "feel free to use"), MUSDB18 and GAPS (non-commercial; GAPS stands behind the
+guitar-gaps weights, whatever their own label), Cambridge-MT multitracks, and in part from other people's reels. SynthTab and Guitab are non-commercial, IDMT-SMT-Guitar allows no derivatives and is used for setting limits and for tests only. Our own eye
+starts from ImageNet weights. Which reels were used stays on the machine that has them (`notes.private`). Without those weights `tab.py` falls back to two small listeners and the old neck search, which score lower.
 
 ## References, never mixed up
 

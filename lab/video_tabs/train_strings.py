@@ -23,4 +23,4 @@ if __name__=="__main__":
         for q in torch.randperm(len(X),generator=g).split(B):
             x=X[q]+torch.randn(len(q),st.DIM)*.25; z=net(torch.cat([x,O[q]],1)).masked_fill(P[q]==0,-1e4); l=(nn.functional.cross_entropy(z,T[q],reduction="none",label_smoothing=0.)*W[q]).mean(); opt.zero_grad(); l.backward(); opt.step(); s.step() if s.last_epoch<s.total_steps-1 else None; tot+=float(l)*len(q)
         if e%4==3 or e==E-1: print(e,"loss %.3f"%(tot/len(X)),"%.0f s"%(time.time()-t0),flush=True)
-    L=[m for m in net if isinstance(m,nn.Linear)]; np.savez(sys.argv[2] if len(sys.argv)>2 else "models/strings-a1.npz",mu=mu.numpy(),sd=sd.numpy(),**{f"w{i}":l.weight.detach().numpy().T for i,l in enumerate(L)},**{f"b{i}":l.bias.detach().numpy() for i,l in enumerate(L)})
+    L=[m for m in net if isinstance(m,nn.Linear)]; np.savez(sys.argv[2] if len(sys.argv)>2 else "data/models/strings-a1.npz",mu=mu.numpy(),sd=sd.numpy(),**{f"w{i}":l.weight.detach().numpy().T for i,l in enumerate(L)},**{f"b{i}":l.bias.detach().numpy() for i,l in enumerate(L)})

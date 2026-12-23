@@ -7,9 +7,9 @@ So an error here is ours or the tracker's. Every frame stands alone; the last co
 Pictures to look at: data/necks/board_<id>_<camera>.jpg. --once: no second look at the neck cut out large."""
 import json, pickle, argparse, time, warnings; warnings.simplefilter("ignore")
 import cv2, numpy as np
-from video_tabs import watch, boardnet as bn; from video_tabs.notes import DATA
+from video_tabs import watch, boardnet as bn; from video_tabs.notes import DATA, private
 from neck_kit import to_frame
-N = DATA / "necks"; LOST = ("CmB4SANDlWq", "DgtqRC5hiYq", "Df2trDEg97J", "DYSEAanvGpG")       # captions, a curtain, a whole guitar taken for the neck
+N = DATA / "necks"; LOST = private("lost")       # captions, a curtain, a whole guitar taken for the neck
 
 
 def known(k, d, truth, i):

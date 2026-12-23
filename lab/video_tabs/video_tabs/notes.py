@@ -58,3 +58,9 @@ def load(path):
 def save(path, notes, **meta):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps(dict(meta, notes=notes), indent=1))
+
+
+def private(what):
+    """which reel is which stays on the machine that has them: ids of other people's clips are not published (data/private.json)"""
+    import json
+    return json.loads((DATA / "private.json").read_text())[what]

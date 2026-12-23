@@ -8,7 +8,7 @@ from pathlib import Path
 import mido
 from video_tabs.notes import DATA, NAMES, OPEN, note, save
 
-W = Path.home() / "Documents/Codex/2026-12-18/hey-can-you-give-me-the/work"
+W = DATA/"astra"
 CLIPS = {"zeher_yt": "0.mp4", "zeher_ig": "1.mp4", "killshot": "kill.mp4", "reflections": "mx.mp4", "avivi": "av.mp4"}
 
 

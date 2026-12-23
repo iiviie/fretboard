@@ -3,3 +3,5 @@ data/
 __pycache__/
 *.nbc
 *.nbi
+models/ear-d1.onnx
+models/strings-a1.npz

@@ -148,15 +148,15 @@ per lab copy: the shared one crashed pYIN outright).
 
 ## Running on the second machine
 
-The owner's Mac stays light; full runs go to the Linux box (`scripts/remote_full_run.sh` warms the numba cache
+The owner's Mac stays light; full runs go to a Linux box with a GPU (`BOX=user@host`; `scripts/remote_full_run.sh` warms the numba cache
 in one process, prerenders the neural methods on the GPU, then runs every method with single-threaded workers):
 
 ```sh
-rsync -az --exclude .venv --exclude build lab/retune/ iiviie@192.168.29.170:fretboard-retune/retune-eval/
-ssh iiviie@192.168.29.170 'cd ~/fretboard-retune/retune-eval && uv sync --group neural && \
+rsync -az --exclude .venv --exclude build lab/retune/ $BOX:fretboard-retune/retune-eval/
+ssh $BOX 'cd ~/fretboard-retune/retune-eval && uv sync --group neural && \
   (nohup bash scripts/remote_full_run.sh > full_run.log 2>&1 &)'      # JOBS=4 by default
-rsync -az iiviie@192.168.29.170:fretboard-retune/retune-eval/results/ lab/retune/results/
-rsync -az iiviie@192.168.29.170:fretboard-retune/cache/report iiviie@192.168.29.170:fretboard-retune/cache/listen <main repo>/.cache/retune/
+rsync -az $BOX:fretboard-retune/retune-eval/results/ lab/retune/results/
+rsync -az $BOX:fretboard-retune/cache/report $BOX:fretboard-retune/cache/listen <main repo>/.cache/retune/
 ```
 
 For a quick partial run: `UV_CACHE_DIR=~/fretboard-retune/uv-cache RETUNE_CACHE=~/fretboard-retune/cache

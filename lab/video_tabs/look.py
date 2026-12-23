@@ -1,6 +1,6 @@
 import sys, json, cv2, numpy as np
-from video_tabs.watch import *
-W=Path.home()/"Documents/Codex/2026-12-18/hey-can-you-give-me-the/work"
+from video_tabs.watch import *; from video_tabs.notes import DATA
+W=DATA/"astra"
 CLIP=dict(zeher_yt="0.mp4",zeher_ig="1.mp4",killshot="kill.mp4",reflections="mx.mp4",avivi="av.mp4")
 if __name__=="__main__":
     k=sys.argv[1]; F=frames(W/CLIP[k]); y0,y1,x0,x1=picture_box(F); F,g=brighten(F[:,y0:y1,x0:x1]); H=hands(F)
