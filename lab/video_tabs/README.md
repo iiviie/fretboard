@@ -136,8 +136,13 @@ talking about programming gets .60: read .6 as "knows nothing". A reel with a ha
 **Reels**: two people playing one song, lined up by the band behind them (`bandalign.py`): The Walls .27 of the notes agree against .08 at wrong shifts, Reflections .18 against .02. They play different parts, so this
 shows that the notes are real, not how many are right.
 
-**The neck is numbered wrong more often than hoped.** Of the twelve strongest reels 8 say `frets_unsure`. Two covers of Shinunoga E-Wa by different players agree on 41 notes (.39 against .08 at wrong
-shifts), but one tab lies one string and some five frets below the other in 39 of them. The pictures show both hands well up the neck: the one flagged unsure is wrong, the flag is right. Next: chords, and this.
+**Which fret is which, with true answers.** Two independent readers numbered the necks of 28 reels from enlarged pictures (`neck_kit.py`, `neck_kit2.py`, `neck_truth.py`): no contradiction in some 300 wires.
+
+- Last round's numbering: 11 of 15 on the first batch, 6 of 9 on the second; right answers had margins down to .01, so `frets_unsure` said little. (An earlier version of this text took Shinunoga E-Wa for a hand
+  position five frets low. It was two.) On 5 of 28 it followed something that is no neck: a caption, a striped curtain, lanterns, knitwear. It trusted all of them.
+- The inlay dots were always there. Averaging loosely aligned frames smeared them; laid exactly on each other first (`sharp.py`), they are plain to see, and `count.py` reads them.
+- `number.py` weighs dots, inlays of any shape, the ends of the board, the hands and the playability of the notes. First batch (tuned on) 14 of 15, second batch, seen for the first time, **7 of 9**; each time
+  it was sure (margin .8) it was right, and every false neck fell below the ladder bar. What is left: shark fins half covered, no inlays at all, very steep views.
 
 **Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 

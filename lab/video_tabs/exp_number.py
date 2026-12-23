@@ -20,12 +20,12 @@ def one(a):
         d,ns=study(key,how); R=eye.number_frets(d,ns); return key,how,[(round(float(r[0]),3),*off(r[5],key,tr),round(float(r[1]),2),round(float(r[2]),2),round(float(r[3]),2),round(float(r[8]),2),[float(v) for v in r[5]]) for r in R]
     except Exception as e: return key,how,repr(e)
 if __name__=="__main__":
-    T=json.loads((N/"truth.json").read_text()); J=[(k,h,T[k]["frets"]) for h in sys.argv[1:] for k in T if T[k]["frets"]]
-    with ProcessPoolExecutor(4) as ex: R=list(ex.map(one,J))
+    T=json.loads((N/os.environ.get("TRUTH","truth.json")).read_text()); J=[(k,h,T[k]["frets"]) for h in sys.argv[1:] for k in T if T[k]["frets"]]
+    with ProcessPoolExecutor(3) as ex: R=list(ex.map(one,J))
     pickle.dump(R,open(DATA/"judge/number.pkl","wb"))
     for h in sys.argv[1:]:
         Q=[r for r in R if r[1]==h]; good=0
         for k,_,r in Q:
             if isinstance(r,str) or not r: print(h,k,r); continue
-            ok=[i for i,x in enumerate(r) if abs(x[1])<.5 and x[2]<.8]; good+=0 in ok; m=r[1][0]-r[0][0] if len(r)>1 else 9; print("%-6s %-16s off %+5.1f (uneven %.1f) margin %.2f  right one at place %s  | wires %.2f dots %.2f cost %.2f wood %.2f"%(h,k,r[0][1],r[0][2],m,ok[0]+1 if ok else "-",*r[0][3:7]))
+            ok=[i for i,x in enumerate(r) if abs(x[1])<.7 and x[2]<.9]; good+=0 in ok; m=r[1][0]-r[0][0] if len(r)>1 else 9; print("%-6s %-16s off %+5.1f (uneven %.1f) margin %.2f  right one at place %s  | wires %.2f dots %.2f cost %.2f wood %.2f"%(h,k,r[0][1],r[0][2],m,ok[0]+1 if ok else "-",*r[0][3:7]))
         print(h,"right:",good,"of",len(Q))

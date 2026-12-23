@@ -21,7 +21,7 @@ def judge(T,F,w,show=False):
 if __name__=="__main__":
     T=json.loads((N/"truth.json").read_text()); F=pickle.load(open(P,"rb")) if P.exists() and "-f" not in sys.argv else {}; K=[k for k in T if k not in F and (N/f"{k}.sharp.png").exists()]
     if K:
-        with ProcessPoolExecutor(4) as ex: F.update(ex.map(one,K,chunksize=1))
+        with ProcessPoolExecutor(3) as ex: F.update(ex.map(one,K,chunksize=1))
         pickle.dump(F,open(P,"wb"))
     print("right:",judge(T,F,number.W,True),"of",sum(bool(T[k]["frets"]) for k in F if k in T))
     for w in (dict(marks=0),dict(ends=0),dict(cost=0,known=0),dict(wood=0),dict(any=0),dict(any=1.2),dict(any=4),dict(any=6),dict(marks=.5),dict(marks=2.)): print(w,judge(T,F,{**number.W,**w}))
