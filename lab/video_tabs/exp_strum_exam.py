@@ -12,12 +12,12 @@ def finish(y, sr, c, N, z, K):
 
 
 def one(k):
-    y, sr, r, sp = clip(k); p = {q: v.astype("float32") for q, v in pickle.load(open(DATA / f"judge/allTF_{k}.pkl", "rb"))["p"].items()}; c, N = hear.weigh(p); z, K, _ = hear.settle(c, N, hear.MIX5); a, ea = finish(y, sr, c, N, z, K); c, N, z, K, _ = strum.decide(p); b, eb = finish(y, sr, c, N, z, K)
+    y, sr, r, sp = clip(k); p = {q: v.astype("float32") for q, v in pickle.load(open(DATA / f"judge/allTF_{k}.pkl", "rb"))["p"].items()}; c, N = hear.weigh(p); z, K, _ = hear.settle(c, N, hear.MIX5); a, ea = finish(y, sr, c, N, z, K); c, N, z, K, _ = strum.rule(p); b, eb = finish(y, sr, c, N, z, K)
     return k, [(score(r, n, span=sp)["note"], count(r, n, sp).tolist(), e) for n, e in ((a, ea), (b, eb))]
 
 
 def show(R, S):
-    for j, n in enumerate(("as it is", "strum judge")):
+    for j, n in enumerate(("as it is", "strum.rule")):
         G = {g: [R[k][j] for k in S if grp(k) == g] for g in dict.fromkeys(map(grp, S))}; C = sum(np.array(R[k][j][1]) for k in S); print("%-12s F %.3f | "%(n, np.mean([np.mean([x[0]["f"] for x in v]) for v in G.values()])) + " ".join("%s %.2f/%.2f=%.3f"%(g, *[np.mean([x[0][q] for x in v]) for q in "prf"]) for g, v in G.items()) + " | R " + " ".join("%d:%.3f"%(i, C[i, 1] / C[i, 0]) for i in range(1, 7) if C[i, 0] > 20) + " | P " + " ".join("%d:%.3f"%(i, C[i, 3] / C[i, 2]) for i in range(1, 7) if C[i, 2] > 20) + " | expects %.3f"%np.mean([R[k][j][2] for k in S]))
 
 

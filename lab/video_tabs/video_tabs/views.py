@@ -53,8 +53,8 @@ def fuse(seen, n, parts):
                 for r in eye.number_frets(d, o): votes.setdefault(tuple(np.round(r[5], 4)), []).append(r)
         R = sorted(((np.mean([r[0] for r in v]), v[0]) for v in votes.values() if len(v) == P), key=lambda q: q[0])
         if not R: continue
-        b = R[0][1]; m = float(R[1][0] - R[0][0]) if len(R) > 1 else None
+        b = R[0][1]; m = float(R[1][0] - R[0][0]) if len(R) > 1 else None; c = float(number.chances([r[0] for r in R])[0]) if new else None
         if new and b[1] < number.NECK: info.append(dict(frames=len(idx), notes=len(own), no_neck=True, wires=round(float(b[1]), 2))); continue      # what was followed is not a neck: say nothing
-        hand[idx] = b[6][:len(idx)]; info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), sure=new and m is not None and m >= number.SURE, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
+        hand[idx] = b[6][:len(idx)]; info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), chance=None if c is None else round(c, 2), sure=new and c >= number.SURE, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
     good = [c for c in info if not c.get("no_neck")]
     return [assign(ns, eye.seer(hand) if good else None) for ns in parts], hand, info

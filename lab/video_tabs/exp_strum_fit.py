@@ -4,7 +4,7 @@ import os; os.environ["OMP_NUM_THREADS"] = "1"
 import sys, pickle, hashlib, inspect, warnings; warnings.simplefilter("ignore"); import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from exp_strum import f1, load, strums, count, base, KIND, grp, D_, R_, O; from video_tabs import strum, judge; from video_tabs.notes import DATA, score
+from exp_strum import f1, load, strums, count, base, KIND, grp, D_, R_, O; import exp_strum_features as strum; from video_tabs import judge; from video_tabs.notes import DATA, score
 R2 = 2; VER = hashlib.md5((inspect.getsource(strum.describe) + inspect.getsource(strum.candidates) + inspect.getsource(strum.again) + inspect.getsource(strum.fits) + inspect.getsource(strum.events) + str(R2)).encode()).hexdigest()[:8]
 kind = lambda k: KIND(k) if k[:2] == "ed" else grp(k)
 piece = lambda k: k[:5] if k[:2] == "ed" else k[:4]
@@ -92,7 +92,7 @@ strum_sig = lambda z: 1 / (1 + np.exp(-z))
 if __name__ == "__main__":
     A, B = strums(); gt = [k for k in D_ if k[:2] == "gt"]; Tr = tables(A + gt); ed = [d for d in Tr if d["k"][:2] == "ed"]; g = [d for d in Tr if d["k"][:2] == "gt"]
     print(len(A), "tune clips", len(gt), "gt;", sum(len(d["y"]) for d in Tr), "candidates, right", int(sum(d["y"].sum() for d in Tr))); line("now, tune", ed, lambda d: d["base"]); line("now, gt dev", g, lambda d: d["base"])
-    RULE = dict(a=.3, b=.2, full=4, drop=.25, bar=.5); H = {d["k"]: rule_notes(d["k"], RULE) for d in Tr}; line("rule, tune", ed, lambda d: H[d["k"]]); line("rule, gt dev", g, lambda d: H[d["k"]])
+    RULE = dict(a=.3, b=.2, start=2, full=4, drop=.25, bar=.5, free=1); H = {d["k"]: rule_notes(d["k"], RULE) for d in Tr}; line("rule, tune", ed, lambda d: H[d["k"]]); line("rule, gt dev", g, lambda d: H[d["k"]])
     for w in [a[4:] for a in sys.argv[1:] if a[:4] == "few:"]:
         Q = cv_few(Tr, w)
         for b in (.4, .5): line(f"few {w} {b} tune", ed, lambda d: notes(d, Q[d["k"]], b)); line(f"few {w} {b} gt dev", g, lambda d: notes(d, Q[d["k"]], b))

@@ -1,7 +1,7 @@
 """All 20 held-out EGDB pieces and Guitar-TECHS player 3, every piece judged by networks that never saw it, next to today's step and to letting the listeners be
 two frames apart. By piece, with the spread. The rows with settings are not cross-validated: they have next to nothing to fit.   python exp_strum_cv.py"""
 from exp_strum_fit import *
-C = dict(a=.3, b=.2, full=4, bar=.5); lg = lambda q: np.log(np.clip(q, .002, .998) / (1 - np.clip(q, .002, .998))); FREE = "aligned"
+C = dict(a=.3, b=.2, start=2, full=4, bar=.5, free=1); lg = lambda q: np.log(np.clip(q, .002, .998) / (1 - np.clip(q, .002, .998)))
 
 
 def three(k): return k, {n: rule_notes(k, dict(C, **c)) for n, c in dict(aligned=dict(drop=0., start=99, full=100), lifted=dict(drop=.1), lifted2=dict(drop=.25)).items()}

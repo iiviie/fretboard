@@ -1,7 +1,8 @@
 """Which fret is which, from everything known: the dots, the ends of the board, the hands, and how well the heard notes can be played there."""
 import numpy as np
 from . import count, frets, eye, watch
-W = dict(marks=1., any=1., ladder=4., ends=.35, cost=.7, known=1.5, wood=.5); NECK = .78; SURE = .8      # below NECK the ladder is no neck at all; from SURE on the best numbering has never been wrong so far
+W = dict(marks=1.88, any=.34, ladder=6.64, ends=.4, cost=1.6, known=1.7, wood=0.); SCALE = 2.5     # learned from 45 necks with known numbers (fit_number.py)
+NECK = .78; SURE = .9                                                     # below NECK the ladder is no neck at all; from SURE on, all of 34 left-out necks were right
 
 
 def features(d, ns, pic, most=16):
@@ -20,3 +21,8 @@ def features(d, ns, pic, most=16):
 
 
 def total(f, w=W): return w["cost"] * f["cost"] + w["known"] * (1 - f["known"]) + w["wood"] * f["wood"] - w["marks"] * f["marks"] - w["ladder"] * f["ladder"] - w["ends"] * f["ends"] - w["any"] * f["any"]
+
+
+def chances(totals):
+    """how likely each numbering is, given that one of them is right"""
+    z = -SCALE * np.asarray(totals, float); p = np.exp(z - z.max()); return p / p.sum()

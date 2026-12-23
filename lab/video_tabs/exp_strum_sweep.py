@@ -1,6 +1,6 @@
 """Many settings of strum.rule on the tune half and dev only.   python exp_strum_sweep.py   -> best ones by the mean over groups"""
 import os; os.environ["OMP_NUM_THREADS"] = "1"
-import sys, itertools; from exp_strum import *; from video_tabs import strum
+import sys, itertools; from exp_strum import *; import exp_strum_features as strum
 GRID = [dict(bar=b, held=h, drop=d, start=s, full=f, a=a, b=w) for b in (.5, .55) for h in (.1, .15) for d in (.15, .2, .25, .3) for s, f in ((1, 3), (1.5, 3), (2, 3), (2, 4), (3, 4)) for a, w in ((.25, .2), (.3, .2), (.35, .3), (.45, .2))]
 
 

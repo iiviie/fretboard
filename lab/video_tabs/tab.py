@@ -85,7 +85,7 @@ def main():
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
     notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
     tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)
-    info = dict(guitars=len(parts), sure=SURE, listeners=[p.stem for p in BIG] or ["small"], strings_from=("video" if cams else "playability") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] is None or c["margin"] < .1 for c in cams), left_out=sum(x.get("string") is None for ns in done for x in ns), seconds=round(time.time() - t, 1), took=took)
+    info = dict(guitars=len(parts), sure=SURE, listeners=[p.stem for p in BIG] or ["small"], strings_from=("video" if cams else "playability") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets_unsure=not any(c.get("sure") for c in cams), left_out=sum(x.get("string") is None for ns in done for x in ns), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=notes))); (out / "tab.txt").write_text(tab)
     print(json.dumps(info)); print(tab[:2200])
 

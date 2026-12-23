@@ -1,7 +1,7 @@
 """The ways tried (exp_strum.py runs them): each takes a clip's evidence and gives the notes it would write."""
 import numpy as np
-from video_tabs import judge, strum
-from video_tabs.strum import *
+from video_tabs import judge; import exp_strum_features as strum
+from exp_strum_features import *
 
 
 def pick(T, K, s, bar, gap=.06):

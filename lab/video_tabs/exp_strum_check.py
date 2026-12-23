@@ -1,7 +1,7 @@
 """The check half and rest, for candidates already chosen on tune and dev: today's step, the rule, the learned judge, their average; by piece, with the spread.
 python exp_strum_check.py"""
 from exp_strum_fit import *
-RULE = dict(a=.3, b=.2, full=4, drop=.25, bar=.5); lg = lambda q: np.log(np.clip(q, .002, .998) / (1 - np.clip(q, .002, .998)))
+RULE = dict(a=.3, b=.2, start=2, full=4, drop=.25, bar=.5, free=1); lg = lambda q: np.log(np.clip(q, .002, .998) / (1 - np.clip(q, .002, .998)))
 
 
 def rz(k):
