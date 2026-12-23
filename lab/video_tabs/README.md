@@ -118,6 +118,8 @@ Two independent reviewers went through this round's data and scores; what they c
 - **Real amps** (`egdb.py`, `train_gpu.py`, `colab/`): EGDB's 240 pieces through five real amps, trained on Colab's GPU. On the dev clips (other
   guitar, player and amps) the pipeline goes .840 -> .846 -> .856 after 0, 750 and 1500 steps; heavy distortion .69 -> .74. Its takes had never
   been through a splitter, which cost a little on split audio, so the same splitter now runs there too (`split_gpu.py`, over MUSDB18).
+- **Two big ears.** A second one from weights that knew jazz guitar (Riley's guitar-fl) catches up in 1000 steps (.778 -> .863 on real amps). On dev
+  the pipeline scores .853 with the first, .855 with the second, .860 with their mean; as listeners alone .818, .838, .847 (`together.py`).
 - **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
 - **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
   the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better

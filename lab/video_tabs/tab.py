@@ -7,7 +7,7 @@ both   -> string and fret for every note
 import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as sf
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from video_tabs import ear, pan, watch, views
+from video_tabs import ear, hear as ears, pan, watch, views
 from video_tabs.finger import assign
 from video_tabs.notes import DATA
 
@@ -24,14 +24,17 @@ def isolate(video, out):
     return g
 
 
-EAR = Path(__file__).parent / "models/ear-b1.onnx"
+EAR = Path(__file__).parent / "models/ear-b1.onnx"; BIG = sorted((DATA / "models/live").glob("*.pth"))  # the big ears in use; without them the small one listens alone
+SURE = {}  # how sure it was, per guitar
 
 
 def hear(wav):
     """[(guitar's name, notes)]: one guitar, or two when they are panned apart"""
     y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
-    return [(k, [{**n, "how": n.get("how", "pick")} for n in ear.transcribe(x.astype("float32"), sr, str(EAR), fuse="auto")])
-            for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
+    def listen(k, x):
+        if not BIG: return ear.transcribe(x, sr, str(EAR), fuse="auto")
+        ns, considered, info = ears.transcribe(x, sr, BIG); SURE[k or "guitar"] = round(1 - min(1, info["doubtful"]), 2); return ns
+    return [(k, [{**n, "how": n.get("how", "pick")} for n in listen(k, x.astype("float32"))]) for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
 
 
 def see(video):
@@ -74,7 +77,7 @@ def main():
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
     notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
     tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)
-    info = dict(guitars=len(parts), strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
+    info = dict(guitars=len(parts), sure=SURE, listeners=[p.stem for p in BIG] or ["small"], strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=notes))); (out / "tab.txt").write_text(tab)
     print(json.dumps(info)); print(tab[:2200])
 

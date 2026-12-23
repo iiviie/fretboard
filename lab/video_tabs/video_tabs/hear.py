@@ -7,18 +7,18 @@ from .notes import DATA
 B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=0., repeat=0.)  # best on dev with b2 (ladder.py)
 
 
-def big_posteriors(y, sr, path):
-    """[T, 88] onset and note at 100 frames a second, from a .pth (torch) or .onnx"""
-    from . import big
-    import torch
-    d = "mps" if torch.backends.mps.is_available() else "cpu"; return big.posteriors(_net(path, d), y, sr)
-
-
 _nets = {}
-def _net(path, d):
+
+
+def big_posteriors(y, sr, paths):
+    """[T, 88] onset and note at 100 frames a second: the mean of what the big ears hear"""
+    import torch
     from . import big
-    if (path, d) not in _nets: _nets[path, d] = big.load(path, d)
-    return _nets[path, d]
+    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"; G = []
+    for p in [paths] if isinstance(paths, (str, bytes)) or hasattr(paths, "open") else paths:
+        if (p, d) not in _nets: _nets[p, d] = big.load(p, d)
+        G.append(big.posteriors(_nets[p, d], y, sr))
+    return {k: np.mean([g[k] for g in G], 0) for k in ("onset", "note")}
 
 
 def evidence(y, sr, weights):
