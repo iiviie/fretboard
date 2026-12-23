@@ -194,15 +194,18 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
 - **Strings.** In 17 of the 18 the reference is nearer to the seen hand than we are, so it looked as if the hand had too little say. It has not: on recordings with true strings and a simulated hand that errs as the camera does (measured on the
   clips: .5 fret per clip and 1.1 more that change within .25 s; `fit_see.py`) no other prices for reaching, moving and leaving the hand do better than +.003. Single fingertips are worse than the hand's range (`exp_tips.py`), and a hand seen
   without error would give +.03.
-- **The sound of a string had too little say beside a seen hand** (`exp_voice.py`, 46 recordings that no model learned from, true notes, simulated hand). Right string, by weight:
+- **The sound of a string had too little say beside a seen hand** (`exp_voice.py`: 26 recordings of player 3 and 14 held-out EGDB pieces whose music is in no training piece, true notes, simulated hand; with really heard notes the gain holds too: tab .673 -> .694 and .417 -> .427). Right string, by weight:
 
   | weight | 0 | .15 (before) | **.4 (now)** | .6 | 1.0 |
   |---|---|---|---|---|---|
   | player 3, amp / band / gain | .757 .791 .781 | .777 .798 .779 | **.798 .812 .798** | .802 .817 .800 | .799 .822 .765 |
-  | EGDB, held out | .872 | .921 | **.951** | .959 | .964 |
+  | EGDB, 14 clean held-out pieces | .860 | .906 | **.934** | .944 | .950 |
 
   The filmed clips do not show it: .816 before, .810 now, two notes of 268. Letting each song set how far its string sound is trusted did not help.
-- **Bends** (`video_tabs/bend.py`, `exp_bend.py`). The ears write the note a bend arrives at, so `13b15` came out as fret 15's pitch on another string, often twice. Following the pitch finely around each note shows the pressed fret before the climb.
+- **Bends** (`video_tabs/bend.py`, `exp_bend.py`). On one filmed clip the ears wrote the note a bend arrives at, so `13b15` came out as another string's fret, often twice. The pitch is now followed finely around every note: a bend starts on the pressed fret,
+  most of its climb comes after the strike, and it does not rest on the frets in between (a slide does; .93 of labelled bends pass, .10 of slides). Killshot: notes .84 -> .89, its four marked bends right. *That is the clip it was built on, four notes.* On 78
+  labelled licks and 20 takes of player 3 nothing changes, for there the ears name the pressed fret already; on GuitarSet's solos no slide is taken for a bend. So: shown to do no harm, not yet shown to help elsewhere.
+- **Six of EGDB's twenty held-out pieces are not unseen**: their music is also in training pieces (`egdb.TWINS`). Every number above that is quoted on "EGDB's held-out pieces" is somewhat too high for that reason (string by sound .998 on those six, .877 on the other fourteen).
 - **Repeats of a pitch still ringing** (20 of the 41 extras). Under half show a strike. But where labels are true, repeats without a clear strike are still real 70-90 % of the time (`exp_repeat.py`), so asking harder would delete real notes. Left as it is.
 
 - **Strum lessons: failed by limits set beforehand** (`strum_train.py`). Both big ears learned from 20,000 strummed chords in 7,400 voicings. New voicings went up, but the low E inside real strums only .66 -> .69 and .67 -> .70, where .76 was

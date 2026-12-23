@@ -1,13 +1,14 @@
 """Bends. The ears name one pitch per note, so a string pushed up a whole step comes out as the note it arrives at, or as two notes at once, and lands on a wrong string and fret.
 Here the pitch is followed finely (every 5 ms, a tenth of a semitone) around every heard note: a bend starts on the fret that is pressed and climbs smoothly by one to three semitones;
 a slide takes the same way in steps, one per fret, and a hammer-on in a single leap; vibrato does not get far. And most of the climb comes after the string is struck: a note struck or hammered on
-after a lower one has its pitch at once (without this rule 13 of 98 labelled licks and takes lost a note and none won one). Limits set on half of IDMT-SMT-Guitar's dataset2 (exp_bend.py)."""
+after a lower one has its pitch at once. What this has been shown to do: it corrects the four marked bends of one filmed clip (killshot), on which it was built, and harms nothing it was tried on: 78 labelled licks and 20 takes of player 3
+(there the ears name the pressed fret already), 4,500 notes of GuitarSet solos (no slide written as a bend). Limits set on half of IDMT-SMT-Guitar's dataset2 (exp_bend.py)."""
 import numpy as np
 from scipy.signal import resample_poly
 
 SR, HOP, N, STEP = 22050, 110, 1024, .1                     # 5 ms, 46 ms windows, tenths of a semitone
 LEAD = .13                                                  # the path starts this long before the attack that was heard
-LIM = dict(rise=.8, most=3.4, slow=.035, long=.7, even=.13, touch=.045, hold=.13, left=.6)
+LIM = dict(rise=.8, most=3.4, slow=.035, long=.7, even=.13, touch=.045, hold=.13, left=.6, stairs=1.05)
 
 
 def ready(y, sr):
@@ -65,9 +66,42 @@ def judge(x, tune=0., lim=LIM):
     return None
 
 
+def fine(y, sr, t, base, top, at, tune, N=512, hop=55):
+    """the way up once more, every 2.5 ms in 23 ms windows, by the second to sixth harmonic: short enough to see a finger rest on a fret"""
+    from math import gcd
+    i, j = max(0, int((t - .12) * sr) - N), int((t + at + .08) * sr) + N; g = gcd(int(sr), SR); x = resample_poly(np.asarray(y[i:j], float), SR // g, int(sr) // g); k = np.arange(0, len(x) - N, hop)
+    if len(k) < 8: return np.zeros(0)
+    X = np.sqrt(np.abs(np.fft.rfft(np.stack([x[a:a + N] for a in k]) * np.hanning(N), 8 * N))); X = X / (X.max(1, keepdims=True) + 1e-9); p = np.arange(base - .6, top + .61, .05); f = 440 * 2 ** ((p + tune - 69) / 12) * 8 * N / SR; S = np.zeros((len(X), len(p)))
+    for h, v in ((1, .5), (2, 1), (3, 1), (4, 1), (5, .8), (6, .6)):
+        q = f * h; ok = q < X.shape[1] - 2; a = q[ok].astype(int); r = q[ok] - a; S[:, ok] += v * (X[:, a] * (1 - r) + X[:, a + 1] * r)
+    J = np.arange(-6, 7); D = S[0]; B = np.zeros(S.shape, int)
+    for m in range(1, len(S)):
+        Q = np.full((len(J), len(p)), -np.inf)
+        for z, d in enumerate(J): lo, hi = max(0, -d), min(len(p), len(p) - d); Q[z, lo:hi] = D[lo + d:hi + d] - .03 * abs(d)
+        z = Q.argmax(0); B[m] = np.arange(len(p)) + J[z]; D = Q.max(0) + S[m]
+    c = int(D.argmax()); o = np.zeros(len(S), int)
+    for m in range(len(S) - 1, -1, -1): o[m] = c; c = B[m, c] if m else c
+    return p[o]
+
+
+def stairs(x, base, top):
+    """how much of the way up is spent resting on the frets in between, against a steady climb (1): a slide 1.3-2.3, a bend .5-.9. 0 where there is no fret in between"""
+    way = x[(x > base + .35) & (x < top - .35)]; mid = np.arange(base + 1, top)
+    if not len(mid) or len(way) < 3: return 0.
+    return float((np.min(np.abs(way[:, None] - mid[None]), 1) < .2).mean() / (.4 * len(mid) / (top - base - .7)))
+
+
+def struck(y, sr, t):
+    """was a string struck here? The upper part of the sound (2-8 kHz) jumps, whatever the pitches do"""
+    from scipy.signal import butter, sosfilt
+    a, b = max(0, int((t - .08) * sr)), int((t + .07) * sr); x = sosfilt(butter(4, [2000, min(8000, sr * .45)], "band", fs=sr, output="sos"), np.asarray(y[a:b], float)); c = int(t * sr) - a; w = int(.025 * sr); e = lambda i: float(np.mean(x[max(0, i):i + w] ** 2)) + 1e-12
+    return 10 * np.log10(max(e(c - w // 2), e(c), e(c + w // 2)) / e(c - 2 * w)) > 5.
+
+
 def find(ns, y, sr, lim=LIM):
     """notes with their bends written as such: midi = the fret pressed, peak = the pitch reached, how = "bend"; notes that were only the way up or back are gone. Chords are left alone."""
-    M = ready(y, sr); ns = sorted((dict(n) for n in ns), key=lambda n: n["t"]); tune = tuning(M, ns); gone = set()
+    pad = int(LEAD * sr) + 1; y = np.concatenate([np.zeros(pad, "float32"), np.asarray(y, "float32")]); ns = [dict(n, t=n["t"] + pad / sr, off=n["off"] + pad / sr) for n in ns]          # so that a bend at the very start has a before
+    M = ready(y, sr); ns = sorted(ns, key=lambda n: n["t"]); tune = tuning(M, ns); gone = set()
     for i, n in enumerate(ns):
         if i in gone: continue
         mates = [j for j, m in enumerate(ns) if j != i and j not in gone and abs(m["t"] - n["t"]) < .06]
@@ -76,11 +110,12 @@ def find(ns, y, sr, lim=LIM):
         r = follow(M, n["t"], n["midi"], end - n["t"] + LEAD); s = None if r is None else judge(r[0], tune, lim)
         if s is None: continue
         base, top = int(round(s["start"])), int(round(s["top"]))
-        if top <= base or base > n["midi"] or top < n["midi"]: continue                                                       # another string's line
+        if top <= base or base > n["midi"] or top < n["midi"] or base < 40: continue                                                       # another string's line
         # the ears learned bends as the note arrived at, struck at the attack; the end of a slide or a hammer-on they hear when it comes
         early = max([n["midi"], *(ns[j]["midi"] for j in mates)]); after = [m for j, m in enumerate(ns) if j not in gone and .06 <= m["t"] - n["t"] <= s["at"] + .15 and base < m["midi"] <= top + 1]
         if n.get("how") in ("slide", "hammer", "pull") or early <= base and n.get("how") != "bend" or after and early < top or top - base == 1 and early <= base: continue
+        if top - base > 1 and stairs(fine(y, sr, n["t"], base, top, s["at"], tune), base, top) > lim["stairs"]: continue            # it rests on the frets in between: a slide
         n.update(midi=base, peak=top, how="bend"); n.pop("string", None); n.pop("fret", None)
         for j, m in enumerate(ns):                                                                                            # the same string on its way: heard again a fret or two higher, or on the way back
-            if j != i and n["t"] - .06 < m["t"] < n["t"] + s["at"] + .12 and base <= m["midi"] <= top and (j in mates or m["midi"] > base): gone.add(j); n["off"] = max(n["off"], m["off"]); n["conf"] = max(n.get("conf", 0), m.get("conf", 0))
-    return [n for i, n in enumerate(ns) if i not in gone]
+            if j != i and n["t"] - .06 < m["t"] < n["t"] + s["at"] + .12 and base <= m["midi"] <= top and (j in mates or m["midi"] > base) and (j in mates or not struck(y, sr, m["t"])): gone.add(j); n["off"] = max(n["off"], m["off"]); n["conf"] = max(n.get("conf", 0), m.get("conf", 0))
+    return [dict(n, t=n["t"] - pad / sr, off=n["off"] - pad / sr) for i, n in enumerate(ns) if i not in gone]

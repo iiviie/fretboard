@@ -12,6 +12,7 @@ def clips():
             if f.exists(): yield f"gt{i:02d}_{v}",f,load(DATA/f"ref/gt{i:02d}.json")["notes"]
     import egdb
     for i in egdb.held():
+        if i in egdb.TWINS: continue
         L=egdb.label(i); a=("Marshall","Mesa","Plexi","Ftwin","JCjazz")[i//10%5]; f=egdb.D/f"audio_{a}/{i}.wav"
         if f.exists(): yield f"eg{i}_{a}",f,[note(float(q[0]),float(q[1]),int(q[2]),int(q[3])-OPEN[int(q[2])]) for q in L if 0<=int(q[3])-OPEN[int(q[2])]<=22]
 def runs(o,on):
@@ -23,7 +24,7 @@ if __name__=="__main__":
             if k in R: continue
             y,sr=sf.read(f,dtype="float32",always_2d=True); ns=[dict(t=n["t"],off=n["off"],midi=n["midi"],how="pick",conf=.9,true=n["string"]) for n in T]; ears.voices(ns,y.mean(1),sr,TAB); R[k]=ns; pickle.dump(R,open(P,"wb")); print(k,len(ns),"right by sound alone %.2f"%np.mean([int(np.argmax([v if 0<=n["midi"]-OPEN[s]<=22 else -99 for s,v in enumerate(n["voice"])]))==n["true"] for n in ns]),flush=True)
     else:
-        R=pickle.load(open(P,"rb")); from video_tabs import eye; S={}; A={}
+        import egdb; R={k:v for k,v in pickle.load(open(P,"rb")).items() if not(k[:2]=="eg" and int(k[2:].split("_")[0]) in egdb.TWINS)}; from video_tabs import eye; S={}; A={}
         V=(0.,.15,.25,.4,.6,.8,1.,1.4,2.)
         for k,ns in R.items():
             for d in range(3):
