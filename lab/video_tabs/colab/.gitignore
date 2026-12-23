@@ -4,3 +4,7 @@ s.sock
 bridge.log
 __pycache__
 key
+cell*
+*.pt
+*.pth
+*.tgz
