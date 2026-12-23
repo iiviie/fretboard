@@ -1,8 +1,8 @@
 """GuiFiR-Vid (kmu-ee-ailab, 2026; for non-commercial research): 1,030 clips of ten seconds from public lessons, frames labelled with the tab of the moment, the capo, the fretboard's corners and fingertips.
 Its 100 test clips are the fresh exam: nothing here was set or trained on GuiFiR before 2026-12-24.   python guifir.py facts | show KEY:I... | board val|test [WEIGHTS]
 
-RULES, written before the first run (2026-12-24 03:20). Everything is tried on `val` (30 clips) first; `test` is read once per finished version, and every reading is listed in the README.
-board (one frame, our own eye): the true place of fret n is the corners' homography (nut to 20th fret) with the spacing law, for a board that widens from 43 to 56 mm at its last fret (added 03:35 after looking at val: the first version took it for a rectangle; 03:45: which fret is the last, and how wide it is there, is read off the wires of each clip, `rulers`, and all 100 test clips were checked by eye; test not yet read by any model). A frame is `found` when the net answers with a board; `counted right` when the middle
+RULES, written before the first run (the commits show the order). Everything is tried on `val` (30 clips) first; `test` is read once per finished version, and every reading is listed in the README.
+board (one frame, our own eye): the true place of fret n is the corners' homography (nut to 20th fret) with the spacing law, for a board that widens from 43 to 56 mm at its last fret (added after looking at val: the first version took it for a rectangle; then which fret is the last, and how wide it is there, is read off the wires of each clip, `rulers`, and all 100 test clips were checked by eye; test not yet read by any model). A frame is `found` when the net answers with a board; `counted right` when the middle
       error over the frets 1..19 in the picture, half way across, is under half a fret; `every fret` when all of them are. A clip is counted right when the middle error of its frames is.
 tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar plays alone): a note is right when it starts within .10 s of a labelled column (labels are video frames, 24 to 30 a second; one constant lag for all clips, measured on val),
       with the same pitch (`notes`), and with the same string and fret too, capo counted (`tab`). F over each clip, mean over clips; beside it the same with the picture taken away. The tab printed in the video is not read by anything here."""
@@ -35,6 +35,11 @@ def place(q,nut=43.,wide=56.,last=20):
     H,_=cv2.findHomography(np.float32([[0,-nut/2],[0,nut/2],[E,wide/2],[E,-wide/2]]),np.float32([q["corners"][x] for x in("rt","rb","lb","lt")]))
     def at(n,v): n,v=np.broadcast_arrays(np.asarray(n,float),np.asarray(v,float)); x=X(n); return cv2.perspectiveTransform(np.float32(np.stack([x,(2*v-1)*half(x)],1))[None],H)[0]
     return at
+def fret(q,p,U):
+    """(fret, across) of pixels, by the labelled corners: place() backwards"""
+    import cv2
+    X=lambda n:650*(1-2**(-n/12)); last,wide=U[:2]; H,_=cv2.findHomography(np.float32([[0,-21.5],[0,21.5],[X(last),wide/2],[X(last),-wide/2]]),np.float32([q["corners"][x] for x in("rt","rb","lb","lt")])); z=cv2.perspectiveTransform(np.float32(p)[None],np.linalg.inv(H))[0]
+    x=np.clip(z[:,0],-60,600); return -12*np.log2(1-x/650),.5+z[:,1]/(43+(wide-43)*x/X(last))
 def rulers(part):
     """{clip: (last fret, width there, how clearly the law lands on wires, runner-up)}: which board the corners belong to, read off the wires of the clip itself (up to eight frames), without our own eye"""
     import cv2; from video_tabs.notes import DATA; f=DATA/f"judge/guifir_rulers_{part}.json"
