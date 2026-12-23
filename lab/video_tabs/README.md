@@ -120,6 +120,11 @@ Two independent reviewers went through this round's data and scores; what they c
   been through a splitter, which cost a little on split audio, so the same splitter now runs there too (`split_gpu.py`, over MUSDB18).
 - **Two big ears.** A second one from weights that knew jazz guitar (Riley's guitar-fl) catches up in 1000 steps (.778 -> .863 on real amps). On dev
   the pipeline scores .853 with the first, .855 with the second, .860 with their mean; as listeners alone .818, .838, .847 (`together.py`).
+  After 5000 steps each: .858, .858 and .862 together; only heavy distortion still moved (.742 -> .767). More steps on the same takes no longer
+  pay, so the GPU went to our own model (`video_tabs/tabnet.py`).
+- **Not better on Astra's four filmed clips.** `e2e.py big`: notes .88 -> .87, tab .82 -> .80, mostly killshot. The gains are on exact labels and on
+  distortion; these four are fairly clean and were what the last round was tuned on. The hand-set mix is suspected (short notes both small
+  ears are sure of get outvoted, though a rule for that alone changed nothing), hence a learned one (`blend.py`).
 - **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
 - **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
   the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better
