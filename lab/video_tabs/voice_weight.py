@@ -20,7 +20,7 @@ def one(a):
 if __name__=="__main__":
     if sys.argv[1]=="hear":
         O={}
-        for k in K: y,sr=sf.read(DATA/f"sep/megaguitar/{k}/guitar.wav",dtype="float32"); y=y.mean(1) if y.ndim>1 else y; n=hear.transcribe(y,sr,sorted((DATA/"models/live").glob("*.pth")))[0]; O[k]=hear.voices(n,y,sr,str(DATA/"models/live/tab.pt"))
+        for k in K: y,sr=sf.read(DATA/f"sep/megaguitar/{k}/guitar.wav",dtype="float32"); y=y.mean(1) if y.ndim>1 else y; O[k]=hear.transcribe(y,sr,sorted((DATA/"models/live").glob("*.pth")),str(DATA/"models/live/tab.pt"))[0]
         pickle.dump(O,open(F,"wb")); print({k:len(v) for k,v in O.items()})
     else:
         O=pickle.load(open(F,"rb")); W=[0,.03,.06,.1,.15,.25,.5,1.2]

@@ -4,7 +4,8 @@ Every note carries `conf`, the pipeline's own belief that it is right; `doubts` 
 import numpy as np
 from . import ear, judge, riff
 from .notes import DATA
-B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=.15, repeat=0.)  # best on dev with both big ears (devline.py); a learned mix was no better (fit_blend.py)
+B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=.15, repeat=0.)  # three kinds of ear, best on dev (devline.py)
+D1 = str(DATA.parent / "models/ear-d1.onnx"); MIX5 = dict(w=(.1, .1, .2, .4, .2), gain=1.6, bar=.5, rel=0., held=.15, repeat=0.)  # with the retrained small ear and our own model: b1, d1, basic-pitch, big ears, TabNet (combo.py)
 
 
 _nets = {}
@@ -21,47 +22,61 @@ def big_posteriors(y, sr, paths):
     return {k: np.mean([g[k] for g in G], 0) for k in ("onset", "note")}
 
 
-def evidence(y, sr, weights):
+def evidence(y, sr, weights, tab=None):
     """what each listener heard, on one clock"""
     p = {k: v for k, v in judge.listen(y, sr, B1).items() if k != "S"}; G = big_posteriors(y, sr, weights); T = len(p["note"]); i = np.minimum((np.arange(T) / judge.FPS * 100).round().astype(int), len(G["onset"]) - 1); O = G["onset"].astype("float32")
-    O = np.maximum(O, np.maximum(np.pad(O, ((1, 0), (0, 0)))[:-1], np.pad(O, ((0, 1), (0, 0)))[1:])); q = slice(judge.LOW - 21, judge.LOW - 21 + judge.NOTES); return dict(p, go=O[i][:, q], gn=G["note"][i][:, q])
+    O = np.maximum(O, np.maximum(np.pad(O, ((1, 0), (0, 0)))[:-1], np.pad(O, ((0, 1), (0, 0)))[1:])); q = slice(judge.LOW - 21, judge.LOW - 21 + judge.NOTES); p = dict(p, go=O[i][:, q], gn=G["note"][i][:, q])
+    if tab is None: return p
+    from . import tabnet
+    fit = lambda z: np.pad(np.asarray(z, "float32"), ((0, max(0, T - len(z))), (0, 0)))[:T]; d = ear.posteriors(y, sr, D1); t = _tab(tab, y, sr)
+    return dict(p, d_on=fit(np.maximum(d["onset"], d["soft"])), d_n=fit(d["note"]), t_on=fit(t["onset"][:, q]), t_n=fit(t["note"][:, q]), tab=t)
 
 
-def weigh(p, w=None, floor=.15, rings=.15, gap=.06):
+def _tab(path, y, sr):
+    """what our own model hears: notes, and the string and fret of each"""
+    from . import tabnet
+    import torch
+    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+    if ("tab", path) not in _nets: _nets["tab", path] = tabnet.load(path, d)
+    return tabnet.posteriors(_nets["tab", path], y, sr)
+
+
+def weigh(p, mix=None, floor=.15, rings=.2, gap=.06):
     """candidates [dict(t, midi, conf)] and the summed note activity"""
     from scipy.ndimage import maximum_filter1d, gaussian_filter1d
-    a, b, g = w or MIX["w"]; A = np.maximum(p["onset"], p["soft"]).astype("float32"); O = gaussian_filter1d(a * A + b * p["bo"].astype("float32") + g * np.minimum(1, MIX["gain"] * p["go"].astype("float32")), .6, axis=0); N = a * p["note"].astype("float32") + b * p["bn"].astype("float32") + g * p["gn"].astype("float32")
-    M = maximum_filter1d(O, 2 * int(gap * judge.FPS) + 1, axis=0); T, P = np.nonzero((O >= floor) & (O >= M)); return [dict(t=t / judge.FPS, f=int(t), midi=int(m) + judge.LOW, conf=float(O[t, m])) for t, m in zip(T, P) if N[t:t + 6, m].max(initial=0) >= rings], N
+    five = "t_on" in p; mix = mix or (MIX5 if five else MIX); f = lambda k: np.asarray(p[k], "float32"); A = np.maximum(f("onset"), f("soft")); big = np.minimum(1, mix["gain"] * f("go"))
+    if five: a, d, b, g, t = mix["w"]; O = a * A + d * f("d_on") + b * f("bo") + g * big + t * np.minimum(1, 1.3 * f("t_on")); N = a * f("note") + d * f("d_n") + b * f("bn") + g * f("gn") + t * f("t_n")
+    else: a, b, g = mix["w"]; O = a * A + b * f("bo") + g * big; N = a * f("note") + b * f("bn") + g * f("gn")
+    O = gaussian_filter1d(O, .6, axis=0); M = maximum_filter1d(O, 2 * int(gap * judge.FPS) + 1, axis=0); T, P = np.nonzero((O >= floor) & (O >= M)); return [dict(t=t / judge.FPS, f=int(t), midi=int(m) + judge.LOW, conf=float(O[t, m])) for t, m in zip(T, P) if N[t:t + 6, m].max(initial=0) >= rings], N
 
 
-def settle(c, N):
+def settle(c, N, mix=None):
     """belief per candidate (0.5 = the bar) and which to keep"""
-    s = np.array([n["conf"] for n in c]); q = s[s > .25]; bar = min(MIX["bar"], MIX["rel"] * np.percentile(q, 75)) if len(q) else MIX["bar"]; C = [(n["f"], n["midi"] - judge.LOW) for n in c]
-    s = s - np.array([MIX["held"] if N[max(0, f - 6):f, m].min(initial=1) > .5 else 0 for f, m in C]) if len(c) else s  # a pitch that never stopped must show a real attack
-    z, step, info = riff.settle([n["t"] for n in c], [n["midi"] for n in c], np.clip(s, .001, 1), k=MIX["repeat"], mid=bar) if len(c) >= 4 else ((s > bar).astype(float), np.zeros(len(c), int), {})
+    mix = mix or MIX; s = np.array([n["conf"] for n in c]); q = s[s > .25]; bar = min(mix["bar"], mix["rel"] * np.percentile(q, 75)) if len(q) and mix["rel"] else mix["bar"]; C = [(n["f"], n["midi"] - judge.LOW) for n in c]
+    s = s - np.array([mix["held"] if N[max(0, f - 6):f, m].min(initial=1) > .5 else 0 for f, m in C]) if len(c) else s  # a pitch that never stopped must show a real attack
+    z, step, info = riff.settle([n["t"] for n in c], [n["midi"] for n in c], np.clip(s, .001, 1), k=mix["repeat"], mid=bar) if len(c) >= 4 else ((s > bar).astype(float), np.zeros(len(c), int), {})
     for n, st, b in zip(c, step, z): n.update(step=int(st), belief=float(b))
     return z, judge.select(C, z, .5, .06), dict(info, bar=float(bar))
 
 
-def transcribe(y, sr, weights):
+def transcribe(y, sr, weights, tab=None):
     """(notes, everything considered, info). Notes: t, off, midi, conf, how"""
-    p = evidence(y, sr, weights); c, N = weigh(p); z, K, info = settle(c, N); out = []; T = len(N); by = {}
+    p = evidence(y, sr, weights, tab); mix = MIX5 if "t_on" in p else MIX; c, N = weigh(p, mix); z, K, info = settle(c, N, mix); out = []; T = len(N); by = {}
     for i in K: by.setdefault(c[i]["midi"], []).append(c[i]["f"])
     for i in K:
         n, m = c[i], c[i]["midi"] - judge.LOW; e = n["f"] + 3; stop = min([f for f in by[n["midi"]] if f > n["f"]], default=T)
         while e < stop and N[e, m] > .28: e += 1
         q = slice(max(0, n["f"] - 3), n["f"] + 4); soft = p["soft"][q, m].max() > p["onset"][q, m].max(); out.append(dict(t=n["t"], off=e / judge.FPS, e=e, midi=n["midi"], conf=float(z[i]), how="legato" if soft and p["go"][q, m].max() < .5 else "pick"))
-    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); return ear.how(sorted(out, key=lambda n: n["t"]), p), c, info
+    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); ns = ear.how(sorted(out, key=lambda n: n["t"]), p)
+    if tab is not None: voices(ns, y, sr, tab, p["tab"])
+    return ns, c, info
 
 
-def voices(notes, y, sr, path):
+def voices(notes, y, sr, path, heard=None):
     """every note learns which string it sounded like: `voice`, six log chances (our own model, tabnet.py)"""
     from . import tabnet
-    import torch
     if not notes: return notes
-    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
-    if ("tab", path) not in _nets: _nets["tab", path] = tabnet.load(path, d)
-    p = tabnet.posteriors(_nets["tab", path], y, sr); S = np.nan_to_num(np.asarray(tabnet.strings(p, [dict(t=n["t"], off=max(n["off"], n["t"] + .05), midi=n["midi"]) for n in notes])), nan=1 / 6)
+    p = heard or _tab(path, y, sr); S = np.nan_to_num(np.asarray(tabnet.strings(p, [dict(t=n["t"], off=max(n["off"], n["t"] + .05), midi=n["midi"]) for n in notes])), nan=1 / 6)
     for n, s in zip(notes, S): n["voice"] = np.log(s + .02)
     return notes
 

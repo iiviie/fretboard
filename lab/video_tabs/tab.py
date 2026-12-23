@@ -34,7 +34,7 @@ def hear(wav):
     y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
     def listen(k, x):
         if not BIG: return ear.transcribe(x, sr, str(EAR), fuse="auto")
-        ns, considered, info = ears.transcribe(x, sr, BIG); SURE[k or "guitar"] = round(info["expect"], 2); return ears.voices(ns, x, sr, str(TAB)) if TAB.exists() else ns
+        ns, considered, info = ears.transcribe(x, sr, BIG, str(TAB) if TAB.exists() else None); SURE[k or "guitar"] = round(info["expect"], 2); return ns
     return [(k, [{**n, "how": n.get("how", "pick")} for n in listen(k, x.astype("float32"))]) for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
 
 

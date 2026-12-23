@@ -113,6 +113,8 @@ Two independent reviewers went through this round's data and scores; what they c
   | big ear untrained + the two others | .901 | .788 | .720 | .803 |
   | big ear b2 (trained here on the Mac) + the two others | .905 | .824 | .759 | **.829** |
   | both big ears from Colab + the two others | .892 | .835 | .781 | **.836** |
+  | all five: with the retrained small ear and our own model | .914 | .866 | .813 | **.864** |
+  | (our own model alone) | .908 | .871 | .823 | .868 |
 
   Same step on the dev clips: .795 -> .840, heavy distortion .46 -> .69; avivi with both guitars .64 -> .82 (heard, not guessed from
   the pattern). The mix is the best one on dev; killshot alone went down, .91 -> .83.
@@ -133,14 +135,15 @@ Two independent reviewers went through this round's data and scores; what they c
 - **Not better on Astra's four filmed clips.** `e2e.py big`: notes .88 -> .87, tab .82 -> .80, mostly killshot. The gains are on exact labels and on
   distortion; these four are fairly clean and were what the last round was tuned on. The hand-set mix is suspected (short notes both small
   ears are sure of get outvoted, though a rule for that alone changed nothing), hence a learned one (`blend.py`).
-- **TabNet, our own model** (`video_tabs/tabnet.py`, 9.15 M parameters, trained from nothing on Colab): after 6000 of 20000 steps, on EGDB's held-out
-  pieces, notes .861, right string for given notes .91. On another player and guitar (`exp_tabnet.py`) .66-.68 (Guitab: .67 amp, .60 mix), distorted .64,
-  killshot .83 (Guitab .65), reflections .39 (.14): ahead of Guitab, but part of the .91 was that one guitar's sound.
+- **TabNet, our own model** (`video_tabs/tabnet.py`, 9.15 M parameters, trained from nothing on Colab): on EGDB's held-out
+  pieces notes .878, right string for given notes .93, both .82 (two big ears: .872 and .867, no strings). On another player and guitar (`exp_tabnet.py`) strings .67-.69 (Guitab: .67 amp, .60 mix), distorted .63,
+  killshot .83 (Guitab .65), reflections .35 (.14): ahead of Guitab, but part of the .93 is that one guitar's sound, and more steps did not change it.
 - **Sound finds strings.** With the hand's logic added: killshot .94 without any video (hand alone .22-.29), player 3 .66 (`fit_strings.py`).
 - **Camera and string sound together** (`voice_weight.py`). As it is, string sound helps only where there is no camera (.18 -> .34-.39) and overrules a camera that was right: on bright
   guitars it always errs by one string, to the thinner side. Let each song correct its string sounds by what the camera chose, and it does no harm at a light
   weight (.808 -> .815, within noise) and carries .65 from sound alone: a hand seen for part of a clip is enough to tune the ear for the rest.
-- **Notes have levelled off.** All five listeners together .863 on dev against .862 for three (`combo.py`).
+- **Dev no longer tells listeners apart** (`combo.py`): all five .864 there against .862 for three, but .864 against .836 on the exam. Dev is six pieces of one player, with the
+  pickup's ghosts in its labels, and two tabs by Astra; the exam's labels are clean and its players many. The mix is still the one dev prefers (a tie, broken by the other test clips).
 - **What the labels call missed** (`ghosts.py`, `data/passing.py`). On the held-out player notes longer than .2 s are missed 6 % of the time, shorter than .06 s always. By the
   clean recording and the labels alone, half of the short labels in the mix clips are pitches passed through in a slide, or pickup ghosts. Without them F on those clips is .92, not .89.
 - **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
