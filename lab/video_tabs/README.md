@@ -180,7 +180,29 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
   17 -> 19 of 21 necks. Both halves gain, but three necks more are within noise: with other frames of the same reels the first half stood at 18 and 18.
 - **Only 16 numberings of a neck are tried with the hands and the notes.** They were picked by dots and wires alone, and once the right one was 22nd of 28. Our own eye now has a say in the picking: right one among them on 45 of
   45 (44 before), left-out result unchanged at 41.
+- **The intact weights** (step 14,000, taken from the training's own backup): on 43 real necks found in .98 of frames and, by all frames of a reel together, counted right on **38** (32 with the damaged weights in use before).
+  Alone, with the wires, they number 41 of 44 left-out necks (damaged: 34). *Together with dots, hands and notes nothing is gained*: 40 of 44, before 41. What fails is the same few necks: a black board without visible dots, one
+  seen almost along its edge. The net's gain is certainty: with its vote all four filmed clips are numbered right **and sure** (one of four without it).
+- **Neck pictures rebuilt** from frames really laid on each other: on 20 of 71 necks nothing had been (a division by zero on flat areas). The dot reader could also pass over a clear dot, or count cells too narrow to show one.
 - Tried and dropped: letting our own eye propose the ladder of wires itself. The wires alone give the right ladder on 43 of 47 necks, with its proposal on 44; what fails is where the counting starts.
+
+### Fifth round (2026-12-24): where the filmed clips still lose
+
+`film_errors.py` lists every lost note of the four filmed clips. Of 268 true notes 244 are hit; 18 of those stand on another string than in the reference, 24 are missed, 41 are extra.
+
+- **Strings.** In 17 of the 18 the reference is nearer to the seen hand than we are, so it looked as if the hand had too little say. It has not: on recordings with true strings and a simulated hand that errs as the camera does (measured on the
+  clips: .5 fret per clip and 1.1 more that change within .25 s; `fit_see.py`) no other prices for reaching, moving and leaving the hand do better than +.003. Single fingertips are worse than the hand's range (`exp_tips.py`), and a hand seen
+  without error would give +.03.
+- **The sound of a string had too little say beside a seen hand** (`exp_voice.py`, 46 recordings that no model learned from, true notes, simulated hand). Right string, by weight:
+
+  | weight | 0 | .15 (before) | **.4 (now)** | .6 | 1.0 |
+  |---|---|---|---|---|---|
+  | player 3, amp / band / gain | .757 .791 .781 | .777 .798 .779 | **.798 .812 .798** | .802 .817 .800 | .799 .822 .765 |
+  | EGDB, held out | .872 | .921 | **.951** | .959 | .964 |
+
+  The filmed clips do not show it: .816 before, .810 now, two notes of 268. Letting each song set how far its string sound is trusted did not help.
+- **Bends** (`video_tabs/bend.py`, `exp_bend.py`). The ears write the note a bend arrives at, so `13b15` came out as fret 15's pitch on another string, often twice. Following the pitch finely around each note shows the pressed fret before the climb.
+- **Repeats of a pitch still ringing** (20 of the 41 extras). Under half show a strike. But where labels are true, repeats without a clear strike are still real 70-90 % of the time (`exp_repeat.py`), so asking harder would delete real notes. Left as it is.
 
 **Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 

@@ -11,3 +11,6 @@ machine and whatever runs on it carry on meanwhile. `watch.sh STEP` waits for a 
 
 What went wrong once (g1): twice the learning rate, normalisation layers left free (their statistics drifted by up to 400 %) and half precision in the
 recurrent layers. Loss fell while the held-out score dropped .833 -> .768. Check early (`--first 200`).
+
+Colab switches the machine off when no *cell* runs for about 90 minutes, whatever runs in the background (2026-12-24: two hours of prepared lessons and a training were lost). Keep a cell running that follows the log
+(`python run.py '!tail -f /content/strum.log' 86400`), and fetch every finished checkpoint at once.
