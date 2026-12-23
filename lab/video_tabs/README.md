@@ -205,6 +205,9 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
 - **Bends** (`video_tabs/bend.py`, `exp_bend.py`). The ears write the note a bend arrives at, so `13b15` came out as fret 15's pitch on another string, often twice. Following the pitch finely around each note shows the pressed fret before the climb.
 - **Repeats of a pitch still ringing** (20 of the 41 extras). Under half show a strike. But where labels are true, repeats without a clear strike are still real 70-90 % of the time (`exp_repeat.py`), so asking harder would delete real notes. Left as it is.
 
+- **Strum lessons: failed by limits set beforehand** (`strum_train.py`). Both big ears learned from 20,000 strummed chords in 7,400 voicings. New voicings went up, but the low E inside real strums only .66 -> .69 and .67 -> .70, where .76 was
+  asked. Nothing was adopted.
+
 ### A fresh exam (2026-12-24)
 
 GuiFiR-Vid (kmu-ee-ailab, 2026; non-commercial research): ten-second clips of acoustic and classical lessons, each with the tab of the moment, the capo and the corners of the board, by its authors. Nothing here was ever set on it. Rules in

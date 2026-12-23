@@ -16,6 +16,10 @@ FAILURE:  gen goes up but the low E in egdb strums gains less than .04: they lea
 Between the two: only those of the five networks are adopted whose exchange alone passes "no harm". The exam is read once, only after success, with one final choice.
 While training, each network alone: STOPS by itself when EGDB's held-out pieces fall by more than .006, or those without strums by more than .008 (first look at step 200).
 
+OUTCOME, 2026-12-24: FAILURE by the limits above, nothing adopted. Both big ears retrained (gs_1500, fs_1500; each alone gained on new voicings, .80 -> .85 and to .83), judged with today's TabNet:
+        low E in egdb strums .66 -> .69 amp, .67 -> .70 split (at least .76 was asked, under .04 gained is failure); egdb strums F .925 -> .928 and .900 -> .902 (+.008 asked).
+        They learned the strummer more than the guitar. The three TabNets were not retrained: the machine was lost, and what they could add does not close that gap.
+
 WHAT IS KEPT FROM EARLIER ROUNDS (colab/README.md): batch norms frozen, no half precision in the recurrent layers, low learning rate, an early check. Old material is
 60 % of every batch. The loss on held lessons is printed by set: strums must fall, the old ones must not rise.
 Rows of kind 9 and 8 (strum_audit.py is not sure of the label there) are left out of the loss, by pitch and string."""
