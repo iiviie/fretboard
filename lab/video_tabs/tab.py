@@ -25,7 +25,7 @@ def isolate(video, out):
 
 
 EAR = Path(__file__).parent / "models/ear-b1.onnx"; BIG = sorted((DATA / "models/live").glob("*.pth"))  # the big ears in use; without them the small one listens alone
-SURE = {}  # how sure it was, per guitar
+SURE = {}  # the score it expects of itself (F of the notes), per guitar: close to the truth on clips with known answers
 
 
 def hear(wav):
@@ -33,7 +33,7 @@ def hear(wav):
     y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
     def listen(k, x):
         if not BIG: return ear.transcribe(x, sr, str(EAR), fuse="auto")
-        ns, considered, info = ears.transcribe(x, sr, BIG); SURE[k or "guitar"] = round(1 - min(1, info["doubtful"]), 2); return ns
+        ns, considered, info = ears.transcribe(x, sr, BIG); SURE[k or "guitar"] = round(info["expect"], 2); return ns
     return [(k, [{**n, "how": n.get("how", "pick")} for n in listen(k, x.astype("float32"))]) for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
 
 

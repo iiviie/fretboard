@@ -51,4 +51,4 @@ def transcribe(y, sr, weights):
         n, m = c[i], c[i]["midi"] - judge.LOW; e = n["f"] + 3; stop = min([f for f in by[n["midi"]] if f > n["f"]], default=T)
         while e < stop and N[e, m] > .28: e += 1
         q = slice(max(0, n["f"] - 3), n["f"] + 4); soft = p["soft"][q, m].max() > p["onset"][q, m].max(); out.append(dict(t=n["t"], off=e / judge.FPS, e=e, midi=n["midi"], conf=float(z[i]), how="legato" if soft and p["go"][q, m].max() < .5 else "pick"))
-    info.update(doubtful=float(np.sum(np.abs(z - .5) < .3) / max(1, len(K)))); return ear.how(sorted(out, key=lambda n: n["t"]), p), c, info
+    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); return ear.how(sorted(out, key=lambda n: n["t"]), p), c, info
