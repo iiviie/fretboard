@@ -137,6 +137,9 @@ Two independent reviewers went through this round's data and scores; what they c
   pieces, notes .861, right string for given notes .91. On another player and guitar (`exp_tabnet.py`) .66-.68 (Guitab: .67 amp, .60 mix), distorted .64,
   killshot .83 (Guitab .65), reflections .39 (.14): ahead of Guitab, but part of the .91 was that one guitar's sound.
 - **Sound finds strings.** With the hand's logic added: killshot .94 without any video (hand alone .22-.29), player 3 .66 (`fit_strings.py`).
+- **Camera and string sound together** (`voice_weight.py`). As it is, string sound helps only where there is no camera (.18 -> .34-.39) and overrules a camera that was right: on bright
+  guitars it always errs by one string, to the thinner side. Let each song correct its string sounds by what the camera chose, and it does no harm at a light
+  weight (.808 -> .815, within noise) and carries .65 from sound alone: a hand seen for part of a clip is enough to tune the ear for the rest.
 - **Notes have levelled off.** All five listeners together .863 on dev against .862 for three (`combo.py`).
 - **What the labels call missed** (`ghosts.py`, `data/passing.py`). On the held-out player notes longer than .2 s are missed 6 % of the time, shorter than .06 s always. By the
   clean recording and the labels alone, half of the short labels in the mix clips are pitches passed through in a slide, or pickup ghosts. Without them F on those clips is .92, not .89.

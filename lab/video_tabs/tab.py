@@ -8,7 +8,7 @@ import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as 
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from video_tabs import ear, hear as ears, pan, watch, views
-from video_tabs.finger import assign
+from video_tabs import finger
 from video_tabs.notes import DATA
 
 RS = Path.home() / "htdemucs-rs"
@@ -25,6 +25,7 @@ def isolate(video, out):
 
 
 EAR = Path(__file__).parent / "models/ear-b1.onnx"; BIG = sorted((DATA / "models/live").glob("*.pth"))  # the big ears in use; without them the small one listens alone
+TAB = DATA / "models/live/tab.pt"  # our own model: which string
 SURE = {}  # the score it expects of itself (F of the notes), per guitar: close to the truth on clips with known answers
 
 
@@ -33,7 +34,7 @@ def hear(wav):
     y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
     def listen(k, x):
         if not BIG: return ear.transcribe(x, sr, str(EAR), fuse="auto")
-        ns, considered, info = ears.transcribe(x, sr, BIG); SURE[k or "guitar"] = round(info["expect"], 2); return ns
+        ns, considered, info = ears.transcribe(x, sr, BIG); SURE[k or "guitar"] = round(info["expect"], 2); return ears.voices(ns, x, sr, str(TAB)) if TAB.exists() else ns
     return [(k, [{**n, "how": n.get("how", "pick")} for n in listen(k, x.astype("float32"))]) for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
 
 
@@ -71,13 +72,17 @@ def main():
         heard = clock("pitch", hear, g)
         try: n, seen, lost = eyes.result()
         except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
-    done, hand, cams = views.fuse(seen, n, [[dict(x) for x in ns] for _, ns in heard])
+    finger.W["voice"] = 0.; done, hand, cams = views.fuse(seen, n, [[dict(x) for x in ns] for _, ns in heard])
+    voiced = any(x.get("voice") is not None for _, ns in heard for x in ns)
+    if voiced:  # what the strings sound like: a light vote, tuned to this song by the camera; without a camera it is all there is (voice_weight.py)
+        if cams: [ears.calibrate(ns, d) for (_, ns), d in zip(heard, done)]
+        finger.W["voice"] = .15 if cams else 1.2; done, hand, cams = views.fuse(seen, n, [[dict(x) for x in ns] for _, ns in heard])
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
     notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
     tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)
-    info = dict(guitars=len(parts), sure=SURE, listeners=[p.stem for p in BIG] or ["small"], strings_from="video" if cams else "playability only", cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
+    info = dict(guitars=len(parts), sure=SURE, listeners=[p.stem for p in BIG] or ["small"], strings_from=("video" if cams else "playability") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets_unsure=any(c["margin"] < .1 for c in cams), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=notes))); (out / "tab.txt").write_text(tab)
     print(json.dumps(info)); print(tab[:2200])
 

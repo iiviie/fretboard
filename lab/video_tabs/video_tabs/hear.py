@@ -64,3 +64,17 @@ def voices(notes, y, sr, path):
     p = tabnet.posteriors(_nets["tab", path], y, sr); S = np.nan_to_num(np.asarray(tabnet.strings(p, [dict(t=n["t"], off=max(n["off"], n["t"] + .05), midi=n["midi"]) for n in notes])), nan=1 / 6)
     for n, s in zip(notes, S): n["voice"] = np.log(s + .02)
     return notes
+
+
+def calibrate(notes, seen, l2=.02):
+    """One correction per string, so that this song's string sounds agree with the strings the camera chose: a bright guitar makes every string
+    sound like the next thinner one. Changes `voice` in place."""
+    from scipy.optimize import minimize
+    P = [(n["voice"], q["string"]) for n, q in zip(notes, seen) if n.get("voice") is not None and q.get("string") is not None]
+    if len(P) < 12: return False
+    V = np.stack([v for v, _ in P]); s = np.array([x for _, x in P]); V = np.where(V > np.log(.0201), V, -9.)
+    def f(b): z = V + b; z = z - z.max(1, keepdims=True); return float((np.log(np.exp(z).sum(1)) - z[np.arange(len(s)), s]).mean() + l2 * (b ** 2).sum())
+    b = minimize(f, np.zeros(6), method="L-BFGS-B").x
+    for n in notes:
+        if n.get("voice") is not None: n["voice"] = n["voice"] + b
+    return True
