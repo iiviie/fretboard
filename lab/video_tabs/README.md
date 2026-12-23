@@ -133,6 +133,13 @@ Two independent reviewers went through this round's data and scores; what they c
 - **Not better on Astra's four filmed clips.** `e2e.py big`: notes .88 -> .87, tab .82 -> .80, mostly killshot. The gains are on exact labels and on
   distortion; these four are fairly clean and were what the last round was tuned on. The hand-set mix is suspected (short notes both small
   ears are sure of get outvoted, though a rule for that alone changed nothing), hence a learned one (`blend.py`).
+- **TabNet, our own model** (`video_tabs/tabnet.py`, 9.15 M parameters, trained from nothing on Colab): after 6000 of 20000 steps, on EGDB's held-out
+  pieces, notes .861, right string for given notes .91. On another player and guitar (`exp_tabnet.py`) .66-.68 (Guitab: .67 amp, .60 mix), distorted .64,
+  killshot .83 (Guitab .65), reflections .39 (.14): ahead of Guitab, but part of the .91 was that one guitar's sound.
+- **Sound finds strings.** With the hand's logic added: killshot .94 without any video (hand alone .22-.29), player 3 .66 (`fit_strings.py`).
+- **Notes have levelled off.** All five listeners together .863 on dev against .862 for three (`combo.py`).
+- **What the labels call missed** (`ghosts.py`, `data/passing.py`). On the held-out player notes longer than .2 s are missed 6 % of the time, shorter than .06 s always. By the
+  clean recording and the labels alone, half of the short labels in the mix clips are pitches passed through in a slide, or pickup ghosts. Without them F on those clips is .92, not .89.
 - **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
 - **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
   the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better
