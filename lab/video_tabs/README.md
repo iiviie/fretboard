@@ -132,6 +132,8 @@ Two independent reviewers went through this round's data and scores; what they c
 - **Reels without labels** (`pair.py`, `bandalign.py`): two people playing one song are lined up by the band behind them. The Walls: .27 of the notes agree against
   .08 at wrong shifts; Reflections .18 against .02. The shift found from the notes alone is the band's within .05 s. They play different parts,
   so this shows that the notes are real, not how many are right.
+- **All 98 reels** (sound only, `reels_hear.py`, `reels_table.py`): expected score .85 and over 16, .75-.85 43, .65-.75 26, under .65 13; median .78, two guitars at once .72.
+  One of them is a man talking about programming: 102 "notes", expected .60. So the gauge bottoms out near .6, and .6 means nothing is known, not that 60 % is right.
 - **Not better on Astra's four filmed clips.** `e2e.py big`: notes .88 -> .87, tab .82 -> .80, mostly killshot. The gains are on exact labels and on
   distortion; these four are fairly clean and were what the last round was tuned on. The hand-set mix is suspected (short notes both small
   ears are sure of get outvoted, though a rule for that alone changed nothing), hence a learned one (`blend.py`).
