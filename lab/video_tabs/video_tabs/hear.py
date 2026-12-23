@@ -2,7 +2,7 @@
 repeats of a riff can correct each other (`repeat`, off: it only won on a reference that assumes repetition).
 Every note carries `conf`, the pipeline's own belief that it is right; `doubts` are the ones it was least sure about, kept or not."""
 import numpy as np
-from . import ear, judge, riff, strike
+from . import ear, judge, riff, strike, strum
 from .notes import DATA
 B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=.15, repeat=0.)  # three kinds of ear, best on dev (devline.py)
 D1 = str(DATA.parent / "models/ear-d1.onnx"); MIX5 = dict(w=(.1, .1, .2, .4, .2), gain=1.6, bar=.5, rel=0., held=.15, repeat=0.)  # with the retrained small ear and our own model: b1, d1, basic-pitch, big ears, TabNet (combo.py)
@@ -65,7 +65,10 @@ def settle(c, N, mix=None):
 
 def transcribe(y, sr, weights, tab=None):
     """(notes, everything considered, info). Notes: t, off, midi, conf, how"""
-    p = evidence(y, sr, weights, tab); mix = MIX5 if "t_on" in p else MIX; c, N = weigh(p, mix); z, K, info = settle(c, N, mix); K = sorted(K, key=lambda i: c[i]["f"])
+    p = evidence(y, sr, weights, tab)
+    if "t_on" in p: c, N, z, K, info = strum.rule(p)                     # five listeners: lined up in time first, and a lower bar inside a strum
+    else: c, N = weigh(p, MIX); z, K, info = settle(c, N, MIX)
+    K = sorted(K, key=lambda i: c[i]["f"])
     L = strike.really(y, sr, [dict(t=c[i]["t"], midi=c[i]["midi"], conf=float(z[i]), ring=float(N[max(0, c[i]["f"] - 6):max(1, c[i]["f"] - 1), c[i]["midi"] - judge.LOW].min(initial=1)), i=i) for i in K]); K = [n["i"] for n in L]; out = []; T = len(N); by = {}
     for i in K: by.setdefault(c[i]["midi"], []).append(c[i]["f"])
     for i in K:
