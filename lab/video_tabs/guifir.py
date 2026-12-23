@@ -4,8 +4,8 @@ Its 100 test clips are the fresh exam: nothing here was set or trained on GuiFiR
 RULES, written before the first run (the commits show the order). Everything is tried on `val` (30 clips) first; `test` is read once per finished version, and every reading is listed in the README.
 board (one frame, our own eye): the true place of fret n is the corners' homography (nut to 20th fret) with the spacing law, for a board that widens from 43 to 56 mm at its last fret (added after looking at val: the first version took it for a rectangle; then which fret is the last, and how wide it is there, is read off the wires of each clip, `rulers`, and all 100 test clips were checked by eye; test not yet read by any model). A frame is `found` when the net answers with a board; `counted right` when the middle
       error over the frets 1..19 in the picture, half way across, is under half a fret; `every fret` when all of them are. A clip is counted right when the middle error of its frames is.
-tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar plays alone): a note is right when it starts within .10 s of a labelled column (labels are video frames, 24 to 30 a second; one constant lag for all clips, measured on val),
-      with the same pitch (`notes`), and with the same string and fret too, capo counted (`tab`). F over each clip, mean over clips; beside it the same with the picture taken away. The tab printed in the video is not read by anything here."""
+tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar plays alone): a note is right when it starts within .10 s of a labelled column (labels are video frames; which clock a clip counts by and one delay per song are found from the notes heard without the picture, for all methods alike: changed after val showed two clocks and delays of 0 to .14 s, before test was read),
+      with the same pitch (`notes`), and with the same string and fret too, capo counted (`tab`). F over each clip, mean over clips; only notes of ours within .10 s of a labelled moment count, for the labels skip whole stretches (seen on val: one clip has a single label), and songs in another tuning are also shown apart; beside it the same with the picture taken away. The tab printed in the video is not read by anything here."""
 import sys,json,re; from pathlib import Path; import numpy as np
 G=Path.home()/"datasets/guifir/x/GuiFiR"
 OUT={"CinnamonGirl_2"}                                                       # board only: the labelled corners do not follow the neck there (seen while checking all 100 straightened necks by eye, before any reading)
@@ -17,12 +17,16 @@ def labels(part):
         q=json.loads(l); k,f=q["filename"].split("/"); s=q["frame_width"]/640; P=q.get("frame_gt_pose") or {}
         n=int(re.search(r"_(\d+)\.png",f)[1]); o.setdefault(k,[]).append(dict(n=n,t=(n-1)/30,tab=add(q),capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
     for v in o.values(): v.sort(key=lambda q:q["n"])
+    from video_tabs.notes import DATA; f=DATA/f"judge/guifir_clock_{part}.json"
+    if f.exists():                                                             # some clips count thirty labels a second, others their own 24 or 25: guifir_tab.py clock
+        for k,(r,late) in json.loads(f.read_text()).items():
+            for q in o[k]: q["t"]=(q["n"]-1)/r+late; q["shown"]=(q["n"]-1)/r            # when it sounds; when its picture is on
     return o
 def frames(k,Q):
     """[(label, its picture)]: labels count thirty frames a second whatever the clip's own rate (numbers up to 300 in clips of 240 frames)"""
     import cv2
     c=cv2.VideoCapture(str(video(k))); r=c.get(5); N=int(c.get(7)); W={}; o=[]
-    for q in Q: W.setdefault(min(N-1,int(round(q["t"]*r))),[]).append(q)
+    for q in Q: W.setdefault(min(N-1,int(round(q.get("shown",q["t"])*r))),[]).append(q)
     for i in range(N):
         ok,f=c.read()
         if not ok: break
