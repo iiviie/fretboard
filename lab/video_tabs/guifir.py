@@ -2,36 +2,68 @@
 Its 100 test clips are the fresh exam: nothing here was set or trained on GuiFiR before 2026-12-24.   python guifir.py facts | show KEY:I... | board val|test [WEIGHTS]
 
 RULES, written before the first run (2026-12-24 03:20). Everything is tried on `val` (30 clips) first; `test` is read once per finished version, and every reading is listed in the README.
-board (one frame, our own eye): the true place of fret n is the corners' homography (nut to 20th fret, checked by eye on five frames) with the spacing law. A frame is `found` when the net answers with a board; `counted right` when the middle
+board (one frame, our own eye): the true place of fret n is the corners' homography (nut to 20th fret) with the spacing law, for a board that widens from 43 to 56 mm at its last fret (added 03:35 after looking at val: the first version took it for a rectangle; 03:45: which fret is the last, and how wide it is there, is read off the wires of each clip, `rulers`, and all 100 test clips were checked by eye; test not yet read by any model). A frame is `found` when the net answers with a board; `counted right` when the middle
       error over the frets 1..19 in the picture, half way across, is under half a fret; `every fret` when all of them are. A clip is counted right when the middle error of its frames is.
 tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar plays alone): a note is right when it starts within .10 s of a labelled column (labels are video frames, 24 to 30 a second; one constant lag for all clips, measured on val),
       with the same pitch (`notes`), and with the same string and fret too, capo counted (`tab`). F over each clip, mean over clips; beside it the same with the picture taken away. The tab printed in the video is not read by anything here."""
 import sys,json,re; from pathlib import Path; import numpy as np
 G=Path.home()/"datasets/guifir/x/GuiFiR"
+OUT={"CinnamonGirl_2"}                                                       # board only: the labelled corners do not follow the neck there (seen while checking all 100 straightened necks by eye, before any reading)
 def labels(part):
     """{clip: [dict(n frame number, tab six frets from the low or high string as given, capo, corners rt rb lb lt in pixels, tips)]}"""
     o={}
     for l in open(G/f"annotations/guifir_{part}_coco_anno_box.jsonl"):
         q=json.loads(l); k,f=q["filename"].split("/"); s=q["frame_width"]/640; P=q.get("frame_gt_pose") or {}
-        o.setdefault(k,[]).append(dict(n=int(re.search(r"_(\d+)\.png",f)[1]),tab=q["frame_tab"],capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
+        n=int(re.search(r"_(\d+)\.png",f)[1]); o.setdefault(k,[]).append(dict(n=n,t=(n-1)/30,tab=q["frame_tab"],capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
     for v in o.values(): v.sort(key=lambda q:q["n"])
     return o
-def video(k): return G/f"raw_clips/{k}.mp4"
-def place(q):
-    """pixel of (fret, across) in this frame, by the labelled corners"""
+def frames(k,Q):
+    """[(label, its picture)]: labels count thirty frames a second whatever the clip's own rate (numbers up to 300 in clips of 240 frames)"""
     import cv2
-    H,_=cv2.findHomography(np.float32([[0,0],[0,1],[1,1],[1,0]]),np.float32([q["corners"][x] for x in("rt","rb","lb","lt")])); return lambda n,v: cv2.perspectiveTransform(np.float32([[[(1-2**(-a/12))/(1-2**(-20/12)),b] for a,b in zip(np.broadcast_to(n,np.broadcast(n,v).shape),np.broadcast_to(v,np.broadcast(n,v).shape))]]),H)[0]
+    c=cv2.VideoCapture(str(video(k))); r=c.get(5); N=int(c.get(7)); W={}; o=[]
+    for q in Q: W.setdefault(min(N-1,int(round(q["t"]*r))),[]).append(q)
+    for i in range(N):
+        ok,f=c.read()
+        if not ok: break
+        for q in W.get(i,[]): w,h=q["size"]; o.append((q,cv2.resize(f,(w,h)) if f.shape[1]!=w else f))
+    return o
+def video(k): return G/f"raw_clips/{k}.mp4"
+def place(q,nut=43.,wide=56.,last=20):
+    """pixel of (fret, across) in this frame, by the labelled corners. A board is no rectangle: 43 mm wide at the nut, some 56 where it ends (fret 19 on many classical guitars, 20 else); taken for one it gives a perspective that is not there (first tried so, up to 1.5 frets wrong)"""
+    import cv2
+    X=lambda n:650*(1-2**(-np.asarray(n,float)/12)); E=X(last); half=lambda x:(nut+(wide-nut)*x/E)/2
+    H,_=cv2.findHomography(np.float32([[0,-nut/2],[0,nut/2],[E,wide/2],[E,-wide/2]]),np.float32([q["corners"][x] for x in("rt","rb","lb","lt")]))
+    def at(n,v): n,v=np.broadcast_arrays(np.asarray(n,float),np.asarray(v,float)); x=X(n); return cv2.perspectiveTransform(np.float32(np.stack([x,(2*v-1)*half(x)],1))[None],H)[0]
+    return at
+def rulers(part):
+    """{clip: (last fret, width there, how clearly the law lands on wires, runner-up)}: which board the corners belong to, read off the wires of the clip itself (up to eight frames), without our own eye"""
+    import cv2; from video_tabs.notes import DATA; f=DATA/f"judge/guifir_rulers_{part}.json"
+    if f.exists(): return json.loads(f.read_text())
+    O={}
+    for k,Q in labels(part).items():
+        F=[(q,cv2.cvtColor(f,cv2.COLOR_BGR2GRAY)) for q,f in frames(k,[Q[i] for i in np.unique(np.linspace(0,len(Q)-1,min(8,len(Q))).astype(int))])]
+        R=[]
+        for last in (18,19,20,21,22):
+            for wide in (50.,53.,56.,59.,62.):
+                n=np.arange(0,last+1e-6,1/16); v=np.linspace(.12,.88,24); S=[]
+                for q,g in F:
+                    p=place(q,43.,wide,last)(np.repeat(n,24),np.tile(v,len(n))); z=cv2.remap(g,p[:,0].reshape(len(n),24).astype("float32"),p[:,1].reshape(len(n),24).astype("float32"),cv2.INTER_LINEAR).astype("float32"); S.append(z)
+                z=np.median(np.stack(S),0); e=np.abs(z-cv2.blur(z,(1,13))); e=np.minimum(e,40).mean(1); e=(e-cv2.blur(e[:,None],(1,33))[:,0])/(e.std()+1e-6)   # thin lines right across the board
+                w=[e[max(0,int(m*16)-2):int(m*16)+3].max() for m in range(1,last)]; h=[e[int((m+.5)*16)-2:int((m+.5)*16)+3].max() for m in range(1,last)]; R.append((float(np.mean(np.minimum(w,3))-np.mean(np.minimum(h,3))),last,wide))
+        O[k]=R
+    songs={}
+    for k in O: songs.setdefault(k.rsplit("_",1)[0],[]).append(k)
+    for K in songs.values():                                                                      # one song, one guitar: its clips choose the last fret together
+        m={n:float(np.mean([max(x[0] for x in O[k] if x[1]==n) for k in K])) for n in (18,19,20,21,22)}; a,b=sorted(m,key=lambda n:-m[n])[:2]
+        for k in K: x=max(x for x in O[k] if x[1]==a); O[k]=(a,x[2],round(m[a],2),(b,round(m[b],2)))
+    f.write_text(json.dumps(O)); return O
 def board(part,weights):
     import cv2,time; from video_tabs import boardnet as bn
-    net=bn.load(weights); L=labels(part); C=[]; t=time.time()
+    net=bn.load(weights); L=labels(part); U=rulers(part); C=[]; t=time.time()
     for k,Q in L.items():
-        c=cv2.VideoCapture(str(video(k))); at={q["n"]:q for q in Q}; i=0; R=[]
-        while True:
-            ok,f=c.read()
-            if not ok: break
-            if i in at:
-                q=at[i]; w,h=q["size"]; f=cv2.resize(f,(w,h)) if f.shape[1]!=w else f; n=np.arange(1,20); p=place(q)(n,.5); inn=(p[:,0]>0)&(p[:,0]<w)&(p[:,1]>0)&(p[:,1]<h); b=bn.look(net,f); R.append(None if b is None else b.fret(p[inn])[:,0]-n[inn])
-            i+=1
+        if k in OUT: continue
+        R=[]
+        for q,f in frames(k,Q): w,h=q["size"]; n=np.arange(1,min(20,U[k][0]+1)); p=place(q,43.,U[k][1],U[k][0])(n,.5); inn=(p[:,0]>0)&(p[:,0]<w)&(p[:,1]>0)&(p[:,1]<h); b=bn.look(net,f); R.append(None if b is None else b.fret(p[inn])[:,0]-n[inn])
         C.append((k,R))
     F=[r for _,R in C for r in R]; ok=lambda r:r is not None and np.isfinite(r).any(); mid=lambda r:abs(np.nanmedian(r))<.5
     print("%s, %s: %d frames | found %.3f | counted right %.3f of all frames | every fret within half %.3f | %.0f s"%(part,Path(weights).stem,len(F),np.mean([ok(r) for r in F]),np.mean([ok(r) and mid(r) for r in F]),np.mean([ok(r) and np.nanmax(np.abs(r))<.5 for r in F]),time.time()-t))
@@ -53,7 +85,7 @@ if __name__=="__main__":
             k,i=a.split(":"); q=L[k][int(i)]; c=cv2.VideoCapture(str(video(k))); c.set(1,q["n"]); ok,f=c.read(); f=cv2.resize(f,q["size"]); 
             for n,p in q["corners"].items(): cv2.circle(f,tuple(int(v) for v in p),9,(0,0,255),3); cv2.putText(f,n,tuple(int(v) for v in p+12),0,1.,(0,0,255),2)
             for n,p in q["tips"].items(): cv2.circle(f,tuple(int(v) for v in p),6,(0,255,0),-1)
-            H,_=cv2.findHomography(np.float32([[0,0],[0,1],[1,1],[1,0]]),np.float32([q["corners"][x] for x in("rt","rb","lb","lt")]))
-            for fr in range(21): u=(1-2**(-fr/12))/(1-2**(-20/12)); p=cv2.perspectiveTransform(np.float32([[[u,0],[u,1]]]),H)[0]; cv2.line(f,tuple(int(v) for v in p[0]),tuple(int(v) for v in p[1]),(255,200,0) if fr%12 else (0,255,255),2)
+            P=place(q)
+            for fr in range(21): p=P(np.array([fr,fr]),np.array([0.,1.])); cv2.line(f,tuple(int(v) for v in p[0]),tuple(int(v) for v in p[1]),(255,200,0) if fr%12 else (0,255,255),1)
             cv2.putText(f,f"{k} #{q['n']} tab {q['tab']} capo {q['capo']}",(20,50),0,1.3,(255,255,255),3); R.append(cv2.resize(f,(960,int(960*f.shape[0]/f.shape[1]))))
         cv2.imwrite("/private/tmp/claude-503/s/030953949433/scratchpad/guifir.png",np.vstack(R))
