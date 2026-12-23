@@ -49,31 +49,54 @@ def tabfit(H,Q,T,k,capo=False):
         z=np.concatenate([b.fret(t) for t in tips if len(t)] or [np.zeros((0,2))]); z=z[(np.abs(z[:,1]-.5)<1.1)&(z[:,0]>-2)&(z[:,0]<20)]
         if len(z): d+=[min(3.,float(np.min(np.abs(z[:,0]+k-(f-.35))+.5*np.abs(z[:,1]-(.93-.172*s))))) for f,s in P]
     return (float(np.mean(d)),len(d)) if d else (3.,0)
-def label(k,Q,net,many=16,rel=(False,)):
-    I=np.unique(np.linspace(0,len(Q)-1,min(many,len(Q))).astype(int)); P=frames(k,[Q[i] for i in I]); 
-    P=[(q,cv2.resize(f,(1280,int(round(1280*f.shape[0]/f.shape[1])))) if f.shape[1]!=1280 else f) for q,f in P]; B=[bn.look(net,f,bar=.3) for _,f in P[::2]]; ok=[b for b in B if b is not None]
+def label(k,Q,net,many=12):
+    """everything a clip says: its board as our own eye and the wires place it (H0, numbers still open), how well every (shift, last fret) fits the board's ends, how well every shift fits the tab, by clock and by way of counting"""
+    c=cv2.VideoCapture(str(video(k))); r=float(c.get(5)); I=np.unique(np.linspace(0,len(Q)-1,min(many,len(Q))).astype(int)); Q=[Q[i] for i in I]; W={30.:(Q,frames(k,Q))}
+    if "late" not in Q[0] and abs(r-30)>.5 and max(q["n"] for q in Q)<=c.get(7)+1: own=[dict(q,t=(q["n"]-1)/r) for q in Q]; W[round(r,2)]=(own,frames(k,own))
+    wide=lambda P:[(q,cv2.resize(f,(1280,int(round(1280*f.shape[0]/f.shape[1])))) if f.shape[1]!=1280 else f) for q,f in P]; W={c:wide(P) for c,(_,P) in W.items()}; P=W[30.]; B=[bn.look(net,f,bar=.3) for _,f in P[::2]]; ok=[b for b in B if b is not None]
     if not ok: return dict(why="not found")
-    C=np.array([b.at(np.array([2,14,2,14]),np.array([0,0,1,1])) for b in ok]).reshape(len(ok),-1); m=int(np.argmin([np.median(np.abs(C-c).max(1)) for c in C])); near=np.abs(C-C[m]).max(1)<25; H=ok[m].H; still=near.mean()
-    G=[cv2.cvtColor(f,cv2.COLOR_BGR2GRAY) for _,f in P[::2]]; e=lines([flat(g,H) for g in G]); b=fit(e); H1=bent(H,b[1:]); e=lines([flat(g,H1) for g in G]); b2=fit(e); H1=bent(H1,b2[1:]); e=lines([flat(g,H1) for g in G]); E=ends(e,(0,0,0)); T=hands([f for _,f in P]); O=dict(size=P[0][1].shape[:2],wires=b2[0],still=float(still),H0=H1/np.linalg.norm(H1),n=[q["n"] for q,_ in P])
-    for c in rel:
-        tf={s:tabfit(H1,[q for q,_ in P],T,s,c) for s in range(-4,5)}; J=sorted(((E[s,l]-.45*tf[s][0]*min(1,tf[s][1]/5),s,l) for s,l in E),reverse=True); a=J[0]; r=next(j for j in J if j[1]!=a[1]); t=sorted(tf,key=lambda s:tf[s][0])
-        O[c]=dict(shift=a[1],last=a[2],margin=a[0]-r[0],ends=E[a[1],a[2]],tab=tf[a[1]],best_tab=t[0],clear=tf[t[1]][0]-tf[t[0]][0])
+    C=np.array([b.at(np.array([2,14,2,14]),np.array([0,0,1,1])) for b in ok]).reshape(len(ok),-1); m=int(np.argmin([np.median(np.abs(C-c).max(1)) for c in C])); near=np.abs(C-C[m]).max(1)<25; H=ok[m].H
+    G=[cv2.cvtColor(f,cv2.COLOR_BGR2GRAY) for _,f in P[::2]]; e=lines([flat(g,H) for g in G]); b=fit(e); H1=bent(H,b[1:]); e=lines([flat(g,H1) for g in G]); b2=fit(e); H1=bent(H1,b2[1:]); e=lines([flat(g,H1) for g in G]); E=ends(e,(0,0,0)); tab={}
+    for c,P in W.items():
+        T=hands([f for _,f in P])
+        for rel in ((False,True) if Q[0]["capo"] else (False,)): tab[c,rel]={s:tabfit(H1,[q for q,_ in P],T,s,rel) for s in range(-4,5)}
+    return dict(H0=H1/np.linalg.norm(H1),wires=b2[0],still=float(near.mean()),E=E,tab=tab,size=P[0][1].shape[:2],capo=Q[0]["capo"])
+def song(k): return k.rsplit("_",1)[0]
+def own_(o,way): return o["tab"].get(way,o["tab"].get((30.,way[1]),next(iter(o["tab"].values()))))
+def way_ok(t,s):
+    """the clip's own few notes must not speak for another fret"""
+    return t[s][1]<4 or t[s][0]<=min(v[0] for v in t.values())+.12
+def decide(R):
+    """{clip: dict(shift, last, clock, counts from the capo, ok)}: one song is one guitar, so its clips agree on the last fret, the clock and the way of counting; the tab must then name the frets where fingers stand, clearly better than one fret off"""
+    S={}; O={}
+    for k,o in R.items():
+        if "H0" in o and o["wires"]>1.2: S.setdefault(song(k),[]).append(k)
+    for g,K in S.items():
+        fit_={l:np.mean([max(R[k]["E"][s,l] for s in range(-4,5)) for k in K]) for l in (18,19,20,21,22)}; best=None
+        for l in fit_:
+            for way in {w for k in K for w in R[k]["tab"]}:
+                own=lambda k:R[k]["tab"].get(way,R[k]["tab"].get((30.,way[1]),next(iter(R[k]["tab"].values()))))
+                sh={k:max(range(-4,5),key=lambda s:R[k]["E"][s,l]-.6*min(1.5,own(k)[s][0])*min(1,own(k)[s][1]/8)) for k in K}
+                c=lambda d:(lambda v:(sum(m*n for m,n in v)/max(1,sum(n for _,n in v)),sum(n for _,n in v)))([own(k).get(sh[k]+d,(3.,0)) for k in K]); z,n=c(0); side=min(c(-1)[0],c(1)[0]); q=(float(np.mean([R[k]["E"][sh[k],l] for k in K]))-1.5*z,l,way,z,n,side-z)
+                if best is None or q[0]>best[0]: best=q
+                if q is best: keep=sh
+        _,l,way,z,n,clear=best; ok=z<.6 and n>=25 and clear>.12
+        for k in K: E=R[k]["E"]; s=keep[k]; m=E[s,l]-max(E[t,l] for t in range(-4,5) if t!=s); O[k]=dict(shift=s,last=l,clock=way[0],capo=way[1],ok=bool(ok and m>0 and way_ok(own_(R[k],way),s)),song=(round(float(z),2),n,round(float(clear),2),round(float(best[0]),2)),margin=float(m))
     return O
-def board_of(o,c): k=o[c]["shift"]; H=shifted(o["H0"],k) if k else o["H0"]; return bn.Board(H)
-def good(r): return r["best_tab"]==r["shift"] and r["tab"][0]<.45 and r["tab"][1]>=8 and r["clear"]>.2
+def board_of(o,d): H=shifted(o["H0"],d["shift"]) if d["shift"] else o["H0"]; return bn.Board(H)
 if __name__=="__main__":
     net=bn.load(str(DATA/"models/live/board.pt"))
     if sys.argv[1]=="check":
-        L=labels("val"); U=rulers("val"); t=time.time()
+        L=labels("val"); U=rulers("val"); t=time.time(); c=DATA/"judge/guifir_auto_val.pkl"; R=pickle.load(open(c,"rb")) if c.exists() and "-f" not in sys.argv else {k:label(k,[{a:b for a,b in q.items() if a!="shown"} for q in Q],net) for k,Q in L.items()}; pickle.dump(R,open(c,"wb")); O=decide(R); good=bad=0
         for k,Q in L.items():
-            o=label(k,Q,net)
-            if "H0" not in o: print("%-26s %s"%(k,o["why"])); continue
-            r=o[False]; q=Q[len(Q)//2]; s=1280/q["size"][0]; n=np.arange(1,U[k][0]); p=place(q,43.,U[k][1],U[k][0])(n,.5)*s; z=board_of(o,False).fret(p); d=z[:,0]-n; print("%-26s %s off %+.2f worst %.2f across %.2f | shift %+d last %d (true %d) margin %.2f wires %.2f ends %.2f still %.2f tab %.2f of %d, tab alone says %+d, clear %.2f"%(k,"TAKE" if good(r) else "leave",np.median(d),np.abs(d).max(),np.median(z[:,1]),r["shift"],r["last"],U[k][0],r["margin"],o["wires"],r["ends"],o["still"],*r["tab"],r["best_tab"],r["clear"]),flush=True)
-        print("%.0f s"%(time.time()-t))
+            if k not in O: print("%-26s %s"%(k,R[k].get("why","wires unclear"))); continue
+            d=O[k]; q=Q[len(Q)//2]; s=1280/q["size"][0]; n=np.arange(1,U[k][0]); p=place(q,43.,U[k][1],U[k][0])(n,.5)*s; z=board_of(R[k],d).fret(p); e=z[:,0]-n; r=abs(np.median(e))<.5; good+=d["ok"] and r; bad+=d["ok"] and not r
+            print("%-26s %s %s off %+.2f worst %.2f | shift %+d last %d (true %d) margin %.2f clock %s capo %d | song: tab %.2f of %d, clear %.2f, ends %.2f"%(k,"TAKE " if d["ok"] else "leave","right" if r else "WRONG",np.median(e),np.abs(e).max(),d["shift"],d["last"],U[k][0],d["margin"],d["clock"],d["capo"],*d["song"]),flush=True)
+        print("taken: right %d, wrong %d, of %d | %.0f s"%(good,bad,len(L),time.time()-t))
     if sys.argv[1]=="make":
-        f=DATA/"guifir_auto.pkl"; R=pickle.load(open(f,"rb")) if f.exists() else {}; L=labels("train"); t=time.time()
+        f=DATA/"guifir_auto2.pkl"; R=pickle.load(open(f,"rb")) if f.exists() else {}; L=labels("train"); t=time.time(); other=set() if "all" in sys.argv else {song(k) for p in("val","test") for k in labels(p)}; L={k:Q for k,Q in L.items() if song(k) not in other}
         for k,Q in L.items():
             if k in R: continue
             if time.time()-t>60*float(sys.argv[2]): break
-            R[k]=label(k,Q,net,12,(False,True) if Q[0]["capo"] else (False,))
-        pickle.dump(R,open(f,"wb")); print("left",sum(k not in R for k in L),"%.0f s"%(time.time()-t))
+            R[k]=label(k,Q[1:] if len(Q)>6 else Q,net)                          # the first label of a song's first clip is the same placeholder everywhere
+        pickle.dump(R,open(f,"wb")); O=decide(R); print("left",sum(k not in R for k in L),"| looked at",len(R),"no neck",sum("H0" not in o for o in R.values()),"taken",sum(d["ok"] for d in O.values()),"of",len({song(k) for k,d in O.items() if d["ok"]}),"songs | %.0f s"%(time.time()-t))

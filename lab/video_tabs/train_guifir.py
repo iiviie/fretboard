@@ -7,7 +7,7 @@ def grid(H,last,ins,cover):
     """labels (boardsynth.CHANNELS) for a real frame; H: board mm -> pixels of the square; cover: 0..1 where something may hide the board"""
     n=S//Q; a=(np.arange(2*n)+.5)*Q/2-.5; x,y=np.meshgrid(a,a); p=np.linalg.inv(H)@np.stack([x.ravel(),y.ravel(),np.ones(x.size)]); m0=H@np.array([200.,0,1.]); s=np.sign((np.linalg.inv(H)@(m0/m0[2]))[2]) or 1.; w=p[2]*s; ok=w>1e-9; X=np.where(ok,p[0]*s/np.where(ok,w,1),1e4).reshape(2*n,2*n); Y=np.where(ok,p[1]*s/np.where(ok,w,1),1e4).reshape(2*n,2*n)
     m=(X>=0)&(X<=bn.place(last+.2))&(np.abs(Y)<=bn.width(X)/2); four=lambda q:q.reshape(n,2,n,2).mean((1,3)); m=four(m.astype("float32")); X,Y=four(np.clip(X,-900,2000)),four(np.clip(Y,-900,900)); fr=np.clip(-12*np.log2(np.clip(1-X/bn.SCALE,.2,1.5)),-3,27); v=np.clip(Y/bn.width(X)+.5,-.5,1.5)
-    gy,gx=np.gradient(fr); sl=np.sqrt(gx*gx+gy*gy)+1e-4; near=np.clip(np.round(fr),1,last); wire=np.exp(-.5*(np.abs(fr-near)/sl/.6)**2)*m; nut=np.exp(-.5*(np.abs(fr)/sl/.8)**2)*(np.abs(v-.5)<.55); seen=1-cover; L=np.zeros((8,n,n),"float32"); L[0]=m*ins; L[1]=fr; L[2]=v; L[3]=wire*seen*ins; L[5]=nut*seen*ins; L[6]=seen; L[7]=(fr>last+.2)&(fr<25.5)&(np.abs(v-.5)<.65)           # what lies past the last fret: no opinion
+    gy,gx=np.gradient(fr); sl=np.sqrt(gx*gx+gy*gy)+1e-4; near=np.clip(np.round(fr),1,last); wire=np.exp(-.5*(np.abs(fr-near)/sl/.6)**2)*m; nut=np.exp(-.5*(np.abs(fr)/sl/.8)**2)*(np.abs(v-.5)<.55); seen=1-cover; L=np.zeros((8,n,n),"float32"); L[0]=m*ins; L[1]=fr; L[2]=v; L[3]=wire*seen*ins; L[5]=nut*seen*ins; L[6]=seen; L[7]=(fr>last-.3)&(fr<25.5)&(np.abs(v-.5)<.65)           # past the last fret we are sure of: no opinion
     return L
 def skin(f):
     """roughly where a hand is, for the wires it hides"""
