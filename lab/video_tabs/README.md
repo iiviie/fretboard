@@ -170,7 +170,7 @@ By clip, without any picture: killshot .72 -> .67, reflections .32 -> .52, zeher
 Most of the gain on reels is players' habits (which string people use for which pitch), not better hearing: a table without sound does as well there. The sign of real hearing is player 3, where habits mislead; +.03, within
 noise (12 performances). It matters only where no hand is seen: with half of a clip's hand hidden, tab there .53 -> about .61. `twox` was chosen after seeing all columns.
 
-**Our own eye** (`boardnet.py`, `boardsynth.py`, `train_board.py`; 14.7 M parameters): every pixel of a neck gets its fret and its place across, from one frame. Trained on drawn guitars only. On 43 real necks with known
+**Our own eye** (`boardnet.py`, `boardsynth.py`, `train_board.py`; 14.7 M parameters): every pixel of a neck gets its fret and its place across, from one frame. It starts from ImageNet's weights and was then trained on drawn guitars only. On 43 real necks with known
 numbers the frames of a reel together count right on 28 after 4,000 steps and 34 after 8,000. ("7 after 14,000: it learned the drawings by heart" stood here and was wrong. The weights were saved in half precision, one running
 statistic passed 65,504 and became infinite: 8 of that layer's 160 channels silent at 4,000, 60 at 8,000, 112 at 14,000. `boardnet.save` now keeps statistics whole and refuses what is not finite.) Weights are chosen on real
 necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frames, on this Mac only). Asked where the neck is when the old search followed something else (`find.py`), it brought back 5 of the first 8 such reels.
@@ -213,14 +213,30 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
 
 ### A fresh exam (2026-12-24)
 
-GuiFiR-Vid (kmu-ee-ailab, 2026; non-commercial research): ten-second clips of acoustic and classical lessons, each with the tab of the moment, the capo and the corners of the board, by its authors. Nothing here was ever set on it. Rules in
-`guifir.py`, written before the first run; validation (30 clips) to get the plumbing right, the 100 test clips read once per finished version. Readings of the test set so far:
+GuiFiR-Vid (kmu-ee-ailab, 2026; non-commercial research): ten-second clips of acoustic and classical lessons, each with the tab of the moment, the capo and the corners of the board, by its authors. Nothing here was ever set on it before. Rules in
+`guifir.py`, written before the first run, changed only by what validation (30 clips) and an independent review of the key showed, before the pipeline read the 100 test clips. The review found, among other things: the test file counts frets from the capo,
+validation from the nut; labels run by two clocks; open strings are often left out; boards end at fret 19 or 20 and widen; one channel (player, guitar, room, camera) stands behind many song names, so leaving out songs leaves nothing out.
+
+**Validation, the whole pipeline, sound as it is, a note right within .10 s** (30 clips, 13 songs; 26 of them in standard tuning):
+
+| | notes F | right string and fret, F | per song, 95 % |
+|---|---|---|---|
+| sound alone | .86 | .67 | .69 (.58-.79) |
+| **with the picture** | .86 | **.80** | .79 (.70-.86) |
+
+The picture adds +.09 per song (95 % +.03 to +.17; better on 7 songs, worse on 3 of 13): the first gain from the camera here that is measured on tabs written by people and is beyond chance. The neck is numbered right on only 13 of 30, mostly one fret too high,
+and "sure" was wrong on 4 of 9: on these guitars the certainty does not hold. With every neck numbered by the key the tab would be .83 (`exp_oracle.py`). A capo hardly matters for the choice of strings (.64 -> .65 with the true one, sound alone), and ten seconds
+of notes do not give it away.
+
+**Test set, every reading so far:**
 
 | read | what | result |
 |---|---|---|
-| 1 | our own eye alone, single frames (`board.pt`, step 14,000) | neck found in .82 of 2,003 frames, counted right in .61, every fret within half a fret in .52; by clip 58 of 99 |
+| 1 | our own eye alone, single frames (`board.pt`, step 14,000), key without the clocks | neck found in .82 of 2,003 frames, counted right in .61, every fret within half a fret in .52; by clip 58 of 99 |
 
-So on guitars unlike those of the reels the net is much weaker than the 38 of 43 above. It counts classical boards without dots one to two frets too high, and misses the neck altogether on two songs.
+So on guitars unlike those of the reels the net is much weaker than the 38 of 43 above. Its drawings hold no sound holes, no capos and no classical heads. It is now learning from GuiFiR's own training clips: they carry no corners, but the wires, the board's ends and
+the tab (a finger must stand where the tab wants one) label 190 of 656 clips by themselves, on validation 11 of 11 right (`guifir_auto.py`). Two trainings each leave half of the channels out, so that every test clip is judged by weights that never saw its
+guitar.
 
 **What is new here, and what is not** (four searches and a sceptic, 2026-12-24). Tab from sound and picture together is not new (Paleari and others 2008; a product and several open projects do it on phone clips), nor is numbering frets from inlay dots and the
 spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera labels. Not found elsewhere: a map that gives every pixel of a neck its fret from one frame, and numbering unknown, partly hidden guitars without any setup from dots, wires, ends, hand and
