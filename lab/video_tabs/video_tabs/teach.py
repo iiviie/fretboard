@@ -123,3 +123,11 @@ def save(side, path, **k): torch.save(dict(side={n: v.detach().cpu().half() for 
 
 def load(path, net):
     m = torch.load(path, map_location="cpu", weights_only=True); s = Side(net, m["depth"]); s.load_state_dict({k: v.float() for k, v in m["side"].items()}); return s.eval().to(next(net.parameters()).device)
+
+
+# ---- the small way: how much to believe the sound, what players' habits say about a pitch, one bias per string and region
+
+def weighed(voice, midi, table):
+    """[n, 6] log chances: the ear's opinion corrected by what the camera saw on other reels. voice: hear.voices' log chances, table: data/teach/habit.npz (weights, habit, bias, region)"""
+    v, m = np.asarray(voice, float).reshape(-1, 6), np.asarray(midi, int); f = m[:, None] - np.array(OPEN)[None]; can = (f >= 0) & (f <= tn.FRETS); v = np.where(can & (v > np.log(.0201)), v, np.log(.02)); a, b = table["weights"]; h = table["habit"][m]; h = np.log(h / h.sum(1, keepdims=True))
+    z = np.where(can, a * v + b * h + table["bias"][table["region"][m]], -99.); z = z - z.max(1, keepdims=True); return np.maximum(z - np.log(np.exp(z).sum(1, keepdims=True)), -6.)

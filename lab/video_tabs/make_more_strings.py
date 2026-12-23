@@ -15,8 +15,15 @@ def trim(y, m):
     p = pitch(y[int(.03 * FS):int(.6 * FS)], m); return (y / np.abs(y).max(), p) if np.isfinite(p) and abs(p - m) < .6 else None
 
 
+class Folder:
+    """what fetch_guitars.py egfx-some left, read like the archive"""
+    def __init__(s, d): s.d = d
+    def namelist(s): return [str(f.relative_to(s.d)) for f in sorted(s.d.rglob("*.wav"))]
+    def read(s, n): return (s.d / n).read_bytes()
+
+
 def egfx():
-    z = zipfile.ZipFile(D / "egfx/Clean.zip"); who = {"Bridge": "S1", "Bridge-Middle": "S2", "Middle": "S3", "Middle-Neck": "S4", "Neck": "S5"}
+    z = zipfile.ZipFile(D / "egfx/Clean.zip") if (D / "egfx/Clean.zip").exists() else Folder(D / "egfx/some"); who = {"Bridge": "S1", "Bridge-Middle": "S2", "Middle": "S3", "Middle-Neck": "S4", "Neck": "S5"}
     for n in z.namelist():
         q = Path(n)
         if q.suffix != ".wav" or q.name[0] == "." or "MACOSX" in n: continue

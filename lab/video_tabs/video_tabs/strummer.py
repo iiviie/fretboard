@@ -11,7 +11,7 @@ from .notes import DATA
 OPENC = "022100 022000 020100 022130 320003 320033 320001 x32010 x32000 x32310 x02220 x02210 x02020 x02010 x02200 x02230 xx0232 xx0231 xx0212 xx0233 2x0232 133211 x24442 3x0003 x20033 032010 002220 200232 302010 022030 3x0232 x35033 022400 079900 x7980x 0x9900 577600".split()
 BARRE = "022100 022000 020100 020000 022200 021100 022120 020130 xx2212 x02220 x02210 x02020 x02010 x02120 x02230 x02200 xx0231 xx0232 xx0212 032010 x32010 320001 0x110x 0x1000 0x0100 0x0211 x0101x x01212 x02100 xx0101 022xxx 02210x 0221xx".split()
 POWER = "02xxxx 022xxx x02xxx x022xx xx02xx xx023x 0022xx 000xxx x20xxx 20xxxx 0220xx".split()
-HELDS = {"133211", "320033", "x24442", "0x0211", "02210x", "x02010", "022400", "x35033", "x01212", "20xxxx"}  # these are only for testing
+DRONES = "079900 x7980x 0x9900 577600 002200 0x7600 x02200 x46600".split()  # strum_what.py tests with these: never in a lesson
 
 
 def parse(c): return [(5 - i, int(f)) for i, f in enumerate(c) if f != "x"]
@@ -25,15 +25,39 @@ def library(names=("strings", "strings_egfx")):
     return dict(o, audio=np.concatenate([z["audio"] for z in L]), edge=np.array(e))
 
 
+def key(g):
+    """a voicing wherever it lies on the neck: frets from the lowest fretted one, open strings marked"""
+    z = [f for _, f in g if f > 0]; b = min(z) if z else 0; d = dict(g); return "".join("x" if s not in d else "o" if d[s] == 0 else "%d" % (d[s] - b) for s in range(5, -1, -1))
+
+
+def kept_back(g):
+    """a tenth of all voicings, and the drones of strum_what.py, are only for testing"""
+    from zlib import crc32
+    k = key(g); return crc32(k.encode()) % 10 == 0 or k in {key(parse(c)) for c in DRONES}
+
+
+def anything(r):
+    """a voicing nobody has to have heard of: some strings fretted within a hand's reach (four fingers, or a barre), some open, some silent"""
+    while True:
+        n = int(r.choice([2, 3, 4, 5, 6], p=[.05, .12, .24, .29, .30])); S = sorted(r.choice(6, n, replace=False, p=np.array([.17, .17, .16, .16, .16, .18])), reverse=True) if n < 6 else range(5, -1, -1); b = int(r.choice(np.arange(1, 15), p=(w := 1 / np.sqrt(np.arange(1, 15) + 2)) / w.sum())); op = r.choice([0, .2, .45], p=[.35, .3, .35]); barre = r.random() < .4; g = []
+        for s in S: g.append((int(s), 0 if r.random() < op else b if barre and r.random() < .45 else b + int(r.choice([0, 1, 2, 3, 4], p=[.3, .22, .28, .15, .05]))))
+        fr = [f for _, f in g if f]; up = [f for f in fr if f > min(fr)] if fr else []
+        if len(fr) <= 4 or len(up) <= 3: return g  # four fingers, or a finger laid flat and three more
+
+
 def shape(r, held):
-    """[(string, fret)] and how it is meant: open, barre, power"""
-    ok = lambda L: [c for c in L if (c in HELDS) == held]; u = r.random()
-    if u < .32: return parse(str(r.choice(ok(OPENC)))), "open"
-    if u < .80:
-        c = str(r.choice(ok(BARRE))); b = int(r.choice(np.arange(1, 13), p=(w := np.array([5, 6, 6, 5, 6, 4, 6, 4, 4, 3, 2, 2.])) / w.sum())); g = parse(c); g = [(s, f + b) for s, f in g]
-        if r.random() < .08: g = [(s, 0 if s <= 1 else f) for s, f in g]  # the two thin strings left open and droning
-        return g, "barre"
-    b = int(r.integers(0, 13)); return [(s, f + b) for s, f in parse(str(r.choice(ok(POWER))))], "power"
+    """[(string, fret)] and how it is meant: named chords as people play them, or anything a hand can hold. The listeners guess strings from the chords
+    they know (heard .94 in voicings common in the old lessons, .82 in rare ones, the low E .78 and .29): what they need is variety"""
+    for _ in range(400):
+        u = r.random()
+        if u < .60: g, k = anything(r), "open" if r.random() < .3 else "barre"
+        elif u < .70: g, k = parse(str(r.choice(OPENC))), "open"
+        elif u < .90:
+            b = int(r.choice(np.arange(1, 13), p=(w := np.array([5, 6, 6, 5, 6, 4, 6, 4, 4, 3, 2, 2.])) / w.sum())); g, k = [(s, f + b) for s, f in parse(str(r.choice(BARRE)))], "barre"
+            if r.random() < .3: q = int(r.integers(len(g))); g = g[:q] + g[q + 1:]  # one string not reached
+        else: b = int(r.integers(0, 13)); g, k = [(s, f + b) for s, f in parse(str(r.choice(POWER)))], "power"
+        if len(g) > 1 and kept_back(g) == held: return g, k
+    raise RuntimeError("no voicing")
 
 
 def bars(r, beat, kind, held):
@@ -81,7 +105,7 @@ def pickone(r, B, s, m, pm, who):
 
 def render(r, ev, T, held=False, who=None, detune=None, tilt=None, drop=None):
     B = library(("strings_idmt",) if held else ("strings", "strings_egfx")); n = int(T * FS); whos = sorted(set(B["who"])); fam = sorted({w[:2] for w in whos}); f0 = str(r.choice(fam)); who = who or str(r.choice([w for w in whos if w[:2] == f0])); F = n * SR // FS // HOP + 1; P = np.zeros((6, F), "float32"); out = np.zeros(n + 8, "float32"); notes = []
-    tune = r.uniform(-.3, .3) * r.choice([.3, 1]); drop = int(r.choice([0, 0, 0, 0, 0, 0, -1, -2])) if drop is None else drop; low = -2 if r.random() < .08 else 0; dt = r.uniform(.01, .10) if detune is None else detune; tl = r.uniform(-7, 7) if tilt is None else tilt; fade = r.uniform(.008, .05)
+    tune = r.uniform(-.3, .3) * r.choice([.3, 1]); drop = int(r.choice([0, 0, 0, 0, 0, 0, -1, -2])) if drop is None else drop; low = -2 if r.random() < .08 else 0; dt = r.uniform(.01, .10) if detune is None else detune; tl = r.uniform(-9, 12) if tilt is None else tilt; fade = r.uniform(.008, .05)
     for s in range(6):
         es = []
         for e in sorted((dict(e) for e in ev if e["s"] == s and 0 <= e["t"] < T - .1), key=lambda e: e["t"]):

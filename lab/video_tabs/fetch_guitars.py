@@ -1,5 +1,6 @@
-"""More guitars for the strum lessons.   python fetch_guitars.py egfx | idmt
+"""More guitars for the strum lessons.   python fetch_guitars.py egfx | egfx-some | idmt
 egfx: EGFxSet's clean notes (Pedroza et al. 2022, CC BY 4.0): a Stratocaster, every string and fret, five pickup settings. For training.
+      egfx-some: two settings up to fret 12, read out of the archive (90 MB of 431), for trying things on the Mac.
 idmt: IDMT-SMT-Guitar's dataset1 (Kehling et al. 2014, CC BY-NC-ND 4.0): single notes and real barre chords of two other guitars, every note labelled.
       Only for testing: nothing may be trained on it. Read piece by piece out of the archive (90 MB of 1.3 GB)."""
 import io, os, sys, time, zipfile, urllib.request
@@ -40,5 +41,17 @@ def egfx():
     print("egfx", len(zipfile.ZipFile(f).namelist()), "files", flush=True)
 
 
+def some():
+    from concurrent.futures import ThreadPoolExecutor
+    o = D / "egfx/some"; u = Z % (7044411, "Clean.zip"); L = [x for x in zipfile.ZipFile(io.BufferedReader(Remote(u), 1 << 18)).namelist() if x.startswith(("Clean/Neck/", "Clean/Bridge/")) and x.endswith(".wav") and int(Path(x).stem.split("-")[1]) <= 12]
+    def part(k):
+        z = zipfile.ZipFile(io.BufferedReader(Remote(u), 1 << 20))
+        for x in L[k::4]:
+            p = (o / x).resolve(); assert o.resolve() in p.parents
+            if not p.exists(): p.parent.mkdir(parents=True, exist_ok=True); b = z.read(x); p.write_bytes(b)
+    with ThreadPoolExecutor(4) as ex: list(ex.map(part, range(4)))
+    print("egfx, some:", len(L), "files", flush=True)
+
+
 if __name__ == "__main__":
-    for a in sys.argv[1:]: dict(idmt=idmt, egfx=egfx)[a]()
+    for a in sys.argv[1:]: {"idmt": idmt, "egfx": egfx, "egfx-some": some}[a]()

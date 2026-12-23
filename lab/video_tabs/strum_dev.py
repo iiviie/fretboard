@@ -1,9 +1,11 @@
 """The test set of the strum round. Nothing in it is ever trained on; the exam and EGDB's RealData stay out of it.
   real_*   real barre chords (IDMT-SMT-Guitar, two guitars no listener knows, every note labelled), slow and struck again fast, clean / crunch / high gain
   built_*  the same chords put together from the same guitars' single notes: is the strummer true to life?
-  gen_*    whole takes of the strummer with those guitars, held-back shapes, other stroke patterns and another amp (strummer.take(held=True))
+  gen_*    whole takes of the strummer with those guitars, held-back voicings, other stroke patterns and another amp (strummer.take(held=True))
+  egdb_*   EGDB's held-out pieces with audited labels (strum_audit.py egdb held): what the audit found counts as a note, what it is unsure of counts neither way
+  old_*    dev and rest as before (Guitar-TECHS player 3, Astra's clips): the guard for single lines and distortion
   what_*   one thing changed at a time, to see what makes strums hard (python strum_dev.py what)
-python strum_dev.py make real|gen|what      python strum_dev.py split (over a band, through the splitter; GPU)
+python strum_dev.py make real|gen|what|egdb|old      python strum_dev.py split (over a band, through the splitter; GPU)
 python strum_dev.py hear TAG [--minutes 7] [--only PREFIX] [--big A.pth,B.pth] [--tab C.pt,...]    what listeners hear in each (GPU; stops itself, goes on where it was next time)
 python strum_dev.py score TAG [TAG...] [--by]"""
 import os; os.environ.setdefault("OMP_NUM_THREADS", "1")
@@ -51,6 +53,30 @@ def gen(n=24):
     print("generated", n)
 
 
+def egdb_():
+    """one real amp and four split versions of each piece (exp_strum_data.py), linked, and today's evidence taken over"""
+    import egdb, exp_strum_data as X; n = 0
+    for i in X.PIECES:
+        q = np.load(DATA / f"audit/egdb_{i}.npy"); N = [dict(t=float(a), off=float(b), string=int(s), midi=int(m), fret=int(m) - OPEN[int(s)]) for a, b, s, m, v, k in q if k < 2]; U = [[float(a), int(m)] for a, b, s, m, v, k in q if k >= 2]; T = [x["t"] for x in N]; g = np.mean([sum(abs(t - u) < .05 for u in T) <= 2 for t in T]) > .9
+        for v in "rwxyz":
+            k = f"egdb_{'lines' if g else 'strums'}_{i:03d}{v}"; f = O / f"{k}.flac"; src = X.O / f"ed{i:03d}{v}"
+            if not src.with_suffix(".flac").exists(): continue
+            if not f.exists(): os.link(src.with_suffix(".flac"), f)
+            (O / f"{k}.json").write_text(json.dumps(dict(notes=N, ignore=U, span=[N[0]["t"] - .1, N[-1]["off"]]))); e = X.O / f"ev_ed{i:03d}{v}.pkl"; h = O / f"ev_now_{k}.pkl"; n += 1
+            if e.exists() and not h.exists(): pickle.dump(pickle.load(open(e, "rb"))["p"], open(h, "wb"))
+    print("egdb", n)
+
+
+def old():
+    from ladder import D_, R_; from evaluate import clip as was; n = 0
+    for k in D_ + R_:
+        y, sr, r, sp = was(k); f = O / f"old_{k}.flac"; n += 1
+        if not f.exists(): sf.write(f, y / np.abs(y).max() * .9, sr)
+        (O / f"old_{k}.json").write_text(json.dumps(dict(notes=[dict(t=x["t"], off=x["off"], string=x.get("string", 0), midi=x["midi"], fret=x.get("fret", 0)) for x in r], span=list(sp)))); h = O / f"ev_now_old_{k}.pkl"; e = DATA / f"judge/allTF_{k}.pkl"
+        if e.exists() and not h.exists(): pickle.dump(pickle.load(open(e, "rb"))["p"], open(h, "wb"))
+    print("old", n)
+
+
 def split_():
     """gen and slow/fast real ones over a band that is not the exam's"""
     from make_split import backings, split; B = backings(exam=False)
@@ -66,7 +92,15 @@ def split_():
         x = (y / np.sqrt((y ** 2).mean()))[:, None] + b * 10 ** (-r.uniform(0, 6) / 20); s = split(np.tanh(x / np.abs(x).max() * 1.2).astype("float32"), O / "tmp").mean(1)[:len(y)]; sf.write(f, s / np.abs(s).max() * .9, SR); (O / f"{k}_split.json").write_text((O / f"{k}.json").read_text()); print(k, flush=True)
 
 
-def clip(k): y, sr = sf.read(O / f"{k}.flac", dtype="float32"); r = json.loads((O / f"{k}.json").read_text())["notes"]; return y / (np.percentile(np.abs(y), 99.8) + 1e-9), sr, r, (0., len(y) / sr - .1)
+def ref(k):
+    """notes, what counts neither way [[t, midi]], span"""
+    j = json.loads((O / f"{k}.json").read_text()); N = []
+    for n in sorted(j["notes"], key=lambda n: n["t"]):  # one pitch on two strings at once can only be written once
+        if not any(m["midi"] == n["midi"] and n["t"] - m["t"] < .07 for m in N[-6:]): N.append(n)
+    j["notes"] = N; i = sf.info(O / f"{k}.flac"); e = i.frames / i.samplerate - .1; a, b = j.get("span", (0., e)); return j["notes"], j.get("ignore", []), (a, min(b, e))
+
+
+def clip(k): y, sr = sf.read(O / f"{k}.flac", dtype="float32"); r, _, sp = ref(k); return y / (np.percentile(np.abs(y), 99.8) + 1e-9), sr, r, sp
 
 
 def hear(tag, bigs, tabs, only):
@@ -76,7 +110,7 @@ def hear(tag, bigs, tabs, only):
         k = f.stem; g = O / f"ev_{tag}_{k}.pkl"
         if g.exists() or only and not k.startswith(tuple(only.split(","))): continue
         if time.time() - T0 > MIN * 60: print("turn over,", n, "done"); return
-        y, sr, r, sp = clip(k); p = H.evidence(y, sr, bigs, tabs); tab = p.pop("tab"); q = {a: np.asarray(p[a], "float16") for a in ("onset", "soft", "note", "bo", "bn", "go", "gn", "d_on", "d_n", "t_on", "t_n")}; T = len(q["note"]); q.update(string=np.asarray(tab["string"][:T], "float16"), pick=np.asarray(tab["pick"][:T], "float16")); pickle.dump(q, open(str(g) + ".part", "wb")); os.replace(str(g) + ".part", g); n += 1; print(k, flush=True)
+        y, sr, r, sp = clip(k); p = H.evidence(y, sr, bigs, tabs); p.pop("tab"); q = {a: np.asarray(p[a], "float16") for a in ("onset", "soft", "note", "bo", "bn", "go", "gn", "d_on", "d_n", "t_on", "t_n")}; pickle.dump(q, open(str(g) + ".part", "wb")); os.replace(str(g) + ".part", g); n += 1; print(k, flush=True)
     print("all done", n)
 
 
@@ -87,7 +121,7 @@ def table(tags, by=None, only=None):
         for f in sorted(O.glob(f"ev_{tag}_*.pkl")):
             k = f.stem[len(tag) + 4:]
             if only and not k.startswith(tuple(only.split(","))): continue
-            y, sr, r, sp = clip(k); p = {a: v.astype("float32") for a, v in pickle.load(open(f, "rb")).items()}; c, N, z, K, _ = strum.rule(p); e = [c[i] for i in K if sp[0] <= c[i]["t"] <= sp[1]]; r = [n for n in r if n["t"] < sp[1]]; m = quick(r, e); hit = {i for i, _ in m}; s = together([n["t"] for n in r]); name = (tag, by(k) if by else k)
+            r, ign, sp = ref(k); p = {a: v.astype("float32") for a, v in pickle.load(open(f, "rb")).items()}; c, N, z, K, _ = strum.rule(p); e = [c[i] for i in K if sp[0] <= c[i]["t"] <= sp[1]]; r = [n for n in r if sp[0] <= n["t"] <= sp[1]]; m = quick(r, e); ok_ = {j for _, j in m}; e = [x for j, x in enumerate(e) if j in ok_ or not any(x["midi"] == b and abs(x["t"] - a) < .1 for a, b in ign)]; m = quick(r, e); hit = {i for i, _ in m}; s = together([n["t"] for n in r]); name = (tag, by(k) if by else k)
             d = G.setdefault(name, dict(f=[], S=np.zeros((6, 2)), Z=np.zeros((7, 2)), n=0, e=0, ok=0, big=np.zeros((6, 2)))); d["f"].append(2 * len(m) / max(1, len(r) + len(e))); d["n"] += len(r); d["e"] += len(e); d["ok"] += len(m)
             for i, n in enumerate(r):
                 d["Z"][min(6, s[i])] += (1, i in hit); d["S"][n["string"]] += (1, i in hit)
@@ -97,9 +131,17 @@ def table(tags, by=None, only=None):
     for (t, k), d in G.items(): print("%-34s %.3f %.3f %.3f | %s | %s" % (f"{t} {k}"[:34], np.mean(d["f"]), d["ok"] / max(1, d["n"]), d["ok"] / max(1, d["e"]), q(d["big"]), q(d["Z"][1:])))
 
 
+def kindof(k):
+    q = k.split("_"); amp = next((w for w in q if w in AMPS), "")
+    if q[0] == "egdb": return f"egdb {q[1]} {'amp' if k[-1] == 'r' else 'split'}"
+    if q[0] == "old": return "old " + (q[1] if q[1][:2] != "gt" else "gt " + q[2])
+    if q[0] == "what": return "what " + k[5:]
+    return " ".join(x for x in (q[0], q[2] if q[0] in ("real", "built") else "", amp, "split" if q[-1] == "split" else "") if x)
+
+
 if __name__ == "__main__":
     A = sys.argv; opt = lambda n, d: A[A.index(n) + 1] if n in A else d; MIN = float(opt("--minutes", 7)); T0 = time.time(); L = DATA / "models/live"
-    if A[1] == "make": dict(real=real, gen=gen, what=lambda: __import__("strum_what").make())[A[2]]()
+    if A[1] == "make": dict(real=real, gen=gen, egdb=egdb_, old=old, what=lambda: __import__("strum_what").make())[A[2]]()
     elif A[1] == "split": split_()
     elif A[1] == "hear": hear(A[2], opt("--big", f"{L / 'g.pth'},{L / 'f.pth'}").split(","), opt("--tab", str(L / "tab.pt")), opt("--only", None))
-    else: tags = [a for a in A[2:] if a[:2] != "--" and a != opt("--only", None)]; table(tags, (lambda k: k.split("_")[0] + (" split" if k.endswith("split") else "") + (" " + next((w for w in k.split("_") if w in AMPS), "") if "--by" in A else "") + (" " + k.split("_")[2] if k[:4] in ("real", "buil") else "") + (" " + k[5:] if k[:4] == "what" else "")), opt("--only", None))
+    else: tags = [a for a in A[2:] if a[:2] != "--" and a != opt("--only", None)]; table(tags, kindof, opt("--only", None))

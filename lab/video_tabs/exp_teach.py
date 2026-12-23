@@ -28,8 +28,9 @@ def reels():
     return o
 def certain(n): return max(n["q"])>=.9 and n["seen"] and bool(n["reach"])                    # one string clearly likelier, the hand itself found, and at a place that holds the note
 def choices(n): return sum(0<=n["midi"]-o<=tn.FRETS for o in OPEN)
-def feats(k):
-    z=np.load(P/f"feats/{k}.npz"); return [{q:z[f"{q}{i}"] for q in ("z","loc","at","T","shift")} for i in range(int(z["n"]))]
+def feats(k,depth=3):
+    """cached activations; depth 5: after all attention layers, for sides that only learn the heads (made by `deep`)"""
+    z=np.load(P/f"feats{'' if depth==3 else depth}/{k}.npz"); return [{q:z[f"{q}{i}"] for q in ("z","loc","at","T","shift")} for i in range(int(z["n"]))]
 def told_notes(ns,v,W=689):
     """rows (window, frame, frames long, pitch, weight, q0..q5) of one version of a reel: shifted by whole frets, faster by as much"""
     s=int(v["shift"]); f=2**(s/12); R=[]
@@ -49,15 +50,23 @@ class Pool:
             if len(r): s.z.append(torch.from_numpy(z[i])); s.loc.append(torch.from_numpy(loc[i])); s.n.append(r[:,1:]); s.p.append(share)
     def batch(s,r,bs):
         p=np.array(s.p)/np.sum(s.p); I=r.choice(len(s.z),bs,p=p); N=np.concatenate([np.c_[np.full(len(s.n[i]),j),s.n[i]] for j,i in enumerate(I)]).astype("float32"); return torch.stack([s.z[i] for i in I]).to(D).float(),torch.stack([s.loc[i] for i in I]).to(D).float(),torch.from_numpy(N).to(D)
-def pools(K,L,old=True):
+def deep():
+    """the same windows after the last attention layer -> data/teach/feats5"""
+    net=tn.load(str(DATA/"models/live/tab.pt"),D); (P/"feats5").mkdir(exist_ok=True)
+    @torch.no_grad()
+    def up(z): o=[]; r=net.rot(z.shape[1],D); [o.append(net.layers[4](net.layers[3](torch.from_numpy(z[b:b+8]).to(D).float(),r),r).half().cpu().numpy()) for b in range(0,len(z),8)]; return np.concatenate(o)
+    for f in sorted((P/"feats").glob("*.npz")):
+        g=P/"feats5"/f.name
+        if not g.exists() and "part" not in f.name: z=np.load(f); np.savez(g.with_suffix(".part.npz"),**{k:up(z[k]) if k=="z" or (k[0]=="z" and k[1:].isdigit()) else z[k] for k in z.files}); g.with_suffix(".part.npz").rename(g)
+def pools(K,L,old=True,depth=3):
     a,b=Pool(),Pool()
     for k in K:
-        V=feats(k)
+        V=feats(k,depth)
         if not V: continue
         R=[told_notes(L[k],v) for v in V]; n=max(1,sum(r[r[:,0]>=0,5].sum() for r in R)/len(R))
         for v,r in zip(V,R): a.add(v["z"],v["loc"],r,min(1.,n/40)/len(v["z"]))                                     # every reel counts the same, those with few labels less
     if old:
-        for f in sorted((P/"feats").glob("old_*.npz")):
+        for f in sorted((P/f"feats{'' if depth==3 else depth}").glob("old_*.npz")):
             z=np.load(f); N=z["notes"]; has=np.array([[0<=m-o<=tn.FRETS for o in OPEN] for m in N[:,4]]); q=np.eye(6)[N[:,3].astype(int)]; ok=(has.sum(1)>=2)&((q*has).sum(1)>0); t=N[:,1]*tn.FPS; R=np.c_[N[:,0],t,np.maximum(1,(np.minimum(N[:,2],N[:,1]+.35)*tn.FPS).astype(int)-np.round(t)),N[:,4],np.ones(len(N)),q][ok].astype("float32"); b.add(z["z"],z["loc"],R,1.)
     return a,b
 def ce(side,z,loc,N):
@@ -73,7 +82,7 @@ def right(side,K,L):
     """{reel: (right, asked)} on certain labels where the pitch leaves a choice; and the mean loss there"""
     o={}; l=[]
     for k in K:
-        c=CLEAN.get(k) or CLEAN.setdefault(k,(feats(k) or [None])[0]); ns=L[k]; j=[i for i,n in enumerate(ns) if certain(n) and choices(n)>=2]
+        c=CLEAN.get((k,side.depth)) or CLEAN.setdefault((k,side.depth),(feats(k,side.depth) or [None])[0]); ns=L[k]; j=[i for i,n in enumerate(ns) if certain(n) and choices(n)>=2]
         if c is None or len(j)<5: continue
         S=names(hears(side,c),ns)[j]; y=np.array([int(np.argmax(ns[i]["q"])) for i in j]); o[k]=(int((S.argmax(1)==y).sum()),len(j)); l.append(-np.log(S[np.arange(len(y)),y]+.02).mean())
     return o,float(np.mean(l))
@@ -85,7 +94,7 @@ def learns(side,var):
     return [q for q in side.parameters() if q.requires_grad]
 def teach_one(net,L,train,val,var,steps,every=50,seed=0):
     """(side, history of (step, loss on val, right on val)); the side returned is the one with the least loss on val, or the last if there is no val"""
-    torch.manual_seed(seed); r=np.random.default_rng(seed); side=teach.Side(net,3).to(D); first=teach.Side(net,3).to(D).eval(); ps=learns(side,var); lr=dict(head=5e-4,one=2e-4,two=1e-4)[var.rstrip("x")]; opt=torch.optim.AdamW(ps,lr,weight_decay=.01,betas=(.9,.98)); a,b=pools(train,L,old=not var.endswith("x")); ema={k:v.detach().clone() for k,v in side.state_dict().items()}; H=[]; best=None
+    torch.manual_seed(seed); r=np.random.default_rng(seed); dp=5 if var.startswith("head") else 3; side=teach.Side(net,dp).to(D); first=teach.Side(net,dp).to(D).eval(); ps=learns(side,var); lr=dict(head=5e-4,one=2e-4,two=1e-4)[var.rstrip("x")]; opt=torch.optim.AdamW(ps,lr,weight_decay=.01,betas=(.9,.98)); a,b=pools(train,L,old=not var.endswith("x"),depth=dp); ema={k:v.detach().clone() for k,v in side.state_dict().items()}; H=[]; best=None
     def look(i):
         nonlocal best
         if not val: return
@@ -94,7 +103,7 @@ def teach_one(net,L,train,val,var,steps,every=50,seed=0):
         side.load_state_dict(now)
     look(0)
     for i in range(1,steps+1):
-        side.train(); [m.eval() for m in side.layers[:1]] if var.startswith("one") else side.layers.eval() if var.startswith("head") else None
+        side.train(); [m.eval() for m in side.layers[:1]] if var.startswith("one") else None
         for g in opt.param_groups: g["lr"]=lr*min(1,i/30)
         z,loc,N=a.batch(r,12); l,_=ce(side,z,loc,N)
         if b.z:                                                                                    # what it knows from recordings with true strings, and its old opinion on every frame of them
@@ -105,10 +114,12 @@ def teach_one(net,L,train,val,var,steps,every=50,seed=0):
         if best and i-best[1]>=200: break
     side.load_state_dict(best[2] if val else ema); return side.eval(),H,best[1] if val else steps
 if __name__=="__main__":
+    if sys.argv[1]=="deep": deep(); sys.exit(0)
+    if "cpu" in sys.argv: D="cpu"
     L=reels(); K=[k for k in L if k not in NEVER and (P/f"feats/{k}.npz").exists() and feats(k)]; FO=groups(K); net=tn.load(str(DATA/"models/live/tab.pt"),D); (P/"folds").mkdir(exist_ok=True)
     if sys.argv[1]=="folds":
-        var=sys.argv[2]; end=time.time()+60*float(sys.argv[3]); plain=teach.Side(net,3).to(D)
-        for i,te in enumerate(FO):
+        var=sys.argv[2]; end=time.time()+60*(float(sys.argv[3]) if "cpu" in sys.argv else min(4.5,float(sys.argv[3]))); plain=teach.Side(net,5 if var.startswith("head") else 3).to(D)
+        for i,te in sorted(enumerate(FO),key=lambda q:-q[0] if "back" in sys.argv else q[0]):
             f=P/f"folds/{var}_{i}.json"
             if f.exists(): continue
             if time.time()>end: print("time is up"); sys.exit(0)

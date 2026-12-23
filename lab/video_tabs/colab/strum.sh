@@ -1,0 +1,24 @@
+# the strum round on a fresh Colab machine (L4, 12 processors), unattended. progress: /content/strum.log
+# mkdir -p /content/lab && cd /content/lab && tar xzf /content/strum_up.tgz && nohup bash colab/strum.sh > /content/strum.log 2>&1 &
+# started again after a stop it goes on where it was: every shard, every string library and every finished training is kept.
+# ORDER: lessons, then g (the ear with the most weight), and only if g passes its own checks f, t2, t1, t3. What counts as success is in strum_train.py.
+set -u; cd /content/lab; export PYTHONPATH=/content/lab OMP_NUM_THREADS=1; Z=https://zenodo.org/api/records; H=https://huggingface.co/xavriley/midi-transcription-models/resolve/main; D=/root/datasets; N=$(nproc); W=$((N > 4 ? N - 2 : N)); say(){ echo "$(date +%T) $*"; }; S=data/synth; count(){ ls -d $S/$1/*/ 2>/dev/null | wc -l; }
+get(){ mkdir -p "$(dirname "$2")"; for k in 1 2 3 4 5; do [ -f "$2" ] && return; aria2c -q -c -x 4 -s 4 -d "$(dirname "$2")" -o "$(basename "$2").tmp" "$1" && mv "$2.tmp" "$2"; sleep 3; done; say "MISSING $2"; }
+mkdir -p data/models; [ -d up ] && mv -n up/* data/models/ 2>/dev/null; mv -n t?_*.pt data/models/ 2>/dev/null; say "$N processors, $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader)"
+(apt-get install -y -q aria2; pip install -q mido soundfile librosa beartype rotary_embedding_torch einops pyyaml onnxruntime numba; pip install -q -U gdown) > /content/pip.log 2>&1; say tools
+get $H/guitar-gaps.pth $D/models/riley/guitar-gaps.pth; get $H/guitar-fl.pth $D/models/riley/guitar-fl.pth
+[ "$(ls $D/egdb/audio_DI 2>/dev/null | wc -l)" -ge 239 ] || python colab/egdb_get.py > /content/egdb.log 2>&1; say "egdb $(ls $D/egdb/audio_* 2>/dev/null | grep -c wav)"
+for f in P1_techniques P2_techniques P1_singlenotes P2_singlenotes P1_scales P2_scales P1_chords P2_chords; do get $Z/14963133/files/$f.zip/content $D/guitar-techs/$f.zip; done; get $Z/3371780/files/annotation.zip/content $D/guitarset/annotation.zip; get $Z/3371780/files/audio_mono-pickup_mix.zip/content $D/guitarset/audio_mono-pickup_mix.zip
+get $Z/7044411/files/Clean.zip/content $D/egfx/Clean.zip; python fetch_guitars.py idmt; say guitars
+[ -f data/strings.npz ] || python make_strings.py > /content/ms.log 2>&1; [ -f data/strings_egfx.npz ] || python make_more_strings.py egfx; [ -f data/strings_idmt.npz ] || python make_more_strings.py idmt; [ "$(ls data/real 2>/dev/null | wc -l)" -gt 700 ] || python prepare_real.py gset tech > /content/prep.log 2>&1; say "strings and players, $(ls data/real | wc -l) files"
+[ "$(ls data/audit 2>/dev/null | wc -l)" -gt 100 ] || JOBS=$W python strum_audit.py egdb | head -3; [ "$(ls data/strumdev/*.flac 2>/dev/null | wc -l)" -ge 36 ] || { python strum_dev.py make real; python strum_dev.py make gen; }; say "audit and test set"
+# lessons that need no GPU: new ones first, then the old material (without it single lines get worse)
+JOBS=$W python strum_data.py amped str 0 24 >> /content/str.log 2>&1; JOBS=$W python strum_data.py egdb est 0 12 >> /content/str.log 2>&1; JOBS=$W python strum_data.py amped strh 90 1 48 >> /content/str.log 2>&1; JOBS=$W python strum_data.py egdb esth 90 1 48 >> /content/str.log 2>&1; say "strums: $(count str) $(count est)"
+[ "$(count eg)" -ge 16 ] || JOBS=$W python egdb.py eg 0 16 > /content/eg.log 2>&1; [ "$(count g)" -ge 20 ] || JOBS=$W python make_amped.py g 100 20 > /content/amped.log 2>&1; [ "$(count gh)" -ge 1 ] || JOBS=$W python make_amped.py gh 190 1 48 > /content/amped.log 2>&1; say "old material: $(count eg) $(count g)"
+python split_gpu.py fetch > /content/fetch.log 2>&1; say "splitter, $(ls $D/backing 2>/dev/null | wc -l) bands"
+JOBS=$W python strum_data.py split sst 0 24 20 >> /content/split.log 2>&1; [ "$(count sp)" -ge 20 ] || JOBS=$W python split_gpu.py sp 0 20 20 >> /content/split.log 2>&1; say "split: $(count sst) $(count sp)"; [ -f /content/STOP ] && { say "asked to stop"; exit; }
+OLD="eg/*=.2 g/*=.2 sp/*=.2"; NEW="str/*=.14 est/*=.1 sst/*=.16"; HOLD="strh/* esth/* gh/*"; set -f
+train(){ # kind name steps init more... : once; goes on to the next only when it did not stop itself
+  [ -f data/models/$2.done ] && return 0; say "training $2"; python strum_train.py $1 $2 $3 $OLD $NEW --hold $HOLD --init "$4" --workers $W "${@:5}" > /content/$2.log 2>&1; r=$?; tail -n 9 /content/$2.log; [ $r = 0 ] && touch data/models/$2.done; say "$2 ended with $r"; return $r; }
+R=$D/models/riley; train big gs 1500 $R/guitar-gaps.pth --delta data/models/g3_5000.delta.pt || { say "g failed its checks: look at /content/gs.log before spending more"; exit 1; }
+train big fs 1500 $R/guitar-fl.pth --delta data/models/f1_5000.delta.pt; train tab t2s 3000 data/models/t2_10000.pt --tone 3; train tab t1s 3000 data/models/t1_20000.pt; train tab t3s 3000 data/models/t3_18000.pt --tone 3; say all
