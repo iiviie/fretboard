@@ -16,7 +16,7 @@ def fetch():
     sh(f"cd {M}; [ -d msst ] || git clone -q https://github.com/ZFTurbo/Music-Source-Separation-Training msst; for f in {CK} {YA}; do [ -s $f ] || curl -sSL --retry 5 -o $f {REL}$f; done; ls -la; pip install -q beartype rotary_embedding_torch einops pyyaml")
     z = D / "musdb18.zip"; B = D / "backing"; B.mkdir(exist_ok=True)
     if len(list(B.glob("*.flac"))) < 100:
-        if not z.exists(): sh(f"cd {D}; aria2c -q -x 6 -s 6 -o musdb18.zip.tmp https://zenodo.org/api/records/1117372/files/musdb18.zip/content && mv musdb18.zip.tmp musdb18.zip")
+        if not z.exists(): sh(f"cd {D}; for k in 1 2 3 4 5 6 7 8; do aria2c -q -c -x 6 -s 6 -o musdb18.zip.tmp https://zenodo.org/api/records/1117372/files/musdb18.zip/content && mv musdb18.zip.tmp musdb18.zip && break; sleep 10; done; [ -f musdb18.zip ]")
         sh(f"mkdir -p {D}/musdb18; cd {D}/musdb18; unzip -qn {z}"); F = sorted(glob.glob(f"{D}/musdb18/**/*.mp4", recursive=True)); print(len(F), "songs")
         with ProcessPoolExecutor(6) as ex: list(ex.map(band, F))
     print(len(list(B.glob("*.flac"))), "backings ready", flush=True)

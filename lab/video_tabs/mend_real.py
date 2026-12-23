@@ -1,0 +1,3 @@
+"""The averaged weights of train_real.py with the normalisation statistics of the network itself (those never move; one of them is infinite in half precision).   python mend_real.py OUT"""
+import sys,torch; from video_tabs import boardnet as bn
+z=torch.load(f"{sys.argv[1]}_last.pt",map_location="cpu",weights_only=False); s={k:(z["net"][k] if "running" in k or "num_batches" in k else v) for k,v in z["ema"].items()}; assert not any(torch.isnan(v).any() for v in s.values()); n=bn.make(False); n.load_state_dict(s); bn.save(n,f"{sys.argv[1]}_done.pt",step=z["step"]); print("mended, step",z["step"])

@@ -71,7 +71,7 @@ def _classes():
 
 
 def save(net, f, **about):
-    import torch; torch.save(dict(weights={k: v.detach().cpu().half() if v.is_floating_point() else v.cpu() for k, v in net.state_dict().items()}, **about), f)
+    import torch; torch.save(dict(weights={k: v.detach().cpu().half() if v.is_floating_point() and "running" not in k else v.detach().cpu() for k, v in net.state_dict().items()}, **about), f)
 
 
 def load(f, device=None):
