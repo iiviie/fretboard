@@ -1,7 +1,7 @@
 """Bends. The ears name one pitch per note, so a string pushed up a whole step comes out as the note it arrives at, or as two notes at once, and lands on a wrong string and fret.
 Here the pitch is followed finely (every 5 ms, a tenth of a semitone) around every heard note: a bend starts on the fret that is pressed and climbs smoothly by one to three semitones;
 a slide takes the same way in steps, one per fret, and a hammer-on in a single leap; vibrato does not get far. And most of the climb comes after the string is struck: a note struck or hammered on
-after a lower one has its pitch at once. What this has been shown to do: it corrects the four marked bends of one filmed clip (killshot), on which it was built, and harms nothing it was tried on: 78 labelled licks and 20 takes of player 3
+after a lower one has its pitch at once. What this has been shown to do: it finds the four marked bends of one filmed clip (killshot), on which it was built, and puts three on the right fret, and harms nothing it was tried on: 78 labelled licks and 20 takes of player 3
 (there the ears name the pressed fret already), 4,500 notes of GuitarSet solos (no slide written as a bend). Limits set on half of IDMT-SMT-Guitar's dataset2 (exp_bend.py)."""
 import numpy as np
 from scipy.signal import resample_poly

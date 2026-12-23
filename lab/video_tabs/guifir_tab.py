@@ -1,5 +1,5 @@
 """The whole pipeline on GuiFiR-Vid (rules in guifir.py): sound and picture of each clip once, kept, then numbered, fingered and scored.
-python guifir_tab.py hear|look val|test [MINUTES]   |   python guifir_tab.py late val|test (once, after hear)   |   python guifir_tab.py score val|test [clips]"""
+python guifir_tab.py hear|look val|test [MINUTES]   |   python guifir_tab.py late val|test (once, after hear)   |   python guifir_tab.py score val|test [clips]   |   python guifir_tab.py revote val|test TAG NET.pt [NET2.pt], then EYE=TAG ... score"""
 import os,sys,time,json,pickle,subprocess,warnings; warnings.simplefilter("ignore"); os.environ.setdefault("OMP_NUM_THREADS","2"); import numpy as np
 from guifir import labels,video,rulers,place,fret,song,series,OUT,TUNED; from video_tabs.notes import *
 D=DATA/"guifir"; D.mkdir(exist_ok=True); 
@@ -23,7 +23,10 @@ def turn(what,part,minutes):
 def one(a):
     import tab; k,Q,blind=a; h=[(g,ns) for g,ns,_ in pickle.load(open(D/f"{k}.hear.pkl","rb"))]
     if blind: n,seen,lost=0,[],[]
-    else: n,seen,lost,_=pickle.load(open(D/f"{k}.look.pkl","rb"))
+    else:
+        n,seen,lost,_=pickle.load(open(D/f"{k}.look.pkl","rb")); tag=os.environ.get("EYE")
+        if tag:                                                                  # another eye's votes (revote)
+            for (_,d),v in zip(seen,pickle.load(open(D/f"{k}.votes_{tag}.pkl","rb"))): d["eye"]=v
     done,hand,cams,_=tab.join(h,n,seen); E=[dict(x) for x in done[0] if x.get("fret") is not None]; return k,E,cams,tab.said(done,seen,cams),lost,len(seen)
 def late(part):
     """how late a song's labels come (the cursor of some channels runs behind the sound): one delay per song, at most .2 s, from the notes heard without the picture, the same for every method"""
@@ -32,6 +35,14 @@ def late(part):
         K=[k for k in L if song(k)==g]; H={k:pickle.load(open(D/f"{k}.hear.pkl","rb"))[0][1] for k in K}; T={k:truth(L[k],g) for k in K}; v={round(float(w),2):sum(len(match([dict(x,t=x["t"]+w) for x in T[k]],H[k],tol=.06)) for k in K) for w in np.arange(-.2,.201,.02)}; O[g]=max(v,key=lambda w:(v[w],-abs(w)))
     f.write_text(json.dumps(O)); print(part,"delay by song:",O)
 TUNES=lambda a,b:a["string"]==b["string"] and a["fret"]==b["fret"]
+def revote(part,tag,*nets):
+    """the numbering votes of other weights on the kept studies -> <clip>.votes_<tag>.pkl. nets: FIRST.pt SECOND.pt, the two trainings that each left half of the channels out: a clip gets the one that never saw its channel"""
+    from video_tabs import watch,boardnet as bn,find; from guifir import FOLD; N=[bn.load(w) for w in nets]; t=time.time()
+    for k in labels(part):
+        f=D/f"{k}.votes_{tag}.pkl"
+        if f.exists() or not (D/f"{k}.look.pkl").exists(): continue
+        i=0 if len(N)==1 or series(k) in FOLD["first"] else 1; n,seen,lost,box=pickle.load(open(D/f"{k}.look.pkl","rb")); F=watch.frames(video(k)); y0,y1,x0,x1=watch.picture_box(F); raw=F[:,y0:y1,x0:x1]; pickle.dump([find.votes(raw[idx],d,n=N[i]) for idx,d in seen],open(f,"wb"))
+    print(tag,"votes","%.0f s"%(time.time()-t))
 def f1(T,E,by=None,capo=0):
     """(F, right, truth, ours counted) at labelled moments: elsewhere nobody can judge us, and an open string of ours that no label names counts neither way, for the labels often leave open strings out"""
     t=np.unique([x["t"] for x in T]); E=[x for x in E if len(t) and np.abs(t-x["t"]).min()<=.10]; hit={j for _,j in match(T,E,tol=.10)}; E=[x for j,x in enumerate(E) if j in hit or x["midi"] not in [o+capo for o in OPEN]]; M=match(T,E,tol=.10,by=by); return 2*len(M)/max(1,len(T)+len(E)),len(M),len(T),len(E)
@@ -74,5 +85,6 @@ def off(Q,U,idx,s,law,box):
     return float(np.median(e)) if len(e)>20 else None
 if __name__=="__main__":
     if sys.argv[1]=="late": late(sys.argv[2])
+    elif sys.argv[1]=="revote": revote(*sys.argv[2:])
     elif sys.argv[1]=="score": score_(sys.argv[2])
     else: turn(sys.argv[1],sys.argv[2],float(sys.argv[3]) if len(sys.argv)>3 else 60)

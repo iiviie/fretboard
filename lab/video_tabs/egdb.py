@@ -13,7 +13,7 @@ D = Path.home() / "datasets/egdb"; AMPS = ("Marshall", "Mesa", "Plexi", "Ftwin",
 BROKEN = {1, 6, 10, 11, 12, 23, 40, 47, 50, 89, 90, 91}  # labels off the neck or missing; whole() finds the rest
 
 
-TWINS = {20, 70, 110, 140, 170, 200}         # held out, but their music is also in a training piece (runs of ten equal notes: .16 to all of it): not for claims
+TWINS = {20, 70, 80, 110, 140, 170, 200}         # held out, but their music is also in a training piece (runs of ten equal notes: .16 to all of it): not for claims
 def held(): return [i for i in range(10, 241, 10) if whole(i)]
 
 
