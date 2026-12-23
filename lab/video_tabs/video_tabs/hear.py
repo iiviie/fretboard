@@ -85,6 +85,16 @@ def transcribe(y, sr, weights, tab=None):
     return ns, c, info
 
 
+def guitars(y, sr, weights, tab=None):
+    """[(name, notes, info)] of a stereo recording [n, channels]: one guitar, or two when they are panned apart and really play different things"""
+    from . import pan
+    one = lambda x: (lambda r: (r[0], r[2]))(transcribe(x.astype("float32"), sr, weights, tab))
+    if not pan.two(y): return [("", *one(y.mean(1)))]
+    P = [one(x) for x in pan.apart(y)]; s = pan.same(P[0][0], P[1][0])
+    if s < pan.SAME: return [(k, ns, dict(i, same=s)) for k, (ns, i) in zip(("left", "right"), P)]
+    ns, i = max(P, key=lambda p: p[1]["expect"]); return [("", ns, dict(i, same=s))]    # the same part on both sides: the side that is clearer, for their sum may cancel out
+
+
 def voices(notes, y, sr, path, heard=None):
     """every note learns which string it sounded like: `voice`, six log chances (our own model, tabnet.py)"""
     from . import tabnet

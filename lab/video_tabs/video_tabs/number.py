@@ -14,6 +14,7 @@ def eye_off(law, votes, cap=3.):
 
 def features(d, ns, pic, most=16):
     """[dict]: one per way to number the neck"""
+    if abs(d["strip"].shape[1] - 1000) > 2: raise ValueError("an old study: its strip is %d pixels wide, not 1000" % d["strip"].shape[1])
     side = eye.bridge_side(d); v = eye.pairs(d); C = count.read(pic); up = lambda p: np.sign(p[1] - p[0])
     if abs(side) > .3: C = [c for c in C if up(c[2]) == np.sign(side)] or C
     if v is not None and abs(side) > .3:

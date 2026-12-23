@@ -1,20 +1,16 @@
-"""The four filmed clips with the old and the new numbering, same notes (data/judge/voiced.pkl), as tab.py joins them.   python exp_film.py"""
+"""The four filmed clips from the kept studies and notes (data/judge/<VOICED>, voiced2.pkl), numbered, joined and fingered exactly as tab.py does it.
+python exp_film.py [loose]        loose: the straightened neck as it was before 2026-12-24, when its frames were often not laid on each other"""
 import os,sys,pickle,warnings; os.environ["OMP_NUM_THREADS"]="1"; warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ProcessPoolExecutor
-from video_tabs import hear,finger,views,sharp,watch; from video_tabs.notes import *
-def join(seen,n,ns):
-    fresh=lambda:[[dict(x) for x in ns]]; finger.W["voice"]=0.; done,hand,cams=views.fuse(seen,n,fresh()); on=lambda x:0<=int(x["t"]*watch.FPS)<len(hand) and np.isfinite(hand[int(x["t"]*watch.FPS)]).all(); K=[bool(cams) and on(x) for x in ns]
-    if any(x.get("voice") is not None for x in ns):
-        ok=hear.calibrate(ns,done[0],K)
-        for x,k in zip(ns,K): x["voice"]=x["voice"]*(1. if k else 3.3 if ok else 8.)
-        finger.W["voice"]=.15; done,hand,cams=views.fuse(seen,n,fresh())
-    return done[0],cams
-def one(a):
-    k,new=a; cv2.setNumThreads(1); F=np.load(DATA/f"cache/{k}.frames.npy",mmap_mode="r"); d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); ns=[{**x,"how":x.get("how","pick")} for x in pickle.load(open(DATA/"judge"/os.environ.get("VOICED","voiced.pkl"),"rb"))[k]]
-    if new: F=np.asarray(F); T,V,_,r=sharp.stack(F,d); d["sharp"]=sharp.picture(T,V,d["strip"]); cv2.imwrite(str(DATA/f"necks/film_{k}.sharp.png"),d["sharp"])
-    r=load(DATA/f"ref/{k}.json")["notes"]; sp=(r[0]["t"]-.1,r[-1]["off"]); n=len(d["joints"]); o,c=join([(np.arange(n),d)],n,ns); return k,new,score(r,o,span=sp)["tab"]["f"],c
+import tab; from video_tabs import sharp; from video_tabs.notes import *
+def old_ridge(g): g=g.astype("float32"); m=cv2.blur(g,(31,31)); s=np.sqrt(cv2.blur((g-m)**2,(61,61)))+4; return np.clip((g-m)/s,-3,3)
+def one(k):
+    cv2.setNumThreads(1); F=np.load(DATA/f"cache/{k}.frames.npy"); d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); ns=[{**x,"how":x.get("how","pick")} for x in pickle.load(open(DATA/"judge"/os.environ.get("VOICED","voiced2.pkl"),"rb"))[k]]
+    if "loose" in sys.argv: sharp.ridge=old_ridge
+    T,V,_,r=sharp.stack(F,d); d["sharp"]=sharp.picture(T,V,d["strip"]); cv2.imwrite(str(DATA/f"necks/film_{k}.sharp.png"),d["sharp"]); n=len(d["joints"]); seen=[(np.arange(n),d)]
+    if "eye" in sys.argv: from video_tabs import find; d["eye"]=find.votes(F,d)
+    R=load(DATA/f"ref/{k}.json")["notes"]; sp=(R[0]["t"]-.1,R[-1]["off"]); done,hand,cams,_=tab.join([("",ns)],n,seen); return k,score(R,done[0],span=sp),cams,tab.said(done,seen,cams),int((r>0).sum()),len(r)
 if __name__=="__main__":
-    K=("killshot","reflections","zeher_yt","zeher_ig")
-    with ProcessPoolExecutor(3) as ex: R=list(ex.map(one,[(k,v) for v in (False,True) for k in K]))
-    for k,v,f,c in R: print("%-12s %s tab %.3f  %s"%(k,"new" if v else "old",f,[{q:x[q] for q in ("law","margin","dots","wires","sure","no_neck") if q in x} for x in c]))
-    print("mean old %.3f new %.3f"%tuple(np.mean([f for _,v,f,_ in R if v==w]) for w in (False,True)))
+    with ProcessPoolExecutor(3) as ex: R=list(ex.map(one,("killshot","reflections","zeher_yt","zeher_ig")))
+    for k,s,c,q,a,b in R: print("%-12s notes %.3f tab %.3f  %s, sure of %.2f, seen %.2f | %d of %d frames laid on each other | %s"%(k,s["note"]["f"],s["tab"]["f"],*q,a,b,[{v:x[v] for v in ("law","chance","wires","no_neck") if v in x} for x in c]))
+    print("mean notes %.3f tab %.3f"%tuple(np.mean([s[v]["f"] for _,s,*_ in R]) for v in ("note","tab")))

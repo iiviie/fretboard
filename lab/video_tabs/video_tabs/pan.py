@@ -6,7 +6,7 @@ sound sits clearly to one side; `apart` gives each side with the other's spill t
 import numpy as np, librosa
 
 NFFT, HOP = 4096, 1024
-WIDE, BOTH = .4, .1                                                     # avivi .63 and .22; every other clip so far: at most .30 and .08
+WIDE, BOTH, SAME = .4, .1, .75                                                     # avivi .63 and .22; every other clip so far: at most .30 and .08
 
 
 def spec(y): return np.stack([librosa.stft(np.asfortranarray(c), n_fft=NFFT, hop_length=HOP) for c in y.T])
@@ -39,3 +39,10 @@ def apart(y, a=None):
 
 
 def two(y): s, m = wide(y); return s > WIDE and m > BOTH
+
+
+def same(a, b, sure=.85, near=.05):
+    """0..1: how much of what one side plays the other plays too, at the same moment (the smaller of both directions, clear notes only). One guitar through a
+    stereo effect or doubled: .81-1.00 on seven reels; two real parts (avivi): .64 at most."""
+    def found(p, q): p = [n for n in p if n["conf"] >= sure]; return sum(any(n["midi"] == m["midi"] and abs(n["t"] - m["t"]) <= near for m in q) for n in p) / max(1, len(p))
+    return min(found(a, b), found(b, a)) if a and b else 0.

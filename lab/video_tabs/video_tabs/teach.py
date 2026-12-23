@@ -1,7 +1,7 @@
 """The camera teaches the ear. Where a neck is surely numbered, the hand and the heard pitch say on which string a note was played; those labels
 teach TabNet's string side on real guitars, amps and phones. Two parts: `ways` turns a seen hand into chances per string (never asking the
 ear's own opinion), `Side` is a copy of the top of TabNet that only says strings, learns from cached activations and leaves the notes alone."""
-import copy, numpy as np, torch, torch.nn as nn, torch.nn.functional as F
+import copy, sys, numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 from . import tabnet as tn, watch
 from .finger import W
 from .notes import OPEN
@@ -118,11 +118,18 @@ def posteriors(net, side, y, sr, batch=8):
     return stitch(np.concatenate(S), np.concatenate(P), at, T)
 
 
+def print_of(net):
+    """a fingerprint of the model a string side was taught on: on another one it gives strings nobody has judged"""
+    import hashlib; h = hashlib.md5(); [h.update(v.detach().float().cpu().numpy().round(3).tobytes()) for k, v in sorted(net.state_dict().items()) if v.is_floating_point() and k.startswith("layers.0")]; return h.hexdigest()[:12]
+
+
 def save(side, path, **k): torch.save(dict(side={n: v.detach().cpu().half() for n, v in side.state_dict().items()}, depth=side.depth, **k), path)
 
 
 def load(path, net):
-    m = torch.load(path, map_location="cpu", weights_only=True); s = Side(net, m["depth"]); s.load_state_dict({k: v.float() for k, v in m["side"].items()}); return s.eval().to(next(net.parameters()).device)
+    m = torch.load(path, map_location="cpu", weights_only=True)
+    if m.get("base") != print_of(net): print(f"NOTE: {path} was taught on another model than the one it now sits on: teach it again (exp_teach.py) and judge the strings", file=sys.stderr, flush=True)
+    s = Side(net, m["depth"]); s.load_state_dict({k: v.float() for k, v in m["side"].items()}); return s.eval().to(next(net.parameters()).device)
 
 
 # ---- the small way: how much to believe the sound, what players' habits say about a pitch, one bias per string and region

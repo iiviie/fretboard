@@ -71,11 +71,16 @@ def _classes():
 
 
 def save(net, f, **about):
-    import torch; torch.save(dict(weights={k: v.detach().cpu().half() if v.is_floating_point() and "running" not in k else v.detach().cpu() for k, v in net.state_dict().items()}, **about), f)
+    """half precision, but for the running statistics: some pass 65,504 and would be stored as infinite, which silences their channels without a word"""
+    import torch; w = {k: v.detach().cpu().half() if v.is_floating_point() and "running" not in k else v.detach().cpu() for k, v in net.state_dict().items()}; bad = [k for k, v in w.items() if not torch.isfinite(v.float()).all()]
+    if bad: raise ValueError(f"not finite, not saved: {bad}")
+    torch.save(dict(weights=w, **about), f)
 
 
 def load(f, device=None):
-    import torch; device = device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"); q = torch.load(f, map_location="cpu", weights_only=True); net = make(False); net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in q["weights"].items()}); return net.to(device).eval()
+    import torch; device = device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"); q = torch.load(f, map_location="cpu", weights_only=True); bad = {k: int((~torch.isfinite(v)).sum()) for k, v in q["weights"].items() if v.is_floating_point() and not torch.isfinite(v).all()}
+    if bad: print(f"NOTE: {f} was damaged when it was saved, channels that are dead: {bad}", file=__import__("sys").stderr, flush=True)
+    net = make(False); net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in q["weights"].items()}); return net.to(device).eval()
 
 
 def readable(o):

@@ -18,7 +18,7 @@ def cut(F, d, i): a, b = grid(d, i); return cv2.remap(F[i], a, b, cv2.INTER_CUBI
 
 def ridge(g):
     """wires, strings and dots stand out, light and shadow don't"""
-    g = g.astype("float32"); m = cv2.blur(g, (31, 31)); s = np.sqrt(cv2.blur((g - m) ** 2, (61, 61))) + 4; return np.clip((g - m) / s, -3, 3)
+    g = g.astype("float32"); m = cv2.blur(g, (31, 31)); s = np.sqrt(np.maximum(cv2.blur((g - m) ** 2, (61, 61)), 0)) + 4; return np.clip((g - m) / s, -3, 3)
 
 
 def stack(F, d, most=36, maps=None):

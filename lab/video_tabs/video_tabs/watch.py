@@ -9,9 +9,10 @@ BIN = DATA / "hands"
 
 
 def probe(f):
-    o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(f)],
+    o = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate", "-of", "json", str(f)],
                        capture_output=True, text=True, check=True).stdout
-    s = json.loads(o)["streams"][0]; return s["width"], s["height"]
+    s = json.loads(o)["streams"][0]; turn = next((x["rotation"] for x in s.get("side_data_list", []) if "rotation" in x), s.get("tags", {}).get("rotate", 0))
+    return (s["height"], s["width"]) if round(abs(float(turn))) % 180 == 90 else (s["width"], s["height"])          # phones store upright video lying down; ffmpeg turns it by itself
 
 
 def frames(f, side=1280, fps=FPS):

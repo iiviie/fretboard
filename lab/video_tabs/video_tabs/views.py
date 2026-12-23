@@ -56,7 +56,7 @@ def fuse(seen, n, parts):
     parts: the notes of each guitar heard (usually one). Two guitars vote on the numbering together and are fingered apart, both
     with the hand on screen: the picture does not say whose it is."""
     hand = np.full((n, 2), np.nan); info = []
-    for idx, d in seen:
+    for cam, (idx, d) in enumerate(seen):
         at = {int(f): i for i, f in enumerate(idx)}; votes = {}; own = []; P = 0; new = "sharp" in d
         for ns in parts:
             o = [dict(x, t=at[int(x["t"] * watch.FPS)] / watch.FPS + (x["t"] * watch.FPS) % 1 / watch.FPS) for x in ns if int(x["t"] * watch.FPS) in at]
@@ -69,7 +69,7 @@ def fuse(seen, n, parts):
         R = sorted(((np.mean([r[0] for r in v]), v[0]) for v in votes.values() if len(v) == P), key=lambda q: q[0])
         if not R: continue
         b = R[0][1]; m = float(R[1][0] - R[0][0]) if len(R) > 1 else None; c = float(number.chances([r[0] for r in R])[0]) if new else None
-        if new and b[1] < number.NECK: info.append(dict(frames=len(idx), notes=len(own), no_neck=True, wires=round(float(b[1]), 2))); continue      # what was followed is not a neck: say nothing
-        hand[idx] = b[6][:len(idx)]; info.append(dict(frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), chance=None if c is None else round(c, 2), sure=new and c >= number.SURE, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
+        if new and b[1] < number.NECK: info.append(dict(camera=cam, frames=len(idx), notes=len(own), no_neck=True, wires=round(float(b[1]), 2))); continue      # what was followed is not a neck: say nothing
+        hand[idx] = b[6][:len(idx)]; info.append(dict(camera=cam, frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), chance=None if c is None else round(c, 2), sure=new and c >= number.SURE, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
     good = [c for c in info if not c.get("no_neck")]
     return [assign(ns, eye.seer(hand) if good else None) for ns in parts], hand, info

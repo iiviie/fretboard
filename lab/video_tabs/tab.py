@@ -7,7 +7,7 @@ both   -> string and fret for every note
 import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as sf
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from video_tabs import ear, hear as ears, pan, watch, views
+from video_tabs import ear, eye, hear as ears, watch, views
 from video_tabs import finger
 from video_tabs.notes import DATA
 
@@ -31,11 +31,8 @@ SURE = {}  # the score it expects of itself (F of the notes), per guitar: close 
 
 def hear(wav):
     """[(guitar's name, notes)]: one guitar, or two when they are panned apart"""
-    y, sr = sf.read(wav, dtype="float32", always_2d=True); two = pan.two(y)
-    def listen(k, x):
-        if not BIG: return ear.transcribe(x, sr, str(EAR), fuse="auto")
-        ns, considered, info = ears.transcribe(x, sr, BIG, str(TAB) if TAB.exists() else None); SURE[k or "guitar"] = round(info["expect"], 2); return ns
-    return [(k, [{**n, "how": n.get("how", "pick")} for n in listen(k, x.astype("float32"))]) for k, x in (zip(("left", "right"), pan.apart(y)) if two else [("", y.mean(1))])]
+    y, sr = sf.read(wav, dtype="float32", always_2d=True); G = ears.guitars(y, sr, BIG, str(TAB) if TAB.exists() else None) if BIG else [("", ear.transcribe(y.mean(1), sr, str(EAR), fuse="auto"), {})]
+    SURE.clear(); SURE.update({k or "guitar": round(i["expect"], 2) for k, _, i in G if "expect" in i}); return [(k, [{**n, "how": n.get("how", "pick")} for n in ns]) for k, ns, _ in G]
 
 
 def see(video):
@@ -70,9 +67,19 @@ def join(heard, n, seen):
         for (_, ns), d in zip(heard, done):
             K = [bool(cams) and onscreen(x) for x in ns]; ok = ears.calibrate(ns, d, K); tuned |= ok
             for x, k in zip(ns, K): x["voice"] = x["voice"] * (1. if k else 3.3 if ok else 8.)                       # of the weight .15 below
-        finger.W["voice"] = .15; done, hand, cams = views.fuse(seen, n, fresh())
+        finger.W["voice"] = .15; eyes = eye.seer(hand) if any(not c.get("no_neck") for c in cams) else None; done = [finger.assign(ns, eyes) for ns in fresh()]     # the neck keeps the numbers it got without the strings' sound: that was fitted to them
     done = [finger.tidy(ns) for ns in done]
     return done, hand, cams, voiced
+
+
+FRETS = dict(sure="the neck was read, its numbering is beyond doubt, and the hand was on screen for nearly all notes", partly="numbering beyond doubt, but over a tenth of the notes were played with no hand in sight: those frets are a guess",
+             unsure="the neck was read, but the hand may be too low or too high on it", sound="no neck could be read: strings and frets are the ones the sound suggests", unseen="the picture was not looked at")
+
+
+def said(done, seen, cams):
+    """(how much the frets can be trusted, a key of FRETS; the share of notes with a hand on a neck of certain numbering; the share with any hand)"""
+    good = [c for c in cams if not c.get("no_neck")]; at = {int(f): bool(c["sure"]) for c in good for f in seen[c["camera"]][0]}; F = [int(x["t"] * watch.FPS) for ns in done for x in ns if x.get("fret") is not None]
+    a, b = (sum(at.get(f, False) for f in F) / max(1, len(F)), sum(f in at for f in F) / max(1, len(F))); return "sound" if not good else "unsure" if not all(c["sure"] for c in good) else "sure" if a >= .9 else "partly", round(a, 2), round(b, 2)
 
 
 def main():
@@ -91,7 +98,8 @@ def main():
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
     notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
     tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)
-    info = dict(guitars=len(parts), sure=SURE, listeners=[p.stem for p in BIG] or ["small"], strings_from=("video" if cams else "playability") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets_unsure=not any(c.get("sure") for c in cams), left_out=sum(x.get("string") is None for ns in done for x in ns), seconds=round(time.time() - t, 1), took=took)
+    state, sure, seen_ = said(done, seen, cams)
+    info = dict(guitars=len(parts), sure=SURE, listeners=[p.name for p in BIG] + sorted(p.name for p in TAB.parent.glob("*.pt") if p.name != "board.pt") if BIG else ["small"], strings_from=("playability" if state == "sound" else "video") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets=state, frets_mean=FRETS[state], sure_of=sure, neck_seen=seen_, frets_unsure=state != "sure", left_out=sum(x.get("string") is None for ns in done for x in ns), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=notes))); (out / "tab.txt").write_text(tab)
     print(json.dumps(info)); print(tab[:2200])
 

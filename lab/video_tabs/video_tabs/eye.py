@@ -65,7 +65,7 @@ def study_frames(F, H, raw=None, ref=None):
     # the final strip is cut from the full-size frames and zoomed until wires and both hands fill it
     near = [np.median(h[:, 0]) for row in P for h in row if -.6 * W < np.median(h[:, 1]) < 1.6 * W]; span = bp[-1] - bp[0]
     ends = [bp[0] - .2 * span, bp[-1] + .2 * span] + ([np.percentile(near, 5), np.percentile(near, 95)] if near else [])
-    left, right = max(-half, min(ends)), min(half, max(ends)); L = 1000; zoom = min(3.5, L / (right - left)); fx = F.shape[2] / f.shape[2]; L = int((right - left) * zoom)
+    left, right = max(-half, min(ends)), min(half, max(ends)); L = 1000; zoom = L / (right - left); fx = F.shape[2] / f.shape[2]       # always 1000 wide: every law is in these pixels
     A = np.vstack([np.float32([[u[0] / zoom, n[0] * 3.4 * hw / W + u[0] * slant, c[0] + u[0] * (left - slant * W / 2) - n[0] * 1.7 * hw], [u[1] / zoom, n[1] * 3.4 * hw / W + u[1] * slant, c[1] + u[1] * (left - slant * W / 2) - n[1] * 1.7 * hw]]), [0, 0, 1]])
     A0 = A.copy();     S = np.stack([cv2.warpPerspective(x, np.diag([fx, fx, 1]) @ m @ A, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for x, m in zip(F, M)])
     med = np.median(S[::max(1, len(S) // 60)], 0)
@@ -157,7 +157,8 @@ def hand_at(d, law, fps=watch.FPS):
     v = pairs(d); wall = np.inf                                            # the picking hand's side, in frets
     if v is not None: wall = float(np.max(frets.inverse(law, np.array([v[0] * .35 + v[1] * .65, v[0] * .65 + v[1] * .35])))) 
     on &= fr < wall
-    noise = np.median(d["cover"][:, on]) if on.any() else 1
+    q = np.asarray(d.get("likeness", np.zeros(n)))[:n]; lost = np.zeros(n, bool); lost[:len(q)] = q < np.median(q) - .15             # the neck itself is uncertain there: the strip may show something else
+    noise = np.median(d["cover"][:n][~lost][:, on]) if on.any() else 1
     for i in range(n):
         best = None
         for h in d["joints"][i]:
@@ -165,7 +166,7 @@ def hand_at(d, law, fps=watch.FPS):
             if ok.sum() >= 3:
                 v = np.percentile(x[ok], [15, 85])
                 if best is None or v.mean() < best.mean(): best = v
-        if best is None and on.any():
+        if best is None and on.any() and not lost[i]:
             c = np.where(on, d["cover"][i], 0); hot = c > max(14, 2.5 * noise)
             if hot.sum() > 6:
                 w = np.where(hot, c, 0) * np.abs(np.gradient(fr)); m = (w * fr)[on].sum() / w[on].sum(); s = np.sqrt((w * (fr - m) ** 2)[on].sum() / w[on].sum())

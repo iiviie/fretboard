@@ -118,9 +118,10 @@ What each step gave:
 - **Struck again or still ringing?** (`strike.py`) A doubtful repeat must make its overtones jump 6 dB. +.01-.03 on three of Astra's clips, -.01 on avivi. It first shipped asking chords too, which do not jump when
   struck again, and cost the exam .864 -> .836 until a reviewer found it. Now chords and steady runs are not asked.
 - **What the labels call missed** (`ghosts.py`, `data/passing.py`), for the held-out player: notes over .2 s are missed 6 %, under .06 s always. 39 % of the short labels in the mix clips are pitches passed through
-  in a slide or pickup ghosts; without them F there is .91, not .89 (last round's notes gain .02 the same way). *On the exam it is the opposite*: single notes are missed 4 %, full strums 44 %. **Chords are the weak spot.**
+  in a slide or pickup ghosts; without them F there is .91, not .89 (last round's notes gain .02 the same way). *On the exam it is the opposite*: single notes are missed 4 %, notes of three- and four-note chords 17 and 24 %, of full strums 44 %. **Chords are the weak spot.**
   - *Why*: a third of the missed strum notes had evidence above .4 and were dropped by a bar set on clips without strums. Lining the listeners up (each may be 2 frames off) and a bar of .4 inside strums brings
-    six-string recall from .55 to .64 on the exam (read once; paired +.010, 95 % -.000 to +.023, most of it on two pieces). "A strum strikes everything that rings", a learned judge and a prior over
+    six-string recall from .55 to .64 on the exam (read once; paired +.010, 95 % -.000 to +.023). That is two pieces, which hold 96 % of the exam's full strums: .55 -> .64 and .58 -> .68; on the four with a few of them
+    nothing moved. Groups of four notes and more are a little less clean for it (precision .895 -> .873). "A strum strikes everything that rings", a learned judge and a prior over
     chord shapes failed on their check halves.
   - *What is left* is barely heard at all, the low E above all (.69 missed). EGDB, on which the big ears and TabNet learned, leaves low strings of some barre chords unlabelled: to be audited.
 - **Where we and Astra differ** (`adjudicate.py`): a clear strike under 17 of 22 notes only Astra has and 24 of 48 only we have. Leaving out 20 near-repeats, which the test cannot judge, 18 of 28: no reliable difference.
@@ -135,8 +136,8 @@ What each step gave:
 
 One run each. Laying the evidence out well lets the cheapest model do what the best one did from a list; most of the 8-clip gain is one riff. Drafts were from the middle of the round.
 
-**What the pipeline expects of itself** (`expect`): on all 67 clips with known answers within .1 on 57, .03 too high on average, rank correlation .75. Nothing known lies under .66, and a reel of a man
-talking about programming gets .60: read .6 as "knows nothing". A reel with a handful of notes can get .95.
+**What the pipeline expects of itself** (`expect`) puts clips in order (rank correlation .75 over 67 clips, .65 over their 29 pieces), it does not measure them: mean error .052, where always saying .88 is .073 off. **Clips that are
+really under .8 are rated .12 too high, every one of them** (.76 -> .94, .65 -> .87). Rated .95 and over, clips have .93 on average and go down to .76. A reel of a man talking about programming gets .60: read .6 as "knows nothing".
 
 **Reels**: two people playing one song, lined up by the band behind them (`bandalign.py`): The Walls .27 of the notes agree against .08 at wrong shifts, Reflections .18 against .02. They play different parts, so this
 shows that the notes are real, not how many are right.
@@ -147,8 +148,9 @@ shows that the notes are real, not how many are right.
   position five frets low. It was two.) On 5 of 28 it followed something that is no neck: a caption, a striped curtain, lanterns, knitwear. It trusted all of them.
 - The inlay dots were always there. Averaging loosely aligned frames smeared them; laid exactly on each other first (`sharp.py`), they are plain to see, and `count.py` reads them.
 - `number.py` weighs dots, inlays of any shape, the ends of the board, the hands and the playability of the notes. 14 of 15 on the first batch (tuned on), 7 of 9 on the second.
-- **Blind test** (`freeze.py`, `score_frozen.py`): predictions for 30 more necks were written down before anybody read the true numbers. New 19 of 22, old 17 of 22. **Sure on 15 (margin .8), all 15 right**; the old
-  method was sure once. All 5 false necks rejected, which the old method had no check for. (Three strips had no truth to compare with.)
+- **Blind test** (`freeze.py`, `score_frozen.py`): predictions for 30 more necks were written down before anybody read the true numbers. New 19 of 22, old 17 of 22, which is a tie (4 won, 2 lost). Sure, each at its own bar: new
+  on 15, all right; old on 15, 14 right. **What the test does show: all 5 strips that follow no neck are rejected**; the old method trusted 2 of them. (An earlier version of this text held the old method to the new one's bar and
+  called it "sure once". Three strips had no truth to compare with.)
 - What is left: over 57 reels, 11 of 59 strips follow no neck at all, so finding it is now the bigger loss; half covered shark fins, blank boards, very steep views.
 
 **The camera teaches the ear** (`video_tabs/teach.py`, `exp_teach*.py`). On 40 reels with a certain neck, picture and pitch show the string of 1,855 notes (such labels agree with Astra's strings on .97 of 129). The last
@@ -161,12 +163,16 @@ two layers of TabNet's string side learned from them; its notes stay as they wer
 | finished tab without any picture, four filmed clips | .37 | **.61** | .57 |
 | finished tab with picture | .80 | .80 | .80 |
 
+By clip, without any picture: killshot .72 -> .67, reflections .32 -> .52, zeher_yt .28 -> .48, zeher_ig .18 -> .77, so one clip brings 60 % of it. Held-out reels: +.08, 95 % -.01 to +.17 (with playability .57 -> .69, +.02 to
++.21). On player 3 the two other variants gain +.01 and nothing: better hearing is not shown yet.
+
 Most of the gain on reels is players' habits (which string people use for which pitch), not better hearing: a table without sound does as well there. The sign of real hearing is player 3, where habits mislead; +.03, within
 noise (12 performances). It matters only where no hand is seen: with half of a clip's hand hidden, tab there .53 -> about .61. `twox` was chosen after seeing all columns.
 
 **Our own eye** (`boardnet.py`, `boardsynth.py`, `train_board.py`; 14.7 M parameters): every pixel of a neck gets its fret and its place across, from one frame. Trained on drawn guitars only. On 43 real necks with known
-numbers the frames of a reel together count right on 28 after 4,000 steps, **34 after 8,000, 7 after 14,000**, while the score on drawings only rose: it had begun to learn the drawings by heart. Weights are chosen on real
-necks from now on, with players held out (`real_board.py`, `train_real.py`: 1,900 real frames, on this Mac only). Asked where the neck is when the old search followed something else (`find.py`), it brought back 5 of the first 8 such reels.
+numbers the frames of a reel together count right on 28 after 4,000 steps and 34 after 8,000. ("7 after 14,000: it learned the drawings by heart" stood here and was wrong. The weights were saved in half precision, one running
+statistic passed 65,504 and became infinite: 8 of that layer's 160 channels silent at 4,000, 60 at 8,000, 112 at 14,000. `boardnet.save` now keeps statistics whole and refuses what is not finite.) Weights are chosen on real
+necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frames, on this Mac only). Asked where the neck is when the old search followed something else (`find.py`), it brought back 5 of the first 8 such reels.
 
 - **Its vote in the numbering** (`find.votes`, `fit_eye.py`): how many frets each frame is from a proposed numbering, one more cue in `number.py`. Necks left out, with the net that had only seen drawings: 41 of 45 right (40 without
   it), and all of the 37 it is sure about (chance over .9). The gain is one neck; what it adds is certainty (sure>.8: 40 instead of 35, all right).
