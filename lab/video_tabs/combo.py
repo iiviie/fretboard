@@ -10,9 +10,9 @@ def small(k):
 def evidence_all(K,ck,tag):
     import torch; from video_tabs import tabnet
     with ProcessPoolExecutor(3) as ex: list(ex.map(small,K))
-    d="mps" if torch.backends.mps.is_available() else "cpu"; net=tabnet.load(ck,d); q=slice(judge.LOW-21,judge.LOW-21+judge.NOTES)
+    d="mps" if torch.backends.mps.is_available() else "cpu"; nets=[tabnet.load(c,d) for c in ck.split(",")]; q=slice(judge.LOW-21,judge.LOW-21+judge.NOTES)
     for k in K:
-        y,sr,r,sp=clip(k); p=tabnet.posteriors(net,y,sr); a=pickle.load(open(DATA/f"judge/threeGF_{k}.pkl","rb")); s=pickle.load(open(DATA/f"judge/d1_{k}.pkl","rb")); T=len(a["p"]["note"]); fit=lambda z:np.pad(np.asarray(z,"float32"),((0,max(0,T-len(z))),(0,0)))[:T]
+        y,sr,r,sp=clip(k); p=[tabnet.posteriors(n,y,sr) for n in nets]; p={q:np.mean([x[q] for x in p],0) for q in ("onset","note")}; a=pickle.load(open(DATA/f"judge/threeGF_{k}.pkl","rb")); s=pickle.load(open(DATA/f"judge/d1_{k}.pkl","rb")); T=len(a["p"]["note"]); fit=lambda z:np.pad(np.asarray(z,"float32"),((0,max(0,T-len(z))),(0,0)))[:T]
         o=dict(a["p"]); o.update(d_on=fit(np.maximum(s["onset"],s["soft"])).astype("float16"),d_n=fit(s["note"]).astype("float16"),t_on=fit(p["onset"][:,q]).astype("float16"),t_n=fit(p["note"][:,q]).astype("float16")); pickle.dump(dict(p=o,ref=a["ref"],span=a["span"]),open(F_(k,tag),"wb"))
 def picks_all(p,c,gap=.06):
     """c: weights of b1, d1, basic-pitch, big ears, TabNet; bar; bar relative to the clip; how much more a sounding pitch must show"""
