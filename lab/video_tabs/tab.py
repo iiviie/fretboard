@@ -62,6 +62,19 @@ def text(ns, width=96, per=None):
     return "\n\n".join(out)
 
 
+def join(heard, n, seen):
+    """what was heard and what was seen -> (notes with string and fret, per guitar; the hand; what each camera says; whether the sound had a say in the strings)"""
+    fresh = lambda: [[dict(x) for x in ns] for _, ns in heard]; finger.W["voice"] = 0.; done, hand, cams = views.fuse(seen, n, fresh()); voiced = any(x.get("voice") is not None for _, ns in heard for x in ns)
+    if voiced:  # what the strings sound like: a light vote where the hand is seen, a stronger one where it is not, tuned to this song by the notes with a hand; without any camera it is all there is
+        onscreen = lambda x: 0 <= int(x["t"] * watch.FPS) < len(hand) and np.isfinite(hand[int(x["t"] * watch.FPS)]).all(); tuned = False
+        for (_, ns), d in zip(heard, done):
+            K = [bool(cams) and onscreen(x) for x in ns]; ok = ears.calibrate(ns, d, K); tuned |= ok
+            for x, k in zip(ns, K): x["voice"] = x["voice"] * (1. if k else 3.3 if ok else 8.)                       # of the weight .15 below
+        finger.W["voice"] = .15; done, hand, cams = views.fuse(seen, n, fresh())
+    done = [finger.tidy(ns) for ns in done]
+    return done, hand, cams, voiced
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("video"); ap.add_argument("name", nargs="?"); ap.add_argument("--guitar"); a = ap.parse_args()
     out = DATA / "tab" / (a.name or Path(a.video).stem); out.mkdir(parents=True, exist_ok=True); t = time.time(); took = {}
@@ -72,14 +85,7 @@ def main():
         heard = clock("pitch", hear, g)
         try: n, seen, lost = eyes.result()
         except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
-    fresh = lambda: [[dict(x) for x in ns] for _, ns in heard]; finger.W["voice"] = 0.; done, hand, cams = views.fuse(seen, n, fresh()); voiced = any(x.get("voice") is not None for _, ns in heard for x in ns)
-    if voiced:  # what the strings sound like: a light vote where the hand is seen, a stronger one where it is not, tuned to this song by the notes with a hand; without any camera it is all there is
-        onscreen = lambda x: 0 <= int(x["t"] * watch.FPS) < len(hand) and np.isfinite(hand[int(x["t"] * watch.FPS)]).all(); tuned = False
-        for (_, ns), d in zip(heard, done):
-            K = [bool(cams) and onscreen(x) for x in ns]; ok = ears.calibrate(ns, d, K); tuned |= ok
-            for x, k in zip(ns, K): x["voice"] = x["voice"] * (1. if k else 3.3 if ok else 8.)                       # of the weight .15 below
-        finger.W["voice"] = .15; done, hand, cams = views.fuse(seen, n, fresh())
-    done = [finger.tidy(ns) for ns in done]
+    done, hand, cams, voiced = join(heard, n, seen)
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "conf") if n.get(k) is not None}
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]

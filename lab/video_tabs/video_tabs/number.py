@@ -20,10 +20,11 @@ def features(d, ns, pic, most=16):
         a, b = v if side > 0 else v[::-1]
         def sits(p): x = lambda n: float(frets.law(p, n)) * up(p); return x(1) <= a * up(p) + 5 and a * up(p) < x(20) and b * up(p) > x(13)   # hand on the neck, picking past the 13th
         C = [c for c in C if sits(c[2])] or C
-    C = C[:most]; lean = frets.profile(d["strip"], True)[1]; ed = frets.edges(d["strip"], lean); near = None if v is None or abs(side) <= .3 else (v[0] if side > 0 else v[1],) * 2; o = []
+    votes = d.get("eye"); early = lambda c: -W["marks"] * c[0] - W["ladder"] * c[1] - W["ends"] * c[3]["ends"] + W["eye"] * eye_off(c[2], votes); C = sorted(C, key=early)[:most]     # only the best of what is known without the hands are looked at further
+    lean = frets.profile(d["strip"], True)[1]; ed = frets.edges(d["strip"], lean); near = None if v is None or abs(side) <= .3 else (v[0] if side > 0 else v[1],) * 2; o = []
     for z, lad, p, i in C:
         h = eye.hand_at(d, p); known = np.mean([not np.isnan(h[min(len(h) - 1, int(n["t"] * watch.FPS))][0]) for n in ns]) if ns else 0.; cost = eye.bill(ns, eye.seer(h))[0] if ns else 0.
-        o.append(dict(law=p, hand=h, marks=z, ladder=lad, ends=i["ends"], any=i["any"], cost=cost, known=known, wood=frets.not_board(d["strip"], p, lean, ed, near) if near else 0., run=i["run"], cells=i["cells"], eye=eye_off(p, d.get("eye"))))
+        o.append(dict(law=p, hand=h, marks=z, ladder=lad, ends=i["ends"], any=i["any"], cost=cost, known=known, wood=frets.not_board(d["strip"], p, lean, ed, near) if near else 0., run=i["run"], cells=i["cells"], eye=eye_off(p, votes)))
     return o
 
 
