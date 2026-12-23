@@ -168,6 +168,14 @@ noise (12 performances). It matters only where no hand is seen: with half of a c
 numbers the frames of a reel together count right on 28 after 4,000 steps, **34 after 8,000, 7 after 14,000**, while the score on drawings only rose: it had begun to learn the drawings by heart. Weights are chosen on real
 necks from now on, with players held out (`real_board.py`, `train_real.py`: 1,900 real frames, on this Mac only). Asked where the neck is when the old search followed something else (`find.py`), it brought back 5 of the first 8 such reels.
 
+- **Its vote in the numbering** (`find.votes`, `fit_eye.py`): how many frets each frame is from a proposed numbering, one more cue in `number.py`. Necks left out, with the net that had only seen drawings: 41 of 45 right (40 without
+  it), and all of the 37 it is sure about (chance over .9). The gain is one neck; what it adds is certainty (sure>.8: 40 instead of 35, all right).
+- **Lessons from real frames**, players held out, before -> after: neck found in .87 -> .90 and .98 -> .99 of frames, count right in .66 -> .70 and .79 -> .86 of them, by all frames of a reel together 15 -> 16 of 22 and
+  17 -> 19 of 21 necks. Both halves gain, but three necks more are within noise: with other frames of the same reels the first half stood at 18 and 18.
+- **Only 16 numberings of a neck are tried with the hands and the notes.** They were picked by dots and wires alone, and once the right one was 22nd of 28. Our own eye now has a say in the picking: right one among them on 45 of
+  45 (44 before), left-out result unchanged at 41.
+- Tried and dropped: letting our own eye propose the ladder of wires itself. The wires alone give the right ladder on 43 of 47 necks, with its proposal on 44; what fails is where the counting starts.
+
 **Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 
 ## References, never mixed up
