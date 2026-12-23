@@ -151,6 +151,23 @@ shows that the notes are real, not how many are right.
   method was sure once. All 5 false necks rejected, which the old method had no check for. (Three strips had no truth to compare with.)
 - What is left: over 57 reels, 11 of 59 strips follow no neck at all, so finding it is now the bigger loss; half covered shark fins, blank boards, very steep views.
 
+**The camera teaches the ear** (`video_tabs/teach.py`, `exp_teach*.py`). On 40 reels with a certain neck, picture and pitch show the string of 1,855 notes (such labels agree with Astra's strings on .97 of 129). The last
+two layers of TabNet's string side learned from them; its notes stay as they were. Six folds, no player or song on both sides:
+
+| right string | before | taught | pitch habit alone, no sound at all |
+|---|---|---|---|
+| held-out reels | .57 | .65 | **.68** |
+| Guitar-TECHS player 3, true strings | .68 | **.72** | .52 |
+| finished tab without any picture, four filmed clips | .37 | **.61** | .57 |
+| finished tab with picture | .80 | .80 | .80 |
+
+Most of the gain on reels is players' habits (which string people use for which pitch), not better hearing: a table without sound does as well there. The sign of real hearing is player 3, where habits mislead; +.03, within
+noise (12 performances). It matters only where no hand is seen: with half of a clip's hand hidden, tab there .53 -> about .61. `twox` was chosen after seeing all columns.
+
+**Our own eye** (`boardnet.py`, `boardsynth.py`, `train_board.py`; 14.7 M parameters): every pixel of a neck gets its fret and its place across, from one frame. Trained on drawn guitars only. On 43 real necks with known
+numbers the frames of a reel together count right on 28 after 4,000 steps, **34 after 8,000, 7 after 14,000**, while the score on drawings only rose: it had begun to learn the drawings by heart. Weights are chosen on real
+necks from now on, with players held out (`real_board.py`, `train_real.py`: 1,900 real frames, on this Mac only). Asked where the neck is when the old search followed something else (`find.py`), it brought back 5 of the first 8 such reels.
+
 **Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 
 ## References, never mixed up
