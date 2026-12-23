@@ -139,6 +139,9 @@ Two independent reviewers went through this round's data and scores; what they c
   pieces notes .878, right string for given notes .93, both .82 (two big ears: .872 and .867, no strings). On another player and guitar (`exp_tabnet.py`) strings .67-.69 (Guitab: .67 amp, .60 mix), distorted .63,
   killshot .83 (Guitab .65), reflections .35 (.14): ahead of Guitab, but part of the .93 is that one guitar's sound, and more steps did not change it.
 - **Sound finds strings.** With the hand's logic added: killshot .94 without any video (hand alone .22-.29), player 3 .66 (`fit_strings.py`).
+- **Brightness was part of it.** 10000 more steps with takes varied by some 8 dB from dark to bright (`train_tab.py --tone 3`): right strings on player 3 .69 -> .74 amp, .67 -> .69 mix,
+  .63 -> .65 distorted, .61 -> .64 and .51 -> .52 on the clips never used for choosing; .93 -> .92 on the guitar it knows. Astra's clips are mixed (zeher_yt .23 -> .35, zeher_ig
+  .33 -> .28). Next: SynthTab's 17 guitars and pickups (`synthtab.py`; 641 of 654 songs have labels within .02 s of the attacks).
 - **Camera and string sound together** (`voice_weight.py`). As it is, string sound helps only where there is no camera (.18 -> .34-.39) and overrules a camera that was right: on bright
   guitars it always errs by one string, to the thinner side. Let each song correct its string sounds by what the camera chose, and it does no harm at a light
   weight (.808 -> .815, within noise) and carries .65 from sound alone: a hand seen for part of a clip is enough to tune the ear for the rest.
