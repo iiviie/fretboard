@@ -4,6 +4,8 @@ The ladder alone cannot say where counting starts (a shift of all numbers only r
 at 3 5 7 9 15 17 19 21, a pair at 12 and 24, so gaps of 2 2 2 3 3 2 2 2. Every start is scored by how well it explains all the cells seen."""
 import cv2, numpy as np
 from . import frets
+DENSE = 4.                                                               # wires closer than this (px on the 1000-wide strip) can't be told apart: they speak neither for nor against a ladder
+STRAY, NARROW = True, (8., 22.)                                           # clear dots beside the line count too; cells of so few px (of 1600) say nothing .. everything about dots
 CW, CH = 40, 144; MARK = {3: 1, 5: 1, 7: 1, 9: 1, 12: 2, 15: 1, 17: 1, 19: 1, 21: 1, 24: 2}; TYPE = np.array([MARK.get(n, 0) for n in range(40)])
 
 
@@ -32,7 +34,7 @@ def guesses(pr, keep=12, step=5):
     x0, x12 = (v.ravel().astype("float32") for v in np.meshgrid(np.arange(-L * .6, L * 1.6, step), np.arange(0, L, step), indexing="ij")); d = np.abs(x12 - x0); ok = (d > .125 * L) & (d < 1.4 * L); x0, x12 = x0[ok], x12[ok]; N = np.arange(0, 21, .5, dtype="float32")
     for c in np.linspace(-.8, 1.5, 16):
         s = 1 - frets.R ** N; k = (s * (1 + c * .5) / (.5 * (1 + c * s))).astype("float32"); x = x0[:, None] + (x12 - x0)[:, None] * k[None]; i = np.where((x >= 0) & (x < L), x, L).astype("int32"); v = f[i]
-        near = np.abs(np.diff(x[:, ::2], axis=1)); see = np.minimum.accumulate(np.pad(near, ((0, 0), (0, 1)), "edge") > 3.5, 1); two = np.repeat(see, 2, 1)[:, :x.shape[1]]; v = v * two      # frets too far away to tell apart don't count, either way
+        near = np.abs(np.diff(x[:, ::2], axis=1)); see = np.minimum.accumulate(np.pad(near, ((0, 0), (0, 1)), "edge") > DENSE - .5, 1); two = np.repeat(see, 2, 1)[:, :x.shape[1]]; v = v * two      # frets too far away to tell apart don't count, either way
         sc = (v[:, ::2].sum(1) - v[:, 1::2].sum(1)) / np.sqrt(np.maximum(((i[:, ::2] < L) & see).sum(1), 9)) * (see.sum(1) > 6)
         for j in np.argpartition(-sc, 30)[:30]: out.append((float(sc[j]), (float(x0[j]), float(x12[j]), float(c))))
     res = []
@@ -51,7 +53,7 @@ def rungs(pk, w, bad):
     wide = np.zeros(L)
     for x, v in zip(pk, w): wide = np.maximum(wide, v * np.exp(-.5 * ((xx - x) / 5.) ** 2))
     def worth(p, raw=raw, first=-12, last=36):
-        n = np.arange(first, last); law_ = lambda q: np.nan_to_num(law(p, q), nan=1e6); x = law_(n); on = (x > 2) & (x < L - 3) & (np.abs(np.gradient(x)) > 4); m = law_(n[:-1] + .5); mo = on[:-1] & on[1:]
+        n = np.arange(first, last); law_ = lambda q: np.nan_to_num(law(p, q), nan=1e6); x = law_(n); on = (x > 2) & (x < L - 3) & (np.abs(np.gradient(x)) > DENSE); m = law_(n[:-1] + .5); mo = on[:-1] & on[1:]
         if on.sum() < 6: return -9., 0
         at = lambda q: np.max([np.interp(q + o, np.arange(L), raw) for o in (-1, 0, 1)], 0); a, b = np.minimum(at(x[on]) / strong, 1), np.minimum(np.interp(m[mo], np.arange(L), raw) / strong, 1)
         # the longest run of rungs that are there: beyond the neck's end there are none, and that is no fault of the ladder
@@ -117,17 +119,17 @@ def start(C, lo=.35, hi=.72):
     one colour; every cell seen speaks for or against a shift."""
     if len(C) < 5: return []
     D = alike(C)
-    B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); I = np.arange(len(n)); best = {}
+    B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); I = np.arange(len(n)); best = {}; see = np.clip((np.array([c[2] for c in C]) - NARROW[0]) / (NARROW[1] - NARROW[0]), .05, 1) if NARROW else np.ones(len(n))
     wide = np.stack([cv2.dilate(B[:, s].astype("float32"), np.ones((1, 9))) for s in (0, 1)])                       # a little off the line is fine
     for s in (0, 1):
-        Z = wide[s]; g = lambda y: Z[I, np.clip((y * CH).astype(int), 0, CH - 1)]
+        stray = np.clip((B[:, s, int(.24 * CH):int(.76 * CH)].max(1) - .72) / .15, 0, 1) * STRAY; Z = wide[s]; g = lambda y: Z[I, np.clip((y * CH).astype(int), 0, CH - 1)]
         for y0, y1 in LINES:
             c = y0 + (y1 - y0) * f; one = g(c)
             for d in (.08, .11, .14, .17, .2, .235, .27):
                 two = np.minimum(g(c - d), g(c + d)); top = np.sort(np.maximum(one, two))[-3]; k = np.clip(.68 / max(top, .3), 1, 1.6); A, P = (np.clip((v * k - lo) / (hi - lo), 0, 1) for v in (one, two))
-                on1, on2, off = 2 * A - 1 - .5 * np.maximum(P - .5, 0), 1.7 * (2 * P - 1) - .7 * np.maximum(A - .4, 0), .5 - 1.5 * np.maximum(A, .8 * P)
+                on1, on2, off = 2 * A - 1 - .5 * np.maximum(P - .5, 0), 1.7 * (2 * P - 1) - .7 * np.maximum(A - .4, 0), .5 - 1.5 * np.maximum(np.maximum(A, .8 * P), stray)
                 for q in range(-n[0], 28 - n[-1]):                       # a rung or two may lie beyond the nut or the board's end
-                    m = n + q; t = TYPE[m]; z = float(np.where((m < 1) | (m > 24), -.4, np.where(t == 1, on1, np.where(t == 2, on2, off))).sum() / len(n) ** .5)
+                    m = n + q; t = TYPE[m]; z = float((see * np.where((m < 1) | (m > 24), -.4, np.where(t == 1, on1, np.where(t == 2, on2, off)))).sum() / see.sum() ** .5)
                     if q not in best or z > best[q][0]: best[q] = (z, q, one, two)
     def any_(q): m = n + q; k = (m >= 1) & (m <= 24); return split(D[np.ix_(k, k)], TYPE[m[k]] > 0)
     return [(z, q, [(int(i), float(u), float(v)) for i, u, v in zip(n, a, b)], any_(q)) for z, q, a, b in sorted(best.values(), key=lambda o: -o[0])]

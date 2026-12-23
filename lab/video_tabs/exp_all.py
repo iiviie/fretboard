@@ -1,13 +1,13 @@
-"""Number the necks from everything known, against the truth.   python exp_all.py [-f] : -f makes the features anew; VOTES="r1_f0 r1_f1" lets our own eye speak (board_votes.py)"""
+"""Number the necks from everything known, against the truth.   python exp_all.py [-f] : -f makes the features anew; VOTES="r1_f0 r1_f1" lets our own eye speak (board_votes.py), SHARP=necks2 takes other straightened pictures (exp_laid.py), OUT=name writes elsewhere"""
 import os,sys,json,pickle,warnings,itertools; os.environ["OMP_NUM_THREADS"]="1"; warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from video_tabs import number; from video_tabs.notes import DATA
 from exp_number import study; from exp_count import off
-N=DATA/"necks"; P=DATA/"judge/number_f.pkl"; B={}
+N=DATA/"necks"; P=DATA/f"judge/{os.environ.get('OUT','number_f')}.pkl"; B={}
 for t in os.environ.get("VOTES","").split(): B.update(pickle.load(open(DATA/f"judge/board_votes_{t}.pkl","rb")))
 def one(k):
     cv2.setNumThreads(1)
-    try: d,ns=study(k,"old"); d["eye"]=B.get(k) or d.get("eye"); return k,number.features(d,ns,cv2.imread(str(N/f"{k}.sharp.png")))
+    try: d,ns=study(k,"old"); d["eye"]=B.get(k) or d.get("eye"); return k,number.features(d,ns,cv2.imread(str(DATA/os.environ.get("SHARP","necks")/f"{k}.sharp.png")))
     except Exception as e: return k,repr(e)
 def judge(T,F,w,show=False):
     good=0

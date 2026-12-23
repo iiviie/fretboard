@@ -2,7 +2,7 @@
 import numpy as np
 from . import count, frets, eye, watch
 W = dict(marks=2.15, any=.05, ladder=6.41, ends=.77, cost=3.68, known=1.72, wood=0., eye=.75); SCALE = 2.5     # learned from 45 necks with known numbers (fit_eye.py)
-NECK = .78; SURE = .9                                                     # below NECK the ladder is no neck at all; from SURE on, all of 34 left-out necks were right
+NECK = .72; SURE = .9                                                     # below NECK the ladder is no neck (47 real ones .77 and up but for two badly followed, false ones .67 at most); from SURE on, all 37 left-out necks were right
 
 
 def eye_off(law, votes, cap=3.):
