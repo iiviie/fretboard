@@ -88,7 +88,8 @@ reel's backing, AAC, the splitter. Notes F:
 | last round's pipeline | .871 | .797 | .716 | .795 |
 | three listeners, both big ears trained on Colab, as dev set them | .892 | .835 | .781 | .836 |
 | the same at the five listeners' bar | .913 | .849 | .794 | .852 |
-| **five listeners, the pipeline as it is now** | .912 | .865 | .810 | **.863** |
+| five listeners | .912 | .865 | .810 | .863 |
+| **lined up in time, a lower bar inside strums: as it is now** (`strum.py`) | .923 | .870 | .820 | **.871** |
 
 Over its 12 pieces a mean carries +-.05 (95 %); paired, .795 -> .836 and .836 -> .863 are solid, differences under .01 are ties. It was read some 36 times; no mix was
 picked by it, but dev calls three and five listeners a tie, so preferring five rests on it. On the other test clips three are as good or better (.850 against .838): five win on
@@ -118,6 +119,10 @@ What each step gave:
   struck again, and cost the exam .864 -> .836 until a reviewer found it. Now chords and steady runs are not asked.
 - **What the labels call missed** (`ghosts.py`, `data/passing.py`), for the held-out player: notes over .2 s are missed 6 %, under .06 s always. 39 % of the short labels in the mix clips are pitches passed through
   in a slide or pickup ghosts; without them F there is .91, not .89 (last round's notes gain .02 the same way). *On the exam it is the opposite*: single notes are missed 4 %, full strums 44 %. **Chords are the weak spot.**
+  - *Why*: a third of the missed strum notes had evidence above .4 and were dropped by a bar set on clips without strums. Lining the listeners up (each may be 2 frames off) and a bar of .4 inside strums brings
+    six-string recall from .55 to .64 on the exam (read once; paired +.010, 95 % -.000 to +.023, most of it on two pieces). "A strum strikes everything that rings", a learned judge and a prior over
+    chord shapes failed on their check halves.
+  - *What is left* is barely heard at all, the low E above all (.69 missed). EGDB, on which the big ears and TabNet learned, leaves low strings of some barre chords unlabelled: to be audited.
 - **Where we and Astra differ** (`adjudicate.py`): a clear strike under 17 of 22 notes only Astra has and 24 of 48 only we have. Leaving out 20 near-repeats, which the test cannot judge, 18 of 28: no reliable difference.
 
 **A language model on top** (`bars.py`, `finish.py`), blind and text only, from bars stacked so that repeats line up:
