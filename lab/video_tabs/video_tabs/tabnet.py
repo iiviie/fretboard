@@ -36,7 +36,7 @@ def chance(x):
 class Front(nn.Module):
     """sound -> [N, windows * harmonics, T, PITCHES * B]: channel h of row p is the spectrum at h times the pitch p"""
     def __init__(s):
-        super().__init__(); s.at = [int(round(12 * B * np.log2(h))) for h in HARM]
+        super().__init__(); s.at = [int(round(12 * B * np.log2(h))) for h in HARM]; s.tone = 1.  # over 1: takes also differ widely in brightness (train_tab.py --tone)
         for i, (w, n) in enumerate(WINS): h = torch.hann_window(w); s.register_buffer(f"w{i}", h / (h.sum() / 2), persistent=False); s.register_buffer(f"m{i}", fbank(n), persistent=False)
     def spectra(s, y):
         o = []
@@ -47,7 +47,7 @@ class Front(nn.Module):
         """aug 0..1: gain (half of the takes up to 20 dB down, like a verse before a loud chorus), a smooth random EQ and a noise floor, the same for all windows and overtones"""
         S = s.spectra(y)
         if aug:
-            n, d = len(y), y.device; u = lambda: torch.rand(n, 1, 1, 1, device=d); S = S + F.interpolate(torch.randn(n, 1, 8, device=d) * .175 * aug, BINS, mode="linear", align_corners=True)[:, :, None] + torch.randn(n, 1, 1, 1, device=d) * .1 * aug - aug * u() * (u() < .5)
+            n, d = len(y), y.device; u = lambda: torch.rand(n, 1, 1, 1, device=d); S = S + F.interpolate(torch.randn(n, 1, 8, device=d) * .175 * aug * s.tone, BINS, mode="linear", align_corners=True)[:, :, None] + (s.tone > 1) * .4 * aug * torch.randn(n, 1, 1, 1, device=d) * torch.linspace(-1, 1, BINS, device=d) + torch.randn(n, 1, 1, 1, device=d) * .1 * aug - aug * u() * (u() < .5)
             S = torch.maximum(S, S.amax((1, 2, 3), keepdim=True) - 4 + 1.7 * aug * u() + torch.randn_like(S) * .1)
         lo, hi = -s.at[0], max(0, s.at[-1] + PITCHES * B - BINS); S = F.pad(S.clamp(min=FLOOR), (lo, hi), value=FLOOR) - FLOOR / 2
         return torch.cat([S[..., lo + a:lo + a + PITCHES * B] for a in s.at], 1)

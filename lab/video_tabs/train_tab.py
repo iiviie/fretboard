@@ -126,7 +126,7 @@ class Guard:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("out"); p.add_argument("steps", type=int); p.add_argument("sets", nargs="+"); p.add_argument("--bs", type=int, default=24); p.add_argument("--sec", type=float, default=8.); p.add_argument("--lr", type=float, default=8e-4); p.add_argument("--every", type=int, default=1000); p.add_argument("--first", type=int, default=300)
-    p.add_argument("--workers", type=int, default=4); p.add_argument("--init"); p.add_argument("--part", default="all", choices=["all", "heads", "strings"]); p.add_argument("--aug", type=float, default=1., help="0 off, 1 as designed"); p.add_argument("--dev", default="egdb", help="egdb, SET:n or none"); p.add_argument("--only", type=int, default=0, help="only the first N takes (overfit test)")
+    p.add_argument("--workers", type=int, default=4); p.add_argument("--init"); p.add_argument("--part", default="all", choices=["all", "heads", "strings"]); p.add_argument("--aug", type=float, default=1., help="0 off, 1 as designed"); p.add_argument("--tone", type=float, default=1., help="how far takes differ in tone; over 1 also bright to dark"); p.add_argument("--dev", default="egdb", help="egdb, SET:n or none"); p.add_argument("--only", type=int, default=0, help="only the first N takes (overfit test)")
     p.add_argument("--dim", type=int, default=320); p.add_argument("--layers", type=int, default=5); p.add_argument("--ch", default="32,80"); p.add_argument("--drop", type=float, default=.1); p.add_argument("--mem", type=float, default=0., help="largest share of the GPU's memory this job may take"); p.add_argument("--device"); a = p.parse_args()
     warnings.filterwarnings("ignore", message=".*lr_scheduler.step.*"); D = a.device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"); torch.manual_seed(int(time.time()) if a.init else 0); torch.set_float32_matmul_precision("high"); torch.backends.cudnn.benchmark = True
     if a.mem: (torch.cuda if D == "cuda" else torch.mps).set_per_process_memory_fraction(a.mem)
@@ -137,6 +137,7 @@ if __name__ == "__main__":
     dl = iter(torch.utils.data.DataLoader(Loader(a.sets, a.sec, a.bs, a.only), batch_size=None, num_workers=a.workers, pin_memory=D == "cuda", **(dict(prefetch_factor=4, persistent_workers=True) if a.workers else {}))); dev = devset(a.dev); print(len(dev), "dev clips", flush=True); out = DATA / "models" / a.out; out.parent.mkdir(parents=True, exist_ok=True); guard = Guard(); L = []; t0 = time.time(); wait = busy = 0.
     if a.init and dev: check(net, dev)
     net.train(); t0 = time.time()
+    net.front.tone = a.tone
     for i in range(1, a.steps + 1):
         t = time.time(); y, *y_ = (z.to(D, non_blocking=True) for z in next(dl)); wait += time.time() - t
         if a.aug: y, *y_ = rest(y, *y_, share=.2 * a.aug)
