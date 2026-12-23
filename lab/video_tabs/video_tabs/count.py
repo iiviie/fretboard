@@ -93,11 +93,15 @@ def blobs(c, w, h):
     return best
 
 
-def odd(C):
-    """[n] how much each cell differs from the cells beside it, whatever the inlay: blocks, fins, birds"""
-    g = np.stack([cv2.resize(cv2.cvtColor(c, cv2.COLOR_BGR2LAB)[int(CH * .27):int(CH * .73), int(CW * .2):int(CW * .8)], (4, 6), interpolation=cv2.INTER_AREA).astype("float32") * np.float32([.5, 1.4, 1.4]) for _, c, _, _ in C]); m = len(g); e = np.zeros(m)
-    for i in range(m): e[i] = min(np.linalg.norm(g[i] - g[j], axis=2).mean() for j in (i - 1, i + 1) if 0 <= j < m)
-    return e
+def alike(C, near=3):
+    """[n, n] how different neighbouring cells look (nan beyond `near`), whatever is drawn in them: blocks, fins, birds"""
+    g = np.stack([cv2.resize(cv2.cvtColor(c, cv2.COLOR_BGR2LAB)[int(CH * .25):int(CH * .75), int(CW * .12):int(CW * .88)], (6, 8), interpolation=cv2.INTER_AREA).astype("float32") * np.float32([.5, 1.4, 1.4]) for _, c, _, _ in C]); m = len(g)
+    D = np.minimum(np.linalg.norm(g[:, None] - g[None], axis=4), 45).mean((2, 3)); i = np.arange(m); far = np.abs(i[:, None] - i[None]); return np.where((far > 0) & (far <= near), D, np.nan)
+
+
+def split(D, mark):
+    """-1..1: marked cells look like each other and unlike the plain ones"""
+    same = mark[:, None] == mark[None]; ok = ~np.isnan(D); a, b = D[ok & same], D[ok & ~same]; return float((b.mean() - a.mean()) / (b.mean() + a.mean() + 3.)) if len(a) > 3 and len(b) > 3 else 0.
 
 
 LINES = [(a, b) for a in np.linspace(.26, .74, 13) for b in np.linspace(.26, .74, 13) if abs(a - b) < .25]
@@ -107,20 +111,20 @@ def start(C, lo=.35, hi=.72):
     """[(score, shift, [(n, dot, pair)])]: number = index + shift. Single dots stand on one line down the neck, pairs evenly on both sides of it, all of
     one colour; every cell seen speaks for or against a shift."""
     if len(C) < 5: return []
-    e = odd(C); e = np.clip(e / (np.median(e) + 2.), 0, 3); e = (e - e.mean()) / (e.std() + .35)
+    D = alike(C)
     B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); I = np.arange(len(n)); best = {}
     wide = np.stack([cv2.dilate(B[:, s].astype("float32"), np.ones((1, 9))) for s in (0, 1)])                       # a little off the line is fine
     for s in (0, 1):
         Z = wide[s]; g = lambda y: Z[I, np.clip((y * CH).astype(int), 0, CH - 1)]
         for y0, y1 in LINES:
             c = y0 + (y1 - y0) * f; one = g(c)
-            for d in (.08, .11, .14, .17, .2):
+            for d in (.08, .11, .14, .17, .2, .235, .27):
                 two = np.minimum(g(c - d), g(c + d)); top = np.sort(np.maximum(one, two))[-3]; k = np.clip(.68 / max(top, .3), 1, 1.6); A, P = (np.clip((v * k - lo) / (hi - lo), 0, 1) for v in (one, two))
                 on1, on2, off = 2 * A - 1 - .5 * np.maximum(P - .5, 0), 1.7 * (2 * P - 1) - .7 * np.maximum(A - .4, 0), .5 - 1.5 * np.maximum(A, .8 * P)
-                for q in range(max(-30, 0 - n[0]), 26 - n[-1]):
-                    t = TYPE[n + q]; z = float(np.where(t == 1, on1, np.where(t == 2, on2, off)).sum() / len(n) ** .5)
+                for q in range(-n[0], 28 - n[-1]):                       # a rung or two may lie beyond the nut or the board's end
+                    m = n + q; t = TYPE[m]; z = float(np.where((m < 1) | (m > 24), -.4, np.where(t == 1, on1, np.where(t == 2, on2, off))).sum() / len(n) ** .5)
                     if q not in best or z > best[q][0]: best[q] = (z, q, one, two)
-    any_ = lambda q: float((e * np.where(TYPE[n + q] > 0, 1, -.7)).sum() / len(n) ** .5)
+    def any_(q): m = n + q; k = (m >= 1) & (m <= 24); return split(D[np.ix_(k, k)], TYPE[m[k]] > 0)
     return [(z, q, [(int(i), float(u), float(v)) for i, u, v in zip(n, a, b)], any_(q)) for z, q, a, b in sorted(best.values(), key=lambda o: -o[0])]
 
 
@@ -139,6 +143,6 @@ def read(pic, near=.3):
         if v < G[0][0] - near: continue
         a, b = ends(p, run)
         for z, s, M, y in start(cells(pic, p, run, lean, ed)):
-            lo, hi = run[0] + s, run[1] + s; e = (.8 * (lo in (0, 1)) - .3 * (lo > 3)) * a + b * END.get(hi, END.get(hi - 1, -1.5))      # the board's own end may pass for one more wire
+            lo, hi = run[0] + s, run[1] + s; e = (.8 * (lo in (0, 1)) - .3 * (lo > 3)) * a + b * END.get(hi, END.get(hi - 1, -.6 if hi > 25 else -1.5))      # the board's own end may pass for one more wire
             out.append((z, v, (*p, float(s)), dict(ends=round(e, 2), any=round(y, 2), run=(lo, hi), cells=[(n + s, round(x, 2), round(y, 2)) for n, x, y in M])))
     return sorted(out, key=lambda o: -(o[0] + 1.5 * o[1]))

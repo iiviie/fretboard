@@ -1,7 +1,7 @@
 """Which fret is which, from everything known: the dots, the ends of the board, the hands, and how well the heard notes can be played there."""
 import numpy as np
 from . import count, frets, eye, watch
-W = dict(marks=1., any=.4, ladder=1., ends=.35, cost=1., known=1.5, wood=.5); NECK = .72; SURE = .8      # below NECK the ladder is no neck at all; from SURE on the best numbering has never been wrong so far
+W = dict(marks=1., any=1., ladder=4., ends=.35, cost=.7, known=1.5, wood=.5); NECK = .72; SURE = .8      # below NECK the ladder is no neck at all; from SURE on the best numbering has never been wrong so far
 
 
 def features(d, ns, pic, most=16):

@@ -18,9 +18,9 @@ def crowd(T, K, s, w=4, a=.35, b=.3):
     return o
 
 
-def lift(p, bar=.5, held=.15, drop=.0, full=2., r=0, free=False, w=W5, ww=4, back=0., hand=0., k=9., a=.35, b=.3, lone=0., held2=.5):
+def lift(p, bar=.5, held=.15, drop=.0, full=2., r=0, free=False, w=W5, ww=4, back=0., hand=0., k=9., a=.35, b=.3, start=1., held2=.5):
     """hand rule: with others the bar falls by up to `drop` and a ringing pitch owes less. back: the same chord elsewhere has this note; hand: a common shape has it"""
-    T, K, s, O, N, P, A = candidates(p, w, r); c = crowd(T, K, s, ww, a, b) if drop or free or back or hand else np.zeros(len(T)); u = np.clip((c - 1) / (full - 1) if full > 1 else c, 0, 1); h = held * (before(N, T, K) > held2) * (1 - u * free)
+    T, K, s, O, N, P, A = candidates(p, w, r); c = crowd(T, K, s, ww, a, b) if drop or free or back or hand else np.zeros(len(T)); u = np.clip((c - start) / max(full - start, 1e-3), 0, 1); h = held * (before(N, T, K) > held2) * (1 - u * free)
     if back: z, q = again(O, T, K); s = s + back * u * np.minimum(q, 1) * np.clip(z - s, 0, .5)
     if hand: s = s + hand * u * np.clip(company(T, K, 1 / (1 + np.exp(-k * (s - bar + drop * u))))[:, 1], -4, 4) / 4
     return pick(T, K, s, bar - drop * u + h)
