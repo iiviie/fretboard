@@ -136,6 +136,9 @@ talking about programming gets .60: read .6 as "knows nothing". A reel with a ha
 **Reels**: two people playing one song, lined up by the band behind them (`bandalign.py`): The Walls .27 of the notes agree against .08 at wrong shifts, Reflections .18 against .02. They play different parts, so this
 shows that the notes are real, not how many are right.
 
+**The neck is numbered wrong more often than hoped.** Of the twelve strongest reels 8 say `frets_unsure`. Two covers of Shinunoga E-Wa by different players agree on 41 notes (.39 against .08 at wrong
+shifts), but one tab lies one string and some five frets below the other in 39 of them. The pictures show both hands well up the neck: the one flagged unsure is wrong, the flag is right. Next: chords, and this.
+
 **Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 
 ## References, never mixed up
