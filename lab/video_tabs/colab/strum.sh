@@ -2,7 +2,7 @@
 # mkdir -p /content/lab && cd /content/lab && tar xzf /content/strum_up.tgz && nohup bash colab/strum.sh > /content/strum.log 2>&1 &
 # started again after a stop it goes on where it was: every shard, every string library and every finished training is kept.
 # ORDER: lessons, then g (the ear with the most weight), and only if g passes its own checks f, t2, t1, t3. What counts as success is in strum_train.py.
-set -u; cd /content/lab; export PYTHONPATH=/content/lab OMP_NUM_THREADS=1; Z=https://zenodo.org/api/records; H=https://huggingface.co/xavriley/midi-transcription-models/resolve/main; D=/root/datasets; N=$(nproc); W=$((N > 4 ? N - 2 : N)); say(){ echo "$(date +%T) $*"; }; S=data/synth; count(){ ls -d $S/$1/*/ 2>/dev/null | wc -l; }
+set -u; cd /content/lab; export PYTHONPATH=/content/lab OMP_NUM_THREADS=1; Z=https://zenodo.org/api/records; H=https://huggingface.co/xavriley/midi-transcription-models/resolve/main; D=/root/datasets; N=$(nproc --all); W=$((N > 4 ? N - 2 : N)); say(){ echo "$(date +%T) $*"; }; S=data/synth; count(){ ls -d $S/$1/*/ 2>/dev/null | wc -l; }
 get(){ mkdir -p "$(dirname "$2")"; for k in 1 2 3 4 5; do [ -f "$2" ] && return; aria2c -q -c -x 4 -s 4 -d "$(dirname "$2")" -o "$(basename "$2").tmp" "$1" && mv "$2.tmp" "$2"; sleep 3; done; say "MISSING $2"; }
 mkdir -p data/models; [ -d up ] && mv -n up/* data/models/ 2>/dev/null; mv -n t?_*.pt data/models/ 2>/dev/null; say "$N processors, $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader)"
 (apt-get install -y -q aria2; pip install -q mido soundfile librosa beartype rotary_embedding_torch einops pyyaml onnxruntime numba; pip install -q -U gdown) > /content/pip.log 2>&1; say tools

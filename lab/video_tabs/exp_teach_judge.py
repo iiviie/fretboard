@@ -58,10 +58,12 @@ if __name__=="__main__":
             for i,te in enumerate(FO):
                 mx=fit_mix([(O[k][J[k]],Qs[k][J[k]],M[k][J[k]]) for k in K if k not in te and J[k]]); print(v,"fold",i,"sound x %.2f, habit x %.2f"%tuple(mx.w))
                 for k in te:
-                    if len(J[k])>=5: Z=mx(O[k],M[k]); add("taught: "+v+", habit and bias weighed",k,pick(Z)); add("taught: "+v+", habit and bias + playability",k,np.array([x["string"] if x["string"] is not None else -1 for x in finger.assign([dict(n,voice=x) for n,x in zip(L[k],level(Z))])]))
+                    if len(J[k])>=5: Z=mx(O[k],M[k]); tuned(add,"taught: "+v+", tuned by this reel's camera",k,O[k],Y[k],J[k]); tuned(add,"taught: "+v+", weighed, tuned by the camera",k,level(Z),Y[k],J[k]); add("taught: "+v+", habit and bias weighed",k,pick(Z)); add("taught: "+v+", habit and bias + playability",k,np.array([x["string"] if x["string"] is not None else -1 for x in finger.assign([dict(n,voice=x) for n,x in zip(L[k],level(Z))])]))
         ks=sorted(R["as it is (t2)"]); base=np.array([R["as it is (t2)"][k][0]/R["as it is (t2)"][k][1] for k in ks]); fold={k:i for i,v in enumerate(FO) for k in v}; rng=np.random.default_rng(0); rows=[]
         for n,o in R.items():
             x=np.array([o[k][0]/o[k][1] for k in ks]); d=x-base; bt=[d[rng.integers(0,len(d),len(d))].mean() for _ in range(4000)]; rows.append((n,["%.3f"%x.mean(),"%.3f"%(sum(o[k][0] for k in ks)/sum(o[k][1] for k in ks)),"%+.3f"%d.mean(),"%+.2f..%+.2f"%tuple(np.percentile(bt,(2.5,97.5))),"%d/%d"%((d>.02).sum(),(d<-.02).sum())]))
+        for a,b in ((x,y) for y in R for x in R if "+ playability" in x and "+ playability" in y and x>y and ("weighed" in y or "taught" in y or "weighed" in x) and "taught" in x):
+            d=np.array([R[a][k][0]/R[a][k][1]-R[b][k][0]/R[b][k][1] for k in ks]); bt=[d[rng.integers(0,len(d),len(d))].mean() for _ in range(4000)]; print("    %s minus %s: %+.3f (95 %% %+.2f..%+.2f)"%(a,b,d.mean(),*np.percentile(bt,(2.5,97.5))))
         print(len(ks),"reels,",sum(R["as it is (t2)"][k][1] for k in ks),"certain labels with a choice"); table(rows,("mean reels","all notes","gain","95 %","better/worse"),"right string on held-out reels"); json.dump(R,open(P/"judge_folds.json","w"))
     else:
         from evaluate import DEV,HG,TEST,group; import exp_film; FILM=("killshot","reflections","zeher_yt","zeher_ig"); vs=sys.argv[2:]; A={"as it is (t2)":plain,**{Path(v).stem:teach.load(v,net) for v in vs}}; Z={}
@@ -69,8 +71,20 @@ if __name__=="__main__":
         K=[k for k in L if k not in NEVER and feats(k)]; X=[]; own=[]                                                             # the simple ways, learned from all taught reels
         for k in K: j=lab(L[k]); v=voice(names(hears(plain,feats(k)[0]),L[k])); X+=[(v[i],L[k][i]["q"],L[k][i]["midi"]) for i in j]; own+=[k]*len(j)
         v,q,m=(np.array(x) for x in zip(*X)); b=fit_bias(v,q,m); pr=fit_prior(q,m); pr=np.log(pr/pr.sum(1,keepdims=True)); A["a bias per string and region"]=lambda x,m:np.where(x>-9,x+b[REG[m]],-9.); A["as it is + pitch habit"]=lambda x,m:np.where(x>-9,x+pr[m],-9.); kk=[(np.array([v[i] for i in range(len(X)) if own[i]==k]),np.array([q[i] for i in range(len(X)) if own[i]==k]),np.array([m[i] for i in range(len(X)) if own[i]==k])) for k in K]; mx=fit_mix(kk); print("sound x %.2f, habit x %.2f"%tuple(mx.w)); np.savez(P/"habit.npz",weights=mx.w,habit=mx.pr,bias=mx.b,region=REG); A["sound, habit and bias weighed"]=lambda x,m:np.where(x>-9,level(mx(x,m)),-9.); H_=dict(np.load(P/"habit.npz")); A["the same as a tool: teach.weighed"]=lambda x,m:np.where(x>-9,teach.weighed(np.maximum(x,np.log(.02)),m,H_),-9.); A["pitch alone, no sound"]=lambda x,m:np.where(x>-9,pr[m],-9.); print(len(K),"taught reels,",len(X),"certain labels")
+        FO=groups(K); hab={}
+        for v in vs:
+            v=Path(v).stem[5:]
+            if not all((P/f"folds/{v}_{i}.pt").exists() for i in range(NF)): continue
+            G=[]
+            for i,te in enumerate(FO):
+                s=teach.load(P/f"folds/{v}_{i}.pt",net)
+                for k in te: j=lab(L[k]); G.append((voice(names(hears(s,feats(k,s.depth)[0]),L[k]))[j],np.array([n["q"] for n in L[k]]).reshape(-1,6)[j],np.array([n["midi"] for n in L[k]])[j]))
+            g=fit_mix(G); print(v,"sound x %.2f, habit x %.2f"%tuple(g.w)); np.savez(P/f"habit_{v}.npz",weights=g.w,habit=g.pr,bias=g.b,region=REG); hab["side_"+v+", habit and bias weighed"]=("side_"+v,dict(np.load(P/f"habit_{v}.npz")))
+        for n,(v,H1) in hab.items(): A[n]=(A[v],lambda x,m,H1=H1:np.where(x>-9,teach.weighed(np.maximum(x,np.log(.02)),m,H1),-9.))
         for n,s in A.items():
-            fix=(lambda x,m:x) if isinstance(s,torch.nn.Module) else s; s=s if isinstance(s,torch.nn.Module) else plain
+            if isinstance(s,tuple): s,two_=s
+            else: two_=None
+            fix=two_ if two_ else (lambda x,m:x) if isinstance(s,torch.nn.Module) else s; s=s if isinstance(s,torch.nn.Module) else plain
             for k in GT+list(FILM):
                 c=feats(k,s.depth)[0]; r=load(DATA/f"ref/{k[:4] if k[:2]=='gt' else k}.json")["notes"]; end=int(c["T"])/tn.FPS-.1; r=[x for x in r if x["t"]<end]; p=hears(s,c); giv=float(np.mean(fix(voice(names(p,r)),np.array([x["midi"] for x in r])).argmax(1)==[x["string"] for x in r]))
                 f=P/f"notes_{k}.json"; nt=json.loads(f.read_text()); S=fix(voice(names(p,nt)),np.array([x["midi"] for x in nt])); ns=[dict(x,voice=v) for x,v in zip(nt,S)]; sp=(r[0]["t"]-.1,min(r[-1]["off"],end)); o=[]

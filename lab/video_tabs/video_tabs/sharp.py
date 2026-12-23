@@ -21,8 +21,9 @@ def ridge(g):
     g = g.astype("float32"); m = cv2.blur(g, (31, 31)); s = np.sqrt(cv2.blur((g - m) ** 2, (61, 61))) + 4; return np.clip((g - m) / s, -3, 3)
 
 
-def stack(F, d, most=36):
-    """(aligned strips [n, H, L, 3], where each is open neck [n, H, L], frame numbers): the sharpest of many moments, laid on the best one"""
+def stack(F, d, most=36, maps=None):
+    """(aligned strips [n, H, L, 3], where each is open neck [n, H, L], frame numbers): the sharpest of many moments, laid on the best one.
+    maps: a dict that gets, per frame, the 3x3 from the common strip to that frame's own"""
     n = min(len(F), len(d["cover"])); lo, hi = int(H * .2), int(H * .8); ok = d["likeness"][:n]; hide = d["cover"][:n].mean(1); cand = np.arange(n)[ok > np.median(ok) - .1]
     parts = [p for p in np.array_split(cand, min(most * 2, len(cand))) if len(p)]; pre = [int(p[np.argmin(hide[p])]) for p in parts]; S = {}; q = []
     for i in pre:
@@ -40,20 +41,24 @@ def stack(F, d, most=36):
             except cv2.error: continue
             K = np.diag([k, k, 1.]); A = np.linalg.inv(K) @ A @ K; c = cv2.perspectiveTransform(np.float32([[[0, H / 2], [L, H / 2], [L / 2, 0], [L / 2, H]]]), A)[0] - np.float32([[0, H / 2], [L, H / 2], [L / 2, 0], [L / 2, H]])
             if r < .3 or np.abs(c).max() > 90: continue
-            out[i] = (r, cv2.warpPerspective(S[i], A, (L, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP))
+            out[i] = (r, cv2.warpPerspective(S[i], A, (L, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP), A)
         if len(out) < 4: break
-        ref = ridge(cv2.cvtColor(np.median(np.stack([v for _, v in out.values()]), 0).astype("uint8"), cv2.COLOR_BGR2GRAY))
-    if len(out) < 4: out = {i: (0., S[i]) for i in use}
-    at = sorted(out); T = np.stack([out[i][1] for i in at]); med = np.median(T, 0); lab = lambda x: cv2.cvtColor(np.clip(x, 0, 255).astype("uint8"), cv2.COLOR_BGR2LAB).astype("float32") * np.float32([.5, 1.6, 1.6])
+        ref = ridge(cv2.cvtColor(np.median(np.stack([v[1] for v in out.values()]), 0).astype("uint8"), cv2.COLOR_BGR2GRAY))
+    if len(out) < 4: out = {i: (0., S[i], np.eye(3)) for i in use}
+    at = sorted(out); T = np.stack([out[i][1] for i in at])
+    if maps is not None: maps.update({i: out[i][2] for i in at})
+    med = np.median(T, 0); lab = lambda x: cv2.cvtColor(np.clip(x, 0, 255).astype("uint8"), cv2.COLOR_BGR2LAB).astype("float32") * np.float32([.5, 1.6, 1.6])
     b = lab(med); D = np.stack([cv2.GaussianBlur(np.linalg.norm(lab(x) - b, axis=2), (0, 0), 4) for x in T]); return T, D < 14, np.array(at), np.array([out[i][0] for i in at])
 
 
-def picture(T, O, like=None):
+def picture(T, O, like=None, maps=None):
     """the open neck, pixel by pixel from the frames where it shows; like: the study's strip, on which the result is laid"""
     M = np.ma.array(T, mask=np.repeat(~O[..., None], 3, 3)); m = np.ma.median(M, 0); P = np.where(np.ma.getmaskarray(m), np.median(T, 0), m.filled(0)).astype("uint8")
     if like is not None:
         try:
             r, A = cv2.findTransformECC(ridge(cv2.cvtColor(cv2.resize(like, (L, H), interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2GRAY)), ridge(cv2.cvtColor(P, cv2.COLOR_BGR2GRAY)), np.eye(2, 3, dtype="float32"), cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-4), None, 5)
-            if r > .5 and np.abs(A[:, 2]).max() < 60: P = cv2.warpAffine(P, A, (L, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP)
+            if r > .5 and np.abs(A[:, 2]).max() < 60:
+                P = cv2.warpAffine(P, A, (L, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP)
+                if maps is not None: maps["like"] = np.vstack([A, [0, 0, 1]])
         except cv2.error: pass
     return P

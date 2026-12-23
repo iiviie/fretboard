@@ -1,6 +1,6 @@
 """Teach TabNet's string side with strings the camera saw, and judge it on reels, players and songs it never learned from.
 python exp_teach.py folds VARIANT MIN      each fold taught on the others (resumable) -> data/teach/folds/<variant>_<fold>.pt and .json
-python exp_teach.py final VARIANT          all reels but NEVER, for as many steps as the folds wanted -> data/teach/side_<variant>.pt
+python exp_teach.py final VARIANT [SEED...]        all reels but NEVER, for as many steps as the folds wanted -> data/teach/side_<variant>.pt
 variants: head (string and pick heads), one (and the last attention layer), two (and the last two); x at the end: without old material"""
 import os,sys,json,time,zlib,warnings; warnings.simplefilter("ignore"); import numpy as np,torch,torch.nn.functional as F
 from video_tabs import tabnet as tn,teach; from video_tabs.notes import *
@@ -125,4 +125,5 @@ if __name__=="__main__":
             if time.time()>end: print("time is up"); sys.exit(0)
             t=time.time(); va=FO[(i+1)%NF]; tr=[k for j,v in enumerate(FO) if j not in (i,(i+1)%NF) for k in v]; side,H,step=teach_one(net,L,tr,va,var,600); o,l=right(side,te,L); o0,l0=right(plain,te,L); teach.save(side,P/f"folds/{var}_{i}.pt",step=step); f.write_text(json.dumps(dict(step=step,history=H,after=o,before=o0,loss=(l0,l)))); print(var,i,"step",step,"loss %.3f -> %.3f"%(l0,l),"right, mean of reels %.3f -> %.3f, of notes %.3f -> %.3f"%(share(o0)[0],share(o)[0],share(o0)[1],share(o)[1]),"%.0f s"%(time.time()-t),H,flush=True)
     else:
-        var=sys.argv[2]; st=[json.loads((P/f"folds/{var}_{i}.json").read_text())["step"] for i in range(NF)]; n=int(np.median(st)); print("steps wanted",st,"->",n); side,_,_=teach_one(net,L,K,[],var,max(n,1)); teach.save(side,P/f"side_{var}.pt",step=n,reels=K); print("saved",P/f"side_{var}.pt",len(K),"reels")
+        var=sys.argv[2]; st=[json.loads((P/f"folds/{var}_{i}.json").read_text())["step"] for i in range(NF)]; n=int(np.median(st)); print("steps wanted",st,"->",n)
+        for z in [int(x) for x in sys.argv[3:] if x.isdigit()] or [0]: side,_,_=teach_one(net,L,K,[],var,max(n,1),seed=z); f=P/f"side_{var}{f'_s{z}' if z else ''}.pt"; teach.save(side,f,step=n,reels=K,seed=z); print("saved",f,len(K),"reels",flush=True)
