@@ -35,3 +35,17 @@ def reference(F, sc, many=16, n=None):
     if not L: return None
     vote = [b.score * sum(z.score * alike(l, m, size) for _, z, m in L) for _, b, l in L]; i, b, l = L[int(np.argmax(vote))]; p = l[3] * sc; c = (p[0] + p[-1]) / 2; d = p[-1] - p[0]; t = float(np.arctan2(d[1], d[0])); t = (t + np.pi / 2) % np.pi - np.pi / 2
     u = np.array([np.cos(t), np.sin(t)]); return i, (float(b.score), c, t, max(4., l[2] * sc), 0., np.sort((p - c) @ u))
+
+
+def votes(F, d, many=12, n=None):
+    """[(frame, score, places along the study's strip, the fret our eye sees at each)] from the frames where the neck lies most open"""
+    n = n or net(); C, W, L = d["cut"], d["W"], d["cut"]["L"]; k = min(len(F), len(d["likeness"])); q = d["likeness"][:k]; ok = np.flatnonzero(q >= np.median(q) - .03); hide = d["cover"][:k].mean(1); out = []; h, w = F.shape[1:3]; x = np.linspace(.03, .97, 40) * L; j = x.astype(int)
+    for part in np.array_split(ok, min(many, len(ok))):
+        i = int(part[np.argmin(hide[part])]); b = bn.look(n, F[i]); y = np.full(len(x), W / 2.)
+        if b is None: continue
+        for top, bot in reversed(C["bent"]): y = top[j] + (y / W - .2) / .6 * (bot[j] - top[j])
+        p = np.diag([C["fx"], C["fx"], 1]) @ C["M"][i] @ C["A"] @ np.stack([x, y, np.ones_like(x)]); p = (p[:2] / p[2]).T; inn = (p[:, 0] > 0) & (p[:, 0] < w) & (p[:, 1] > 0) & (p[:, 1] < h)
+        if inn.sum() < 8: continue
+        f = b.fret(p[inn]); good = (f[:, 0] > -.5) & (f[:, 0] < 22) & (np.abs(f[:, 1] - .5) < .75)
+        if good.sum() >= 5: out.append((i, b.score, x[inn][good], f[good, 0]))
+    return out

@@ -58,8 +58,8 @@ if __name__=="__main__":
     if a.what=="test": test(bn.load(a.init,D),[k for k,s in side.items() if a.rest[0] in ("all",str(s))],a.frames); sys.exit()
     out,fold=Path(a.rest[0]),a.rest[1]; steps=int(a.rest[2]) if len(a.rest)>2 else 2000; keys=[k for k,s in side.items() if fold=="all" or str(s)!=fold]; last=Path(f"{out}_last.pt"); t0=time.time(); torch.manual_seed(0); net=bn.load(a.init,D).eval()       # eval: the statistics of its normalisation layers stay as they are
     for q in net.parameters(): q.requires_grad_(True)
-    body=[q for k,q in net.named_parameters() if k.startswith("body.")]; rest=[q for k,q in net.named_parameters() if not k.startswith("body.")]; opt=torch.optim.AdamW([dict(params=body,lr=a.lr*.4),dict(params=rest,lr=a.lr)],weight_decay=.01); sch=torch.optim.lr_scheduler.LambdaLR(opt,lambda i:min(1,(i+1)/100)*max(.03,.5*(1+np.cos(np.pi*min(1,i/steps))))); start=0; ema={k:v.detach().clone() for k,v in net.state_dict().items()}
-    if last.exists(): z=torch.load(last,map_location=D,weights_only=True); net.load_state_dict(z["net"]); ema=z["ema"]; opt.load_state_dict(z["opt"]); sch.load_state_dict(z["sch"]); start=z["step"]
+    body=[q for k,q in net.named_parameters() if k.startswith("body.")]; rest=[q for k,q in net.named_parameters() if not k.startswith("body.")]; opt=torch.optim.AdamW([dict(params=body,lr=a.lr*.4),dict(params=rest,lr=a.lr)],weight_decay=.01); sch=torch.optim.lr_scheduler.LambdaLR(opt,lambda i:float(min(1,(i+1)/100)*max(.03,.5*(1+np.cos(np.pi*min(1,i/steps)))))); start=0; ema={k:v.detach().clone() for k,v in net.state_dict().items()}
+    if last.exists(): z=torch.load(last,map_location=D,weights_only=False); net.load_state_dict(z["net"]); ema=z["ema"]; opt.load_state_dict(z["opt"]); sch.load_state_dict(z["sch"]); start=z["step"]
     R=[Real(keys,(start,i)) for i in range(2)]; q=queue.Queue(12); half=max(1,round(a.bs*.6))
     def feed(r):
         while True: b=[r.sample() for _ in range(half)]; q.put((torch.from_numpy(np.stack([x for x,_ in b])),torch.from_numpy(np.stack([l for _,l in b]))))

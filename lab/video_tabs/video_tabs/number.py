@@ -1,8 +1,15 @@
 """Which fret is which, from everything known: the dots, the ends of the board, the hands, and how well the heard notes can be played there."""
 import numpy as np
 from . import count, frets, eye, watch
-W = dict(marks=1.88, any=.34, ladder=6.64, ends=.4, cost=1.6, known=1.7, wood=0.); SCALE = 2.5     # learned from 45 necks with known numbers (fit_number.py)
+W = dict(marks=2.15, any=.05, ladder=6.41, ends=.77, cost=3.68, known=1.72, wood=0., eye=.75); SCALE = 2.5     # learned from 45 necks with known numbers (fit_eye.py)
 NECK = .78; SURE = .9                                                     # below NECK the ladder is no neck at all; from SURE on, all of 34 left-out necks were right
+
+
+def eye_off(law, votes, cap=3.):
+    """how many frets our own eye's frames (find.votes) are from this numbering, on average"""
+    e = []; n = np.arange(-4, 32); X = count.law(law, n); g = np.isfinite(X); o = np.argsort(X[g])
+    for _, _, x, q in votes or []: e.append(min(cap, abs(float(np.median(q - np.interp(x, X[g][o], n[g][o]))))))
+    return float(np.mean(e)) if e else cap / 2
 
 
 def features(d, ns, pic, most=16):
@@ -16,11 +23,11 @@ def features(d, ns, pic, most=16):
     C = C[:most]; lean = frets.profile(d["strip"], True)[1]; ed = frets.edges(d["strip"], lean); near = None if v is None or abs(side) <= .3 else (v[0] if side > 0 else v[1],) * 2; o = []
     for z, lad, p, i in C:
         h = eye.hand_at(d, p); known = np.mean([not np.isnan(h[min(len(h) - 1, int(n["t"] * watch.FPS))][0]) for n in ns]) if ns else 0.; cost = eye.bill(ns, eye.seer(h))[0] if ns else 0.
-        o.append(dict(law=p, hand=h, marks=z, ladder=lad, ends=i["ends"], any=i["any"], cost=cost, known=known, wood=frets.not_board(d["strip"], p, lean, ed, near) if near else 0., run=i["run"], cells=i["cells"]))
+        o.append(dict(law=p, hand=h, marks=z, ladder=lad, ends=i["ends"], any=i["any"], cost=cost, known=known, wood=frets.not_board(d["strip"], p, lean, ed, near) if near else 0., run=i["run"], cells=i["cells"], eye=eye_off(p, d.get("eye"))))
     return o
 
 
-def total(f, w=W): return w["cost"] * f["cost"] + w["known"] * (1 - f["known"]) + w["wood"] * f["wood"] - w["marks"] * f["marks"] - w["ladder"] * f["ladder"] - w["ends"] * f["ends"] - w["any"] * f["any"]
+def total(f, w=W): return w["cost"] * f["cost"] + w["known"] * (1 - f["known"]) + w["wood"] * f["wood"] - w["marks"] * f["marks"] - w["ladder"] * f["ladder"] - w["ends"] * f["ends"] - w["any"] * f["any"] + w.get("eye", 0.) * f.get("eye", 1.5)
 
 
 def chances(totals):

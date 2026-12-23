@@ -44,6 +44,7 @@ def look(F, raw=None):
                     d2, q2 = study(f, H, r, ref)
                     if d is None or q2 > q: d, q = d2, q2; d["found"] = "board net"
             if d is None: raise why
+            if find.net() is not None: d["eye"] = find.votes(f if r is None else r, d)
             out.append((idx, d))
         except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
     return out, lost
