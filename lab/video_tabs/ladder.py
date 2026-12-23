@@ -28,7 +28,9 @@ def ears(K,w,suf):
         pickle.dump(dict(p=dict(p,go=O[i][:,q].astype("float16"),gn=G["note"][i][:,q].astype("float16")),ref=r,span=sp),open(f,"wb"))
 def picks(p,c,gap=.06):
     """c: weights of ear, basic-pitch, big; gain of big; bar; bar relative to the clip's own sure notes; how much more a sounding pitch must show"""
-    a,b,g,gain,bar,rel,held=c; O=gaussian_filter1d(a*np.maximum(p["onset"],p["soft"])+b*p["bo"]+g*np.minimum(1,gain*p["go"]),.6,axis=0); N=a*p["note"]+b*p["bn"]+g*p["gn"]; M=maximum_filter1d(O,2*int(gap*judge.FPS)+1,axis=0); T,P=np.nonzero((O>=.12)&(O>=M)); s=O[T,P]; q=s[s>.25]
+    a,b,g,gain,bar,rel,held,*both=c; A=np.maximum(p["onset"],p["soft"]); O=a*A+b*p["bo"]+g*np.minimum(1,gain*p["go"])
+    if both and both[0]: O=np.maximum(O,both[0]*np.minimum(A,p["bo"]))  # two small ears that agree are not outvoted
+    O=gaussian_filter1d(O,.6,axis=0); N=a*p["note"]+b*p["bn"]+g*p["gn"]; M=maximum_filter1d(O,2*int(gap*judge.FPS)+1,axis=0); T,P=np.nonzero((O>=.12)&(O>=M)); s=O[T,P]; q=s[s>.25]
     if rel and len(q): bar=min(bar,rel*np.percentile(q,75))
     o=[]
     for t,m,x in zip(T,P,s):
