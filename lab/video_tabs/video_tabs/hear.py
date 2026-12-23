@@ -33,12 +33,16 @@ def evidence(y, sr, weights, tab=None):
 
 
 def _tab(path, y, sr):
-    """what our own model hears: notes, and the string and fret of each"""
+    """what our own model hears: notes, and the string and fret of each. Versions beside it (tab_*.pt) have a say in the notes, not in the strings:
+    their mean hears notes better, but the one trained on every brightness knows strings best"""
+    from pathlib import Path
     from . import tabnet
     import torch
-    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
-    if ("tab", path) not in _nets: _nets["tab", path] = tabnet.load(path, d)
-    return tabnet.posteriors(_nets["tab", path], y, sr)
+    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"; P = []
+    for q in [str(path)] + sorted(map(str, Path(path).parent.glob(Path(path).stem + "_*.pt"))):
+        if ("tab", q) not in _nets: _nets["tab", q] = tabnet.load(q, d)
+        P.append(tabnet.posteriors(_nets["tab", q], y, sr))
+    return dict(P[0], onset=np.mean([p["onset"] for p in P], 0), note=np.mean([p["note"] for p in P], 0))
 
 
 def weigh(p, mix=None, floor=.15, rings=.2, gap=.06):
