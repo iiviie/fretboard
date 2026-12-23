@@ -1,7 +1,8 @@
-"""More guitars for the strum lessons.   python fetch_guitars.py egfx | egfx-some | idmt
+"""More guitars for the strum lessons.   python fetch_guitars.py egfx | egfx-some | idmt | idmt2
 egfx: EGFxSet's clean notes (Pedroza et al. 2022, CC BY 4.0): a Stratocaster, every string and fret, five pickup settings. For training.
       egfx-some: two settings up to fret 12, read out of the archive (90 MB of 431), for trying things on the Mac.
 idmt: IDMT-SMT-Guitar's dataset1 (Kehling et al. 2014, CC BY-NC-ND 4.0): single notes and real barre chords of two other guitars, every note labelled.
+idmt2: its dataset2 and 3 (400 MB): bends, slides, vibrato, dead notes and harmonics, each marked, on three guitars. For setting and testing exp_bend.py's few limits.
       Only for testing: nothing may be trained on it. Read piece by piece out of the archive (90 MB of 1.3 GB)."""
 import io, os, sys, time, zipfile, urllib.request
 from pathlib import Path
@@ -26,9 +27,9 @@ class Remote(io.RawIOBase):
         raise OSError("no answer")
 
 
-def idmt():
+def idmt(part="/dataset1/"):
     o = (D / "idmt-guitar").resolve(); z = zipfile.ZipFile(io.BufferedReader(Remote(Z % (7544110, "IDMT-SMT-GUITAR_V2.zip")), 1 << 20)); n = 0
-    for x in sorted((x for x in z.infolist() if "/dataset1/" in x.filename and x.filename.endswith((".wav", ".xml", ".csv", ".txt"))), key=lambda x: x.header_offset):
+    for x in sorted((x for x in z.infolist() if part in x.filename and x.filename.endswith((".wav", ".xml", ".csv", ".txt"))), key=lambda x: x.header_offset):
         p = (o / x.filename.split("/", 1)[1]).resolve(); assert o in p.parents
         if not p.exists() or p.stat().st_size != x.file_size: p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(z.read(x))
         n += 1
@@ -54,4 +55,4 @@ def some():
 
 
 if __name__ == "__main__":
-    for a in sys.argv[1:]: {"idmt": idmt, "egfx": egfx, "egfx-some": some}[a]()
+    for a in sys.argv[1:]: {"idmt": idmt, "idmt2": lambda: (idmt("/dataset2/"), idmt("/dataset3/")), "egfx": egfx, "egfx-some": some}[a]()

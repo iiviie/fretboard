@@ -59,15 +59,18 @@ def text(ns, width=96, per=None):
     return "\n\n".join(out)
 
 
+VOICE = .4      # the say of a string's sound. Recordings with true strings, player 3 and EGDB held out, simulated hand: right string .78 .80 .78 .92 at .15, .80 .81 .80 .95 at .4, best near .6; the four filmed clips are flat from .15 to .6 (.816-.810), and on reels the sound is less reliable
+
+
 def join(heard, n, seen):
     """what was heard and what was seen -> (notes with string and fret, per guitar; the hand; what each camera says; whether the sound had a say in the strings)"""
     fresh = lambda: [[dict(x) for x in ns] for _, ns in heard]; finger.W["voice"] = 0.; done, hand, cams = views.fuse(seen, n, fresh()); voiced = any(x.get("voice") is not None for _, ns in heard for x in ns)
-    if voiced:  # what the strings sound like: a light vote where the hand is seen, a stronger one where it is not, tuned to this song by the notes with a hand; without any camera it is all there is
+    if voiced:  # what the strings sound like has a vote (its weight: exp_voice.py, on recordings with known strings), tuned to this song by the notes with a hand; without any camera it is all there is, and counts double
         onscreen = lambda x: 0 <= int(x["t"] * watch.FPS) < len(hand) and np.isfinite(hand[int(x["t"] * watch.FPS)]).all(); tuned = False
         for (_, ns), d in zip(heard, done):
             K = [bool(cams) and onscreen(x) for x in ns]; ok = ears.calibrate(ns, d, K); tuned |= ok
-            for x, k in zip(ns, K): x["voice"] = x["voice"] * (1. if k else 3.3 if ok else 8.)                       # of the weight .15 below
-        finger.W["voice"] = .15; eyes = eye.seer(hand) if any(not c.get("no_neck") for c in cams) else None; done = [finger.assign(ns, eyes) for ns in fresh()]     # the neck keeps the numbers it got without the strings' sound: that was fitted to them
+            for x, k in zip(ns, K): x["voice"] = x["voice"] * (1. if k or ok else 2.)                               # of the weight VOICE below
+        finger.W["voice"] = VOICE; eyes = eye.seer(hand) if any(not c.get("no_neck") for c in cams) else None; done = [finger.assign(ns, eyes) for ns in fresh()]     # the neck keeps the numbers it got without the strings' sound: that was fitted to them
     done = [finger.tidy(ns) for ns in done]
     return done, hand, cams, voiced
 

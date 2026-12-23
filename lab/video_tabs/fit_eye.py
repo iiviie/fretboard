@@ -1,7 +1,7 @@
 """Does the board net's vote help to number necks? As fit_number.py, with one more cue.   python fit_eye.py TAG..."""
-import sys,json,pickle,numpy as np; from scipy.optimize import minimize
+import os,sys,json,pickle,numpy as np; from scipy.optimize import minimize
 from video_tabs import number,count; from video_tabs.notes import DATA; from exp_count import off
-N=("marks","any","ladder","ends","cost","known","wood"); T=json.loads((DATA/"necks/truth.json").read_text()); F=pickle.load(open(DATA/"judge/number_f.pkl","rb")); B={}
+N=("marks","any","ladder","ends","cost","known","wood"); T=json.loads((DATA/"necks/truth.json").read_text()); F=pickle.load(open(DATA/f"judge/{os.environ.get('IN','number_f')}.pkl","rb")); B={}
 for t in sys.argv[1:]: B.update(pickle.load(open(DATA/f"judge/board_votes_{t}.pkl","rb")))
 def eye(law,V):
     """how far, in frets, the net's frames are from this numbering: each frame's middle error, capped"""
