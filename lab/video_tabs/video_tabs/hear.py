@@ -72,7 +72,7 @@ def transcribe(y, sr, weights, tab=None):
         n, m = c[i], c[i]["midi"] - judge.LOW; e = n["f"] + 3; stop = min([f for f in by[n["midi"]] if f > n["f"]], default=T)
         while e < stop and N[e, m] > .28: e += 1
         q = slice(max(0, n["f"] - 3), n["f"] + 4); soft = p["soft"][q, m].max() > p["onset"][q, m].max(); out.append(dict(t=n["t"], off=e / judge.FPS, e=e, midi=n["midi"], conf=float(z[i]), how="legato" if soft and p["go"][q, m].max() < .5 else "pick"))
-    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); ns = ear.how(sorted(out, key=lambda n: n["t"]), p)
+    info.update(expect=float(2 * z[K].sum() / (len(K) + z.sum() + 1e-9)) if len(K) else 0.); ns = ear.how(sorted(out, key=lambda n: n["t"]), p, repitch=False)
     if tab is not None: voices(ns, y, sr, tab, p["tab"])
     return ns, c, info
 
@@ -86,11 +86,11 @@ def voices(notes, y, sr, path, heard=None):
     return notes
 
 
-def calibrate(notes, seen, l2=.02):
+def calibrate(notes, seen, known=None, l2=.02):
     """One correction per string, so that this song's string sounds agree with the strings the camera chose: a bright guitar makes every string
-    sound like the next thinner one. Changes `voice` in place."""
+    sound like the next thinner one. known: for which notes the hand was really on screen. Changes `voice` in place."""
     from scipy.optimize import minimize
-    P = [(n["voice"], q["string"]) for n, q in zip(notes, seen) if n.get("voice") is not None and q.get("string") is not None]
+    P = [(n["voice"], q["string"]) for i, (n, q) in enumerate(zip(notes, seen)) if n.get("voice") is not None and q.get("string") is not None and (known is None or known[i])]
     if len(P) < 12: return False
     V = np.stack([v for v, _ in P]); s = np.array([x for _, x in P]); V = np.where(V > np.log(.0201), V, -9.)
     def f(b): z = V + b; z = z - z.max(1, keepdims=True); return float((np.log(np.exp(z).sum(1)) - z[np.arange(len(s)), s]).mean() + l2 * (b ** 2).sum())

@@ -104,7 +104,7 @@ def tuning(C):
     return float(np.angle(np.exp(2j * np.pi * (k - 1) / B).mean()) / (2 * np.pi)) if len(t) > 50 else 0.0
 
 
-def how(notes, p, bend=.5):
+def how(notes, p, bend=.5, repitch=True):
     """Name each note's articulation: pick, hammer, pull, slide or bend (midi = the fret held, peak = highest pitch reached)."""
     if "contour" not in p: return notes
     C = np.asarray(p["contour"], "float32"); tn = tuning(C); out = []
@@ -114,7 +114,7 @@ def how(notes, p, bend=.5):
         if "bend" in p:
             # a fast bend is first heard a fret or two high; on the way back the bend output lights up on the fret really held
             z2 = min(e + int(.12 * FPS), len(C))
-            for b in (m - 1, m - 2):
+            for b in (m - 1, m - 2) if repitch else ():  # only when this ear alone chose the pitch
                 if b < LOW: break
                 r = b - LOW; q = np.flatnonzero(p["bend"][a + 2:z2, r] > bend)
                 if len(q) >= 3 and max(p["onset"][a + 3:a + 3 + q[-1], r].max(initial=0), p["soft"][a + 3:a + 3 + q[-1], r].max(initial=0)) < .5:

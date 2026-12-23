@@ -18,11 +18,11 @@ def rises(y,sr,r,n=2048):
 
 def really(y, sr, notes, need=6., sure=.8, run=4):
     """drop repeats of a pitch that was still ringing when the sound shows no strike; not asked of notes believed over `sure`, nor in a steady run of
-    one note (fast muted picking hides the jump). notes: t, midi, conf (belief), ring (how clearly the pitch sounded just before)"""
+    one note (fast muted picking hides the jump), nor in a chord (a chord struck again while it rings hardly jumps: it cost .03 on the exam). notes: t, midi, conf (belief), ring (how clearly the pitch sounded just before)"""
     last = {}; ask = []; T = {}
     for i, n in enumerate(notes):
         if n["ring"] > .4 and n["t"] - last.get(n["midi"], -9) < 1.5 and n["conf"] < sure: ask.append(i)
         last[n["midi"]] = n["t"]; T.setdefault(n["midi"], []).append(n["t"])
-    ask = [i for i in ask if sum(0 < abs(t - notes[i]["t"]) < .6 for t in T[notes[i]["midi"]]) < run]
+    A = np.array([n["t"] for n in notes]); ask = [i for i in ask if sum(0 < abs(t - notes[i]["t"]) < .6 for t in T[notes[i]["midi"]]) < run and (np.abs(A - notes[i]["t"]) < .05).sum() < 2]
     if not ask: return notes
     v = rises(y, sr, [notes[i] for i in ask])[:, 0]; bad = {i for i, x in zip(ask, v) if x < need}; return [n for i, n in enumerate(notes) if i not in bad]

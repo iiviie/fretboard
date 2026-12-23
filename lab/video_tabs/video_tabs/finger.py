@@ -15,7 +15,7 @@ def assign(ns, see=None, nfret=22, w=None, full=False):
     P = np.arange(1, nfret - 2)                       # index-finger fret
     groups = []                                       # notes starting together are a chord
     for i, n in enumerate(ns):
-        if groups and n["t"] - ns[groups[-1][0]]["t"] < .03: groups[-1].append(i)
+        if groups and n["t"] - ns[groups[-1][0]]["t"] < .05: groups[-1].append(i)
         else: groups.append([i])
     D, back, choice = None, [], []
     prev_t = None
@@ -66,3 +66,16 @@ def assign(ns, see=None, nfret=22, w=None, full=False):
             else: out[i].update(string=None, fret=None)
         if back[k]: pa, qa = back[k]; p0 = pa[p, b]; p, b = p0, qa[p0, b]
     return (out, total) if full else out
+
+
+def tidy(ns):
+    """slurs as they can be played: only from a note just before on the same string, named by its direction; no slide from or to an open string"""
+    last = {}; out = []
+    for n in sorted(ns, key=lambda n: n["t"]):
+        n = dict(n); s = n.get("string"); q = last.get(s)
+        if s is not None and n.get("how") in ("hammer", "pull", "slide"):
+            if q is None or q["fret"] is None or n["t"] - max(q["t"], min(q.get("off", q["t"]), n["t"])) > .12 or n["t"] - q["t"] > 2. or q["fret"] == n["fret"]: n["how"] = "pick"
+            elif n["how"] != "slide" or 0 in (q["fret"], n["fret"]): n["how"] = "hammer" if n["fret"] > q["fret"] else "pull"
+        if s is not None: last[s] = n
+        out.append(n)
+    return out
