@@ -141,8 +141,10 @@ shows that the notes are real, not how many are right.
 - Last round's numbering: 11 of 15 on the first batch, 6 of 9 on the second; right answers had margins down to .01, so `frets_unsure` said little. (An earlier version of this text took Shinunoga E-Wa for a hand
   position five frets low. It was two.) On 5 of 28 it followed something that is no neck: a caption, a striped curtain, lanterns, knitwear. It trusted all of them.
 - The inlay dots were always there. Averaging loosely aligned frames smeared them; laid exactly on each other first (`sharp.py`), they are plain to see, and `count.py` reads them.
-- `number.py` weighs dots, inlays of any shape, the ends of the board, the hands and the playability of the notes. First batch (tuned on) 14 of 15, second batch, seen for the first time, **7 of 9**; each time
-  it was sure (margin .8) it was right, and every false neck fell below the ladder bar. What is left: shark fins half covered, no inlays at all, very steep views.
+- `number.py` weighs dots, inlays of any shape, the ends of the board, the hands and the playability of the notes. 14 of 15 on the first batch (tuned on), 7 of 9 on the second.
+- **Blind test** (`freeze.py`, `score_frozen.py`): predictions for 30 more necks were written down before anybody read the true numbers. New 19 of 22, old 17 of 22. **Sure on 15 (margin .8), all 15 right**; the old
+  method was sure once. All 5 false necks rejected, which the old method had no check for. (Three strips had no truth to compare with.)
+- What is left: over 57 reels, 11 of 59 strips follow no neck at all, so finding it is now the bigger loss; half covered shark fins, blank boards, very steep views.
 
 **Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 

@@ -4,7 +4,7 @@ import os; os.environ["OMP_NUM_THREADS"] = "1"
 import sys, pickle, hashlib, inspect, warnings; warnings.simplefilter("ignore"); import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from exp_strum import load, strums, count, base, KIND, grp, D_, R_, O; from video_tabs import strum, judge; from video_tabs.notes import DATA, score
+from exp_strum import f1, load, strums, count, base, KIND, grp, D_, R_, O; from video_tabs import strum, judge; from video_tabs.notes import DATA, score
 R2 = 2; VER = hashlib.md5((inspect.getsource(strum.describe) + inspect.getsource(strum.candidates) + inspect.getsource(strum.again) + inspect.getsource(strum.fits) + inspect.getsource(strum.events) + str(R2)).encode()).hexdigest()[:8]
 kind = lambda k: KIND(k) if k[:2] == "ed" else grp(k)
 piece = lambda k: k[:5] if k[:2] == "ed" else k[:4]
@@ -44,8 +44,12 @@ def notes(d, q, bar=.5): return [dict(t=d["T"][i] / judge.FPS, midi=int(d["K"][i
 def line(nm, S, f, only=None):
     """S: tables; f(table) -> notes"""
     G = {}; C = np.zeros((7, 4), int)
-    for d in S: n = f(d); G.setdefault(kind(d["k"]), []).append(score(d["ref"], n, span=d["sp"])["note"]["f"]); C += count(d["ref"], n, d["sp"])
+    for d in S: n = f(d); G.setdefault(kind(d["k"]), []).append(f1(d["ref"], n, d["sp"])["f"]); C += count(d["ref"], n, d["sp"])
     print("%-26s F %.3f | "%(nm, np.mean([np.mean(v) for v in G.values()])) + " ".join("%s %.3f"%(g, np.mean(v)) for g, v in G.items()) + " | R " + " ".join("%d:%.3f"%(n, C[n, 1] / C[n, 0]) for n in range(1, 7) if C[n, 0] > 20) + " | P " + " ".join("%d:%.3f"%(n, C[n, 3] / C[n, 2]) for n in range(1, 7) if C[n, 2] > 20), flush=True)
+
+
+def rule_notes(k, R):
+    p, r, sp = load(k); c, N, z, K, _ = strum.rule(p, **R); return [dict(c[i], conf=float(z[i])) for i in K]
 
 
 SETS = dict(all=strum.NAMES, plain=["on0", "on1", "on2", "on3", "on4", "s", "min2", "ac0", "ac1", "ac2", "ac3", "ac4", "bef", "jump", "level", "pitch", "gap", "len"]); SETS["notab"] = [n for n in strum.NAMES if n not in ("str", "pick", "picks")]; SETS["nopool"] = [n for n in strum.NAMES if n not in ("pool", "poolw")]; SETS["simple"] = ["s", "min2", "bef", "jump", "sure", "soft", "rank", "top", "d-12", "d-19", "d-24", "d12", "level", "len"]
@@ -88,6 +92,7 @@ strum_sig = lambda z: 1 / (1 + np.exp(-z))
 if __name__ == "__main__":
     A, B = strums(); gt = [k for k in D_ if k[:2] == "gt"]; Tr = tables(A + gt); ed = [d for d in Tr if d["k"][:2] == "ed"]; g = [d for d in Tr if d["k"][:2] == "gt"]
     print(len(A), "tune clips", len(gt), "gt;", sum(len(d["y"]) for d in Tr), "candidates, right", int(sum(d["y"].sum() for d in Tr))); line("now, tune", ed, lambda d: d["base"]); line("now, gt dev", g, lambda d: d["base"])
+    RULE = dict(a=.3, b=.2, full=4, drop=.25, bar=.5); H = {d["k"]: rule_notes(d["k"], RULE) for d in Tr}; line("rule, tune", ed, lambda d: H[d["k"]]); line("rule, gt dev", g, lambda d: H[d["k"]])
     for w in [a[4:] for a in sys.argv[1:] if a[:4] == "few:"]:
         Q = cv_few(Tr, w)
         for b in (.4, .5): line(f"few {w} {b} tune", ed, lambda d: notes(d, Q[d["k"]], b)); line(f"few {w} {b} gt dev", g, lambda d: notes(d, Q[d["k"]], b))

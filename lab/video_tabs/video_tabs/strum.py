@@ -159,11 +159,11 @@ def crowd(T, K, s, w=SIDE, a=.35, b=.3):
     return o
 
 
-def rule(p, bar=.55, held=.15, drop=.2, start=2., full=3., r=2, w=W5, a=.35, b=.3):
+def rule(p, bar=.55, held=.15, drop=.2, start=2., full=3., r=2, w=W5, a=.35, b=.3, rel=0., free=1.):
     """A note needs evidence of `bar`, and `held` more when its pitch never stopped sounding. In a strum (from `start` other sure notes on, fully from `full`)
     the bar is `drop` lower and ringing costs nothing: a chord struck again strikes what still rings. r: listeners may be that many frames apart.
     -> candidates (belief: 0.5 = the bar), activity, beliefs, which to keep, info"""
-    T, K, s, O, N, P, A = candidates(p, w, r); u = np.clip((crowd(T, K, s, a=a, b=b) - start) / max(full - start, 1e-3), 0, 1); need = bar - drop * u; h = held * (before(N, T, K) > .5) * (1 - u); z = 1 / (1 + np.exp(-1.4 * (lo(np.clip(s - h, .001, 1)) - lo(need))))
+    T, K, s, O, N, P, A = candidates(p, w, r); q = s[s > .25]; bar = min(bar, rel * np.percentile(q, 75)) if rel and len(q) else bar; u = np.clip((crowd(T, K, s, a=a, b=b) - start) / max(full - start, 1e-3), 0, 1); need = bar - drop * u; h = held * (before(N, T, K) > .5) * (1 - free * u); z = 1 / (1 + np.exp(-1.4 * (lo(np.clip(s - h, .001, 1)) - lo(need))))
     return [dict(t=t / FPS, f=int(t), midi=int(m) + LOW, conf=float(x), belief=float(q)) for t, m, x, q in zip(T, K, s, z)], N, z, judge.select(list(zip(T, K)), z, .5, .06), dict(bar=bar, strums=float(np.mean(u > .5)) if len(u) else 0.)
 
 
