@@ -142,13 +142,14 @@ really under .8 are rated .12 too high, every one of them** (.76 -> .94, .65 -> 
 **Reels**: two people playing one song, lined up by the band behind them (`bandalign.py`): The Walls .27 of the notes agree against .08 at wrong shifts, Reflections .18 against .02. They play different parts, so this
 shows that the notes are real, not how many are right.
 
-**Which fret is which, with true answers.** Two independent readers numbered the necks of 28 reels from enlarged pictures (`neck_kit.py`, `neck_kit2.py`, `neck_truth.py`): no contradiction in some 300 wires.
+**Which fret is which, with true answers.** Two readers, working apart, numbered the necks of 28 reels from enlarged pictures (`neck_kit.py`, `neck_kit2.py`, `neck_truth.py`): no contradiction in some 300 wires. **The readers were AI agents, not people**; so were those of the
+  30 blind necks below. A person has yet to check them, and before anything is claimed outside this folder somebody must.
 
 - Last round's numbering: 11 of 15 on the first batch, 6 of 9 on the second; right answers had margins down to .01, so `frets_unsure` said little. (An earlier version of this text took Shinunoga E-Wa for a hand
   position five frets low. It was two.) On 5 of 28 it followed something that is no neck: a caption, a striped curtain, lanterns, knitwear. It trusted all of them.
 - The inlay dots were always there. Averaging loosely aligned frames smeared them; laid exactly on each other first (`sharp.py`), they are plain to see, and `count.py` reads them.
 - `number.py` weighs dots, inlays of any shape, the ends of the board, the hands and the playability of the notes. 14 of 15 on the first batch (tuned on), 7 of 9 on the second.
-- **Blind test** (`freeze.py`, `score_frozen.py`): predictions for 30 more necks were written down before anybody read the true numbers. New 19 of 22, old 17 of 22, which is a tie (4 won, 2 lost). Sure, each at its own bar: new
+- **Blind test** (`freeze.py`, `score_frozen.py`): predictions for 30 more necks were written down before any reader saw the necks. New 19 of 22, old 17 of 22, which is a tie (4 won, 2 lost). Sure, each at its own bar: new
   on 15, all right; old on 15, 14 right. **What the test does show: all 5 strips that follow no neck are rejected**; the old method trusted 2 of them. (An earlier version of this text held the old method to the new one's bar and
   called it "sure once". Three strips had no truth to compare with.)
 - What is left: over 57 reels, 11 of 59 strips follow no neck at all, so finding it is now the bigger loss; half covered shark fins, blank boards, very steep views.
@@ -203,6 +204,21 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
   The filmed clips do not show it: .816 before, .810 now, two notes of 268. Letting each song set how far its string sound is trusted did not help.
 - **Bends** (`video_tabs/bend.py`, `exp_bend.py`). The ears write the note a bend arrives at, so `13b15` came out as fret 15's pitch on another string, often twice. Following the pitch finely around each note shows the pressed fret before the climb.
 - **Repeats of a pitch still ringing** (20 of the 41 extras). Under half show a strike. But where labels are true, repeats without a clear strike are still real 70-90 % of the time (`exp_repeat.py`), so asking harder would delete real notes. Left as it is.
+
+### A fresh exam (2026-12-24)
+
+GuiFiR-Vid (kmu-ee-ailab, 2026; non-commercial research): ten-second clips of acoustic and classical lessons, each with the tab of the moment, the capo and the corners of the board, by its authors. Nothing here was ever set on it. Rules in
+`guifir.py`, written before the first run; validation (30 clips) to get the plumbing right, the 100 test clips read once per finished version. Readings of the test set so far:
+
+| read | what | result |
+|---|---|---|
+| 1 | our own eye alone, single frames (`board.pt`, step 14,000) | neck found in .82 of 2,003 frames, counted right in .61, every fret within half a fret in .52; by clip 58 of 99 |
+
+So on guitars unlike those of the reels the net is much weaker than the 38 of 43 above. It counts classical boards without dots one to two frets too high, and misses the neck altogether on two songs.
+
+**What is new here, and what is not** (four searches and a sceptic, 2026-12-24). Tab from sound and picture together is not new (Paleari and others 2008; a product and several open projects do it on phone clips), nor is numbering frets from inlay dots and the
+spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera labels. Not found elsewhere: a map that gives every pixel of a neck its fret from one frame, and numbering unknown, partly hidden guitars without any setup from dots, wires, ends, hand and
+notes together. Neither has been compared with another method yet.
 
 **Licences, and what is not in this repository.** The weights behind the scores above are not published: they learned from EGDB (no licence stated, only "feel free to use"), MUSDB18 and GAPS (non-commercial; GAPS stands behind the
 guitar-gaps weights, whatever their own label), Cambridge-MT multitracks, and in part from other people's reels. SynthTab and Guitab are non-commercial, IDMT-SMT-Guitar allows no derivatives and is used for setting limits and for tests only. Our own eye

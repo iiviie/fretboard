@@ -2,7 +2,7 @@
 
 python exp_board.py WEIGHTS.pt [ID...] [--frames 12] [--once]        # WEIGHTS as train_board.py writes them; no ID: all with known frets, and those where the old finder failed
 
-Known frets: two readers' letters in data/necks/truth.json, each letter a wire on the study's strip (data/necks/<id>_<camera>.json), brought into each frame by the study's tracker.
+Known frets: the letters of two readers (AI agents) in data/necks/truth.json, each letter a wire on the study's strip (data/necks/<id>_<camera>.json), brought into each frame by the study's tracker.
 So an error here is ours or the tracker's. Every frame stands alone; the last column is what the frames say together (median), a fret counted as wrong from half a fret on.
 Pictures to look at: data/necks/board_<id>_<camera>.jpg. --once: no second look at the neck cut out large."""
 import json, pickle, argparse, time, warnings; warnings.simplefilter("ignore")

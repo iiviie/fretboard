@@ -1,4 +1,4 @@
-"""How often is the neck numbered right? Against the true fret numbers read by two people from the neck sheets (data/necks/truth.json).
+"""How often is the neck numbered right? Against the true fret numbers read by two AI agents, working apart, from the neck sheets (data/necks/truth.json).
 python exp_number.py old|sharp ..."""
 import os,sys,json,pickle,copy,warnings; os.environ["OMP_NUM_THREADS"]="1"; warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ProcessPoolExecutor
