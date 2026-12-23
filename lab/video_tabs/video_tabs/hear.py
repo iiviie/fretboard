@@ -42,6 +42,11 @@ def _tab(path, y, sr):
     for q in [str(path)] + sorted(map(str, Path(path).parent.glob(Path(path).stem + "_*.pt"))):
         if ("tab", q) not in _nets: _nets["tab", q] = tabnet.load(q, d)
         P.append(tabnet.posteriors(_nets["tab", q], y, sr))
+    q = Path(path).with_name("side.pt")                                   # the string side taught by the camera on real reels (teach.py)
+    if q.exists():
+        from . import teach
+        if ("side", str(q)) not in _nets: _nets["side", str(q)] = teach.load(str(q), _nets["tab", str(path)])
+        P[0] = dict(P[0], **teach.posteriors(_nets["tab", str(path)], _nets["side", str(q)], y, sr))
     return dict(P[0], onset=np.mean([p["onset"] for p in P], 0), note=np.mean([p["note"] for p in P], 0))
 
 

@@ -10,7 +10,7 @@ def join(seen,n,ns):
         finger.W["voice"]=.15; done,hand,cams=views.fuse(seen,n,fresh())
     return done[0],cams
 def one(a):
-    k,new=a; cv2.setNumThreads(1); F=np.load(DATA/f"cache/{k}.frames.npy",mmap_mode="r"); d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); ns=[{**x,"how":x.get("how","pick")} for x in pickle.load(open(DATA/"judge/voiced.pkl","rb"))[k]]
+    k,new=a; cv2.setNumThreads(1); F=np.load(DATA/f"cache/{k}.frames.npy",mmap_mode="r"); d=pickle.load(open(DATA/f"cache/{k}.eye.pkl","rb")); ns=[{**x,"how":x.get("how","pick")} for x in pickle.load(open(DATA/"judge"/os.environ.get("VOICED","voiced.pkl"),"rb"))[k]]
     if new: F=np.asarray(F); T,V,_,r=sharp.stack(F,d); d["sharp"]=sharp.picture(T,V,d["strip"]); cv2.imwrite(str(DATA/f"necks/film_{k}.sharp.png"),d["sharp"])
     r=load(DATA/f"ref/{k}.json")["notes"]; sp=(r[0]["t"]-.1,r[-1]["off"]); n=len(d["joints"]); o,c=join([(np.arange(n),d)],n,ns); return k,new,score(r,o,span=sp)["tab"]["f"],c
 if __name__=="__main__":

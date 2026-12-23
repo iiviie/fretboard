@@ -11,9 +11,9 @@ def join(ns,V,hand,half):
     for x,k in zip(q,K): x["voice"]=x["voice"]*(1. if k else 3.3 if ok else 8.)
     finger.W["voice"]=.15; return finger.assign(q,see),~on
 if __name__=="__main__":
-    L=reels(); net=tn.load(str(DATA/"models/live/tab.pt")); plain=teach.Side(net,3).eval(); R={}; T_=dict(np.load(P/"habit.npz")); sd=teach.load(P/"side_two.pt",net); T2=dict(np.load(P/"habit_two.npz")); W=("picture and playability only","as it is (t2)","sound, habit and bias weighed","taught: two","taught: two, habit and bias weighed")
+    L=reels(); net=tn.load(str(DATA/"models/live/tab.pt")); plain=teach.Side(net,3).eval(); R={}; T_=dict(np.load(P/"habit.npz")); S_={v:teach.load(P/f"side_{v}.pt",net) for v in ("two","twox","twox_s1","twox_s2","twox_s3")}; W=("picture and playability only","as it is (t2)","sound, habit and bias weighed",*("taught: "+v for v in S_))
     for k,l,_,r,hand,_ in pickle.load(open(P/"film_labels.pkl","rb")):
-        ns=[dict(x) for x in json.loads((P/f"notes_{k}.json").read_text())]; v=voice(names(hears(plain,feats(k)[0]),ns)); v2=voice(names(hears(sd,feats(k)[0]),ns)); m=[n["midi"] for n in ns]
-        for n,V in zip(W,(None,v,teach.weighed(v,m,T_),v2,teach.weighed(v2,m,T2))):
+        ns=[dict(x) for x in json.loads((P/f"notes_{k}.json").read_text())]; v=voice(names(hears(plain,feats(k)[0]),ns)); v2=[voice(names(hears(s,feats(k)[0]),ns)) for s in S_.values()]; m=[n["midi"] for n in ns]
+        for n,V in zip(W,(None,v,teach.weighed(v,m,T_),*v2)):
             for h in (0,1): o,hid=join(ns,V,hand,h); mid=len(hand)/20; sp=(r[0]["t"]-.1,mid) if h==0 else (mid,r[-1]["off"]); R.setdefault(n,{}).setdefault(k,[]).append(score(r,o,span=sp)["tab"]["f"])
     FILM=("killshot","reflections","zeher_yt","zeher_ig"); table([(n,["%.3f"%np.mean(R[n][k]) for k in FILM]+["%.3f"%np.mean([np.mean(R[n][k]) for k in FILM])]) for n in W],(*FILM,"mean"),"tab F in the half without picture")
