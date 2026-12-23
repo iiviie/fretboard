@@ -4,34 +4,55 @@ Its 100 test clips are the fresh exam: nothing here was set or trained on GuiFiR
 RULES, written before the first run (the commits show the order). Everything is tried on `val` (30 clips) first; `test` is read once per finished version, and every reading is listed in the README.
 board (one frame, our own eye): the true place of fret n is the corners' homography (nut to 20th fret) with the spacing law, for a board that widens from 43 to 56 mm at its last fret (added after looking at val: the first version took it for a rectangle; then which fret is the last, and how wide it is there, is read off the wires of each clip, `rulers`, and all 100 test clips were checked by eye; test not yet read by any model). A frame is `found` when the net answers with a board; `counted right` when the middle
       error over the frets 1..19 in the picture, half way across, is under half a fret; `every fret` when all of them are. A clip is counted right when the middle error of its frames is.
-tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar plays alone): a note is right when it starts within .10 s of a labelled column (labels are video frames; which clock a clip counts by and one delay per song are found from the notes heard without the picture, for all methods alike: changed after val showed two clocks and delays of 0 to .14 s, before test was read),
-      with the same pitch (`notes`), and with the same string and fret too, capo counted (`tab`). F over each clip, mean over clips; only notes of ours within .10 s of a labelled moment count, for the labels skip whole stretches (seen on val: one clip has a single label), and songs in another tuning are also shown apart; beside it the same with the picture taken away. The tab printed in the video is not read by anything here."""
+tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar plays alone): a note is right when it starts within .10 s of a labelled column with the same pitch (`notes`), and with the same string and fret too (`tab`). F over each
+      clip, mean over clips. Labels skip whole stretches of some clips, and open strings are often left out even at labelled moments (no label with open strings only exists in any file): so only notes of ours within .10 s of a labelled moment count, and an open
+      string of ours that no label names counts neither way. Beside it, over whole clips, the same without any note at an open string's pitch: this one sees false notes between labels. One delay per song (at most .2 s) is found from the notes heard without the
+      picture, for all methods alike. With and without the picture on the same clips, the difference per song with its 95 % range. The tab printed in the video is not read by anything here.
+      Clips whose channel (player, guitar, room, camera) was in a training are never counted for that training.
+All of this was settled on val and by a review of the key on 2026-12-24, before the pipeline read test."""
 import sys,json,re; from pathlib import Path; import numpy as np
 G=Path.home()/"datasets/guifir/x/GuiFiR"
 OUT={"CinnamonGirl_2"}                                                       # board only: the labelled corners do not follow the neck there (seen while checking all 100 straightened necks by eye, before any reading)
+CAPO_IN={"CinnamonGirl_2"}                                                    # test clips whose written frets already include the capo (the tab printed in the picture and the pitch both say so)
+OWN={"classic_StarWars_1":30.}                                               # clocks that no label number proves; the rest follows from the numbers, see labels()
+TUNED={"acoustic_YourName":(-1,)*6,"acoustic_MindOverTime":(-2,-2,0,0,-2,-4)}      # strings that sound otherwise than written, in semitones, high e first (spectra of the clips, without our ears): only pitches move, not strings and frets
+SERIES=dict(W="DeathBed JustTheWayYouAre Nandemonaiya TakeMeHomeCountryRoads YlangYlang acoustic_CanonD acoustic_Champions acoustic_Ditto AllOfMe BeatIT Breakeven DieWithASmile HeyJude Minecraft ShapeOfYou Titanium Unstoppable UpsideDown acoustic_Aerosmith acoustic_GoldenHour acoustic_NovemberRain acoustic_RewriteTheStars acoustic_attention acoustic_bad acoustic_lemon",
+    Y="CinnamonGirl CantHelpFallingInLove GoldenHour Interstella OceanEyes WeDontTalkAnymore idontwannabeyouanymore",V="acoustic_April acoustic_DemonSlayer acoustic_Mephisto acoustic_Unholy acoustic_YourName acoustic_BlingBang AoNoWaltz ClassroomoftheElite DanDaDan IReallyWanttoStayatYourHouse Rokudenashi SpyFamilyComedy",
+    B="TooGoodAtGoodbyes acoustic_TokyoGhoul",S="StudyInAMinor StudyInCMajor Christmas DingDong SilentNight",N="classic_StarWars classic_Neighbor Gladiator KungFuPanda MerryGoRound Metallica Mohicans OnePiece Pirates Pokemon Pokemons Tetris Undertale",
+    U="PrincessKaguya Tangled classic_FlyMeToTheMoon acoustic_BunBun acoustic_CloseDoor classic_Nocturne",M="acoustic_OnePage acoustic_OnlyYou acoustic_MindOverTime acoustic_Roses",J="classic_BohemianRapsody classic_Chopin classic_FutureBoy classic_Yesterday",P="Ponyo acoustic_rollin acoustic_Hiroshi",A="acoustic_always classic_ShesGone")
+FOLD=dict(first="WYBM",second="VSNUJ")                                       # two trainings, each without one half of the channels; judged only on the half it never saw
+def song(k): return k.rsplit("_",1)[0]
+def series(k):
+    """the channel a clip comes from: one player, guitar, room and camera under many song names (told apart by eye from one picture a song); a song in no list is its own"""
+    return next((s for s,v in SERIES.items() if song(k) in v.split()),song(k))
 def labels(part):
-    """{clip: [dict(n frame number, tab: six frets counted from the NUT, the high e first, 20 = not struck, capo, corners rt rb lb lt in pixels, tips)]}
-    The test file counts frets from the capo, train and val from the nut (an open string is written as the capo's fret): the labelled fingertips say so on every song, .1-.2 frets away one way, 2-5 the other."""
-    o={}; add=lambda q:[f if f==20 or part!="test" else f+q["frame_capo"] for f in q["frame_tab"]]
+    """{clip: [dict(n frame number, t when it sounds, shown when its picture is on, tab: six frets counted from the NUT, the high e first, 20 = not written, capo, corners rt rb lb lt in pixels, tips)]}
+    The test file counts frets from the capo (22 of its 24 songs with one say so by fingertips and pitch), val from the nut (an open string is written as the capo's fret), train as the song likes.
+    Labels are numbered from 0 in test and train, from 1 in val, thirty a second where a number passes the clip's own count of frames, else at the clip's own rate."""
+    import cv2; from video_tabs.notes import DATA
+    o={}
     for l in open(G/f"annotations/guifir_{part}_coco_anno_box.jsonl"):
-        q=json.loads(l); k,f=q["filename"].split("/"); s=q["frame_width"]/640; P=q.get("frame_gt_pose") or {}
-        n=int(re.search(r"_(\d+)\.png",f)[1]); o.setdefault(k,[]).append(dict(n=n,t=(n-1)/30,tab=add(q),capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
-    for v in o.values(): v.sort(key=lambda q:q["n"])
-    from video_tabs.notes import DATA; f=DATA/f"judge/guifir_clock_{part}.json"
-    if f.exists():                                                             # some clips count thirty labels a second, others their own 24 or 25: guifir_tab.py clock
-        for k,(r,late) in json.loads(f.read_text()).items():
-            for q in o[k]: q["t"]=(q["n"]-1)/r+late; q["shown"]=(q["n"]-1)/r            # when it sounds; when its picture is on
+        q=json.loads(l); k,f=q["filename"].split("/"); s=q["frame_width"]/640; P=q.get("frame_gt_pose") or {}; up=q["frame_capo"]*(part=="test" and k not in CAPO_IN)
+        o.setdefault(k,[]).append(dict(n=int(re.search(r"_(\d+)\.png",f)[1]),tab=[f if f==20 else f+up for f in q["frame_tab"]],capo=q["frame_capo"],size=(q["frame_width"],q["frame_height"]),corners={c:np.array(P[c])*s for c in("rt","rb","lb","lt") if P.get(c) is not None},tips={int(c):np.array(P[c][:2])*s for c in("4","8","12","16","20") if P.get(c) is not None and P[c][2]>0}))
+    f=DATA/f"judge/guifir_late_{part}.json"; late=json.loads(f.read_text()) if f.exists() else {}
+    for k,v in o.items():
+        v.sort(key=lambda q:q["n"])
+        if part=="train":                                                      # which clock and which way of counting: guifir_auto.decide
+            for q in v: q["shown"]=q["t"]=q["n"]/30
+            continue
+        c=cv2.VideoCapture(str(video(k))); r,N=c.get(5),int(c.get(7)); first=int(part=="val"); r=OWN.get(k,30. if max(q["n"] for q in v)-first>=N or abs(r-30)<.2 else r)
+        for q in v: q["shown"]=(q["n"]-first)/r; q["t"]=q["shown"]+late.get(song(k),0.)
     return o
 def frames(k,Q):
-    """[(label, its picture)]: labels count thirty frames a second whatever the clip's own rate (numbers up to 300 in clips of 240 frames)"""
+    """[(label, its picture)]"""
     import cv2
     c=cv2.VideoCapture(str(video(k))); r=c.get(5); N=int(c.get(7)); W={}; o=[]
-    for q in Q: W.setdefault(min(N-1,int(round(q.get("shown",q["t"])*r))),[]).append(q)
+    for q in Q: W.setdefault(min(N-1,int(round(q["shown"]*r+1e-6))),[]).append(q)
     for i in range(N):
         ok,f=c.read()
         if not ok: break
         for q in W.get(i,[]): w,h=q["size"]; o.append((q,cv2.resize(f,(w,h)) if f.shape[1]!=w else f))
-    return o
+    assert len(o)==len(Q),(k,len(o),len(Q)); return o
 def video(k): return G/f"raw_clips/{k}.mp4"
 def place(q,nut=43.,wide=56.,last=20):
     """pixel of (fret, across) in this frame, by the labelled corners. A board is no rectangle: 43 mm wide at the nut, some 56 where it ends (fret 19 on many classical guitars, 20 else); taken for one it gives a perspective that is not there (first tried so, up to 1.5 frets wrong)"""
