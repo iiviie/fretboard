@@ -45,5 +45,5 @@ def one(k):
 
 if __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(3) as ex:
+    with ProcessPoolExecutor(2) as ex:
         for r in ex.map(one, sys.argv[1:]): print(r, flush=True)

@@ -12,6 +12,6 @@ def one(a):
     except Exception as e: return k,how,dict(error=repr(e))
 if __name__=="__main__":
     tag,K=sys.argv[1],sys.argv[2:]; o={}
-    with ProcessPoolExecutor(3) as ex:
+    with ProcessPoolExecutor(2) as ex:
         for k,h,r in ex.map(one,[(k,h) for h in ("new","old") for k in K]): o.setdefault(k,{})[h]=r
     f=DATA/f"judge/frozen_{tag}.json"; f.write_text(json.dumps(dict(commit=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),necks=o),indent=1)); print(len(o),"necks frozen;",sum("law" in r["new"] and r["new"]["ladder"]>=number.NECK for r in o.values()),"taken for necks,",sum("law" in r["new"] and r["new"]["ladder"]>=number.NECK and r["new"]["margin"]>=number.SURE for r in o.values()),"sure")
