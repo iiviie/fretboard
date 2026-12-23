@@ -19,15 +19,23 @@ def small(F): k = 160 / max(F.shape[1:3]); return np.stack([cv2.resize(f, None, 
 def hear(k): h = tab.hear(DATA / f"rsep/{k}/guitar.flac"); keep((h, dict(tab.SURE)), H / f"{k}.pkl"); return " ".join(f"{n or 'guitar'} {len(ns)} notes, expects {tab.SURE.get(n or 'guitar')}" for n, ns in h)
 
 
+def laid(r, d):
+    """the straightened neck, where it is missing or from before 2026-12-24, when it was often a loose average"""
+    if d is not None and "laid" not in d: T, V, _, q = sharp.stack(r, d); d["sharp"] = sharp.picture(T, V, d["strip"]); d["laid"] = int((q > 0).sum())
+    return d
+
+
 def look(k):
     n, seen, lost = pickle.load(open(DATA / f"seen/{k}.pkl", "rb")); F = watch.frames(DATA / f"reels/{k}.mp4"); y0, y1, x0, x1 = watch.picture_box(F); raw = F[:, y0:y1, x0:x1]; out, say = [], []; have = {int(i[0]): (i, d) for i, d in seen}
     for c, idx in enumerate(views.cameras(watch.brighten(small(raw))[0])):
         i, d = have.pop(int(idx[0]), (idx, None)); d = None if d is not None and d["strip"].shape[1] < 998 else d; r = raw[i]          # narrower strips are from before 2026-12-24 and count wrong
-        if d is not None and d.get("sharp") is None: T, V, _, _ = sharp.stack(r, d); d["sharp"] = sharp.picture(T, V, d["strip"])
+        d = laid(r, d)
         q = strength(d) if d else 0.; f = DATA / f"seen2/{k}_{c}.pkl"; was = q
         if f.exists():
-            i2, d2 = pickle.load(open(f, "rb")); q2 = strength(d2)
-            if d2["strip"].shape[1] >= 998 and q2 > q and len(i2) and i2[0] == i[0]: i, d, q = i2, d2, q2; r = raw[i]
+            i2, d2 = pickle.load(open(f, "rb"))
+            if d2["strip"].shape[1] >= 998 and len(i2) and i2[0] == i[0]:
+                q2 = strength(laid(raw[i2], d2))
+                if q2 > q: i, d, q = i2, d2, q2; r = raw[i]
         if q < number.NECK:                                                 # no neck yet: once more, from where today's eye sees one
             b = watch.brighten(r)[0]; ref = find.reference(r, min(1, 900 / max(r.shape[1:3])))
             if ref is not None:

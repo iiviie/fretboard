@@ -5,6 +5,8 @@ from concurrent.futures import ProcessPoolExecutor
 from video_tabs import eye,frets,watch,views; from video_tabs.notes import DATA
 N=DATA/"necks"
 def heard(k):
+    f=DATA/f"heard6/{k}.pkl"
+    if f.exists(): return sorted([dict(t=n["t"],midi=n["midi"],how=n.get("how","pick")) for _,ns in pickle.load(open(f,"rb"))[0] for n in ns],key=lambda n:n["t"])      # as tab.py hears it now, one guitar in stereo only once
     f=DATA/f"tab/reel_{k}/tab.json"; q=json.loads(f.read_text())["notes"] if f.exists() else [n for p in json.loads((DATA/f"heard/{k}.json").read_text())["parts"] for n in p["notes"]]
     return sorted([dict(t=n["t"],midi=n["midi"],how=n.get("how","pick")) for n in q],key=lambda n:n["t"])
 def study(key,how):

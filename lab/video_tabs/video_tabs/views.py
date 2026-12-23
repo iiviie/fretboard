@@ -26,7 +26,7 @@ def cameras(F, near=.5, least=15):
 
 def study(f, H, raw=None, ref=None):
     """(everything the picture says about this camera, how much the neck found looks like one)"""
-    d = eye.study_frames(f, H, raw, ref); T, V, _, _ = sharp.stack(f if raw is None else raw, d); d["sharp"] = sharp.picture(T, V, d["strip"]); G = count.ladder(d["sharp"], top=1)[0]; return d, float(G[0][0]) if G else 0.
+    d = eye.study_frames(f, H, raw, ref); T, V, _, r = sharp.stack(f if raw is None else raw, d); d["sharp"] = sharp.picture(T, V, d["strip"]); d["laid"] = int((r > 0).sum())     # laid: how many frames could be laid on each other; G = count.ladder(d["sharp"], top=1)[0]; return d, float(G[0][0]) if G else 0.
 
 
 def look(F, raw=None):
