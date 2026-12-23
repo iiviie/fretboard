@@ -14,8 +14,8 @@ stitching, not the measuring.
 ## How it works
 
 1. **Split.** The Rust splitter (`~/htdemucs-rs`, megaguitar) takes the guitar out of the mix.
-2. **Hear** (two panned guitars are separated first, `pan.py`; `video_tabs/ear.py`, `models/ear-b1.onnx`, 1.5 MB). A small CNN trained only on generated guitar says which
-   notes start when. basic-pitch (Apache-2.0) has a say where it hears the guitar. Details: `docs-audio.md`.
+2. **Hear** (`hear.py`; two panned guitars are separated first, `pan.py`). Five listeners: two big networks (`big.py`), our own TabNet, which also knows strings (`tabnet.py`), a small one (`ear.py`) and
+   basic-pitch (Apache-2.0). Their evidence is weighed, doubtful repeats must show a strike (`strike.py`), and every note keeps the belief it got. Weights: `data/models/live` (not in git).
 3. **Shots** (`views.py`). Cuts are found and shots from the same camera put together.
 4. **Neck** (`neck.py`). Fret wires make a ladder whose rungs get closer; the best ladder near the line between the hands is
    the neck. A neck is a flat board, so a homography follows it through the clip: first against one frame, then twice
@@ -23,9 +23,9 @@ stitching, not the measuring.
 5. **Frets** (`frets.py`). The strip is levelled, zoomed and flattened, and the fret law x(n) fitted to the wires. Which wire
    is number one comes from the wires, the inlays (3 5 7 9 12 15...) and how playable the heard notes would be.
 6. **Hand** (`eye.py`, `native/hands.swift`). Apple's Vision finds finger joints; where it fails, skin over the neck does.
-7. **Finger** (`finger.py`). The cheapest way a hand could play the notes, given where it was seen.
+7. **Finger** (`finger.py`). The cheapest way a hand could play the notes, given where it was seen and which string each note sounded like.
 
-Only 2 is trained. Steps 1 and 6 need this Mac (Metal, Vision), so today it runs where the song runner runs.
+Only 2 is trained (`colab/`). Steps 1 and 6 need this Mac (Metal, Vision), so today it runs where the song runner runs.
 
 ## Scores
 
@@ -75,93 +75,68 @@ or avivi clips, but its second round of training data aimed at weaknesses first 
 
 Weakest link now: the notes. A perfect hand position would not score higher than the one seen.
 
-### Fourth round (2026-12-23): judging, and hearing through distortion
+### Fourth round (2026-12-23): five listeners, one of them our own
 
-Two independent reviewers went through this round's data and scores; what they corrected is in here.
+Three independent reviews went through this round (two reviewers after the first half, two after the second, two inside the building of our own model). What they
+corrected is in here; where an earlier version of this text said more than was shown, it now says less.
 
-- **Many missed notes were heard, below the bar.** On the older clips 89 % of the missed notes are among the candidates at a bar of .08,
-  38 % would be there by chance. On distorted guitar it is 72-77 % against 32-52 % by chance: there, about half of the misses really
-  are not heard (`exp_cands.py`; the first version of this line had no chance level and said 85-99 %).
-- **The splitter as a critic.** Put a generated guitar into a band and split it again: our waveguide strings were erased (-54 to
-  -73 dB), so the ear had been trained on something that is not a guitar. Real recorded notes playing generated riffs
-  (`video_tabs/sampler.py`) and real players through random amps (`real.py`) survive. Training takes now come from those, part of
-  them really split (`make_split.py`), most just amped (`make_amped.py`, an hour of labelled audio in half a minute).
-- **Stacked bars make cheap models good** (`bars.py`, `handover.py`). Eight blind clips, text only, one run each:
+**Exam** (`make_exam.py`, `ladder.py`, `combo.py`): EGSet12, exact labels, never trained on, every piece through three settings of an amp used nowhere else, over a
+reel's backing, AAC, the splitter. Notes F:
 
-  | finishes the draft (.820) | flat list of notes | bars stacked, repeats in columns | about, per clip |
-  |---|---|---|---|
-  | Haiku 5.5 | .820 | .840 | $0.006 |
-  | Sonnet 5.6 | .830 | .838 | $0.02 |
-  | Opus 5.6 | .835 | .852 | $0.08 |
+| | clean | crunch | high gain | mean |
+|---|---|---|---|---|
+| last round's pipeline | .871 | .797 | .716 | .795 |
+| three listeners, both big ears trained on Colab, as dev set them | .892 | .835 | .781 | .836 |
+| the same at the five listeners' bar | .913 | .849 | .794 | .852 |
+| **five listeners, the pipeline as it is now** | .912 | .865 | .810 | **.863** |
 
-  Most of it is one clip, avivi, whose reference Astra wrote as a pattern pasted five times, which rewards reasoning about
-  repeats. On the four clips with exact truth the bars give +.007 (Haiku), +.003 (Sonnet), +.010 (Opus): a few notes, one run.
-  **On the exam, with exact labels** (12 clips, one per piece, the current pipeline's drafts, `finish.py`): draft .818, Haiku .826 (45 right
-  changes, 14 wrong), Sonnet .822 (24/7), Opus .831 (54/10). So the gain is real but small, and Haiku gets more than half of it for about
-  a fourteenth of the price.
-- **Riffs that correct themselves** (`video_tabs/riff.py`) take that same clip from .68 to .79 without any model, for the same reason, and
-  do nothing for exact clips (.872 -> .870). So it is off by default.
-- **It knows when it is unsure** (`exp_sure.py`): its own expectation ranks the clips as their true scores do (rank correlation
-  .78, and .98 on the exam), and of the notes it believes at .9 or more 94 % are right. The expected score itself is too high; only the
-  order is usable.
-- **An exam** (`make_exam.py`, `ladder.py score --exam`): EGSet12, exact labels, never trained or tuned on, every piece through three
-  settings of an amp used nowhere else, over reels no training take uses, AAC and the splitter.
+Over its 12 pieces a mean carries +-.05 (95 %); paired, .795 -> .836 and .836 -> .863 are solid, differences under .01 are ties. It was read some 36 times; no mix was
+picked by it, but dev calls three and five listeners a tie, so preferring five rests on it. On the other test clips three are as good or better (.850 against .838): five win on
+chords and distortion, three on single lines. The next claim needs a fresh set (EGDB's RealData).
 
-  | exam, notes F | clean | crunch | high gain | mean |
-  |---|---|---|---|---|
-  | last round's pipeline | .871 | .797 | .716 | .795 |
-  | big ear untrained + the two others | .901 | .788 | .720 | .803 |
-  | big ear b2 (trained here on the Mac) + the two others | .905 | .824 | .759 | **.829** |
-  | both big ears from Colab + the two others | .892 | .835 | .781 | **.836** |
-  | all five: with the retrained small ear and our own model | .914 | .866 | .813 | **.864** |
-  | (our own model alone) | .908 | .871 | .823 | .868 |
+**The four filmed clips have not moved**: finished tab .81 with video (.82 last round, which was tuned on them), notes .87-.88. They are fairly clean, and Astra's tabs are the yardstick.
 
-  Same step on the dev clips: .795 -> .840, heavy distortion .46 -> .69; avivi with both guitars .64 -> .82 (heard, not guessed from
-  the pattern). The mix is the best one on dev; killshot alone went down, .91 -> .83.
-- **Real amps** (`egdb.py`, `train_gpu.py`, `colab/`): EGDB's 240 pieces through five real amps, trained on Colab's GPU. On the dev clips (other
-  guitar, player and amps) the pipeline goes .840 -> .846 -> .856 after 0, 750 and 1500 steps; heavy distortion .69 -> .74. Its takes had never
-  been through a splitter, which cost a little on split audio, so the same splitter now runs there too (`split_gpu.py`, over MUSDB18).
-- **Two big ears.** A second one from weights that knew jazz guitar (Riley's guitar-fl) catches up in 1000 steps (.778 -> .863 on real amps). On dev
-  the pipeline scores .853 with the first, .855 with the second, .860 with their mean; as listeners alone .818, .838, .847 (`together.py`).
-  After 5000 steps each: .858, .858 and .862 together; only heavy distortion still moved (.742 -> .767). More steps on the same takes no longer
-  pay, so the GPU went to our own model (`video_tabs/tabnet.py`).
-  The mix is the best one on dev (.862). One with a lower bar and more weight on the big ears, (.3, .1, .6), is .857 there but .848 against .833 on the
-  other test clips and .853 on the exam: the dev set is too small to tell such mixes apart, and picking by the exam would spoil it.
-- **An honest gauge** (`expect` in `hear.py`, `data/sure2.py`): kept beliefs against all beliefs give the F the pipeline expects of itself; on 14 clips with
-  known answers it is mostly within .05-.1 of the truth (rank correlation .85), too high on the worst ones.
-- **Reels without labels** (`pair.py`, `bandalign.py`): two people playing one song are lined up by the band behind them. The Walls: .27 of the notes agree against
-  .08 at wrong shifts; Reflections .18 against .02. The shift found from the notes alone is the band's within .05 s. They play different parts,
-  so this shows that the notes are real, not how many are right.
-- **All 98 reels** (sound only, `reels_hear.py`, `reels_table.py`): expected score .85 and over 16, .75-.85 43, .65-.75 26, under .65 13; median .78, two guitars at once .72.
-  One of them is a man talking about programming: 102 "notes", expected .60. So the gauge bottoms out near .6, and .6 means nothing is known, not that 60 % is right.
-- **Not better on Astra's four filmed clips.** `e2e.py big`: notes .88 -> .87, tab .82 -> .80, mostly killshot. The gains are on exact labels and on
-  distortion; these four are fairly clean and were what the last round was tuned on. The hand-set mix is suspected (short notes both small
-  ears are sure of get outvoted, though a rule for that alone changed nothing), hence a learned one (`blend.py`).
-- **TabNet, our own model** (`video_tabs/tabnet.py`, 9.15 M parameters, trained from nothing on Colab): on EGDB's held-out
-  pieces notes .878, right string for given notes .93, both .82 (two big ears: .872 and .867, no strings). On another player and guitar (`exp_tabnet.py`) strings .67-.69 (Guitab: .67 amp, .60 mix), distorted .63,
-  killshot .83 (Guitab .65), reflections .35 (.14): ahead of Guitab, but part of the .93 is that one guitar's sound, and more steps did not change it.
-- **Sound finds strings.** With the hand's logic added: killshot .94 without any video (hand alone .22-.29), player 3 .66 (`fit_strings.py`).
-- **Brightness was part of it.** 10000 more steps with takes varied by some 8 dB from dark to bright (`train_tab.py --tone 3`): right strings on player 3 .69 -> .74 amp, .67 -> .69 mix,
-  .63 -> .65 distorted, .61 -> .64 and .51 -> .52 on the clips never used for choosing; .93 -> .92 on the guitar it knows. Astra's clips are mixed (zeher_yt .23 -> .35, zeher_ig
-  .33 -> .28). Next: SynthTab's 17 guitars and pickups (`synthtab.py`; 641 of 654 songs have labels within .02 s of the attacks).
-- **Camera and string sound together** (`voice_weight.py`). As it is, string sound helps only where there is no camera (.18 -> .34-.39) and overrules a camera that was right: on bright
-  guitars it always errs by one string, to the thinner side. Let each song correct its string sounds by what the camera chose, and it does no harm at a light
-  weight (.808 -> .815, within noise) and carries .65 from sound alone: a hand seen for part of a clip is enough to tune the ear for the rest.
-- **Where we and Astra differ, the recording mostly backs Astra** (`adjudicate.py`): a clear strike under 77 % of the notes only Astra wrote, under 50 % of those only we have (32 % at random
-  moments, 94 % where both agree). 20 of our 48 extra notes were a ringing string counted twice.
-- **Struck again or still ringing?** (`video_tabs/strike.py`) A new strike makes a note's overtones jump by 6 dB. Asked of doubtful repeats, except in steady runs of one note: reflections
-  .87 -> .90, both zeher +.01, avivi -.01, exact clips level.
-- **Filmed clips stay put**: all five listeners, tab .81 with video, as before; what grew is the exam and what sound can do alone.
-- **Dev no longer tells listeners apart** (`combo.py`): all five .864 there against .862 for three, but .864 against .836 on the exam. Dev is six pieces of one player, with the
-  pickup's ghosts in its labels, and two tabs by Astra; the exam's labels are clean and its players many. The mix is still the one dev prefers (a tie, broken by the other test clips).
-- **What the labels call missed** (`ghosts.py`, `data/passing.py`). On the held-out player notes longer than .2 s are missed 6 % of the time, shorter than .06 s always. By the
-  clean recording and the labels alone, half of the short labels in the mix clips are pitches passed through in a slide, or pickup ghosts. Without them F on those clips is .92, not .89.
-- **A bar relative to the clip.** Distorted clips give fainter evidence throughout; one fixed bar throws half of them away.
-- **Strings from sound** (`exp_string.py`): Guitab hears the right string for .60-.69 of the notes (a guess among the possible ones: .31-.38),
-  the hand's logic alone .45-.59, our own small listener (`strings.py`) .51. With a hand in view the camera is far better
-  (.93), so this is for clips without one.
-- Astra's `reflections` tab leaves out notes that come back identically in both passes with all listeners sure, so that clip
-  has a ceiling below 1.
+What each step gave:
+
+- **Many missed notes were heard, below the bar.** On the older clips 89 % of the missed notes are among the candidates at a bar of .08 (38 % by chance); on distorted guitar
+  72-77 % (32-52 % by chance), so there about half really are not heard (`exp_cands.py`).
+- **The splitter as a critic.** Our old generated guitar was erased when put into a band and split again (-54 to -73 dB), so the ear had been trained on something that is not a guitar.
+  Recorded strings playing generated riffs (`sampler.py`) and real players through random amps (`real.py`) survive. The same splitter runs on Colab over MUSDB18 (`split_gpu.py`).
+- **Two big ears** (`big.py`, `train_gpu.py`): Riley's guitar-gaps and guitar-fl networks, trained on through EGDB's five real amps (`egdb.py`), .872 and .867 on its held-out pieces. Heavy distortion
+  on the held-out player .46 -> .77. More steps no longer pay.
+- **TabNet, our own model** (`tabnet.py`, `train_tab.py`, 9.15 M parameters, from nothing): notes .878 there, the right string for .93 of given notes. Alone it scores .868 on the exam.
+  *On other guitars strings drop*: the held-out player .74 amp, .69 mix, .65 distorted on dev (Guitab .67, .60), but on the clips not used for choosing .64 and .52 (Guitab .64, .63) and far
+  behind Guitab on both zeher clips (.35 and .28 against .69 and .57). So it is ahead on dev only.
+  - Takes from dark to bright (`--tone 3`) helped on all five sets of the held-out player (.69 -> .74, .61 -> .64 ...).
+  - SynthTab's 17 guitars and pickups (`synthtab.py`) did not (.74 -> .69, .52 -> .58, zeher_yt .35 -> .15). The theory that variety of guitars was missing is refuted, at least with sampled ones.
+  - Three versions together hear notes a little better alone (.832 -> .844) but not among the five listeners; strings come from the tone-trained one.
+- **A learned mix is no better than a hand-set one** (`fit_blend.py`: .854 against .853-.856 on held-out pieces), nor are riffs that correct themselves (`riff.py`: a gain only where Astra wrote one pattern five times).
+- **String sound and camera** (`voice_weight.py`, `hear.calibrate`): as it is, string sound errs by one string to the thinner side on bright guitars and overrules a camera that was right. Tuned to the song by the
+  notes whose hand was seen it does no harm (.808 -> .815, within noise). Where no hand is seen: tuned on one half of a clip and tested on the other, tab .30 -> about .52, nearly all of it from zeher_ig; killshot
+  needs no tuning (.77), reflections and zeher_yt stay at .25-.3.
+- **Struck again or still ringing?** (`strike.py`) A doubtful repeat must make its overtones jump 6 dB. +.01-.03 on three of Astra's clips, -.01 on avivi. It first shipped asking chords too, which do not jump when
+  struck again, and cost the exam .864 -> .836 until a reviewer found it. Now chords and steady runs are not asked.
+- **What the labels call missed** (`ghosts.py`, `data/passing.py`), for the held-out player: notes over .2 s are missed 6 %, under .06 s always. 39 % of the short labels in the mix clips are pitches passed through
+  in a slide or pickup ghosts; without them F there is .91, not .89 (last round's notes gain .02 the same way). *On the exam it is the opposite*: single notes are missed 4 %, full strums 44 %. **Chords are the weak spot.**
+- **Where we and Astra differ** (`adjudicate.py`): a clear strike under 17 of 22 notes only Astra has and 24 of 48 only we have. Leaving out 20 near-repeats, which the test cannot judge, 18 of 28: no reliable difference.
+
+**A language model on top** (`bars.py`, `finish.py`), blind and text only, from bars stacked so that repeats line up:
+
+| finishes the draft | flat list, 8 clips (.820) | stacked bars, 8 clips | exam, 12 clips (.818) | about, per clip |
+|---|---|---|---|---|
+| Haiku 5.5 | .820 | .840 | .826 | $0.006 |
+| Sonnet 5.6 | .830 | .838 | .822 | $0.02 |
+| Opus 5.6 | .835 | .852 | .831 | $0.08 |
+
+One run each. Laying the evidence out well lets the cheapest model do what the best one did from a list; most of the 8-clip gain is one riff. Drafts were from the middle of the round.
+
+**What the pipeline expects of itself** (`expect`): on all 67 clips with known answers within .1 on 57, .03 too high on average, rank correlation .75. Nothing known lies under .66, and a reel of a man
+talking about programming gets .60: read .6 as "knows nothing". A reel with a handful of notes can get .95.
+
+**Reels**: two people playing one song, lined up by the band behind them (`bandalign.py`): The Walls .27 of the notes agree against .08 at wrong shifts, Reflections .18 against .02. They play different parts, so this
+shows that the notes are real, not how many are right.
+
+**Licences**: SynthTab and MUSDB18 are for non-commercial use, EGDB states no licence, Guitab's weights are non-commercial (used for comparison only). Settle or retrain before anything ships.
 
 ## References, never mixed up
 
