@@ -1,12 +1,12 @@
 """All reels, video to tab, step by step, each step kept (data/ stays on this Mac).
-python reels_all.py hear [ID...]    sound -> notes, as tab.py hears it          data/heard6/<id>.pkl
+python reels_all.py hear [ID...]    sound -> notes, as tab.py hears it          data/heard7/<id>.pkl
 python reels_all.py look [ID...]    the studies of the pictures brought up to date: the better of the old study and the second try, the straightened neck, our own eye's
                                     vote; a camera without a neck is studied once more from where our own eye sees one      data/seen3/<id>.pkl
 python reels_all.py write           both -> data/reels98/<id>.{json,txt} and data/reels_tabs.txt
 --minutes N: stops in time and goes on with the same command."""
 import sys, json, re, time, pickle, argparse, warnings; warnings.simplefilter("ignore"); import cv2, numpy as np
 import tab; from video_tabs import watch, views, find, number, count, sharp; from video_tabs.notes import DATA
-H, S, O = (DATA / d for d in ("heard6", "seen3", "reels98"))
+H, S, O = (DATA / d for d in ("heard7", "seen3", "reels98"))
 
 
 def keep(x, f): tmp = f.with_suffix(".part"); pickle.dump(x, open(tmp, "wb")); tmp.rename(f)
@@ -62,7 +62,7 @@ def write():
 'expects' is the note score the pipeline gives itself. It puts clips in order, it does not measure them: clips with known answers that scored under .8 rated themselves .12 too high on average.
 Nobody has checked these tabs. How far the frets can be trusted:
 {chr(10).join(f"  {s} ({c[s]} reels): {m}" for s, m in tab.FRETS.items() if c[s])}
-h hammer-on, p pull-off, / slide, b bend. The time at each row is where it starts in the reel.
+h hammer-on, p pull-off, / slide, 13b15 a bend: pressed at 13, pushed up to the pitch of 15. The time at each row is where it starts in the reel.
 """
     (DATA / "reels_tabs.txt").write_text(head + "".join(f"\n{line}\n{i['caption']}\nhttps://www.instagram.com/reel/{i['id']}/   expects {i['expects']:.2f}   frets: {i['frets']}   neck seen for {i['neck_seen']:.0%} of the notes\n\n{t}\n" for i, t in R))
     e = np.array([r[0]["expects"] for r in R]); print(len(R), "reels", c, "| expects: median %.2f, over .85: %d, under .65: %d" % (np.median(e), (e >= .85).sum(), (e < .65).sum()))
