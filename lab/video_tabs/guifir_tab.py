@@ -49,9 +49,9 @@ def revote(part,tag,*nets):
         if f.exists() or not (D/f"{k}.look.pkl").exists(): continue
         i=0 if len(N)==1 or series(k) in FOLD["first"] else 1; n,seen,lost,box=pickle.load(open(D/f"{k}.look.pkl","rb")); F=watch.frames(video(k)); y0,y1,x0,x1=watch.picture_box(F); raw=F[:,y0:y1,x0:x1]; pickle.dump([find.votes(raw[idx],d,n=N[i]) for idx,d in seen],open(f,"wb"))
     print(tag,"votes","%.0f s"%(time.time()-t))
-def f1(T,E,by=None,capo=0):
+def f1(T,E,by=None,capo=0,tol=.10):
     """(F, right, truth, ours counted) at labelled moments: elsewhere nobody can judge us, and an open string of ours that no label names counts neither way, for the labels often leave open strings out"""
-    t=np.unique([x["t"] for x in T]); E=[x for x in E if len(t) and np.abs(t-x["t"]).min()<=.10]; hit={j for _,j in match(T,E,tol=.10)}; E=[x for j,x in enumerate(E) if j in hit or x["midi"] not in [o+capo for o in OPEN]]; M=match(T,E,tol=.10,by=by); return 2*len(M)/max(1,len(T)+len(E)),len(M),len(T),len(E)
+    t=np.unique([x["t"] for x in T]); E=[x for x in E if len(t) and np.abs(t-x["t"]).min()<=tol]; hit={j for _,j in match(T,E,tol=tol)}; E=[x for j,x in enumerate(E) if j in hit or x["midi"] not in [o+capo for o in OPEN]]; M=match(T,E,tol=tol,by=by); return 2*len(M)/max(1,len(T)+len(E)),len(M),len(T),len(E)
 def f1_whole(T,E,by=None,capo=0):
     """the companion: over the whole clip, without any note at an open string's pitch on either side. Sees false notes between the labels"""
     o=[x+capo for x in OPEN]; T=[x for x in T if x["midi"] not in o]; E=[x for x in E if x["midi"] not in o]; M=match(T,E,tol=.10,by=by); return 2*len(M)/max(1,len(T)+len(E)),len(M),len(T),len(E)
@@ -60,10 +60,10 @@ def score_(part,pick=None):
     from concurrent.futures import ProcessPoolExecutor
     L=labels(part); K=[k for k in L if (D/f"{k}.hear.pkl").exists() and (pick is None or series(k) in pick)]; S=[k for k in K if (D/f"{k}.look.pkl").exists()]; assert part=="val" or len(S)==len(K),"test is read whole or not at all"
     with ProcessPoolExecutor(3) as ex: B=dict((r[0],r) for r in ex.map(one,[(k,L[k],True) for k in K])); V=dict((r[0],r) for r in ex.map(one,[(k,L[k],False) for k in S]))
-    def rows(X,K): return {k:(f1(truth(L[k],song(k)),X[k][1],None,L[k][0]["capo"]),f1(truth(L[k],song(k)),X[k][1],TUNES,L[k][0]["capo"]),f1_whole(truth(L[k],song(k)),X[k][1],None,L[k][0]["capo"]),f1_whole(truth(L[k],song(k)),X[k][1],TUNES,L[k][0]["capo"])) for k in K}
+    def rows(X,K): return {k:(f1(truth(L[k],song(k)),X[k][1],None,L[k][0]["capo"]),f1(truth(L[k],song(k)),X[k][1],TUNES,L[k][0]["capo"]),f1_whole(truth(L[k],song(k)),X[k][1],None,L[k][0]["capo"]),f1_whole(truth(L[k],song(k)),X[k][1],TUNES,L[k][0]["capo"]),f1(truth(L[k],song(k)),X[k][1],None,L[k][0]["capo"],.2),f1(truth(L[k],song(k)),X[k][1],TUNES,L[k][0]["capo"],.2)) for k in K}
     def say(name,Z):
         m=lambda i:np.mean([z[i][0] for z in Z.values()]); G=sorted({song(k) for k in Z}); by=[np.mean([Z[k][1][0] for k in Z if song(k)==g]) for g in G]; n=sum(z[0][2] for z in Z.values()); h=sum(z[0][1] for z in Z.values()); w=sum(z[1][1] for z in Z.values())
-        print("%-26s %3d clips %2d songs | notes %.3f tab %.3f (songs weighed alike %.3f, 95%% %.3f..%.3f) | of %d labelled notes heard %.3f, on the right string and fret %.3f | whole clips, no open strings: notes %.3f tab %.3f"%(name,len(Z),len(G),m(0),m(1),np.mean(by),*spread(by),n,h/n,w/n,m(2),m(3)))
+        print("%-26s %3d clips %2d songs | notes %.3f tab %.3f (songs weighed alike %.3f, 95%% %.3f..%.3f) | of %d labelled notes heard %.3f, on the right string and fret %.3f | whole clips, no open strings: notes %.3f tab %.3f | with .2 s slack: notes %.3f tab %.3f, heard %.3f"%(name,len(Z),len(G),m(0),m(1),np.mean(by),*spread(by),n,h/n,w/n,m(2),m(3),m(4),m(5),sum(z[4][1] for z in Z.values())/n))
     odd=[k for k in K if song(k) in TUNED]; P={}
     for name,X,C in (("sound alone",B,K),("sound alone, same clips",B,S),("with picture",V,S)):
         if not C or name.endswith("same clips") and len(S)==len(K): continue

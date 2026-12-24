@@ -8,6 +8,7 @@ tab   (the whole pipeline on a clip, the sound as it is, no splitter: one guitar
       clip, mean over clips. Labels skip whole stretches of some clips, and open strings are often left out even at labelled moments (no label with open strings only exists in any file): so only notes of ours within .10 s of a labelled moment count, and an open
       string of ours that no label names counts neither way. Beside it, over whole clips, the same without any note at an open string's pitch: this one sees false notes between labels. One delay per song (at most .2 s) is found from the notes heard without the
       picture, for all methods alike. With and without the picture on the same clips, the difference per song with its 95 % range. The tab printed in the video is not read by anything here.
+      Two thirds of the notes missed on val are heard .10 to .25 s off the label (it follows a cursor drawn in the video): the same with .2 s of slack is printed beside the rule, which stays.
       Clips whose channel (player, guitar, room, camera) was in a training are never counted for that training.
 All of this was settled on val and by a review of the key on 2026-12-24, before the pipeline read test."""
 import sys,json,re; from pathlib import Path; import numpy as np
