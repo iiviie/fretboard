@@ -4,6 +4,7 @@
     { "name": "fretboard", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 },
     { "name": "fretboard-retune", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5180", "--strictPort"], "port": 5180 },
     { "name": "fretboard-ui", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5190", "--strictPort"], "port": 5190 },
-    { "name": "fretboard-deployed", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "../deployed-ref", "run", "dev", "--", "--port", "5191", "--strictPort"], "port": 5191 }
+    { "name": "fretboard-deployed", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "../deployed-ref", "run", "dev", "--", "--port", "5191", "--strictPort"], "port": 5191 },
+    { "name": "check-tabs", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "cd \"$(git rev-parse --show-toplevel)/lab/video_tabs\" && exec uv run python check.py 5195"], "port": 5195 }
   ]
 }

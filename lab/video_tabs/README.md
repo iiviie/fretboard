@@ -321,5 +321,8 @@ starts from ImageNet weights. Which reels were used stays on the machine that ha
 
 ## Tools
 
+`check.py` serves a page on this computer only (http://localhost:5195) where a person corrects the tab of a reel by ear and eye; `check.py score` then says how good the pipeline's tab was. No such tabs exist yet, and they are what the work on distorted reels lacks most. Whoever corrects sees our tab first, so
+the score will flatter us a little.
+
 `redo.py <clip>` looks at a clip again, `numbering.py <clip>` ranks fret numberings, `handerr.py` compares seen hand and
 reference frets, `who.py <clip> <seconds...>` draws frames with the fret grid, `why.py` says where the tab loses points.

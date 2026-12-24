@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Check the tabs</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#161513;--panel:#1f1d1a;--line:#3a3732;--text:#ece7df;--dim:#9b948a;--accent:#e0a84a;--bad:#d9705f;--good:#8fb573}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:focus-visible,.n:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);overflow-x:auto}
+header button{white-space:nowrap;font-variant-numeric:tabular-nums}
+header .done::after{content:" ✓";color:var(--good)}
+#stage{display:flex;justify-content:center;min-height:0;padding:10px}
+video{max-width:100%;height:100%;border-radius:6px;background:#000}
+#lane{position:relative;height:196px;overflow:clip;border-block:1px solid var(--line);background:var(--panel);cursor:crosshair}
+#strip{position:absolute;inset:0 auto 0 0;z-index:1;will-change:transform}
+.s{position:absolute;left:0;right:0;height:1px;background:var(--line);pointer-events:none}
+.name{position:absolute;left:8px;color:var(--dim);font-size:13px;transform:translateY(-50%);background:var(--panel);padding:0 4px;z-index:3}
+#now{position:absolute;left:30%;top:0;bottom:0;width:2px;background:var(--accent);z-index:0;pointer-events:none}
+.n{position:absolute;transform:translate(-50%,-50%);min-width:24px;height:24px;padding:0 4px;border:0;border-radius:5px;background:var(--panel);font:600 16px/24px ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;text-align:center}
+.n.doubt{color:var(--dim)}
+.n.fixed{color:var(--accent)}
+.n.off{color:var(--bad);text-decoration:line-through}
+.n.sel{background:var(--text);color:var(--bg)}
+footer{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 14px}
+footer .sp{flex:1}
+#say{color:var(--dim);min-width:16em}
+#help{color:var(--dim);flex-basis:100%;font-size:13px}
+kbd{font:600 12px ui-monospace,Menlo,monospace;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+</style></head><body>
+<header id="reels" aria-label="Reels"></header>
+<div id="stage"><video id="v" playsinline preload="auto"></video></div>
+<div id="lane" aria-label="Tab"><div id="strip"></div><div id="now"></div></div>
+<footer>
+<button id="play">Play</button><button id="slow" aria-pressed="false">Half speed</button><button id="loop" aria-pressed="false">Repeat 3 s</button><button id="tab" aria-pressed="false">Hear the tab</button>
+<span id="say" role="status"></span><span class="sp"></span>
+<button id="undo">Undo</button><button id="done">This reel is right now</button>
+<div id="help">Click a note, then: <kbd>0</kbd>–<kbd>24</kbd> type the right fret, <kbd>↑</kbd> <kbd>↓</kbd> same sound on another string, <kbd>⌫</kbd> not played, <kbd>←</kbd> <kbd>→</kbd> next note. Click an empty place on a string to add a note. <kbd>Space</kbd> plays. Everything you leave alone counts as right once you press the last button.</div>
+</footer>
+<script>
+const OPEN=[64,59,55,50,45,40],PX=150,LEAD=.3,$=q=>document.querySelector(q),v=$("#v"),strip=$("#strip"),lane=$("#lane");
+let list=[],cur=null,notes=[],shift=[0,0,0,0,0,0],sel=-1,past=[],typed="",typedAt=0,loopAt=null,last=0,timer=0;
+const y=s=>24+s*30,midi=n=>OPEN[n.string]+shift[n.string]+n.fret,say=t=>$("#say").textContent=t;
+for(let s=0;s<6;s++){lane.insertAdjacentHTML("beforeend",`<div class="s" style="top:${y(s)}px"></div><div class="name" style="top:${y(s)}px">${"eBGDAE"[s]}</div>`)}
+const api=(p,b)=>fetch(p,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:{}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+function save(done){clearTimeout(timer);const b={id:cur.id,done:done??cur.done,notes:notes.map(({el,...n})=>n)};timer=setTimeout(()=>api("save",b).then(()=>say("Saved")).catch(()=>say("Not saved: is the page's server still running?")),done===undefined?400:0)}
+function draw(){strip.textContent="";notes.sort((a,b)=>a.t-b.t);notes.forEach((n,i)=>{const e=document.createElement("button");e.className="n"+(n.gone?" off":n.fixed?" fixed":n.conf<.6?" doubt":"")+(i===sel?" sel":"");e.style.left=n.t*PX+"px";e.style.top=y(n.string)+"px";e.textContent=({hammer:"h",pull:"p",slide:"/"}[n.how]||"")+n.fret+(n.how==="bend"?"b":"");e.setAttribute("aria-label",`fret ${n.fret} on string ${"eBGDAE"[n.string]} at ${n.t.toFixed(1)} seconds`);e.onclick=ev=>{ev.stopPropagation();pick(i,true)};n.el=e;strip.append(e)});move()}
+function move(){strip.style.transform=`translateX(${lane.clientWidth*LEAD-v.currentTime*PX}px)`}
+function pick(i,seek){if(!notes.length)return;sel=Math.max(0,Math.min(notes.length-1,i));typed="";if(seek){v.pause();v.currentTime=Math.max(0,notes[sel].t)}draw();pluck(notes[sel])}
+function change(f){if(sel<0)return;past.push(JSON.stringify(notes.map(({el,...n})=>n)));if(past.length>200)past.shift();const n=notes[sel];f(n);cur.done=false;mark();draw();save()}
+let ac=null;
+function pluck(n){if(n.gone)return;ac??=new AudioContext();const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type="triangle";o.frequency.value=440*2**((midi(n)-69)/12);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.62)}
+function frame(){const t=v.currentTime;if(!v.paused){if(loopAt!==null&&t>loopAt+3){v.currentTime=loopAt;last=loopAt-.001}else{if($("#tab").ariaPressed==="true"&&t>last&&t-last<.5)notes.forEach(n=>{if(n.t>last&&n.t<=t)pluck(n)});last=t}}else last=t-.001;move();requestAnimationFrame(frame)}
+function mark(){document.querySelectorAll("#reels button").forEach((b,i)=>{b.setAttribute("aria-pressed",String(list[i]===cur));b.classList.toggle("done",!!list[i].done)});$("#done").textContent=cur.done?"Checked":"This reel is right now"}
+async function open_(r){cur=r;sel=-1;past=[];loopAt=null;$("#loop").ariaPressed="false";const d=await api("reel/"+r.id);notes=d.notes;shift=d.shift;v.src="video/"+r.id;v.playbackRate=$("#slow").ariaPressed==="true"?.5:1;strip.style.width=d.length*PX+"px";mark();draw();say(`${notes.length} notes`+(d.tuning?`, tuned ${d.tuning}`:""))}
+const toggle=(b,f)=>b.onclick=()=>{const on=b.ariaPressed!=="true";b.ariaPressed=String(on);f(on);b.blur()};
+const play=()=>{ac??=new AudioContext();ac.resume();v.paused?v.play():v.pause()};
+$("#play").onclick=e=>{play();e.currentTarget.blur()};v.onplay=()=>$("#play").textContent="Pause";v.onpause=()=>$("#play").textContent="Play";v.onloadedmetadata=()=>v.playbackRate=$("#slow").ariaPressed==="true"?.5:1;
+toggle($("#slow"),on=>v.playbackRate=on?.5:1);toggle($("#loop"),on=>loopAt=on?Math.max(0,v.currentTime-.5):null);toggle($("#tab"),on=>{v.muted=on;ac??=new AudioContext();ac.resume()});
+$("#undo").onclick=()=>{if(!past.length)return say("Nothing to undo");notes=JSON.parse(past.pop());sel=Math.min(sel,notes.length-1);cur.done=false;mark();draw();save()};
+$("#done").onclick=e=>{cur.done=!cur.done;mark();save(cur.done);e.currentTarget.blur()};
+lane.onclick=e=>{const b=lane.getBoundingClientRect(),s=Math.round((e.clientY-b.top-24)/30);if(s<0||s>5)return;const t=v.currentTime+(e.clientX-b.left-b.width*LEAD)/PX;if(t<0||t>v.duration)return;past.push(JSON.stringify(notes.map(({el,...n})=>n)));const n={t:+t.toFixed(3),off:+(t+.2).toFixed(3),string:s,fret:0,how:"pick",conf:1,fixed:true,added:true};notes.push(n);notes.sort((a,b)=>a.t-b.t);sel=notes.indexOf(n);typed="";cur.done=false;mark();draw();save();say("New note: type its fret")};
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key;
+ if(k===" "){e.preventDefault();play()}
+ else if(k==="ArrowRight"||k==="ArrowLeft"){e.preventDefault();const d=k==="ArrowRight"?1:-1;pick(sel<0?notes.findIndex(n=>n.t>=v.currentTime):sel+d,true)}
+ else if(/^\d$/.test(k)&&sel>=0){const now=performance.now();typed=now-typedAt<900&&+(typed+k)<=24?typed+k:k;typedAt=now;change(n=>{n.fret=+typed;n.fixed=true;n.gone=false});pluck(notes[sel])}
+ else if((k==="ArrowUp"||k==="ArrowDown")&&sel>=0){e.preventDefault();const n=notes[sel],m=midi(n),d=k==="ArrowUp"?-1:1;let s=n.string+d;while(s>=0&&s<6&&(m-OPEN[s]-shift[s]<0||m-OPEN[s]-shift[s]>24))s+=d;if(s<0||s>5)return say("That sound is not on another string there");change(n=>{n.string=s;n.fret=m-OPEN[s]-shift[s];n.fixed=true;n.gone=false})}
+ else if((k==="Backspace"||k==="Delete")&&sel>=0){e.preventDefault();change(n=>{n.gone=!n.gone;n.fixed=true})}});
+addEventListener("resize",move);
+api("list").then(l=>{list=l;l.forEach((r,i)=>{const b=document.createElement("button");b.textContent=`Reel ${i+1}`;b.title=r.caption;b.onclick=()=>{open_(r);b.blur()};$("#reels").append(b)});open_(l.find(r=>!r.done)||l[0]);frame()}).catch(()=>say("Start check.py first"));
+</script></body></html>
