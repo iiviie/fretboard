@@ -1,15 +1,15 @@
 """Which fret is which, from everything known: the dots, the ends of the board, the hands, and how well the heard notes can be played there."""
 import numpy as np
 from . import count, frets, eye, watch
-W = dict(marks=1.2, any=.23, ladder=18.34, ends=.27, cost=.95, known=1.72, wood=.02, eye=1.59); SCALE = 2.5     # learned from 44 reel necks and 30 lesson clips with known numbers, voted on by an eye that had seen neither (fit_both.py); left out: 41 of 44 and 29 of 30 right, 61 of 61 sure ones
-NECK = .72; SURE = .9                                                     # below NECK the ladder is no neck (47 real ones .77 and up but for two badly followed, false ones .67 at most); from SURE on, all 37 left-out necks were right
+W = dict(marks=1.59, any=1.12, ladder=24.14, ends=.28, cost=1.14, known=1.44, wood=0., eye=1.12); SCALE = 2.5     # learned from 96 reel necks (52 of them read blind first) and 30 lesson clips with known numbers (fit_trust.py); left out, over three draws: 88-89 of 96 and 29-30 of 30 right
+NECK = .72; SURE = .9; STEEP = 2.5                                         # below NECK the ladder is no neck; from SURE on 34 of 35 necks were right that nobody had seen before; seen from beside the head (perspective above STEEP) 2 of 5 were wrong with full confidence: numbered, but never sure
 
 
-def eye_off(law, votes, cap=3.):
-    """how many frets our own eye's frames (find.votes) are from this numbering, on average"""
-    e = []; n = np.arange(-4, 32); X = count.law(law, n); g = np.isfinite(X); o = np.argsort(X[g])
+def eye_off(law, votes, cap=1.):
+    """how far our own eye's frames (find.votes) are from this numbering, 0..2: a frame three frets off is no stronger evidence than one that is one fret off, both misread the neck"""
+    e = []; n = np.arange(-14, 40); X = count.law(law, n); g = np.isfinite(X); o = np.argsort(X[g])
     for _, _, x, q in votes or []: e.append(min(cap, abs(float(np.median(q - np.interp(x, X[g][o], n[g][o]))))))
-    return float(np.mean(e)) if e else cap / 2
+    return 2 * float(np.mean(e)) if e else cap
 
 
 def features(d, ns, pic, most=16):

@@ -9,6 +9,9 @@ STRAY, NARROW = True, (8., 22.)                                           # clea
 CW, CH = 40, 144; MARK = {3: 1, 5: 1, 7: 1, 9: 1, 12: 2, 15: 1, 17: 1, 19: 1, 21: 1, 24: 2}; TYPE = np.array([MARK.get(n, 0) for n in range(40)])
 
 
+STEEP = [-.88, 2., 2.7, 3.7, 5., 7.]                                     # necks seen from beside the head: the nearest cells several times wider than the law without them could say (exp_wide.py: 39 -> 43 of 44 blind necks, 46 -> 45 of 47 old ones)
+
+
 def bars(s, sign=0):
     """(where the wires are, how clear each is, slant): in a sharp picture a wire shows both its edges, so what lies closer than wires ever do is one"""
     pr, lean = frets.profile(s, True, sign); bad = np.isnan(pr); g = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 2.6)[0]; i = np.flatnonzero((g >= np.roll(g, 1)) & (g > np.roll(g, -1)) & (g > .09)); keep = []
@@ -32,7 +35,7 @@ def guesses(pr, keep=12, step=5):
     """rough ladders from a coarse grid: wires where the law says, none halfway between (frets.fit, four times as fast, left unpolished)"""
     L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 2.2)[0]; f = np.append(np.where(bad, 0, f / (f.max() + 1e-6) - .13), 0.).astype("float32"); out = []
     x0, x12 = (v.ravel().astype("float32") for v in np.meshgrid(np.arange(-L * .6, L * 1.6, step), np.arange(0, L, step), indexing="ij")); d = np.abs(x12 - x0); ok = (d > .125 * L) & (d < 1.4 * L); x0, x12 = x0[ok], x12[ok]; N = np.arange(0, 21, .5, dtype="float32")
-    for c in np.linspace(-.8, 1.5, 16):
+    for c in [*np.linspace(-.8, 1.5, 16)] + STEEP:
         s = 1 - frets.R ** N; k = (s * (1 + c * .5) / (.5 * (1 + c * s))).astype("float32"); x = x0[:, None] + (x12 - x0)[:, None] * k[None]; i = np.where((x >= 0) & (x < L), x, L).astype("int32"); v = f[i]
         near = np.abs(np.diff(x[:, ::2], axis=1)); see = np.minimum.accumulate(np.pad(near, ((0, 0), (0, 1)), "edge") > DENSE - .5, 1); two = np.repeat(see, 2, 1)[:, :x.shape[1]]; v = v * two      # frets too far away to tell apart don't count, either way
         sc = (v[:, ::2].sum(1) - v[:, 1::2].sum(1)) / np.sqrt(np.maximum(((i[:, ::2] < L) & see).sum(1), 9)) * (see.sum(1) > 6)
