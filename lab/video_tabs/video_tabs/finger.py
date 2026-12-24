@@ -7,6 +7,7 @@ hand costs distance, less when there's time for it; slurs want one string. `see(
 import numpy as np
 from .notes import OPEN
 
+TUNE = [0] * 6                                       # semitones each string is tuned away from standard, high e first (tuning.py; tab.join sets and resets it)
 W = dict(shift=.32, hop=.18, reach=.9, slur=2.5, slide_stay=0.0, open=.55, high=.02, low=.0, time=.35, voice=1.2)
 
 
@@ -22,7 +23,7 @@ def assign(ns, see=None, nfret=22, w=None, full=False):
     for g in groups:
         opts = []
         for i in g:
-            o = [(s, ns[i]["midi"] - OPEN[s]) for s in range(6) if 0 <= ns[i]["midi"] - OPEN[s] <= nfret]
+            o = [(s, ns[i]["midi"] - OPEN[s] - TUNE[s]) for s in range(6) if 0 <= ns[i]["midi"] - OPEN[s] - TUNE[s] <= nfret]
             opts.append(o)
         combos = [[]]
         for o in opts: combos = [c + [x] for c in combos for x in o if x[0] not in [y[0] for y in c if y]] or [c + [None] for c in combos]

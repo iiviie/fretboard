@@ -8,7 +8,7 @@ import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as 
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from video_tabs import ear, eye, hear as ears, watch, views
-from video_tabs import finger
+from video_tabs import finger, tuning
 from video_tabs.notes import DATA
 
 RS = Path.home() / "htdemucs-rs"
@@ -59,11 +59,19 @@ def text(ns, width=96, per=None):
     return "\n\n".join(out)
 
 
+TUNING = {}  # what join() last took the guitar to be tuned to: name, None for standard
 VOICE = .4      # the say of a string's sound. Recordings with true strings, player 3 and EGDB held out, simulated hand: right string .78 .80 .78 .92 at .15, .80 .81 .80 .95 at .4, best near .6; the four filmed clips are flat from .15 to .6 (.816-.810), and on reels the sound is less reliable
 
 
 def join(heard, n, seen):
     """what was heard and what was seen -> (notes with string and fret, per guitar; the hand; what each camera says; whether the sound had a say in the strings)"""
+    TUNING["name"], t = tuning.guess([x for _, ns in heard for x in ns]); finger.TUNE[:] = t; heard = [(g, [dict(x) for x in ns]) for g, ns in heard] if any(t) else heard
+    if any(t): [tuning.voice(ns, t) for _, ns in heard]
+    try: return _join(heard, n, seen)
+    finally: finger.TUNE[:] = [0] * 6
+
+
+def _join(heard, n, seen):
     fresh = lambda: [[dict(x) for x in ns] for _, ns in heard]; finger.W["voice"] = 0.; done, hand, cams = views.fuse(seen, n, fresh()); voiced = any(x.get("voice") is not None for _, ns in heard for x in ns)
     if voiced:  # what the strings sound like has a vote (its weight: exp_voice.py, on recordings with known strings), tuned to this song by the notes with a hand; without any camera it is all there is, and counts double
         onscreen = lambda x: 0 <= int(x["t"] * watch.FPS) < len(hand) and np.isfinite(hand[int(x["t"] * watch.FPS)]).all(); tuned = False
@@ -75,7 +83,7 @@ def join(heard, n, seen):
     return done, hand, cams, voiced
 
 
-FRETS = dict(sure="the neck was read, its numbering is beyond doubt, and the hand was on screen for nearly all notes", partly="numbering beyond doubt, but over a tenth of the notes were played with no hand in sight: those frets are a guess",
+FRETS = dict(sure="the neck was read, its numbering is as good as certain (right on 84 of 87 such test clips), and the hand was on screen for nearly all notes", partly="numbering as good as certain, but over a tenth of the notes were played with no hand in sight: those frets are a guess",
              unsure="the neck was read, but the hand may be too low or too high on it", sound="no neck could be read: strings and frets are the ones the sound suggests", unseen="the picture was not looked at")
 
 
@@ -101,8 +109,9 @@ def main():
     parts = [(k, [n for n in ns if n.get("fret") is not None]) for (k, _), ns in zip(heard, done)]
     notes = sorted(({**pick(n), **({"guitar": k} if k else {})} for k, ns in parts for n in ns), key=lambda n: n["t"])
     tab = "\n\n".join((f"{k} guitar\n\n" if k else "") + text(ns) for k, ns in parts)
+    if TUNING["name"]: tab = f"tuned {TUNING['name']}\n\n" + tab
     state, sure, seen_ = said(done, seen, cams)
-    info = dict(guitars=len(parts), sure=SURE, listeners=[p.name for p in BIG] + sorted(p.name for p in TAB.parent.glob("*.pt") if p.name != "board.pt") if BIG else ["small"], strings_from=("playability" if state == "sound" else "video") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets=state, frets_mean=FRETS[state], sure_of=sure, neck_seen=seen_, frets_unsure=state != "sure", left_out=sum(x.get("string") is None for ns in done for x in ns), seconds=round(time.time() - t, 1), took=took)
+    info = dict(guitars=len(parts), tuning=TUNING["name"] or "standard, taken for granted", sure=SURE, listeners=[p.name for p in BIG] + sorted(p.name for p in TAB.parent.glob("*.pt") if p.name != "board.pt") if BIG else ["small"], strings_from=("playability" if state == "sound" else "video") + (" and sound" if voiced else ""), cameras=cams, video_problems=lost, frets=state, frets_mean=FRETS[state], sure_of=sure, neck_seen=seen_, frets_unsure=state != "sure", left_out=sum(x.get("string") is None for ns in done for x in ns), seconds=round(time.time() - t, 1), took=took)
     (out / "tab.json").write_text(json.dumps(dict(info=info, notes=notes))); (out / "tab.txt").write_text(tab)
     print(json.dumps(info)); print(tab[:2200])
 

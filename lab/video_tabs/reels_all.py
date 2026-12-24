@@ -58,15 +58,18 @@ def write():
     for f in sorted(H.glob("*.pkl")):
         k = f.stem; heard, sure = pickle.load(open(f, "rb")); s = S / f"{k}.pkl"; n, seen, lost = pickle.load(open(s, "rb")) if s.exists() else (0, [], ["not looked at"]); done, hand, cams, voiced = tab.join(heard, n, seen); state, sureof, seenf = tab.said(done, seen, cams); state = state if s.exists() else "unseen"
         parts = [(g, [x for x in ns if x.get("fret") is not None]) for (g, _), ns in zip(heard, done)]; N = sum(len(ns) for _, ns in parts)
-        e = sum(sure.get(g or "guitar", 0) * len(ns) for g, ns in parts) / max(N, 1); t = "\n\n".join((f"{g} guitar\n\n" if g else "") + tab.text(ns) for g, ns in parts)
+        e = sum(sure.get(g or "guitar", 0) * len(ns) for g, ns in parts) / max(N, 1); t = "\n\n".join((f"{g} guitar\n\n" if g else "") + tab.text(ns) for g, ns in parts); tuned = tab.TUNING["name"]; t = f"tuned {tuned}\n\n{t}" if tuned else t
         i = DATA / f"reels/{k}.info.json"; say = re.sub(r"\s+", " ", (json.loads(i.read_text()).get("description") or "")).strip()[:90] if i.exists() else ""
-        info = dict(id=k, expects=round(e, 2), notes=N, frets=state, neck_seen=seenf, sure_of=sureof, guitars=len(parts), cameras=cams, problems=lost, caption=say); (O / f"{k}.json").write_text(json.dumps(dict(info=info, notes=[{q: (x[q] if isinstance(x[q], str) else round(float(x[q]), 3) if q in ("t", "off", "conf") else int(x[q])) for q in ("t", "off", "string", "fret", "midi", "how", "peak", "conf") if x.get(q) is not None} | ({"guitar": g} if g else {}) for g, ns in parts for x in ns]))); (O / f"{k}.txt").write_text(t); R.append((info, t))
+        info = dict(id=k, tuning=tuned or "standard, taken for granted", expects=round(e, 2), notes=N, frets=state, neck_seen=seenf, sure_of=sureof, guitars=len(parts), cameras=cams, problems=lost, caption=say); (O / f"{k}.json").write_text(json.dumps(dict(info=info, notes=[{q: (x[q] if isinstance(x[q], str) else round(float(x[q]), 3) if q in ("t", "off", "conf") else int(x[q])) for q in ("t", "off", "string", "fret", "midi", "how", "peak", "conf") if x.get(q) is not None} | ({"guitar": g} if g else {}) for g, ns in parts for x in ns]))); (O / f"{k}.txt").write_text(t); R.append((info, t))
     order = {s: i for i, s in enumerate(tab.FRETS)}; R.sort(key=lambda r: (order[r[0]["frets"]], -r[0]["expects"])); c = {s: sum(r[0]["frets"] == s for r in R) for s in order}; line = "=" * 100
     head = f"""{len(R)} reels, from video to tab with no language model in the loop.
 'expects' is the note score the pipeline gives itself. It puts clips in order, it does not measure them: clips with known answers that scored under .8 rated themselves .12 too high on average.
-Nobody has checked these tabs. How far the frets can be trusted:
+Nobody has checked these tabs. On 100 lesson clips with known tabs (acoustic and classical, clean sound) this pipeline got .89 of the notes and .83 of strings and frets right; distorted reels with a band are harder: .81 on the four that could be compared.
+Standard tuning is taken for granted unless notes keep coming below the low E ({sum(r[0]['tuning'][:8] != 'standard' for r in R)} reels, marked 'tuned'). A guitar tuned down that never plays that low is not noticed: its fretted numbers are then all one off.
+How far the frets can be trusted:
 {chr(10).join(f"  {s} ({c[s]} reels): {m}" for s, m in tab.FRETS.items() if c[s])}
 h hammer-on, p pull-off, / slide, 13b15 a bend: pressed at 13, pushed up to the pitch of 15. The time at each row is where it starts in the reel.
+On 78 labelled licks 56 of 59 written slides were real, but four in ten slides were missed.
 """
     (DATA / "reels_tabs.txt").write_text(head + "".join(f"\n{line}\n{i['caption']}\nhttps://www.instagram.com/reel/{i['id']}/   expects {i['expects']:.2f}   frets: {i['frets']}   neck seen for {i['neck_seen']:.0%} of the notes\n\n{t}\n" for i, t in R))
     e = np.array([r[0]["expects"] for r in R]); print(len(R), "reels", c, "| expects: median %.2f, over .85: %d, under .65: %d" % (np.median(e), (e >= .85).sum(), (e < .65).sum()))
