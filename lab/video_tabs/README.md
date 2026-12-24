@@ -289,6 +289,21 @@ The readers are AI agents again, not people; 13 of the 65 sheets have no agreed 
 
 After both, on the same 50 necks that have notes: 46 right, 3 wrong, 1 silent, sure on 36 and right on all. Lesson clips and the four filmed clips are unchanged (.836; notes .906, tab .811).
 
+### How few frets are enough? (2026-12-24, validation only)
+
+`exp_cut.py`, rules written before the first score: val's pictures cut down to 5, 7, 9 or 12 frets. Our own eye alone, with weights that never saw the channel, against wire spacing and inlay dots read from a neck laid straight by the *labelled* corners, a help the eye does not get.
+Share of windows numbered right, channels weighed alike (30 clips, 8 channels, 551 windows; 95 % in brackets):
+
+| frets in the picture | 5 | 7 | 9 | 12 |
+|---|---|---|---|---|
+| nut in the picture: spacing and dots | .26 | .26 | .26 | .32 |
+| nut in the picture: our eye | **.72** (.44-1) | **.78** (.50-1) | .53 (.22-.88) | .53 (.22-.88) |
+| no nut: spacing and dots | .27 | .27 | .29 | .29 |
+| no nut: our eye | .33 (.14-.54) | .50 (.26-.75) | .51 (.27-.74) | .38 (.12-.65) |
+
+Better than spacing and dots, but the intervals are wide and without the nut it is right half the time at best. Its mistakes are mostly one fret exactly, on classical guitars without dots: it knows roughly where it is, not exactly. Whole pictures give it 11 of 15 clips where the same frames cut to 12 frets give 8.
+In the pipeline the notes, the hand and the board's ends settle that one fret; the eye alone does not. **So the claim a paper would stand on, numbering a partly hidden neck from one look, does not hold yet, and the sealed clips were not read for it.** What might change it: training on hard cuts of dotless necks, and more channels to test on.
+
 **What is new here, and what is not** (four searches and a sceptic, 2026-12-24). Tab from sound and picture together is not new (Paleari and others 2008; a product and several open projects do it on phone clips), nor is numbering frets from inlay dots and the
 spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera labels. Not found elsewhere: a map that gives every pixel of a neck its fret from one frame, and numbering unknown, partly hidden guitars without any setup from dots, wires, ends, hand and
 notes together. Neither has been compared with another method yet.
