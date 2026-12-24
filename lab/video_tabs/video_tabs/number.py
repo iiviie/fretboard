@@ -2,7 +2,7 @@
 import numpy as np
 from . import count, frets, eye, watch
 W = dict(marks=1.59, any=1.12, ladder=24.14, ends=.28, cost=1.14, known=1.44, wood=0., eye=1.12); SCALE = 2.5     # learned from 96 reel necks (52 of them read blind first) and 30 lesson clips with known numbers (fit_trust.py); left out, over three draws: 88-89 of 96 and 29-30 of 30 right
-NECK = .72; SURE = .9; STEEP = 2.5                                         # below NECK the ladder is no neck; from SURE on 34 of 35 necks were right that nobody had seen before; seen from beside the head (perspective above STEEP) 2 of 5 were wrong with full confidence: numbered, but never sure
+NECK = .72; SURE = .9; STEEP = 2.5                                         # below NECK the ladder is no neck; from SURE on 34 of 35 necks were right that nobody had seen before; seen from beside the head (perspective above STEEP) 2 of the 4 it called sure were wrong: numbered, but never sure
 
 
 def eye_off(law, votes, cap=1.):

@@ -11,6 +11,6 @@ def one(k):
     if "eye" in sys.argv: from video_tabs import find; d["eye"]=find.votes(F,d)
     R=load(DATA/f"ref/{k}.json")["notes"]; sp=(R[0]["t"]-.1,R[-1]["off"]); done,hand,cams,_=tab.join([("",ns)],n,seen); return k,score(R,done[0],span=sp),cams,tab.said(done,seen,cams),int((r>0).sum()),len(r)
 if __name__=="__main__":
-    with ProcessPoolExecutor(3) as ex: R=list(ex.map(one,("killshot","reflections","zeher_yt","zeher_ig")))
+    with ProcessPoolExecutor(1,max_tasks_per_child=1) as ex: R=list(ex.map(one,("killshot","reflections","zeher_yt","zeher_ig")))
     for k,s,c,q,a,b in R: print("%-12s notes %.3f tab %.3f  %s, sure of %.2f, seen %.2f | %d of %d frames laid on each other | %s"%(k,s["note"]["f"],s["tab"]["f"],*q,a,b,[{v:x[v] for v in ("law","chance","wires","no_neck") if v in x} for x in c]))
     print("mean notes %.3f tab %.3f"%tuple(np.mean([s[v]["f"] for _,s,*_ in R]) for v in ("note","tab")))

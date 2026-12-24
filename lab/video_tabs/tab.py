@@ -83,7 +83,7 @@ def _join(heard, n, seen):
     return done, hand, cams, voiced
 
 
-FRETS = dict(sure="the neck was read, its numbering is as good as certain (right on 84 of 87 such test clips), and the hand was on screen for nearly all notes", partly="numbering as good as certain, but over a tenth of the notes were played with no hand in sight: those frets are a guess",
+FRETS = dict(sure="the neck was read, its numbering is as good as certain (where it could be checked: right on 34 of 35 reel necks and 76 of 78 lesson clips), and the hand was on screen for nearly all notes", partly="numbering as good as certain, but over a tenth of the notes were played with no hand in sight: those frets are a guess",
              unsure="the neck was read, but the hand may be too low or too high on it", sound="no neck could be read: strings and frets are the ones the sound suggests", unseen="the picture was not looked at")
 
 

@@ -264,6 +264,27 @@ Reading 2 in full, F at the labelled moments, a note right within .10 s:
 - **A guitar tuned otherwise fails outright**: the three clips of `acoustic_YourName` sound a semitone below what the tab says; their necks are numbered right, their notes heard (.78), and every fret is wrong, because `tab.py` takes standard tuning for granted.
 - The labels often leave open strings out, so an open string of ours without a label counts neither way. Over whole clips, open strings left out on both sides: notes .845, right string and fret .807.
 
+| read | what | result |
+|---|---|---|
+| 3 | the same after the changes of the next section (made for reels, nothing looked at here) | right string and fret .828 again, necks 96 of 99 again; sure on 78, right on 76 |
+
+### Blind on reels nobody had read (2026-12-24)
+
+`blind_kit.py`: the pipeline's numbers for 65 necks of 51 reels were written down and sealed with a hash, then two AI agents per neck, working apart and without our numbers, numbered the wires from enlarged pictures. Where both agree (52 necks), against our frozen answers:
+
+| | right | wrong | said nothing |
+|---|---|---|---|
+| all | 40 | 5 | 7 |
+| those we called sure (35) | **34** | 1 | |
+
+The readers are AI agents again, not people; 13 of the 65 sheets have no agreed answer (11 show no neck, on 2 one reader only guessed), and no two readers gave clashing numbers. Two of the 7 silent ones had too few notes to say anything. What failed had two causes, both mended afterwards, so the numbers after are no longer blind:
+
+- **Necks filmed from beside the head** were never found: the nearest frets are several times wider than the search allowed. Searched now: right ladder first on 43 of 44 blind necks (before 39), on 45 of 47 old ones (before 46). Taking near wires for broad bands with two edges, the other idea, brought nothing (`exp_wide.py`).
+- **Our own eye outvoted the dots** on every one of six wrong necks. A frame of it that is three frets off is no stronger evidence than one that is one off, so each frame's vote is capped at one fret (`fit_trust.py`, 126 necks): left out, the mean surprise falls from .36-.45 to .26-.33, the number of necks right stays (88-89 of 96 reels) or rises (lesson clips 25-27 -> 29-30 of 30).
+- Seen from beside the head, two of the four necks it called sure were wrong before the cap, so such necks are numbered but **never called sure**.
+
+After both, on the same 50 necks that have notes: 46 right, 3 wrong, 1 silent, sure on 36 and right on all. Lesson clips and the four filmed clips are unchanged (.836; notes .906, tab .811).
+
 **What is new here, and what is not** (four searches and a sceptic, 2026-12-24). Tab from sound and picture together is not new (Paleari and others 2008; a product and several open projects do it on phone clips), nor is numbering frets from inlay dots and the
 spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera labels. Not found elsewhere: a map that gives every pixel of a neck its fret from one frame, and numbering unknown, partly hidden guitars without any setup from dots, wires, ends, hand and
 notes together. Neither has been compared with another method yet.
