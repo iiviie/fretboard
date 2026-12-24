@@ -24,6 +24,11 @@ def cameras(F, near=.5, least=15):
     return sorted([r for r in R if len(r) >= least], key=len, reverse=True)
 
 
+def parts(idx, most=250):
+    """a camera that runs for long is read in parts of at most 25 s, each like a camera of its own: a study needs some 12 MB of memory for every frame"""
+    return np.array_split(idx, -(-len(idx) // most))
+
+
 def study(f, H, raw=None, ref=None):
     """(everything the picture says about this camera, how much the neck found looks like one)"""
     d = eye.study_frames(f, H, raw, ref); T, V, _, r = sharp.stack(f if raw is None else raw, d); d["sharp"] = sharp.picture(T, V, d["strip"]); d["laid"] = int((r > 0).sum())     # laid: how many frames could be laid on each other
@@ -33,8 +38,8 @@ def study(f, H, raw=None, ref=None):
 def look(F, raw=None):
     """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed."""
     out, lost = [], []
-    for idx in cameras(F):
-        f = F[idx]; r = None if raw is None else raw[idx]
+    for idx in [q for c in cameras(F) for q in parts(c)]:
+        f = watch.take(F, idx); r = None if raw is None else watch.take(raw, idx)
         try:
             H = watch.hands(f); d, q = None, 0.
             try: d, q = study(f, H, r)

@@ -1,5 +1,5 @@
 """Video side: frames out of ffmpeg, hands out of Apple's Vision (native/hands.swift)."""
-import json, subprocess
+import json, shutil, subprocess, tempfile, threading
 from pathlib import Path
 import cv2, numpy as np
 from .notes import DATA, ROOT
@@ -15,12 +15,30 @@ def probe(f):
     return (s["height"], s["width"]) if round(abs(float(turn))) % 180 == 90 else (s["width"], s["height"])          # phones store upright video lying down; ffmpeg turns it by itself
 
 
-def frames(f, side=1280, fps=FPS):
-    """All frames as one uint8 array [n, h, w, 3] (BGR), longer side `side`."""
-    w, h = probe(f); k = min(1, side / max(w, h)); w, h = round(w * k / 2) * 2, round(h * k / 2) * 2
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-vf", f"fps={fps},scale={w}:{h}", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"],
-                         capture_output=True, check=True).stdout
-    return np.frombuffer(raw, "uint8").reshape(-1, h, w, 3)
+def seconds(f): return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)], capture_output=True, text=True, check=True).stdout.split()[0])
+
+
+def frames(f, side=1280, fps=FPS, most=1.2e9):
+    """All frames as one uint8 array [n, h, w, 3] (BGR), longer side `side`. Over `most` bytes (some 45 s) they lie in a temporary file, gone when the array is: a video of four and a half minutes once took 47 GB of memory."""
+    w, h = probe(f); k = min(1, side / max(w, h)); w, h = round(w * k / 2) * 2, round(h * k / 2) * 2; size = seconds(f) * fps * w * h * 3
+    say = ["ffmpeg", "-v", "error", "-i", str(f), "-vf", f"fps={fps},scale={w}:{h}", "-pix_fmt", "bgr24", "-f", "rawvideo"]
+    if size <= most: return np.frombuffer(subprocess.run(say + ["-"], capture_output=True, check=True).stdout, "uint8").reshape(-1, h, w, 3)
+    if shutil.disk_usage(tempfile.gettempdir()).free < size + 12e9: raise MemoryError(f"{size / 1e9:.0f} GB of frames and no room for them on the disk")
+    d = tempfile.mkdtemp(prefix="frames_"); p = Path(d) / "raw"
+    try: subprocess.run(say + [str(p)], capture_output=True, check=True); return np.memmap(p, "uint8", "r").reshape(-1, h, w, 3)
+    finally: shutil.rmtree(d, ignore_errors=True)                         # the map keeps the data until it is let go
+
+
+class Bright:
+    """a clip brightened frame by frame when asked for, not all at once"""
+    def __init__(s, raw): s.raw, s.shape = raw, raw.shape; s.table, s.gamma = lift(raw)
+    def __len__(s): return len(s.raw)
+    def __getitem__(s, i): return s.table[s.raw[i]]
+
+
+def take(F, idx):
+    """these frames: without a copy where they lie side by side"""
+    idx = np.asarray(idx); return F[int(idx[0]):int(idx[-1]) + 1] if len(idx) and idx[-1] - idx[0] + 1 == len(idx) else F[idx]
 
 
 def picture_box(F):
@@ -30,11 +48,13 @@ def picture_box(F):
     return (ys[0], ys[-1] + 1, xs[0], xs[-1] + 1) if len(ys) and len(xs) else (0, F.shape[1], 0, F.shape[2])
 
 
-def brighten(F):
-    """One gamma for the clip, so a dark room still shows a hand."""
+def lift(F):
+    """One gamma for the clip, so a dark room still shows a hand: (a table for every brightness, gamma)"""
     med = np.percentile(F[::max(1, len(F) // 20)].max(3), 75) / 255
-    g = float(np.clip(np.log(.6) / np.log(max(med, .02)), .3, 1.0))
-    return (255 * (np.arange(256) / 255) ** g).astype("uint8")[F], g
+    g = float(np.clip(np.log(.6) / np.log(max(med, .02)), .3, 1.0)); return (255 * (np.arange(256) / 255) ** g).astype("uint8"), g
+
+
+def brighten(F): t, g = lift(F); return t[F], g
 
 
 def ready():
@@ -43,8 +63,9 @@ def ready():
 
 
 def hands(F, fps=FPS):
-    ready()
-    n, h, w, _ = F.shape
-    bgra = np.concatenate([F, np.full((n, h, w, 1), 255, "uint8")], 3)
-    o = subprocess.run([str(BIN), str(w), str(h), str(fps)], input=bgra.tobytes(), capture_output=True, check=True).stdout
+    """Apple's hand finder on every frame, fed a few frames at a time"""
+    ready(); n, h, w, _ = F.shape; o = []; p = subprocess.Popen([str(BIN), str(w), str(h), str(fps)], stdin=subprocess.PIPE, stdout=subprocess.PIPE); t = threading.Thread(target=lambda: o.append(p.stdout.read())); t.start()
+    for i in range(0, n, 16): x = np.asarray(F[i:i + 16]); p.stdin.write(np.concatenate([x, np.full((*x.shape[:3], 1), 255, "uint8")], 3).tobytes())
+    p.stdin.close(); t.join(); o = o[0]
+    if p.wait(): raise subprocess.CalledProcessError(p.returncode, BIN.name)
     return [json.loads(l) for l in o.splitlines()]

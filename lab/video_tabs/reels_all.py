@@ -26,26 +26,30 @@ def laid(r, d):
 
 
 def look(k):
-    n, seen, lost = pickle.load(open(DATA / f"seen/{k}.pkl", "rb")); F = watch.frames(DATA / f"reels/{k}.mp4"); y0, y1, x0, x1 = watch.picture_box(F); raw = F[:, y0:y1, x0:x1]; out, say = [], []; have = {int(i[0]): (i, d) for i, d in seen}
-    for c, idx in enumerate(views.cameras(watch.brighten(small(raw))[0])):
-        i, d = have.pop(int(idx[0]), (idx, None)); d = None if d is not None and d["strip"].shape[1] < 998 else d; r = raw[i]          # narrower strips are from before 2026-12-24 and count wrong
-        d = laid(r, d)
-        q = strength(d) if d else 0.; f = DATA / f"seen2/{k}_{c}.pkl"; was = q
+    n, seen, lost = pickle.load(open(DATA / f"seen/{k}.pkl", "rb")); F = watch.frames(DATA / f"reels/{k}.mp4"); y0, y1, x0, x1 = watch.picture_box(F); raw = F[:, y0:y1, x0:x1]; out, say = [], []; table = watch.lift(raw)[0]
+    cams = views.cameras(table[small(raw)]); old = [(np.asarray(i), d) for i, d in seen if d["strip"].shape[1] >= 998]; have = set(np.concatenate([i for i, _ in old]).tolist()) if old else set()          # narrower strips are from before 2026-12-24 and count wrong
+    at = {int(c[0]): j for j, c in enumerate(cams)}; todo = sorted(old + [(q, None) for c in cams if np.mean([int(f) in have for f in c]) < .5 for q in views.parts(c)], key=lambda q: int(q[0][0]))
+    for i, d in todo:
+        r = watch.take(raw, i); d = laid(r, d); q = strength(d) if d else 0.; f = DATA / f"seen2/{k}_{at.get(int(i[0]), -1)}.pkl"; was = q
         if f.exists():
             i2, d2 = pickle.load(open(f, "rb"))
             if d2["strip"].shape[1] >= 998 and len(i2) and i2[0] == i[0]:
-                q2 = strength(laid(raw[i2], d2))
-                if q2 > q: i, d, q = i2, d2, q2; r = raw[i]
-        if q < number.NECK:                                                 # no neck yet: once more, from where today's eye sees one
-            b = watch.brighten(r)[0]; ref = find.reference(r, min(1, 900 / max(r.shape[1:3])))
-            if ref is not None:
+                r2 = watch.take(raw, i2); q2 = strength(laid(r2, d2))
+                if q2 > q: i, d, q, r = i2, d2, q2, r2
+        if q < number.NECK:                                                 # no neck yet: once more, from where today's eye sees one, at most 25 s at a time
+            better = []
+            for part in views.parts(i):
+                r3 = watch.take(raw, part); ref = find.reference(r3, min(1, 900 / max(r3.shape[1:3])))
+                if ref is None: continue
                 try:
-                    d2, q2 = views.study(b, watch.hands(b), r, ref)
-                    if d is None or q2 > q: d, q = d2, q2; d["found"] = "board net"
+                    b = table[r3]; d2, q2 = views.study(b, watch.hands(b), r3, ref); d2["found"] = "board net"
+                    if q2 > max(q, .3): better.append((part, d2, q2, r3))
                 except Exception as e: say.append(f"{type(e).__name__}")
+            if better:
+                for part, d2, q2, r3 in better: d2["eye"] = find.votes(r3, d2); out.append((part, d2)); say.append("%d frames, ladder %.2f (was %.2f), %d frames speak" % (len(part), q2, was, len(d2["eye"])))
+                continue
         if d is None: continue
-        d["eye"] = find.votes(r, d); out.append((i, d)); say.append("camera %d: %d frames, ladder %.2f%s, %d frames speak" % (c, len(i), q, "" if q == was else " (was %.2f)" % was, len(d["eye"])))
-    if have: say.append("studies without a camera: %s" % [len(v[0]) for v in have.values()])
+        d["eye"] = find.votes(r, d); out.append((i, d)); say.append("%d frames, ladder %.2f%s, %d frames speak" % (len(i), q, "" if q == was else " (was %.2f)" % was, len(d["eye"])))
     keep((n, out, lost), S / f"{k}.pkl"); return " | ".join(say) or "no camera"
 
 

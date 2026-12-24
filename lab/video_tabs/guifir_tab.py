@@ -15,7 +15,7 @@ def eye_for(k):
 def look(k):
     from video_tabs import find,boardnet as bn; w=eye_for(k); find._net.setdefault(w,None); find._net[w]=find._net[w] or bn.load(w); find._net["n"]=find._net[w]
     from video_tabs import watch,views                                         # tab.see, keeping where the picture was cut out
-    F=watch.frames(video(k)); y0,y1,x0,x1=watch.picture_box(F); raw=F[:,y0:y1,x0:x1]; f,_=watch.brighten(raw); return (len(f),*views.look(f,raw),dict(x0=int(x0),y0=int(y0),width=int(F.shape[2])))
+    F=watch.frames(video(k)); y0,y1,x0,x1=watch.picture_box(F); raw=F[:,y0:y1,x0:x1]; return (len(raw),*views.look(watch.Bright(raw),raw),dict(x0=int(x0),y0=int(y0),width=int(F.shape[2])))
 def turn(what,part,minutes,shard=0,of=1):
     t=time.time(); K=list(labels(part))[shard::of]; T=[k for k in K if not (D/f"{k}.{what}.pkl").exists()]
     for i,k in enumerate(T):
