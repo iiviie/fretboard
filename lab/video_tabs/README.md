@@ -239,6 +239,23 @@ channels 15 of 15. More steps bring nothing, more different guitars do. On the r
 | read | what | result |
 |---|---|---|
 | 1 | our own eye alone, single frames (`board.pt`, step 14,000), key without the clocks | neck found in .82 of 2,003 frames, counted right in .61, every fret within half a fret in .52; by clip 58 of 99 |
+| 2 | the whole pipeline, once, nothing changed after validation (100 clips, 32 songs) | notes .887, right string and fret **.828** (sound alone .690); necks numbered right in **96 of 99** clips |
+
+Reading 2 in full, F at the labelled moments, a note right within .10 s:
+
+| | clips | notes | right string and fret | the same, songs weighed alike (95 %) |
+|---|---|---|---|---|
+| sound alone | 100 | .887 | .690 | .674 (.582 to .754) |
+| **with the picture** | 100 | .887 | **.828** | .823 (.756 to .874) |
+| sound alone, standard tuning | 97 | .890 | .711 | .695 (.613 to .767) |
+| **with the picture, standard tuning** | 97 | .890 | **.854** | .850 (.815 to .882) |
+
+- **The camera earns its place**: +.150 per song (95 % +.089 to +.224), better on 26 of 32 songs, worse on none. Validation had said +.12 and .84 in standard tuning, so nothing was bent to fit it.
+- **Whose guitars**: the eye that looked at a clip never saw that clip's channel. By clip it now counts 96 of 99 right, where the eye before the lesson clips, alone, had 58; not the same thing measured, for reading 2 also uses dots, wires, hands and notes.
+- **"Sure" is not always right**: 84 of the 87 clips it calls sure are. The three others are all one song (`acoustic_Unholy`), each one fret off. On validation and reels "sure" had been right 61 of 61.
+- **What is left is mostly hearing**: of 2,705 labelled notes .838 are heard, and .955 of those get the right string and fret. With .2 s of slack .885 are heard (notes .913, right string and fret .853).
+- **A guitar tuned otherwise fails outright**: the three clips of `acoustic_YourName` sound a semitone below what the tab says; their necks are numbered right, their notes heard (.78), and every fret is wrong, because `tab.py` takes standard tuning for granted.
+- The labels often leave open strings out, so an open string of ours without a label counts neither way. Over whole clips, open strings left out on both sides: notes .845, right string and fret .807.
 
 **What is new here, and what is not** (four searches and a sceptic, 2026-12-24). Tab from sound and picture together is not new (Paleari and others 2008; a product and several open projects do it on phone clips), nor is numbering frets from inlay dots and the
 spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera labels. Not found elsewhere: a map that gives every pixel of a neck its fret from one frame, and numbering unknown, partly hidden guitars without any setup from dots, wires, ends, hand and

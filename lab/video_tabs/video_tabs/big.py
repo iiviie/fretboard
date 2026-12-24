@@ -46,8 +46,13 @@ def load(path, dev="cpu"):
     return net.eval().to(dev)
 
 
+def free(d):
+    """graphics memory goes back after every batch: kept, it grew past 5 GB on recordings of 40 s and more"""
+    if getattr(d, "type", d) == "mps": torch.mps.empty_cache()
+
+
 @torch.no_grad()
-def posteriors(net, y, sr, sec=10., batch=8):
+def posteriors(net, y, sr, sec=10., batch=2):
     """dict(onset, note): [frames, 88] at 100 a second"""
     import librosa
     y = librosa.resample(np.asarray(y, "float32"), orig_sr=sr, target_sr=SR) if sr != SR else np.asarray(y, "float32"); y = y / (np.abs(y).max() + 1e-9); n = int(sec * SR); d = next(net.parameters()).device; T = len(y) // HOP + 1; A, N, W = np.zeros((T, 88), "float32"), np.zeros((T, 88), "float32"), np.zeros((T, 1), "float32") + 1e-9
@@ -55,6 +60,7 @@ def posteriors(net, y, sr, sec=10., batch=8):
     at = list(range(0, max(1, len(y) - n // 4), n // 2)); X = np.stack([np.pad(y[a:a + n], (0, n - len(y[a:a + n]))) for a in at])
     for b in range(0, len(at), batch):
         on, f = (z.float().cpu().numpy() for z in net(torch.from_numpy(X[b:b + batch]).to(d)))
+        free(d)
         for a, o, g in zip(at[b:b + batch], on, f): i = a // HOP; k = min(T - i, len(o)); A[i:i + k] += w[:k] * o[:k]; N[i:i + k] += w[:k] * g[:k]; W[i:i + k] += w[:k]
     return dict(onset=A / W, note=N / W)
 

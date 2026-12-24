@@ -110,11 +110,11 @@ def told(S, P, f, m, k, frames=30):
     o = (v * (.3 + .7 * p) + .01) * can; return o / o.sum(1, keepdim=True).clamp(min=1e-6), can
 
 
-def posteriors(net, side, y, sr, batch=8):
+def posteriors(net, side, y, sr, batch=2):
     """dict(string, pick) for a whole clip, heard by the taught side; the rest of `net` stays as it is"""
     X, at, T = windows(y, sr, net.cfg["sec"]); d = next(net.parameters()).device; S, P = [], []
     with torch.no_grad():
-        for b in range(0, len(X), batch): s, p = side(*below(net, torch.from_numpy(X[b:b + batch]).to(d), side.depth)); S.append(s.softmax(-1).cpu().numpy()); P.append(p.sigmoid().cpu().numpy())
+        for b in range(0, len(X), batch): s, p = side(*below(net, torch.from_numpy(X[b:b + batch]).to(d), side.depth)); S.append(s.softmax(-1).cpu().numpy()); P.append(p.sigmoid().cpu().numpy()); d.type == "mps" and torch.mps.empty_cache()
     return stitch(np.concatenate(S), np.concatenate(P), at, T)
 
 

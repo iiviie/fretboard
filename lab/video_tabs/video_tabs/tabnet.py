@@ -113,7 +113,7 @@ def load(path, dev="cpu"):
 
 
 @torch.no_grad()
-def posteriors(net, y, sr, sec=None, batch=8):
+def posteriors(net, y, sr, sec=None, batch=2):
     """a whole clip in overlapping windows: dict of chances, onset and note [T, 88], string [T, 6, 24], pick [T, 6]; frame i is at i / FPS seconds"""
     y = np.asarray(y, "float32"); y = y.mean(1) if y.ndim == 2 else y
     if sr != SR: import librosa; y = librosa.resample(y, orig_sr=sr, target_sr=SR)
@@ -123,6 +123,7 @@ def posteriors(net, y, sr, sec=None, batch=8):
         x = torch.from_numpy(np.stack([y[a * HOP:(a + W) * HOP] for a in at[b:b + batch]])).to(d)
         with torch.autocast(d.type, torch.bfloat16, enabled=d.type == "cuda"): r = net(x)
         r = {k: (v.softmax(-1) if k == "string" else v.sigmoid()).float().cpu().numpy() for k, v in r.items()}; o = o or {k: np.zeros((K + 1, *v.shape[2:]), "float32") for k, v in r.items()}
+        if d.type == "mps": torch.mps.empty_cache()
         for i, a in enumerate(at[b:b + batch]):
             Z[a:a + W + 1] += w
             for k, v in r.items(): o[k][a:a + W + 1] += v[i] * w.reshape(-1, *[1] * (v.ndim - 2))
