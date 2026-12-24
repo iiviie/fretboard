@@ -1,7 +1,7 @@
 """Which fret is which, from everything known: the dots, the ends of the board, the hands, and how well the heard notes can be played there."""
 import numpy as np
 from . import count, frets, eye, watch
-W = dict(marks=2.15, any=.05, ladder=6.41, ends=.77, cost=3.68, known=1.72, wood=0., eye=.75); SCALE = 2.5     # learned from 45 necks with known numbers (fit_eye.py)
+W = dict(marks=1.2, any=.23, ladder=18.34, ends=.27, cost=.95, known=1.72, wood=.02, eye=1.59); SCALE = 2.5     # learned from 44 reel necks and 30 lesson clips with known numbers, voted on by an eye that had seen neither (fit_both.py); left out: 41 of 44 and 29 of 30 right, 61 of 61 sure ones
 NECK = .72; SURE = .9                                                     # below NECK the ladder is no neck (47 real ones .77 and up but for two badly followed, false ones .67 at most); from SURE on, all 37 left-out necks were right
 
 

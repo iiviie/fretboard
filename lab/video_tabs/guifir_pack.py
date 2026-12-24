@@ -1,9 +1,9 @@
-"""The labelled frames of GuiFiR-Vid's training clips for train_guifir.py -> data/guifir_pack.pkl, and val with its true places to choose weights by.   python guifir_pack.py [FRAMES] [all]
+"""The labelled frames of GuiFiR-Vid's training clips for train_guifir.py -> data/guifir_pack.pkl, and val with its true places to choose weights by.   python guifir_pack.py [FRAMES] [all] [second]
 Songs that are also in val or test are left out unless "all" is said. That does not leave out guitars and cameras: channels are told apart by guifir.series and left out in train_guifir.py --leave.
 A frame is kept only if the clip's board fits it: the camera may have moved. Where exactly a board ends is not known well: nothing is taught past fret 18."""
 import sys; from guifir_auto import *; from guifir import song,series
 if __name__=="__main__":
-    many=int(sys.argv[1]) if len(sys.argv)>1 else 10; other=set() if "all" in sys.argv else {song(k) for p in("val","test") for k in labels(p)}; R=pickle.load(open(DATA/"guifir_auto2.pkl","rb")); L=labels("train"); O=decide(R); C={k for k,d in O.items() if d["ok"] and song(k) not in other}; print(len(R),"clips looked at,",len(C),"taken, of",len({song(k) for k in C}),"songs"); P=[]; sheet=[]
+    many=int(sys.argv[1]) if len(sys.argv)>1 else 10; other=set() if "all" in sys.argv else {song(k) for p in("val","test") for k in labels(p)}; R=pickle.load(open(DATA/("guifir_auto3.pkl" if "second" in sys.argv else "guifir_auto2.pkl"),"rb")); L=labels("train"); O=decide(R); C={k for k,d in O.items() if d["ok"] and song(k) not in other}; print(len(R),"clips looked at,",len(C),"taken, of",len({song(k) for k in C}),"songs"); P=[]; sheet=[]
     for i,k in enumerate(sorted(C)):
         o=R[k]; b=board_of(o,O[k]); Q=L[k]; I=np.unique(np.linspace(0,len(Q)-1,min(many,len(Q))).astype(int)); F=[]
         for q,f in frames(k,[Q[i] for i in I]): f=cv2.resize(f,(1280,int(round(1280*f.shape[0]/f.shape[1])))) if f.shape[1]!=1280 else f; F.append((q,f,flat(cv2.cvtColor(f,cv2.COLOR_BGR2GRAY),b.H)))
@@ -27,4 +27,4 @@ if __name__=="__main__":
             for n in range(0,19): x=int((bn.place(n)+130)*2); cv2.line(r,(x,0),(x,7),(0,0,255),2); cv2.putText(r,str(n),(x+3,13),0,.35,(0,0,255),1)
             cv2.putText(r,k,(2,13),0,.35,(0,0,0),1); O+=[g,r]
         cv2.imwrite(str(DATA/f"judge/guifir_sheet_{j//40}.png"),np.vstack(O))
-    pickle.dump(dict(train=P,val=val),open(DATA/"guifir_pack.pkl","wb")); import os; print(len(P),"frames to learn from,",len(val),"of val; %.0f MB"%(os.path.getsize(DATA/"guifir_pack.pkl")/1e6)); print("last fret",{l:sum(p["last"]==l for p in P) for l in range(18,23)})
+    pickle.dump(dict(train=P,val=val),open(DATA/("guifir_pack2.pkl" if "second" in sys.argv else "guifir_pack.pkl"),"wb")); import os; print(len(P),"frames to learn from,",len(val),"of val; %.0f MB"%(os.path.getsize(DATA/("guifir_pack2.pkl" if "second" in sys.argv else "guifir_pack.pkl"))/1e6)); print("last fret",{l:sum(p["last"]==l for p in P) for l in range(18,23)})

@@ -96,9 +96,10 @@ if __name__=="__main__":
             print("%-26s %s %s off %+.2f worst %.2f | shift %+d last %d (true %d) margin %.2f clock %s capo %d | song: tab %.2f of %d, clear %.2f, ends %.2f"%(k,"TAKE " if d["ok"] else "leave","right" if r else "WRONG",np.median(e),np.abs(e).max(),d["shift"],d["last"],U[k][0],d["margin"],d["clock"],d["capo"],*d["song"]),flush=True)
         print("taken: right %d, wrong %d, of %d | %.0f s"%(good,bad,len(L),time.time()-t))
     if sys.argv[1]=="make":
-        f=DATA/"guifir_auto2.pkl"; R=pickle.load(open(f,"rb")) if f.exists() else {}; L=labels("train"); t=time.time(); other=set() if "all" in sys.argv else {song(k) for p in("val","test") for k in labels(p)}; L={k:Q for k,Q in L.items() if song(k) not in other}
+        nets=[bn.load(w) for w in sys.argv[3:] if w.endswith(".pt")] or [net]      # second round: FIRST.pt SECOND.pt, the trainings that each left half of the channels out; a channel is labelled by the one that never saw it
+        from guifir import FOLD,series; f=DATA/f"guifir_auto{2+(len(nets)>1)}.pkl"; R=pickle.load(open(f,"rb")) if f.exists() else {}; L=labels("train"); t=time.time(); other=set() if "all" in sys.argv else {song(k) for p in("val","test") for k in labels(p)}; L={k:Q for k,Q in L.items() if song(k) not in other}
         for k,Q in L.items():
             if k in R: continue
             if time.time()-t>60*float(sys.argv[2]): break
-            R[k]=label(k,Q[1:] if len(Q)>6 else Q,net)                          # the first label of a song's first clip is the same placeholder everywhere
+            R[k]=label(k,Q[1:] if len(Q)>6 else Q,nets[0 if len(nets)==1 or series(k) in FOLD["first"] else 1])                          # the first label of a song's first clip is the same placeholder everywhere
         pickle.dump(R,open(f,"wb")); O=decide(R); print("left",sum(k not in R for k in L),"| looked at",len(R),"no neck",sum("H0" not in o for o in R.values()),"taken",sum(d["ok"] for d in O.values()),"of",len({song(k) for k,d in O.items() if d["ok"]}),"songs | %.0f s"%(time.time()-t))

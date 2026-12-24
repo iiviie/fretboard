@@ -1,5 +1,5 @@
 """The whole pipeline on GuiFiR-Vid (rules in guifir.py): sound and picture of each clip once, kept, then numbered, fingered and scored.
-python guifir_tab.py hear|look val|test [MINUTES]   |   python guifir_tab.py late val|test (once, after hear)   |   python guifir_tab.py score val|test [clips]   |   python guifir_tab.py revote val|test TAG NET.pt [NET2.pt], then EYE=TAG ... score"""
+python guifir_tab.py hear|look val|test [MINUTES [SHARD OF]]   |   python guifir_tab.py late val|test (once, after hear)   |   python guifir_tab.py score val|test [clips]   |   python guifir_tab.py revote val|test TAG NET.pt [NET2.pt], then EYE=TAG ... score"""
 import os,sys,time,json,pickle,subprocess,warnings; warnings.simplefilter("ignore"); os.environ.setdefault("OMP_NUM_THREADS","2"); import numpy as np
 from guifir import labels,video,rulers,place,fret,song,series,OUT,TUNED; from video_tabs.notes import *
 D=DATA/"guifir"; D.mkdir(exist_ok=True); 
@@ -8,11 +8,16 @@ def truth(Q,g=None):
     d=TUNED.get(g,(0,)*6); return [dict(note(q["t"],q["t"]+.3,s,f),midi=OPEN[s]+f+d[s],open=f==q["capo"]) for q in Q for s,f in enumerate(q["tab"]) if f!=20]
 def hear(k):
     import soundfile as sf,tab; from video_tabs import hear as ears; w=D/f"{k}.wav"; subprocess.run(["ffmpeg","-v","error","-y","-i",str(video(k)),"-vn","-ar","44100","-ac","2",str(w)],check=True); y,sr=sf.read(w,dtype="float32",always_2d=True); w.unlink(); return ears.guitars(y.mean(1,keepdims=True),sr,tab.BIG,str(tab.TAB))
+EYES=dict(first="gA_4000",second="gB_1000",rest="gC_2000")                   # our own eye after GuiFiR's train clips: without the channels W Y B M, without V S N U J, and from all that could be labelled (W Y N S U and three of their own)
+def eye_for(k):
+    """weights that never saw this clip's channel"""
+    s=series(k); return str(DATA/f"models/board/{EYES['first' if s in 'WY' else 'second' if s in 'NSU' else 'rest']}.pt")
 def look(k):
+    from video_tabs import find,boardnet as bn; w=eye_for(k); find._net.setdefault(w,None); find._net[w]=find._net[w] or bn.load(w); find._net["n"]=find._net[w]
     from video_tabs import watch,views                                         # tab.see, keeping where the picture was cut out
     F=watch.frames(video(k)); y0,y1,x0,x1=watch.picture_box(F); raw=F[:,y0:y1,x0:x1]; f,_=watch.brighten(raw); return (len(f),*views.look(f,raw),dict(x0=int(x0),y0=int(y0),width=int(F.shape[2])))
-def turn(what,part,minutes):
-    t=time.time(); K=list(labels(part)); T=[k for k in K if not (D/f"{k}.{what}.pkl").exists()]
+def turn(what,part,minutes,shard=0,of=1):
+    t=time.time(); K=list(labels(part))[shard::of]; T=[k for k in K if not (D/f"{k}.{what}.pkl").exists()]
     for i,k in enumerate(T):
         if time.time()-t>60*minutes: print("left",len(T)-i,flush=True); return
         z=time.time()
@@ -26,7 +31,8 @@ def one(a):
     else:
         n,seen,lost,_=pickle.load(open(D/f"{k}.look.pkl","rb")); tag=os.environ.get("EYE")
         if tag:                                                                  # another eye's votes (revote)
-            for (_,d),v in zip(seen,pickle.load(open(D/f"{k}.votes_{tag}.pkl","rb"))): d["eye"]=v
+            for t in tag.split("+"):                                             # "old+new": both vote
+                for j,((_,d),v) in enumerate(zip(seen,pickle.load(open(D/f"{k}.votes_{t}.pkl","rb")))): d["eye"]=v if t==tag.split("+")[0] else d["eye"]+v
     done,hand,cams,_=tab.join(h,n,seen); E=[dict(x) for x in done[0] if x.get("fret") is not None]; return k,E,cams,tab.said(done,seen,cams),lost,len(seen)
 def late(part):
     """how late a song's labels come (the cursor of some channels runs behind the sound): one delay per song, at most .2 s, from the notes heard without the picture, the same for every method"""
@@ -87,4 +93,4 @@ if __name__=="__main__":
     if sys.argv[1]=="late": late(sys.argv[2])
     elif sys.argv[1]=="revote": revote(*sys.argv[2:])
     elif sys.argv[1]=="score": score_(sys.argv[2])
-    else: turn(sys.argv[1],sys.argv[2],float(sys.argv[3]) if len(sys.argv)>3 else 60)
+    else: turn(sys.argv[1],sys.argv[2],float(sys.argv[3]) if len(sys.argv)>3 else 60,*map(int,sys.argv[4:6]))
