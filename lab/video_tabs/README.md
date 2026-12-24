@@ -217,26 +217,28 @@ GuiFiR-Vid (kmu-ee-ailab, 2026; non-commercial research): ten-second clips of ac
 `guifir.py`, written before the first run, changed only by what validation (30 clips) and an independent review of the key showed, before the pipeline read the 100 test clips. The review found, among other things: the test file counts frets from the capo,
 validation from the nut; labels run by two clocks; open strings are often left out; boards end at fret 19 or 20 and widen; one channel (player, guitar, room, camera) stands behind many song names, so leaving out songs leaves nothing out.
 
-**Validation, the whole pipeline, sound as it is, a note right within .10 s** (30 clips, 13 songs; 26 of them in standard tuning):
+**Validation, the whole pipeline, sound as it is, a note right within .10 s** (30 clips, 13 songs; the 26 in standard tuning):
 
-| | notes F | right string and fret, F | per song, 95 % |
+| | notes F | right string and fret, F | necks numbered right, of 30 |
 |---|---|---|---|
-| sound alone | .86 | .67 | .69 (.58-.79) |
-| **with the picture** | .86 | **.80** | .79 (.70-.86) |
+| sound alone | .86 | .67 | |
+| with the picture, our eye as it was | .86 | .80 | 13 |
+| **with the picture, our eye after 190 lesson clips, weights refitted** | .86 | **.84** | 30 (left out: 29) |
 
-The picture adds +.09 per song (95 % +.03 to +.17; better on 7 songs, worse on 3 of 13): the first gain from the camera here that is measured on tabs written by people and is beyond chance. The neck is numbered right on only 13 of 30, mostly one fret too high,
-and "sure" was wrong on 4 of 9: on these guitars the certainty does not hold. With every neck numbered by the key the tab would be .83 (`exp_oracle.py`). A capo hardly matters for the choice of strings (.64 -> .65 with the true one, sound alone), and ten seconds
-of notes do not give it away.
+The picture adds +.12 per song now (95 % +.05 to +.20; better on 9 songs, worse on 2 of 13): the first gain from the camera here that is measured on tabs written by people and is beyond chance. With .2 s of slack instead of .1 (the labels follow a cursor drawn in the
+video, two thirds of the notes "missed" are heard .10-.25 s off): notes .91, right string and fret .88. Every clip was seen by an eye that never saw its channel; the weights of the numbering were refitted on these clips and the reel necks, so the tab numbers of the
+last row are a little kind, the left-out count is not. A capo hardly matters for the choice of strings (.64 -> .65 with the true one, sound alone), and ten seconds of notes do not give it away.
+
+**How our eye learned them** (`guifir_auto.py`, `guifir_pack.py`, `train_guifir.py`): the drawings hold no sound holes, no capos and no classical heads, and the net counted 8 of 26 validation clips right. GuiFiR's own training clips carry no corners, but the wires, the
+board's ends and the tab (a finger must stand where the tab wants one) labelled 190 of 656 clips by themselves, 11 of 11 right where it can be checked. After 1,000 steps on five of those channels it counts **25 of 26 clips of channels it never saw** right, from eight
+channels 15 of 15. More steps bring nothing, more different guitars do. On the reels' 43 necks it is a little weaker alone (37, before 38), and in the whole numbering equal (41 of 44); averaging old and new weights only trades one for the other.
+`fit_both.py` learns the weights of dots, wires, ends, hands, notes and eye on both worlds: left out 41 of 44 reels and 29 of 30 lessons right, all 61 it is sure about.
 
 **Test set, every reading so far:**
 
 | read | what | result |
 |---|---|---|
 | 1 | our own eye alone, single frames (`board.pt`, step 14,000), key without the clocks | neck found in .82 of 2,003 frames, counted right in .61, every fret within half a fret in .52; by clip 58 of 99 |
-
-So on guitars unlike those of the reels the net is much weaker than the 38 of 43 above. Its drawings hold no sound holes, no capos and no classical heads. It is now learning from GuiFiR's own training clips: they carry no corners, but the wires, the board's ends and
-the tab (a finger must stand where the tab wants one) label 190 of 656 clips by themselves, on validation 11 of 11 right (`guifir_auto.py`). Two trainings each leave half of the channels out, so that every test clip is judged by weights that never saw its
-guitar.
 
 **What is new here, and what is not** (four searches and a sceptic, 2026-12-24). Tab from sound and picture together is not new (Paleari and others 2008; a product and several open projects do it on phone clips), nor is numbering frets from inlay dots and the
 spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera labels. Not found elsewhere: a map that gives every pixel of a neck its fret from one frame, and numbering unknown, partly hidden guitars without any setup from dots, wires, ends, hand and
