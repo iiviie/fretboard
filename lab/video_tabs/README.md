@@ -208,6 +208,13 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
 - **Seven of EGDB's twenty held-out pieces are not unseen**: their music is also in training pieces (`egdb.TWINS`). Every number above that is quoted on "EGDB's held-out pieces" is somewhat too high for that reason (string by sound .998 on six of them, .877 on the others).
 - **Repeats of a pitch still ringing** (20 of the 41 extras). Under half show a strike. But where labels are true, repeats without a clear strike are still real 70-90 % of the time (`exp_repeat.py`), so asking harder would delete real notes. Left as it is.
 
+- **A guitar tuned down** (`video_tabs/tuning.py`, `exp_tuning.py`). Everything took standard tuning for granted, so on a guitar half a step down no fretted number was right. Now, when at least 8 % of the notes lie below the low E, the lowest one that keeps coming is taken for
+  the open string: Eb means all strings half a step down (16 of 16 labelled pieces, tuned anew by moving their pitches), D means drop D (31 of 34). A whole step down for all cannot be told from drop D this way. One take in 230 recordings was called wrongly at a bar of 4 % (a bass behind
+  player 3), none at 8 %. *It speaks seldom*: most of the re-tuned pieces never play that low, and then the error stays. The pitches alone do not help (right .5 to .8 of the time), the cost of fingering neither; where frets lie under the fingertips tells one semitone apart in .92 of
+  comparisons over 77 clips (`exp_tune_hand.py`), not enough to overrule standard tuning, which nearly every clip has.
+- **Slides** (`exp_how.py`): on 78 labelled licks 56 of the 59 slides written fall inside a labelled one, and 56 of 93 labelled slides are found. Hammer-ons and pull-offs have no labels there.
+- **Hearing used over 5 GB on recordings of 40 s and more**: eight windows at once on the graphics chip, and its memory never given back. Two at a time and given back: 2.3 GB, the same notes to the last digit on three reels.
+
 - **Strum lessons: failed by limits set beforehand** (`strum_train.py`). Both big ears learned from 20,000 strummed chords in 7,400 voicings. New voicings went up, but the low E inside real strums only .66 -> .69 and .67 -> .70, where .76 was
   asked. Nothing was adopted.
 

@@ -64,8 +64,8 @@ def write():
     order = {s: i for i, s in enumerate(tab.FRETS)}; R.sort(key=lambda r: (order[r[0]["frets"]], -r[0]["expects"])); c = {s: sum(r[0]["frets"] == s for r in R) for s in order}; line = "=" * 100
     head = f"""{len(R)} reels, from video to tab with no language model in the loop.
 'expects' is the note score the pipeline gives itself. It puts clips in order, it does not measure them: clips with known answers that scored under .8 rated themselves .12 too high on average.
-Nobody has checked these tabs. On 100 lesson clips with known tabs (acoustic and classical, clean sound) this pipeline got .89 of the notes and .83 of strings and frets right; distorted reels with a band are harder: .81 on the four that could be compared.
-Standard tuning is taken for granted unless notes keep coming below the low E ({sum(r[0]['tuning'][:8] != 'standard' for r in R)} reels, marked 'tuned'). A guitar tuned down that never plays that low is not noticed: its fretted numbers are then all one off.
+Nobody has checked these tabs. On 100 lesson clips with known tabs (acoustic and classical, clean sound) this pipeline got .89 of the notes and .83 of strings and frets right; distorted reels with a band are harder: .81 on four clips, and those were compared with another AI's tabs, not with a person's.
+Standard tuning is taken for granted unless notes keep coming below the low E ({sum(r[0]['tuning'][:8] != 'standard' for r in R)} of these reels, marked 'tuned'). A guitar tuned down that never plays that low is not noticed: its fretted numbers are then all one off.
 How far the frets can be trusted:
 {chr(10).join(f"  {s} ({c[s]} reels): {m}" for s, m in tab.FRETS.items() if c[s])}
 h hammer-on, p pull-off, / slide, 13b15 a bend: pressed at 13, pushed up to the pitch of 15. The time at each row is where it starts in the reel.
