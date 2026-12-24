@@ -215,6 +215,10 @@ necks, with players held out (`real_board.py`, `train_real.py`: 1,900 real frame
 - **Slides** (`exp_how.py`): on 78 labelled licks 56 of the 59 slides written fall inside a labelled one, and 56 of 93 labelled slides are found. Hammer-ons and pull-offs have no labels there.
 - **Hearing used over 5 GB on recordings of 40 s and more**: eight windows at once on the graphics chip, and its memory never given back. Two at a time and given back: 2.3 GB, the same notes to the last digit on three reels.
 
+- **Acoustic guitar wants no other vote** (`exp_acoustic.py`). The weights of the five listeners were only ever set on electric guitar. 700 other votes on 41 training clips of GuiFiR (songs in neither val nor test): chosen without a channel and scored on it, -.002; on val no single change is worth more
+  than +.007. Nothing adopted. GuiFiR's *training* labels are rough (median .53 of them agree with what is heard, val's .90, another clip's labels .08), so they are no good for teaching ears either.
+- **How much hearing is really left on clean lessons**: of val's 609 labelled notes 563 are heard within .2 s. Of the other 46, 33 are loud (> .6) in at least one listener, 23 are quick repeats of a pitch still ringing, 4 were heard by nobody. The .84 counted at .10 s is mostly the labels' own looseness.
+  The exam cannot show much more progress in hearing; distorted reels with a band could, but have no true tabs.
 - **Strum lessons: failed by limits set beforehand** (`strum_train.py`). Both big ears learned from 20,000 strummed chords in 7,400 voicings. New voicings went up, but the low E inside real strums only .66 -> .69 and .67 -> .70, where .76 was
   asked. Nothing was adopted.
 
@@ -260,7 +264,7 @@ Reading 2 in full, F at the labelled moments, a note right within .10 s:
 - **The camera earns its place**: +.150 per song (95 % +.089 to +.224), better on 26 of 32 songs, worse on none. Validation had said +.12 and .84 in standard tuning, so nothing was bent to fit it.
 - **Whose guitars**: the eye that looked at a clip never saw that clip's channel. By clip it now counts 96 of 99 right, where the eye before the lesson clips, alone, had 58; not the same thing measured, for reading 2 also uses dots, wires, hands and notes.
 - **"Sure" is not always right**: 84 of the 87 clips it calls sure are. The three others are all one song (`acoustic_Unholy`), each one fret off. On validation and reels "sure" had been right 61 of 61.
-- **What is left is mostly hearing**: of 2,705 labelled notes .838 are heard, and .955 of those get the right string and fret. With .2 s of slack .885 are heard (notes .913, right string and fret .853).
+- **What is left is mostly hearing, or the labels** (see "How much hearing is really left"): of 2,705 labelled notes .838 are heard, and .955 of those get the right string and fret. With .2 s of slack .885 are heard (notes .913, right string and fret .853).
 - **A guitar tuned otherwise fails outright**: the three clips of `acoustic_YourName` sound a semitone below what the tab says; their necks are numbered right, their notes heard (.78), and every fret is wrong, because `tab.py` takes standard tuning for granted.
 - The labels often leave open strings out, so an open string of ours without a label counts neither way. Over whole clips, open strings left out on both sides: notes .845, right string and fret .807.
 
