@@ -14,7 +14,7 @@ def net():
 
 def boards(F, many=16, n=None):
     """[(frame, Board)] of an even sample of frames"""
-    n = n or net(); at = np.unique(np.linspace(len(F) * .04, len(F) * .96, min(many, len(F))).astype(int)).clip(0, len(F) - 1); o = [(int(i), bn.look(n, F[i])) for i in at]; return [(i, b) for i, b in o if b is not None]
+    n = n or net(); at = np.unique(np.linspace(len(F) * .04, len(F) * .96, min(many, len(F))).astype(int)).clip(0, len(F) - 1); return [(int(i), b) for i, b in zip(at, bn.looks(n, [F[i] for i in at])) if b is not None]
 
 
 def line(b, shape):
@@ -40,8 +40,9 @@ def reference(F, sc, many=16, n=None):
 def votes(F, d, many=12, n=None):
     """[(frame, score, places along the study's strip, the fret our eye sees at each)] from the frames where the neck lies most open"""
     n = n or net(); C, W, L = d["cut"], d["W"], d["cut"]["L"]; k = min(len(F), len(d["likeness"])); q = d["likeness"][:k]; ok = np.flatnonzero(q >= np.median(q) - .03); hide = d["cover"][:k].mean(1); out = []; h, w = F.shape[1:3]; x = np.linspace(.03, .97, 40) * L; j = x.astype(int)
-    for part in np.array_split(ok, min(many, len(ok))):
-        i = int(part[np.argmin(hide[part])]); b = bn.look(n, F[i]); y = np.full(len(x), W / 2.)
+    I = [int(part[np.argmin(hide[part])]) for part in np.array_split(ok, min(many, len(ok)))]
+    for i, b in zip(I, bn.looks(n, [F[i] for i in I])):
+        y = np.full(len(x), W / 2.)
         if b is None: continue
         for top, bot in reversed(C["bent"]): y = top[j] + (y / W - .2) / .6 * (bot[j] - top[j])
         p = np.diag([C["fx"], C["fx"], 1]) @ C["M"][i] @ C["A"] @ np.stack([x, y, np.ones_like(x)]); p = (p[:2] / p[2]).T; inn = (p[:, 0] > 0) & (p[:, 0] < w) & (p[:, 1] > 0) & (p[:, 1] < h)
