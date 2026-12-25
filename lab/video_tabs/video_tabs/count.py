@@ -3,6 +3,7 @@
 The ladder alone cannot say where counting starts (a shift of all numbers only re-parametrises the law), the marks can: single dots
 at 3 5 7 9 15 17 19 21, a pair at 12 and 24, so gaps of 2 2 2 3 3 2 2 2. Every start is scored by how well it explains all the cells seen."""
 import cv2, numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from . import frets, quick
 DENSE = 4.                                                               # wires closer than this (px on the 1000-wide strip) can't be told apart: they speak neither for nor against a ladder
 STRAY, NARROW = True, (8., 22.)                                           # clear dots beside the line count too; cells of so few px (of 1600) say nothing .. everything about dots
@@ -22,8 +23,8 @@ def bars(s, sign=0):
 
 @quick.once
 def ladders(pic):
-    s = cv2.resize(pic, (1000, 96), interpolation=cv2.INTER_AREA); B = [bars(s, k) for k in (0, 1, -1)]; lean = B[0][2]; out = []
-    for pk, w, l, bad in B: out += rungs(pk, w, bad) if len(pk) >= 6 else []
+    s = cv2.resize(pic, (1000, 96), interpolation=cv2.INTER_AREA); B = [bars(s, k) for k in (0, 1, -1)]; lean = B[0][2]
+    with ThreadPoolExecutor(3) as ex: out = [o for r in ex.map(lambda b: rungs(b[0], b[1], b[3]) if len(b[0]) >= 6 else [], B) for o in r]
     keep = []
     for v, q, run in sorted(out, key=lambda o: -o[0]):
         f = lambda z: frets.inverse(z, np.linspace(*law(q, [run[0], run[1]]), 7))

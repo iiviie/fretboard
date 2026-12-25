@@ -1,5 +1,6 @@
 """Video in, "which frets is the hand over" out."""
 import cv2, numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from . import watch, neck, frets, fingers, quick
 from .finger import assign
 
@@ -12,18 +13,16 @@ def study(path, cache=None):
 
 def square_up(g, c, t, hw, half, W=96):
     """Turn, move and size the strip until fret wires cross the whole neck as clearly as they can. g: the hand-free picture."""
-    def worth(c, t, hw):
-        b = np.nan_to_num(frets.crossings(neck.warp(g, c, t, hw * 1.7, half, W=W), floor=.2)[0])      # the ladder has no use for bars below .22
+    def worth(z):
+        c, t, hw = z; b = np.nan_to_num(frets.crossings(neck.warp(g, c, t, hw * 1.7, half, W=W), floor=.2)[0])      # the ladder has no use for bars below .22
         return neck.ladder(b, lo=4)[0] * hw ** .4                        # a thinner strip is always easier to cross
-    best = (worth(c, t, hw), c, t, hw)
-    for turn, move, size in ((range(-28, 29, 4), np.arange(-2.4, 2.5, .4), (1,)), (range(-3, 4, 3), (-.4, 0, .4), (.65, .8, 1, 1.25, 1.5)), (range(-9, 10, 3), (-.6, -.3, 0, .3, .6), (.8, 1, 1.25)), ((-2, -1, 0, 1, 2), (-.2, 0, .2), (.88, 1, 1.12))):
-        _, c, t, hw = best
-        for a in turn:
-            v = t + np.deg2rad(a); n = np.array([-np.sin(v), np.cos(v)])
-            for o in move:
-                for k in size:
-                    q = worth(c + n * o * hw, v, hw * k)
-                    if q > best[0]: best = (q, c + n * o * hw, v, hw * k)
+    best = (worth((c, t, hw)), c, t, hw)
+    with ThreadPoolExecutor(4) as ex:
+        for turn, move, size in ((range(-28, 29, 4), np.arange(-2.4, 2.5, .4), (1,)), (range(-3, 4, 3), (-.4, 0, .4), (.65, .8, 1, 1.25, 1.5)), (range(-9, 10, 3), (-.6, -.3, 0, .3, .6), (.8, 1, 1.25)), ((-2, -1, 0, 1, 2), (-.2, 0, .2), (.88, 1, 1.12))):
+            _, c, t, hw = best; tries = []
+            for a in turn: v = t + np.deg2rad(a); n = np.array([-np.sin(v), np.cos(v)]); tries += [(c + n * o * hw, v, hw * k) for o in move for k in size]
+            for q, z in zip(ex.map(worth, tries), tries):
+                if q > best[0]: best = (q, *z)
     return best[1:]
 
 
