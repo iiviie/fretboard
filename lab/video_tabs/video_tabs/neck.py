@@ -276,13 +276,23 @@ def track(G, i0, box, ref=None, start=None, seen=None):
         good = [(likeness(G[i], ref, g, mask, cells, P), g) for g in guesses if sane(g, box, size)]
         return max(good, key=lambda z: z[0]) if good else (0.0, None)
 
+    def first(i):
+        """what a later round needs of a frame before it knows how the frame before turned out"""
+        if i not in seen: see(i, start[i])
+        D = None if d0 is None or seen[i][1] is None else distances(i); return D, by_features(i, start[i], D)
+
     if start is not None:
-        for i in range(n):
-            near = [start[i]] + ([H[i - 1]] if i else []); near += [by_features(i, x) for x in near]; q[i], H[i] = best(i, [x for x in near if x is not None])
-            if H[i] is None: H[i] = start[i]
+        with ThreadPoolExecutor(4) as ex:
+            ahead = {}
+            for i in range(n):
+                for j in range(i, min(i + 8, n)):
+                    if j not in ahead: ahead[j] = ex.submit(first, j)
+                D, g = ahead.pop(i).result(); near = [start[i]] + ([H[i - 1]] if i else []) + [g] + ([by_features(i, H[i - 1], D)] if i else []); q[i], H[i] = best(i, [x for x in near if x is not None])
+                if H[i] is None: H[i] = start[i]
         return H, q
     c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H[i0] = np.eye(3); q[i0] = 1.0
     with ThreadPoolExecutor(6) as ex:
+        own = ex.submit(detect, i0, H[i0])                                 # not needed here, but in the later rounds
         for rng, step in ((range(i0 + 1, n), 1), (range(i0 - 1, -1, -1), -1)):
             last = H[i0]; ahead = {}
             for i in rng:
@@ -291,6 +301,7 @@ def track(G, i0, box, ref=None, start=None, seen=None):
                 f = by_flow(i, i - step, last); near = f if sane(f, box, size) else last; see(i, near, ahead.pop(i).result()); g = by_features(i, near); q[i], h_ = best(i, [x for x in (last, f, g) if x is not None])
                 if h_ is not None: last = h_
                 H[i] = last
+        see(i0, H[i0], own.result())
     return H, q
 
 
