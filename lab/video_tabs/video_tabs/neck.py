@@ -6,6 +6,7 @@
    the first fret, because shifting n only rescales b. The audio supplies that number (calibrate.py).
 """
 import cv2, numpy as np
+from . import quick
 
 _lsd = cv2.createLineSegmentDetector(0)
 
@@ -69,28 +70,9 @@ def bars(s):
 
 def ladder(b, lo=5, hi=150, beat=0.0):
     """Best run of crossbars whose spacing changes slowly: (score, positions)."""
-    k = np.flatnonzero((b > .22) & (b >= np.roll(b, 1)) & (b > np.roll(b, -1)) & (b >= cv2.dilate(b[None].astype("float32"), np.ones((1, 7)))[0]))
-    k = k[(k > 5) & (k < len(b) - 5)]
-    if len(k) < 5: return 0.0, k[:0]
-    k = k[np.argsort(-b[k])[:45]]; k.sort(); m = len(k)
-    if np.minimum(b[k], .8).sum() <= beat: return 0.0, k[:0]             # even using every bar it couldn't win
-    D = {}; best = (0.0, None)
-    for j in range(m):
-        for i in range(j):
-            d = k[j] - k[i]
-            if not lo <= d <= hi: continue
-            v = min(b[k[i]], .8) + min(b[k[j]], .8); p = None
-            for h in range(i):
-                e = k[i] - k[h]
-                if (h, i) in D and .8 < d / e < 1.22:
-                    q = D[h, i][0] + min(b[k[j]], .8) * (1 - 3 * abs(np.log(d / e)))
-                    if q > v: v, p = q, h
-            D[i, j] = (v, p)
-            if v > best[0]: best = (v, (i, j))
-    if best[1] is None: return 0.0, k[:0]
-    i, j = best[1]; out = [k[j], k[i]]
-    while D[i, j][1] is not None: i, j = D[i, j][1], i; out.append(k[i])
-    return best[0], np.array(out[::-1])
+    b = np.ascontiguousarray(b); k = quick.peaks(b); out = np.empty(48, np.int64)
+    if len(k) > 45: k = np.sort(k[np.argsort(-b[k])[:45]])
+    v, n, one = quick.rungs(b, k, lo, hi, float(beat), out); return b.dtype.type(v) if one else v, out[:n][::-1].copy()
 
 
 JOINTS = ("indexTip", "middleTip", "ringTip", "littleTip", "indexDIP", "indexPIP", "middlePIP", "ringPIP", "littlePIP")
