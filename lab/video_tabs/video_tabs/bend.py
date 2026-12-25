@@ -22,7 +22,9 @@ def slower(y, sr):
 def ready(y, sr):
     """mono sound -> (magnitudes [frames, bins], frames a second)"""
     y = slower(np.asarray(y, "float32"), sr); y = np.pad(y, (N // 2, N))
-    X = np.lib.stride_tricks.sliding_window_view(y[:-1], N)[::HOP]; w = np.hanning(N).astype("float32"); return np.concatenate([np.abs(np.fft.rfft(X[k:k + 256] * w, 4 * N)) for k in range(0, len(X), 256)])
+    X = np.lib.stride_tricks.sliding_window_view(y[:-1], N)[::HOP]; w = np.hanning(N).astype("float32"); M = np.empty((len(X), 2 * N + 1), "float32")
+    for k in range(0, len(X), 256): np.abs(np.fft.rfft(X[k:k + 256] * w, 4 * N), out=M[k:k + 256])
+    return M
 
 
 def smoothest(S, k, pay):

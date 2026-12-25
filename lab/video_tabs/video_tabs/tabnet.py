@@ -129,7 +129,7 @@ def together(nets, y, sr, side=None, sec=None, batch=2):
             for k, v in r.items():
                 v = (v.softmax(-1) if k == "string" else v.sigmoid()).float().cpu().numpy(); q = o.setdefault(k, np.zeros((K + 1, *v.shape[2:]), "float32"))
                 for i, a in enumerate(at[b:b + batch]): q[a:a + W + 1] += v[i] * w.reshape(-1, *[1] * (v.ndim - 2))
-        if d.type == "mps": torch.mps.empty_cache()
+    if d.type == "mps": del x, S, r, v; torch.mps.empty_cache()
     return [{k: (v / Z.reshape(-1, *[1] * (v.ndim - 1)))[:T] for k, v in o.items()} for o in O]
 
 

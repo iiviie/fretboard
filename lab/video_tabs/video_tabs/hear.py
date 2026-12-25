@@ -40,12 +40,12 @@ def big_posteriors(y, sr, paths):
 
 def evidence(y, sr, weights, tab=None):
     """what each listener heard, on one clock. What needs the processor is worked out while the networks have the graphics chip"""
-    import torch
+    from . import big
     with ThreadPoolExecutor(2) as ex: a = ex.submit(judge.first, y, sr); n = ex.submit(_ours, tab) if tab else None; G = big_posteriors(y, sr, weights); t = _tab(tab, y, sr, n.result()) if tab else None; a = a.result()
-    p = {k: v for k, v in judge.listen(y, sr, B1, a).items() if k != "S"}; T = len(p["note"]); i = np.minimum((np.arange(T) / judge.FPS * 100).round().astype(int), len(G["onset"]) - 1); O = G["onset"].astype("float32")
+    p = {k: v for k, v in judge.listen(y, sr, B1, a).items() if k != "S"}; d = ear.posteriors(y, sr, D1, a[0]) if tab else None; big.free(_dev()); T = len(p["note"]); i = np.minimum((np.arange(T) / judge.FPS * 100).round().astype(int), len(G["onset"]) - 1); O = G["onset"].astype("float32")
     O = np.maximum(O, np.maximum(np.pad(O, ((1, 0), (0, 0)))[:-1], np.pad(O, ((0, 1), (0, 0)))[1:])); q = slice(judge.LOW - 21, judge.LOW - 21 + judge.NOTES); p = dict(p, go=O[i][:, q], gn=G["note"][i][:, q])
     if tab is None: return p
-    fit = lambda z: np.pad(np.asarray(z, "float32"), ((0, max(0, T - len(z))), (0, 0)))[:T]; d = ear.posteriors(y, sr, D1, a[0])
+    fit = lambda z: np.pad(np.asarray(z, "float32"), ((0, max(0, T - len(z))), (0, 0)))[:T]
     return dict(p, d_on=fit(np.maximum(d["onset"], d["soft"])), d_n=fit(d["note"]), t_on=fit(t["onset"][:, q]), t_n=fit(t["note"][:, q]), tab=t)
 
 
