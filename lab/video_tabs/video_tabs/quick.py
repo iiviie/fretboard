@@ -38,11 +38,22 @@ def quarter(v, n):
     return a + (b - a) * t if t < .5 else b - (b - a) * (f4(1) - t)
 
 
+loose = njit(cache=True, nogil=True, error_model="numpy", fastmath={"reassoc"})      # sums that come out exactly in any order: a few hundred short numbers in a long one
+
+
+@loose
+def height(w):
+    """np.abs(w).sum() in float64"""
+    s = 0.
+    for i in range(len(w)): s += np.float64(abs(w[i]))
+    return s
+
+
 @fast
-def slants(g, lo, hi, S, light, dark):
+def slants(g, lo, hi, S, light, dark, floor):
     """(how clearly a bar crosses rows lo..hi of g at each column, by the best of the slants S; that slant). g: float32 [H, L].
     Per slant: every row moved sideways (cv2.warpAffine), a line's height over what lies 3 px to its sides, the lower quarter of it over the rows, divided by how
-    busy the 41 px around are. A column whose lower quarter cannot beat the best slant so far is known by counting rows; the few others are done exactly."""
+    busy the 41 px around are. A column whose lower quarter cannot beat the best slant so far, or `floor`, is known by counting rows; the few others are done exactly."""
     H, L = g.shape; n = hi - lo; P = int(np.abs(S).max() * H) + 4; G = np.zeros((n, L + 2 * P), f4); G[:, P:P + L] = g[lo:hi]; X = np.arange(L).astype(f4); need = n - int(np.ceil(f4(.25) * f4(n - 1)))
     best, at, s, busy, bar, col = np.zeros(L, f4), np.zeros(L), np.empty(L, f4), np.empty(L, f4), np.empty(L, f4), np.empty(n, f4); D = np.empty((n, L), f4); up, dn = np.empty(L, np.int32), np.empty(L, np.int32)
     for sh in S:
@@ -59,7 +70,7 @@ def slants(g, lo, hi, S, light, dark):
         run = 0.
         for x in range(-20, 21): run += busy[abs(x)]
         for x in range(L):                                               # the bar to beat, a hair too low: this sum is rounded in another order than the exact one below
-            bar[x] = best[x] * (f4(4) + f4(1.2) * f4(run / (41 * n))) * f4(1 - 1e-5); up[x] = dn[x] = 0
+            bar[x] = max(best[x], f4(floor)) * (f4(4) + f4(1.2) * f4(run / (41 * n))) * f4(1 - 1e-5); up[x] = dn[x] = 0
             i = x + 21; run += np.float64(busy[i if i < L else 2 * L - 2 - i]) - np.float64(busy[abs(x - 20)])
         for r in range(n):
             o = D[r]
@@ -77,9 +88,7 @@ def slants(g, lo, hi, S, light, dark):
             e = f4(0)
             for r in range(n):
                 q = 0.; o = D[r]
-                if 20 <= x < L - 20:
-                    w = o[x - 20:x + 21]
-                    for i in range(41): q += abs(w[i])
+                if 20 <= x < L - 20: q = height(o[x - 20:x + 21])
                 else:
                     for i in range(x - 20, x + 21): i = abs(i); q += abs(o[i if i < L else 2 * L - 2 - i])
                 e += f4(q * (1 / 41.))

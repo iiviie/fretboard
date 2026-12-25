@@ -13,7 +13,7 @@ def study(path, cache=None):
 def square_up(g, c, t, hw, half, W=96):
     """Turn, move and size the strip until fret wires cross the whole neck as clearly as they can. g: the hand-free picture."""
     def worth(c, t, hw):
-        b = np.nan_to_num(frets.crossings(neck.warp(g, c, t, hw * 1.7, half, W=W))[0]); b[b < .15] = 0
+        b = np.nan_to_num(frets.crossings(neck.warp(g, c, t, hw * 1.7, half, W=W), floor=.2)[0])      # the ladder has no use for bars below .22
         return neck.ladder(b, lo=4)[0] * hw ** .4                        # a thinner strip is always easier to cross
     best = (worth(c, t, hw), c, t, hw)
     for turn, move, size in ((range(-28, 29, 4), np.arange(-2.4, 2.5, .4), (1,)), (range(-3, 4, 3), (-.4, 0, .4), (.65, .8, 1, 1.25, 1.5)), (range(-9, 10, 3), (-.6, -.3, 0, .3, .6), (.8, 1, 1.25)), ((-2, -1, 0, 1, 2), (-.2, 0, .2), (.88, 1, 1.12))):

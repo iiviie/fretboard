@@ -6,11 +6,11 @@ N = np.arange(0, 23)
 SLANTS = np.linspace(-1.2, 1.2, 25)
 
 
-def crossings(strip, sign=0):
-    """(crossbar strength per column, whatever way each bar leans, from the middle of the neck, nan past the picture; how far it leans there). sign: as in profile"""
+def crossings(strip, sign=0, floor=0.):
+    """(crossbar strength per column, whatever way each bar leans, from the middle of the neck, nan past the picture; how far it leans there). sign: as in profile; floor: what is weaker may come out weaker still"""
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32") if strip.ndim == 3 else strip.astype("float32")
     H, L = g.shape; lo, hi = int(H * .22), int(H * .78)
-    best, at = quick.slants(g, lo, hi, SLANTS, sign >= 0, sign <= 0)     # a wire is lighter (or darker) than its surroundings all the way across
+    best, at = quick.slants(g, lo, hi, SLANTS, sign >= 0, sign <= 0, floor)     # a wire is lighter (or darker) than its surroundings all the way across
     seen = (g[lo:hi] <= 0).sum(0) <= np.ceil(np.float32(.1) * np.float32(hi - lo - 1))      # not black in more than a tenth of the rows: the straightened strip runs past the picture
     seen = cv2.erode(seen[None].astype("uint8"), np.ones((1, 13)))[0] > 0
     seen[:8] = seen[-8:] = False
