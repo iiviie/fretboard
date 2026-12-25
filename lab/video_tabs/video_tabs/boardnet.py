@@ -244,6 +244,7 @@ def looks(net, ims, twice=True, **how):
     for (i, a), m in zip(Z, list(maps(net, close()))):
         c = decode(m, **how)
         if c is not None and c.score >= B[i].score - .08: B[i] = c.moved(a)
+    if next(net.parameters()).device.type == "mps": import torch; torch.mps.empty_cache()     # some 1 GB that the graphics chip would keep for next time
     return B
 
 

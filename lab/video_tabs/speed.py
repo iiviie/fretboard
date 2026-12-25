@@ -91,8 +91,8 @@ def parts(names):
 def reel(c):
     import json, tempfile, tab; from pathlib import Path; k = private("speed")[c][0]; v = DATA / f"reels/{k}.mp4"; t = time.time()
     with tempfile.TemporaryDirectory() as o: heard, (n, seen, lost), took = tab.both(v, lambda: tab.isolate(v, Path(o)))
-    t1 = time.time(); done, hand, cams, _ = tab.join(heard, n, seen); t2 = time.time(); was = json.loads((DATA / f"reels98/{k}.json").read_text())["notes"]; new = [x for ns in done for x in ns if x.get("fret") is not None]; key = lambda x: (round(float(x["t"]), 2), int(x["midi"])); at = {key(x): (int(x["string"]), int(x["fret"])) for x in new}
-    print("%s: %.0f s in all | side by side %.0f s %s, joining %.0f s | %d notes, were %d; %d heard again, %d of them on the same string and fret | parts %s %s, sure %s" % (c, t2 - t, t1 - t, took, t2 - t1, len(new), len(was), sum(key(x) in at for x in was), sum(at.get(key(x)) == (x["string"], x["fret"]) for x in was), [len(i) for i, _ in seen], lost or "", [(x.get("chance"), x.get("sure")) for x in cams]), flush=True)
+    t1 = time.time(); done, hand, cams, _ = tab.join(heard, n, seen); t2 = time.time(); was = json.loads((DATA / f"reels98/{k}.json").read_text())["notes"]; new = [x for ns in done for x in ns if x.get("fret") is not None]; near = [next((x for x in new if x["midi"] == w["midi"] and abs(x["t"] - w["t"]) < .02), None) for w in was]
+    print("%s: %.0f s in all | side by side %.0f s %s, joining %.0f s | %d notes, were %d; %d heard again, %d of them on the same string and fret | parts %s %s, sure %s" % (c, t2 - t, t1 - t, took, t2 - t1, len(new), len(was), sum(x is not None for x in near), sum(x is not None and (x["string"], x["fret"]) == (w["string"], w["fret"]) for x, w in zip(near, was)), [len(i) for i, _ in seen], lost or "", [(x.get("chance"), x.get("sure")) for x in cams]), flush=True)
 
 
 if __name__ == "__main__":

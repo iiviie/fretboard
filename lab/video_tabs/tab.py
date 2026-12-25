@@ -42,8 +42,8 @@ def see(video, at_once=1):
     return len(raw), *views.look(watch.Bright(raw), raw, at_once)
 
 
-def both(video, guitar, at_once=2):
-    """Sound and picture side by side: (what was heard, (frames, studies, problems), seconds of each). guitar: gives the file with the guitar alone. The picture has processes of its own: in one with the sound, each kept the other waiting."""
+def both(video, guitar, at_once=1):
+    """Sound and picture side by side: (what was heard, (frames, studies, problems), seconds of each). guitar: gives the file with the guitar alone. at_once: parts of the picture read side by side; two took 52 s for a reel that takes 57 with one, and 4.6 GB for 3.7. The picture has processes of its own: in one with the sound, each kept the other waiting."""
     took = {}
     def clock(k, f, *x):
         z = time.time(); r = f(*x); took[k] = round(time.time() - z, 1); return r
