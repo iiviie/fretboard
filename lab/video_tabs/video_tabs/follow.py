@@ -589,7 +589,59 @@ def octave(L, o, low, high, near, F, D, n):
     return n
 
 
+def filters(K):
+    """the two halves of a blur over K places, 16 at a time: along a row, and down K rows that lie at rows in a"""
+    def loop(cx, bd, sig, args, n, g, body):
+        l = Lanes(bd); G = cx.make_array(sig.args[g])(cx, bd, args[g]).data; G = [l.all(bd.load(bd.gep(G, [I64(k)]))) for k in range(K)]
+        with cgutils.for_range(bd, bd.sdiv(args[n], I64(16))) as lp:
+            for q in range(4): body(l, G, bd.add(bd.mul(lp.index, I64(16)), I64(4 * q)))
+        return cx.get_dummy_value()
+    @intrinsic
+    def along(tc, a, i, out, j, n, g):
+        def make(cx, bd, sig, args):
+            A, O = vector(cx, bd, sig, args, 0, V4), vector(cx, bd, sig, args, 2, V4)
+            def body(l, G, x):
+                at = lambda k: bd.load(A(bd.add(bd.add(args[1], x), I64(k))), align=4); v = bd.fmul(at(0), G[0])
+                for k in range(1, K): v = l.fma(at(k), G[k], v)
+                bd.store(v, O(bd.add(args[3], x)), align=4)
+            return loop(cx, bd, sig, args, 4, 5, body)
+        return types.void(a, types.int64, out, types.int64, types.int64, g), make
+    @intrinsic
+    def down(tc, a, rows, out, j, n, g):
+        def make(cx, bd, sig, args):
+            A, O = vector(cx, bd, sig, args, 0, V4), vector(cx, bd, sig, args, 2, V4); R = cx.make_array(sig.args[1])(cx, bd, args[1]).data; R = [bd.load(bd.gep(R, [I64(k)])) for k in range(K)]; r = K // 2
+            def body(l, G, x):
+                at = lambda k: bd.load(A(bd.add(R[k], x)), align=4); v = bd.fmul(at(r), G[r])
+                for k in range(1, r + 1): v = l.fma(bd.fadd(at(r - k), at(r + k)), G[r + k], v)
+                bd.store(v, O(bd.add(args[3], x)), align=4)
+            return loop(cx, bd, sig, args, 4, 5, body)
+        return types.void(a, rows, out, types.int64, types.int64, g), make
+    return along, down
+
+
+(along11, down11), (along13, down13), (along17, down17) = (filters(K) for K in (11, 13, 17))
+
+
+@njit(**FAST)
+def blur(a, H, W, out, g):
+    """cv2.GaussianBlur of the float32 picture a (flat, H rows of W, both over 16) with the kernel g of 11, 13 or 17 places. Up to 15 numbers behind the last one of out are written over"""
+    K = len(g); r = K // 2; w = (W + 15) // 16 * 16; e = np.zeros(w + 2 * r, f4); ring = np.empty(K * w, f4); rows = np.empty(K, i8); done = 0
+    for y in range(H):
+        while done < min(H, y + r + 1):
+            e[r:r + W] = a[done * W:done * W + W]; j = done % K * w
+            for x in range(r): e[r - 1 - x] = e[r + 1 + x]; e[r + W + x] = e[r + W - 2 - x]
+            if K == 11: along11(e, 0, ring, j, w, g)
+            elif K == 13: along13(e, 0, ring, j, w, g)
+            else: along17(e, 0, ring, j, w, g)
+            done += 1
+        for k in range(K): z = y - r + k; z = -z if z < 0 else 2 * H - 2 - z if z >= H else z; rows[k] = z % K * w
+        if K == 11: down11(ring, rows, out, y * W, w, g)
+        elif K == 13: down13(ring, rows, out, y * W, w, g)
+        else: down17(ring, rows, out, y * W, w, g)
+
+
 SIGMA = float(np.nextafter(np.sqrt(f4(1.6) * f4(1.6) - f4(1)), f4(0))), *(float(np.sqrt((2 ** (i / 3) * 1.6) ** 2 - (2 ** ((i - 1) / 3) * 1.6) ** 2)) for i in range(1, 6))
+GAUSS = [cv2.getGaussianKernel(int(np.rint(8 * s + 1)) | 1, s, cv2.CV_32F).ravel() for s in SIGMA]
 
 
 def features(g, near, B):
@@ -598,9 +650,10 @@ def features(g, near, B):
     if not len(y): return F[:0, :2], D[:0]
     for o, L in enumerate(B):
         H, k = L.shape[1], 2 ** (1 - o); low, high = max(0, int(y[0] * k) - 40), min(H, int((y[-1] + 1) * k) + 41)      # a description reaches 39 rows at most
+        soften = lambda a, i: blur(a.ravel(), H, L.shape[2], L[i:].ravel(), GAUSS[i]) if min(L.shape[1:]) > 16 else cv2.GaussianBlur(a, (0, 0), SIGMA[i], dst=L[i])
         if o: L[0] = B[o - 1][3, :2 * H:2, :2 * L.shape[2]:2]
-        else: cv2.GaussianBlur(cv2.resize(g.astype("float32"), (2 * w, 2 * h), interpolation=cv2.INTER_LINEAR), (0, 0), SIGMA[0], dst=L[0])
-        for i in (1, 2, 3): cv2.GaussianBlur(L[i - 1], (0, 0), SIGMA[i], dst=L[i])
+        else: soften(cv2.resize(g.astype("float32"), (2 * w, 2 * h), interpolation=cv2.INTER_LINEAR), 0)
+        for i in (1, 2, 3): soften(L[i - 1], i)
         for i, r, m in ((4, 10, 13), (5, 13, 0)): a, b = max(0, low - m), min(H, high + m); a_, b_ = max(0, a - r), min(H, b + r); L[i, a:b] = cv2.GaussianBlur(L[i - 1, a_:b_], (0, 0), SIGMA[i])[a - a_:b - a_]      # the two widest blurs, half of the work, only for the rows that are looked at
         n = octave(L, o, low, high, near, F, D, n)
         if n < 0: return None

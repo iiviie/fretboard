@@ -238,7 +238,7 @@ def track(G, i0, box, ref=None, start=None, seen=None):
         for x in range(max(0, x0), min(ref.shape[1], x0 + w) - st // 2, st):
             if (mask[y:y + st, x:x + st] > 0).sum() > .4 * st * st and ref[y:y + st, x:x + st].std() > 4: cells.append((y, y + st, x, x + st))
     P = pieces(ref, mask, cells); k0, d0 = cv2.SIFT_create(1500, contrastThreshold=.015).detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); s0 = None if d0 is None else (d0 * d0).sum(1)
-    H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen; find = follow.finder(G) if len(seen) < n else None; near_ = (int(size * .08) | 1) // 2; reach = near_ + (int(size * .06) | 1) // 2; spare = int(size * .05)
+    H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen; find = follow.finder(G) if start is None or len(seen) < n else None; near_ = (int(size * .08) | 1) // 2; reach = near_ + (int(size * .06) | 1) // 2; spare = int(size * .05)
 
     def corners(H_): return cv2.perspectiveTransform(box[None].astype("float32"), H_)[0]
 
