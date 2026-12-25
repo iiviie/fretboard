@@ -3,7 +3,8 @@
 The ladder alone cannot say where counting starts (a shift of all numbers only re-parametrises the law), the marks can: single dots
 at 3 5 7 9 15 17 19 21, a pair at 12 and 24, so gaps of 2 2 2 3 3 2 2 2. Every start is scored by how well it explains all the cells seen."""
 import cv2, numpy as np
-from . import frets
+from concurrent.futures import ThreadPoolExecutor
+from . import frets, quick
 DENSE = 4.                                                               # wires closer than this (px on the 1000-wide strip) can't be told apart: they speak neither for nor against a ladder
 STRAY, NARROW = True, (8., 22.)                                           # clear dots beside the line count too; cells of so few px (of 1600) say nothing .. everything about dots
 CW, CH = 40, 144; MARK = {3: 1, 5: 1, 7: 1, 9: 1, 12: 2, 15: 1, 17: 1, 19: 1, 21: 1, 24: 2}; TYPE = np.array([MARK.get(n, 0) for n in range(40)])
@@ -20,15 +21,20 @@ def bars(s, sign=0):
     keep = np.array(sorted(keep), int); return keep, g[keep], lean, bad
 
 
-def ladder(pic, top=6):
-    """[(how well the wires fit, law on the 1000-wide strip)]: ladders that differ by more than where counting starts"""
-    s = cv2.resize(pic, (1000, 96), interpolation=cv2.INTER_AREA); B = [bars(s, k) for k in (0, 1, -1)]; lean = B[0][2]; out = []
-    for pk, w, l, bad in B: out += rungs(pk, w, bad) if len(pk) >= 6 else []
+@quick.once
+def ladders(pic):
+    s = cv2.resize(pic, (1000, 96), interpolation=cv2.INTER_AREA); B = [bars(s, k) for k in (0, 1, -1)]; lean = B[0][2]
+    with ThreadPoolExecutor(3) as ex: out = [o for r in ex.map(lambda b: rungs(b[0], b[1], b[3]) if len(b[0]) >= 6 else [], B) for o in r]
     keep = []
     for v, q, run in sorted(out, key=lambda o: -o[0]):
         f = lambda z: frets.inverse(z, np.linspace(*law(q, [run[0], run[1]]), 7))
         if not any(np.sign(q[1] - q[0]) == np.sign(o[1][1] - o[1][0]) and np.ptp(f(q) - f(o[1])) < .5 and abs(np.median(f(q) - f(o[1])) - round(np.median(f(q) - f(o[1])))) < .3 for o in keep): keep.append((v, q, run))
-    return keep[:top], lean, frets.edges(s, lean)
+    return keep, lean, frets.edges(s, lean)
+
+
+def ladder(pic, top=6):
+    """[(how well the wires fit, law on the 1000-wide strip)]: ladders that differ by more than where counting starts"""
+    keep, lean, ed = ladders(pic); return keep[:top], lean, ed
 
 
 def guesses(pr, keep=12, step=5):
@@ -36,9 +42,7 @@ def guesses(pr, keep=12, step=5):
     L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 2.2)[0]; f = np.append(np.where(bad, 0, f / (f.max() + 1e-6) - .13), 0.).astype("float32"); out = []
     x0, x12 = (v.ravel().astype("float32") for v in np.meshgrid(np.arange(-L * .6, L * 1.6, step), np.arange(0, L, step), indexing="ij")); d = np.abs(x12 - x0); ok = (d > .125 * L) & (d < 1.4 * L); x0, x12 = x0[ok], x12[ok]; N = np.arange(0, 21, .5, dtype="float32")
     for c in [*np.linspace(-.8, 1.5, 16)] + STEEP:
-        s = 1 - frets.R ** N; k = (s * (1 + c * .5) / (.5 * (1 + c * s))).astype("float32"); x = x0[:, None] + (x12 - x0)[:, None] * k[None]; i = np.where((x >= 0) & (x < L), x, L).astype("int32"); v = f[i]
-        near = np.abs(np.diff(x[:, ::2], axis=1)); see = np.minimum.accumulate(np.pad(near, ((0, 0), (0, 1)), "edge") > DENSE - .5, 1); two = np.repeat(see, 2, 1)[:, :x.shape[1]]; v = v * two      # frets too far away to tell apart don't count, either way
-        sc = (v[:, ::2].sum(1) - v[:, 1::2].sum(1)) / np.sqrt(np.maximum(((i[:, ::2] < L) & see).sum(1), 9)) * (see.sum(1) > 6)
+        s = 1 - frets.R ** N; k = (s * (1 + c * .5) / (.5 * (1 + c * s))).astype("float32"); sc = quick.gridded(x0, x12 - x0, k, f, L, DENSE - .5)      # frets too far away to tell apart don't count, either way
         for j in np.argpartition(-sc, 30)[:30]: out.append((float(sc[j]), (float(x0[j]), float(x12[j]), float(c))))
     res = []
     for sc, p in sorted(out, reverse=True):
@@ -52,28 +56,14 @@ def rungs(pk, w, bad):
     L = len(bad); out = []
     strong = np.median(np.sort(w)[-16:]); w = np.minimum(w, 1.3 * strong) / strong; raw = np.zeros(L); xx = np.arange(L)
     for x, v in zip(pk, w): raw = np.maximum(raw, v * np.exp(-.5 * ((xx - x) / 2.) ** 2))
-    pr = np.where(bad, np.nan, raw); strong = 1.
+    pr = np.where(bad, np.nan, raw)
     wide = np.zeros(L)
     for x, v in zip(pk, w): wide = np.maximum(wide, v * np.exp(-.5 * ((xx - x) / 5.) ** 2))
-    def worth(p, raw=raw, first=-12, last=36):
-        n = np.arange(first, last); law_ = lambda q: np.nan_to_num(law(p, q), nan=1e6); x = law_(n); on = (x > 2) & (x < L - 3) & (np.abs(np.gradient(x)) > DENSE); m = law_(n[:-1] + .5); mo = on[:-1] & on[1:]
-        if on.sum() < 6: return -9., 0
-        at = lambda q: np.max([np.interp(q + o, np.arange(L), raw) for o in (-1, 0, 1)], 0); a, b = np.minimum(at(x[on]) / strong, 1), np.minimum(np.interp(m[mo], np.arange(L), raw) / strong, 1)
-        # the longest run of rungs that are there: beyond the neck's end there are none, and that is no fault of the ladder
-        g = np.where(np.minimum(at(x) / strong, 1) > .25, 1., -1.2) * on; best = run = 0.; lo = hi = s0 = 0
-        for i, v in enumerate(g):
-            if run <= 0: run = 0.; s0 = i
-            run += v
-            if run > best: best, lo, hi = run, s0, i
-        inside = (pk > min(x[lo], x[hi]) - 3) & (pk < max(x[lo], x[hi]) + 3); near = np.abs(pk[inside, None] - x[None]).min(1) if inside.any() else np.zeros(1); expl = float((w[inside] * np.clip(1.6 - near / 2.5, 0, 1)).sum() / max(w[inside].sum(), 1e-6))
-        k = [i for i in range(lo, hi + 1)]; mids = np.minimum(np.interp(law_(n[k[:-1]] + .5), np.arange(L), raw) / strong, 1).mean() if len(k) > 1 else 1
-        return (best / 14) ** .5 * expl - mids, (int(n[lo]), int(n[hi]))
-    from scipy.optimize import minimize
+    n = np.arange(-12, 36); rule = pk, w, 1 - frets.R ** n.astype(float), 1 - frets.R ** (n[:-1] + .5), int(n[0]), DENSE
     for p in guesses(pr):
-        for soft, its in ((wide, 60), (raw, 110)):
-            r = minimize(lambda z: -worth(z, soft)[0], p, method="Nelder-Mead", options=dict(maxiter=its, xatol=.05, fatol=1e-4, initial_simplex=[p, (p[0] + 5, p[1], p[2]), (p[0], p[1] + 5, p[2]), (p[0], p[1], p[2] + .1)])); p = tuple(r.x)
-        q = tuple(float(v) for v in r.x); v, run = worth(q)
-        if v > .2 and run and run[1] - run[0] >= 6: out.append((v, q, run))
+        for soft, its in ((wide, 60), (raw, 110)): p = quick.settled(np.array(p), soft, *rule, its)
+        q = tuple(float(v) for v in p); v, a, b = quick.fits(*q, raw, *rule)
+        if v > .2 and b - a >= 6: out.append((v, q, (a, b)))
     return out
 
 
@@ -114,7 +104,7 @@ def split(D, mark):
     same = mark[:, None] == mark[None]; ok = ~np.isnan(D); a, b = D[ok & same], D[ok & ~same]; return float((b.mean() - a.mean()) / (b.mean() + a.mean() + 3.)) if len(a) > 3 and len(b) > 3 else 0.
 
 
-LINES = [(a, b) for a in np.linspace(.26, .74, 13) for b in np.linspace(.26, .74, 13) if abs(a - b) < .25]
+LINES = [(a, b) for a in np.linspace(.26, .74, 13) for b in np.linspace(.26, .74, 13) if abs(a - b) < .25]; PAIR = (.08, .11, .14, .17, .2, .235, .27)      # where the line of dots may run, from end to end; how far the two of a pair stand from it
 
 
 def start(C, lo=.35, hi=.72):
@@ -122,20 +112,12 @@ def start(C, lo=.35, hi=.72):
     one colour; every cell seen speaks for or against a shift."""
     if len(C) < 5: return []
     D = alike(C)
-    B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); I = np.arange(len(n)); best = {}; see = np.clip((np.array([c[2] for c in C]) - NARROW[0]) / (NARROW[1] - NARROW[0]), .05, 1) if NARROW else np.ones(len(n))
+    B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); see = np.clip((np.array([c[2] for c in C]) - NARROW[0]) / (NARROW[1] - NARROW[0]), .05, 1) if NARROW else np.ones(len(n))
     wide = np.stack([cv2.dilate(B[:, s].astype("float32"), np.ones((1, 9))) for s in (0, 1)])                       # a little off the line is fine
-    for s in (0, 1):
-        stray = np.clip((B[:, s, int(.24 * CH):int(.76 * CH)].max(1) - .72) / .15, 0, 1) * STRAY; Z = wide[s]; g = lambda y: Z[I, np.clip((y * CH).astype(int), 0, CH - 1)]
-        for y0, y1 in LINES:
-            c = y0 + (y1 - y0) * f; one = g(c)
-            for d in (.08, .11, .14, .17, .2, .235, .27):
-                two = np.minimum(g(c - d), g(c + d)); top = np.sort(np.maximum(one, two))[-3]; k = np.clip(.68 / max(top, .3), 1, 1.6); A, P = (np.clip((v * k - lo) / (hi - lo), 0, 1) for v in (one, two))
-                on1, on2, off = 2 * A - 1 - .5 * np.maximum(P - .5, 0), 1.7 * (2 * P - 1) - .7 * np.maximum(A - .4, 0), .5 - 1.5 * np.maximum(np.maximum(A, .8 * P), stray)
-                for q in range(-n[0], 28 - n[-1]):                       # a rung or two may lie beyond the nut or the board's end
-                    m = n + q; t = TYPE[m]; z = float((see * np.where((m < 1) | (m > 24), -.4, np.where(t == 1, on1, np.where(t == 2, on2, off)))).sum() / see.sum() ** .5)
-                    if q not in best or z > best[q][0]: best[q] = (z, q, one, two)
+    stray = np.clip((B[:, :, int(.24 * CH):int(.76 * CH)].max(2).T - .72) / .15, 0, 1) * STRAY; best, at = quick.counted(wide, stray, f, see, n, np.array(LINES), np.array(PAIR), TYPE, lo, hi)      # a rung or two may lie beyond the nut or the board's end
+    def seen(s, l, d): y = LINES[l][0] + (LINES[l][1] - LINES[l][0]) * f; g = lambda y: wide[s, np.arange(len(n)), np.clip((y * CH).astype(int), 0, CH - 1)]; return g(y), np.minimum(g(y - PAIR[d]), g(y + PAIR[d]))
     def any_(q): m = n + q; k = (m >= 1) & (m <= 24); return split(D[np.ix_(k, k)], TYPE[m[k]] > 0)
-    return [(z, q, [(int(i), float(u), float(v)) for i, u, v in zip(n, a, b)], any_(q)) for z, q, a, b in sorted(best.values(), key=lambda o: -o[0])]
+    return [(float(best[i]), int(i - n[0]), [(int(j), float(u), float(v)) for j, u, v in zip(n, *seen(*at[i]))], any_(i - n[0])) for i in np.argsort(-best, kind="stable")]
 
 
 END = {19: -1.2, 20: -.6, 21: 0., 22: .5, 23: -.8, 24: .3}                   # where fingerboards end
