@@ -2,6 +2,8 @@
 repeats of a riff can correct each other (`repeat`, off: it only won on a reference that assumes repetition).
 Every note carries `conf`, the pipeline's own belief that it is right; `doubts` are the ones it was least sure about, kept or not."""
 import numpy as np
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from . import bend, ear, judge, riff, strike, strum
 from .notes import DATA
 B1 = str(DATA.parent / "models/ear-b1.onnx"); MIX = dict(w=(.25, .25, .5), gain=1.6, bar=.6, rel=.7, held=.15, repeat=0.)  # three kinds of ear, best on dev (devline.py)
@@ -11,43 +13,53 @@ D1 = str(DATA.parent / "models/ear-d1.onnx"); MIX5 = dict(w=(.1, .1, .2, .4, .2)
 _nets = {}
 
 
+def _dev(): import torch; return "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def _net(kind, path, load):
+    if (kind, path) not in _nets: _nets[kind, path] = load()
+    return _nets[kind, path]
+
+
+def ready(weights, tab=None):
+    """everything read from the disk and in its place: the first second and a half of listening, which can pass while the guitar is still being split off"""
+    _bigs(weights); ear.session(B1)
+    if tab: ear.session(D1); N, side = _ours(tab); [n.to(_dev()) for n in N + [side] * (side is not None)]
+
+
+def _bigs(paths):
+    from . import big
+    return [_net("big", p, lambda: big.load(p, _dev())) for p in ([paths] if isinstance(paths, (str, bytes)) or hasattr(paths, "open") else paths)]
+
+
 def big_posteriors(y, sr, paths):
     """[T, 88] onset and note at 100 frames a second: the mean of what the big ears hear"""
-    import torch
     from . import big
-    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"; G = []
-    for p in [paths] if isinstance(paths, (str, bytes)) or hasattr(paths, "open") else paths:
-        if (p, d) not in _nets: _nets[p, d] = big.load(p, d)
-        G.append(big.posteriors(_nets[p, d], y, sr))
-    return {k: np.mean([g[k] for g in G], 0) for k in ("onset", "note")}
+    return big.posteriors(_bigs(paths), y, sr)
 
 
 def evidence(y, sr, weights, tab=None):
-    """what each listener heard, on one clock"""
-    p = {k: v for k, v in judge.listen(y, sr, B1).items() if k != "S"}; G = big_posteriors(y, sr, weights); T = len(p["note"]); i = np.minimum((np.arange(T) / judge.FPS * 100).round().astype(int), len(G["onset"]) - 1); O = G["onset"].astype("float32")
+    """what each listener heard, on one clock. What needs the processor is worked out while the networks have the graphics chip"""
+    from . import big
+    with ThreadPoolExecutor(2) as ex: a = ex.submit(judge.first, y, sr); n = ex.submit(_ours, tab) if tab else None; G = big_posteriors(y, sr, weights); t = _tab(tab, y, sr, n.result()) if tab else None; a = a.result()
+    p = {k: v for k, v in judge.listen(y, sr, B1, a).items() if k != "S"}; d = ear.posteriors(y, sr, D1, a[0]) if tab else None; big.free(_dev()); T = len(p["note"]); i = np.minimum((np.arange(T) / judge.FPS * 100).round().astype(int), len(G["onset"]) - 1); O = G["onset"].astype("float32")
     O = np.maximum(O, np.maximum(np.pad(O, ((1, 0), (0, 0)))[:-1], np.pad(O, ((0, 1), (0, 0)))[1:])); q = slice(judge.LOW - 21, judge.LOW - 21 + judge.NOTES); p = dict(p, go=O[i][:, q], gn=G["note"][i][:, q])
     if tab is None: return p
-    from . import tabnet
-    fit = lambda z: np.pad(np.asarray(z, "float32"), ((0, max(0, T - len(z))), (0, 0)))[:T]; d = ear.posteriors(y, sr, D1); t = _tab(tab, y, sr)
+    fit = lambda z: np.pad(np.asarray(z, "float32"), ((0, max(0, T - len(z))), (0, 0)))[:T]
     return dict(p, d_on=fit(np.maximum(d["onset"], d["soft"])), d_n=fit(d["note"]), t_on=fit(t["onset"][:, q]), t_n=fit(t["note"][:, q]), tab=t)
 
 
-def _tab(path, y, sr):
-    """what our own model hears: notes, and the string and fret of each. Versions beside it (tab_*.pt) have a say in the notes, not in the strings:
+def _ours(path):
+    """our own model, the versions beside it (tab_*.pt), and the string side taught by the camera on real reels (teach.py) or None; read from the disk, not yet on the graphics chip, which wants one thread at a time"""
+    from . import tabnet, teach
+    path = Path(path); N = [_net("tab", str(q), lambda: tabnet.load(q)) for q in [path] + sorted(path.parent.glob(path.stem + "_*.pt"))]; q = path.with_name("side.pt"); return N, _net("side", str(q), lambda: teach.load(str(q), N[0])) if q.exists() else None
+
+
+def _tab(path, y, sr, ours=None):
+    """what our own model hears: notes, and the string and fret of each. The versions beside it have a say in the notes, not in the strings:
     their mean hears notes better, but the one trained on every brightness knows strings best"""
-    from pathlib import Path
     from . import tabnet
-    import torch
-    d = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"; P = []
-    for q in [str(path)] + sorted(map(str, Path(path).parent.glob(Path(path).stem + "_*.pt"))):
-        if ("tab", q) not in _nets: _nets["tab", q] = tabnet.load(q, d)
-        P.append(tabnet.posteriors(_nets["tab", q], y, sr))
-    q = Path(path).with_name("side.pt")                                   # the string side taught by the camera on real reels (teach.py)
-    if q.exists():
-        from . import teach
-        if ("side", str(q)) not in _nets: _nets["side", str(q)] = teach.load(str(q), _nets["tab", str(path)])
-        P[0] = dict(P[0], **teach.posteriors(_nets["tab", str(path)], _nets["side", str(q)], y, sr))
-    return dict(P[0], onset=np.mean([p["onset"] for p in P], 0), note=np.mean([p["note"] for p in P], 0))
+    N, side = ours or _ours(path); P = tabnet.together([n.to(_dev()) for n in N], y, sr, side and side.to(_dev())); return dict(P[0], onset=np.mean([p["onset"] for p in P], 0), note=np.mean([p["note"] for p in P], 0))
 
 
 def weigh(p, mix=None, floor=.15, rings=.2, gap=.06):

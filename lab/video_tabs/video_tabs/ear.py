@@ -2,7 +2,7 @@
 
 Features are kept outside the network and simple on purpose (two FFT sizes and one sparse matrix) so they port easily.
 """
-import numpy as np, librosa
+import numpy as np
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,6 +25,13 @@ def fbank(nfft):
     return (M / np.maximum(M.sum(1, keepdims=True), 1e-9)).astype("float32")
 
 
+def resample(y, sr, to):
+    """mono sound at another rate, to the bit what librosa.resample makes of it: librosa itself takes a second to import"""
+    y = np.asarray(y, "float32")
+    if sr == to: return y
+    import soxr; n = int(np.ceil(len(y) * (float(to) / sr))); y = soxr.resample(y, sr, to, "soxr_hq")[:n]; return np.pad(y, (0, n - len(y)))
+
+
 def level(y): return y / (np.percentile(np.abs(y), 99.8) + 1e-9)
 
 
@@ -45,16 +52,39 @@ def stack(S):
     return np.concatenate([S[:, :, s:s + NOTES * B] for s in SHIFT])
 
 
+class Chip:
+    """an ear's ONNX file played by PyTorch on a Mac's graphics chip, with onnxruntime's two calls. The same to 1e-5; onnxruntime wanted two and a half seconds of the processor for each ear on a reel"""
+    def __init__(s, path):
+        import onnx, torch; from onnx.helper import get_attribute_value as get; from onnx.numpy_helper import to_array
+        g = onnx.load(path).graph; s.out = g.output; s.W = {i.name: torch.from_numpy(to_array(i).copy()).to("mps") for i in g.initializer}; s.g = [(n.op_type, list(n.input), n.output[0], {a.name: get(a) for a in n.attribute}) for n in g.node]; s.at = {o: int(to_array(a["value"])) for t, _, o, a in s.g if t == "Constant" and not a["value"].dims}
+    def get_outputs(s): return s.out
+    def run(s, _, x):
+        import torch, torch.nn.functional as F
+        V = {**s.W, **{k: torch.from_numpy(v).to("mps") for k, v in x.items()}}
+        with torch.no_grad():
+            for t, i, o, a in s.g:
+                if t == "Conv": V[o] = F.conv2d(V[i[0]], V[i[1]], V[i[2]] if len(i) > 2 else None, a["strides"], a["pads"][:2], a["dilations"], a["group"])
+                elif t == "Relu": V[o] = V[i[0]].relu()
+                elif t == "Add": V[o] = V[i[0]] + V[i[1]]
+                elif t == "Resize": V[o] = V[i[0]].repeat_interleave(B, -1)                                          # from semitones back to bins, the only one there is
+                elif t == "Gather": V[o] = V[i[0]].select(a["axis"], s.at[i[1]])
+                elif t == "Sigmoid": V[o] = V[i[0]].sigmoid()
+                elif t != "Constant": raise NotImplementedError(t)
+        return [V[o.name].cpu().numpy() for o in s.out]
+
+
 @lru_cache
 def session(path):
+    import torch
+    if torch.backends.mps.is_available(): return Chip(path)
     import onnxruntime as ort
     o = ort.SessionOptions(); o.intra_op_num_threads = 2
     return ort.InferenceSession(str(path), o, providers=["CPUExecutionProvider"])
 
 
-def posteriors(y, sr, path):
-    y = librosa.resample(np.asarray(y, "float32"), orig_sr=sr, target_sr=SR) if sr != SR else np.asarray(y, "float32")
-    X = stack(spectra(level(y))); T = X.shape[1]; W, H = 1024, 64; s = session(path); out = None
+def posteriors(y, sr, path, S=None):
+    """S: the spectra() of level(y), if somebody has them already"""
+    X = stack(spectra(level(resample(y, sr, SR))) if S is None else S); T = X.shape[1]; W, H = 1024, 64; s = session(path); out = None
     for a in range(0, T, W - 2 * H):
         x = X[:, a:a + W]; k = x.shape[1]; x = np.pad(x, ((0, 0), (0, W - k), (0, 0)), constant_values=-2.5)
         r = s.run(None, {"x": x[None]})
