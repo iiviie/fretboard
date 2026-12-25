@@ -38,7 +38,7 @@ class Cuts:
 def study_frames(F, H, raw=None, ref=None):
     """F is asked for one frame at a time, and nothing is kept at full size: a study holds the small grey clip and the strips."""
     sc = min(1, 900 / max(F.shape[1:3])); N = len(F); every = range(N); few = range(0, N, max(1, N // 30)); LINE = dict(flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
-    small = lambda i: cv2.resize(F[i], None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA) if sc < 1 else F[i]
+    shrink = follow.shrinker(*F.shape[1:3], sc) if sc < 1 else lambda x: x; small = lambda i: shrink(F[i])
     G = np.stack(follow.each(lambda i: cv2.cvtColor(small(i), cv2.COLOR_BGR2GRAY), every)); f = dict(zip(few, follow.each(small, few)))
     T = [[neck.tips(q) * sc for q in x["hands"] if len(neck.tips(q)) >= 3] for x in H]
     i0, b = ref or neck.reference(G, T); _, c, t, hw, sh, bp = b; size = np.hypot(*G.shape[1:]); half = size * .5

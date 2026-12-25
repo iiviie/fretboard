@@ -619,3 +619,54 @@ def finder(G):
 
     if platform.machine() != "arm64": return slow
     return quick if max(len(quick(i)[0]) for i in {0, len(G) // 2, len(G) - 1}) < 3000 else slow      # OpenCV keeps the strongest 4000 of the whole picture, wherever near is: with so many the whole picture has to be searched
+
+
+# --- cv2.resize(INTER_AREA) -------------------------------------------------------------------------------------------
+
+@intrinsic
+def tint(tc, a, i, w, out, x):
+    """out[x:x + 4] += w * the four bytes a[i:i + 4], rounded once"""
+    def make(cx, bd, sig, args):
+        B = ir.VectorType(ir.IntType(8), 4); v = bd.uitofp(bd.load(vector(cx, bd, sig, args, 0, B)(args[1]), align=1), V4); p = vector(cx, bd, sig, args, 3, V4)(args[4]); l = Lanes(bd); bd.store(l.fma(v, l.all(args[2]), bd.load(p, align=4)), p, align=4); return cx.get_dummy_value()
+    return types.void(a, types.int64, types.float32, out, types.int64), make
+
+
+def shares(n, m, k):
+    """which of n places go into each of m, one k-th as many, and with what weight [parts, m]; as OpenCV cuts them, in its order"""
+    at, w = [], []
+    for d in range(m):
+        a = d * k; b = a + k; full = min(k, n - a); hi = min(int(np.floor(b)), n - 1); lo = min(int(np.ceil(a)), hi)
+        t = [(lo - 1, (lo - a) / full)] * (lo - a > 1e-3) + [(j, 1 / full) for j in range(lo, hi)] + [(hi, min(b - hi, 1., full) / full)] * (b - hi > 1e-3); at.append([j for j, _ in t]); w.append([v for _, v in t])
+    K = max(map(len, at)); return np.array([t + [0] * (K - len(t)) for t in at]).T.copy(), np.array([t + [0.] * (K - len(t)) for t in w], "float32").T.copy()
+
+
+@njit(**FAST)
+def shrink_(F, ax, wx, ay, wy, out):
+    """the shares of ax along each row, then those of ay down the rows"""
+    H, W, _ = F.shape; h, w, _ = out.shape; row = np.zeros(3 * W + 4, u1); line, S = np.empty((len(ay), 4 * w), f4), np.empty(4 * w, f4); kept = np.full(len(ay), -1)
+    for y in range(h):
+        for p in range(len(ay)):
+            b = wy[p, y]
+            if p and b == 0: break
+            j = ay[p, y]; k = j % len(ay); L = line[k]                    # a row of F goes into two rows of the small picture at most
+            if kept[k] != j:
+                kept[k] = j; r = F[j]; L[:] = 0
+                for x in range(W): row[3 * x] = r[x, 0]; row[3 * x + 1] = r[x, 1]; row[3 * x + 2] = r[x, 2]
+                for q in range(len(ax)):
+                    a, z = ax[q], wx[q]
+                    for x in range(w): tint(row, 3 * a[x], z[x], L, 4 * x)
+            if p:
+                for x in range(4 * w - 8): S[x] += b * L[x]
+                for x in range(4 * w - 8, 4 * w): S[x] = fma(b, L[x], S[x]) if x // 4 * 3 + x % 4 >= (3 * w - 1) // 4 * 4 else S[x] + b * L[x]      # the one to four last numbers of a row are not OpenCV's vector loop's
+            else:
+                for x in range(4 * w): S[x] = b * L[x]
+        o = out[y]
+        for x in range(w): o[x, 0] = u1(i4(np.rint(S[4 * x]))); o[x, 1] = u1(i4(np.rint(S[4 * x + 1]))); o[x, 2] = u1(i4(np.rint(S[4 * x + 2])))
+
+
+def shrinker(H, W, s):
+    """f(picture [H, W, 3]) = cv2.resize(picture, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)"""
+    if abs(1 / s - round(1 / s)) < 1e-12: return lambda x: cv2.resize(x, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)      # a half, a third: OpenCV has a quicker way, in whole numbers
+    h, w = int(np.rint(H * s)), int(np.rint(W * s)); T = *shares(W, w, 1 / s), *shares(H, h, 1 / s)
+    def f(x): out = np.empty((h, w, 3), "uint8"); shrink_(np.ascontiguousarray(x), *T, out); return out
+    return f
