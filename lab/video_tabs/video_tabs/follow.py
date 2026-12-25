@@ -234,3 +234,17 @@ def fits(g, T, W, L, y, sy, best=-1., step=4):
         else: q = np.sort(v[hot]); o[t] = total(1, q, q, n // 3, n, f4(0), f4(1)) / f4(n - n // 3); best = max(best, float(o[t])); continue
         o[t] = -9
     return o
+
+
+LAB = np.float32([.5, 1.6, 1.6])                                         # light counts less than colour
+
+
+@njit(**FAST)
+def unlike(U, back, skin, out):
+    """per pixel of a LAB picture U (uint8), in LAB's steps: np.linalg.norm(U - back, axis=2), and where skin (its colour, how wide around it) is given, times .25 + .75 * how much like skin it is"""
+    a, b = f4(.5), f4(1.6)
+    for y in range(U.shape[0]):
+        for x in range(U.shape[1]):
+            p, q, r = f4(U[y, x, 0]) * a, f4(U[y, x, 1]) * b, f4(U[y, x, 2]) * b; u, v, w = p - back[y, x, 0], q - back[y, x, 1], r - back[y, x, 2]; d = f4(np.sqrt(f4(f4(u * u + v * v) + w * w)))
+            if len(skin): u, v, w = (p - skin[0, 0]) / skin[1, 0], (q - skin[0, 1]) / skin[1, 1], (r - skin[0, 2]) / skin[1, 2]; d *= f4(.25) + f4(.75) * f4(np.exp(f4(-.5) * (f4(u * u + v * v) + w * w)))
+            out[y, x] = d
