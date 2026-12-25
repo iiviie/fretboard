@@ -317,7 +317,7 @@ starts from ImageNet weights. Which reels were used stays on the machine that ha
 A 26 s cover sent in after everything above was finished: a mirrored video in red light, the first frets under a string wrap. The pipeline said "unsure" and was wrong. Its three mistakes, and what was done about each:
 
 - **It followed the window blinds** for the first half: slats make a fine ladder (1.02, a neck is one from .72 on), while our own eye saw the neck elsewhere all along and nobody asked it. `views.missed` now counts how many of the wires our eye
-  sees are not on the strip. On the 113 studies of the reels so far: median 0, and 14 or 15 where something else was followed.
+  sees are not on the strip. On the 113 studies of the reels so far in which it sees a neck: mostly 0 or 1, 4 and more on 21, and 14 or 15 on the three where the two were looking at different things.
 - **It cut the neck off** at the 6th fret in the second half, and the dots at 3, 5 and 7 with it: one fret too high. From 4 missing wires on, a study is made once more from where our eye sees the neck (`views.again`). On five reel necks with known numbers
   (`exp_again.py`) all missing wires came back and the ladder fitted better each time; the four that were right stayed right, one on a plain maple neck was wrong and stays wrong (unsure before and after).
   The second study is only believed with **both hands along its neck**: on one reel our eye looks at a second guitar that lies on the bed, and numbers it with certainty, two frets off.
