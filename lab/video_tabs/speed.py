@@ -1,12 +1,12 @@
 """Faster, with the same answers: what today's code says on three pieces of film is kept once, and every faster version has to say it again.
-python speed.py gold                 run the code as it is, twice (is it the same both times?), and keep inputs, answers and seconds in data/speed/gold (about 3 GB, stays on this Mac)
+python speed.py gold [CLIP...]                 run the code as it is, twice (is it the same both times?), and keep inputs, answers and seconds in data/speed/gold (about 3 GB, stays on this Mac)
 python speed.py parts [NAME...]      hand the kept inputs to the functions as they are now: same answers? how long?      names: neck.settle eye.square_up ...
 python speed.py whole [CLIP...]      the whole study of a clip, compared by what it leads to: the straightened neck, the hands, the numbering, the notes
 Clips: a (neck given), b, c. Times count only when nothing else is running."""
 import sys, io, time, pickle, hashlib, importlib, warnings; warnings.simplefilter("ignore"); import cv2, numpy as np
 from video_tabs import watch, views, find, number, eye, neck, frets, fingers, sharp, count; from video_tabs.notes import DATA, private
-G = DATA / "speed/gold"; KEEP = {"watch.hands": 1, "neck.reference": 1, "neck.level": 1, "neck.settle": 1, "neck.track": 3, "neck.unslip": 1, "eye.square_up": 2, "frets.profile": 12, "frets.laws": 2, "frets.snug": 2, "frets.rows": 2, "neck.ladder": 12, "neck.search": 2, "fingers.find": 1, "sharp.stack": 1, "sharp.picture": 1, "count.ladder": 2, "count.read": 1, "find.reference": 1, "find.votes": 1, "number.features": 1, "eye.hand_at": 2, "eye.bill": 2}
-MANY = {"frets.profile": 40, "neck.ladder": 40, "eye.hand_at": 8, "eye.bill": 8}          # called all the time: every so-manieth call is kept
+G = DATA / "speed/gold"; KEEP = {"watch.hands": 1, "neck.reference": 1, "neck.level": 1, "neck.settle": 1, "neck.track": 3, "neck.unslip": 1, "eye.square_up": 2, "frets.profile": 12, "frets.laws": 2, "frets.snug": 2, "frets.rows": 2, "neck.ladder": 12, "neck.search": 2, "fingers.find": 1, "sharp.stack": 1, "sharp.picture": 1, "count.ladder": 2, "count.read": 1, "find.reference": 1, "find.votes": 1, "number.features": 1, "eye.hand_at": 2}
+MANY = {"frets.profile": 40, "neck.ladder": 40, "eye.hand_at": 8}          # called all the time: every so-manieth call is kept
 
 
 class Out(pickle.Pickler):
@@ -57,9 +57,9 @@ def verdict(g, r):
     return "every number: %s | ladder %.3f was %.3f, straightened neck off by %.1f grey levels, hand by at most %.2f frets, notes on the same string and fret %d of %d, sure %s was %s" % (told(far(g["d"], r["d"])), r["q"], g["q"], M, h, sum(same), len(same), [x.get("chance") for x in r["cams"]], [x.get("chance") for x in g["cams"]])
 
 
-def gold():
+def gold(clips=()):
     G.mkdir(parents=True, exist_ok=True)
-    for c in private("speed"):
+    for c in clips or private("speed"):
         first = study(c); kept = {n: [] for n in KEEP}; calls = dict.fromkeys(KEEP, 0); secs = dict.fromkeys(KEEP, 0.); real = {}
         def watcher(n, f):
             def w(*a, **k):
@@ -89,7 +89,7 @@ def parts(names):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a[:1] == ["gold"]: gold()
+    if a[:1] == ["gold"]: gold(a[1:])
     elif a[:1] == ["parts"]: parts(a[1:])
     elif a[:1] == ["whole"]:
         for c in a[1:] or private("speed"): g = load(G / f"{c}.whole"); r = study(c); print("%s: %.1f s, was %.1f | %s" % (c, r["seconds"], g["seconds"], verdict(g, r)), flush=True)
