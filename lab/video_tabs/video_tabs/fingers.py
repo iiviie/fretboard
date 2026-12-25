@@ -5,7 +5,6 @@ So: sweep the neck with such pictures to find the hands, then look at each again
 agree on.
 """
 import cv2, numpy as np
-from concurrent.futures import ThreadPoolExecutor
 from . import neck, watch
 
 SIZE = 384
@@ -27,27 +26,20 @@ class Board:
         a, b = self.out(i, x - 20, self.W / 2), self.out(i, x + 20, self.W / 2); return np.rad2deg(np.arctan2(*(b - a)[::-1]))
 
 
-def ask(F, B, jobs, workers=4):
+def ask(F, B, jobs):
     """jobs: (frame, centre in picture px, half side in px, degrees) -> per job, hands as [9, 3] in strip coordinates."""
-    def run(part):
-        X, T = [], []
-        for i, q, half, turn in part:
-            a = np.deg2rad(turn); s = 2 * half / SIZE; R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]) * s; A = np.column_stack([R, q - R @ [SIZE / 2, SIZE / 2]])
-            X.append(cv2.warpAffine(F[i], A, (SIZE, SIZE), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)); T.append(A)
-        out = []
-        for (i, _, half, _), A, r in zip(part, T, watch.hands(np.stack(X))):
-            hs = []
-            for h in r["hands"]:
-                j = neck.joints(h)
-                if np.isfinite(j[:4, 0]).sum() < 2 or np.nanmin(j[:, :2]) < 2 or np.nanmax(j[:, :2]) > SIZE - 2: continue
-                if np.hypot(*np.nanstd(j[:, :2], 0)) * 2 * half / SIZE < .45 * B.hw: continue      # a hand has some size: cords and buttons don't
-                hs.append(np.column_stack([B.back(i, j[:, :2] @ A[:, :2].T + A[:, 2]), j[:, 2]]))
-            out.append(hs)
-        return out
-    n = 64; parts = [jobs[a:a + n] for a in range(0, len(jobs), n)]
-    if not parts: return []
-    watch.ready()
-    with ThreadPoolExecutor(workers) as ex: return [h for p in ex.map(run, parts) for h in p]
+    T = []; out = []
+    for _, q, half, turn in jobs: a = np.deg2rad(turn); s = 2 * half / SIZE; R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]) * s; T.append(np.column_stack([R, q - R @ [SIZE / 2, SIZE / 2]]))
+    draw = lambda j, x: cv2.warpAffine(F[jobs[j][0]], T[j], (SIZE, SIZE), dst=x, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    for (i, _, half, _), A, seen in zip(jobs, T, watch.look(len(jobs), SIZE, SIZE, draw)):
+        hs = []
+        for h in seen:
+            j = neck.joints(h)
+            if np.isfinite(j[:4, 0]).sum() < 2 or np.nanmin(j[:, :2]) < 2 or np.nanmax(j[:, :2]) > SIZE - 2: continue
+            if np.hypot(*np.nanstd(j[:, :2], 0)) * 2 * half / SIZE < .45 * B.hw: continue          # a hand has some size: cords and buttons don't
+            hs.append(np.column_stack([B.back(i, j[:, :2] @ A[:, :2].T + A[:, 2]), j[:, 2]]))
+        out.append(hs)
+    return out
 
 
 def agree(hs, W, near):
