@@ -150,9 +150,13 @@ def laws(strip, top=8, reach=14, probe=None, free=None):
 
 # --- the flat fretboard: one equal cell per fret ------------------------------------------------------------------
 
-@quick.once
-def edges(strip, lean):
+def edges(strip, lean, raw=None):
     """Top and bottom of the neck across the strip, as lines over x: the rows where wires exist."""
+    return sides(strip, *map(float, lean))
+
+
+@quick.once
+def sides(strip, *lean):
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32"); H, L = g.shape
     pr = np.nan_to_num(profile(strip)); pk = np.flatnonzero((pr >= np.roll(pr, 1)) & (pr > np.roll(pr, -1)) & (pr > .22)); Y = np.arange(H, dtype="float32")
     if len(pk) < 6: return (0, H * .22), (0, H * .78)

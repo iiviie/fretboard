@@ -1,10 +1,13 @@
-"""The inner loops of the search for fret wires, compiled (numba). Each says bit for bit what the numpy and OpenCV lines it replaced said: exp and test
-scripts were judged by those numbers, and a search that keeps the best of thousands turns on the last digit.
+"""The inner loops of the search for fret wires, compiled (numba; some 15 s once after every change of this file, then kept in __pycache__). Each says bit for
+bit what the numpy and OpenCV lines it replaced said (OpenCV 5.1 on Apple silicon; another build may round another way): old experiments were judged by those
+numbers, and a search that keeps the best of thousands turns on the last digit. So the odd orders of adding up are there on purpose.
 What makes them fast is less work, not other work: most columns can be ruled out by counting, before anything is sorted or averaged exactly."""
 from functools import lru_cache
 import numpy as np
 from numba import njit
-f4 = np.float32; fast = njit(cache=True, nogil=True, error_model="numpy"); fused = njit(cache=True, nogil=True, error_model="numpy", fastmath={"contract"})      # fused: a * b + c rounded once, as OpenCV does it here
+f4 = np.float32; HOW = dict(cache=True, nogil=True, error_model="numpy"); fast = njit(**HOW)
+fused = njit(**HOW, fastmath={"contract"})                                # a * b + c rounded once, as OpenCV does it here
+loose = njit(**HOW, fastmath={"reassoc"})                                 # sums that come out exactly in any order: a few hundred short numbers in a long one
 
 
 def once(f):
@@ -36,9 +39,6 @@ def quarter(v, n):
     b = v[k + 1]
     for i in range(k + 2, n): b = min(b, v[i])
     return a + (b - a) * t if t < .5 else b - (b - a) * (f4(1) - t)
-
-
-loose = njit(cache=True, nogil=True, error_model="numpy", fastmath={"reassoc"})      # sums that come out exactly in any order: a few hundred short numbers in a long one
 
 
 @loose

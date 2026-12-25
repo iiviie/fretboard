@@ -13,7 +13,7 @@ TUNE = [0] * 6                                       # semitones each string is 
 W = dict(shift=.32, hop=.18, reach=.9, slur=2.5, slide_stay=0.0, open=.55, high=.02, low=.0, time=.35, voice=1.2)
 
 
-@lru_cache(4096)
+@lru_cache(512)
 def ways(notes, tune, nfret):
     """every way to play a chord, [(string, fret) or None per note], and as arrays [ways, notes] of strings and of frets, -1 for a note left out. notes: (pitch, its type), so that a fret is the kind of number it came from"""
     combos = [[]]
