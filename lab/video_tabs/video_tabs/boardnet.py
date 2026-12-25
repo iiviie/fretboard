@@ -203,8 +203,8 @@ def _numbering(m, g, mid, half, most=3, need=2.5):
 
 def square(im, size=SIZE):
     """(RGB uint8 [size, size, 3], 3x3 from picture to square): the picture fitted in, black round it"""
-    h, w = im.shape[:2]; k = size / max(h, w); a, b = round(w * k), round(h * k); q = cv2.resize(im, (a, b), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC); o = np.zeros((size, size, 3), "uint8"); x, y = (size - a) // 2, (size - b) // 2; o[y:y + b, x:x + a] = q; kx, ky = a / w, b / h
-    return o[..., ::-1].copy(), np.array([[kx, 0, x + (kx - 1) / 2], [0, ky, y + (ky - 1) / 2], [0, 0, 1.]])
+    h, w = im.shape[:2]; k = size / max(h, w); a, b = round(w * k), round(h * k); q = cv2.resize(im, (a, b), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC); o = np.zeros((size, size, 3), "uint8"); x, y = (size - a) // 2, (size - b) // 2; o[y:y + b, x:x + a] = cv2.cvtColor(q, cv2.COLOR_BGR2RGB); kx, ky = a / w, b / h
+    return o, np.array([[kx, 0, x + (kx - 1) / 2], [0, ky, y + (ky - 1) / 2], [0, 0, 1.]])
 
 
 def closer(im, b, size=SIZE):
@@ -215,22 +215,36 @@ def closer(im, b, size=SIZE):
     if k < 1.25 * size / max(H, W): return None                                                          # it already fills the picture
     m = (lo + hi) / 2; A = np.eye(3); A[:2, :2] = R * k; A[:2, 2] = (size - 1) / 2 - k * m; f = im
     if k < .6: f = cv2.GaussianBlur(im, (0, 0), .35 / k)
-    return cv2.warpAffine(f, A[:2], (size, size), flags=cv2.INTER_LINEAR if k < 1 else cv2.INTER_CUBIC)[..., ::-1].copy(), A
+    return cv2.cvtColor(cv2.warpAffine(f, A[:2], (size, size), flags=cv2.INTER_LINEAR if k < 1 else cv2.INTER_CUBIC), cv2.COLOR_BGR2RGB), A
 
 
 def maps(net, squares):
-    """the network over a list of squares (RGB uint8) -> [readable maps]"""
-    import torch; D = next(net.parameters()).device
-    with torch.inference_mode(): return [readable(o) for o in net(torch.from_numpy(np.stack(squares)).to(D).permute(0, 3, 1, 2).float() / 255).float().cpu()]
+    """the network over squares (RGB uint8), one readable map after the other. All are sent before the first is waited for: the GPU works while the next squares are drawn and the first maps read (several in one go were no faster)"""
+    import torch; D = next(net.parameters()).device; O = []
+    for q in squares:
+        x = torch.from_numpy(q[None])                                    # kept until its map is read: it is copied to the GPU in the background
+        with torch.inference_mode(): O.append((x, net(x.to(D, non_blocking=True).permute(0, 3, 1, 2).float() / 255)))
+    for _, o in O: yield readable(o.cpu()[0])
 
 
 def look(net, im, twice=True, **how):
     """BGR picture -> Board in its pixels, or None. twice: look again at the neck cut out level and large, and keep the better answer"""
-    q, A = square(im); b = decode(maps(net, [q])[0], **how)
-    if b is None: return None
-    b = b.moved(np.linalg.inv(A)); z = closer(im, b) if twice else None
-    if z is None: return b
-    c = decode(maps(net, [z[0]])[0], **how); return b if c is None or c.score < b.score - .08 else c.moved(np.linalg.inv(z[1]))
+    return looks(net, [im], twice, **how)[0]
+
+
+def looks(net, ims, twice=True, **how):
+    """look() at each of many pictures, in less time than one by one"""
+    A, B, Z = [], [], []
+    def whole():
+        for im in ims: q, a = square(im); A.append(np.linalg.inv(a)); yield q
+    def close():
+        for i, m in enumerate(maps(net, whole())):
+            b = decode(m, **how); B.append(None if b is None else b.moved(A[i])); z = closer(ims[i], B[i]) if twice and b is not None else None
+            if z is not None: Z.append((i, np.linalg.inv(z[1]))); yield z[0]
+    for (i, a), m in zip(Z, list(maps(net, close()))):
+        c = decode(m, **how)
+        if c is not None and c.score >= B[i].score - .08: B[i] = c.moved(a)
+    return B
 
 
 def drawn(im, b, top=24):

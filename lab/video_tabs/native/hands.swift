@@ -1,31 +1,37 @@
-// ffmpeg ... -pix_fmt bgra -f rawvideo - | hands <w> <h> <fps> : one JSON line per frame, every hand Apple's Vision finds.
-// {"t":1.2,"hands":[{"side":"left","conf":0.9,"pts":{"indexTip":[x,y,c],...}}]}  pixels, y down
+// hands <fd of shared memory> <its bytes> : a helper that watch.py keeps alive. Every line "n w h" on stdin says that n BGR pictures of
+// w x h lie in the shared memory, one after the other; the answer on stdout, for every picture: how many hands Apple's Vision finds
+// there, then 47 numbers for each hand: side (-1 left, 1 right, 0 unknown), confidence, and x, y, confidence of 15 joints in pixels, y
+// down, in the order of `joints` (nan: not seen). All as Float64. It ends when stdin does.
 import Foundation
 import Vision
 import CoreVideo
-let a = CommandLine.arguments
-let w = Int(a[1])!, h = Int(a[2])!, fps = Double(a[3])!
-let names: [(VNHumanHandPoseObservation.JointName, String)] = [(.wrist,"wrist"),(.thumbTip,"thumbTip"),(.indexMCP,"indexMCP"),(.indexPIP,"indexPIP"),(.indexDIP,"indexDIP"),(.indexTip,"indexTip"),(.middleMCP,"middleMCP"),(.middlePIP,"middlePIP"),(.middleTip,"middleTip"),(.ringMCP,"ringMCP"),(.ringPIP,"ringPIP"),(.ringTip,"ringTip"),(.littleMCP,"littleMCP"),(.littlePIP,"littlePIP"),(.littleTip,"littleTip")]
+import Accelerate
+let size = Int(CommandLine.arguments[2])!, memory = mmap(nil, size, PROT_READ, MAP_SHARED, Int32(CommandLine.arguments[1])!, 0)!
+if memory == MAP_FAILED { exit(2) }
+let joints: [VNHumanHandPoseObservation.JointName] = [.indexDIP, .indexMCP, .indexPIP, .indexTip, .littleMCP, .littlePIP, .littleTip, .middleMCP, .middlePIP, .middleTip, .ringMCP, .ringPIP, .ringTip, .thumbTip, .wrist]
 var pb: CVPixelBuffer?
-CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pb)
-let row = w * 4; var i = 0
-var line = [UInt8](repeating: 0, count: row * h)
-while fread(&line, 1, row * h, stdin) == row * h {
-  autoreleasepool {
-    CVPixelBufferLockBaseAddress(pb!, [])
-    let base = CVPixelBufferGetBaseAddress(pb!)!, stride = CVPixelBufferGetBytesPerRow(pb!)
-    line.withUnsafeBytes { s in for y in 0..<h { memcpy(base + y * stride, s.baseAddress! + y * row, row) } }
-    CVPixelBufferUnlockBaseAddress(pb!, [])
-    let r = VNDetectHumanHandPoseRequest(); r.maximumHandCount = 4
-    try? VNImageRequestHandler(cvPixelBuffer: pb!, options: [:]).perform([r])
-    var hs: [[String: Any]] = []
-    for o in r.results ?? [] {
-      var p: [String: [Double]] = [:]
-      for (n, k) in names { if let q = try? o.recognizedPoint(n), q.confidence > 0.1 { p[k] = [Double(q.location.x) * Double(w), (1 - Double(q.location.y)) * Double(h), Double(q.confidence)] } }
-      hs.append(["side": o.chirality == .left ? "left" : o.chirality == .right ? "right" : "?", "conf": Double(o.confidence), "pts": p])
-    }
-    let d = try! JSONSerialization.data(withJSONObject: ["t": Double(i) / fps, "hands": hs], options: [.sortedKeys])
-    print(String(data: d, encoding: .utf8)!)
+while let line = readLine() {
+  let q = line.split(separator: " ").map { Int($0)! }, n = q[0], w = q[1], h = q[2]; var out: [Double] = []
+  if pb == nil || CVPixelBufferGetWidth(pb!) != w || CVPixelBufferGetHeight(pb!) != h {
+    pb = nil; CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pb)
   }
-  i += 1
+  for i in 0..<n {
+    autoreleasepool {
+      CVPixelBufferLockBaseAddress(pb!, [])
+      var from = vImage_Buffer(data: memory + i * w * h * 3, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 3)
+      var to = vImage_Buffer(data: CVPixelBufferGetBaseAddress(pb!)!, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: CVPixelBufferGetBytesPerRow(pb!))
+      vImageConvert_RGB888toRGBA8888(&from, nil, 255, &to, false, vImage_Flags(kvImageDoNotTile))      // the order of the three stays as it is: BGR to BGRA
+      CVPixelBufferUnlockBaseAddress(pb!, [])
+      let r = VNDetectHumanHandPoseRequest(); r.maximumHandCount = 4
+      try? VNImageRequestHandler(cvPixelBuffer: pb!, options: [:]).perform([r])
+      let found = r.results ?? []; out.append(Double(found.count))
+      for o in found {
+        out += [o.chirality == .left ? -1 : o.chirality == .right ? 1 : 0, Double(o.confidence)]
+        for j in joints {
+          if let p = try? o.recognizedPoint(j), p.confidence > 0.1 { out += [Double(p.location.x) * Double(w), (1 - Double(p.location.y)) * Double(h), Double(p.confidence)] } else { out += [.nan, .nan, .nan] }
+        }
+      }
+    }
+  }
+  out.withUnsafeBytes { b in var at = 0; while at < b.count { let k = write(1, b.baseAddress! + at, b.count - at); if k <= 0 { exit(1) }; at += k } }
 }
