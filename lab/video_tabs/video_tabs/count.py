@@ -3,7 +3,7 @@
 The ladder alone cannot say where counting starts (a shift of all numbers only re-parametrises the law), the marks can: single dots
 at 3 5 7 9 15 17 19 21, a pair at 12 and 24, so gaps of 2 2 2 3 3 2 2 2. Every start is scored by how well it explains all the cells seen."""
 import cv2, numpy as np
-from . import frets
+from . import frets, quick
 DENSE = 4.                                                               # wires closer than this (px on the 1000-wide strip) can't be told apart: they speak neither for nor against a ladder
 STRAY, NARROW = True, (8., 22.)                                           # clear dots beside the line count too; cells of so few px (of 1600) say nothing .. everything about dots
 CW, CH = 40, 144; MARK = {3: 1, 5: 1, 7: 1, 9: 1, 12: 2, 15: 1, 17: 1, 19: 1, 21: 1, 24: 2}; TYPE = np.array([MARK.get(n, 0) for n in range(40)])
@@ -36,9 +36,7 @@ def guesses(pr, keep=12, step=5):
     L = len(pr); bad = np.isnan(pr); f = cv2.GaussianBlur(np.where(bad, 0, pr)[None].astype("float32"), (0, 0), 2.2)[0]; f = np.append(np.where(bad, 0, f / (f.max() + 1e-6) - .13), 0.).astype("float32"); out = []
     x0, x12 = (v.ravel().astype("float32") for v in np.meshgrid(np.arange(-L * .6, L * 1.6, step), np.arange(0, L, step), indexing="ij")); d = np.abs(x12 - x0); ok = (d > .125 * L) & (d < 1.4 * L); x0, x12 = x0[ok], x12[ok]; N = np.arange(0, 21, .5, dtype="float32")
     for c in [*np.linspace(-.8, 1.5, 16)] + STEEP:
-        s = 1 - frets.R ** N; k = (s * (1 + c * .5) / (.5 * (1 + c * s))).astype("float32"); x = x0[:, None] + (x12 - x0)[:, None] * k[None]; i = np.where((x >= 0) & (x < L), x, L).astype("int32"); v = f[i]
-        near = np.abs(np.diff(x[:, ::2], axis=1)); see = np.minimum.accumulate(np.pad(near, ((0, 0), (0, 1)), "edge") > DENSE - .5, 1); two = np.repeat(see, 2, 1)[:, :x.shape[1]]; v = v * two      # frets too far away to tell apart don't count, either way
-        sc = (v[:, ::2].sum(1) - v[:, 1::2].sum(1)) / np.sqrt(np.maximum(((i[:, ::2] < L) & see).sum(1), 9)) * (see.sum(1) > 6)
+        s = 1 - frets.R ** N; k = (s * (1 + c * .5) / (.5 * (1 + c * s))).astype("float32"); sc = quick.gridded(x0, x12 - x0, k, f, L, DENSE - .5)      # frets too far away to tell apart don't count, either way
         for j in np.argpartition(-sc, 30)[:30]: out.append((float(sc[j]), (float(x0[j]), float(x12[j]), float(c))))
     res = []
     for sc, p in sorted(out, reverse=True):
@@ -52,28 +50,14 @@ def rungs(pk, w, bad):
     L = len(bad); out = []
     strong = np.median(np.sort(w)[-16:]); w = np.minimum(w, 1.3 * strong) / strong; raw = np.zeros(L); xx = np.arange(L)
     for x, v in zip(pk, w): raw = np.maximum(raw, v * np.exp(-.5 * ((xx - x) / 2.) ** 2))
-    pr = np.where(bad, np.nan, raw); strong = 1.
+    pr = np.where(bad, np.nan, raw)
     wide = np.zeros(L)
     for x, v in zip(pk, w): wide = np.maximum(wide, v * np.exp(-.5 * ((xx - x) / 5.) ** 2))
-    def worth(p, raw=raw, first=-12, last=36):
-        n = np.arange(first, last); law_ = lambda q: np.nan_to_num(law(p, q), nan=1e6); x = law_(n); on = (x > 2) & (x < L - 3) & (np.abs(np.gradient(x)) > DENSE); m = law_(n[:-1] + .5); mo = on[:-1] & on[1:]
-        if on.sum() < 6: return -9., 0
-        at = lambda q: np.max([np.interp(q + o, np.arange(L), raw) for o in (-1, 0, 1)], 0); a, b = np.minimum(at(x[on]) / strong, 1), np.minimum(np.interp(m[mo], np.arange(L), raw) / strong, 1)
-        # the longest run of rungs that are there: beyond the neck's end there are none, and that is no fault of the ladder
-        g = np.where(np.minimum(at(x) / strong, 1) > .25, 1., -1.2) * on; best = run = 0.; lo = hi = s0 = 0
-        for i, v in enumerate(g):
-            if run <= 0: run = 0.; s0 = i
-            run += v
-            if run > best: best, lo, hi = run, s0, i
-        inside = (pk > min(x[lo], x[hi]) - 3) & (pk < max(x[lo], x[hi]) + 3); near = np.abs(pk[inside, None] - x[None]).min(1) if inside.any() else np.zeros(1); expl = float((w[inside] * np.clip(1.6 - near / 2.5, 0, 1)).sum() / max(w[inside].sum(), 1e-6))
-        k = [i for i in range(lo, hi + 1)]; mids = np.minimum(np.interp(law_(n[k[:-1]] + .5), np.arange(L), raw) / strong, 1).mean() if len(k) > 1 else 1
-        return (best / 14) ** .5 * expl - mids, (int(n[lo]), int(n[hi]))
-    from scipy.optimize import minimize
+    n = np.arange(-12, 36); rule = pk, w, 1 - frets.R ** n.astype(float), 1 - frets.R ** (n[:-1] + .5), int(n[0]), DENSE
     for p in guesses(pr):
-        for soft, its in ((wide, 60), (raw, 110)):
-            r = minimize(lambda z: -worth(z, soft)[0], p, method="Nelder-Mead", options=dict(maxiter=its, xatol=.05, fatol=1e-4, initial_simplex=[p, (p[0] + 5, p[1], p[2]), (p[0], p[1] + 5, p[2]), (p[0], p[1], p[2] + .1)])); p = tuple(r.x)
-        q = tuple(float(v) for v in r.x); v, run = worth(q)
-        if v > .2 and run and run[1] - run[0] >= 6: out.append((v, q, run))
+        for soft, its in ((wide, 60), (raw, 110)): p = quick.settled(np.array(p), soft, *rule, its)
+        q = tuple(float(v) for v in p); v, a, b = quick.fits(*q, raw, *rule)
+        if v > .2 and b - a >= 6: out.append((v, q, (a, b)))
     return out
 
 

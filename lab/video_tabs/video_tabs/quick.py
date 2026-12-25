@@ -87,15 +87,16 @@ def slants(g, lo, hi, S, light, dark):
 @fast
 def tidy_sum(v, n):
     """v[:n].sum() as numpy adds up at most 128 numbers, in the precision of v"""
+    T = v.dtype.type
     if n < 8:
-        s = v[0] * 0
-        for i in range(n): s += v[i]
+        s = T(0)
+        for i in range(n): s = T(s + v[i])
         return s
     r = v[:8].copy(); m = n - n % 8
     for i in range(8, m, 8):
         for q in range(8): r[q] += v[i + q]
-    s = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
-    for i in range(m, n): s += v[i]
+    s = T(((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7])))
+    for i in range(m, n): s = T(s + v[i])
     return s
 
 
@@ -230,3 +231,107 @@ def hunt(g, C, co, si, wide, offs, shears, half, L, W):
                         v, n, f = rungs(b, K, 5, 150, best, out)
                         if v > best: best = v; at = (ic, ia, iw, io, ih); one = f; bars = out[:n][::-1].copy()
     return best, at, one, bars
+
+
+# --- the law of the frets, tried on a profile (count.py) --------------------------------------------------------------
+
+@fast
+def gridded(x0, d, k, f, L, dense):
+    """count.guesses for one perspective: per ladder x0 + d * k (k: wires and the places halfway between them, in turn) what f says at the wires less what it says between them, over the root of how many wires are inside; f[L] is for
+    all that lies outside. From the first two wires on that stand closer than `dense`, nothing counts any more."""
+    N = len(k); n = N // 2; out = np.empty(len(x0)); x, a, b = np.empty(N, f4), np.zeros(n, f4), np.zeros(n, f4); dense = f4(dense); far = f4(L)
+    for i in range(len(x0)):
+        for j in range(N): x[j] = x0[i] + d[i] * k[j]
+        see = 0
+        while see < n - 1 and abs(x[2 * see + 2] - x[2 * see]) > dense: see += 1
+        if see == n - 1: see = n                                         # the last wire goes with the one before it
+        if see <= 6: out[i] = 0.; continue
+        inn = 0
+        for j in range(n):
+            if j >= see: a[j] = b[j] = 0; continue
+            u, v = x[2 * j], x[2 * j + 1]; y = 0 <= u < far; inn += y; a[j] = f[int(u) if y else L]; b[j] = f[int(v) if 0 <= v < far else L]
+        out[i] = np.float64(tidy_sum(a, n) - tidy_sum(b, n)) / np.sqrt(np.float64(max(inn, 9)))
+    return out
+
+
+@fast
+def ruled(x0, x12, c, S, x):
+    """x = count.law at the numbers whose 1 - R ** n are in S; 1e6 where the law has no place for them"""
+    for i in range(len(S)): d = 1 + c * S[i]; x[i] = x0 + (x12 - x0) * S[i] * (1 + c * .5) / (.5 * max(d, .02)) if d > .02 else 1e6
+
+
+@fused
+def between(raw, x):
+    """np.interp(x, np.arange(len(raw)), raw)"""
+    n = len(raw) - 1
+    if not x >= 0: return raw[0]
+    if x >= n: return raw[n]
+    j = int(x); return (raw[j + 1] - raw[j]) * (x - j) + raw[j]
+
+
+@fast
+def summed(v, n):
+    """v[:n].sum() as numpy adds up, however many"""
+    if n <= 128: return tidy_sum(v, n)
+    m = n // 2; m -= m % 8; return summed(v[:m], m) + summed(v[m:], n - m)
+
+
+@fast
+def fits(x0, x12, c, raw, pk, w, S, H, first, dense):
+    """count.rungs' worth: (how well this ladder fits, the first and the last of its rungs that are there). S and H: 1 - R ** n for the numbers from `first` on, and halfway between them."""
+    L, n = len(raw), len(S); x, m, g = np.empty(n), np.empty(n - 1), np.empty(n); ruled(x0, x12, c, S, x); inside = 0
+    for i in range(n):
+        s = x[1] - x[0] if i == 0 else x[n - 1] - x[n - 2] if i == n - 1 else (x[i + 1] - x[i - 1]) / 2.; on = x[i] > 2 and x[i] < L - 3 and abs(s) > dense; inside += on
+        g[i] = 0. if not on else 1. if min(max(between(raw, x[i] - 1), between(raw, x[i]), between(raw, x[i] + 1)), 1.) > .25 else -1.2
+    if inside < 6: return -9., 0, 0
+    best = run = 0.; lo = hi = s0 = 0                                     # the longest run of rungs that are there: beyond the neck's end there are none, and that is no fault of the ladder
+    for i in range(n):
+        if run <= 0: run = 0.; s0 = i
+        run += g[i]
+        if run > best: best, lo, hi = run, s0, i
+    a, b = min(x[lo], x[hi]) - 3, max(x[lo], x[hi]) + 3; u, v = np.empty(len(pk)), np.empty(len(pk), f4); q = 0
+    for i in range(len(pk)):
+        if not a < pk[i] < b: continue
+        near = np.inf
+        for j in range(n): near = min(near, abs(pk[i] - x[j]))
+        u[q] = np.float64(w[i]) * min(max(1.6 - near / 2.5, 0.), 1.); v[q] = w[i]; q += 1
+    told = summed(u, q) / np.float64(max(summed(v, q), f4(1e-6))) if q else 0.; mids = 1.
+    if hi > lo:
+        ruled(x0, x12, c, H, m)
+        for i in range(lo, hi): g[i - lo] = min(between(raw, m[i]), 1.)
+        mids = tidy_sum(g, hi - lo) / (hi - lo)
+    return (best / 14) ** .5 * told - mids, first + lo, first + hi
+
+
+@fast
+def settled(p, raw, pk, w, S, H, first, dense, its):
+    """p moved until the ladder fits best: scipy's Nelder-Mead step for step, from a simplex of 5 px, 5 px and .1, to .05 and 1e-4 or `its` rounds"""
+    P = np.empty((4, 3)); F = np.empty(4); T, G = np.empty((4, 3)), np.empty(4); mid, r, e = np.empty(3), np.empty(3), np.empty(3)
+    def bad(q): return -fits(q[0], q[1], q[2], raw, pk, w, S, H, first, dense)[0]
+    def ordered():
+        o = np.argsort(F, kind="mergesort"); T[:] = P; G[:] = F
+        for i in range(4): P[i] = T[o[i]]; F[i] = G[o[i]]
+    for i in range(4): P[i] = p
+    P[1, 0] += 5; P[2, 1] += 5; P[3, 2] += .1
+    for i in range(4): F[i] = bad(P[i])
+    ordered()
+    for _ in range(its - 1):
+        if np.abs(P[1:] - P[0]).max() <= .05 and np.abs(F[0] - F[1:]).max() <= 1e-4: break
+        mid[:] = (P[0] + P[1] + P[2]) / 3; r[:] = 2 * mid - P[3]; fr = bad(r); shrink = False
+        if fr < F[0]:
+            e[:] = 3 * mid - 2 * P[3]; fe = bad(e)
+            if fe < fr: P[3] = e; F[3] = fe
+            else: P[3] = r; F[3] = fr
+        elif fr < F[2]: P[3] = r; F[3] = fr
+        elif fr < F[3]:
+            e[:] = 1.5 * mid - .5 * P[3]; fe = bad(e)
+            if fe <= fr: P[3] = e; F[3] = fe
+            else: shrink = True
+        else:
+            e[:] = .5 * mid + .5 * P[3]; fe = bad(e)
+            if fe < F[3]: P[3] = e; F[3] = fe
+            else: shrink = True
+        if shrink:
+            for i in range(1, 4): P[i] = P[0] + .5 * (P[i] - P[0]); F[i] = bad(P[i])
+        ordered()
+    return P[0].copy()
