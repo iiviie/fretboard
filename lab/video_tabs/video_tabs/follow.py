@@ -141,27 +141,41 @@ def four(D, use, p, at, far, share):
 
 
 @njit(**FAST)
-def middle_(S, pick, out):
-    n, m = len(pick), S.shape[1]; r = u1((n - 1) // 2); B = 4096; v, t, c, o = np.empty(B, u1), np.empty(B, u1), np.empty(B, u1), np.empty(B, u1)
+def middle_(S, open_, pick, out):
+    n, m = len(pick), S.shape[1]; B = 4096; v, t, c, o, r, k_ = np.empty(B, u1), np.empty(B, u1), np.empty(B, u1), np.empty(B, u1), np.empty(B, u1), np.empty(B, u1); r[:] = (n - 1) // 2; k_[:] = n
     for x0 in range(0, m, B):
         w = min(B, m - x0); v[:] = 0
+        if open_ is not None:
+            k_[:] = 0
+            for k in pick:
+                p = open_[k, x0:x0 + w]
+                for x in range(w): k_[x] += p[x]
+            for x in range(w): r[x] = (max(k_[x], u1(1)) - u1(1)) >> u1(1)
         for bit in (128, 64, 32, 16, 8, 4, 2, 1):                         # the value with that rank, bit by bit: sixteen pixels at a time, and no sorting
             h = u1(bit); c[:] = 0
             for x in range(w): t[x] = v[x] + h
             for k in pick:
                 s = S[k, x0:x0 + w]
-                for x in range(w): c[x] += u1(s[x] < t[x])
-            for x in range(w): v[x] = t[x] if c[x] <= r else v[x]
+                if open_ is None:
+                    for x in range(w): c[x] += u1(s[x] < t[x])
+                else:
+                    p = open_[k, x0:x0 + w]
+                    for x in range(w): c[x] += u1(s[x] < t[x]) & p[x]
+            for x in range(w): v[x] = t[x] if c[x] <= r[x] else v[x]
         c[:] = 0; o[:] = 255
         for k in pick:                                                    # an even number has two in the middle: the next one up
             s = S[k, x0:x0 + w]
-            for x in range(w): c[x] += u1(s[x] <= v[x]); o[x] = s[x] if (s[x] > v[x]) & (s[x] < o[x]) else o[x]
-        for x in range(w): out[x0 + x] = u2(v[x]) + u2(o[x] if n % 2 == 0 and c[x] <= r + 1 else v[x])
+            if open_ is None:
+                for x in range(w): c[x] += u1(s[x] <= v[x]); o[x] = s[x] if (s[x] > v[x]) & (s[x] < o[x]) else o[x]
+            else:
+                p = open_[k, x0:x0 + w]
+                for x in range(w): c[x] += u1(s[x] <= v[x]) & p[x]; o[x] = s[x] if (s[x] > v[x]) & (s[x] < o[x]) & (p[x] > 0) else o[x]
+        for x in range(w): out[x0 + x] = u2(v[x]) + u2(o[x] if k_[x] % 2 == 0 and c[x] <= r[x] + 1 else v[x])
 
 
-def middle(S, pick=None):
-    """np.median(S[pick], 0) of at most 255 uint8 pictures, as float32"""
-    pick = np.arange(len(S)) if pick is None else np.asarray(pick); out = np.empty(S[0].size, "uint16"); middle_(S.reshape(len(S), -1), pick, out); return (out * f4(.5)).reshape(S.shape[1:])
+def middle(S, pick=None, open_=None):
+    """np.median(S[pick], 0) of at most 255 uint8 pictures, as float32; open_ (uint8, 1 or 0, shaped like S): only over the pictures that lie open there, where at least one does"""
+    pick = np.arange(len(S)) if pick is None else np.asarray(pick); out = np.empty(S[0].size, "uint16"); middle_(S.reshape(len(S), -1), None if open_ is None else open_.reshape(len(S), -1), pick, out); return (out * f4(.5)).reshape(S.shape[1:])
 
 
 @njit(**FAST)
@@ -248,3 +262,10 @@ def unlike(U, back, skin, out):
             p, q, r = f4(U[y, x, 0]) * a, f4(U[y, x, 1]) * b, f4(U[y, x, 2]) * b; u, v, w = p - back[y, x, 0], q - back[y, x, 1], r - back[y, x, 2]; d = f4(np.sqrt(f4(f4(u * u + v * v) + w * w)))
             if len(skin): u, v, w = (p - skin[0, 0]) / skin[1, 0], (q - skin[0, 1]) / skin[1, 1], (r - skin[0, 2]) / skin[1, 2]; d *= f4(.25) + f4(.75) * f4(np.exp(f4(-.5) * (f4(u * u + v * v) + w * w)))
             out[y, x] = d
+
+
+@njit(**FAST)
+def through(Q, X, y, mx, my):
+    """where the points (X[x], y[r, x]) of a strip lie in the picture: their places through Q, as cv2.remap wants them"""
+    for r in range(y.shape[0]):
+        for x in range(len(X)): z = Q[2, 0] * X[x] + Q[2, 1] * y[r, x] + Q[2, 2]; mx[r, x] = (Q[0, 0] * X[x] + Q[0, 1] * y[r, x] + Q[0, 2]) / z; my[r, x] = (Q[1, 0] * X[x] + Q[1, 1] * y[r, x] + Q[1, 2]) / z

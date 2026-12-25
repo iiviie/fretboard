@@ -1,7 +1,7 @@
 """A sharp picture of the neck: the clearest frames are cut out large, laid exactly on each other, and only then averaged.
 The study's own average (eye.py) is good enough for the hand but smears inlay dots, which say which fret is which."""
 import cv2, numpy as np
-from . import frets
+from . import follow
 H, L = 160, 1600
 
 
@@ -9,8 +9,7 @@ def grid(d, i):
     """where each point of the large strip lies in the raw (cropped) frame i of this camera"""
     C, W, n = d["cut"], d["W"], d["cut"]["L"]; X = np.linspace(0, n - 1, L); y = np.tile(np.linspace(0, W - 1, H)[:, None], (1, L)); j = X.astype(int)
     for top, bot in reversed(C["bent"]): y = top[j] + (y / W - .2) / .6 * (bot[j] - top[j])
-    q = np.diag([C["fx"], C["fx"], 1]) @ C["M"][i] @ C["A"]; z = q @ np.stack([np.tile(X, (H, 1)), y, np.ones_like(y)]).reshape(3, -1)
-    return (z[0] / z[2]).reshape(H, L).astype("float32"), (z[1] / z[2]).reshape(H, L).astype("float32")
+    a, b = np.empty((2, H, L), "float32"); follow.through(np.diag([C["fx"], C["fx"], 1]) @ C["M"][i] @ C["A"], X, y, a, b); return a, b
 
 
 def cut(F, d, i): a, b = grid(d, i); return cv2.remap(F[i], a, b, cv2.INTER_CUBIC)
@@ -53,7 +52,7 @@ def stack(F, d, most=36, maps=None):
 
 def picture(T, O, like=None, maps=None):
     """the open neck, pixel by pixel from the frames where it shows; like: the study's strip, on which the result is laid"""
-    M = np.ma.array(T, mask=np.repeat(~O[..., None], 3, 3)); m = np.ma.median(M, 0); P = np.where(np.ma.getmaskarray(m), np.median(T, 0), m.filled(0)).astype("uint8")
+    P = np.where(O.any(0)[..., None], follow.middle(T, open_=np.repeat(O[..., None], 3, 3).view("uint8")), follow.middle(T)).astype("uint8")
     if like is not None:
         try:
             r, A = cv2.findTransformECC(ridge(cv2.cvtColor(cv2.resize(like, (L, H), interpolation=cv2.INTER_CUBIC), cv2.COLOR_BGR2GRAY)), ridge(cv2.cvtColor(P, cv2.COLOR_BGR2GRAY)), np.eye(2, 3, dtype="float32"), cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-4), None, 5)
