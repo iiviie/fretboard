@@ -237,8 +237,8 @@ def track(G, i0, box, ref=None, start=None, seen=None):
     for y in range(max(0, y0), min(ref.shape[0], y0 + h) - st // 2, st):
         for x in range(max(0, x0), min(ref.shape[1], x0 + w) - st // 2, st):
             if (mask[y:y + st, x:x + st] > 0).sum() > .4 * st * st and ref[y:y + st, x:x + st].std() > 4: cells.append((y, y + st, x, x + st))
-    P = pieces(ref, mask, cells); more = cv2.SIFT_create(4000, contrastThreshold=.015); k0, d0 = cv2.SIFT_create(1500, contrastThreshold=.015).detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); s0 = None if d0 is None else (d0 * d0).sum(1)
-    H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen; near_ = (int(size * .08) | 1) // 2; reach = near_ + (int(size * .06) | 1) // 2; spare = int(size * .05)
+    P = pieces(ref, mask, cells); k0, d0 = cv2.SIFT_create(1500, contrastThreshold=.015).detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); s0 = None if d0 is None else (d0 * d0).sum(1)
+    H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen; find = follow.finder(G) if len(seen) < n else None; near_ = (int(size * .08) | 1) // 2; reach = near_ + (int(size * .06) | 1) // 2; spare = int(size * .05)
 
     def corners(H_): return cv2.perspectiveTransform(box[None].astype("float32"), H_)[0]
 
@@ -247,15 +247,13 @@ def track(G, i0, box, ref=None, start=None, seen=None):
         m = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(m, [np.int32(corners(H_))], 1); S = cv2.integral(m); h, w = m.shape; x, y = np.clip(at[:, 0].astype(int), 0, w - 1), np.clip(at[:, 1].astype(int), 0, h - 1)
         a, b, c, d = np.maximum(y - r, 0), np.minimum(y + r + 1, h), np.maximum(x - r, 0), np.minimum(x + r + 1, w); return S[b, d] - S[a, d] - S[b, c] + S[a, c] > 0
 
-    def detect(i, H_=None):
-        """(features of frame i, how sure they are all there: around the neck at H_ and a bit further; None: everywhere)"""
-        if H_ is None: m = None
-        else: r = reach + spare; m = np.zeros((G.shape[1] + 2 * r, G.shape[2] + 2 * r), "uint8"); cv2.fillPoly(m, [cv2.convexHull(np.int32(corners(H_)))], 255, offset=(r, r)); m = cv2.dilate(m, np.ones((2 * r + 1,) * 2))[r:-r, r:-r].copy()
-        k, d = more.detectAndCompute(G[i], m); return np.float32([x.pt for x in k]).reshape(-1, 2), d, H_
+    def detect(i, H_):
+        """(features of frame i around the neck as H_ puts it, and a bit further; H_)"""
+        r = reach + spare + 1; m = np.zeros(G.shape[1:], "uint8"); c = np.int32(corners(H_))[:, None] + np.int32([(-r, -r), (-r, r), (r, -r), (r, r)]); cv2.fillPoly(m, [cv2.convexHull(c.reshape(-1, 2))], 255); return *find(i, m), H_
 
     def see(i, H_, got=None):
         """one detection per frame, in a region wide enough for every try; got: one made ahead, for where the neck was then"""
-        if got is None or np.abs(corners(got[2]) - corners(H_)).max() > spare - 2: got = detect(i)
+        if got is None or np.abs(corners(got[2]) - corners(H_)).max() > spare - 2: got = detect(i, H_)
         p, d, _ = got; ok = around(H_, p + np.float32(.5), reach) if len(p) else np.zeros(0, bool); seen[i] = (p[ok], d[ok] if ok.any() else None)
 
     def distances(i): d = seen[i][1]; D = d0 @ d.T; D *= -2; D += s0[:, None]; D += (d * d).sum(1); return D      # squared; the features are whole numbers, so this is exact

@@ -1,6 +1,6 @@
 """Compiled kernels for neck.py, eye.py and sharp.py. Each gives bit for bit what the plain numpy or OpenCV line it stands for gives (that line is named in its docstring), without the work nobody looks at.
 The first run on a machine compiles them; after that they lie ready in __pycache__."""
-import cv2, numpy as np
+import platform, threading, cv2, numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from llvmlite import ir
@@ -420,3 +420,203 @@ def ecc(T, I, M, count, eps, mask=None):
     if mask is not None: K[2:-1, 2:-1] = np.rint(cv2.GaussianBlur((mask > 0).astype("float32"), (5, 5), 0) * f4(.5 / .95)); on = K[2:-1, 2:-1].astype("float32"); x *= on; y *= on
     for c, z in enumerate((I, x, y)): J[2:-1, 2:-1, c] = z
     M = np.array(M, "float32"); r = climb(T, J, K, M, count, eps); return None if np.isnan(r) else (r, M)
+
+
+# --- cv2.SIFT_create(4000, contrastThreshold=.015).detectAndCompute -----------------------------------------------------
+# Feature for feature and bit for bit what OpenCV 5.1 finds on this processor (the vector code of its helper libraries included: exp, angle and length take the processor's rough 1/x and 1/sqrt(x) and two steps
+# of Newton), but the blurs lie in the same memory from picture to picture, the search is one walk over the rows, and only what lies near the neck is searched and described.
+
+P1, P3, P5, P7 = (f4(v * (180 / np.pi)) for v in (.9997878412794807, -.3258083974640975, .1555786518463281, -.04432655554792128)); TINY = f4(2. ** -52)
+EXP = [f4(float.fromhex(v)) for v in ("0x1.6a6000p-10", "0x1.12718ep-7", "0x1.555af0p-5", "0x1.555430p-3", "0x1.fffff4p-2", "1", "1")]; LN = [f4(float.fromhex(v)) for v in ("0x1.715476p+0", "0x1.8p23", "0x1.62e4p-1", "0x1.7f7d1cp-20")]
+
+
+class Lanes:
+    """four numbers at a time, written down as LLVM wants it"""
+    def __init__(s, bd): s.bd, s.V, s.I = bd, V4, ir.VectorType(I32, 4)
+    def all(s, v): return ir.Constant(s.V, [float(v)] * 4) if not isinstance(v, ir.Value) else s.bd.shuffle_vector(s.bd.insert_element(ir.Constant(s.V, ir.Undefined), v, I32(0)), ir.Constant(s.V, ir.Undefined), ir.Constant(s.I, [0] * 4))
+    def call(s, name, *a): return s.bd.call(cgutils.insert_pure_function(s.bd.module, ir.FunctionType(s.V, [s.V] * len(a)), name), a)
+    def fma(s, a, b, c): return s.call("llvm.fma.v4f32", a, b, c)
+    def one_over(s, v):
+        e = s.call("llvm.aarch64.neon.frecpe.v4f32", v)
+        for _ in range(2): e = s.bd.fmul(s.call("llvm.aarch64.neon.frecps.v4f32", v, e), e)
+        return e
+    def length(s, x, y):
+        b = s.bd; q = b.fadd(b.fmul(x, x), b.fmul(y, y)); e = s.call("llvm.aarch64.neon.frsqrte.v4f32", q)
+        for _ in range(2): e = b.fmul(s.call("llvm.aarch64.neon.frsqrts.v4f32", b.fmul(e, e), q), e)
+        return s.one_over(e)
+    def angle(s, y, x):
+        b = s.bd; ax, ay = s.call("llvm.fabs.v4f32", x), s.call("llvm.fabs.v4f32", y); c = b.fmul(s.call("llvm.minnum.v4f32", ax, ay), s.one_over(b.fadd(s.call("llvm.maxnum.v4f32", ax, ay), s.all(TINY)))); q = b.fmul(c, c); a = b.fmul(q, s.all(P7))
+        for p in (P5, P3): a = b.fmul(b.fadd(a, s.all(p)), q)
+        a = b.fmul(b.fadd(a, s.all(P1)), c); a = b.select(b.fcmp_ordered(">=", ax, ay), a, b.fsub(s.all(90), a)); a = b.select(b.fcmp_ordered("<", x, s.all(0)), b.fsub(s.all(180), a), a); return b.select(b.fcmp_ordered("<", y, s.all(0)), b.fsub(s.all(360), a), a)
+    def exp(s, x):
+        b = s.bd; z = s.fma(x, s.all(LN[0]), s.all(LN[1])); n = b.fneg(b.fsub(z, s.all(LN[1]))); r = s.fma(n, s.all(LN[3]), s.fma(n, s.all(LN[2]), x)); p = s.all(EXP[0])
+        for c in EXP[1:]: p = s.fma(p, r, s.all(c))
+        return b.fmul(b.bitcast(b.add(b.shl(b.bitcast(z, s.I), ir.Constant(s.I, [23] * 4)), ir.Constant(s.I, [0x3f800000] * 4)), s.V), p)
+
+
+@intrinsic
+def most(tc, a, b): return types.float32(types.float32, types.float32), lambda cx, bd, sig, args: bd.call(cgutils.insert_pure_function(bd.module, ir.FunctionType(ir.FloatType(), [ir.FloatType()] * 2), "llvm.maxnum.f32"), args)
+@intrinsic
+def least(tc, a, b): return types.float32(types.float32, types.float32), lambda cx, bd, sig, args: bd.call(cgutils.insert_pure_function(bd.module, ir.FunctionType(ir.FloatType(), [ir.FloatType()] * 2), "llvm.minnum.f32"), args)
+
+
+@intrinsic
+def polar4(tc, X, Y, W, i, m, O, E):
+    """for the four places from i: how long (X, Y) is, which way it points (degrees), exp(W)"""
+    def make(cx, bd, sig, args):
+        l = Lanes(bd); A = [vector(cx, bd, sig, args, k, V4) for k in (0, 1, 2, 4, 5, 6)]; x, y, w = (bd.load(a(args[3]), align=4) for a in A[:3])
+        for a, v in zip(A[3:], (l.length(x, y), l.angle(y, x), l.exp(w))): bd.store(v, a(args[3]), align=4)
+        return cx.get_dummy_value()
+    return types.void(X, Y, W, types.int64, m, O, E), make
+
+
+@njit(**FAST)
+def polar(X, Y, W, n, m, O, E):
+    """polar4 of the first n; the arrays have room for a few more. The last few go another way in OpenCV"""
+    for i in range(0, n, 4): polar4(X, Y, W, i, m, O, E)
+    for k in range(n // 4 * 4, n):
+        x, y = X[k], Y[k]; ax, ay = abs(x), abs(y); c = min(ax, ay) / (max(ax, ay) + TINY); q = c * c; a = fma(fma(fma(P7, q, P5), q, P3), q, P1); a = a * c if ax >= ay else fma(-a, c, f4(90))
+        if x < 0: a = f4(180) - a
+        if y < 0: a = f4(360) - a
+        O[k] = a; E[k] = np.exp(W[k])
+    if n % 2: m[n - 1] = np.sqrt(fma(X[n - 1], X[n - 1], Y[n - 1] * Y[n - 1]))
+
+
+@njit(**FAST)
+def refine(L, l, r, c, low, high):
+    """cv2's adjustLocalExtrema: from the pixel (r, c) of layer l to where the difference of blurs really peaks. (found, l, r, c, and beyond them; how strong). L [6, H, W]: the blurs, all there from row low to high"""
+    s, h, q, W = f4(1) / f4(255), f4(1) / f4(255) * f4(.5), f4(1) / f4(255) * f4(.25), L.shape[2]; H = L.shape[1]; zero = f4(0); none = (False, 0, 0, 0, zero, zero, zero, zero); less = lambda a, b, c, d: fma(a, b, -(c * d)); mix = lambda a, p, b, q, c, r: fma(c, r, fma(a, p, -(b * q)))
+    D = lambda k, y, x: L[k + 1, y, x] - L[k, y, x]
+    for turn in range(5):
+        if r <= low or r >= high - 1: return none                         # far from the neck
+        v = D(l, r, c); v2 = v * f4(2); dx, dy, dz = (D(l, r, c + 1) - D(l, r, c - 1)) * h, (D(l, r + 1, c) - D(l, r - 1, c)) * h, (D(l + 1, r, c) - D(l - 1, r, c)) * h
+        xx, yy, zz = (D(l, r, c + 1) + D(l, r, c - 1) - v2) * s, (D(l, r + 1, c) + D(l, r - 1, c) - v2) * s, (D(l + 1, r, c) + D(l - 1, r, c) - v2) * s
+        xy, xz, yz = (D(l, r + 1, c + 1) - D(l, r + 1, c - 1) - D(l, r - 1, c + 1) + D(l, r - 1, c - 1)) * q, (D(l + 1, r, c + 1) - D(l + 1, r, c - 1) - D(l - 1, r, c + 1) + D(l - 1, r, c - 1)) * q, (D(l + 1, r + 1, c) - D(l + 1, r - 1, c) - D(l - 1, r + 1, c) + D(l - 1, r - 1, c)) * q
+        d = mix(xx, less(yy, zz, yz, yz), xy, less(xy, zz, xz, yz), xz, less(xy, yz, xz, yy)); a = b = e = zero
+        if d != 0:
+            d = f4(1) / d; p, t, u = less(dy, zz, yz, dz), less(xy, dz, dy, xz), less(yy, dz, dy, yz)
+            a = -(d * mix(dx, less(yy, zz, yz, yz), xy, p, xz, less(dy, yz, yy, dz))); b = -(d * mix(xx, p, dx, less(xy, zz, yz, xz), xz, t)); e = -(d * mix(xx, u, xy, t, dx, less(xy, yz, yy, xz)))
+        if abs(a) < f4(.5) and abs(b) < f4(.5) and abs(e) < f4(.5): break
+        if not (abs(a) < f4(7e8) and abs(b) < f4(7e8) and abs(e) < f4(7e8)): return none
+        c += int(np.rint(a)); r += int(np.rint(b)); l += int(np.rint(e))
+        if l < 1 or l > 3 or c < 5 or c >= W - 5 or r < 5 or r >= H - 5: return none
+    else: return none
+    how = fma(v, s, fma(dz, e, fma(dy, b, dx * a)) * f4(.5)); tr, det = xx + yy, fma(xx, yy, -(xy * xy))
+    if abs(how) * f4(3) < f4(.015) or det <= 0 or tr * tr * f4(10) >= f4(121) * det: return none
+    return True, l, r, c, a, b, e, abs(how)
+
+
+@njit(**FAST)
+def ways(L, r, c, scl, room, hist):
+    """cv2's calcOrientationHist: how much of the picture around (r, c) slopes which way, in 36 parts of a turn"""
+    H = len(L); X, Y, W, m, O, E = room[0], room[1], room[2], room[3], room[4], room[5]; R = int(np.rint(f4(4.5) * scl)); s = f4(1.5) * scl; s = f4(-1) / (f4(2) * s * s); n = 0; a, b = max(-R, 1 - c), min(R, L.shape[1] - 2 - c); t = np.zeros(40, f4)
+    for i in range(max(-R, 1 - r), min(R, H - 2 - r) + 1):
+        up, at, low = L[r + i - 1], L[r + i], L[r + i + 1]
+        for j in range(a, b + 1): k = n + j - a; X[k] = at[c + j + 1] - at[c + j - 1]; Y[k] = up[c + j] - low[c + j]; W[k] = f4(i * i + j * j) * s
+        n += b - a + 1
+    polar(X, Y, W, n, m, O, E)
+    for k in range(n):
+        z = int(np.rint(f4(.1) * O[k])); z = z - 36 if z >= 36 else z
+        t[z + 2] = t[z + 2] + E[k] * m[k] if k < n // 4 * 4 else fma(E[k], m[k], t[z + 2])
+    t[0], t[1], t[38], t[39] = t[36], t[37], t[2], t[3]
+    for i in range(36): hist[i] = fma(t[i] + t[i + 4], f4(1 / 16), fma(t[i + 1] + t[i + 3], f4(4 / 16), t[i + 2] * f4(6 / 16)))
+
+
+@njit(**FAST)
+def say(L, x, y, turn, scl, room, out):
+    """cv2's calcSIFTDescriptor: the slopes around a feature, turned and sized its way, in 4 x 4 fields of 8 directions"""
+    X, Y, W, m, O, E, B, C = room[0], room[1], room[2], room[3], room[4], room[5], room[6], room[7]; H, w = L.shape; px, py = int(np.rint(x)), int(np.rint(y)); ct, st = np.cos(turn * f4(np.pi / 180)), np.sin(turn * f4(np.pi / 180)); wide = f4(3) * scl; R = min(int(np.rint(wide * f4(1.4142135623730951) * f4(5) * f4(.5))), int(np.sqrt(f8(w) * w + f8(H) * H))); ct /= wide; st /= wide; n = 0; h = np.zeros(360, f4)
+    a, b = max(-R, 1 - px), min(R, w - 2 - px); J, U, V = np.empty(2 * R + 1, f4), np.empty(2 * R + 1, f4), np.empty(2 * R + 1, f4)
+    for j in range(a, b + 1): J[j - a] = j
+    for i in range(max(-R, 1 - py), min(R, H - 2 - py) + 1):
+        ys, yc = -(f4(i) * st), f4(i) * ct; k = b - a + 1
+        for j in range(k): U[j] = fma(J[j], ct, ys); V[j] = fma(J[j], st, yc)
+        inn = lambda j: V[j] + f4(2) - f4(.5) > -1 and V[j] + f4(2) - f4(.5) < 4 and U[j] + f4(2) - f4(.5) > -1 and U[j] + f4(2) - f4(.5) < 4
+        l = 0                                                             # a row crosses the turned square once
+        while l < k and not inn(l): l += 1
+        while k > l and not inn(k - 1): k -= 1
+        if k == l: continue
+        up, at, low = L[py + i - 1], L[py + i], L[py + i + 1]; o = px + a
+        for j in range(l, k): z = n + j - l; X[z] = at[o + j + 1] - at[o + j - 1]; Y[z] = up[o + j] - low[o + j]; W[z] = fma(U[j], U[j], V[j] * V[j]) * f4(-.125); B[z] = V[j] + f4(2) - f4(.5); C[z] = U[j] + f4(2) - f4(.5)
+        n += k - l
+    polar(X, Y, W, n, m, O, E); f = f4(8) / f4(360)
+    for z in range(n):
+        r, c, o, g = B[z], C[z], (O[z] - turn) * f, m[z] * E[z]; r0, c0, o0 = np.floor(r), np.floor(c), np.floor(o); r -= r0; c -= c0; o -= o0; k = int(o0); k = k + 8 if k < 0 else k; k = k - 8 if k >= 8 else k; i = ((int(r0) + 1) * 6 + int(c0) + 1) * 10 + k
+        g1 = g * r; g0 = g - g1; g11 = g1 * c; g10 = g1 - g11; g01 = g0 * c; g00 = g0 - g01; q11, q10, q01, q00 = g11 * o, g10 * o, g01 * o, g00 * o
+        h[i] += g00 - q00; h[i + 1] += q00; h[i + 10] += g01 - q01; h[i + 11] += q01; h[i + 60] += g10 - q10; h[i + 61] += q10; h[i + 70] += g11 - q11; h[i + 71] += q11
+    v = np.empty(128, f4); s0 = s1 = s2 = s3 = f4(0)
+    for i in range(16):
+        q = ((i // 4 + 1) * 6 + i % 4 + 1) * 10; h[q] += h[q + 8]; h[q + 1] += h[q + 9]
+        for k in range(8): v[i * 8 + k] = h[q + k]
+    for k in range(0, 128, 4): s0 = fma(v[k], v[k], s0); s1 = fma(v[k + 1], v[k + 1], s1); s2 = fma(v[k + 2], v[k + 2], s2); s3 = fma(v[k + 3], v[k + 3], s3)
+    most = np.sqrt((s0 + s1) + (s2 + s3)) * f4(.2); s = f4(0)
+    for k in range(128): v[k] = min(v[k], most); s += v[k] * v[k]            # rounded twice here, unlike the sum above
+    s = f4(512) / max(np.sqrt(s), f4(1.1920929e-07))
+    for k in range(128): out[k] = min(np.rint(v[k] * s), f4(255))
+
+
+@njit(**FAST)
+def octave(L, o, low, high, near, F, D, n):
+    """the features of one octave (rows low to high) that lie in near: x, y, size, angle, strength, octave into F, descriptions into D, from the n-th on. How many there are now; -1 when they no longer fit"""
+    _, H, W = L.shape; d, hi, lo = np.empty((5, 3, W), f4), np.empty((5, W), f4), np.empty((5, W), f4); u, v = np.empty(W, f4), np.empty(W, f4); flag = np.empty(W, u1); P = [(0, 0, 0, f4(0), f4(0), f4(0), f4(0)) for _ in range(0)]; unit = f4(2) ** f4(o); a0, a1 = max(low + 1, 5), min(high - 1, H - 5)
+    for l in range(5):
+        for r in (a0 - 1, a0):
+            for x in range(W): d[l, r % 3, x] = L[l + 1, r, x] - L[l, r, x]
+    for r in range(a0, a1):
+        for l in range(5):
+            e, p, q = d[l, (r + 1) % 3], L[l + 1, r + 1], L[l, r + 1]; b, c = d[l, r % 3], d[l, (r - 1) % 3]; up, dn = hi[l], lo[l]
+            for x in range(W): e[x] = p[x] - q[x]
+            for x in range(W): u[x] = most(e[x], most(b[x], c[x])); v[x] = least(e[x], least(b[x], c[x]))
+            for x in range(1, W - 1): up[x] = most(u[x], most(u[x - 1], u[x + 1])); dn[x] = least(v[x], least(v[x - 1], v[x + 1]))
+        for l in (1, 2, 3):
+            b, p0, p1, p2, q0, q1, q2 = d[l, r % 3], hi[l - 1], hi[l], hi[l + 1], lo[l - 1], lo[l], lo[l + 1]; some = 0
+            for x in range(W): flag[x] = ((b[x] > 0) & (b[x] >= p0[x]) & (b[x] >= p1[x]) & (b[x] >= p2[x])) | ((b[x] < 0) & (b[x] <= q0[x]) & (b[x] <= q1[x]) & (b[x] <= q2[x]))
+            for c in range(5, W - 5):
+                if flag[c]:
+                    ok, k, y, x, a, b_, e_, how = refine(L, l, r, c, low, high)
+                    if ok and near[int((f4(y) + b_) * unit * f4(.5) + f4(.5)), int((f4(x) + a) * unit * f4(.5) + f4(.5))]: P.append((k, y, x, a, b_, e_, how))
+    if not len(P): return n
+    P.sort(); room = np.empty((8, 80 * 80 + 8), f4); hist = np.empty(36, f4)
+    for i in range(len(P)):
+        k, r, c, a, b, e, how = P[i]
+        if i and P[i - 1] == P[i]: continue                               # the same place reached from two sides
+        size = f4(1.6) * f4(2) ** ((f4(k) + e) / f4(3)) * unit * f4(2); scl = size * f4(.5) / unit; ways(L[k], r, c, scl, room, hist); bar = hist.max() * f4(.8); x, y = (f4(c) + a) * unit * f4(.5), (f4(r) + b) * unit * f4(.5); size *= f4(.5); back = f4(2) / unit
+        for j in range(36):
+            p, q = hist[j - 1], hist[(j + 1) % 36]
+            if hist[j] > p and hist[j] > q and hist[j] >= bar:
+                if n == len(F): return -1
+                z = f4(j) + f4(.5) * (p - q) / (p - f4(2) * hist[j] + q); z = f4(36) + z if z < 0 else z - f4(36) if z >= 36 else z; z = fma(f4(-10), z, f4(360)); z = f4(0) if abs(z - f4(360)) < f4(1.1920929e-07) else z
+                F[n, 0] = x; F[n, 1] = y; F[n, 2] = size; F[n, 3] = z; F[n, 4] = how; F[n, 5] = o; z = f4(360) - z; z = f4(0) if abs(z - f4(360)) < f4(1.1920929e-07) else z; say(L[k], x * back, y * back, z, size * back * f4(.5), room, D[n]); n += 1
+    return n
+
+
+SIGMA = float(np.nextafter(np.sqrt(f4(1.6) * f4(1.6) - f4(1)), f4(0))), *(float(np.sqrt((2 ** (i / 3) * 1.6) ** 2 - (2 ** ((i - 1) / 3) * 1.6) ** 2)) for i in range(1, 6))
+
+
+def features(g, near, B):
+    """(places [n, 2], descriptions [n, 128]) of the features of g that lie in near; None when they are more than 4000. B: the blurs of every octave, room to work in"""
+    h, w = g.shape; y = np.flatnonzero(near.any(1)); F, D, n = np.empty((4000, 6), "float32"), np.empty((4000, 128), "float32"), 0
+    if not len(y): return F[:0, :2], D[:0]
+    for o, L in enumerate(B):
+        H, k = L.shape[1], 2 ** (1 - o); low, high = max(0, int(y[0] * k) - 40), min(H, int((y[-1] + 1) * k) + 41)      # a description reaches 39 rows at most
+        if o: L[0] = B[o - 1][3, :2 * H:2, :2 * L.shape[2]:2]
+        else: cv2.GaussianBlur(cv2.resize(g.astype("float32"), (2 * w, 2 * h), interpolation=cv2.INTER_LINEAR), (0, 0), SIGMA[0], dst=L[0])
+        for i in (1, 2, 3): cv2.GaussianBlur(L[i - 1], (0, 0), SIGMA[i], dst=L[i])
+        for i, r, m in ((4, 10, 13), (5, 13, 0)): a, b = max(0, low - m), min(H, high + m); a_, b_ = max(0, a - r), min(H, b + r); L[i, a:b] = cv2.GaussianBlur(L[i - 1, a_:b_], (0, 0), SIGMA[i])[a - a_:b - a_]      # the two widest blurs, half of the work, only for the rows that are looked at
+        n = octave(L, o, low, high, near, F, D, n)
+        if n < 0: return None
+    F, D = F[:n], D[:n]; i = np.lexsort((-F[:, 5], -F[:, 4], F[:, 3], -F[:, 2], F[:, 1], F[:, 0])); return F[i, :2], D[i]
+
+
+def finder(G):
+    """find(i, near): (places, descriptions) of the features of G[i] that lie in near (None: everywhere). For several threads at a time"""
+    sift = cv2.SIFT_create(4000, contrastThreshold=.015); h, w = G.shape[1:]; mine = threading.local()
+
+    def slow(i, near=None): k, d = sift.detectAndCompute(G[i], near); return np.float32([x.pt for x in k]).reshape(-1, 2), d
+
+    def quick(i, near=None):
+        if not hasattr(mine, "B"): mine.B = [np.empty((6, 2 * h >> o, 2 * w >> o), "float32") for o in range(int(np.rint(np.log2(2 * min(h, w)) - 2)) + 1)]
+        return features(G[i], np.ones((h, w), "uint8") if near is None else near, mine.B) or slow(i, near)
+
+    if platform.machine() != "arm64": return slow
+    return quick if max(len(quick(i)[0]) for i in {0, len(G) // 2, len(G) - 1}) < 3000 else slow      # OpenCV keeps the strongest 4000 of the whole picture, wherever near is: with so many the whole picture has to be searched
