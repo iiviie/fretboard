@@ -87,15 +87,11 @@ def slants(g, lo, hi, S, light, dark):
 @fast
 def tidy_sum(v, n):
     """v[:n].sum() as numpy adds up at most 128 numbers, in the precision of v"""
-    T = v.dtype.type
-    if n < 8:
-        s = T(0)
-        for i in range(n): s = T(s + v[i])
-        return s
-    r = v[:8].copy(); m = n - n % 8
-    for i in range(8, m, 8):
-        for q in range(8): r[q] += v[i + q]
-    s = T(((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7])))
+    T = v.dtype.type; s = T(0); m = 0
+    if n >= 8:
+        a, b, c, d, e, f, g, h = v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]; m = n - n % 8
+        for i in range(8, m, 8): a += v[i]; b += v[i + 1]; c += v[i + 2]; d += v[i + 3]; e += v[i + 4]; f += v[i + 5]; g += v[i + 6]; h += v[i + 7]
+        s = T(((a + b) + (c + d)) + ((e + f) + (g + h)))
     for i in range(m, n): s = T(s + v[i])
     return s
 
@@ -239,18 +235,18 @@ def hunt(g, C, co, si, wide, offs, shears, half, L, W):
 def gridded(x0, d, k, f, L, dense):
     """count.guesses for one perspective: per ladder x0 + d * k (k: wires and the places halfway between them, in turn) what f says at the wires less what it says between them, over the root of how many wires are inside; f[L] is for
     all that lies outside. From the first two wires on that stand closer than `dense`, nothing counts any more."""
-    N = len(k); n = N // 2; out = np.empty(len(x0)); x, a, b = np.empty(N, f4), np.zeros(n, f4), np.zeros(n, f4); dense = f4(dense); far = f4(L)
+    N = len(k); n = N // 2; out = np.zeros(len(x0)); x, at, a, b = np.empty(N, f4), np.empty(N, np.int32), np.zeros(n, f4), np.zeros(n, f4); dense, far = f4(dense), f4(L); out_ = np.int32(L)
     for i in range(len(x0)):
-        for j in range(N): x[j] = x0[i] + d[i] * k[j]
+        x0_, d_ = x0[i], d[i]
+        for j in range(N): x[j] = x0_ + d_ * k[j]
         see = 0
         while see < n - 1 and abs(x[2 * see + 2] - x[2 * see]) > dense: see += 1
         if see == n - 1: see = n                                         # the last wire goes with the one before it
-        if see <= 6: out[i] = 0.; continue
+        if see <= 6: continue
+        for j in range(N): y = x[j]; at[j] = np.int32(y) if (y >= 0) & (y < far) else out_
         inn = 0
-        for j in range(n):
-            if j >= see: a[j] = b[j] = 0; continue
-            u, v = x[2 * j], x[2 * j + 1]; y = 0 <= u < far; inn += y; a[j] = f[int(u) if y else L]; b[j] = f[int(v) if 0 <= v < far else L]
-        out[i] = np.float64(tidy_sum(a, n) - tidy_sum(b, n)) / np.sqrt(np.float64(max(inn, 9)))
+        for j in range(see): inn += at[2 * j] < out_; a[j] = f[at[2 * j]]; b[j] = f[at[2 * j + 1]]
+        a[see:] = 0; b[see:] = 0; out[i] = np.float64(tidy_sum(a, n) - tidy_sum(b, n)) / np.sqrt(np.float64(max(inn, 9)))
     return out
 
 
