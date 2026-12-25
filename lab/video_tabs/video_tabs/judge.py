@@ -10,11 +10,14 @@ FPS, LOW, NOTES = ear.FPS, ear.LOW, ear.NOTES
 OFF = (-24, -19, -12, -7, -5, -2, -1, 1, 2, 5, 7, 12, 19, 24)
 
 
-def listen(y, sr, path):
-    y = np.asarray(y, "float32"); p = ear.posteriors(y, sr, path)
-    b = bp.posteriors(np.clip(y / (np.percentile(np.abs(y), 99.8) + 1e-9) * .8, -1, 1), sr)
-    import librosa
-    S = ear.spectra(ear.level(librosa.resample(y, orig_sr=sr, target_sr=ear.SR) if sr != ear.SR else y))
+def first(y, sr):
+    """what the processor does for listen(): the spectra the small ears look at, and what basic-pitch hears"""
+    y = np.asarray(y, "float32"); return ear.spectra(ear.level(ear.resample(y, sr, ear.SR))), bp.posteriors(np.clip(ear.level(y) * .8, -1, 1), sr)
+
+
+def listen(y, sr, path, done=None):
+    """what a small ear and basic-pitch hear, and the spectra. done: first(y, sr), if it was worked out meanwhile"""
+    S, b = done or first(y, sr); p = ear.posteriors(y, sr, path, S)
     T = min(len(p["note"]), len(b["note"]), S.shape[1]); q = slice(LOW - 21, LOW - 21 + NOTES)
     return dict({k: v[:T] for k, v in p.items()}, bn=b["note"][:T, q], bo=b["onset"][:T, q], S=S[:, :T])
 

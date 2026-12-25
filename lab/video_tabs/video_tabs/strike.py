@@ -1,10 +1,10 @@
 """Struck again, or still ringing? A new strike makes a note's own overtones jump; a string that rings on does not. Measured on the sound itself."""
 import numpy as np
-from scipy.signal import resample_poly
+from .bend import slower
 
 
 def rises(y,sr,r,n=2048):
-    y=resample_poly(y,22050,sr) if sr!=22050 else y; w=np.hanning(n); f=np.arange(n//2+1)*22050/n; o=[]
+    y=slower(y,sr); w=np.hanning(n); f=np.arange(n//2+1)*22050/n; o=[]
     def spec(t): a=int(t*22050); x=y[max(0,a):max(0,a)+n]; return np.abs(np.fft.rfft(np.pad(x,(0,n-len(x)))*w))+1e-6
     top=np.percentile(np.abs(y),99.5)
     for q in r:

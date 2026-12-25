@@ -1,6 +1,7 @@
 """basic-pitch (Apache-2.0, 230 KB ONNX): onset / note / contour posteriors for a recording."""
-import numpy as np, librosa, onnxruntime as ort
+import numpy as np, onnxruntime as ort
 from pathlib import Path
+from .ear import resample
 
 SR, HOP, WIN = 22050, 256, 43844
 FPS = SR / HOP
@@ -11,11 +12,10 @@ def posteriors(y, sr):
     """y: mono. Returns dict(note [T,88], onset [T,88], contour [T,264]); row 0 = MIDI 21."""
     global _s
     if _s is None:
-        o = ort.SessionOptions(); o.intra_op_num_threads = 3
+        o = ort.SessionOptions(); o.intra_op_num_threads = 1                        # it runs beside the networks on the graphics chip: more threads only cost more
         _s = ort.InferenceSession(str(Path(__file__).parents[1] / "models/basic-pitch.onnx"), o, providers=["CPUExecutionProvider"])
-    if sr != SR: y = librosa.resample(y, orig_sr=sr, target_sr=SR)
-    n = len(y); ov = 30 * HOP; step = WIN - ov
-    x = np.concatenate([np.zeros(ov // 2, "float32"), y.astype("float32")])
+    y = resample(y, sr, SR); n = len(y); ov = 30 * HOP; step = WIN - ov
+    x = np.concatenate([np.zeros(ov // 2, "float32"), y])
     out = [[], [], []]
     names = [o.name for o in _s.get_outputs()]
     for i in range(0, len(x), step):

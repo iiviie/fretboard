@@ -1,6 +1,8 @@
 """The big ear: Kong's high-resolution transcription network (24 M parameters), guitar weights by Riley et al. (MIT), rebuilt here so
 that it can be trained on. 16 kHz in, 100 frames a second out: onset, note (frame), for MIDI 21-108."""
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
+from functools import lru_cache
+from .ear import resample
 SR, HOP, FPS = 16000, 160, 100
 
 
@@ -10,14 +12,59 @@ class Block(nn.Module):
     def forward(s, x): return F.avg_pool2d(F.relu_(s.bn2(s.conv2(F.relu_(s.bn1(s.conv1(x)))))), (1, 2))
 
 
+STEP = """
+#include <metal_stdlib>
+using namespace metal;
+// w: for every direction [H, H] times three numbers (forget, keep, new), so that neighbouring threads read neighbouring numbers. x: what the input adds [directions, M, T, 3 H]
+kernel void gru(device float* o [[buffer(0)]], device const float* x [[buffer(1)]], device const packed_float3* w [[buffer(2)]], device const float* b [[buffer(3)]], constant int& T [[buffer(4)]],
+                uint g [[threadgroup_position_in_grid]], uint i [[thread_index_in_threadgroup]]) {
+  threadgroup float h[2][H][M]; for (int n = 0; n < M; n++) h[0][i][n] = 0;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  w += g * H * H + i; b += g * 3 * H + i; float3 B = float3(b[0], b[H], b[2 * H]);
+  for (int s = 0; s < T; s++) {
+    int t = g & 1 ? T - 1 - s : s; threadgroup float (*p)[M] = h[s & 1]; threadgroup float (*q)[M] = h[1 - (s & 1)]; float3 a[M]; for (int n = 0; n < M; n++) a[n] = B;
+    for (int k = 0; k < H; k++) { float3 v = w[k * H]; for (int n = 0; n < M; n++) a[n] += v * p[k][n]; }
+    for (int n = 0; n < M; n++) {
+      device const float* X = x + ((g * M + n) * T + t) * 3 * H + i; float r = 1 / (1 + exp(-X[0] - a[n].x)), z = 1 / (1 + exp(-X[H] - a[n].y)), u = (1 - z) * tanh(X[2 * H] + r * a[n].z) + z * p[i][n];
+      q[i][n] = u; o[((g * M + n) * T + t) * H + i] = u; }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+  }
+}"""
+
+
+@lru_cache
+def step(H, M): return torch.mps.compile_shader(f"constant int H = {H}, M = {M};" + STEP).gru
+
+
+def grus(G, X):
+    """[g(x)[0] for g, x in zip(G, X)] for two-way GRUs of one size. PyTorch sends a Mac's GPU every step of every direction on its own, two thousand a layer and window: two thirds of all hearing.
+    Here one kernel walks through the time by itself, all of them and all windows side by side. The same to 1e-5, as PyTorch's own two ways are to each other"""
+    if X[0].device.type != "mps" or torch.is_grad_enabled(): return [g(x)[0] for g, x in zip(G, X)]
+    N, T, _ = X[0].shape; H = G[0].hidden_size; x = torch.empty(2 * len(G), N, T, 3 * H, device=X[0].device); o = torch.empty(2 * len(G), N, T, H, device=x.device)
+    for l in range(G[0].num_layers):
+        q = lambda k: [getattr(g, f"{k}_l{l}{d}") for g in G for d in ("", "_reverse")]; w = torch.stack(q("weight_hh")).view(-1, 3, H, H).permute(0, 3, 2, 1).contiguous()
+        for i, (a, b) in enumerate(zip(q("weight_ih"), q("bias_ih"))): x[i] = F.linear(X[i // 2], a, b)
+        step(H, N)(o, x, w, torch.stack(q("bias_hh")), T, threads=len(w) * H, group_size=H); X = [torch.cat([o[i], o[i + 1]], -1) for i in range(0, len(o), 2)]
+    return X
+
+
 class Tower(nn.Module):
     def __init__(s, n=88):
         super().__init__(); s.conv_block1, s.conv_block2, s.conv_block3, s.conv_block4 = Block(1, 48), Block(48, 64), Block(64, 96), Block(96, 128)
         s.fc5 = nn.Linear(1792, 768, bias=False); s.bn5 = nn.BatchNorm1d(768); s.gru = nn.GRU(768, 256, 2, batch_first=True, bidirectional=True); s.fc = nn.Linear(512, n)
-    def forward(s, x):
+    def look(s, x):
+        """what the convolutions see: [N, T, 768]"""
         for i, b in enumerate((s.conv_block1, s.conv_block2, s.conv_block3, s.conv_block4)): x = F.dropout(b(x), .2, s.training)
         with torch.autocast(x.device.type, enabled=False):  # half precision is for the convolutions only
-            x = x.float().transpose(1, 2).flatten(2); x = F.relu(s.bn5(s.fc5(x).transpose(1, 2)).transpose(1, 2)); x, _ = s.gru(F.dropout(x, .5, s.training)); return torch.sigmoid(s.fc(F.dropout(x, .5, s.training)))
+            x = x.float().transpose(1, 2).flatten(2); return F.dropout(F.relu(s.bn5(s.fc5(x).transpose(1, 2)).transpose(1, 2)), .5, s.training)
+    def say(s, x): return torch.sigmoid(s.fc(F.dropout(x, .5, s.training)))
+
+
+def once(look, x, half, reach=8, edge=15):
+    """look(x) for overlapping windows. Away from its ends a window sees what its neighbour saw: eight convolutions reach 8 frames, and the sound mirrored at the ends 7 more, together `edge`.
+    So every window looks only at its last part and at its first few frames; the pieces are as long as each other, for every new size costs a quarter of a second to prepare"""
+    T = x.shape[2]; own = T - edge - half; n = T - own + reach; a = look(x[:1, :, :n]); P = [look(x[i:i + 1, :, -n:])[:, reach:] for i in range(len(x))]; E = look(x[1:, :, :edge + reach]) if len(x) > 1 else None
+    return torch.cat([torch.cat([a[:, :own], P[0]], 1)] + [torch.cat([E[i - 1:i, :edge], P[i - 1][:, edge + half - own:half], P[i]], 1) for i in range(1, len(x))])
 
 
 class Mel(nn.Module):
@@ -31,12 +78,19 @@ class Big(nn.Module):
         s.reg_onset_gru = nn.GRU(176, 256, 1, batch_first=True, bidirectional=True); s.reg_onset_fc = nn.Linear(512, 88); s.frame_gru = nn.GRU(264, 256, 1, batch_first=True, bidirectional=True); s.frame_fc = nn.Linear(512, 88)
     def mel(s, y):
         S = torch.stft(F.pad(y[:, None], (1024, 1024), mode="reflect")[:, 0], 2048, HOP, window=s.win, center=False, return_complex=True).abs() ** 2; return 10 * torch.log10(torch.clamp(S.transpose(1, 2) @ s.logmel_extractor.melW, min=1e-10))
-    def forward(s, y=None, mel=None):
-        x = s.mel(y) if mel is None else mel; x = s.bn0(x.transpose(1, 2)[..., None])[..., 0].transpose(1, 2)[:, None]
-        f, on, off, v = s.frame_model(x), s.reg_onset_model(x), s.reg_offset_model(x), s.velocity_model(x)
-        with torch.autocast(x.device.type, enabled=False):
-            z, _ = s.reg_onset_gru(torch.cat([on, ((on + 1e-6) ** .5) * v.detach()], 2)); on = torch.sigmoid(s.reg_onset_fc(F.dropout(z, .3, s.training)))
-            z, _ = s.frame_gru(torch.cat([f, on.detach(), off.detach()], 2)); return on, torch.sigmoid(s.frame_fc(F.dropout(z, .3, s.training)))
+    def towers(s): return s.frame_model, s.reg_onset_model, s.reg_offset_model, s.velocity_model
+    def forward(s, y=None, mel=None): return together([s], y, mel)[0]
+
+
+def together(nets, y=None, mel=None, half=None):
+    """[(onset, note)] of several big ears for the same windows [N, .]: their GRUs run side by side. half: the windows are one stretch of sound, each starting that many frames after the one before;
+    what they share is looked at once"""
+    X = []; t = nets[0].training
+    for s in nets: x = s.mel(y) if mel is None else mel; x = s.bn0(x.transpose(1, 2)[..., None])[..., 0].transpose(1, 2)[:, None]; X += [w.look(x) if half is None else once(w.look, x, half) for w in s.towers()]
+    with torch.autocast(x.device.type, enabled=False):
+        Z = [w.say(z) for w, z in zip([w for s in nets for w in s.towers()], grus([w.gru for s in nets for w in s.towers()], X))]; Z = [Z[i:i + 4] for i in range(0, len(Z), 4)]                       # of each: note, onset, end, loudness
+        A = grus([s.reg_onset_gru for s in nets], [torch.cat([on, ((on + 1e-6) ** .5) * v.detach()], 2) for _, on, _, v in Z]); A = [torch.sigmoid(s.reg_onset_fc(F.dropout(a, .3, t))) for s, a in zip(nets, A)]
+        B = grus([s.frame_gru for s in nets], [torch.cat([f, a.detach(), off.detach()], 2) for a, (f, _, off, _) in zip(A, Z)]); return [(a, torch.sigmoid(s.frame_fc(F.dropout(b, .3, t)))) for s, a, b in zip(nets, A, B)]
 
 
 def load(path, dev="cpu"):
@@ -52,17 +106,15 @@ def free(d):
 
 
 @torch.no_grad()
-def posteriors(net, y, sr, sec=10., batch=2):
-    """dict(onset, note): [frames, 88] at 100 a second"""
-    import librosa
-    y = librosa.resample(np.asarray(y, "float32"), orig_sr=sr, target_sr=SR) if sr != SR else np.asarray(y, "float32"); y = y / (np.abs(y).max() + 1e-9); n = int(sec * SR); d = next(net.parameters()).device; T = len(y) // HOP + 1; A, N, W = np.zeros((T, 88), "float32"), np.zeros((T, 88), "float32"), np.zeros((T, 1), "float32") + 1e-9
+def posteriors(net, y, sr, sec=10., batch=8):
+    """dict(onset, note): [frames, 88] at 100 a second; of several networks (a list): their mean"""
+    nets = net if isinstance(net, list) else [net]; y = resample(y, sr, SR); y = y / (np.abs(y).max() + 1e-9); n = int(sec * SR); d = next(nets[0].parameters()).device; T = len(y) // HOP + 1; P, W = np.zeros((len(nets), 2, T, 88), "float32"), np.zeros((T, 1), "float32") + 1e-9
     w = np.minimum(np.arange(int(sec * FPS) + 1), np.arange(int(sec * FPS) + 1)[::-1])[:, None] / FPS + .02; w = np.minimum(w, 1)
     at = list(range(0, max(1, len(y) - n // 4), n // 2)); X = np.stack([np.pad(y[a:a + n], (0, n - len(y[a:a + n]))) for a in at])
     for b in range(0, len(at), batch):
-        on, f = (z.float().cpu().numpy() for z in net(torch.from_numpy(X[b:b + batch]).to(d)))
-        free(d)
-        for a, o, g in zip(at[b:b + batch], on, f): i = a // HOP; k = min(T - i, len(o)); A[i:i + k] += w[:k] * o[:k]; N[i:i + k] += w[:k] * g[:k]; W[i:i + k] += w[:k]
-    return dict(onset=A / W, note=N / W)
+        R = torch.stack([torch.stack(r) for r in together(nets, torch.from_numpy(X[b:b + batch]).to(d), half=n // 2 // HOP)]).float().cpu().numpy(); free(d)
+        for j, a in enumerate(at[b:b + batch]): i = a // HOP; k = min(T - i, R.shape[3]); P[:, :, i:i + k] += w[:k] * R[:, :, j, :k]; W[i:i + k] += w[:k]
+    return dict(zip(("onset", "note"), np.mean(P / W, 0)))
 
 
 def decode(p, on=.3, fr=.1, gap=.05):

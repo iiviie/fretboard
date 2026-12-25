@@ -67,18 +67,14 @@ def windows(y, sr, sec=8., shift=0.):
     shift: semitones up (and faster), all strings alike, like a capo"""
     y = np.asarray(y, "float32"); y = y.mean(1) if y.ndim == 2 else y
     if shift: from scipy.signal import resample; y = resample(y, int(len(y) / 2 ** (shift / 12))).astype("float32")
-    if sr != tn.SR: import librosa; y = librosa.resample(y, orig_sr=sr, target_sr=tn.SR)
-    y = y / (np.abs(y).max() + 1e-9); T = len(y) // tn.HOP + 1; y = np.pad(y, (0, -len(y) % tn.HOP)); K = len(y) // tn.HOP; w = min(K, int(round(sec * tn.FPS))); y = y / tn.loud(y, w * tn.HOP)
+    y = tn.resample(y, sr, tn.SR); y = y / (np.abs(y).max() + 1e-9); T = len(y) // tn.HOP + 1; y = np.pad(y, (0, -len(y) % tn.HOP)); K = len(y) // tn.HOP; w = min(K, int(round(sec * tn.FPS))); y = y / tn.loud(y, w * tn.HOP)
     at = sorted({*range(0, K - w, max(1, w // 2)), K - w}); return np.stack([y[a * tn.HOP:(a + w) * tn.HOP] for a in at]), np.array(at), T
 
 
 @torch.no_grad()
 def below(net, x, depth, aug=0.):
     """what the string side needs from the frozen rest: the state after `depth` attention layers [N, T, dim] and what the picture of the sound says about each string and fret [N, T, 6, FRETS + 1]"""
-    c = net.norm(net.body(net.down(net.fine(net.inp(net.front(x.float(), aug)))))); n, _, T, _ = c.shape; z = net.into(net.flat(c).float().transpose(1, 2).flatten(2)); r = net.rot(T, x.device); k = z
-    for i, l in enumerate(net.layers):
-        z = l(z, r); k = z if i + 1 == depth else k
-    b = net.back(net.last(z)).view(n, T, 16, tn.PITCHES).transpose(1, 2); q = net.near(F.gelu(net.mix(torch.cat([c, b], 1)))).float(); return k, q[:, 2:].permute(0, 2, 1, 3).gather(3, net.row.expand(n, T, -1, -1))
+    r = net(x, aug, depth=depth); return r["state"], r["loc"]
 
 
 class Side(nn.Module):
@@ -112,10 +108,7 @@ def told(S, P, f, m, k, frames=30):
 
 def posteriors(net, side, y, sr, batch=2):
     """dict(string, pick) for a whole clip, heard by the taught side; the rest of `net` stays as it is"""
-    X, at, T = windows(y, sr, net.cfg["sec"]); d = next(net.parameters()).device; S, P = [], []
-    with torch.no_grad():
-        for b in range(0, len(X), batch): s, p = side(*below(net, torch.from_numpy(X[b:b + batch]).to(d), side.depth)); S.append(s.softmax(-1).cpu().numpy()); P.append(p.sigmoid().cpu().numpy()); d.type == "mps" and torch.mps.empty_cache()
-    return stitch(np.concatenate(S), np.concatenate(P), at, T)
+    p = tn.together([net], y, sr, side, batch=batch)[0]; return dict(string=p["string"], pick=p["pick"])
 
 
 def print_of(net):

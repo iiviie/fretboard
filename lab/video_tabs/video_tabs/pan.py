@@ -3,13 +3,15 @@
 Two guitars panned left and right sit in different time-frequency spots at different sides. `wide` measures how much of the loud
 sound sits clearly to one side; `apart` gives each side with the other's spill taken out.
 """
-import numpy as np, librosa
+import numpy as np
 
 NFFT, HOP = 4096, 1024
 WIDE, BOTH, SAME = .4, .1, .75                                                     # avivi .63 and .22; every other clip so far: at most .30 and .08
 
 
-def spec(y): return np.stack([librosa.stft(np.asfortranarray(c), n_fft=NFFT, hop_length=HOP) for c in y.T])
+def spec(y):
+    """[channels, frequencies, frames]: librosa.stft of each channel, without librosa, which takes a second to import"""
+    w = np.hanning(NFFT + 1)[:-1]; F = [np.lib.stride_tricks.sliding_window_view(np.pad(c, NFFT // 2), NFFT)[::HOP] for c in y.T]; return np.stack([np.concatenate([np.fft.rfft(f[i:i + 64] * w).astype("complex64") for i in range(0, len(f), 64)]).T for f in F])
 
 
 def side(S):

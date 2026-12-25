@@ -1,12 +1,24 @@
 """Which of the candidates to write, looking at what starts together. The listeners do not agree to the frame on when a strike was, so each may be
 two frames off before their evidence is weighed; and in a strum the faint notes are believed a little sooner."""
 import numpy as np
-from scipy.ndimage import maximum_filter1d, gaussian_filter1d
+from functools import reduce
 from . import judge
 LOW, FPS, NOTES = judge.LOW, judge.FPS, judge.NOTES
 W5 = (.1, .1, .2, .4, .2)  # hear.MIX5
 SIDE = 4  # frames either side that count as "together" (46 ms)
 lo = lambda x: np.log((np.asarray(x, "float32") + .02) / (1.02 - np.asarray(x, "float32")))
+
+
+def most(X, a, b):
+    """the greatest from a frames before to b frames after every frame of [..., T, notes], mirrored at the ends: scipy's maximum_filter1d, whose import takes longer than all the rules"""
+    Y = np.pad(X, [(0, 0)] * (X.ndim - 2) + [(a, b), (0, 0)], mode="symmetric"); return reduce(np.maximum, [Y[..., i:i + X.shape[-2], :] for i in range(a + b + 1)])
+
+
+def smooth(X, s=.6):
+    """scipy's gaussian_filter1d(X, s, axis=0), to the bit, sum for sum"""
+    r = int(4 * s + .5); w = np.exp(-.5 / (s * s) * np.arange(-r, r + 1) ** 2); w = w / w.sum(); Y = np.pad(X.astype(float), ((r, r), (0, 0)), mode="symmetric"); T = len(X); o = Y[r:r + T] * w[r]
+    for i in range(r): o += (Y[i:i + T] + Y[2 * r - i:2 * r - i + T]) * w[i]
+    return o.astype(X.dtype)
 
 
 def listeners(p):
@@ -17,13 +29,13 @@ def listeners(p):
 
 def mix(X, w=W5, r=0):
     """weighed sum; r: how many frames apart the listeners may put the same strike"""
-    return np.tensordot(np.asarray(w, "float32"), maximum_filter1d(X, 2 * r + 1, axis=1) if r else X, 1)
+    return np.tensordot(np.asarray(w, "float32"), most(X, r, r) if r else X, 1)
 
 
 def candidates(p, w=W5, r=0, floor=.12, rings=.2, gap=.06):
     """[t, m] and their evidence s; the smoothed onset map and the activity"""
-    P, A = listeners(p); O = gaussian_filter1d(mix(P, w, r), .6, axis=0); N = mix(A, w); M = maximum_filter1d(O, 2 * int(gap * FPS) + 1, axis=0); T, K = np.nonzero((O >= floor) & (O >= M))
-    F = maximum_filter1d(N, 7, axis=0, origin=-3); q = F[T, K] >= rings; T, K = T[q], K[q]; return T, K, O[T, K], O, N, P, A
+    P, A = listeners(p); O = smooth(mix(P, w, r)); N = mix(A, w); M = most(O, int(gap * FPS), int(gap * FPS)); T, K = np.nonzero((O >= floor) & (O >= M))
+    F = most(N, 0, 6); q = F[T, K] >= rings; T, K = T[q], K[q]; return T, K, O[T, K], O, N, P, A
 
 
 def before(N, T, K, n=6):

@@ -6,6 +6,7 @@ attention over the whole window: what one string sounded like a second ago says 
 """
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 from .notes import OPEN
+from .ear import resample
 SR, HOP, FRETS = 22050, 256, 22
 FPS = SR / HOP
 B, LOW, PITCHES, BINS = 3, 28, 72, 288                    # bins a semitone; E1; pitches looked at (E1-D#7); spectrum E1-10.4 kHz
@@ -88,19 +89,20 @@ class TabNet(nn.Module):
             s.hand.bias.view(6, -1)[:, 0] = 5
     def rot(s, T, dev):
         k = s.cfg["dim"] // s.cfg["heads"] // 2; t = torch.arange(T, device=dev).float()[:, None] * 10000. ** (-torch.arange(k, device=dev).float() / k); return t.cos(), t.sin()
-    def forward(s, y, aug=0.):
-        """y: sound divided by its clip's loud(). dict of logits: onset [N, T, 88] and note [N, T, 88] from MIDI 21, string [N, T, 6, 24], pick [N, T, 6]"""
-        full = lambda: torch.autocast(y.device.type, enabled=False)                                                       # half precision is for the convolutions only
-        with full(), torch.no_grad(): x = s.front(y.float(), aug)
+    def forward(s, y, aug=0., S=None, depth=None):
+        """y: sound divided by its clip's loud(), or S: what front() made of it. dict of logits: onset [N, T, 88] and note [N, T, 88] from MIDI 21, string [N, T, 6, 24], pick [N, T, 6].
+        depth: also what the string side needs (teach.py): the state after that many attention layers [N, T, dim] and what the picture of the sound says about each string and fret [N, T, 6, FRETS + 1]"""
+        d = (y if S is None else S).device; full = lambda: torch.autocast(d.type, enabled=False)                          # half precision is for the convolutions only
+        with full(), torch.no_grad(): x = s.front(y.float(), aug) if S is None else S
         x = s.norm(s.body(s.down(s.fine(s.inp(x))))); z = s.flat(x); n, _, T, _ = z.shape
         with full():
-            z = s.into(z.float().transpose(1, 2).flatten(2)); r = s.rot(T, y.device)
-            for l in s.layers: z = l(z, r)
+            z = s.into(z.float().transpose(1, 2).flatten(2)); r = s.rot(T, d); k = z
+            for i, l in enumerate(s.layers): z = l(z, r); k = z if i + 1 == depth else k
             z = s.last(z); c = s.back(z).view(n, T, 16, PITCHES).transpose(1, 2)
         q = F.gelu(s.mix(torch.cat([x, c.to(x.dtype)], 1)))
         with full():
             q = s.near(q.float()); on, fr = (F.pad(q[:, i], (LOW - 21, 88 - PITCHES - LOW + 21)) + g for i, g in enumerate(s.far(z).chunk(2, -1)))
-            loc = q[:, 2:].permute(0, 2, 1, 3).gather(3, s.row.expand(n, T, -1, -1)); return dict(onset=on, note=fr, string=s.hand(z).view(n, T, 6, FRETS + 2) + F.pad(loc, (1, 0)), pick=s.pick(z))
+            loc = q[:, 2:].permute(0, 2, 1, 3).gather(3, s.row.expand(n, T, -1, -1)); return dict(onset=on, note=fr, string=s.hand(z).view(n, T, 6, FRETS + 2) + F.pad(loc, (1, 0)), pick=s.pick(z), **({} if depth is None else dict(state=k, loc=loc)))
 
 
 def save(net, path, state=None, **k):
@@ -113,21 +115,27 @@ def load(path, dev="cpu"):
 
 
 @torch.no_grad()
-def posteriors(net, y, sr, sec=None, batch=2):
-    """a whole clip in overlapping windows: dict of chances, onset and note [T, 88], string [T, 6, 24], pick [T, 6]; frame i is at i / FPS seconds"""
-    y = np.asarray(y, "float32"); y = y.mean(1) if y.ndim == 2 else y
-    if sr != SR: import librosa; y = librosa.resample(y, orig_sr=sr, target_sr=SR)
-    y = y / (np.abs(y).max() + 1e-9); T = len(y) // HOP + 1; y = np.pad(y, (0, -len(y) % HOP)); K = len(y) // HOP; W = min(K, int(round((sec or net.cfg["sec"]) * FPS))); d = next(net.parameters()).device; o = None
+def together(nets, y, sr, side=None, sec=None, batch=2):
+    """posteriors() of several networks at one go: they look at the same spectra. side: the taught string side of the first (teach.py), which then says its string and pick"""
+    y = np.asarray(y, "float32"); y = resample(y.mean(1) if y.ndim == 2 else y, sr, SR)
+    y = y / (np.abs(y).max() + 1e-9); T = len(y) // HOP + 1; y = np.pad(y, (0, -len(y) % HOP)); K = len(y) // HOP; W = min(K, int(round((sec or nets[0].cfg["sec"]) * FPS))); d = next(nets[0].parameters()).device; O = [{} for _ in nets]
     w = np.arange(W + 1); w = np.minimum(1, np.minimum(w, w[::-1]) / FPS + .02).astype("float32"); y = y / loud(y, W * HOP); at = sorted({*range(0, K - W, max(1, W // 2)), K - W}); Z = np.zeros(K + 1, "float32")
     for b in range(0, len(at), batch):
-        x = torch.from_numpy(np.stack([y[a * HOP:(a + W) * HOP] for a in at[b:b + batch]])).to(d)
-        with torch.autocast(d.type, torch.bfloat16, enabled=d.type == "cuda"): r = net(x)
-        r = {k: (v.softmax(-1) if k == "string" else v.sigmoid()).float().cpu().numpy() for k, v in r.items()}; o = o or {k: np.zeros((K + 1, *v.shape[2:]), "float32") for k, v in r.items()}
+        x = torch.from_numpy(np.stack([y[a * HOP:(a + W) * HOP] for a in at[b:b + batch]])).to(d); S = nets[0].front(x) if len(nets) > 1 else None
+        for a in at[b:b + batch]: Z[a:a + W + 1] += w
+        for o, net in zip(O, nets):
+            with torch.autocast(d.type, torch.bfloat16, enabled=d.type == "cuda"): r = net(x) if S is None and side is None else net(x, S=S, depth=side.depth if side is not None and o is O[0] else None)
+            if "state" in r: r["string"], r["pick"] = side(r.pop("state"), r.pop("loc"))
+            for k, v in r.items():
+                v = (v.softmax(-1) if k == "string" else v.sigmoid()).float().cpu().numpy(); q = o.setdefault(k, np.zeros((K + 1, *v.shape[2:]), "float32"))
+                for i, a in enumerate(at[b:b + batch]): q[a:a + W + 1] += v[i] * w.reshape(-1, *[1] * (v.ndim - 2))
         if d.type == "mps": torch.mps.empty_cache()
-        for i, a in enumerate(at[b:b + batch]):
-            Z[a:a + W + 1] += w
-            for k, v in r.items(): o[k][a:a + W + 1] += v[i] * w.reshape(-1, *[1] * (v.ndim - 2))
-    return {k: (v / Z.reshape(-1, *[1] * (v.ndim - 1)))[:T] for k, v in o.items()}
+    return [{k: (v / Z.reshape(-1, *[1] * (v.ndim - 1)))[:T] for k, v in o.items()} for o in O]
+
+
+def posteriors(net, y, sr, sec=None, batch=2):
+    """a whole clip in overlapping windows: dict of chances, onset and note [T, 88], string [T, 6, 24], pick [T, 6]; frame i is at i / FPS seconds"""
+    return together([net], y, sr, sec=sec, batch=batch)[0]
 
 
 def can(m):
