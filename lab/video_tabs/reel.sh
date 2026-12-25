@@ -13,4 +13,4 @@ fi
 step hear;  $L uv run python reels_all.py hear "$id";  [ -f "data/heard7/$id.pkl" ]
 step study; $L uv run python study_reels.py "$id";     [ -f "data/seen/$id.pkl" ]
 step look;  $L uv run python reels_all.py look "$id";  [ -f "data/seen3/$id.pkl" ]
-step write; uv run python reels_all.py write; echo; python3 -I -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['info'], indent=1, ensure_ascii=False))" "data/reels98/$id.json"; cat "data/reels98/$id.txt"
+step write; uv run python reels_all.py write "$id"; echo; python3 -I -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['info'], indent=1, ensure_ascii=False))" "data/reels98/$id.json"; cat "data/reels98/$id.txt"

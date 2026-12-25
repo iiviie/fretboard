@@ -28,7 +28,7 @@ def again(k):
     S=pickle.load(open(DATA/"judge/again_signs_0.pkl","rb")) if (DATA/"judge/again_signs_0.pkl").exists() else {}
     for c,(i,d) in enumerate(seen):
         if (S.get(f"{k}_{c}",(0,99))[1] or 0)<4: out.append(None); continue                                       # only where wires are missing
-        r=watch.take(raw,np.asarray(i)); ref=find.reference(r,min(1,900/max(r.shape[1:3])))
+        i=np.asarray(i)[:250]; r=watch.take(raw,i); ref=find.reference(r,min(1,900/max(r.shape[1:3])))
         if ref is None: out.append(None); continue
         try: b=table[r]; d2,q=views.study(b,watch.hands(b),r,ref); d2["eye"]=find.votes(r,d2); d2["found"]="board net"; out.append((i,d2,q))
         except Exception as e: print(k,c,type(e).__name__,e,flush=True); out.append(None)
@@ -53,10 +53,10 @@ def score():
         k=f.stem; seen=pickle.load(open(DATA/f"seen3/{k}.pkl","rb"))[1]; h=pickle.load(open(DATA/f"heard7/{k}.pkl","rb"))[0]; raw=None
         for c,(x,(i,d)) in enumerate(zip(pickle.load(open(f,"rb")),seen)):
             if x is None: continue
-            d2,q2=x[1],x[2]; at={int(v):j for j,v in enumerate(i)}; ns=[dict(z,t=at[int(z["t"]*watch.FPS)]/watch.FPS) for _,g in h for z in g if int(z["t"]*watch.FPS) in at]; t=T.get(f"{k}_{c}",(None,None))[1]
+            d2,q2=x[1],x[2]; at={int(v):j for j,v in enumerate(i)}; at2={int(v):j for j,v in enumerate(x[0])}; ns,ns2=([dict(z,t=a[int(z["t"]*watch.FPS)]/watch.FPS) for _,g in h for z in g if int(z["t"]*watch.FPS) in a] for a in (at,at2)); t=T.get(f"{k}_{c}",(None,None))[1]
             if raw is None: raw=shots(k)[3]
-            q=float(count.ladder(d["sharp"],top=1)[0][0][0]) if d.get("sharp") is not None and count.ladder(d["sharp"],top=1)[0] else 0.; m,m2=S.get(f"{k}_{c}",(0,None))[1],views.missed(raw,np.asarray(i),d2); t2=None if t is None else list(zip(carry(d,d2,np.array([a for a,_ in t],float)),[b for _,b in t]))
-            print("%-8s notes %3d | before: ladder %.2f missed %s hands %s %s | after: ladder %.2f missed %s hands %s %s | taken: %s"%(k[:5]+"_%d"%c,len(ns),q,m,eye.pairs(d) is not None,right(d,ns,t)[:2] if len(ns)>5 else "",q2,m2,eye.pairs(d2) is not None,right(d2,ns,t2)[:2] if len(ns)>5 else "",views.better(d,q,m,d2,q2,m2)),flush=True)
+            q=float(count.ladder(d["sharp"],top=1)[0][0][0]) if d.get("sharp") is not None and count.ladder(d["sharp"],top=1)[0] else 0.; m,m2=S.get(f"{k}_{c}",(0,None))[1],views.missed(raw,np.asarray(x[0]),d2); t2=None if t is None else list(zip(carry(d,d2,np.array([a for a,_ in t],float)),[b for _,b in t]))
+            print("%-8s notes %3d | before: ladder %.2f missed %s hands %s %s | after: ladder %.2f missed %s hands %s %s | taken: %s"%(k[:5]+"_%d"%c,len(ns),q,m,eye.pairs(d) is not None,right(d,ns,t)[:2] if len(ns)>5 else "",q2,m2,eye.pairs(d2) is not None,right(d2,ns2,t2)[:2] if len(ns2)>5 else "",views.better(d,q,m,d2,q2,m2)),flush=True)
 
 
 if __name__=="__main__":

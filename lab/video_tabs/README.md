@@ -312,6 +312,26 @@ notes together. Neither has been compared with another method yet.
 guitar-gaps weights, whatever their own label), Cambridge-MT multitracks, and in part from other people's reels. SynthTab and Guitab are non-commercial, IDMT-SMT-Guitar allows no derivatives and is used for setting limits and for tests only. Our own eye
 starts from ImageNet weights. Which reels were used stays on the machine that has them (`notes.private`). Without those weights `tab.py` falls back to two small listeners and the old neck search, which score lower.
 
+### One more reel, checked by hand (2026-12-25)
+
+A 26 s cover sent in after everything above was finished: a mirrored video in red light, the first frets under a string wrap. The pipeline said "unsure" and was wrong. Its three mistakes, and what was done about each:
+
+- **It followed the window blinds** for the first half: slats make a fine ladder (1.02, a neck is one from .72 on), while our own eye saw the neck elsewhere all along and nobody asked it. `views.missed` now counts how many of the wires our eye
+  sees are not on the strip. On the 113 studies of the reels so far: median 0, and 14 or 15 where something else was followed.
+- **It cut the neck off** at the 6th fret in the second half, and the dots at 3, 5 and 7 with it: one fret too high. From 4 missing wires on, a study is made once more from where our eye sees the neck (`views.again`). On five reel necks with known numbers
+  (`exp_again.py`) all missing wires came back and the ladder fitted better each time; the four that were right stayed right, one on a plain maple neck was wrong and stays wrong (unsure before and after).
+  The second study is only believed with **both hands along its neck**: on one reel our eye looks at a second guitar that lies on the bed, and numbers it with certainty, two frets off.
+- **Parts of one shot** (long shots are read in pieces) were numbered apart. Now they must count alike where one ends and the next begins (`views.agree`), so the clear part helps the other. The first version took a right neck along with its wrong
+  neighbour, filmed from beside the head; such a part is now helped but does not help.
+- **A false hand** (a thumb, a sleeve) seen in single frames pulled a riff at the 5th fret to the open strings: the lowest hand always won. Now it must also be there in the frames around (`eye.STEADY`). 77 of 14,515 notes on the reels moved.
+
+Nothing else moved: lesson clips (val) .836 and 30 of 30 necks, four films .906 / .811, 46 of 50 known reel necks and 36 of 36 sure ones, all as before. The sealed clips were not read. Of the 94 notes written down after checking every one of them
+against picture and spectrum (by an AI agent that started from the pipeline's tab, so this flatters it), the pipeline alone has 79 on the right string and fret: F .85, before these changes .79.
+
+Tried and dropped: taking a note for the ringing octave of the one before when it starts without an attack (on the lesson clips most of what it would delete is real, 54 of 65 notes); dots on the edge of the neck, where the player looks (90 -> 89 of 96 reel necks).
+
+Still open, seen on this reel: strokes that do not sound new are missed, but the picking hand shows every one of them, and also that a whole passage is played without it. Nothing here looks at the picking hand yet.
+
 ## References, never mixed up
 
 - `gtNN`: Guitar-TECHS player 3, per-string MIDI pickup. Truth.
@@ -320,6 +340,8 @@ starts from ImageNet weights. Which reels were used stays on the machine that ha
 `uv run python prepare.py` collects them into data/ from this Mac (not committed: other people's recordings).
 
 ## Tools
+
+`bash reel.sh LINK` takes one reel from its link to a tab: download, split, hear, look, write (about six minutes for 26 s on this Mac, one heavy step at a time).
 
 `check.py` serves a page on this computer only (http://localhost:5195) where a person corrects the tab of a reel by ear and eye; `check.py score` then says how good the pipeline's tab was. No such tabs exist yet, and they are what the work on distorted reels lacks most. Whoever corrects sees our tab first, so
 the score will flatter us a little.
