@@ -343,6 +343,9 @@ Still open, seen on this reel: strokes that do not sound new are missed, but the
 
 `bash reel.sh LINK` takes one reel from its link to a tab: download, split, hear, look, write (about six minutes for 26 s on this Mac, one heavy step at a time).
 
+`listen.py TAB REEL_ID OUT.html --first T` makes one page to hear a written tab against the reel: his guitar, the tab, both, with or without the rest. `play_tab.py` makes the sound: it reads the tab as it is written, note for note; only the tone is matched to the recording.
+The separated backing can still carry the melody, so the page starts without it.
+
 `check.py` serves a page on this computer only (http://localhost:5195) where a person corrects the tab of a reel by ear and eye; `check.py score` then says how good the pipeline's tab was. No such tabs exist yet, and they are what the work on distorted reels lacks most. Whoever corrects sees our tab first, so
 the score will flatter us a little.
 

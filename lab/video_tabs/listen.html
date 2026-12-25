@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Hear the tab: %%TITLE%%</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#161513;--panel:#1f1d1a;--line:#3a3732;--text:#ece7df;--dim:#9b948a;--accent:#e0a84a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto auto;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+#stage{display:flex;justify-content:center;min-height:0;padding:10px}
+video{max-width:100%;height:100%;border-radius:6px;background:#000}
+#tab{height:206px;overflow:auto;background:var(--panel);border-block:1px solid var(--line);padding:8px 0;scrollbar-width:thin}
+.sys{position:relative;width:max-content;margin:0 auto 14px;padding:0 12px;font:14px/1.42 ui-monospace,Menlo,monospace;white-space:pre;color:var(--dim);cursor:pointer}
+.sys.on{color:var(--text)}
+.head{position:absolute;top:0;bottom:0;width:2px;margin-left:12px;background:var(--accent);display:none}
+.on .head{display:block}
+footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
+#go{min-width:5.2em;background:var(--accent);border-color:var(--accent);color:#1b1610;font-weight:600}
+#seek{flex:1 1 160px;accent-color:var(--accent);min-width:120px}
+#t{color:var(--dim);font-variant-numeric:tabular-nums}
+.gap{width:10px}
+</style></head><body>
+<div id="stage"><video id="v" muted playsinline preload="auto" src="data:video/mp4;base64,%%VIDEO%%"></video></div>
+<div id="tab" tabindex="0" aria-label="The tab"></div>
+<footer>
+<button id="go">Play</button><input id="seek" type="range" min="0" max="%%LENGTH%%" step="0.01" value="0" aria-label="Position"><span id="t">0.0 s</span>
+<span class="gap"></span>
+<span id="who" role="group" aria-label="Which guitar plays" style="display:flex;flex-wrap:wrap;gap:8px"></span>
+<span class="gap"></span><button id="band" aria-pressed="false" title="The rest of the reel (B). Some of the lead can still be heard in it, so judge the tab without">Backing</button>
+</footer>
+<script>
+const D=%%DATA%%,$=s=>document.querySelector(s),v=$("#v"),LEN=D.length;
+let ac,buf={},gain={},pan={},src=[],at0=0,pos=0,on=false,mode="tab",band=false,ready;
+const MODES=[["his","His guitar","1"],["tab","Checked tab","2"],["both","Both: his left, tab right","3"],["auto","Automatic tab","4"]].filter(m=>m[0]!="auto"||D.audio.auto);
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const load=()=>ready??=(async()=>{ac=new AudioContext();await Promise.all(Object.entries(D.audio).map(async([k,s])=>{buf[k]=await ac.decodeAudioData(bytes(s));gain[k]=ac.createGain();pan[k]=ac.createStereoPanner();gain[k].connect(pan[k]).connect(ac.destination)}));mix(0)})();
+function mix(ramp=.02){for(const[k]of Object.entries(gain)){const want=k=="band"?(band?1:0):k==mode||(mode=="both"&&(k=="his"||k=="tab"))?1:0;gain[k].gain.setTargetAtTime(want,ac.currentTime,ramp||.001);pan[k].pan.setTargetAtTime(mode!="both"?0:k=="his"?-1:k=="tab"?1:0,ac.currentTime,ramp||.001)}}
+const now=()=>on?Math.min(LEN,ac.currentTime-at0):pos;
+function halt(){src.forEach(s=>{s.onended=null;try{s.stop()}catch{}});src=[]}
+async function play(from=pos){await load();await ac.resume();halt();if(from>=LEN-.05)from=0;const w=ac.currentTime+.06;at0=w-from;for(const k in buf){const s=ac.createBufferSource();s.buffer=buf[k];s.connect(gain[k]);s.start(w,from);src.push(s)}on=true;v.currentTime=from;v.play().catch(()=>{});$("#go").textContent="Pause"}
+function pause(){pos=now();on=false;halt();v.pause();$("#go").textContent="Play"}
+function to(t){pos=Math.max(0,Math.min(LEN-.01,t));if(on)play(pos);else{v.currentTime=pos;draw()}}
+D.systems.forEach((s,i)=>{const e=document.createElement("div");e.className="sys";e.textContent=s.text;const h=document.createElement("div");h.className="head";e.append(h);e.onclick=q=>{const r=e.getBoundingClientRect(),ch=(r.width-24)/s.wide,c=(q.clientX-r.left-12)/ch-2,b=Math.max(0,Math.min(s.bars-1,Math.floor(c/49))),x=Math.max(0,Math.min(47.9,c-49*b));to(D.first+(s.bar*16+b*16+x/3)*D.step)};$("#tab").append(e);s.el=e;s.h=h});
+let shown=-1;
+function draw(){const t=now(),g=(t-D.first)/D.step;let i=D.systems.findIndex(s=>g<(s.bar+s.bars)*16);if(i<0)i=D.systems.length-1;
+ if(i!=shown){D.systems.forEach((s,j)=>s.el.classList.toggle("on",i==j));const e=D.systems[i].el,p=$("#tab");p.scrollTo({top:e.offsetTop-p.offsetTop-6,behavior:shown<0||matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});shown=i}
+ const s=D.systems[i],x=Math.max(0,g-s.bar*16);s.h.style.left=`calc(${2+x*3+Math.floor(x/16)}ch)`;
+ $("#seek").value=t;$("#t").textContent=t.toFixed(1)+" s"}
+function tick(){if(on){const t=now(),lat=ac.outputLatency||0;if(Math.abs(v.currentTime-(t-lat))>.09&&!v.seeking)v.currentTime=Math.max(0,t-lat);if(t>=LEN-.02){pause();pos=0;v.currentTime=0}}draw();requestAnimationFrame(tick)}
+MODES.forEach(([k,l,n])=>{const b=document.createElement("button");b.textContent=l;b.title=`Key ${n}`;b.dataset.k=k;b.onclick=()=>who(k);$("#who").append(b)});
+function who(k){mode=k;document.querySelectorAll("#who button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k==k));if(ac)mix()}
+function backing(){band=!band;$("#band").setAttribute("aria-pressed",band);if(ac)mix()}
+$("#go").onclick=()=>on?pause():play();v.onclick=$("#go").onclick;$("#band").onclick=backing;$("#seek").oninput=e=>to(+e.target.value);
+addEventListener("keydown",e=>{const m=MODES.find(m=>m[2]==e.key);if(e.metaKey||e.ctrlKey||e.altKey)return;if(m)who(m[0]);else if(e.key=="b")backing();else if(e.key==" "){if(e.target.tagName=="BUTTON")e.target.blur();e.preventDefault();on?pause():play()}else if(e.key=="ArrowLeft"&&e.target.id!="seek")to(now()-2);else if(e.key=="ArrowRight"&&e.target.id!="seek")to(now()+2)});
+who("tab");tick();
+</script></body></html>
