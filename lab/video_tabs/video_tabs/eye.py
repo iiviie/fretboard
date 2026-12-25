@@ -1,6 +1,6 @@
 """Video in, "which frets is the hand over" out."""
 import cv2, numpy as np
-from . import watch, neck, frets, fingers
+from . import watch, neck, frets, fingers, quick
 from .finger import assign
 
 
@@ -151,6 +151,11 @@ def unhover(d, law, hand):
 LASTS, STEADY = 4, .6                                                    # frames on either side; how much of the best company a hand needs
 
 
+def hands(d):
+    """(every joint of every hand near the neck, one after the other; where each hand begins, and the end; its frame)"""
+    J = [(i, h) for i, row in enumerate(d["joints"]) for h in row]; return np.concatenate([h for _, h in J]) if J else np.zeros((0, 2)), np.cumsum([0] + [len(h) for _, h in J]), np.array([i for i, _ in J], int)
+
+
 def hand_at(d, law, fps=watch.FPS):
     """[frames, 2] low and high fret under the fretting hand; nan where unknown."""
     n = len(d["joints"]); out = np.full((n, 2), np.nan); W = d["W"]
@@ -161,29 +166,15 @@ def hand_at(d, law, fps=watch.FPS):
     if v is not None: wall = float(np.max(frets.inverse(law, np.array([v[0] * .35 + v[1] * .65, v[0] * .65 + v[1] * .35])))) 
     on &= fr < wall
     q = np.asarray(d.get("likeness", np.zeros(n)))[:n]; lost = np.zeros(n, bool); lost[:len(q)] = q < np.median(q) - .15             # the neck itself is uncertain there: the strip may show something else
-    noise = np.median(d["cover"][:n][~lost][:, on]) if on.any() else 1
-    C = []                                                                 # every hand seen on this neck, per frame
-    for i in range(n):
-        C.append([])
-        for h in d["joints"][i]:
-            y = h[:, 1] / d["W"]; x = frets.inverse(law, slide(h[:, 0], h[:, 1])); ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21) & (np.median(x) < wall)
-            if ok.sum() >= 3: C[i].append(np.percentile(x[ok], [15, 85]))
-    for i in range(n):
-        best = None
-        if C[i]:                                                           # the lowest one, among those that are also there in the frames around: a thumb or a sleeve is taken for a hand now and then
-            s = [sum(max((np.exp(-((v.mean() - u.mean()) / 1.2) ** 2) for u in C[j]), default=0.) for j in range(max(0, i - LASTS), min(n, i + LASTS + 1)) if j != i) for v in C[i]]; best = min((v for v, z in zip(C[i], s) if z >= STEADY * max(s)), key=lambda v: v.mean())
-        if best is None and on.any() and not lost[i]:
-            c = np.where(on, d["cover"][i], 0); hot = c > max(14, 2.5 * noise)
-            if hot.sum() > 6:
-                w = np.where(hot, c, 0) * np.abs(np.gradient(fr)); m = (w * fr)[on].sum() / w[on].sum(); s = np.sqrt((w * (fr - m) ** 2)[on].sum() / w[on].sum())
-                if s < 3.5: best = np.array([m - min(s, 1.5), m + min(s, 1.5)])
-        if best is not None: out[i] = best
+    some = on.any(); near = np.compress(on, d["cover"][:n], 1); noise = np.median(near[~lost]) if some else 1
+    xy, at, frame = hands(d); y = xy[:, 1] / d["W"]; x = frets.inverse(law, slide(xy[:, 0], xy[:, 1])); ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21) & np.repeat(quick.medians(x, at) < wall, np.diff(at))
+    C = quick.spans(x, ok, at); there = np.isfinite(C[:, 0]); C = C[there]; best = quick.steadiest(C, frame[there], n, LASTS, STEADY); out[best >= 0] = C[best[best >= 0]]      # every hand seen on this neck, and per frame the one to believe
+    if some:
+        step = np.abs(np.gradient(fr))[on]; hot = near.dtype.type(max(14, 2.5 * noise))
+        for i in np.flatnonzero((best < 0) & ~lost): out[i] = quick.covered(near[i], fr[on], step, hot)
     # a hand doesn't blink: median over half a second, gaps up to a second filled
-    m = out.copy()
+    m = quick.unblinked(out)
     for j in range(2):
-        for i in range(n):
-            w = out[max(0, i - 2):i + 3, j]; w = w[~np.isnan(w)]
-            if len(w): m[i, j] = np.median(w)
         ok = ~np.isnan(m[:, j])
         if ok.sum() > 2:
             x = np.interp(np.arange(n), np.flatnonzero(ok), m[ok, j]); far = np.abs(np.arange(n)[:, None] - np.flatnonzero(ok)[None]).min(1) > 10
@@ -232,9 +223,9 @@ def clear_share(d):
 
 def pairs(d):
     """Where the two hands usually are along the neck: (left, right) or None."""
-    W, L = d["W"], d["strip"].shape[1]; v = []
-    for row in d["joints"]:
-        xs = sorted(np.median(h[:, 0]) for h in row if -.6 * W < np.median(h[:, 1]) < 1.6 * W)
+    W, L = d["W"], d["strip"].shape[1]; v = []; xy, at, frame = hands(d); x, y = quick.medians(xy[:, 0], at), quick.medians(xy[:, 1], at); on = (-.6 * W < y) & (y < 1.6 * W)
+    for i in range(len(d["joints"])):
+        xs = np.sort(x[on & (frame == i)])
         if len(xs) >= 2 and xs[-1] - xs[0] > .06 * L: v.append((xs[0], xs[-1]))
     return np.median(v, 0) if len(v) >= 8 else None
 

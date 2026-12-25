@@ -331,3 +331,125 @@ def settled(p, raw, pk, w, S, H, first, dense, its):
             for i in range(1, 4): P[i] = P[0] + .5 * (P[i] - P[0]); F[i] = bad(P[i])
         ordered()
     return P[0].copy()
+
+
+# --- the hand on the neck (finger.py) ---------------------------------------------------------------------------------
+
+@fast
+def reaches(P, S, F, heard, seen, loose, reach, high):
+    """[hands, ways]: what it costs a hand at P to play each way. S, F [ways, notes]: string and fret, -1 where a note is left out; heard [notes, 6]: what the strings' sound takes off; seen [6, frets]: what the camera adds, or empty"""
+    C = np.zeros((len(P), len(S)))
+    for j in range(len(S)):
+        low, top, n = 1 << 30, -1, 0
+        for i in range(S.shape[1]):
+            s, f = S[j, i], F[j, i]
+            if s < 0:
+                for p in range(len(P)): C[p, j] += 5
+                continue
+            low = min(low, s); top = max(top, s); n += 1
+            for p in range(len(P)):
+                c = C[p, j] - heard[i, s]
+                if f == 0: c += loose
+                else: c += reach * (max(P[p] - f, 0) + max(f - (P[p] + 3), 0)) + high * f + .05 * (f - P[p] == 3)
+                C[p, j] = c + seen[s, f] if len(seen) else c
+        if n > 1:
+            for p in range(len(P)): C[p, j] += .3 * (top - low + 1 - n)   # strings skipped in between
+    return C
+
+
+@fast
+def moved(D, Sa, Sb, mv, hop, slur, C):
+    """one step of finger.assign: from D [hands, ways before] to the cheapest [hands, ways now], and from where. Sa, Sb: the strings of each way (-1: left out); mv: moving the hand; hop: per string to the nearest one played before, and `slur` on top if it is another"""
+    n, A, B = len(D), len(Sa), len(Sb); H = np.zeros((A, B)); q, qa = np.empty((n, B)), np.empty((n, B), np.int64); N, pa = np.empty((n, B)), np.empty((n, B), np.int64)
+    for a in range(A):
+        for b in range(B):
+            h = 1 << 30
+            for x in Sa[a]:
+                for y in Sb[b]:
+                    if x >= 0 and y >= 0: h = min(h, abs(x - y))
+            if h < 1 << 30: H[a, b] = hop * h + (slur if h else 0.)
+    for p in range(n):
+        for b in range(B): q[p, b] = D[p, 0] + H[0, b]; qa[p, b] = 0
+        for a in range(1, A):
+            for b in range(B):
+                v = D[p, a] + H[a, b]
+                if v < q[p, b]: q[p, b] = v; qa[p, b] = a
+    for p in range(n):
+        for b in range(B): N[p, b] = q[0, b] + mv[0, p]; pa[p, b] = 0
+        for o in range(1, n):
+            for b in range(B):
+                v = q[o, b] + mv[o, p]
+                if v < N[p, b]: N[p, b] = v; pa[p, b] = o
+        for b in range(B): N[p, b] += C[p, b]
+    return N, pa, qa
+
+
+@fast
+def middle(v, n):
+    """np.median(v[:n]); sorts v"""
+    if n == 0: return v.dtype.type(np.nan)
+    w = v[:n]; w.sort(); m = n // 2                                      # numbers that are none go last
+    return w[-1] if np.isnan(w[-1]) else w[m] if n % 2 else v.dtype.type((w[m - 1] + w[m]) / v.dtype.type(2))
+
+
+@fast
+def medians(v, at):
+    """np.median of every stretch v[at[i]:at[i + 1]]"""
+    out = np.empty(len(at) - 1, v.dtype)
+    for i in range(len(out)): out[i] = middle(v[at[i]:at[i + 1]].copy(), at[i + 1] - at[i])
+    return out
+
+
+@fast
+def spans(x, ok, at):
+    """np.percentile(.., [15, 85]) of the numbers that are ok in every stretch; nan where there are fewer than three"""
+    out = np.full((len(at) - 1, 2), np.nan)
+    for i in range(len(out)):
+        v = x[at[i]:at[i + 1]][ok[at[i]:at[i + 1]]]; n = len(v)
+        if n < 3: continue
+        v.sort()
+        for j, q in ((0, 15 / 100), (1, 85 / 100)): z = (n - 1) * q; k = int(z); t = z - k; a, b = v[k], v[min(k + 1, n - 1)]; out[i, j] = a + (b - a) * t if t < .5 else b - (b - a) * (1 - t)
+    return out
+
+
+@fast
+def steadiest(C, frame, n, near, share):
+    """which of the hands C [hands, 2] (low and high fret, in the order of their frames) to believe in each of n frames, -1 for none: the lowest one, among those that are also there in the frames around: a thumb or a sleeve is taken for a hand now and then"""
+    best = np.full(n, -1); at = np.searchsorted(frame, np.arange(n + 1)); m = (C[:, 0] + C[:, 1]) / 2; s = np.zeros(len(C))
+    for i in range(n):
+        for v in range(at[i], at[i + 1]):
+            for j in range(max(0, i - near), min(n, i + near + 1)):
+                if j == i or at[j] == at[j + 1]: continue
+                top = -1.
+                for u in range(at[j], at[j + 1]): top = max(top, np.exp(-((m[v] - m[u]) / 1.2) ** 2))
+                s[v] += top
+        if at[i] < at[i + 1]:
+            most = s[at[i]:at[i + 1]].max()
+            for v in range(at[i], at[i + 1]):
+                if s[v] >= share * most and (best[i] < 0 or m[v] < m[best[i]]): best[i] = v
+    return best
+
+
+@fast
+def covered(c, fr, step, hot):
+    """(low, high fret) of what lies over the neck: c [places] how covered, fr their frets, step how far apart those are; nan where it is too little or too wide for a hand"""
+    n = len(c); w, u = np.empty(n), np.empty(n); many = 0
+    for i in range(n): f = c[i] > hot; many += f; w[i] = np.float64(c[i]) * step[i] if f else 0. * step[i]
+    if many <= 6: return np.nan, np.nan
+    for i in range(n): u[i] = w[i] * fr[i]
+    all_ = summed(w, n); m = summed(u, n) / all_
+    for i in range(n): d = fr[i] - m; u[i] = w[i] * (d * d)
+    s = np.sqrt(summed(u, n) / all_); return (m - min(s, 1.5), m + min(s, 1.5)) if s < 3.5 else (np.nan, np.nan)
+
+
+@fast
+def unblinked(v):
+    """[frames, 2]: the median over five frames, of what is known in them"""
+    n = len(v); out = v.copy(); w = np.empty(5)
+    for j in range(v.shape[1]):
+        for i in range(n):
+            k = 0
+            for h in range(max(0, i - 2), min(n, i + 3)):
+                if not np.isnan(v[h, j]): w[k] = v[h, j]; k += 1
+            if k: out[i, j] = middle(w, k)
+    return out
