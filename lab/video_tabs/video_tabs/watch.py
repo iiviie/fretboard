@@ -117,7 +117,7 @@ class Helper:
 
 
 TOLD, SIDE = "indexDIP indexMCP indexPIP indexTip littleMCP littlePIP littleTip middleMCP middlePIP middleTip ringMCP ringPIP ringTip thumbTip wrist".split(), {-1.: "left", 1.: "right", 0.: "?"}      # as native/hands.swift tells them
-MANY, ROOM = 5, 64 << 20                                                 # helpers at once: one leaves the Neural Engine idle most of the time, more than five gain nothing; bytes of pictures for each
+MANY, ROOM = 4, 64 << 20                                                 # helpers at once: 16 ms for a picture with one, 3.2 with four, and no better with more: the Neural Engine is busy then; bytes of pictures for each
 _crew, _own = ThreadPoolExecutor(MANY), threading.local()
 
 
