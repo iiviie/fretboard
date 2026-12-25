@@ -7,7 +7,7 @@ from llvmlite import ir
 from numba import njit, types
 from numba.core import cgutils
 from numba.extending import intrinsic
-FAST = dict(cache=True, nogil=True, error_model="numpy"); f4, i4, u1, u2, i8 = np.float32, np.int32, np.uint8, np.uint16, np.int64; I32, I64, V8 = ir.IntType(32), ir.IntType(64), ir.VectorType(ir.FloatType(), 8)
+FAST = dict(cache=True, nogil=True, error_model="numpy"); f4, f8, i4, u1, u2, i8 = np.float32, np.float64, np.int32, np.uint8, np.uint16, np.int64; I32, I64, V4, V8 = ir.IntType(32), ir.IntType(64), ir.VectorType(ir.FloatType(), 4), ir.VectorType(ir.FloatType(), 8)
 G0, G1, G2, G3, G4 = (f4(v) for v in cv2.getGaussianKernel(9, 1., cv2.CV_32F).ravel()[4:])
 
 
@@ -27,7 +27,13 @@ def each(f, items, workers=6):
 @intrinsic
 def fma(tc, a, b, c):
     """a * b + c rounded once, as OpenCV's kernels do it on this processor"""
-    return types.float32(types.float32, types.float32, types.float32), lambda cx, bd, sig, args: bd.fma(*args)
+    return a(a, a, a), lambda cx, bd, sig, args: bd.fma(*args)
+
+
+@intrinsic
+def away(tc, a):
+    """the nearest whole number; from half way, the one further from 0"""
+    return types.float32(types.float32), lambda cx, bd, sig, args: bd.call(bd.module.declare_intrinsic("llvm.round", [ir.FloatType()]), args)
 
 
 @intrinsic
@@ -132,9 +138,9 @@ def four(D, use, p, at, far, share):
                 d[k] = v; j[k] = c; last = d[3]
         k = 0; first = second = 0.; t = 0
         for z in range(4):
-            if j[z] >= 0 and f4(np.sqrt((float(p[j[z], 0]) - at[i, 0]) ** 2 + (float(p[j[z], 1]) - at[i, 1]) ** 2)) < far:
-                if k == 0: t = j[z]; first = float(f4(np.sqrt(d[z])))
-                elif k == 1: second = float(f4(np.sqrt(d[z])))
+            if j[z] >= 0 and f4(np.sqrt((f8(p[j[z], 0]) - at[i, 0]) ** 2 + (f8(p[j[z], 1]) - at[i, 1]) ** 2)) < far:
+                if k == 0: t = j[z]; first = f8(f4(np.sqrt(d[z])))
+                elif k == 1: second = f8(f4(np.sqrt(d[z])))
                 k += 1
         if k and (k < 2 or first < share * second): a[n] = i; b[n] = t; n += 1
     return a[:n], b[:n]
@@ -269,3 +275,148 @@ def through(Q, X, y, mx, my):
     """where the points (X[x], y[r, x]) of a strip lie in the picture: their places through Q, as cv2.remap wants them"""
     for r in range(y.shape[0]):
         for x in range(len(X)): z = Q[2, 0] * X[x] + Q[2, 1] * y[r, x] + Q[2, 2]; mx[r, x] = (Q[0, 0] * X[x] + Q[0, 1] * y[r, x] + Q[0, 2]) / z; my[r, x] = (Q[1, 0] * X[x] + Q[1, 1] * y[r, x] + Q[1, 2]) / z
+
+
+# --- cv2.findTransformECC -------------------------------------------------------------------------------------------
+# The same steps in the same order and rounding, but one walk over the picture per round in place of some forty.
+
+def vector(cx, bd, sig, args, k, V):
+    """a way to the vectors V in the array that is argument k"""
+    p = cx.make_array(sig.args[k])(cx, bd, args[k]).data; return lambda i: bd.bitcast(bd.gep(p, [i]), V.as_pointer())
+
+
+@intrinsic
+def dots(tc, a, i, b, j, step, n, out, o):
+    """out[o + k] += cv::Mat::dot of a[i:i + n] and b[j + k * step:][:n] for k of 0..3; float32, n a multiple of 16 and at most 8192: each in four rows of four lanes"""
+    def make(cx, bd, sig, args):
+        A, B, O = vector(cx, bd, sig, args, 0, V4), vector(cx, bd, sig, args, 2, V4), vector(cx, bd, sig, args, 6, ir.DoubleType()); R = [[cgutils.alloca_once_value(bd, ir.Constant(V4, [0.] * 4)) for _ in range(4)] for _ in range(4)]; fused = cgutils.insert_pure_function(bd.module, ir.FunctionType(V4, [V4, V4, V4]), "llvm.fma.v4f32")
+        with cgutils.for_range(bd, bd.sdiv(args[5], I64(16))) as lp:
+            for l in range(4):
+                at = bd.add(bd.mul(lp.index, I64(16)), I64(4 * l)); x = bd.load(A(bd.add(args[1], at)), align=4)
+                for k in range(4): y = bd.load(B(bd.add(bd.add(args[3], at), bd.mul(args[4], I64(k)))), align=4); bd.store(bd.call(fused, [x, y, bd.load(R[k][l])]), R[k][l])
+        for k in range(4): r = [bd.load(q) for q in R[k]]; v = bd.fadd(bd.fadd(bd.fadd(r[1], r[2]), r[3]), r[0]); e = [bd.extract_element(v, I32(q)) for q in range(4)]; q = O(bd.add(args[7], I64(k))); bd.store(bd.fadd(bd.load(q), bd.fpext(bd.fadd(bd.fadd(e[0], e[1]), bd.fadd(e[2], e[3])), ir.DoubleType())), q)
+        return cx.get_dummy_value()
+    return types.void(a, types.int64, b, types.int64, types.int64, types.int64, out, types.int64), make
+
+
+@intrinsic
+def squares(tc, a, i, n):
+    """the sum of a[i:i + n] ** 2 in double, n a multiple of 16"""
+    def make(cx, bd, sig, args):
+        D = ir.VectorType(ir.DoubleType(), 4); A = vector(cx, bd, sig, args, 0, V4); R = [cgutils.alloca_once_value(bd, ir.Constant(D, [0.] * 4)) for _ in range(4)]
+        with cgutils.for_range(bd, bd.sdiv(args[2], I64(16))) as lp:
+            for k, r in enumerate(R): v = bd.fpext(bd.load(A(bd.add(args[1], bd.add(bd.mul(lp.index, I64(16)), I64(4 * k)))), align=4), D); bd.store(bd.fadd(bd.load(r), bd.fmul(v, v)), r)
+        r = [bd.load(q) for q in R]; v = bd.fadd(bd.fadd(r[0], r[1]), bd.fadd(r[2], r[3])); e = [bd.extract_element(v, I32(k)) for k in range(4)]; return bd.fadd(bd.fadd(e[0], e[1]), bd.fadd(e[2], e[3]))
+    return types.float64(a, types.int64, types.int64), make
+
+
+@intrinsic
+def blend(tc, a, j, l, s, t, out, x):
+    """four numbers per place: out[x:x + 4] = those at a[j:], a[j + 4:] and, one row down, a[l:], a[l + 4:], mixed by s along and t across"""
+    def make(cx, bd, sig, args):
+        A, O = vector(cx, bd, sig, args, 0, V4), vector(cx, bd, sig, args, 5, V4); fused = cgutils.insert_pure_function(bd.module, ir.FunctionType(V4, [V4, V4, V4]), "llvm.fma.v4f32"); wide = lambda v: bd.shuffle_vector(bd.insert_element(ir.Constant(V4, ir.Undefined), v, I32(0)), ir.Constant(V4, ir.Undefined), ir.Constant(ir.VectorType(I32, 4), [0] * 4))
+        mix = lambda u, v, w: bd.call(fused, [w, bd.fsub(v, u), u]); at = lambda i, k: bd.load(A(bd.add(i, I64(k))), align=4); s, t = wide(args[3]), wide(args[4]); bd.store(mix(mix(at(args[1], 0), at(args[1], 4), s), mix(at(args[2], 0), at(args[2], 4), s), t), O(args[6]), align=4); return cx.get_dummy_value()
+    return types.void(a, types.int64, types.int64, types.float32, types.float32, out, types.int64), make
+
+
+@njit(**FAST)
+def inverse(A):
+    """cv2.invert of float32 [8, 8]: zeros where there is none"""
+    A = A.copy(); m = len(A); b = np.zeros((m, m), f4)
+    for i in range(m): b[i, i] = 1
+    for i in range(m):
+        k = i
+        for j in range(i + 1, m):
+            if abs(A[j, i]) > abs(A[k, i]): k = j
+        if not abs(A[k, i]) >= f4(1.1920929e-06): return np.zeros((m, m), f4)
+        if k != i:
+            for j in range(m): A[i, j], A[k, j] = A[k, j], A[i, j]; b[i, j], b[k, j] = b[k, j], b[i, j]
+        d = f4(-1) / A[i, i]
+        for j in range(i + 1, m):
+            w = A[j, i] * d
+            for k in range(i + 1, m): A[j, k] = fma(w, A[i, k], A[j, k])
+            for k in range(m): b[j, k] = fma(w, b[i, k], b[j, k])
+    for i in range(m - 1, -1, -1):
+        for j in range(m):
+            s = b[i, j]
+            for k in range(i + 1, m): s = fma(-A[i, k], b[k, j], s)
+            b[i, j] = s / A[i, i]
+    return b
+
+
+@njit(**FAST)
+def eight(a, b):
+    """cv::Mat::dot of eight numbers"""
+    u, v, w, z = fma(f4(a[4]), b[4], f4(a[0]) * b[0]), fma(f4(a[5]), b[5], f4(a[1]) * b[1]), fma(f4(a[6]), b[6], f4(a[2]) * b[2]), fma(f4(a[7]), b[7], f4(a[3]) * b[3]); return f8((u + v) + (w + z))
+
+
+@njit(**FAST)
+def climb(T, I, K, M, count, eps):
+    """T [H, W]: the template; I [H + 3, W + 3, 4]: the picture, its slopes along and across and nothing, K [H + 3, W + 3]: where it counts, both in a black frame, two wide above and on the left (place 0 stands for all that lies outside); M is changed in place. The correlation, or nan where OpenCV gives up"""
+    H, W = T.shape; n = H * W; i_, k_, t_ = I.ravel(), K.ravel(), T.ravel(); iw, tz, on = np.empty(n, f4), np.empty(n, f4), np.empty(n, u1); G = np.empty((H, 3, W), f4); X, sx, sy, gx, gy = np.empty(W, f4), np.empty(W, f4), np.empty(W, f4), np.empty(W, f4), np.empty(W, f4)
+    J, E = np.zeros((13, W), f4), np.empty((8, 8), f4); hess, corr, pe = np.zeros((8, 14)), np.zeros(4), np.zeros(8); at, to = np.empty(W, i4), np.empty(W, i4); four_ = np.empty(4 * W, f4); zero, one, w1, h1, wide = f4(0), f4(1), f4(W), f4(H), i4(W + 3); rho, last = -1., -eps; back = np.array([0, 3, 6, 1, 4, 7, 2, 5])
+    for x in range(W): X[x] = x
+    def slopes(y):
+        """the eight ways to move, row y: how each changes the picture"""
+        a, b, q = G[y, 0], G[y, 1], G[y, 2]; Y = f4(y)
+        for x in range(W): J[0, x] = a[x] * X[x]; J[1, x] = b[x] * X[x]; J[2, x] = q[x] * X[x]
+        for x in range(W): J[3, x] = a[x] * Y; J[4, x] = b[x] * Y; J[5, x] = q[x] * Y
+        for x in range(W): J[6, x] = a[x]; J[7, x] = b[x]
+    for _ in range(count):
+        if not abs(rho - last) >= eps: break
+        a, b, c, d, e, f, p, q, r = M[0, 0], M[0, 1], M[0, 2], M[1, 0], M[1, 1], M[1, 2], M[2, 0], M[2, 1], M[2, 2]
+        for y in range(H):
+            Y = f4(y); ya, yd, yp, y1, yb, ye = fma(b, Y, c), fma(e, Y, f), fma(q, Y, r), fma(q, Y, one), Y * -b, Y * -e; o = y * W; w, g0, g1, g2 = iw[o:o + W], G[y, 0], G[y, 1], G[y, 2]
+            for x in range(W): z = fma(p, X[x], yp); u, v = fma(a, X[x], ya), fma(d, X[x], yd); sx[x] = u / z; sy[x] = v / z; z = one / z; gx[x] = away(u * z); gy[x] = away(v * z)      # where it counts is a picture of whole numbers, which OpenCV cuts by other rules
+            for x in range(W): to[x] = i4(i4(i4(gy[x]) + i4(2)) * wide) + i4(i4(gx[x]) + i4(2)) if (gx[x] >= zero) & (gx[x] < w1) & (gy[x] >= zero) & (gy[x] < h1) else i4(0)
+            for x in range(W): u, v = np.floor(sx[x]), np.floor(sy[x]); at[x] = i4(i4(i4(v) + i4(2)) * wide) + i4(i4(u) + i4(2)) if (u >= -one) & (u < w1) & (v >= -one) & (v < h1) else i4(0)
+            for x in range(W): sx[x] -= np.floor(sx[x]); sy[x] -= np.floor(sy[x])
+            for x in range(W): sx[x] = sx[x] if at[x] else zero
+            for x in range(W): sy[x] = sy[x] if at[x] else zero
+            for x in range(W): j = i8(at[x]); blend(i_, 4 * j, 4 * (j + wide), sx[x], sy[x], four_, 4 * x)
+            for x in range(W): w[x] = four_[4 * x]; gx[x] = four_[4 * x + 1]; gy[x] = four_[4 * x + 2]
+            for x in range(W): on[o + x] = k_[i8(to[x])]
+            for x in range(W): z = fma(X[x], p, y1); u, v = (fma(X[x], -a, yb) - c) / z, (fma(X[x], -d, ye) - f) / z; k, l = gx[x] / z, gy[x] / z; g0[x] = k; g1[x] = l; g2[x] = u * k + v * l
+        s0 = s1 = q0 = q1 = 0.; m = 0
+        for i in range(n):
+            if on[i]: u, v = f8(iw[i]), f8(t_[i]); s0 += u; q0 += u * u; s1 += v; q1 += v * v; m += 1
+        z = 1 / m if m else 0.; m0, m1 = s0 * z, s1 * z; v0, v1 = np.sqrt(max(fma(q0, z, -(m0 * m0)), 0.)), np.sqrt(max(fma(q1, z, -(m1 * m1)), 0.)); n0, n1 = np.sqrt(m * (v0 * v0)), np.sqrt(m * (v1 * v1)); c0, c1 = f4(m0), f4(m1)
+        for i in range(n): iw[i] = iw[i] - c0 if on[i] else iw[i]; tz[i] = t_[i] - c1 if on[i] else zero
+        hess[:] = 0; corr[:] = 0; h_, j_ = hess.ravel(), J.ravel()
+        for i in range(0, n, 8192): dots(tz, i, iw, i, 0, min(8192, n - i), corr, 0)
+        for y in range(H):
+            slopes(y); J[8] = iw[y * W:y * W + W]; J[9] = tz[y * W:y * W + W]
+            for i in range(8):
+                hess[i, i] += squares(j_, i * W, W)
+                for j in range(i + 1, 10, 4): dots(j_, i * W, j_, j * W, W, W, h_, i * 14 + j)
+        for i in range(8):
+            hess[i, i] = np.sqrt(hess[i, i]) ** 2
+            for j in range(i, 8): E[i, j] = E[j, i] = hess[i, j]
+        V = inverse(E); last = rho; rho = corr[0] / (n0 * n1)
+        if np.isnan(rho): return np.nan
+        up = np.zeros(8, f4)
+        for i in range(8):
+            s = 0.
+            for j in range(8): s += f8(V[i, j]) * f8(f4(hess[j, 8]))
+            up[i] = s
+        s, z = eight(hess[:, 8], up), eight(hess[:, 9], up)
+        if not corr[0] - z > 0: return np.nan
+        k = f4((n0 * n0 - s) / (corr[0] - z)); pe[:] = 0
+        for i in range(n): tz[i] = fma(tz[i], k, -iw[i])
+        for y in range(H):
+            slopes(y)
+            for i in (0, 4): dots(tz, y * W, j_, i * W, W, W, pe, i)
+        for i in range(8):
+            s = 0.
+            for j in range(8): s += f8(V[i, j]) * f8(f4(pe[j]))
+            M[back[i] // 3, back[i] % 3] += f4(s)
+    return rho
+
+
+def ecc(T, I, M, count, eps, mask=None):
+    """cv2.findTransformECC(template, I, M, MOTION_HOMOGRAPHY, (EPS | COUNT, count, eps), mask, 5) for float32 pictures a multiple of 16 wide; T: the template, already through cv2.GaussianBlur(template, (5, 5), 0).
+    (correlation, M), or None where OpenCV raises an error"""
+    H, W = I.shape; I = cv2.GaussianBlur(I, (5, 5), 0); k = np.float32([[-.5, 0, .5]]); x, y = cv2.filter2D(I, -1, k), cv2.filter2D(I, -1, k.T); K = np.zeros((H + 3, W + 3), "uint8"); J = np.zeros((H + 3, W + 3, 4), "float32"); K[2:-1, 2:-1] = 1
+    if mask is not None: K[2:-1, 2:-1] = np.rint(cv2.GaussianBlur((mask > 0).astype("float32"), (5, 5), 0) * f4(.5 / .95)); on = K[2:-1, 2:-1].astype("float32"); x *= on; y *= on
+    for c, z in enumerate((I, x, y)): J[2:-1, 2:-1, c] = z
+    M = np.array(M, "float32"); r = climb(T, J, K, M, count, eps); return None if np.isnan(r) else (r, M)

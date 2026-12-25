@@ -340,7 +340,7 @@ def unslip(G, M, c, t, half, hw, reach=.16, rounds=2):
         good = np.argsort(-R[:, 2])[:max(10, len(M) // 2)]; clean = middle(good[::max(1, len(good) // 60)]); ref = blocks(clean)
         if r == 0: moved = np.abs(R[:, 1]) * k
     # frames that still fit badly are seen from another angle: a full perspective fit, begun from several frets
-    clean = cv2.GaussianBlur(clean, (0, 0), 1.0); score = np.array([fit(i, M[i] @ A, ref) for i in range(len(M))])
+    soft = lambda s: cv2.GaussianBlur(cv2.GaussianBlur(s, (0, 0), 1.0), (5, 5), 0); clean = soft(clean); score = np.array([fit(i, M[i] @ A, ref) for i in range(len(M))])
     def again(i):
         top, keep = score[i], None
         for b in (0, -40, -20, 20, 40):
@@ -348,9 +348,9 @@ def unslip(G, M, c, t, half, hw, reach=.16, rounds=2):
                 H = np.float32([[1, 0, b], [lean, 1, -lean * L / 2], [0, 0, 1]])
                 # fit in picture space: cut with the current guess, refine, cut again
                 for _ in range(2):
-                    try: _, D = cv2.findTransformECC(clean, cut(i, M[i] @ A @ H.astype("float64")), np.eye(3, dtype="float32"), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 25, 1e-4), None, 5)
-                    except cv2.error: break
-                    H = H @ D; H = H / H[2, 2]
+                    D = follow.ecc(clean, cut(i, M[i] @ A @ H.astype("float64")), np.eye(3), 25, 1e-4)
+                    if D is None: break
+                    H = H @ D[1]; H = H / H[2, 2]
                 if not (.75 < H[0, 0] < 1.3 and abs(H[1, 0]) < .08 and abs(H[2, 0]) * L < .35 and .6 < H[1, 1] < 1.6): continue
                 q = fit(i, M[i] @ A @ H.astype("float64"), ref)
                 if q > top + .04: top, keep = q, H.astype("float64")
@@ -363,11 +363,11 @@ def unslip(G, M, c, t, half, hw, reach=.16, rounds=2):
     for i in sorted(np.flatnonzero(~sure), key=lambda i: far[i]):
         for j in (i - 1, i + 1):
             if not (0 <= j < len(M) and sure[j]): continue
-            H = np.eye(3); like = cv2.GaussianBlur(cut(j, M[j] @ A), (0, 0), 1.0)
+            H = np.eye(3); like = soft(cut(j, M[j] @ A))
             for _ in range(3):
-                try: _, D = cv2.findTransformECC(like, cut(i, M[j] @ A @ H), np.eye(3, dtype="float32"), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-4), None, 5)
-                except cv2.error: break
-                H = H @ D; H = H / H[2, 2]
+                D = follow.ecc(like, cut(i, M[j] @ A @ H), np.eye(3), 40, 1e-4)
+                if D is None: break
+                H = H @ D[1]; H = H / H[2, 2]
             if abs(H[0, 2]) > 40 or not .8 < H[0, 0] < 1.25: continue
             q = fit(i, M[j] @ A @ H, ref)
             if q > score[i] + .02: M[i] = M[j] @ A @ H @ np.linalg.inv(A); score[i] = max(q, score[i]); sure[i] = True
