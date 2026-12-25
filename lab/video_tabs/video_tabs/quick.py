@@ -167,22 +167,25 @@ def packed(g):
 
 @fused
 def cut(Q, A, s):
-    """s = cv2.warpAffine(g, A, .., INTER_LINEAR | WARP_INVERSE_MAP) for Q = packed(g), in whole numbers but kept as float32"""
-    W, L = s.shape; st = Q.shape[1]; h, w = Q.shape[0] - 2 * RIM, st - 2 * RIM; F = Q.ravel(); (a, b, c), (d, e, f) = A; X = np.arange(L).astype(f4); at, look, u, v = np.empty(L, np.uint32), np.empty(L, np.uint32), np.empty(L, f4), np.empty(L, f4); low = np.uint32(255)
+    """s = cv2.warpAffine(g, A, .., INTER_LINEAR | WARP_INVERSE_MAP) for Q = packed(g), in whole numbers but kept as float32. Returns the columns from which and up to which the picture reaches: the rest is black"""
+    W, L = s.shape; h, w = Q.shape[0] - 2 * RIM, Q.shape[1] - 2 * RIM; F = Q.ravel(); (a, b, c), (d, e, f) = A; X = np.arange(L).astype(f4); at, look, u, v = np.empty(L, np.uint32), np.empty(L, np.uint32), np.empty(L, f4), np.empty(L, f4); low = np.uint32(255); st, first = f4(Q.shape[1]), f4(RIM * Q.shape[1] + RIM); left, right = L, 0
     for y in range(W):
         p, q = b * f4(y) + c, e * f4(y) + f; o = s[y]; lo, hi = 0., np.float64(L)
         for m, k, end in ((a, np.float64(p), w), (d, np.float64(q), h)):   # the stretch of this row that lies in the picture; the rim forgives a pixel or two
             if m == 0: hi = hi if -1 <= k < end else -9.
             else: r, t = (-1 - k) / m, (end - k) / m; lo = max(lo, min(r, t, 1e9)); hi = min(hi, max(r, t, -1e9))
-        i, j = max(0, int(np.floor(lo)) - 1), min(L, int(np.ceil(hi)) + 1); n = max(0, j - i); o[:min(i, L)] = 0; o[min(i, L) + n:] = 0; Xi, O = X[i:i + n], o[i:i + n]
-        for x in range(n): sx, sy = a * Xi[x] + p, d * Xi[x] + q; ix, iy = np.floor(sx), np.floor(sy); u[x] = sx - ix; v[x] = sy - iy; at[x] = np.uint32((np.int32(iy) + RIM) * np.int32(st) + np.int32(ix) + RIM)
+        i, j = max(0, int(np.floor(lo)) - 1), min(L, int(np.ceil(hi)) + 1)
+        if j <= i: o[:] = 0; continue
+        n = j - i; left = min(left, i); right = max(right, j); o[:i] = 0; o[j:] = 0; Xi, O = X[i:j], o[i:j]
+        for x in range(n): sx, sy = a * Xi[x] + p, d * Xi[x] + q; ix, iy = np.floor(sx), np.floor(sy); u[x] = sx - ix; v[x] = sy - iy; at[x] = np.uint32(np.int32(iy * st + ix + first))      # the place of a pixel: exact up to 16 million of them
         for x in range(max(L // 8 * 8 - i, 0), n):                       # OpenCV adds up the last few in another order
             z = np.float64(Xi[x]); sx = f4(f4(np.float64(a) * z + np.float64(f4(np.float64(b) * y))) + np.float64(c)); sy = f4(f4(np.float64(d) * z + np.float64(f4(np.float64(e) * y))) + np.float64(f))
-            ix, iy = np.floor(sx), np.floor(sy); u[x] = sx - ix; v[x] = sy - iy; at[x] = np.uint32((np.int32(iy) + RIM) * np.int32(st) + np.int32(ix) + RIM)
+            ix, iy = np.floor(sx), np.floor(sy); u[x] = sx - ix; v[x] = sy - iy; at[x] = np.uint32(np.int32(iy * st + ix + first))
         for x in range(n): look[x] = F[at[x]]
         for x in range(n):
             z = look[x]; g0, g1, g2, g3 = f4(np.int32(z & low)), f4(np.int32((z >> np.uint32(8)) & low)), f4(np.int32((z >> np.uint32(16)) & low)), f4(np.int32(z >> np.uint32(24)))
             t = g0 + u[x] * (g1 - g0); r = g2 + u[x] * (g3 - g2); O[x] = np.rint(t + v[x] * (r - t))
+    return left, right
 
 
 @fast
@@ -200,11 +203,11 @@ def mean31(p, o):
 
 
 @fast
-def crossed(s, best):
-    """how strongly each column of s is a line that crosses the whole strip: a ridge's height over how busy the row is around it, in all but the worst .3 of every third row (rows are blurred: every third says it all)"""
-    W, L = s.shape; k = int(.3 * (len(range(1, W, 3)) - 1)); low = np.full((k + 1, L), np.inf, f4); p, g, r = np.empty(L + 30, f4), np.empty(L, f4), np.empty(L, f4); m = p[15:15 + L]
+def crossed(s, i, j, best):
+    """how strongly each of the columns i..j of s (all others are black) is a line that crosses the whole strip: a ridge's height over how busy the row is around it, in all but the worst .3 of every third row (rows are blurred: every third says it all)"""
+    best[:] = 0; i, j = max(0, i - 34), min(s.shape[1], j + 34); W, L = len(s), j - i; k = int(.3 * (len(range(1, W, 3)) - 1)); low = np.full((k + 1, L), np.inf, f4); p, g, r = np.empty(L + 30, f4), np.empty(L, f4), np.empty(L, f4); m = p[15:15 + L]
     for y in range(1, W, 3):
-        A, B, C, D, E = s[abs(y - 2)], s[y - 1], s[y], s[y + 1 if y + 1 < W else 2 * W - 3 - y], s[y + 2 if y + 2 < W else 2 * W - 4 - y]
+        A, B, C, D, E = s[abs(y - 2)][i:j], s[y - 1][i:j], s[y][i:j], s[y + 1 if y + 1 < W else 2 * W - 3 - y][i:j], s[y + 2 if y + 2 < W else 2 * W - 4 - y][i:j]
         for x in range(L): m[x] = (A[x] + E[x] + f4(4) * (B[x] + D[x]) + f4(6) * C[x]) * f4(1 / 16)
         a, b, c, o = m[:L - 6], m[3:L - 3], m[6:], r[3:L - 3]
         for x in range(L - 6): o[x] = abs(f4(2) * b[x] - a[x] - c[x])
@@ -216,7 +219,9 @@ def crossed(s, best):
         for q in range(k + 1):                                           # the k + 1 smallest so far, in order
             o = low[q]
             for x in range(L): u, v = o[x], r[x]; f = u < v; o[x] = u if f else v; r[x] = v if f else u
-    best[:] = low[k]
+    best[i:j] = low[k]
+    if i > 0: best[i:i + 3] = 0                                         # a ridge at one end looks at the other end, which is not black
+    if j < s.shape[1]: best[j - 3:j] = 0
 
 
 @fast
@@ -233,7 +238,9 @@ def hunt(g, C, co, si, wide, offs, shears, half, L, W):
                     for ih in range(len(shears)):
                         n0, n1 = -u1 + shears[ih] * u0, u0 + shears[ih] * u1
                         A[0, 0], A[0, 1], A[0, 2], A[1, 0], A[1, 1], A[1, 2] = u0, n0 * 2 * hw / W, c0 - u0 * half - n0 * hw, u1, n1 * 2 * hw / W, c1 - u1 * half - n1 * hw
-                        cut(Q, A, s); crossed(s, b); K = peaks(b)
+                        i, j = cut(Q, A, s)
+                        if j <= i: continue
+                        crossed(s, i, j, b); K = peaks(b)
                         if len(K) > 45:
                             v = b[K]; v = kth(v, len(K), len(K) - 45); more = 45 - (b[K] > v).sum(); n = 0
                             for k in K:

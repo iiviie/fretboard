@@ -60,7 +60,7 @@ def warp(g, c, t, hw, half, W=48, step=1.0, shear=0.0):
 
 def bars(s):
     """How strongly each column is a line that crosses the whole strip."""
-    b = np.empty(s.shape[1], "float32"); quick.crossed(s.astype("float32"), b); return b
+    b = np.empty(s.shape[1], "float32"); quick.crossed(s.astype("float32"), 0, s.shape[1], b); return b
 
 
 def ladder(b, lo=5, hi=150, beat=0.0):
