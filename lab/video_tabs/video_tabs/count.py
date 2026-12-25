@@ -20,15 +20,20 @@ def bars(s, sign=0):
     keep = np.array(sorted(keep), int); return keep, g[keep], lean, bad
 
 
-def ladder(pic, top=6):
-    """[(how well the wires fit, law on the 1000-wide strip)]: ladders that differ by more than where counting starts"""
+@quick.once
+def ladders(pic):
     s = cv2.resize(pic, (1000, 96), interpolation=cv2.INTER_AREA); B = [bars(s, k) for k in (0, 1, -1)]; lean = B[0][2]; out = []
     for pk, w, l, bad in B: out += rungs(pk, w, bad) if len(pk) >= 6 else []
     keep = []
     for v, q, run in sorted(out, key=lambda o: -o[0]):
         f = lambda z: frets.inverse(z, np.linspace(*law(q, [run[0], run[1]]), 7))
         if not any(np.sign(q[1] - q[0]) == np.sign(o[1][1] - o[1][0]) and np.ptp(f(q) - f(o[1])) < .5 and abs(np.median(f(q) - f(o[1])) - round(np.median(f(q) - f(o[1])))) < .3 for o in keep): keep.append((v, q, run))
-    return keep[:top], lean, frets.edges(s, lean)
+    return keep, lean, frets.edges(s, lean)
+
+
+def ladder(pic, top=6):
+    """[(how well the wires fit, law on the 1000-wide strip)]: ladders that differ by more than where counting starts"""
+    keep, lean, ed = ladders(pic); return keep[:top], lean, ed
 
 
 def guesses(pr, keep=12, step=5):
@@ -98,7 +103,7 @@ def split(D, mark):
     same = mark[:, None] == mark[None]; ok = ~np.isnan(D); a, b = D[ok & same], D[ok & ~same]; return float((b.mean() - a.mean()) / (b.mean() + a.mean() + 3.)) if len(a) > 3 and len(b) > 3 else 0.
 
 
-LINES = [(a, b) for a in np.linspace(.26, .74, 13) for b in np.linspace(.26, .74, 13) if abs(a - b) < .25]
+LINES = [(a, b) for a in np.linspace(.26, .74, 13) for b in np.linspace(.26, .74, 13) if abs(a - b) < .25]; PAIR = (.08, .11, .14, .17, .2, .235, .27)      # where the line of dots may run, from end to end; how far the two of a pair stand from it
 
 
 def start(C, lo=.35, hi=.72):
@@ -106,20 +111,12 @@ def start(C, lo=.35, hi=.72):
     one colour; every cell seen speaks for or against a shift."""
     if len(C) < 5: return []
     D = alike(C)
-    B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); I = np.arange(len(n)); best = {}; see = np.clip((np.array([c[2] for c in C]) - NARROW[0]) / (NARROW[1] - NARROW[0]), .05, 1) if NARROW else np.ones(len(n))
+    B = np.stack([blobs(c, w, h) for _, c, w, h in C]); n = np.array([c[0] for c in C]); f = (n - n[0]) / max(1, n[-1] - n[0]); see = np.clip((np.array([c[2] for c in C]) - NARROW[0]) / (NARROW[1] - NARROW[0]), .05, 1) if NARROW else np.ones(len(n))
     wide = np.stack([cv2.dilate(B[:, s].astype("float32"), np.ones((1, 9))) for s in (0, 1)])                       # a little off the line is fine
-    for s in (0, 1):
-        stray = np.clip((B[:, s, int(.24 * CH):int(.76 * CH)].max(1) - .72) / .15, 0, 1) * STRAY; Z = wide[s]; g = lambda y: Z[I, np.clip((y * CH).astype(int), 0, CH - 1)]
-        for y0, y1 in LINES:
-            c = y0 + (y1 - y0) * f; one = g(c)
-            for d in (.08, .11, .14, .17, .2, .235, .27):
-                two = np.minimum(g(c - d), g(c + d)); top = np.sort(np.maximum(one, two))[-3]; k = np.clip(.68 / max(top, .3), 1, 1.6); A, P = (np.clip((v * k - lo) / (hi - lo), 0, 1) for v in (one, two))
-                on1, on2, off = 2 * A - 1 - .5 * np.maximum(P - .5, 0), 1.7 * (2 * P - 1) - .7 * np.maximum(A - .4, 0), .5 - 1.5 * np.maximum(np.maximum(A, .8 * P), stray)
-                for q in range(-n[0], 28 - n[-1]):                       # a rung or two may lie beyond the nut or the board's end
-                    m = n + q; t = TYPE[m]; z = float((see * np.where((m < 1) | (m > 24), -.4, np.where(t == 1, on1, np.where(t == 2, on2, off)))).sum() / see.sum() ** .5)
-                    if q not in best or z > best[q][0]: best[q] = (z, q, one, two)
+    stray = np.clip((B[:, :, int(.24 * CH):int(.76 * CH)].max(2).T - .72) / .15, 0, 1) * STRAY; best, at = quick.counted(wide, stray, f, see, n, np.array(LINES), np.array(PAIR), TYPE, lo, hi)      # a rung or two may lie beyond the nut or the board's end
+    def seen(s, l, d): y = LINES[l][0] + (LINES[l][1] - LINES[l][0]) * f; g = lambda y: wide[s, np.arange(len(n)), np.clip((y * CH).astype(int), 0, CH - 1)]; return g(y), np.minimum(g(y - PAIR[d]), g(y + PAIR[d]))
     def any_(q): m = n + q; k = (m >= 1) & (m <= 24); return split(D[np.ix_(k, k)], TYPE[m[k]] > 0)
-    return [(z, q, [(int(i), float(u), float(v)) for i, u, v in zip(n, a, b)], any_(q)) for z, q, a, b in sorted(best.values(), key=lambda o: -o[0])]
+    return [(float(best[i]), int(i - n[0]), [(int(j), float(u), float(v)) for j, u, v in zip(n, *seen(*at[i]))], any_(i - n[0])) for i in np.argsort(-best, kind="stable")]
 
 
 END = {19: -1.2, 20: -.6, 21: 0., 22: .5, 23: -.8, 24: .3}                   # where fingerboards end

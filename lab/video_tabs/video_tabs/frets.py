@@ -6,23 +6,32 @@ N = np.arange(0, 23)
 SLANTS = np.linspace(-1.2, 1.2, 25)
 
 
-def profile(strip, lean=False, sign=0):
-    """Crossbar strength per column, whatever way each bar leans, from the middle of the neck.
-    lean=True adds the lean itself as a line over x: seen at an angle, wires slant, and more so at one end.
-    sign: 1 only light bars, -1 only dark ones (a wire next to its own shadow is two bars)."""
+def crossings(strip, sign=0):
+    """(crossbar strength per column, whatever way each bar leans, from the middle of the neck, nan past the picture; how far it leans there). sign: as in profile"""
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32") if strip.ndim == 3 else strip.astype("float32")
     H, L = g.shape; lo, hi = int(H * .22), int(H * .78)
     best, at = quick.slants(g, lo, hi, SLANTS, sign >= 0, sign <= 0)     # a wire is lighter (or darker) than its surroundings all the way across
     seen = (g[lo:hi] <= 0).sum(0) <= np.ceil(np.float32(.1) * np.float32(hi - lo - 1))      # not black in more than a tenth of the rows: the straightened strip runs past the picture
     seen = cv2.erode(seen[None].astype("uint8"), np.ones((1, 13)))[0] > 0
     seen[:8] = seen[-8:] = False
-    best = best.astype(float); pr = np.where(seen, np.clip(best, 0, 1.0), np.nan)
-    if not lean: return pr
-    w = np.where(seen, np.clip(best, 0, 1), 0) ** 2; w[w < .06] = 0; x = np.arange(L); keep = w > 0
+    return np.where(seen, np.clip(best.astype(float), 0, 1.0), np.nan), at
+
+
+@quick.once
+def leaning(strip, sign):
+    """(crossings, the line over x that most strong bars lean along)"""
+    pr, at = crossings(strip, sign); w = np.nan_to_num(pr) ** 2; w[w < .06] = 0; x = np.arange(len(pr)); keep = w > 0
     for _ in range(6):                                                   # robust line: most strong bars are frets
         if keep.sum() < 8: return pr, (0.0, 0.0)
         a, b = np.polyfit(x[keep], at[keep], 1, w=np.sqrt(w[keep])); r = np.abs(at - (a * x + b)); keep = (w > 0) & (r < max(.12, np.median(r[keep]) * 2))
     return pr, (float(a), float(b))
+
+
+def profile(strip, lean=False, sign=0):
+    """Crossbar strength per column, whatever way each bar leans, from the middle of the neck.
+    lean=True adds the lean itself as a line over x: seen at an angle, wires slant, and more so at one end.
+    sign: 1 only light bars, -1 only dark ones (a wire next to its own shadow is two bars)."""
+    pr, line = leaning(strip, sign); return (pr.copy(), line) if lean else pr.copy()
 
 
 def law(p, n):
@@ -141,7 +150,8 @@ def laws(strip, top=8, reach=14, probe=None, free=None):
 
 # --- the flat fretboard: one equal cell per fret ------------------------------------------------------------------
 
-def edges(strip, lean, raw=None):
+@quick.once
+def edges(strip, lean):
     """Top and bottom of the neck across the strip, as lines over x: the rows where wires exist."""
     g = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY).astype("float32"); H, L = g.shape
     pr = np.nan_to_num(profile(strip)); pk = np.flatnonzero((pr >= np.roll(pr, 1)) & (pr > np.roll(pr, -1)) & (pr > .22)); Y = np.arange(H, dtype="float32")

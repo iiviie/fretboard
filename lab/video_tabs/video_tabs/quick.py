@@ -1,9 +1,15 @@
 """The inner loops of the search for fret wires, compiled (numba). Each says bit for bit what the numpy and OpenCV lines it replaced said: exp and test
 scripts were judged by those numbers, and a search that keeps the best of thousands turns on the last digit.
 What makes them fast is less work, not other work: most columns can be ruled out by counting, before anything is sorted or averaged exactly."""
+from functools import lru_cache
 import numpy as np
 from numba import njit
 f4 = np.float32; fast = njit(cache=True, nogil=True, error_model="numpy"); fused = njit(cache=True, nogil=True, error_model="numpy", fastmath={"contract"})      # fused: a * b + c rounded once, as OpenCV does it here
+
+
+def once(f):
+    """f(picture, ...) that knows its last few answers: one strip is asked about by every step that needs its wires, and again for every way to number it. The answers are shared: read them only"""
+    known = lru_cache(8)(lambda data, shape, kind, *a: f(np.frombuffer(data, kind).reshape(shape), *a)); return lambda pic, *a: known(pic.tobytes(), pic.shape, pic.dtype.str, *a)
 
 
 @fast
@@ -453,3 +459,36 @@ def unblinked(v):
                 if not np.isnan(v[h, j]): w[k] = v[h, j]; k += 1
             if k: out[i, j] = middle(w, k)
     return out
+
+
+# --- counting by the dots (count.start) -------------------------------------------------------------------------------
+
+@fast
+def spoken(one, two, k, lo, hi, stray, on1, on2, off):
+    """what every cell says for being a fret with one dot, with two, with none; in the precision of k"""
+    T = k.dtype.type if hasattr(k, "dtype") else type(k); lo_, span = T(lo), T(hi - lo)
+    for i in range(len(one)):
+        a, p = min(max((T(one[i]) * k - lo_) / span, T(0)), T(1)), min(max((T(two[i]) * k - lo_) / span, T(0)), T(1))
+        on1[i] = T(2) * a - T(1) - T(.5) * max(p - T(.5), T(0)); on2[i] = T(1.7) * (T(2) * p - T(1)) - T(.7) * max(a - T(.4), T(0)); off[i] = .5 - 1.5 * max(np.float64(max(a, T(.8) * p)), stray[i])
+
+
+@fast
+def counted(wide, stray, f, see, n, lines, sides, kind, lo, hi):
+    """every way to count the cells n (their places f along the ladder, 0..1; how much each can be trusted: see) by dots on a line: per shift from -n[0] on the best score, and (light or dark, line, distance of a pair) that gave it.
+    wide [2, cells, rows]: how dot-like, light and dark; stray [2, cells]: a clear dot beside the line; kind: how many dots each fret wears"""
+    m, H = len(n), wide.shape[2]; Q = 28 - n[-1] + n[0]; best = np.full(max(Q, 0), -np.inf); at = np.zeros((max(Q, 0), 3), np.int64); one, two, both = np.empty(m, f4), np.empty(m, f4), np.empty(m, f4); on1, on2, off, v = np.empty(m), np.empty(m), np.empty(m), np.empty(m); root = summed(see, m) ** .5
+    row = lambda y: min(max(int(y * H), 0), H - 1)
+    for s in range(2):
+        for l in range(len(lines)):
+            y0, y1 = lines[l]
+            for i in range(m): one[i] = wide[s, i, row(y0 + (y1 - y0) * f[i])]
+            for j in range(len(sides)):
+                for i in range(m): c = y0 + (y1 - y0) * f[i]; two[i] = min(wide[s, i, row(c - sides[j])], wide[s, i, row(c + sides[j])]); both[i] = max(one[i], two[i])
+                top = kth(both, m, m - 3)
+                if top < f4(.3): spoken(one, two, 1.6, lo, hi, stray[s], on1, on2, off)
+                else: spoken(one, two, min(max(f4(.68) / top, f4(1)), f4(1.6)), lo, hi, stray[s], on1, on2, off)
+                for q in range(Q):
+                    for i in range(m): z = n[i] - n[0] + q; v[i] = see[i] * (-.4 if z < 1 or z > 24 else on1[i] if kind[z] == 1 else on2[i] if kind[z] == 2 else off[i])
+                    z = summed(v, m) / root
+                    if z > best[q]: best[q] = z; at[q] = (s, l, j)
+    return best, at
