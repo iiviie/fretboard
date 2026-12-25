@@ -513,10 +513,12 @@ def ways(L, r, c, scl, room, hist):
         up, at, low = L[r + i - 1], L[r + i], L[r + i + 1]
         for j in range(a, b + 1): k = n + j - a; X[k] = at[c + j + 1] - at[c + j - 1]; Y[k] = up[c + j] - low[c + j]; W[k] = f4(i * i + j * j) * s
         n += b - a + 1
-    polar(X, Y, W, n, m, O, E)
-    for k in range(n):
-        z = int(np.rint(f4(.1) * O[k])); z = z - 36 if z >= 36 else z
-        t[z + 2] = t[z + 2] + E[k] * m[k] if k < n // 4 * 4 else fma(E[k], m[k], t[z + 2])
+    polar(X, Y, W, n, m, O, E); k4 = n // 4 * 4; z = np.empty(n, i4)
+    for k in range(n): z[k] = i4(np.rint(f4(.1) * O[k]))
+    for k in range(n): z[k] = z[k] - i4(34) if z[k] >= i4(36) else z[k] + i4(2)
+    for k in range(k4): W[k] = E[k] * m[k]
+    for k in range(k4): t[z[k]] += W[k]
+    for k in range(k4, n): t[z[k]] = fma(E[k], m[k], t[z[k]])
     t[0], t[1], t[38], t[39] = t[36], t[37], t[2], t[3]
     for i in range(36): hist[i] = fma(t[i] + t[i + 4], f4(1 / 16), fma(t[i + 1] + t[i + 3], f4(4 / 16), t[i + 2] * f4(6 / 16)))
 
