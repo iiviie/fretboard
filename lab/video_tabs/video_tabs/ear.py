@@ -28,6 +28,7 @@ def fbank(nfft):
 def resample(y, sr, to):
     """mono sound at another rate, to the bit what librosa.resample makes of it: librosa itself takes a second to import"""
     y = np.asarray(y, "float32")
+    if not np.isfinite(y).all(): raise ValueError("the sound has samples that are not numbers")
     if sr == to: return y
     import soxr; n = int(np.ceil(len(y) * (float(to) / sr))); y = soxr.resample(y, sr, to, "soxr_hq")[:n]; return np.pad(y, (0, n - len(y)))
 
@@ -56,13 +57,13 @@ class Chip:
     """an ear's ONNX file played by PyTorch on a Mac's graphics chip, with onnxruntime's two calls. The same to 1e-5; onnxruntime wanted two and a half seconds of the processor for each ear on a reel"""
     def __init__(s, path):
         import onnx, torch; from onnx.helper import get_attribute_value as get; from onnx.numpy_helper import to_array
-        g = onnx.load(path).graph; s.out = g.output; s.W = {i.name: torch.from_numpy(to_array(i).copy()).to("mps") for i in g.initializer}; s.g = [(n.op_type, list(n.input), n.output[0], {a.name: get(a) for a in n.attribute}) for n in g.node]; s.at = {o: int(to_array(a["value"])) for t, _, o, a in s.g if t == "Constant" and not a["value"].dims}
+        g = onnx.load(path).graph; s.out = g.output; s.W = {i.name: torch.from_numpy(to_array(i).copy()).to("mps") for i in g.initializer}; s.g = [(n.op_type, list(n.input), n.output[0], {a.name: get(a) for a in n.attribute}) for n in g.node]; s.at = {o: int(to_array(a["value"])) for t, _, o, a in s.g if t == "Constant" and not a["value"].dims}; s.last = {n: j for j, (_, i, _, _) in enumerate(s.g) for n in i}
     def get_outputs(s): return s.out
     def run(s, _, x):
         import torch, torch.nn.functional as F
         V = {**s.W, **{k: torch.from_numpy(v).to("mps") for k, v in x.items()}}
         with torch.no_grad():
-            for t, i, o, a in s.g:
+            for j, (t, i, o, a) in enumerate(s.g):
                 if t == "Conv": V[o] = F.conv2d(V[i[0]], V[i[1]], V[i[2]] if len(i) > 2 else None, a["strides"], a["pads"][:2], a["dilations"], a["group"])
                 elif t == "Relu": V[o] = V[i[0]].relu()
                 elif t == "Add": V[o] = V[i[0]] + V[i[1]]
@@ -70,6 +71,8 @@ class Chip:
                 elif t == "Gather": V[o] = V[i[0]].select(a["axis"], s.at[i[1]])
                 elif t == "Sigmoid": V[o] = V[i[0]].sigmoid()
                 elif t != "Constant": raise NotImplementedError(t)
+                for n in set(i):
+                    if s.last[n] == j: V.pop(n, None)                      # not needed any more: a window takes a sixth of the memory
         return [V[o.name].cpu().numpy() for o in s.out]
 
 

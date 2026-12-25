@@ -37,7 +37,13 @@ def verdict(a, b):
     x, y = ([n for _, ns in q["heard"] for n in ns] for q in (a, b)); key = lambda n: (round(float(n["t"]), 4), int(n["midi"]), n["how"], n.get("peak")); same = len(x) == len(y) and [key(n) for n in x] == [key(n) for n in y]; far = lambda k: max((np.abs(np.asarray(m[k], float) - np.asarray(n[k], float)).max() for m, n in zip(x, y) if m.get(k) is not None and n.get(k) is not None), default=0.)
     if same: o.append("%d notes, all the same" % len(x) + (" to the bit" if all(set(m) == set(n) and all(np.array_equal(m[k], n[k]) for k in m) for m, n in zip(x, y)) else ": conf within %.1g, end within %.1g s, string sound within %.1g, likeliest string changed for %d" % (far("conf"), far("off"), far("voice"), sum(m.get("voice") is not None and int(np.argmax(m["voice"])) != int(np.argmax(n["voice"])) for m, n in zip(x, y)))))
     else: A, B = {key(n) for n in x}, {key(n) for n in y}; o.append("DIFFERENT: %d notes, were %d; only before: %s; only now: %s" % (len(y), len(x), sorted(A - B, key=str)[:6], sorted(B - A, key=str)[:6]))
-    o.append("expects %s" % ("the same" if a["sure"] == b["sure"] else f"{b['sure']}, was {a['sure']}")); d = {k: float(np.abs(np.asarray(p[k], float) - np.asarray(q[k], float)).max()) if np.shape(p[k]) == np.shape(q[k]) else 9. for p, q in zip(a["maps"], b["maps"]) for k in p if k in q}; w = max(d, key=d.get, default=None)
+    o.append("expects %s" % ("the same" if a["sure"] == b["sure"] else f"{b['sure']}, was {a['sure']}")); d = {} if len(a["maps"]) == len(b["maps"]) else {"how many": 9.}
+    for p, q in zip(a["maps"], b["maps"]):
+        for k in p.keys() | q.keys():
+            if k not in p or k not in q or np.shape(p[k]) != np.shape(q[k]): e = 9.
+            else: u, v = np.asarray(p[k], float), np.asarray(q[k], float); e = 0. if np.array_equal(u, v, equal_nan=True) else float(np.abs(u - v).max())
+            d[k] = max(d.get(k, 0.), e if np.isfinite(e) else 9.)
+    w = max(d, key=d.get, default=None)
     o.append("maps equal to the bit" if not d or not d[w] else "maps within %.1g (%s)" % (d[w], w)); return "; ".join(o)
 
 

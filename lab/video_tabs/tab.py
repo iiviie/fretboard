@@ -20,7 +20,10 @@ def isolate(video, out):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-ar", "44100", "-ac", "2", str(wav)], check=True)
     if not g.exists():
         with subprocess.Popen([str(RS / "target/release/htdemucs-rs"), "separate", "-n", "megaguitar", "--weights", str(RS / "weights"), "-o", str(out / "sep"), "-q", "--mega-chunk-size", "441000", str(wav)], stdout=subprocess.DEVNULL) as p:
-            if BIG: ears.ready(BIG, str(TAB) if TAB.exists() else None)                                                    # it works on the graphics chip alone: time to read the listeners from the disk
+            try:
+                if BIG: ears.ready(BIG, str(TAB) if TAB.exists() else None)  # it works on the graphics chip alone: time to read the listeners from the disk
+                p.wait()
+            except BaseException: p.kill(); raise
         if p.returncode: raise subprocess.CalledProcessError(p.returncode, p.args)
         found = sorted((out / "sep").rglob("guitar.wav")); g = found[0]
     return g
@@ -47,8 +50,10 @@ def both(video, guitar, at_once=1):
     took = {}
     def clock(k, f, *x):
         z = time.time(); r = f(*x); took[k] = round(time.time() - z, 1); return r
-    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as ex:
-        z = time.time(); eyes = ex.submit(see, video, at_once); eyes.add_done_callback(lambda _: took.update(video=round(time.time() - z, 1))); heard = clock("pitch", hear, clock("split", guitar))
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn"), initializer=watch.leash) as ex:
+        z = time.time(); eyes = ex.submit(see, video, at_once); eyes.add_done_callback(lambda _: took.update(video=round(time.time() - z, 1)))
+        try: heard = clock("pitch", hear, clock("split", guitar))
+        except BaseException: [p.kill() for p in list(ex._processes.values())]; raise                                        # nobody waits for the picture any more
         try: seen = eyes.result()
         except Exception as e: seen = 0, [], [f"{type(e).__name__}: {e}"]
     return heard, seen, took

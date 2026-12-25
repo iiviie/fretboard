@@ -49,6 +49,12 @@ def height(w):
     return s
 
 
+@fused
+def mix(s, a, b, X, by, f_):
+    """a row moved sideways, rounded once as OpenCV does"""
+    for x in range(len(s)): s[x] = a[x] + ((X[x] + by) - (X[x] + f_)) * (b[x] - a[x])
+
+
 @fast
 def slants(g, lo, hi, S, light, dark, floor):
     """(how clearly a bar crosses rows lo..hi of g at each column, by the best of the slants S; that slant). g: float32 [H, L].
@@ -60,7 +66,7 @@ def slants(g, lo, hi, S, light, dark, floor):
         busy[:] = 0
         for r in range(n):
             by = f4(np.float64(f4(sh)) * (r + lo) + np.float64(f4(-sh * H / 2))); f = int(np.floor(by)); a, b = G[r, P + f:P + f + L], G[r, P + f + 1:P + f + 1 + L]; f_ = f4(f)
-            for x in range(L): s[x] = a[x] + ((X[x] + by) - (X[x] + f_)) * (b[x] - a[x])
+            mix(s, a, b, X, by, f_)
             for x in range(L // 8 * 8, L):                               # OpenCV adds up the last few in another order
                 q = (X[x] + f4(sh) * f4(r + lo)) + f4(-sh * H / 2); i = int(np.floor(q)); s[x] = G[r, P + i] + (q - f4(i)) * (G[r, P + i + 1] - G[r, P + i])
             o = D[r]; a, b, c, d = s[:L - 6], s[3:L - 3], s[6:], o[3:L - 3]

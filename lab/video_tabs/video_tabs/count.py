@@ -22,7 +22,7 @@ def bars(s, sign=0):
 
 
 @quick.once
-def ladders(pic):
+def ladders(pic, *settings):
     s = cv2.resize(pic, (1000, 96), interpolation=cv2.INTER_AREA); B = [bars(s, k) for k in (0, 1, -1)]; lean = B[0][2]
     with ThreadPoolExecutor(3) as ex: out = [o for r in ex.map(lambda b: rungs(b[0], b[1], b[3]) if len(b[0]) >= 6 else [], B) for o in r]
     keep = []
@@ -34,7 +34,7 @@ def ladders(pic):
 
 def ladder(pic, top=6):
     """[(how well the wires fit, law on the 1000-wide strip)]: ladders that differ by more than where counting starts"""
-    keep, lean, ed = ladders(pic); return keep[:top], lean, ed
+    keep, lean, ed = ladders(pic, DENSE, tuple(STEEP)); return keep[:top], lean, ed
 
 
 def guesses(pr, keep=12, step=5):

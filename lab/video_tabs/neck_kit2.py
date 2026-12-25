@@ -1,7 +1,7 @@
 """Second kind of sheet: two whole frames with lettered wires, then the sharp neck in two halves, enlarged.   python neck_kit2.py ID...
 Letters come from count.bars on the sharp picture, so they sit where the numbering looks. Also writes the sharp picture itself."""
 import sys, json, pickle, cv2, numpy as np, warnings; warnings.simplefilter("ignore")
-from video_tabs import watch, count, sharp; from video_tabs.notes import DATA
+from video_tabs import follow, watch, count, sharp; from video_tabs.notes import DATA
 from neck_kit import to_frame, name
 O = DATA / "necks"; O.mkdir(exist_ok=True); W0 = 1800
 
@@ -32,7 +32,7 @@ def sheet(F, d, w, lean):
 
 
 def one(k):
-    cv2.setNumThreads(1)
+    follow.threads(1)
     try:
         F = watch.frames(DATA / f"reels/{k}.mp4"); y0, y1, x0, x1 = watch.picture_box(F); F = F[:, y0:y1, x0:x1]; o = []
         for c, (idx, d) in enumerate(pickle.load(open(DATA / f"seen/{k}.pkl", "rb"))[1]):

@@ -18,12 +18,12 @@ def both(raw,idx):
 
 
 def reel(k):
-    r,c=k.rsplit("_",1); idx=np.asarray(pickle.load(open(DATA/f"seen3/{r}.pkl","rb"))[1][int(c)][0])[:MOST]; F=watch.frames(DATA/f"reels/{r}.mp4"); y0,y1,x0,x1=watch.picture_box(F); return idx,None,*both(F[:,y0:y1,x0:x1],idx)
+    r,c=k.rsplit("_",1); idx=np.asarray(pickle.load(open(DATA/f"seen3/{r}.pkl","rb"))[1][int(c)][0])[:MOST]; F=watch.frames(DATA/f"reels/{r}.mp4",most=0); y0,y1,x0,x1=watch.picture_box(F); return idx,None,*both(F[:,y0:y1,x0:x1],idx)
 
 
 def lesson(k):
     import guifir_tab as g; from guifir import video; from video_tabs import boardnet as bn; w=g.eye_for(k); find._net[w]=find._net.get(w) or bn.load(w); find._net["n"]=find._net[w]                # weights that never saw this clip's channel
-    F=watch.frames(video(k)); y0,y1,x0,x1=watch.picture_box(F); idx=views.cameras(F[:,y0:y1,x0:x1])[0][:MOST]; return idx,dict(x0=int(x0),y0=int(y0),width=int(F.shape[2])),*both(F[:,y0:y1,x0:x1],idx)
+    F=watch.frames(video(k),most=0); y0,y1,x0,x1=watch.picture_box(F); idx=views.cameras(F[:,y0:y1,x0:x1])[0][:MOST]; return idx,dict(x0=int(x0),y0=int(y0),width=int(F.shape[2])),*both(F[:,y0:y1,x0:x1],idx)
 
 
 def study(part=0,of=1,minutes=600):

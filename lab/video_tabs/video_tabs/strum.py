@@ -11,11 +11,13 @@ lo = lambda x: np.log((np.asarray(x, "float32") + .02) / (1.02 - np.asarray(x, "
 
 def most(X, a, b):
     """the greatest from a frames before to b frames after every frame of [..., T, notes], mirrored at the ends: scipy's maximum_filter1d, whose import takes longer than all the rules"""
+    if not X.shape[-2]: return X
     Y = np.pad(X, [(0, 0)] * (X.ndim - 2) + [(a, b), (0, 0)], mode="symmetric"); return reduce(np.maximum, [Y[..., i:i + X.shape[-2], :] for i in range(a + b + 1)])
 
 
 def smooth(X, s=.6):
     """scipy's gaussian_filter1d(X, s, axis=0), to the bit, sum for sum"""
+    if not len(X): return X
     r = int(4 * s + .5); w = np.exp(-.5 / (s * s) * np.arange(-r, r + 1) ** 2); w = w / w.sum(); Y = np.pad(X.astype(float), ((r, r), (0, 0)), mode="symmetric"); T = len(X); o = Y[r:r + T] * w[r]
     for i in range(r): o += (Y[i:i + T] + Y[2 * r - i:2 * r - i + T]) * w[i]
     return o.astype(X.dtype)

@@ -11,10 +11,18 @@ FAST = dict(cache=True, nogil=True, error_model="numpy"); f4, f8, i4, u1, u2, i8
 G0, G1, G2, G3, G4 = (f4(v) for v in cv2.getGaussianKernel(9, 1., cv2.CV_32F).ravel()[4:])
 
 
+REST = None                                                               # what calm() goes back to: on a Mac OpenCV says 8, whatever it was told
+
+
+def threads(n):
+    """cv2.setNumThreads that calm() keeps to"""
+    global REST; REST = n; cv2.setNumThreads(n)
+
+
 @contextmanager
 def calm():
     """OpenCV on one thread: on these small pictures its eight cost up to twice the CPU and win little; where there is much to do, whole frames go to threads of ours instead"""
-    n = cv2.getNumThreads(); cv2.setNumThreads(1)
+    n = REST or cv2.getNumThreads(); cv2.setNumThreads(1)
     try: yield
     finally: cv2.setNumThreads(n)
 
@@ -575,17 +583,18 @@ def octave(L, o, low, high, near, F, D, n):
             for c in range(5, W - 5):
                 if flag[c]:
                     ok, k, y, x, a, b_, e_, how = refine(L, l, r, c, low, high)
-                    if ok and near[int((f4(y) + b_) * unit * f4(.5) + f4(.5)), int((f4(x) + a) * unit * f4(.5) + f4(.5))]: P.append((k, y, x, a, b_, e_, how))
+                    if ok: P.append((k, y, x, a, b_, e_, how))
     if not len(P): return n
     P.sort(); room = np.empty((8, 80 * 80 + 8), f4); hist = np.empty(36, f4)
     for i in range(len(P)):
         k, r, c, a, b, e, how = P[i]
         if i and P[i - 1] == P[i]: continue                               # the same place reached from two sides
-        size = f4(1.6) * f4(2) ** ((f4(k) + e) / f4(3)) * unit * f4(2); scl = size * f4(.5) / unit; ways(L[k], r, c, scl, room, hist); bar = hist.max() * f4(.8); x, y = (f4(c) + a) * unit * f4(.5), (f4(r) + b) * unit * f4(.5); size *= f4(.5); back = f4(2) / unit
+        size = f4(1.6) * f4(2) ** ((f4(k) + e) / f4(3)) * unit * f4(2); scl = size * f4(.5) / unit; ways(L[k], r, c, scl, room, hist); bar = hist.max() * f4(.8); x, y = (f4(c) + a) * unit * f4(.5), (f4(r) + b) * unit * f4(.5); size *= f4(.5); back = f4(2) / unit; here = near[int(y + f4(.5)), int(x + f4(.5))]
         for j in range(36):
             p, q = hist[j - 1], hist[(j + 1) % 36]
             if hist[j] > p and hist[j] > q and hist[j] >= bar:
                 if n == len(F): return -1
+                if not here: F[n, 0] = -1; n += 1; continue                # only counted
                 z = f4(j) + f4(.5) * (p - q) / (p - f4(2) * hist[j] + q); z = f4(36) + z if z < 0 else z - f4(36) if z >= 36 else z; z = fma(f4(-10), z, f4(360)); z = f4(0) if abs(z - f4(360)) < f4(1.1920929e-07) else z
                 F[n, 0] = x; F[n, 1] = y; F[n, 2] = size; F[n, 3] = z; F[n, 4] = how; F[n, 5] = o; z = f4(360) - z; z = f4(0) if abs(z - f4(360)) < f4(1.1920929e-07) else z; say(L[k], x * back, y * back, z, size * back * f4(.5), room, D[n]); n += 1
     return n
@@ -648,10 +657,9 @@ GAUSS = [cv2.getGaussianKernel(int(np.rint(8 * s + 1)) | 1, s, cv2.CV_32F).ravel
 
 def features(g, near, B):
     """(places [n, 2], descriptions [n, 128]) of the features of g that lie in near; None when they are more than 4000. B: the blurs of every octave, room to work in"""
-    h, w = g.shape; y = np.flatnonzero(near.any(1)); F, D, n = np.empty((4000, 6), "float32"), np.empty((4000, 128), "float32"), 0
-    if not len(y): return F[:0, :2], D[:0]
+    h, w = g.shape; F, D, n = np.empty((4000, 6), "float32"), np.empty((4000, 128), "float32"), 0
     for o, L in enumerate(B):
-        H, k = L.shape[1], 2 ** (1 - o); low, high = max(0, int(y[0] * k) - 40), min(H, int((y[-1] + 1) * k) + 41)      # a description reaches 39 rows at most
+        H, k = L.shape[1], 2 ** (1 - o); low, high = 0, H
         soften = lambda a, i: blur(a.ravel(), H, L.shape[2], L[i:].ravel(), GAUSS[i]) if min(L.shape[1:]) > 16 else cv2.GaussianBlur(a, (0, 0), SIGMA[i], dst=L[i])
         if o: L[0] = B[o - 1][3, :2 * H:2, :2 * L.shape[2]:2]
         else: soften(cv2.resize(g.astype("float32"), (2 * w, 2 * h), interpolation=cv2.INTER_LINEAR), 0)
@@ -659,7 +667,7 @@ def features(g, near, B):
         for i, r, m in ((4, 10, 13), (5, 13, 0)): a, b = max(0, low - m), min(H, high + m); a_, b_ = max(0, a - r), min(H, b + r); L[i, a:b] = cv2.GaussianBlur(L[i - 1, a_:b_], (0, 0), SIGMA[i])[a - a_:b - a_]      # the two widest blurs, half of the work, only for the rows that are looked at
         n = octave(L, o, low, high, near, F, D, n)
         if n < 0: return None
-    F, D = F[:n], D[:n]; i = np.lexsort((-F[:, 5], -F[:, 4], F[:, 3], -F[:, 2], F[:, 1], F[:, 0])); return F[i, :2], D[i]
+    ok = F[:n, 0] >= 0; F, D = F[:n][ok], D[:n][ok]; i = np.lexsort((-F[:, 5], -F[:, 4], F[:, 3], -F[:, 2], F[:, 1], F[:, 0])); return F[i, :2], D[i]
 
 
 def finder(G):

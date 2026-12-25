@@ -40,8 +40,8 @@ def missed(raw, idx, d, many=8):
     """How many of the first 14 wires our own eye sees in the picture are not on this study's strip (median over frames; None when it sees no neck): the track follows something else, or cuts the neck off."""
     at = np.unique(np.linspace(0, min(len(idx), len(d["likeness"])) - 1, many).astype(int)); net = find.net(); o = []
     if net is None: return None
-    for i in at:
-        f = raw[idx[i]]; b = find.bn.look(net, f); h, w = f.shape[:2]
+    for i, b in zip(at, find.bn.looks(net, [raw[idx[i]] for i in at])):
+        h, w = raw.shape[1:3]
         if b is None: continue
         p = b.at(np.arange(0, 15), .5); p = p[np.isfinite(p).all(1)]; p = p[(p[:, 0] > 0) & (p[:, 0] < w) & (p[:, 1] > 0) & (p[:, 1] < h)]
         if len(p) < 4: continue
@@ -115,7 +115,7 @@ def look(F, raw=None, at_once=1):
         path = f"{t}/raw"; w = np.memmap(path, "uint8", "w+", shape=raw.shape)
         for i in range(0, len(raw), 64): w[i:i + 64] = raw[i:i + 64]
         w.flush(); del w
-        with ProcessPoolExecutor(min(at_once, len(P)), mp_context=get_context("spawn")) as ex:
+        with ProcessPoolExecutor(min(at_once, len(P)), mp_context=get_context("spawn"), initializer=watch.leash) as ex:
             for idx, job in [(idx, ex.submit(_there, path, raw.shape, idx, table)) for idx in P]: keep(idx, job.result)
     return out, lost
 

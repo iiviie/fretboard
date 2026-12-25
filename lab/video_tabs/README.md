@@ -339,9 +339,28 @@ Still open, seen on this reel: strokes that do not sound new are missed, but the
 
 `uv run python prepare.py` collects them into data/ from this Mac (not committed: other people's recordings).
 
+## Speed (2026-12-26)
+
+A 26 s reel, from the video to the notes on their strings, on a 16 GB M-series Mac: **50-52 s, was 376 s**. The same 92 notes, all 92 on the same string and fret.
+
+| | before | now |
+|---|---|---|
+| splitting off the guitar | 16 s | 14 s |
+| hearing | 32 s | 4 s |
+| the picture, two parts, each studied twice on this reel | 313 s | 48-50 s |
+| joining | 15 s, with writing the files | 2 s |
+
+Sound and picture run side by side (`tab.both`), 3.4-4.4 GB in all; a job over 5 GB is ended (`guard.py`).
+
+- **Less work, not more cores.** The slow steps were general functions called on small pictures thousands of times. They are now one compiled loop each: the wires and the ladder (`quick.py`), features, alignment and medians around the neck (`follow.py`). The big listeners sent every time step of a GRU to the graphics chip on its own; one Metal kernel walks through time by itself (`big.py`). Four hand finders stay alive instead of one new process for every 64 pictures.
+- **Same answers, checked** (`speed.py`, `speed_sound.py`): three film clips number for number, six recordings with 3,145 notes, one whole reel. Three film clips are few. A review of the merged code found what they had missed: on pictures with over 4,000 features the tracker kept other features than before (one of 99 reels has such a stretch). Repaired; the search now counts the whole picture as OpenCV does.
+- **Two parts of the picture side by side** save 5 s and cost .9 GB: off.
+- **Starting from our own neck net instead of the clearest bars** (`exp_first.py`, 124 necks with known frets): reels 75 of 94 right for 73, sure and right 68 for 63; lessons 29 of 30 for 30, one of them wrong and called sure; 1.5 s less for a neck on average. Not switched: the lessons get worse and the time hardly changes.
+- **Making both studies and taking the surer one**: 76 of 94 and 30 of 30 on the same necks, sure and right 96 for 88, no more wrong ones among the sure. Four necks won and one lost is within chance, the rule was looked at after the fact, and it costs a second study everywhere. Open.
+
 ## Tools
 
-`bash reel.sh LINK` takes one reel from its link to a tab: download, split, hear, look, write (about six minutes for 26 s on this Mac, one heavy step at a time).
+`bash reel.sh LINK` takes one reel from its link to a tab: download, split, hear, look, write (about a minute for 26 s on this Mac, plus the download).
 
 `listen.py TAB REEL_ID OUT.html --first T` makes one page to hear a written tab against the reel: his guitar, the tab, both, with or without the rest. `play_tab.py` makes the sound: it reads the tab as it is written, note for note; only the tone is matched to the recording.
 The separated backing can still carry the melody, so the page starts without it.

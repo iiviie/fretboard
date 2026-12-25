@@ -1,13 +1,20 @@
 """Video side: frames out of ffmpeg, hands out of Apple's Vision (native/hands.swift)."""
-import json, mmap, os, shutil, subprocess, tempfile, threading
+import json, mmap, os, shutil, signal, subprocess, tempfile, threading, time
 from _posixshmem import shm_open, shm_unlink
 from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import parent_process
 from pathlib import Path
 import cv2, numpy as np
 from .notes import DATA, ROOT
 
 FPS = 10
 BIN = DATA / "hands2"
+
+
+def leash():
+    """for a process of a pool: it ends when the one that started it is gone. Interrupted first, so that its temporary files go too"""
+    def f(): parent_process().join(); signal.pthread_kill(threading.main_thread().ident, signal.SIGINT); time.sleep(5); os._exit(1)
+    threading.Thread(target=f, daemon=True).start()
 
 
 def told(f, *what): return subprocess.run(["ffprobe", "-v", "error", *what, str(f)], capture_output=True, text=True, check=True).stdout
@@ -125,7 +132,7 @@ def look(n, h, w, draw):
     """Apple's hand finder on n pictures of h x w; draw(i, x) puts the BGR picture i into the array x. -> the hands of each"""
     ready(); k = max(1, min(4, ROOM // (h * w * 3)))
     def some(todo):
-        if not hasattr(_own, "helper"): _own.helper = Helper()
+        if not hasattr(_own, "helper") or _own.helper.p.poll() is not None: _own.helper = Helper()
         try: return _own.helper.look(todo, h, w, draw)
         except Exception: _own.helper.p.kill(); del _own.helper; raise   # what it still had to say would be taken for the next answer
     return [x for q in _crew.map(some, [range(a, min(a + k, n)) for a in range(0, n, k)]) for x in q]

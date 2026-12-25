@@ -3,7 +3,7 @@ Many frames together say what one alone cannot: the tracker follows the neck, sh
 python real_board.py make [KEY...]   -> data/realboard/<key>.pkl        python real_board.py look OUT.jpg   one frame of each with the grid drawn on it"""
 import os,sys,json,pickle,warnings; os.environ.setdefault("OMP_NUM_THREADS","1"); warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ProcessPoolExecutor
-from video_tabs import watch,sharp,count,frets,number,boardnet as bn; from video_tabs.notes import DATA
+from video_tabs import follow,watch,sharp,count,frets,number,boardnet as bn; from video_tabs.notes import DATA
 N=DATA/"necks"; O=DATA/"realboard"; O.mkdir(exist_ok=True)
 def law_of(key,F,T):
     """the numbering known to be right, or None: read by people, else what number.py is sure of"""
@@ -32,7 +32,7 @@ def rows(pic,law,run,lean):
                     if z>best[0]: best=(z,(t[0],t[-1]),(b[0],b[-1]),x.min(),x.max())
     _,t,b,u,v=best; f=lambda p:((p[1]-p[0])/(v-u),p[0]-(p[1]-p[0])/(v-u)*u); return f(t),f(b),float(best[0])
 def one(a):
-    key,q=a; cv2.setNumThreads(1)
+    key,q=a; follow.threads(1)
     try:
         k,c=key.rsplit("_",1); F=watch.frames(DATA/f"reels/{k}.mp4"); y0,y1,x0,x1=watch.picture_box(F); F=F[:,y0:y1,x0:x1]; idx,d=pickle.load(open(DATA/f"seen/{k}.pkl","rb"))[1][int(c)]; F=F[idx]; maps={}; T,V,at,r=sharp.stack(F,d,48,maps); P=sharp.picture(T,V,d["strip"],maps); A2=maps.pop("like",np.eye(3))
         s=cv2.resize(P,(1000,96),interpolation=cv2.INTER_AREA); lean=count.bars(s)[2]; law,run=q["law"],q["run"]; (ta,tb),(ba,bb),z=rows(P,law,run,lean); n=np.arange(max(0,run[0]),min(24,run[1])+.01,.5); H=[]; keep=[]; E=[]; bar=max(.3,np.median(r)-.15)
