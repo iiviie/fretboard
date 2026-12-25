@@ -7,7 +7,7 @@
 """
 import cv2, numpy as np
 from concurrent.futures import ThreadPoolExecutor
-from . import quick
+from . import quick, follow
 
 def segments(g):
     l = cv2.createLineSegmentDetector(0).detect(g)[0]
@@ -174,14 +174,17 @@ def reference2(G, tip_lists, tries=10, enough=.8):
     f, _, i, r = max(seen, key=lambda q: min(q[0], 1.) * (1 + .1 * q[1] / max(1e-6, max(z[1] for z in seen)))); reference2.last = (round(f, 2), step, len(seen)); return i, r
 
 
-def likeness(g, ref, H, mask, cells):
+def pieces(ref, mask, cells):
+    """The reference neck as follow.match wants it: every cell's pixels one after the other, less their mean."""
+    P = [np.nonzero(mask[y0:y1, x0:x1]) for y0, y1, x0, x1 in cells]; Y, X = (np.concatenate([p[k] + c[2 * k] for p, c in zip(P, cells)] or [np.zeros(0, int)]) for k in (0, 1)); at = np.cumsum([0] + [len(p[0]) for p in P]); B = ref[Y, X].astype("float32"); bb = np.zeros(len(P), "float32")
+    for i, (a, b) in enumerate(zip(at, at[1:])): m, bb[i] = follow.level(B[a:b]); B[a:b] -= m
+    return X.astype("float32"), Y.astype("float32"), at, B, bb
+
+
+def likeness(g, ref, H, mask, cells, P=None):
     """How well frame g, brought back by H, matches the reference neck: mean over cells of their correlation, so a hand
-    over part of the neck costs only that part."""
-    w = cv2.warpPerspective(g, H, (ref.shape[1], ref.shape[0]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32"); v = []
-    for y0, y1, x0, x1 in cells:
-        m = mask[y0:y1, x0:x1] > 0; a, b = w[y0:y1, x0:x1][m], ref[y0:y1, x0:x1][m].astype("float32"); a = a - a.mean(); b = b - b.mean()
-        v.append(max(0.0, float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 60 * len(a) ** .5))))
-    return float(np.mean(v)) if v else 0.0
+    over part of the neck costs only that part. P: pieces(ref, mask, cells), where many frames are held against one reference."""
+    return float(np.mean(follow.match(g, np.asarray(H, float), *(P or pieces(ref, mask, cells))))) if len(cells) else 0.0
 
 
 def sane(H, box, size):
@@ -200,22 +203,35 @@ def track(G, i0, box, ref=None, start=None, seen=None):
     for y in range(max(0, y0), min(ref.shape[0], y0 + h) - st // 2, st):
         for x in range(max(0, x0), min(ref.shape[1], x0 + w) - st // 2, st):
             if (mask[y:y + st, x:x + st] > 0).sum() > .4 * st * st and ref[y:y + st, x:x + st].std() > 4: cells.append((y, y + st, x, x + st))
-    more = cv2.SIFT_create(4000, contrastThreshold=.015); sift = cv2.SIFT_create(1500, contrastThreshold=.015); k0, d0 = sift.detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); bf = cv2.BFMatcher()
-    c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen
+    P = pieces(ref, mask, cells); k0, d0 = cv2.SIFT_create(1500, contrastThreshold=.015).detectAndCompute(ref, mask); p0 = np.float32([k.pt for k in k0]); s0 = None if d0 is None else (d0 * d0).sum(1)
+    H = [None] * n; q = np.zeros(n); seen = {} if seen is None else seen; find = follow.finder(G) if start is None or len(seen) < n else None; near_ = (int(size * .08) | 1) // 2; reach = near_ + (int(size * .06) | 1) // 2; spare = int(size * .05)
 
-    def by_features(i, near):
-        lim = cv2.perspectiveTransform(box[None].astype("float32"), near)[0]; m = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(m, [np.int32(lim)], 255); m = cv2.dilate(m, np.ones((int(size * .08) | 1,) * 2))
-        if i not in seen:                                                 # one detection per frame, in a region wide enough for every try
-            k, d = more.detectAndCompute(G[i], cv2.dilate(m, np.ones((int(size * .06) | 1,) * 2))); seen[i] = (np.float32([x.pt for x in k]).reshape(-1, 2), d)
+    def corners(H_): return cv2.perspectiveTransform(box[None].astype("float32"), H_)[0]
+
+    def around(H_, at, r):
+        """which of these pixels lie less than r (across and down) from the neck as H_ puts it?"""
+        m = np.zeros(G.shape[1:], "uint8"); cv2.fillPoly(m, [np.int32(corners(H_))], 1); S = cv2.integral(m); h, w = m.shape; x, y = np.clip(at[:, 0].astype(int), 0, w - 1), np.clip(at[:, 1].astype(int), 0, h - 1)
+        a, b, c, d = np.maximum(y - r, 0), np.minimum(y + r + 1, h), np.maximum(x - r, 0), np.minimum(x + r + 1, w); return S[b, d] - S[a, d] - S[b, c] + S[a, c] > 0
+
+    def detect(i, H_):
+        """(features of frame i around the neck as H_ puts it, and a bit further; H_)"""
+        r = reach + spare + 1; m = np.zeros(G.shape[1:], "uint8"); c = np.int32(corners(H_))[:, None] + np.int32([(-r, -r), (-r, r), (r, -r), (r, r)]); cv2.fillPoly(m, [cv2.convexHull(c.reshape(-1, 2))], 255); return *find(i, m), H_
+
+    def see(i, H_, got=None):
+        """one detection per frame, in a region wide enough for every try; got: one made ahead, for where the neck was then"""
+        if got is None or np.abs(corners(got[2]) - corners(H_)).max() > spare - 2: got = detect(i, H_)
+        p, d, _ = got; ok = around(H_, p + np.float32(.5), reach) if len(p) else np.zeros(0, bool); seen[i] = (p[ok], d[ok] if ok.any() else None)
+
+    def distances(i): d = seen[i][1]; D = d0 @ d.T; D *= -2; D += s0[:, None]; D += (d * d).sum(1); return D      # squared; the features are whole numbers, so this is exact
+
+    def by_features(i, near, D=None):
+        if i not in seen: see(i, near)
         p, d = seen[i]
         if d is None or len(p) < 12 or d0 is None: return None
-        ok = m[np.clip(p[:, 1].astype(int), 0, m.shape[0] - 1), np.clip(p[:, 0].astype(int), 0, m.shape[1] - 1)] > 0; p, d = p[ok], d[ok]
-        if len(p) < 12: return None
-        at = cv2.perspectiveTransform(p0[None], near)[0]; a, b = [], []
-        for ms in bf.knnMatch(d0, d, k=4):                                 # frets repeat: among the look-alikes, only near ones count
-            ms = [x for x in ms if np.hypot(*(p[x.trainIdx] - at[x.queryIdx])) < .07 * size]
-            if ms and (len(ms) < 2 or ms[0].distance < .85 * ms[1].distance): a.append(p0[ms[0].queryIdx]); b.append(p[ms[0].trainIdx])
-        return cv2.findHomography(np.float32(a), np.float32(b), cv2.USAC_MAGSAC, 2.5, maxIters=3000)[0] if len(a) >= 10 else None
+        ok = np.flatnonzero(around(near, p, near_))
+        if len(ok) < 12: return None
+        a, b = follow.four(distances(i) if D is None else D, ok, p, cv2.perspectiveTransform(p0[None], near)[0], .07 * size, .85)      # frets repeat: among the look-alikes, only near ones count
+        return cv2.findHomography(p0[a], p[b], cv2.USAC_MAGSAC, 2.5, maxIters=3000)[0] if len(a) >= 10 else None
 
     def by_flow(i, j, near):
         a = cv2.perspectiveTransform(c0, near).astype("float32"); b, s1, _ = cv2.calcOpticalFlowPyrLK(G[j], G[i], a, None, **lk); r, s2, _ = cv2.calcOpticalFlowPyrLK(G[i], G[j], b, None, **lk)
@@ -223,21 +239,35 @@ def track(G, i0, box, ref=None, start=None, seen=None):
         return cv2.findHomography(c0[ok], b[ok], cv2.USAC_MAGSAC, 2.0, maxIters=2000)[0] if ok.sum() >= 12 else None
 
     def best(i, guesses):
-        good = [(likeness(G[i], ref, g, mask, cells), g) for g in guesses if sane(g, box, size)]
+        good = [(likeness(G[i], ref, g, mask, cells, P), g) for g in guesses if sane(g, box, size)]
         return max(good, key=lambda z: z[0]) if good else (0.0, None)
 
+    def first(i):
+        """what a later round needs of a frame before it knows how the frame before turned out"""
+        if i not in seen: see(i, start[i])
+        D = None if d0 is None or seen[i][1] is None else distances(i); return D, by_features(i, start[i], D)
+
     if start is not None:
-        for i in range(n):
-            near = [start[i]] + ([H[i - 1]] if i else []); near += [by_features(i, x) for x in near]; q[i], H[i] = best(i, [x for x in near if x is not None])
-            if H[i] is None: H[i] = start[i]
+        with ThreadPoolExecutor(4) as ex:
+            ahead = {}
+            for i in range(n):
+                for j in range(i, min(i + 8, n)):
+                    if j not in ahead: ahead[j] = ex.submit(first, j)
+                D, g = ahead.pop(i).result(); near = [start[i]] + ([H[i - 1]] if i else []) + [g] + ([by_features(i, H[i - 1], D)] if i else []); q[i], H[i] = best(i, [x for x in near if x is not None])
+                if H[i] is None: H[i] = start[i]
         return H, q
-    H[i0] = np.eye(3); q[i0] = 1.0
-    for rng, step in ((range(i0 + 1, n), 1), (range(i0 - 1, -1, -1), -1)):
-        last = H[i0]
-        for i in rng:
-            f = by_flow(i, i - step, last); near = f if sane(f, box, size) else last; g = by_features(i, near); q[i], h_ = best(i, [x for x in (last, f, g) if x is not None])
-            if h_ is not None: last = h_
-            H[i] = last
+    c0 = cv2.goodFeaturesToTrack(ref, 400, .005, 5, mask=mask); lk = dict(winSize=(21, 21), maxLevel=3); H[i0] = np.eye(3); q[i0] = 1.0
+    with ThreadPoolExecutor(6) as ex:
+        own = ex.submit(detect, i0, H[i0])                                 # not needed here, but in the later rounds
+        for rng, step in ((range(i0 + 1, n), 1), (range(i0 - 1, -1, -1), -1)):
+            last = H[i0]; ahead = {}
+            for i in rng:
+                for j in range(i, i + 8 * step, step):                     # finding features is most of the work and hardly depends on the frame before: some frames ahead of the rest
+                    if j in rng and j not in ahead: ahead[j] = ex.submit(detect, j, last)
+                f = by_flow(i, i - step, last); near = f if sane(f, box, size) else last; see(i, near, ahead.pop(i).result()); g = by_features(i, near); q[i], h_ = best(i, [x for x in (last, f, g) if x is not None])
+                if h_ is not None: last = h_
+                H[i] = last
+        see(i0, H[i0], own.result())
     return H, q
 
 
@@ -245,10 +275,14 @@ def settle(G, i0, box, rounds=2):
     """Track, then track again against the average of the frames that fitted best: there the hand has moved out of the way."""
     seen = {}; H, q = track(G, i0, box, seen=seen)
     for _ in range(rounds):
-        top = np.argsort(-q)[:max(12, int(.4 * len(q)))]; top = top[np.linspace(0, len(top) - 1, min(45, len(top))).astype(int)]
-        ref = np.median(np.stack([cv2.warpPerspective(G[i], H[i], (G.shape[2], G.shape[1]), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for i in top]), 0).astype("uint8")
+        top = np.argsort(-q)[:max(12, int(.4 * len(q)))]; top = top[np.linspace(0, len(top) - 1, min(45, len(top))).astype(int)]; ref = average(G, H, top)
         H, q = track(G, None, box, ref=ref, start=H, seen=seen)
     return H, q, ref
+
+
+def average(G, M, some):
+    """The median of these frames, each brought back to the reference by its M: the neck without the hands."""
+    S = np.stack([cv2.warpPerspective(G[i], M[i], G.shape[:0:-1], flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for i in some]); return follow.middle(S).astype("uint8")
 
 
 def clean(F, M, c, t, hw, half, sel, W=96, shear=0.0):
@@ -263,33 +297,25 @@ def clean(F, M, c, t, hw, half, sel, W=96, shear=0.0):
 def unslip(G, M, c, t, half, hw, reach=.16, rounds=2):
     """One fret looks like the next, so a tracker can lock on a fret too far and stay there. Every frame is tried shifted
     and stretched along the neck; nut, inlays and body, seen over the whole strip, say which is right. Returns M, moved."""
-    from concurrent.futures import ThreadPoolExecutor
     L, W, nb = 480, 32, 16; k = 2 * half / L; u = np.array([np.cos(t), np.sin(t)]); n = np.array([-u[1], u[0]]); w = 1.9 * hw
     A = np.float64([[u[0] * k, n[0] * 2 * w / W, c[0] - u[0] * half - n[0] * w], [u[1] * k, n[1] * 2 * w / W, c[1] - u[1] * half - n[1] * w], [0, 0, 1]])
-    def strip(i, a=1.0, b=0.0):
-        T = np.float64([[a, 0, b + L / 2 * (1 - a)], [0, 1, 0], [0, 0, 1]])
-        return cv2.warpPerspective(G[i], M[i] @ A @ T, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
-    def blocks(s):
-        s = cv2.GaussianBlur(s.astype("float32"), (0, 0), 1.0); b = s.reshape(W, nb, -1).transpose(1, 0, 2).reshape(nb, -1); b = b - b.mean(1, keepdims=True); sd = np.linalg.norm(b, axis=1)
-        return b / (sd[:, None] + 60), sd
-    def alike(x, ref):                                                   # the best two thirds: a hand hides the rest
-        q = np.sort((x[0] * ref[0]).sum(1)[ref[1] > 90]); return q[len(q) // 3:].mean() if len(q) > 4 else 0.0
-    some = np.linspace(0, len(M) - 1, min(40, len(M))).astype(int); B = [blocks(strip(i)) for i in some]
-    ref = B[int(np.argmax([np.median([alike(x, y) for x in B]) for y in B]))]; steps = np.arange(-reach * L, reach * L + 1, 6)
-    M0 = np.array(M, float); move = np.zeros((len(M), 2)); move[:, 0] = 1
+    along = lambda T: np.array([[[a, 0, b + L / 2 * (1 - a)], [0, 1, 0], [0, 0, 1]] for a, b in T], float)      # stretched by a, shifted by b
+    cut = lambda i, H: cv2.warpPerspective(G[i], H, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32"); blocks = lambda s: follow.blocks(s, nb); fits = lambda i, H, ref: follow.fits(G[i], H, W, L, *ref)      # one mark per H; -9 where it was given up
+    fit = lambda i, H, ref: fits(i, H[None], ref)[0]; middle = lambda some: follow.middle(np.stack([cut(i, M[i] @ A) for i in some]).astype("uint8")); some = np.linspace(0, len(M) - 1, min(40, len(M))).astype(int); B = [blocks(cut(i, M[i] @ A)) for i in some]
+    ref = B[int(np.argmax([np.median([follow.alike(x, *y) for x, _ in B]) for y in B]))]; steps = np.arange(-reach * L, reach * L + 1, 6)
+    wide = sorted(((a, b) for a in (.93, 1.0, 1.07) for b in steps), key=lambda z: abs(z[0] - 1) * L + abs(z[1])); Wide = along(wide)      # most frames are right as they are: with the small moves first, the others are soon given up
     for r in range(rounds):
         def best(i):
-            f = lambda a, b: alike(blocks(strip(i, a, b)), ref)
-            here = f(1.0, 0.0); T = [(f(a, b), a, b) for a in (.93, 1.0, 1.07) for b in steps]; q, a, b = max(T)
-            q, a, b = max((f(a + da, b + db), a + da, b + db) for da in (-.035, 0, .035) for db in (-4, -2, 0, 2, 4))
+            Z = M[i] @ A; here = fit(i, Z @ along([(1.0, 0.0)])[0], ref); q, a, b = max((q, *z) for q, z in zip(fits(i, Z @ Wide, ref), wide))
+            T = [(a + da, b + db) for da in (0, -.035, .035) for db in (0, -4, -2, 2, 4)]; q, a, b = max((q, *z) for q, z in zip(fits(i, Z @ along(T), ref), T))
             return (a, b, q) if q > here + .06 else (1.0, 0.0, here)
-        with ThreadPoolExecutor(6) as ex: R = np.array(list(ex.map(best, range(len(M)))))
+        R = np.array(follow.each(best, range(len(M))))
         for i, (a, b, _) in enumerate(R):
-            if a != 1 or b: M[i] = M[i] @ A @ np.float64([[a, 0, b + L / 2 * (1 - a)], [0, 1, 0], [0, 0, 1]]) @ np.linalg.inv(A)
-        good = np.argsort(-R[:, 2])[:max(10, len(M) // 2)]; ref = blocks(np.median(np.stack([strip(i) for i in good[::max(1, len(good) // 60)]]), 0))
+            if a != 1 or b: M[i] = M[i] @ A @ along([(a, b)])[0] @ np.linalg.inv(A)
+        good = np.argsort(-R[:, 2])[:max(10, len(M) // 2)]; clean = middle(good[::max(1, len(good) // 60)]); ref = blocks(clean)
         if r == 0: moved = np.abs(R[:, 1]) * k
     # frames that still fit badly are seen from another angle: a full perspective fit, begun from several frets
-    clean = cv2.GaussianBlur(np.median(np.stack([strip(i) for i in good[::max(1, len(good) // 60)]]), 0).astype("float32"), (0, 0), 1.0); score = np.array([alike(blocks(strip(i)), ref) for i in range(len(M))])
+    soft = lambda s: cv2.GaussianBlur(cv2.GaussianBlur(s, (0, 0), 1.0), (5, 5), 0); clean = soft(clean); score = np.array([fit(i, M[i] @ A, ref) for i in range(len(M))])
     def again(i):
         top, keep = score[i], None
         for b in (0, -40, -20, 20, 40):
@@ -297,31 +323,27 @@ def unslip(G, M, c, t, half, hw, reach=.16, rounds=2):
                 H = np.float32([[1, 0, b], [lean, 1, -lean * L / 2], [0, 0, 1]])
                 # fit in picture space: cut with the current guess, refine, cut again
                 for _ in range(2):
-                    now = cv2.warpPerspective(G[i], M[i] @ A @ H.astype("float64"), (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
-                    try: _, D = cv2.findTransformECC(clean, now.astype("float32"), np.eye(3, dtype="float32"), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 25, 1e-4), None, 5)
-                    except cv2.error: break
-                    H = H @ D; H = H / H[2, 2]
+                    D = follow.ecc(clean, cut(i, M[i] @ A @ H.astype("float64")), np.eye(3), 25, 1e-4)
+                    if D is None: break
+                    H = H @ D[1]; H = H / H[2, 2]
                 if not (.75 < H[0, 0] < 1.3 and abs(H[1, 0]) < .08 and abs(H[2, 0]) * L < .35 and .6 < H[1, 1] < 1.6): continue
-                q = alike(blocks(cv2.warpPerspective(G[i], M[i] @ A @ H.astype("float64"), (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)), ref)
+                q = fit(i, M[i] @ A @ H.astype("float64"), ref)
                 if q > top + .04: top, keep = q, H.astype("float64")
         return top, keep
     line = np.median(score) - .05; bad = np.flatnonzero(score < line)
-    with ThreadPoolExecutor(6) as ex:
-        for i, (q, H) in zip(bad, ex.map(again, bad)):
-            if H is not None: M[i] = M[i] @ A @ H @ np.linalg.inv(A); moved[i] = max(moved[i], abs(H[0, 2]) * k); score[i] = q
+    for i, (q, H) in zip(bad, follow.each(again, bad)):
+        if H is not None: M[i] = M[i] @ A @ H @ np.linalg.inv(A); moved[i] = max(moved[i], abs(H[0, 2]) * k); score[i] = q
     # and from the next frame that fits well: a tenth of a second is too short for the neck to move a fret
     sure = score >= line; far = np.array([np.abs(np.flatnonzero(sure) - i).min() if sure.any() else 99 for i in range(len(M))])
     for i in sorted(np.flatnonzero(~sure), key=lambda i: far[i]):
         for j in (i - 1, i + 1):
             if not (0 <= j < len(M) and sure[j]): continue
-            H = np.eye(3)
+            H = np.eye(3); like = soft(cut(j, M[j] @ A))
             for _ in range(3):
-                now = cv2.warpPerspective(G[i], M[j] @ A @ H, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32")
-                like = cv2.GaussianBlur(cv2.warpPerspective(G[j], M[j] @ A, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP).astype("float32"), (0, 0), 1.0)
-                try: _, D = cv2.findTransformECC(like, now, np.eye(3, dtype="float32"), cv2.MOTION_HOMOGRAPHY, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 40, 1e-4), None, 5)
-                except cv2.error: break
-                H = H @ D; H = H / H[2, 2]
+                D = follow.ecc(like, cut(i, M[j] @ A @ H), np.eye(3), 40, 1e-4)
+                if D is None: break
+                H = H @ D[1]; H = H / H[2, 2]
             if abs(H[0, 2]) > 40 or not .8 < H[0, 0] < 1.25: continue
-            q = alike(blocks(cv2.warpPerspective(G[i], M[j] @ A @ H, (L, W), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)), ref)
+            q = fit(i, M[j] @ A @ H, ref)
             if q > score[i] + .02: M[i] = M[j] @ A @ H @ np.linalg.inv(A); score[i] = max(q, score[i]); sure[i] = True
     return M, moved, score
