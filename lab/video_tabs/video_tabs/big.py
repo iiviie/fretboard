@@ -106,8 +106,8 @@ def free(d):
 
 
 @torch.no_grad()
-def posteriors(net, y, sr, sec=10., batch=8):
-    """dict(onset, note): [frames, 88] at 100 a second; of several networks (a list): their mean"""
+def posteriors(net, y, sr, sec=10., batch=5):
+    """dict(onset, note): [frames, 88] at 100 a second; of several networks (a list): their mean. Six windows at once would be a little faster and take a gigabyte more"""
     nets = net if isinstance(net, list) else [net]; y = resample(y, sr, SR); y = y / (np.abs(y).max() + 1e-9); n = int(sec * SR); d = next(nets[0].parameters()).device; T = len(y) // HOP + 1; P, W = np.zeros((len(nets), 2, T, 88), "float32"), np.zeros((T, 1), "float32") + 1e-9
     w = np.minimum(np.arange(int(sec * FPS) + 1), np.arange(int(sec * FPS) + 1)[::-1])[:, None] / FPS + .02; w = np.minimum(w, 1)
     at = list(range(0, max(1, len(y) - n // 4), n // 2)); X = np.stack([np.pad(y[a:a + n], (0, n - len(y[a:a + n]))) for a in at])

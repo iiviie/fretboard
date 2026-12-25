@@ -18,8 +18,9 @@ def isolate(video, out):
     out.mkdir(parents=True, exist_ok=True); wav = out / "mix.wav"; g = out / "sep/mix/guitar.wav"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video), "-ar", "44100", "-ac", "2", str(wav)], check=True)
     if not g.exists():
-        subprocess.run([str(RS / "target/release/htdemucs-rs"), "separate", "-n", "megaguitar", "--weights", str(RS / "weights"), "-o", str(out / "sep"),
-                        "--mega-chunk-size", "441000", str(wav)], check=True, capture_output=True)
+        with subprocess.Popen([str(RS / "target/release/htdemucs-rs"), "separate", "-n", "megaguitar", "--weights", str(RS / "weights"), "-o", str(out / "sep"), "-q", "--mega-chunk-size", "441000", str(wav)], stdout=subprocess.DEVNULL) as p:
+            if BIG: ears.ready(BIG, str(TAB) if TAB.exists() else None)                                                    # it works on the graphics chip alone: time to read the listeners from the disk
+        if p.returncode: raise subprocess.CalledProcessError(p.returncode, p.args)
         found = sorted((out / "sep").rglob("guitar.wav")); g = found[0]
     return g
 
