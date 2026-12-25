@@ -60,6 +60,7 @@ def test_takes(sets=("b/000", "b/007"), n=30):
         for i in range(n):
             q = z["notes"][z["take"] == i]; q = tt.audible(q); q = q[q[:, 0] < 29.9]
             if len(q): r = [dict(t=float(x[0]), off=float(x[1]), midi=int(x[3]), string=int(x[2])) for x in q]; p = perfect(q, 30.); s_ = score(r, tn.decode(p)); F_.append((tt.standard(q), s_["note"]["f"], s_["tab"]["f"], np.mean(tn.strings(p, r).argmax(1) == q[:, 2]), i))
+    if not F_: print("perfect targets: skipped, none of the takes are here"); return
     k = np.array(F_, float); y = k[k[:, 0] > 0]; print("perfect targets of %d takes -> notes F %.4f (worst %.3f), on the right string %.4f, strings() %.4f" % (len(k), k[:, 1].mean(), k[:, 1].min(), y[:, 2].mean(), y[:, 3].mean())); assert k[:, 1].mean() >= .98 and y[:, 2].mean() >= .98 and y[:, 3].mean() >= .97, sorted(F_, key=lambda x: x[1])[:5]
 
 

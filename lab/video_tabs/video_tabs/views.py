@@ -35,6 +35,38 @@ def study(f, H, raw=None, ref=None):
     G = count.ladder(d["sharp"], top=1)[0]; return d, float(G[0][0]) if G else 0.
 
 
+def missed(raw, idx, d, many=8):
+    """How many of the first 14 wires our own eye sees in the picture are not on this study's strip (median over frames; None when it sees no neck): the track follows something else, or cuts the neck off."""
+    at = np.unique(np.linspace(0, min(len(idx), len(d["likeness"])) - 1, many).astype(int)); net = find.net(); o = []
+    if net is None: return None
+    for i in at:
+        f = raw[idx[i]]; b = find.bn.look(net, f); h, w = f.shape[:2]
+        if b is None: continue
+        p = b.at(np.arange(0, 15), .5); p = p[np.isfinite(p).all(1)]; p = p[(p[:, 0] > 0) & (p[:, 0] < w) & (p[:, 1] > 0) & (p[:, 1] < h)]
+        if len(p) < 4: continue
+        C, W = d["cut"], d["W"]; q = np.linalg.inv(np.diag([C["fx"], C["fx"], 1]) @ C["M"][i] @ C["A"]) @ np.stack([p[:, 0], p[:, 1], np.ones(len(p))]); x, y = q[0] / q[2], q[1] / q[2]; o.append(int(((x < 0) | (x > C["L"]) | (y < -.5 * W) | (y > 1.5 * W)).sum()))
+    return float(np.median(o)) if len(o) >= 3 else None
+
+
+GONE = 4                                                                 # from so many missing wires on, a study is made once more from where our eye sees the neck
+def better(d, q, m, d2, q2, m2):
+    """May the second study take the first one's place? (ladder, missed wires of each) Only with both hands along its neck: a guitar that lies on the bed has a fine ladder too."""
+    if q2 < number.NECK or eye.pairs(d2) is None: return False
+    return d is None or q < number.NECK or eye.pairs(d) is None or (m is not None and m2 is not None and m - m2 >= GONE - 1)
+
+
+def again(f, H, r, d, q):
+    """The study, or a second one where the first followed something else or cut the neck short. f, H, r: the camera's frames, hands and untouched frames"""
+    raw = f if r is None else r; every = np.arange(len(raw)); m = None if d.get("found") else missed(raw, every, d)
+    if m is None or m < GONE: return d
+    ref = find.reference(raw, min(1, 900 / max(f.shape[1:3])))
+    if ref is None: return d
+    try: d2, q2 = study(f, H, r, ref)
+    except Exception: return d
+    if not better(d, q, m, d2, q2, missed(raw, every, d2)): return d
+    d2["found"] = "board net"; return d2
+
+
 def look(F, raw=None):
     """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed."""
     out, lost = [], []
@@ -50,10 +82,50 @@ def look(F, raw=None):
                     d2, q2 = study(f, H, r, ref)
                     if d is None or q2 > q: d, q = d2, q2; d["found"] = "board net"
             if d is None: raise why
+            d = again(f, H, r, d, q)
             if find.net() is not None: d["eye"] = find.votes(f if r is None else r, d)
             out.append((idx, d))
         except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
     return out, lost
+
+
+def place(d, i, x, back=False):
+    """strip -> picture (or back) in frame i, along the middle of the neck; along the strip only: x -> [n, 2], or [n, 2] -> x"""
+    C, W = d["cut"], d["W"]; A = np.diag([C["fx"], C["fx"], 1]) @ C["M"][i] @ C["A"]
+    if back: q = np.linalg.inv(A) @ np.stack([x[:, 0], x[:, 1], np.ones(len(x))]); return q[0] / q[2]
+    x = np.asarray(x, float); y = np.full(len(x), W / 2.); j = np.clip(x, 0, C["L"] - 1).astype(int)
+    for top, bot in reversed(C["bent"]): y = top[j] + (y / W - .2) / .6 * (bot[j] - top[j])
+    q = A @ np.stack([x, y, np.ones(len(x))]); return (q[:2] / q[2]).T
+
+
+def bridge(a, b, la, lb):
+    """How many frets apart two numberings are for the same neck, where one part of a shot ends and the next begins; None when the wires do not fall on each other (a cut, or one of the two followed something else)."""
+    n = np.arange(1, 22); x = count.law(la, n); ok = np.isfinite(x) & (x > 5) & (x < 995) & (np.abs(np.gradient(x)) > 8)
+    if ok.sum() < 6: return None
+    m = min(len(a["cut"]["M"]), len(a["likeness"])) - 1; z = place(b, 0, place(a, m, x[ok]), True); N = np.arange(-14, 40); X = count.law(lb, N); g = np.isfinite(X); o = np.argsort(X[g]); f = np.interp(z, X[g][o], N[g][o]) - n[ok]; f = f[(z > 5) & (z < 995)]
+    if len(f) < 6 or np.percentile(np.abs(f - np.median(f)), 75) > .35 or abs(np.median(f) - round(float(np.median(f)))) > .35: return None
+    return int(round(float(np.median(f))))
+
+
+def agree(seen, R):
+    """[(total, vote)] per camera -> (how likely each numbering is; whether a part stands on its neighbour): one after the other on the same neck in the same shot, two parts must count alike, so the clear one helps the other.
+    A neck seen from beside the head is helped but does not help: called certain, two of four were wrong, and one of them took its right neighbour along."""
+    P = [number.chances([r[0] for r in q]) if q else None for q in R]; K = {}; flat = [bool(q) and q[0][1][5][2] <= number.STEEP for q in R]; own = [None if p is None else p if ok else np.ones(len(p)) / len(p) for p, ok in zip(P, flat)]
+    for j in range(len(seen) - 1):
+        (i0, a), (i1, b) = seen[j], seen[j + 1]
+        if P[j] is None or P[j + 1] is None or i1[0] != i0[-1] + 1 or "cut" not in a or "cut" not in b: continue
+        D = [[bridge(a, b, u[1][5], v[1][5]) for v in R[j + 1]] for u in R[j]]
+        if any(q == 0 for r in D for q in r): K[j] = np.array([[1. if q == 0 else APART for q in r] for r in D])
+    f, g = [None if p is None else np.ones(len(p)) for p in P], [None if p is None else np.ones(len(p)) for p in P]        # what comes from the left, from the right
+    for j in range(len(seen) - 1):
+        if j in K: m = (f[j] * own[j]) @ K[j]; f[j + 1] = m / m.max()
+    for j in range(len(seen) - 2, -1, -1):
+        if j in K: m = K[j] @ (g[j + 1] * own[j + 1]); g[j] = m / m.max()
+    C = [None if p is None else u * p * v / (u * p * v).sum() for p, u, v in zip(P, f, g)]; top = [None if c is None else int(np.argmax(c)) for c in C]; good = [c is not None and ok and c.max() >= number.SURE for c, ok in zip(C, flat)]
+    held = [any(k in K and good[o] and K[k][top[k], top[k + 1]] == 1. for k, o in ((j - 1, j - 1), (j, j + 1))) for j in range(len(seen))]; return C, held
+
+
+APART = .02                                                              # the odds of two parts of one shot counting differently and both being right: the track may have been lost in between
 
 
 def fuse(seen, n, parts):
@@ -61,7 +133,7 @@ def fuse(seen, n, parts):
 
     parts: the notes of each guitar heard (usually one). Two guitars vote on the numbering together and are fingered apart, both
     with the hand on screen: the picture does not say whose it is."""
-    hand = np.full((n, 2), np.nan); info = []
+    hand = np.full((n, 2), np.nan); info = []; every = []
     for cam, (idx, d) in enumerate(seen):
         at = {int(f): i for i, f in enumerate(idx)}; votes = {}; own = []; P = 0; new = "sharp" in d
         for ns in parts:
@@ -72,10 +144,12 @@ def fuse(seen, n, parts):
                 for f in number.features(d, o, d["sharp"]): votes.setdefault(tuple(np.round(f["law"], 4)), []).append((number.total(f), f["ladder"], f["marks"], 0, 0, f["law"], f["hand"]))
             else:
                 for r in eye.number_frets(d, o): votes.setdefault(tuple(np.round(r[5], 4)), []).append(r)
-        R = sorted(((np.mean([r[0] for r in v]), v[0]) for v in votes.values() if len(v) == P), key=lambda q: q[0])
+        every.append((sorted(((np.mean([r[0] for r in v]), v[0]) for v in votes.values() if len(v) == P), key=lambda q: q[0]), len(own), new))
+    chance, held = agree(seen, [R if R and new and R[0][1][1] >= number.NECK else [] for R, _, new in every])
+    for cam, ((idx, d), (R, own, new), C, h) in enumerate(zip(seen, every, chance, held)):
         if not R: continue
-        b = R[0][1]; m = float(R[1][0] - R[0][0]) if len(R) > 1 else None; c = float(number.chances([r[0] for r in R])[0]) if new else None
-        if new and b[1] < number.NECK: info.append(dict(camera=cam, frames=len(idx), notes=len(own), no_neck=True, wires=round(float(b[1]), 2))); continue      # what was followed is not a neck: say nothing
-        hand[idx] = b[6][:len(idx)]; info.append(dict(camera=cam, frames=len(idx), notes=len(own), law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), chance=None if c is None else round(c, 2), sure=new and c >= number.SURE and b[5][2] <= number.STEEP, dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
+        if new and C is None: info.append(dict(camera=cam, frames=len(idx), notes=own, no_neck=True, wires=round(float(R[0][1][1]), 2))); continue      # what was followed is not a neck: say nothing
+        j = int(np.argmax(C)) if new else 0; b = R[j][1]; m = float(min([r[0] for k, r in enumerate(R) if k != j]) - R[j][0]) if len(R) > 1 else None; c = float(C[j]) if new else None
+        hand[idx] = b[6][:len(idx)]; info.append(dict(camera=cam, frames=len(idx), notes=own, law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), chance=None if c is None else round(c, 2), sure=bool(new and c >= number.SURE and (b[5][2] <= number.STEEP or h)), dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
     good = [c for c in info if not c.get("no_neck")]
     return [assign(ns, eye.seer(hand) if good else None) for ns in parts], hand, info

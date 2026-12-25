@@ -148,6 +148,9 @@ def unhover(d, law, hand):
     return -12 * np.log2(np.clip(1 - X / SCALE, .2, 1.1))
 
 
+LASTS, STEADY = 4, .6                                                    # frames on either side; how much of the best company a hand needs
+
+
 def hand_at(d, law, fps=watch.FPS):
     """[frames, 2] low and high fret under the fretting hand; nan where unknown."""
     n = len(d["joints"]); out = np.full((n, 2), np.nan); W = d["W"]
@@ -159,13 +162,16 @@ def hand_at(d, law, fps=watch.FPS):
     on &= fr < wall
     q = np.asarray(d.get("likeness", np.zeros(n)))[:n]; lost = np.zeros(n, bool); lost[:len(q)] = q < np.median(q) - .15             # the neck itself is uncertain there: the strip may show something else
     noise = np.median(d["cover"][:n][~lost][:, on]) if on.any() else 1
+    C = []                                                                 # every hand seen on this neck, per frame
     for i in range(n):
-        best = None
+        C.append([])
         for h in d["joints"][i]:
             y = h[:, 1] / d["W"]; x = frets.inverse(law, slide(h[:, 0], h[:, 1])); ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21) & (np.median(x) < wall)
-            if ok.sum() >= 3:
-                v = np.percentile(x[ok], [15, 85])
-                if best is None or v.mean() < best.mean(): best = v
+            if ok.sum() >= 3: C[i].append(np.percentile(x[ok], [15, 85]))
+    for i in range(n):
+        best = None
+        if C[i]:                                                           # the lowest one, among those that are also there in the frames around: a thumb or a sleeve is taken for a hand now and then
+            s = [sum(max((np.exp(-((v.mean() - u.mean()) / 1.2) ** 2) for u in C[j]), default=0.) for j in range(max(0, i - LASTS), min(n, i + LASTS + 1)) if j != i) for v in C[i]]; best = min((v for v, z in zip(C[i], s) if z >= STEADY * max(s)), key=lambda v: v.mean())
         if best is None and on.any() and not lost[i]:
             c = np.where(on, d["cover"][i], 0); hot = c > max(14, 2.5 * noise)
             if hot.sum() > 6:

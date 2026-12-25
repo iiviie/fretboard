@@ -2,10 +2,10 @@
 python reels_all.py hear [ID...]    sound -> notes, as tab.py hears it          data/heard7/<id>.pkl
 python reels_all.py look [ID...]    the studies of the pictures brought up to date: the better of the old study and the second try, the straightened neck, our own eye's
                                     vote; a camera without a neck is studied once more from where our own eye sees one      data/seen3/<id>.pkl
-python reels_all.py write           both -> data/reels98/<id>.{json,txt} and data/reels_tabs.txt
+python reels_all.py write [ID...]   both -> data/reels98/<id>.{json,txt} and data/reels_tabs.txt
 --minutes N: stops in time and goes on with the same command."""
 import sys, json, re, time, pickle, argparse, warnings; warnings.simplefilter("ignore"); import cv2, numpy as np
-import tab; from video_tabs import watch, views, find, number, count, sharp; from video_tabs.notes import DATA
+import tab; from video_tabs import watch, views, find, number, count, sharp; from video_tabs.notes import DATA; from concurrent.futures import ProcessPoolExecutor
 H, S, O = (DATA / d for d in ("heard7", "seen3", "reels98"))
 
 
@@ -49,18 +49,27 @@ def look(k):
                 for part, d2, q2, r3 in better: d2["eye"] = find.votes(r3, d2); out.append((part, d2)); say.append("%d frames, ladder %.2f (was %.2f), %d frames speak" % (len(part), q2, was, len(d2["eye"])))
                 continue
         if d is None: continue
+        m = None if d.get("found") else views.missed(r, np.arange(len(r)), d)
+        if m is not None and m >= views.GONE: b = table[r]; d2 = views.again(b, watch.hands(b), r, d, q); say += ["%.0f wires missed, %s" % (m, "kept all the same" if d2 is d else "studied again")]; q = q if d2 is d else strength(d2); d = d2
         d["eye"] = find.votes(r, d); out.append((i, d)); say.append("%d frames, ladder %.2f%s, %d frames speak" % (len(i), q, "" if q == was else " (was %.2f)" % was, len(d["eye"])))
     keep((n, out, lost), S / f"{k}.pkl"); return " | ".join(say) or "no camera"
 
 
-def write():
-    O.mkdir(exist_ok=True); R = []
-    for f in sorted(H.glob("*.pkl")):
-        k = f.stem; heard, sure = pickle.load(open(f, "rb")); s = S / f"{k}.pkl"; n, seen, lost = pickle.load(open(s, "rb")) if s.exists() else (0, [], ["not looked at"]); done, hand, cams, voiced = tab.join(heard, n, seen); state, sureof, seenf = tab.said(done, seen, cams); state = state if s.exists() else "unseen"
-        parts = [(g, [x for x in ns if x.get("fret") is not None]) for (g, _), ns in zip(heard, done)]; N = sum(len(ns) for _, ns in parts)
-        e = sum(sure.get(g or "guitar", 0) * len(ns) for g, ns in parts) / max(N, 1); t = "\n\n".join((f"{g} guitar\n\n" if g else "") + tab.text(ns) for g, ns in parts); tuned = tab.TUNING["name"]; t = f"tuned {tuned}\n\n{t}" if tuned else t
-        i = DATA / f"reels/{k}.info.json"; say = re.sub(r"\s+", " ", (json.loads(i.read_text()).get("description") or "")).strip()[:90] if i.exists() else ""
-        info = dict(id=k, tuning=tuned or "standard, taken for granted", expects=round(e, 2), notes=N, frets=state, neck_seen=seenf, sure_of=sureof, guitars=len(parts), cameras=cams, problems=lost, caption=say); (O / f"{k}.json").write_text(json.dumps(dict(info=info, notes=[{q: (x[q] if isinstance(x[q], str) else round(float(x[q]), 3) if q in ("t", "off", "conf") else int(x[q])) for q in ("t", "off", "string", "fret", "midi", "how", "peak", "conf") if x.get(q) is not None} | ({"guitar": g} if g else {}) for g, ns in parts for x in ns]))); (O / f"{k}.txt").write_text(t); R.append((info, t))
+def one(f):
+    k = f.stem; heard, sure = pickle.load(open(f, "rb")); s = S / f"{k}.pkl"; n, seen, lost = pickle.load(open(s, "rb")) if s.exists() else (0, [], ["not looked at"]); done, hand, cams, voiced = tab.join(heard, n, seen); state, sureof, seenf = tab.said(done, seen, cams); state = state if s.exists() else "unseen"
+    parts = [(g, [x for x in ns if x.get("fret") is not None]) for (g, _), ns in zip(heard, done)]; N = sum(len(ns) for _, ns in parts)
+    e = sum(sure.get(g or "guitar", 0) * len(ns) for g, ns in parts) / max(N, 1); t = "\n\n".join((f"{g} guitar\n\n" if g else "") + tab.text(ns) for g, ns in parts); tuned = tab.TUNING["name"]; t = f"tuned {tuned}\n\n{t}" if tuned else t
+    i = DATA / f"reels/{k}.info.json"; say = re.sub(r"\s+", " ", (json.loads(i.read_text()).get("description") or "")).strip()[:90] if i.exists() else ""
+    info = dict(id=k, tuning=tuned or "standard, taken for granted", expects=round(e, 2), notes=N, frets=state, neck_seen=seenf, sure_of=sureof, guitars=len(parts), cameras=cams, problems=lost, caption=say); (O / f"{k}.json").write_text(json.dumps(dict(info=info, notes=[{q: (x[q] if isinstance(x[q], str) else round(float(x[q]), 3) if q in ("t", "off", "conf") else int(x[q])) for q in ("t", "off", "string", "fret", "midi", "how", "peak", "conf") if x.get(q) is not None} | ({"guitar": g} if g else {}) for g, ns in parts for x in ns]))); (O / f"{k}.txt").write_text(t); return info, t
+
+
+def kept(k): return json.loads((O / f"{k}.json").read_text())["info"], (O / f"{k}.txt").read_text()
+
+
+def write(ids=()):
+    """all reels, or these, with the others as they were written last"""
+    O.mkdir(exist_ok=True); every = sorted(H.glob("*.pkl"), key=lambda f: -f.stat().st_size); new = [f for f in every if not ids or f.stem in ids or not (O / f"{f.stem}.json").exists()]
+    with ProcessPoolExecutor(min(4, max(1, len(new)))) as ex: R = list(ex.map(one, new)) + [kept(f.stem) for f in every if f not in new]
     order = {s: i for i, s in enumerate(tab.FRETS)}; R.sort(key=lambda r: (order[r[0]["frets"]], -r[0]["expects"])); c = {s: sum(r[0]["frets"] == s for r in R) for s in order}; line = "=" * 100
     head = f"""{len(R)} reels, from video to tab with no language model in the loop.
 'expects' is the note score the pipeline gives itself. It puts clips in order, it does not measure them: clips with known answers that scored under .8 rated themselves .12 too high on average.
@@ -77,7 +86,7 @@ On 78 labelled licks 56 of 59 written slides were real, but four in ten slides w
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("what"); p.add_argument("ids", nargs="*"); p.add_argument("--minutes", type=float, default=7); a = p.parse_args(); t0 = time.time()
-    if a.what == "write": write(); sys.exit()
+    if a.what == "write": write(a.ids); sys.exit()
     D, f = dict(hear=(H, hear), look=(S, look))[a.what]; D.mkdir(exist_ok=True); left = 0
     for k in a.ids or sorted(q.name[:-4] for q in (DATA / "reels").glob("*.mp4")):
         if (D / f"{k}.pkl").exists(): continue
