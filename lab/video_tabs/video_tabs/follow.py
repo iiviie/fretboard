@@ -303,9 +303,9 @@ def dots(tc, a, i, b, j, step, n, out, o):
 def squares(tc, a, i, n):
     """the sum of a[i:i + n] ** 2 in double, n a multiple of 16"""
     def make(cx, bd, sig, args):
-        D = ir.VectorType(ir.DoubleType(), 4); A = vector(cx, bd, sig, args, 0, V4); R = [cgutils.alloca_once_value(bd, ir.Constant(D, [0.] * 4)) for _ in range(4)]
+        D = ir.VectorType(ir.DoubleType(), 4); A = vector(cx, bd, sig, args, 0, V4); R = [cgutils.alloca_once_value(bd, ir.Constant(D, [0.] * 4)) for _ in range(4)]; fused = cgutils.insert_pure_function(bd.module, ir.FunctionType(D, [D, D, D]), "llvm.fma.v4f64")
         with cgutils.for_range(bd, bd.sdiv(args[2], I64(16))) as lp:
-            for k, r in enumerate(R): v = bd.fpext(bd.load(A(bd.add(args[1], bd.add(bd.mul(lp.index, I64(16)), I64(4 * k)))), align=4), D); bd.store(bd.fadd(bd.load(r), bd.fmul(v, v)), r)
+            for k, r in enumerate(R): v = bd.fpext(bd.load(A(bd.add(args[1], bd.add(bd.mul(lp.index, I64(16)), I64(4 * k)))), align=4), D); bd.store(bd.call(fused, [v, v, bd.load(r)]), r)       # the square of a float32 is exact in double: fused or not is the same
         r = [bd.load(q) for q in R]; v = bd.fadd(bd.fadd(r[0], r[1]), bd.fadd(r[2], r[3])); e = [bd.extract_element(v, I32(k)) for k in range(4)]; return bd.fadd(bd.fadd(e[0], e[1]), bd.fadd(e[2], e[3]))
     return types.float64(a, types.int64, types.int64), make
 
@@ -370,9 +370,8 @@ def climb(T, I, K, M, count, eps):
             for x in range(W): z = fma(p, X[x], yp); u, v = fma(a, X[x], ya), fma(d, X[x], yd); sx[x] = u / z; sy[x] = v / z; z = one / z; gx[x] = away(u * z); gy[x] = away(v * z)      # where it counts is a picture of whole numbers, which OpenCV cuts by other rules
             for x in range(W): to[x] = i4(i4(i4(gy[x]) + i4(2)) * wide) + i4(i4(gx[x]) + i4(2)) if (gx[x] >= zero) & (gx[x] < w1) & (gy[x] >= zero) & (gy[x] < h1) else i4(0)
             for x in range(W): u, v = np.floor(sx[x]), np.floor(sy[x]); at[x] = i4(i4(i4(v) + i4(2)) * wide) + i4(i4(u) + i4(2)) if (u >= -one) & (u < w1) & (v >= -one) & (v < h1) else i4(0)
-            for x in range(W): sx[x] -= np.floor(sx[x]); sy[x] -= np.floor(sy[x])
-            for x in range(W): sx[x] = sx[x] if at[x] else zero
-            for x in range(W): sy[x] = sy[x] if at[x] else zero
+            for x in range(W): u = sx[x] - np.floor(sx[x]); sx[x] = u if at[x] else zero
+            for x in range(W): v = sy[x] - np.floor(sy[x]); sy[x] = v if at[x] else zero
             for x in range(W): j = i8(at[x]); blend(i_, 4 * j, 4 * (j + wide), sx[x], sy[x], four_, 4 * x)
             for x in range(W): w[x] = four_[4 * x]; gx[x] = four_[4 * x + 1]; gy[x] = four_[4 * x + 2]
             for x in range(W): on[o + x] = k_[i8(to[x])]
