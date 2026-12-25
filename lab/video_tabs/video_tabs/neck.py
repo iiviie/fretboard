@@ -6,13 +6,11 @@
    the first fret, because shifting n only rescales b. The audio supplies that number (calibrate.py).
 """
 import cv2, numpy as np
+from concurrent.futures import ThreadPoolExecutor
 from . import quick
 
-_lsd = cv2.createLineSegmentDetector(0)
-
-
 def segments(g):
-    l = _lsd.detect(g)[0]
+    l = cv2.createLineSegmentDetector(0).detect(g)[0]
     return np.zeros((0, 4)) if l is None else l.reshape(-1, 4)
 
 
@@ -62,10 +60,7 @@ def warp(g, c, t, hw, half, W=48, step=1.0, shear=0.0):
 
 def bars(s):
     """How strongly each column is a line that crosses the whole strip."""
-    s = s.astype("float32"); s = cv2.GaussianBlur(s, (1, 5), 0)
-    ridge = np.abs(2 * s - np.roll(s, 3, 1) - np.roll(s, -3, 1))
-    ridge /= 12 + cv2.blur(np.abs(s - cv2.blur(s, (31, 1))), (31, 1)) * 2
-    r = ridge[1::3]; return np.partition(r, int(.3 * (len(r) - 1)), axis=0)[int(.3 * (len(r) - 1))]      # rows are blurred: every third says it all
+    b = np.empty(s.shape[1], "float32"); quick.crossed(s.astype("float32"), b); return b
 
 
 def ladder(b, lo=5, hi=150, beat=0.0):
@@ -94,17 +89,10 @@ def search(g, centres, angles=None, wide=(.02, .035, .055), n=7):
         s = segments(g); d = s[:, 2:] - s[:, :2]; L = np.hypot(*d.T); th = np.rad2deg(np.arctan2(d[:, 1], d[:, 0])) % 180
         H = np.histogram(th, 90, (0, 180), weights=L)[0]; H = H + np.roll(H, 1) + np.roll(H, -1)
         angles = [a * 2 + 1 for a in range(90) if H[a] == max(H[(a + q) % 90] for q in (-2, -1, 0, 1, 2)) and H[a] > .12 * H.max()]
-    for c in centres:
-        for a in angles:
-            t = np.deg2rad(a); nrm = np.array([-np.sin(t), np.cos(t)])
-            for f in wide:
-                hw = f * size
-                for o in np.linspace(-2, 2, n):
-                    p = np.asarray(c) + nrm * o * hw
-                    for sh in SHEAR:
-                        q, k = ladder(bars(warp(g, p, t, hw, half, shear=sh)), beat=best[0])
-                        if q > best[0]: best = (q, p, t, hw, sh, k - half)
-    return best
+    T, wide, offs = [np.deg2rad(a) for a in angles], [f * size for f in wide], np.linspace(-2, 2, n); C = np.array(centres, float).reshape(-1, 2)
+    if not len(C) or not T: return best
+    q, (i, a, f, o, k), one, b = quick.hunt(g, C, np.array([np.cos(t) for t in T]), np.array([np.sin(t) for t in T]), np.array(wide), offs, np.array(SHEAR), half, int(2 * half), 48)
+    return (np.float32(q) if one else q, C[i] + np.array([-np.sin(T[a]), np.cos(T[a])]) * offs[o] * wide[f], T[a], wide[f], SHEAR[k], b - half) if q > 0 else best
 
 
 # --- following it through the clip -------------------------------------------------------------------------------
@@ -138,11 +126,9 @@ def between(tip_lists, size, share=.5):
 
 def reference(G, tip_lists, tries=10):
     """The sampled frame whose ladder is clearest, agreeing with the others on the angle."""
-    idx = np.linspace(len(G) * .08, len(G) * .92, tries).astype(int); R = []; line = between(tip_lists, np.hypot(*G.shape[1:]))
-    for i in idx:
-        cs = [t.mean(0) for t in tip_lists[i] if len(t)] or [np.array([G.shape[2] * x, G.shape[1] * y]) for x in (.35, .65) for y in (.4, .6)]
-        R.append((i, search(G[i], cs, angles=line, n=5)))
-    R = [r for r in R if len(r[1]) > 1]
+    idx = np.linspace(len(G) * .08, len(G) * .92, tries).astype(int); line = between(tip_lists, np.hypot(*G.shape[1:]))
+    def look(i): return i, search(G[i], [t.mean(0) for t in tip_lists[i] if len(t)] or [np.array([G.shape[2] * x, G.shape[1] * y]) for x in (.35, .65) for y in (.4, .6)], angles=line, n=5)
+    with ThreadPoolExecutor(4) as ex: R = [r for r in ex.map(look, idx) if len(r[1]) > 1]
     vote = lambda r: sum(q[1][0] for q in R if abs((np.rad2deg(q[1][2] - r[1][2]) + 90) % 180 - 90) < 8) * r[1][0] ** .5
     return max(R, key=vote)
 

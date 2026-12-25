@@ -3,7 +3,7 @@ scripts were judged by those numbers, and a search that keeps the best of thousa
 What makes them fast is less work, not other work: most columns can be ruled out by counting, before anything is sorted or averaged exactly."""
 import numpy as np
 from numba import njit
-f4 = np.float32; fast = njit(cache=True, nogil=True, error_model="numpy")
+f4 = np.float32; fast = njit(cache=True, nogil=True, error_model="numpy"); fused = njit(cache=True, nogil=True, error_model="numpy", fastmath={"contract"})      # fused: a * b + c rounded once, as OpenCV does it here
 
 
 @fast
@@ -137,3 +137,96 @@ def rungs(b, K, lo, hi, beat, out):
     out[0] = K[bj]; out[1] = K[bi]; n = 2; one = back[bi, bj] == -2
     while back[bi, bj] >= 0: bi, bj = back[bi, bj], bi; out[n] = K[bi]; n += 1
     return best, n, one
+
+
+# --- thousands of strips cut from one picture, each asked for its ladder ---------------------------------------------
+
+RIM = 4
+
+
+@fast
+def packed(g):
+    """every pixel of g (uint8) in one number with its right, lower and lower right neighbour, black for RIM px around: a point between pixels then costs one look instead of four"""
+    h, w = g.shape; Q = np.zeros((h + 2 * RIM, w + 2 * RIM), np.uint32)
+    for y in range(h):
+        for x in range(w): v = np.uint32(g[y, x]); Q[y + RIM, x + RIM] |= v; Q[y + RIM, x + RIM - 1] |= v << 8; Q[y + RIM - 1, x + RIM] |= v << 16; Q[y + RIM - 1, x + RIM - 1] |= v << 24
+    return Q
+
+
+@fused
+def cut(Q, A, s):
+    """s = cv2.warpAffine(g, A, .., INTER_LINEAR | WARP_INVERSE_MAP) for Q = packed(g), in whole numbers but kept as float32"""
+    W, L = s.shape; st = Q.shape[1]; h, w = Q.shape[0] - 2 * RIM, st - 2 * RIM; F = Q.ravel(); (a, b, c), (d, e, f) = A; X = np.arange(L).astype(f4); at, look, u, v = np.empty(L, np.uint32), np.empty(L, np.uint32), np.empty(L, f4), np.empty(L, f4); low = np.uint32(255)
+    for y in range(W):
+        p, q = b * f4(y) + c, e * f4(y) + f; o = s[y]; lo, hi = 0., np.float64(L)
+        for m, k, end in ((a, np.float64(p), w), (d, np.float64(q), h)):   # the stretch of this row that lies in the picture; the rim forgives a pixel or two
+            if m == 0: hi = hi if -1 <= k < end else -9.
+            else: r, t = (-1 - k) / m, (end - k) / m; lo = max(lo, min(r, t, 1e9)); hi = min(hi, max(r, t, -1e9))
+        i, j = max(0, int(np.floor(lo)) - 1), min(L, int(np.ceil(hi)) + 1); n = max(0, j - i); o[:min(i, L)] = 0; o[min(i, L) + n:] = 0; Xi, O = X[i:i + n], o[i:i + n]
+        for x in range(n): sx, sy = a * Xi[x] + p, d * Xi[x] + q; ix, iy = np.floor(sx), np.floor(sy); u[x] = sx - ix; v[x] = sy - iy; at[x] = np.uint32((np.int32(iy) + RIM) * np.int32(st) + np.int32(ix) + RIM)
+        for x in range(max(L // 8 * 8 - i, 0), n):                       # OpenCV adds up the last few in another order
+            z = np.float64(Xi[x]); sx = f4(f4(np.float64(a) * z + np.float64(f4(np.float64(b) * y))) + np.float64(c)); sy = f4(f4(np.float64(d) * z + np.float64(f4(np.float64(e) * y))) + np.float64(f))
+            ix, iy = np.floor(sx), np.floor(sy); u[x] = sx - ix; v[x] = sy - iy; at[x] = np.uint32((np.int32(iy) + RIM) * np.int32(st) + np.int32(ix) + RIM)
+        for x in range(n): look[x] = F[at[x]]
+        for x in range(n):
+            z = look[x]; g0, g1, g2, g3 = f4(np.int32(z & low)), f4(np.int32((z >> np.uint32(8)) & low)), f4(np.int32((z >> np.uint32(16)) & low)), f4(np.int32(z >> np.uint32(24)))
+            t = g0 + u[x] * (g1 - g0); r = g2 + u[x] * (g3 - g2); O[x] = np.rint(t + v[x] * (r - t))
+
+
+@fast
+def mean31(p, o):
+    """o = cv2.blur(row, (31, 1)) of the row at p[15:-15], whose ends this fills in. Four stretches run at once: in a running sum every step waits for the last"""
+    L = len(o); M = L // 4; z = 1 / 31.
+    for x in range(1, 16): p[15 - x] = p[15 + x]; p[14 + L + x] = p[14 + L - x]
+    a, b, c, d = p[:M + 31], p[M:2 * M + 31], p[2 * M:3 * M + 31], p[3 * M:]; oa, ob, oc, od = o[:M], o[M:2 * M], o[2 * M:3 * M], o[3 * M:]; s = t = u = v = 0.
+    for i in range(30): s += a[i]; t += b[i]; u += c[i]; v += d[i]
+    for i in range(M):
+        s += a[i + 30]; t += b[i + 30]; u += c[i + 30]; v += d[i + 30]
+        oa[i] = f4(s * z); ob[i] = f4(t * z); oc[i] = f4(u * z); od[i] = f4(v * z)
+        s -= a[i]; t -= b[i]; u -= c[i]; v -= d[i]
+    for i in range(M, L - 3 * M): v += d[i + 30]; od[i] = f4(v * z); v -= d[i]
+
+
+@fast
+def crossed(s, best):
+    """how strongly each column of s is a line that crosses the whole strip: a ridge's height over how busy the row is around it, in all but the worst .3 of every third row (rows are blurred: every third says it all)"""
+    W, L = s.shape; k = int(.3 * (len(range(1, W, 3)) - 1)); low = np.full((k + 1, L), np.inf, f4); p, g, r = np.empty(L + 30, f4), np.empty(L, f4), np.empty(L, f4); m = p[15:15 + L]
+    for y in range(1, W, 3):
+        A, B, C, D, E = s[abs(y - 2)], s[y - 1], s[y], s[y + 1 if y + 1 < W else 2 * W - 3 - y], s[y + 2 if y + 2 < W else 2 * W - 4 - y]
+        for x in range(L): m[x] = (A[x] + E[x] + f4(4) * (B[x] + D[x]) + f4(6) * C[x]) * f4(1 / 16)
+        a, b, c, o = m[:L - 6], m[3:L - 3], m[6:], r[3:L - 3]
+        for x in range(L - 6): o[x] = abs(f4(2) * b[x] - a[x] - c[x])
+        for x in range(3): r[x] = abs(f4(2) * m[x] - m[x - 3 + L] - m[x + 3]); r[L - 3 + x] = abs(f4(2) * m[L - 3 + x] - m[L - 6 + x] - m[x])
+        mean31(p, g)
+        for x in range(L): m[x] = abs(m[x] - g[x])
+        mean31(p, g)
+        for x in range(L): r[x] /= f4(12) + g[x] * f4(2)
+        for q in range(k + 1):                                           # the k + 1 smallest so far, in order
+            o = low[q]
+            for x in range(L): u, v = o[x], r[x]; f = u < v; o[x] = u if f else v; r[x] = v if f else u
+    best[:] = low[k]
+
+
+@fast
+def hunt(g, C, co, si, wide, offs, shears, half, L, W):
+    """neck.search: the best ladder over every centre, angle, half width, offset (in half widths) and slant: (score, which of each, whether the score is a float32, its bars). The first of equals wins."""
+    Q = packed(g); s, b = np.empty((W, L), f4), np.empty(L, f4); A = np.empty((2, 3), f4); out = np.empty(48, np.int64); best = 0.; at = (0, 0, 0, 0, 0); one = False; bars = out[:0].copy()
+    for ic in range(len(C)):
+        for ia in range(len(co)):
+            u0, u1 = co[ia], si[ia]
+            for iw in range(len(wide)):
+                hw = wide[iw]
+                for io in range(len(offs)):
+                    c0, c1 = C[ic, 0] + -u1 * offs[io] * hw, C[ic, 1] + u0 * offs[io] * hw
+                    for ih in range(len(shears)):
+                        n0, n1 = -u1 + shears[ih] * u0, u0 + shears[ih] * u1
+                        A[0, 0], A[0, 1], A[0, 2], A[1, 0], A[1, 1], A[1, 2] = u0, n0 * 2 * hw / W, c0 - u0 * half - n0 * hw, u1, n1 * 2 * hw / W, c1 - u1 * half - n1 * hw
+                        cut(Q, A, s); crossed(s, b); K = peaks(b)
+                        if len(K) > 45:
+                            v = b[K]; v = kth(v, len(K), len(K) - 45); more = 45 - (b[K] > v).sum(); n = 0
+                            for k in K:
+                                if b[k] > v or b[k] == v and more > 0: more -= b[k] == v; K[n] = k; n += 1
+                            K = K[:n]
+                        v, n, f = rungs(b, K, 5, 150, best, out)
+                        if v > best: best = v; at = (ic, ia, iw, io, ih); one = f; bars = out[:n][::-1].copy()
+    return best, at, one, bars
