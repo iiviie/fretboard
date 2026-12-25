@@ -2,6 +2,7 @@
 python speed.py gold [CLIP...]                 run the code as it is, twice (is it the same both times?), and keep inputs, answers and seconds in data/speed/gold (about 3 GB, stays on this Mac)
 python speed.py parts [NAME...]      hand the kept inputs to the functions as they are now: same answers? how long?      names: neck.settle eye.square_up ...
 python speed.py whole [CLIP...]      the whole study of a clip, compared by what it leads to: the straightened neck, the hands, the numbering, the notes
+python speed.py reel [CLIP...]       a whole reel as reel.sh does it, sound and picture side by side, against the tab it got before; writes nothing into data/
 Clips: a (neck given), b, c. Times count only when nothing else is running."""
 import sys, io, time, pickle, hashlib, importlib, warnings; warnings.simplefilter("ignore"); import cv2, numpy as np
 from video_tabs import watch, views, find, number, eye, neck, frets, fingers, sharp, count; from video_tabs.notes import DATA, private
@@ -87,10 +88,18 @@ def parts(names):
         print("%-24s %8.3f s was %8.3f (x%.1f)  %s" % (p.stem, s2, s, s / max(s2, 1e-6), told(far(r, z))), flush=True)
 
 
+def reel(c):
+    import json, tempfile, tab; from pathlib import Path; k = private("speed")[c][0]; v = DATA / f"reels/{k}.mp4"; t = time.time()
+    with tempfile.TemporaryDirectory() as o: heard, (n, seen, lost), took = tab.both(v, lambda: tab.isolate(v, Path(o)))
+    t1 = time.time(); done, hand, cams, _ = tab.join(heard, n, seen); t2 = time.time(); was = json.loads((DATA / f"reels98/{k}.json").read_text())["notes"]; new = [x for ns in done for x in ns if x.get("fret") is not None]; key = lambda x: (round(float(x["t"]), 2), int(x["midi"])); at = {key(x): (int(x["string"]), int(x["fret"])) for x in new}
+    print("%s: %.0f s in all | side by side %.0f s %s, joining %.0f s | %d notes, were %d; %d heard again, %d of them on the same string and fret | parts %s %s, sure %s" % (c, t2 - t, t1 - t, took, t2 - t1, len(new), len(was), sum(key(x) in at for x in was), sum(at.get(key(x)) == (x["string"], x["fret"]) for x in was), [len(i) for i, _ in seen], lost or "", [(x.get("chance"), x.get("sure")) for x in cams]), flush=True)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["gold"]: gold(a[1:])
     elif a[:1] == ["parts"]: parts(a[1:])
     elif a[:1] == ["whole"]:
         for c in a[1:] or private("speed"): g = load(G / f"{c}.whole"); r = study(c); print("%s: %.1f s, was %.1f | %s" % (c, r["seconds"], g["seconds"], verdict(g, r)), flush=True)
+    elif a[:1] == ["reel"]: [reel(c) for c in a[1:] or "b"]
     else: sys.exit(__doc__)

@@ -2,10 +2,11 @@
 python reels_all.py hear [ID...]    sound -> notes, as tab.py hears it          data/heard7/<id>.pkl
 python reels_all.py look [ID...]    the studies of the pictures brought up to date: the better of the old study and the second try, the straightened neck, our own eye's
                                     vote; a camera without a neck is studied once more from where our own eye sees one      data/seen3/<id>.pkl
+python reels_all.py fresh ID        a reel nobody has looked at yet: the guitar split off and heard while the picture is read      data/{rsep,heard7,seen,seen3}
 python reels_all.py write [ID...]   both -> data/reels98/<id>.{json,txt} and data/reels_tabs.txt
 --minutes N: stops in time and goes on with the same command."""
-import sys, json, re, time, pickle, argparse, warnings; warnings.simplefilter("ignore"); import cv2, numpy as np
-import tab; from video_tabs import watch, views, find, number, count, sharp; from video_tabs.notes import DATA; from concurrent.futures import ProcessPoolExecutor
+import sys, json, re, time, pickle, argparse, subprocess, tempfile, warnings; warnings.simplefilter("ignore"); import cv2, numpy as np
+import tab; from video_tabs import watch, views, find, number, count, sharp; from video_tabs.notes import DATA; from concurrent.futures import ProcessPoolExecutor; from pathlib import Path
 H, S, O = (DATA / d for d in ("heard7", "seen3", "reels98"))
 
 
@@ -55,6 +56,26 @@ def look(k):
     keep((n, out, lost), S / f"{k}.pkl"); return " | ".join(say) or "no camera"
 
 
+def split(k):
+    """the guitar alone, by the Rust splitter"""
+    d = DATA / f"rsep/{k}"; g = d / "guitar.flac"; to = lambda *a: subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *map(str, a)], check=True)
+    if g.exists(): return g
+    d.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=d) as t:
+        t = Path(t); to("-i", DATA / f"reels/{k}.mp4", "-vn", "-ar", 44100, "-ac", 2, t / "mix.wav")
+        with open(d / "log", "w") as log: subprocess.run([str(tab.RS / "target/release/htdemucs-rs"), "separate", "-n", "megaguitar", "--weights", str(tab.RS / "weights"), "-o", str(t), "--mega-chunk-size", "441000", str(t / "mix.wav")], check=True, stdout=subprocess.DEVNULL, stderr=log)
+        for a, b in (("mix.wav", "mix"), ("megaguitar/mix/no_guitar.wav", "no_guitar"), ("megaguitar/mix/guitar.wav", "guitar")): to("-i", t / a, d / f"{b}.part.flac"); (d / f"{b}.part.flac").rename(d / f"{b}.flac")
+    return g
+
+
+def fresh(k):
+    """what is not there yet, sound and picture side by side"""
+    if (H / f"{k}.pkl").exists() and (S / f"{k}.pkl").exists(): return "is there already"
+    heard, seen, took = tab.both(DATA / f"reels/{k}.mp4", lambda: split(k))
+    if not seen[0]: raise RuntimeError("; ".join(seen[2]))
+    keep((heard, dict(tab.SURE)), H / f"{k}.pkl"); keep(seen, DATA / f"seen/{k}.pkl"); keep(seen, S / f"{k}.pkl"); return "%d notes, parts %s %s | seconds: %s" % (sum(len(ns) for _, ns in heard), [len(i) for i, _ in seen[1]], seen[2] or "", took)
+
+
 def one(f):
     k = f.stem; heard, sure = pickle.load(open(f, "rb")); s = S / f"{k}.pkl"; n, seen, lost = pickle.load(open(s, "rb")) if s.exists() else (0, [], ["not looked at"]); done, hand, cams, voiced = tab.join(heard, n, seen); state, sureof, seenf = tab.said(done, seen, cams); state = state if s.exists() else "unseen"
     parts = [(g, [x for x in ns if x.get("fret") is not None]) for (g, _), ns in zip(heard, done)]; N = sum(len(ns) for _, ns in parts)
@@ -87,6 +108,7 @@ On 78 labelled licks 56 of 59 written slides were real, but four in ten slides w
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("what"); p.add_argument("ids", nargs="*"); p.add_argument("--minutes", type=float, default=7); a = p.parse_args(); t0 = time.time()
     if a.what == "write": write(a.ids); sys.exit()
+    if a.what == "fresh": [print(k, fresh(k), flush=True) for k in a.ids]; sys.exit()
     D, f = dict(hear=(H, hear), look=(S, look))[a.what]; D.mkdir(exist_ok=True); left = 0
     for k in a.ids or sorted(q.name[:-4] for q in (DATA / "reels").glob("*.mp4")):
         if (D / f"{k}.pkl").exists(): continue

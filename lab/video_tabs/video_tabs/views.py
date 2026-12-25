@@ -1,5 +1,6 @@
 """Clips with cuts: find the shots, put shots from one camera together, read each camera on its own, join the hands."""
-import cv2, numpy as np
+import tempfile, cv2, numpy as np
+from concurrent.futures import ProcessPoolExecutor; from multiprocessing import get_context
 from . import watch, eye, sharp, number, count, find
 from .finger import assign
 
@@ -67,25 +68,55 @@ def again(f, H, r, d, q):
     d2["found"] = "board net"; return d2
 
 
-def look(F, raw=None):
-    """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed."""
-    out, lost = [], []
-    for idx in [q for c in cameras(F) for q in parts(c)]:
-        f = watch.take(F, idx); r = None if raw is None else watch.take(raw, idx)
-        try:
-            H = watch.hands(f); d, q = None, 0.
-            try: d, q = study(f, H, r)
-            except Exception as e: why = e
-            if q < number.NECK and find.net() is not None:                 # that was no neck: ask our own vision model where it is
-                ref = find.reference(f if r is None else r, min(1, 900 / max(f.shape[1:3])))
-                if ref is not None:
-                    d2, q2 = study(f, H, r, ref)
-                    if d is None or q2 > q: d, q = d2, q2; d["found"] = "board net"
-            if d is None: raise why
-            d = again(f, H, r, d, q)
-            if find.net() is not None: d["eye"] = find.votes(f if r is None else r, d)
-            out.append((idx, d))
+FIRST = "bars"                                                           # where a study starts: "bars", the clearest row of bars, or "eye", where our own model sees the neck
+
+
+def pick(run, first=None):
+    """(the study that counts, why there is none). run: "bars" or "eye" -> (study, how much its neck looks like one, wires missed, why it failed). The other way is only tried when the first found no neck, followed something else or cut the neck short"""
+    a, b = ("eye", "bars") if (first or FIRST) == "eye" else ("bars", "eye"); d, q, m, why = run(a)
+    if d is None or q < number.NECK or (m or 0) >= GONE or (a == "eye" and eye.pairs(d) is None):      # our own model also sees the guitar that lies on the bed
+        d2, q2, m2, w = run(b); why = why or w
+        if d2 is not None and (d is None or (q < number.NECK and q2 > q) or better(d, q, m, d2, q2, m2)): d = d2
+    return d, why
+
+
+def one(f, r=None, first=None):
+    """The study of one camera, or of part of it. f, r: brightened and untouched frames"""
+    raw = f if r is None else r; H = watch.hands(f); net = find.net() is not None
+    def run(way):
+        ref = find.reference(raw, min(1, 900 / max(f.shape[1:3]))) if way == "eye" and net else None
+        if way == "eye" and ref is None: return None, 0., None, None
+        try: d, q = study(f, H, r, ref)
+        except Exception as e: return None, 0., None, e
+        if way == "eye": d["found"] = "board net"
+        return d, q, missed(raw, np.arange(len(raw)), d) if net else None, None
+    d, why = pick(run, first)
+    if d is None: raise why or ValueError("no neck to start from")
+    if net: d["eye"] = find.votes(raw, d)
+    return d
+
+
+def _there(path, shape, idx, table):
+    """one part, in a process of its own: the frames lie in a file that all of them read"""
+    cv2.setNumThreads(2); r = watch.take(np.memmap(path, "uint8", "r", shape=shape), idx); return one(table[r], r)
+
+
+def look(F, raw=None, at_once=1):
+    """What the pictures say, before any note is known: [(frame numbers, study)] and the reasons for cameras that failed. at_once: how many parts are read side by side, each in a process of its own (some 1.5 GB each)"""
+    P = [q for c in cameras(F) for q in parts(c)]; out, lost = [], []
+    def keep(idx, get):
+        try: out.append((idx, get()))
         except Exception as e: lost.append(f"camera of {len(idx)} frames: {type(e).__name__}: {e}")
+    if raw is None or at_once < 2 or len(P) < 2:
+        for idx in P: keep(idx, lambda: one(watch.take(F, idx), None if raw is None else watch.take(raw, idx)))
+        return out, lost
+    table = watch.lift(raw)[0]
+    with tempfile.TemporaryDirectory(prefix="frames_") as t:
+        path = f"{t}/raw"; w = np.memmap(path, "uint8", "w+", shape=raw.shape)
+        for i in range(0, len(raw), 64): w[i:i + 64] = raw[i:i + 64]
+        w.flush(); del w
+        with ProcessPoolExecutor(min(at_once, len(P)), mp_context=get_context("spawn")) as ex:
+            for idx, job in [(idx, ex.submit(_there, path, raw.shape, idx, table)) for idx in P]: keep(idx, job.result)
     return out, lost
 
 

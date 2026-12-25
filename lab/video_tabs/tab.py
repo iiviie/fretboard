@@ -6,7 +6,8 @@ both   -> string and fret for every note
 """
 import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as sf
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from video_tabs import ear, eye, hear as ears, watch, views
 from video_tabs import finger, tuning
 from video_tabs.notes import DATA
@@ -35,9 +36,21 @@ def hear(wav):
     SURE.clear(); SURE.update({k or "guitar": round(i["expect"], 2) for k, _, i in G if "expect" in i}); return [(k, [{**n, "how": n.get("how", "pick")} for n in ns]) for k, ns, _ in G]
 
 
-def see(video):
-    F = watch.frames(video); y0, y1, x0, x1 = watch.picture_box(F); raw = F[:, y0:y1, x0:x1]
-    return len(raw), *views.look(watch.Bright(raw), raw)
+def see(video, at_once=1):
+    F = watch.frames(video, most=1.2e9 if at_once < 2 else 0); y0, y1, x0, x1 = watch.picture_box(F); raw = F[:, y0:y1, x0:x1]      # with others at work beside it, the frames stay on the disk
+    return len(raw), *views.look(watch.Bright(raw), raw, at_once)
+
+
+def both(video, guitar, at_once=2):
+    """Sound and picture side by side: (what was heard, (frames, studies, problems), seconds of each). guitar: gives the file with the guitar alone. The picture has processes of its own: in one with the sound, each kept the other waiting."""
+    took = {}
+    def clock(k, f, *x):
+        z = time.time(); r = f(*x); took[k] = round(time.time() - z, 1); return r
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as ex:
+        z = time.time(); eyes = ex.submit(see, video, at_once); eyes.add_done_callback(lambda _: took.update(video=round(time.time() - z, 1))); heard = clock("pitch", hear, clock("split", guitar))
+        try: seen = eyes.result()
+        except Exception as e: seen = 0, [], [f"{type(e).__name__}: {e}"]
+    return heard, seen, took
 
 
 def text(ns, width=96, per=None):
@@ -95,14 +108,8 @@ def said(done, seen, cams):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("video"); ap.add_argument("name", nargs="?"); ap.add_argument("--guitar"); a = ap.parse_args()
-    out = DATA / "tab" / (a.name or Path(a.video).stem); out.mkdir(parents=True, exist_ok=True); t = time.time(); took = {}
-    def clock(k, f, *x):
-        z = time.time(); r = f(*x); took[k] = round(time.time() - z, 1); return r
-    with ThreadPoolExecutor(1) as ex:
-        eyes = ex.submit(clock, "video", see, a.video); g = Path(a.guitar) if a.guitar else clock("split", isolate, a.video, out)
-        heard = clock("pitch", hear, g)
-        try: n, seen, lost = eyes.result()
-        except Exception as e: n, seen, lost = 0, [], [f"{type(e).__name__}: {e}"]
+    out = DATA / "tab" / (a.name or Path(a.video).stem); out.mkdir(parents=True, exist_ok=True); t = time.time()
+    heard, (n, seen, lost), took = both(a.video, (lambda: Path(a.guitar)) if a.guitar else (lambda: isolate(a.video, out)))
     done, hand, cams, voiced = join(heard, n, seen)
     if out.exists(): pickle.dump((n, seen), open(out / "seen.pkl", "wb"))
     pick = lambda n: {k: (round(float(n[k]), 3) if k in ("t", "off", "conf") else n[k] if isinstance(n[k], str) else int(n[k])) for k in ("t", "off", "string", "fret", "midi", "how", "peak", "conf") if n.get(k) is not None}
