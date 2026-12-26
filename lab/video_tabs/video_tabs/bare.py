@@ -25,7 +25,7 @@ def skin(d, law, hand):
     """[n, 48, 500] how covered each pixel of the strip is, 0 as the open board to 1 as skin, and how clearly the two differ in this clip, 0..1; None when it cannot be said"""
     S = d["small"]; n = min(len(S), len(hand)); L = np.stack([cv2.cvtColor(x, cv2.COLOR_BGR2LAB) for x in S[:n]]); w, h = SIZE; fr = frets.inverse(law, np.arange(w) * 2. + 1); rows = slice(int(.23 * h), int(.79 * h))
     at = [(i, int(y / 2), int(x / 2)) for i, row in enumerate(d["joints"][:n]) for q in row for x, y in q[:, :2] if 4 <= x < 2 * w - 4 and 4 <= y < 2 * h - 4]
-    open_ = np.isfinite(hand[:n, :1]) & (fr > .5) & (fr < 20) & ((fr < hand[:n, :1] - 4) | (fr > hand[:n, 1:] + 4)); some = [i for i in range(0, n, max(1, n // 40)) if open_[i].any()]      # more than four frets from the hand
+    open_ = np.isfinite(hand[:n, :1]) & (fr > .5) & (fr < 20) & ((fr < hand[:n, :1] - 4) | (fr > hand[:n, 1:] + 4)); open_ &= pictured(d, np.arange(w) * 2. + 1, np.full(w, d["W"] / 2.))[:n]; some = [i for i in range(0, n, max(1, n // 40)) if open_[i].any()]      # more than four frets from the hand, and in the picture
     if len(at) < 3 or not some: return None
     a, b = share(np.concatenate([L[i, y - 1:y + 2, x - 1:x + 2].reshape(-1, 3) for i, y, x in at])), share(np.concatenate([L[i, rows][:, open_[i]].reshape(-1, 3) for i in some]))
     q = (L // (256 // BINS)).astype(int); z = np.log(a / b)[q[..., 0], q[..., 1], q[..., 2]]; P = 1 / (1 + np.exp(-np.stack([cv2.GaussianBlur(x, (0, 0), 1.) for x in z])))
@@ -34,8 +34,15 @@ def skin(d, law, hand):
     lo, hi = float(np.median(board)), float(np.median(on)); return np.clip((P - lo) / max(.05, hi - lo), 0, 1), float(np.clip((hi - np.percentile(board, 95)) / .25, 0, 1))
 
 
+def pictured(d, x, y):
+    """[n, places] is this point of the strip inside the picture? Where a neck runs out of it the strip is black, and black looks like board"""
+    C = d["cut"]; i = np.clip(x, 0, C["L"] - 1).astype(int)
+    for top, bot in reversed(C["bent"]): y = top[i] + (y / d["W"] - .2) / .6 * (bot[i] - top[i])
+    u, v, z = np.moveaxis(np.stack(C["M"]) @ C["A"] @ np.stack([x, y, np.ones(len(x))]), 1, 0); h, w = C["frame"]; return (u >= 0) & (u < w * z) & (v >= 0) & (v < h * z)
+
+
 def covered(d, law, hand):
-    """([n, 6, 25] how covered the place of each string and fret is, nan off the strip; how far that can be trusted) or None. The clearest spot from a quarter fret behind to half a fret past where the finger should stand counts: fingers lean, and the camera looks from one side"""
+    """([n, 6, 25] how covered the place of each string and fret is, nan off the strip and out of the picture; how far that can be trusted) or None. The clearest spot from a quarter fret behind to half a fret past where the finger should stand counts: fingers lean, and the camera looks from one side"""
     if "small" not in d or "named" not in d: return None
     s, m = side(d, law, hand), skin(d, law, hand)
     if m is None or abs(s) < .15 or m[1] == 0: return None
@@ -46,7 +53,7 @@ def covered(d, law, hand):
         for dx in (-.25, 0, .25, .5):
             for dv in (-.06, 0, .06):
                 x = frets.law(law, f - .35 + dx); y0, y1 = (a * x + b for a, b in e); y = y0 + (v + dv) * (y1 - y0); x = x + np.clip(d["lean"][0] * x + d["lean"][1], -1.25, 1.25) * (y - W / 2)
-                ok = (x >= 0) & (x < 2 * SIZE[0]) & (y >= 0) & (y < 2 * SIZE[1]); best[:, ok] = np.maximum(best[:, ok], P[:, (y[ok] / 2).astype(int), (x[ok] / 2).astype(int)])
+                ok = (x >= 0) & (x < 2 * SIZE[0]) & (y >= 0) & (y < 2 * SIZE[1]); best[:, ok] = np.maximum(best[:, ok], np.where(pictured(d, x[ok], y[ok])[:len(P)], P[:, (y[ok] / 2).astype(int), (x[ok] / 2).astype(int)], -1.))
         o[:, i, 1:] = np.where(best < 0, np.nan, best)
     return o, m[1]
 

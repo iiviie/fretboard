@@ -2,6 +2,7 @@
 python exp_bare.py more [MINUTES]     a second set of lessons nobody has used, heard, lined up and looked at (resumes) -> data/bare_fret/train/, more.pkl
 python exp_bare.py cut film|val|fresh|more|reel|checked     -> data/bare_fret/small/<clip>.pkl
 python exp_bare.py score film|val|fresh|more|reel|checked [PRICE...]     right string and fret without it and with it; fresh+more: both together
+python exp_bare.py control strings|upside film|val|fresh+more     the same with a price that knows less
 python exp_bare.py why reel T...     what every place of the note at T s costs, and what the whole tab would cost with it there
 film: the four filmed clips (another AI's tabs). val: GuiFiR's 26 lessons in standard tuning, every clip's neck numbered with votes that never saw its channel. fresh: lessons of GuiFiR's training part, songs in neither val nor test,
 lined up by pitch alone (exp_acoustic.py) before anybody asked about strings here; read after everything was settled on the others. more: drawn after that reading, by rules written before a note of it was heard: from the same songs' list without the clips of `fresh`'s draw, in random order, at most 12 clips a channel and 3 a song,
@@ -11,6 +12,8 @@ from concurrent.futures import ProcessPoolExecutor
 from video_tabs import bare,finger,eye,follow,watch; from video_tabs.notes import *
 import tab,guifir,guifir_tab as g
 D=DATA/"bare_fret"; FILM=dict(killshot="kill",reflections="mx",zeher_yt="0",zeher_ig="1"); PRICES=(0.,bare.PRICE)
+def even(P): return np.repeat(P.mean(1,keepdims=True),6,1)*(np.arange(25)>0)
+CONTROLS=dict(strings=even,upside=lambda P:P[:,::-1])                            # the same price for all six strings of a fret; the neck turned upside down
 def fresh(): return pickle.load(open(DATA/"judge/acoustic_truth.pkl","rb"))
 def more(): return pickle.load(open(D/"more.pkl","rb"))
 def collect(minutes,many=60):
@@ -53,7 +56,7 @@ def cut(d,x):
     """the small strip of one frame, as eye.study_frames keeps it"""
     i,x=x; C,W,L=d["cut"],d["W"],d["cut"]["L"]; X=np.arange(L)*1.; y=np.tile(np.arange(W)[:,None]*1.,(1,L))
     for top,bot in reversed(C["bent"]): y=top+(y/W-.2)/.6*(bot-top)
-    a,b=np.empty((2,W,L),"float32"); follow.through(np.diag([C["fx"],C["fx"],1])@C["M"][i]@C["A"],X,y,a,b); return cv2.resize(cv2.remap(x,a,b,cv2.INTER_LINEAR),(L//2,W//2),interpolation=cv2.INTER_AREA)
+    a,b=np.empty((2,W,L),"float32"); follow.through(np.diag([C["fx"],C["fx"],1])@C["M"][i]@C["A"],X,y,a,b); return cv2.resize(cv2.remap(x,a,b,cv2.INTER_LINEAR),bare.SIZE,interpolation=cv2.INTER_AREA)
 def strips(part):
     (D/"small").mkdir(parents=True,exist_ok=True)
     for k in clips(part):
@@ -67,20 +70,24 @@ def truth(part,k):
     _,_,capo,T,_=next(q[k] for q in (fresh(),more()) if k in q); return T,capo
 def one(a):
     """per price: (F of right string and fret, {true note: its place was right}, how many notes moved, neck sure)"""
-    part,k,V=a; h,n,seen,_=load_(part,k); [d.update(small=s) for (_,d),s in zip(seen,pickle.load(open(D/f"small/{k}.pkl","rb")))]; T,capo=truth(part,k); o=[]; was=None
+    part,k,V,name=a; real=bare.prices; h,n,seen,_=load_(part,k); [d.update(small=s) for (_,d),s in zip(seen,pickle.load(open(D/f"small/{k}.pkl","rb")))]; T,capo=truth(part,k); o=[]; was=None
+    if name: bare.prices=lambda *q:CONTROLS[name](real(*q))
     for v in V:
         bare.PRICE=v; done,hand,cams,_=tab.join(h,n,seen); E=[x for x in done[0] if x.get("fret") is not None]; at=[(x["string"],x["fret"]) for x in E]; was=was or at
         if part in("film","reel","checked"): s=score(T,E,span=(T[0]["t"]-.1,T[-1]["off"])); f=s["tab"]["f"],s["note"]["f"]; tol=.08
         else: tol=.1 if part=="val" else .22; f=g.f1(T,E,g.TUNES,capo,tol)[0],g.f1(T,E,None,capo,tol)[0]
         o.append((*f,{i:g.TUNES(T[i],E[j]) for i,j in match(T,E,tol=tol)},sum(x!=y for x,y in zip(at,was)),len(E),[c.get("sure") for c in cams]))
-    return k,capo,o
+    bare.prices=real; return k,capo,o
+def control(part,name):
+    """the price as it is against one that knows less (CONTROLS): does it matter which string is bare, or only which fret?"""
+    report(part,PRICES,name)
 def chance(a,b):
     """how often a fair coin is at least this lopsided"""
     from math import comb; n=a+b; return min(1.,2*sum(comb(n,i) for i in range(max(a,b),n+1))/2**n)
-def report(part,V):
+def report(part,V,name=""):
     if V[0]!=0: V=(0.,*V)
-    with ProcessPoolExecutor(3) as ex: R=list(ex.map(one,[(part,k,V) for k in clips(part)]))
-    song=(lambda k:k) if part in("film","reel","checked") else guifir.song; pickle.dump(R,open(D/f"score_{part}.pkl","wb"))
+    with ProcessPoolExecutor(3) as ex: R=list(ex.map(one,[(part,k,V,name) for k in clips(part)]))
+    song=(lambda k:k) if part in("film","reel","checked") else guifir.song; pickle.dump(R,open(D/f"score_{part}{name and '_'+name}.pkl","wb"))
     for name,Q in ((part,R),("  without a capo",[r for r in R if not r[1]]),("  with one",[r for r in R if r[1]])):
         if not Q or (len(Q)==len(R) and name!=part): continue
         print("%s: %d clips, %d songs, %d true notes heard | notes %.3f, right string and fret %.3f, of the heard ones %.3f in the right place"%(name,len(Q),len({song(r[0]) for r in Q}),sum(len(r[2][0][2]) for r in Q),np.mean([r[2][0][1] for r in Q]),np.mean([r[2][0][0] for r in Q]),np.mean([x for r in Q for x in r[2][0][2].values()])))
@@ -103,4 +110,5 @@ if __name__=="__main__":
     if sys.argv[1]=="why": why(sys.argv[2],[float(t) for t in sys.argv[3:]])
     if sys.argv[1]=="more": collect(float(sys.argv[2]) if len(sys.argv)>2 else 1.)
     if sys.argv[1]=="cut": strips(sys.argv[2])
+    if sys.argv[1]=="control": control(sys.argv[3],sys.argv[2])
     if sys.argv[1]=="score": report(sys.argv[2],tuple(map(float,sys.argv[3:])) or PRICES)
