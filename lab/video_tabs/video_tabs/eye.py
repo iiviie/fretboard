@@ -98,6 +98,7 @@ def study_frames(F, H, raw=None, ref=None):
         for row in P + named:
             for h in row:
                 i = np.clip(np.nan_to_num(h[:, 0]), 0, L - 1).astype(int); h[:, 1] = ((h[:, 1] - top[i]) / (bot - top)[i] * .6 + .2) * W
+    small_ = np.stack(follow.each(lambda x: cv2.resize(x, (L // 2, W // 2), interpolation=cv2.INTER_AREA), S))     # kept: once the frets have numbers, it shows which places are bare (bare.py)
     # where the neck is covered: change against the clean neck, inside the neck's width
     low, top_ = int(W * .22), int(W * .8); back = cv2.cvtColor(med, cv2.COLOR_BGR2LAB).astype("float32") * follow.LAB; S = np.stack(follow.each(lambda x: cv2.cvtColor(x, cv2.COLOR_BGR2LAB), S))
     skin = []                                                            # its colour, from where joints were seen on the neck or beside it
@@ -110,7 +111,7 @@ def study_frames(F, H, raw=None, ref=None):
     def change(x):
         D = np.empty((W, L), "float32"); follow.unlike(x, back, skin, D); t = cv2.resize(cv2.GaussianBlur(D, (0, 0), 1.2), (L // 2, W // 2), interpolation=cv2.INTER_AREA).clip(0, 255).astype("uint8"); return t, np.percentile(cv2.GaussianBlur(D[low:top_], (0, 0), 3), 80, axis=0)
     touch, cover = (np.stack(z) for z in zip(*follow.each(change, S))); cover = cv2.GaussianBlur(cover.astype("float32"), (0, 0), 3, sigmaY=.6)
-    d = dict(slipped=moved, likeness=like_, strip=med, joints=P, named=named, touch=touch, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A, fx=fx, L=L, bent=bent, frame=frame))
+    d = dict(slipped=moved, likeness=like_, strip=med, joints=P, named=named, touch=touch, small=small_, cover=cover, Q=Q, W=W, angle=float(np.rad2deg(t)), cut=dict(M=np.stack(M), A=A, fx=fx, L=L, bent=bent, frame=frame))
     d["fingers"], _ = fingers.find(F if raw is None else raw, d, fx)       # the untouched picture: brightening hides hands from the detector
     lost = like_ < np.median(like_) - .15                                # the neck itself is uncertain there: say nothing rather than something wrong
     d["old"] = d["joints"]; d["joints"] = [[] if lost[i] else [h[:4, :2][np.isfinite(h[:4, 0])] for h in hs] for i, hs in enumerate(d["fingers"])]

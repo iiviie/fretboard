@@ -8,7 +8,7 @@ import sys, json, time, pickle, subprocess, argparse, numpy as np, soundfile as 
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
-from video_tabs import ear, eye, hear as ears, watch, views
+from video_tabs import ear, bare, hear as ears, watch, views
 from video_tabs import finger, tuning
 from video_tabs.notes import DATA
 
@@ -84,7 +84,7 @@ VOICE = .4      # the say of a string's sound. Recordings with true strings, pla
 
 def join(heard, n, seen):
     """what was heard and what was seen -> (notes with string and fret, per guitar; the hand; what each camera says; whether the sound had a say in the strings)"""
-    TUNING["name"], t = tuning.guess([x for _, ns in heard for x in ns]); finger.TUNE[:] = t; heard = [(g, [dict(x) for x in ns]) for g, ns in heard] if any(t) else heard
+    TUNING["name"], t = tuning.guess([x for _, ns in heard for x in ns]); finger.TUNE[:] = t; heard = [(g, [dict(x) for x in ns]) for g, ns in heard]      # the strings' sound is tuned to the song below: in a copy, or a second join with the same notes would tune it twice
     if any(t): [tuning.voice(ns, t) for _, ns in heard]
     try: return _join(heard, n, seen)
     finally: finger.TUNE[:] = [0] * 6
@@ -97,7 +97,7 @@ def _join(heard, n, seen):
         for (_, ns), d in zip(heard, done):
             K = [bool(cams) and onscreen(x) for x in ns]; ok = ears.calibrate(ns, d, K); tuned |= ok
             for x, k in zip(ns, K): x["voice"] = x["voice"] * (1. if k or ok else 2.)                               # of the weight VOICE below
-        finger.W["voice"] = VOICE; eyes = eye.seer(hand) if any(not c.get("no_neck") for c in cams) else None; done = [finger.assign(ns, eyes) for ns in fresh()]     # the neck keeps the numbers it got without the strings' sound: that was fitted to them
+        finger.W["voice"] = VOICE; eyes = bare.seer(seen, cams, hand) if any(not c.get("no_neck") for c in cams) else None; done = [finger.assign(ns, eyes) for ns in fresh()]     # the neck keeps the numbers it got without the strings' sound: that was fitted to them
     done = [finger.tidy(ns) for ns in done]
     return done, hand, cams, voiced
 

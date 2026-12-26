@@ -1,7 +1,7 @@
 """Clips with cuts: find the shots, put shots from one camera together, read each camera on its own, join the hands."""
 import tempfile, cv2, numpy as np
 from concurrent.futures import ProcessPoolExecutor; from multiprocessing import get_context
-from . import watch, eye, sharp, number, count, find
+from . import watch, eye, sharp, number, count, find, bare
 from .finger import assign
 
 
@@ -183,4 +183,4 @@ def fuse(seen, n, parts):
         j = int(np.argmax(C)) if new else 0; b = R[j][1]; m = float(min([r[0] for k, r in enumerate(R) if k != j]) - R[j][0]) if len(R) > 1 else None; c = float(C[j]) if new else None
         hand[idx] = b[6][:len(idx)]; info.append(dict(camera=cam, frames=len(idx), notes=own, law=[round(float(v), 2) for v in b[5]], margin=None if m is None else round(m, 2), chance=None if c is None else round(c, 2), sure=bool(new and c >= number.SURE and (b[5][2] <= number.STEEP or h)), dots=round(float(b[2]), 2), wires=round(float(b[1]), 2)))
     good = [c for c in info if not c.get("no_neck")]
-    return [assign(ns, eye.seer(hand) if good else None) for ns in parts], hand, info
+    eyes = bare.seer(seen, info, hand) if good else None; return [assign(ns, eyes) for ns in parts], hand, info
