@@ -4,7 +4,7 @@ Not from the change against the averaged neck (`touch`): where the hand rests mo
 import cv2, numpy as np
 from . import eye, frets, watch
 
-PRICE, FREE = 1.5, .6                                                    # what a bare place costs, and from which share covered on it costs nothing (exp_bare.py: flat from 1 to 3)
+PRICE, FREE = 1.5, .6                                                    # what a bare place costs, and from which share covered on it costs nothing (exp_bare.py: lessons do not care between 1 and 5, the filmed clips lose from 3 on)
 SIZE, BINS = (500, 48), 16                                               # the small strip, half of eye.study_frames' in both directions
 
 

@@ -5,7 +5,7 @@ python exp_bare.py score film|val|fresh|more|reel|checked [PRICE...]     right s
 python exp_bare.py why reel T...     what every place of the note at T s costs, and what the whole tab would cost with it there
 film: the four filmed clips (another AI's tabs). val: GuiFiR's 26 lessons in standard tuning, every clip's neck numbered with votes that never saw its channel. fresh: lessons of GuiFiR's training part, songs in neither val nor test,
 lined up by pitch alone (exp_acoustic.py) before anybody asked about strings here; read after everything was settled on the others. more: drawn after that reading, by rules written before a note of it was heard: from the same songs' list without the clips of `fresh`'s draw, in random order, at most 12 clips a channel and 3 a song,
-lined up as `fresh` was (.6 of at least 10 labels heard), the first 60 that pass. reel: the one that asked the question, against another AI's tab; checked: one whose notes were each looked at by hand, starting from our own tab (ids and tabs: data/bare_fret/private.json)"""
+lined up as `fresh` was (.6 of at least 10 labels heard), the first 60 that pass (only 56 did). reel: the one that asked the question, against another AI's tab; checked: one whose notes were each looked at by hand, starting from our own tab (ids and tabs: data/bare_fret/private.json)"""
 import os,sys,pickle,json,warnings; os.environ.setdefault("OMP_NUM_THREADS","1"); warnings.simplefilter("ignore"); import cv2,numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from video_tabs import bare,finger,eye,follow,watch; from video_tabs.notes import *
@@ -29,7 +29,7 @@ def collect(minutes,many=60):
         m,_,T=best; tried[k]=(m,len(T)); good=len(T)>=10 and m>=.6*len(T)
         if good: O[k]=(c,s,capo,[dict(x,open=x["fret"]==capo) for x in T],m/len(T)); pickle.dump(h,open(D/f"train/{k}.hear.pkl","wb"))
         pickle.dump(O,open(D/"more.pkl","wb")); pickle.dump(tried,open(D/"more_tried.pkl","wb"))
-    else: print("no clips left to try")
+    else: many=len(O)                                                            # none left to try: 56 passed
     left=[k for k in O if not (D/f"train/{k}.look.pkl").exists()]; print("heard",len(tried),"taken",len(O),"to look at",len(left),flush=True)
     for k in left:
         if time.time()-t>60*minutes or len(O)<many: break

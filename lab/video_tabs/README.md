@@ -23,7 +23,7 @@ stitching, not the measuring.
 5. **Frets** (`frets.py`). The strip is levelled, zoomed and flattened, and the fret law x(n) fitted to the wires. Which wire
    is number one comes from the wires, the inlays (3 5 7 9 12 15...) and how playable the heard notes would be.
 6. **Hand** (`eye.py`, `native/hands.swift`). Apple's Vision finds finger joints; where it fails, skin over the neck does.
-7. **Finger** (`finger.py`). The cheapest way a hand could play the notes, given where it was seen and which string each note sounded like.
+7. **Finger** (`finger.py`). The cheapest way a hand could play the notes, given where it was seen, which places on the neck are plainly bare (`bare.py`) and which string each note sounded like.
 
 Only 2 is trained (`colab/`). Steps 1 and 6 need this Mac (Metal, Vision), so today it runs where the song runner runs.
 
@@ -331,6 +331,37 @@ against picture and spectrum (by an AI agent that started from the pipeline's ta
 Tried and dropped: taking a note for the ringing octave of the one before when it starts without an attack (on the lesson clips most of what it would delete is real, 54 of 65 notes); dots on the edge of the neck, where the player looks (90 -> 89 of 96 reel necks).
 
 Still open, seen on this reel: strokes that do not sound new are missed, but the picking hand shows every one of them, and also that a whole passage is played without it. Nothing here looks at the picking hand yet.
+
+### Places the picture shows bare (2026-12-27)
+
+On one reel eight notes stood where the picture shows no finger, right pitch, wrong string. Asked what every place had cost (`exp_bare.py why`), the answer for most of them was: **the picture's evidence never reached the choice.** `finger.assign` was told only the lowest and highest
+fret of the hand, .55 a fret outside it, the same for all six strings. That a place lay open to view was seen (`touch`) and used by nobody, and the right place lost by .1 to .7 to a shorter way for the hand or to the sound of the string.
+
+- **`touch` could not have said it.** It is the change against the averaged neck, and where the hand rests most of the time the hand itself is in that average (and in the straightened neck too): it says "unchanged, bare" exactly there. So `bare.py` goes by colour: what skin
+  looks like in this clip (at the finger joints) against its open board (four frets and more from the hand). Which edge is the high e is told by the knuckles, they lie on its side: right on all 31 cameras of the lessons with labelled corners.
+- **A bare place costs 1.5**, less the more of it is covered, nothing from .6 on; open strings never pay; where skin and board look alike (some maple necks) it counts less or not at all. The numbering of the neck does not see it.
+
+Right string and fret, F, before and after:
+
+| | clips | songs | before | after | notes better / worse (chance) | per song (95 %) |
+|---|---|---|---|---|---|---|
+| chosen on: four filmed clips, Astra's tabs | 4 | 4 | .813 | .816 | 3 / 2 | +.003 |
+| looked at while choosing: lessons, val, standard tuning | 26 | 12 | .836 | **.855** | 14 / 2 (.004) | +.014 (-.005 to +.042) |
+| **not used for choosing**, first set | 41 | 24 | .662 | .673 | 16 / 7 (.09) | +.012 (-.001 to +.027) |
+| **not used for choosing**, second set | 56 | 26 | .616 | **.637** | 36 / 12 (.001) | +.022 (+.007 to +.039) |
+| both together | 97 | 37 | .635 | **.652** | 52 / 19 (<.001) | +.018 (+.006 to +.031) |
+
+- The two sets are clips of GuiFiR's *training* part, songs in neither val nor test, whose tabs were lined up with the sound by pitch alone; labels are rough there (.22 s of slack), so only before against after means something. The first left the question open (a first count of it, 18 / 5, was wrong: `tab.join` tuned the
+  strings' sound in the notes it was given, and the second run with the same notes tuned it twice; it works on a copy now). Nothing was changed after it, and the second set, its rules written before a note of it was heard, settled it. The sealed clips were not read.
+- **The gain is on guitars without a capo**: 27 better, 4 worse (chance <.001). With one 25 / 15, within chance: an open string sounds at the capo's fret with no finger on it, looks bare and is moved away.
+- More than half of the gain on val is one clip. On the first set most notes that move go from a bare place to an open string, and the labels often leave those out, so most moves count neither way.
+- **On the reel itself** three of the eight come right. What holds the others: for half a second the track of the neck was given up, the hand with it, and its place filled in from before and after, four frets off; a slide heard into the note wants the string of the note before, and that is dearer (2.5) than any bare
+  place; the finger half covers the wrong place, or the hand covers both. On the reel checked by hand on 2026-12-25 not one note moves.
+- It costs .3 s for a reel of 36 s, and a study is 26 MB larger there (`small`). Studies kept from before have no such strip: with them nothing changes until they are made again.
+
+Tried and dropped: **the same phrase placed the same way** (`exp_twice.py`). The premise is true: a note and its twin in a passage with the same pitches and rhythm lie on the same string .99 of the time (EGDB, GuitarSet, player 3; any two notes of that pitch: .79-.90), only not in position exercises (.25). With a simulated hand
+and true strings, passages that share their evidence gain .01 (player 3 .802 -> .816, EGDB .930 -> .936). On real pictures nothing is left of it: 1 better, 0 worse of 357 notes with a twin on the 97 clips, 3 and 3 on film and the two reels. Also dropped: letting a covered place cancel the price for being far from the hand (film
+.819 -> .813, val .855 -> .853).
 
 ## References, never mixed up
 
