@@ -4759,16 +4759,28 @@ button.step-val {
 
 /* ---------- the tab page on a phone: the strings and the play button are the page ---------- */
 
-/* Four parts and "adjust" on one line: the layout's name goes first (adjust says it). */
-@media (max-width: 389px) {
-  .screen.score .views.parts ~ .summary-view {
-    display: none;
-  }
-}
-
 /* (The facts lie under the open settings: none of them shows past their rounded corner.) */
 .screen.score .setup-panel ~ .facts-row {
   visibility: hidden;
+}
+
+/* A thumb's height around each part and "adjust": over the facts below, which only read. */
+@media (pointer: coarse) {
+  .screen.score .config a,
+  .screen.score .config .adjust {
+    position: relative;
+  }
+
+  .screen.score .config a::after,
+  .screen.score .config .adjust::after {
+    content: '';
+    position: absolute;
+    inset: -3px -5px -11px;
+  }
+
+  .screen.score .config .adjust::after {
+    inset: -5px -8px -7px;
+  }
 }
 
 /* The bar you're in is always whole: with a loop, a mix or another speed in the row, how many there are gives way. */
@@ -4803,9 +4815,12 @@ button.step-val {
     container: song / inline-size;
     flex: 1 1 0;
     min-width: 0;
+    height: auto;
     display: flex;
     align-items: baseline;
     gap: 12px;
+    /* What the views, the parts and "adjust" take of the line: a long name is set smaller to fit beside them. */
+    --side-room: 560px;
   }
 
   .screen.score .song-head h1,
@@ -4819,7 +4834,7 @@ button.step-val {
 
   .screen.score .song-head h1 {
     flex: 0 1 auto;
-    font-size: 17px;
+    font-size: clamp(12px, calc((100vw - 50px - var(--side-room) - var(--artist, 0) * 7.4px) / (var(--title, 10) * 0.53)), 18px);
   }
 
   .screen.score .song-head .artist {
@@ -4829,14 +4844,17 @@ button.step-val {
 
   .screen.score .song-head .views {
     flex: none;
-    margin: 0 0 0 auto;
-    gap: 14px;
+    margin: 0 -7px 0 auto;
   }
 
   /* Short of width, the artist goes whole before the song's name is cut. */
   @container song (max-width: 450px) {
     .screen.score .song-head .artist {
       display: none;
+    }
+
+    .screen.score .song-head h1 {
+      --artist: 0;
     }
   }
 
@@ -4847,24 +4865,16 @@ button.step-val {
     margin: 0;
   }
 
-  .screen.score .summary-view {
-    display: none;
-  }
-
   .screen.score .setup-panel {
     top: 100%;
     left: auto;
     right: 0;
-    margin-top: 6px;
+    margin-top: 0;
+    padding-top: 4px;
   }
 
   .screen.score .player {
     margin-bottom: 4px;
-  }
-
-  .screen.score .play {
-    width: 40px;
-    height: 40px;
   }
 
   .screen.score .player-now,
@@ -4876,6 +4886,38 @@ button.step-val {
   .screen.score .now .facts {
     margin: 0;
     font-size: 12px;
+    /* What doesn't fit slides, as upright. */
+    overflow-x: auto;
+    text-overflow: clip;
+    scrollbar-width: none;
+    padding-right: 14px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+}
+
+/* The facts before the section's name, which the tape says too. */
+@media (max-height: 500px) and (max-width: 799.98px) {
+  .screen.score .p-section {
+    display: none;
+  }
+}
+
+/* A small phone on its side (or a window zoomed to 200%): the parts and "adjust" take a line of their own. */
+@media (max-height: 500px) and (max-width: 719.98px) {
+  .screen.score .screen-top {
+    flex-wrap: wrap;
+    gap: 0 24px;
+  }
+
+  .screen.score .song-head {
+    flex-basis: 100%;
+    --side-room: 260px;
+  }
+
+  .screen.score .config {
+    flex: 1;
+    justify-content: space-between;
+    min-height: 28px;
   }
 }
 

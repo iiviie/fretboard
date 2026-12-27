@@ -967,7 +967,8 @@ function ScoreView({
   const [adjust, setAdjust] = useState(false);
   // One column: the "adjust" panel floats over the tab and ends above the player, scrolling inside.
   const panelRef = useRef<HTMLDivElement>(null);
-  useWholeRail(panelRef, `${wide}|${adjust}`, dockTop);
+  // (On its side it takes all the height there is: a row more.)
+  useWholeRail(panelRef, `${wide}|${adjust}|${flat}`, () => (dockTop() ?? 0) + (flat ? 8 : 0) || null);
   // Esc or a click outside closes it, and focus goes back to "adjust".
   const adjustRef = useRef<HTMLButtonElement>(null);
   useDismiss(!wide && adjust, () => setAdjust(false), panelRef, adjustRef);
@@ -1152,8 +1153,6 @@ function ScoreView({
   );
   const partAt = score.tracks ? score.tracks.findIndex((t) => t.index === score.part) : -1;
   const onPick = !!partPicks?.picks.some((p) => p.index === score.part);
-  /** The parts take most of a phone's line: the loop is then said by the setup and the player only. */
-  const crowded = !!partPicks && (partPicks.picks.length > 3 || !onPick);
   const partSelect = score.tracks && score.tracks.length > 1 && (
     <PartSelect
       names={picks.map((p) => p.name)}
@@ -1278,20 +1277,20 @@ function ScoreView({
       <div className="center" ref={centre} style={{ '--page-gap': `${pageGap(room)}px` } as React.CSSProperties}>
       <div className="screen-top">
         <SongHeader title={title} artist={artist} views={views} current={href} aside={compact === 'upright' && adjustButton} />
-        {!wide && (
+        {!wide && !(compact === 'upright' && !picksRow && !partNow) && (
           <div className="config" role="toolbar" aria-label="Tab settings">
             {/* The part: its lead / rhythm / bass links, the lit one being this one; by name when it's none of them. */}
             <span className="summary">
               {!onPick && partNow && <b>{picksRow ? faceNames(parts, 10)[partAt] : partNow}</b>}
-              {!onPick && partNow && ' · '}
+              {!onPick && partNow && picksRow && ' · '}
               {picksRow}
-              <span className="summary-view">
-                {picksRow && ' · '}
-                {layout}
-                <span className={crowded ? 'phone-hide' : undefined}>
-                  {' '}· loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
+              {/* A phone has no room to say what's plain to see (the layout) or said by the player (the loop). */}
+              {!phone && !compact && (
+                <span className="summary-view">
+                  {(picksRow || partNow) && ' · '}
+                  {layout} · loop <b>{loopBars ? `${loopBars} bar${loopBars > 1 ? 's' : ''}` : 'off'}</b>
                 </span>
-              </span>
+              )}
             </span>
             {compact !== 'upright' && adjustButton}
           </div>
