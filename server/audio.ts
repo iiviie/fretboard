@@ -137,6 +137,8 @@ export const ENSEMBLE_CHORDS: 'mean' | '6s' = SEPARATOR === 'htdemucs-rs-ensembl
 export const STEM4_EXT: 'mp3' | 'flac' = RUST ? 'flac' : 'mp3';
 const STEM4_TYPE = STEM4_EXT === 'flac' ? 'audio/flac' : 'audio/mpeg';
 const HTDEMUCS_THREADS = process.env.FRETBOARD_HTDEMUCS_THREADS;
+/** How long one split may take: an hour, or as long as the whole job may (a container's limit, server/cloud/box.ts). */
+const SPLIT_MINUTES = Number(process.env.FRETBOARD_JOB_MINUTES) || 60;
 
 /** Every folder under .cache/stems that can hold a song's split, whichever separator made it: what is copied, moved or removed with a song. */
 export const STEM_FOLDERS = ['htdemucs', 'htdemucs_6s', 'htdemucs_6s.own', 'kimmega'] as const;
@@ -152,7 +154,7 @@ function htdemucsRs(model: string, input: string, extra: string[], child: (pid: 
   if (!weights) throw new Error(`FRETBOARD_SEPARATOR=${SEPARATOR} needs FRETBOARD_HTDEMUCS_WEIGHTS (the htdemucs-rs weights folder)`);
   const threads = HTDEMUCS_THREADS ? ['--threads', HTDEMUCS_THREADS] : [];
   const shiftArgs = shifts !== undefined ? ['--shifts', String(shifts), '--seed', String(DEMUCS_SEED)] : [];
-  return run(resolveHtdemucsBin(), ['separate', '-n', model, ...shiftArgs, '--weights', weights, ...threads, ...extra, '-o', join(CACHE, 'stems'), input], undefined, 60 * 60_000, {
+  return run(resolveHtdemucsBin(), ['separate', '-n', model, ...shiftArgs, '--weights', weights, ...threads, ...extra, '-o', join(CACHE, 'stems'), input], undefined, SPLIT_MINUTES * 60_000, {
     env: HTDEMUCS_THREADS ? { VECLIB_MAXIMUM_THREADS: HTDEMUCS_THREADS } : {},
     group: child,
     onData,

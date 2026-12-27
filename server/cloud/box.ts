@@ -11,12 +11,12 @@
  * - In the container (FRETBOARD_PRIVATE) it first closes its own environment and memory, where the
  *   runner's token is, to the programs it starts, makes sure of it, and doesn't start otherwise.
  *
- * The last line it logs is `@@usage {…}`: what the job took (./meter.ts).
+ * The last line it logs is `@@usage {…}`: what the job took (./meter.ts), and on which processor.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { totalmem } from 'node:os';
+import { cpus, totalmem } from 'node:os';
 import { stopSplit } from '../audio';
 import { toolEnv } from '../proc';
 import { failJob, killWorker, STAGES, type Job } from '../songs/jobs';
@@ -156,7 +156,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     if (end !== 'done' && end !== 'signal') sayLog(job, log);
     if (end === 'signal') forget(job);
     const used = meter?.stop();
-    if (used) console.log(`@@usage ${JSON.stringify({ job: job.id, kind: job.kind, song: job.target, end, code, ...used })}`);
+    if (used) console.log(`@@usage ${JSON.stringify({ job: job.id, kind: job.kind, song: job.target, end, code, cpu: cpus()[0]?.model, cpus: cpus().length, ...used })}`);
     return code;
   } finally {
     if (timer) clearTimeout(timer);

@@ -67,7 +67,9 @@ async function start(env: Record<string, string> = {}, args: string[] = [], duri
 
 const id = 'the-test-tones-made-in-a-container';
 const song = { artist: truth.artist, title: truth.title };
-const upload = async () => (await q.page('POST', '/api/songs/uploads?name=made-up.wav', undefined, { bytes: readFileSync(join(songDir, 'song.wav')), type: 'audio/wav' })).body.upload as string;
+/** The recording as a visitor's file (a long one as m4a: an upload is at most 60 MB). */
+const file = ['song.wav', 'song.m4a'].find((f) => existsSync(join(songDir, f))) ?? 'song.wav';
+const upload = async () => (await q.page('POST', `/api/songs/uploads?name=${file}`, undefined, { bytes: readFileSync(join(songDir, file)), type: file.endsWith('.wav') ? 'audio/wav' : 'audio/mp4' })).body.upload as string;
 const job = (jobId: string) => q.db.prepare('SELECT * FROM jobs WHERE id = ?').get(jobId) as { state: string; view: string; attempts: number; released: number };
 const newest = () => q.db.prepare('SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC').get() as { id: string; state: string; view: string };
 const used = (label: string, r: Ran) => {

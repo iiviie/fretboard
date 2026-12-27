@@ -3,7 +3,7 @@
 # (container/songs/test/prove.ts). Nothing is pushed to a registry and nothing is deployed; there
 # are no secrets here, and no recording but the one the run synthesises.
 #
-# A push to song-box builds and proves. What a 4-minute song costs on each machine size is measured
+# A push to song-box builds and proves. What whole jobs cost on several machine sizes is measured
 # when the commit message has "[cost]", or by hand.
 name: song-box
 
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       cost:
-        description: measure a 4-minute song on each machine size
+        description: measure whole jobs on several machine sizes
         type: boolean
         default: true
   push:
@@ -109,18 +109,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Machine sizes by the CPUs they give. 0 and 1 are the two halves of one core on these runners.
+        # The song's length in bars (100 are 236 s), the machine, and the separator's threads. These
+        # runners have two cores of two halves each: two threads get a core each, four share them.
         include:
-          - { name: "1 vCPU", args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1 }
-          - { name: "2 vCPU", args: "--cpuset-cpus=0,1 --memory=6g --memory-swap=6g", threads: 2 }
-          - { name: "2 vCPU, two cores", args: "--cpuset-cpus=0,2 --memory=6g --memory-swap=6g", threads: 2 }
-          - { name: "4 vCPU", args: "--memory=12g --memory-swap=12g", threads: 4 }
-          - { name: "1 vCPU int8", args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1, env: FRETBOARD_HTDEMUCS_QUANT=int8 }
+          - { name: "4 vCPU 2 threads", bars: 100, args: "--memory=4g --memory-swap=4g", threads: 2 }
+          - { name: "4 vCPU 4 threads", bars: 100, args: "--memory=4g --memory-swap=4g", threads: 4 }
+          - { name: "1 vCPU 1 thread", bars: 100, args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1 }
+          - { name: "12 minutes, 4 vCPU 4 threads", bars: 304, args: "--memory=4g --memory-swap=4g", threads: 4 }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/prove
         with:
           what: cost
-          bars: "100"
+          bars: "${{ matrix.bars }}"
           build: "true"
-          cost: "${{ matrix.name }};${{ matrix.args }};FRETBOARD_HTDEMUCS_THREADS=${{ matrix.threads }} ${{ matrix.env }}"
+          cost: "${{ matrix.name }};${{ matrix.args }};FRETBOARD_HTDEMUCS_THREADS=${{ matrix.threads }}"

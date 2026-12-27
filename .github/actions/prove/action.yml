@@ -33,6 +33,9 @@ runs:
         cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list /proc/sys/fs/suid_dumpable
         mkdir -p song tls
         if [ "$BARS" != 0 ]; then python3 -m venv /tmp/py && /tmp/py/bin/pip install -q numpy==2.4.6 && /tmp/py/bin/python container/songs/test/song.py song --bars "$BARS"; fi
+        if [ "$BARS" -gt 130 ]; then
+          chmod 777 song && docker run --rm -v "$PWD/song:/s" --entrypoint ffmpeg fretboard-songs -v error -i /s/song.wav -c:a aac -b:a 256k /s/song.m4a && rm song/song.wav && ls -l song
+        fi
         # A certificate for the stand-ins' names, from a maker only this run knows.
         cd tls
         openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=song-box test' -keyout ca.key -out ca.pem 2>/dev/null
