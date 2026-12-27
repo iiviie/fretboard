@@ -26,6 +26,71 @@ export function useRails(): Rails {
   return rails;
 }
 
+/**
+ * A phone, where the words and the play button are the page and the rest gives way:
+ * `upright` (or any window as narrow), or on its `side` (or any one-column window as short: a desktop one at 200%).
+ */
+export type Compact = 'upright' | 'side' | null;
+
+const SIDE = '(max-height: 500px) and (max-width: 899.98px), (max-height: 500px) and (pointer: coarse)';
+const UPRIGHT = '(min-height: 500.02px) and (max-width: 640px), (min-height: 500.02px) and (max-height: 600px) and (max-width: 899.98px)';
+
+const compactNow = (): Compact => (matchMedia(SIDE).matches ? 'side' : matchMedia(UPRIGHT).matches ? 'upright' : null);
+
+export function useCompact(): Compact {
+  const [compact, setCompact] = useState<Compact>(compactNow);
+  useEffect(() => {
+    const qs = [SIDE, UPRIGHT].map((q) => matchMedia(q));
+    const on = () => setCompact(compactNow());
+    qs.forEach((q) => q.addEventListener('change', on));
+    return () => qs.forEach((q) => q.removeEventListener('change', on));
+  }, []);
+  return compact;
+}
+
+/**
+ * Upright, the header steps aside while the song plays. Its height is given to the words as empty room
+ * above them (--lead), so they stay exactly where they were: only more of them shows, above and around.
+ * `screen` is the element that carries the `folded` class; measured with the class off, before anything is painted.
+ */
+export function useLead(screen: RefObject<HTMLElement>, folded: boolean, words: string) {
+  useLayoutEffect(() => {
+    const el = screen.current;
+    if (!el || !folded) return void el?.style.removeProperty('--lead');
+    const measure = () => {
+      const win = el.querySelector(words);
+      if (!win) return;
+      const at = win.scrollTop;
+      const up = win.getBoundingClientRect().top;
+      el.classList.remove('folded');
+      const down = win.getBoundingClientRect().top;
+      el.classList.add('folded');
+      el.style.setProperty('--lead', `${Math.max(0, down - up)}px`);
+      if (win.scrollTop !== at) win.scrollTop = at;
+    };
+    measure();
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, [screen, folded, words]);
+}
+
+/** A row (or column) that slides: marked `more` while there's more past its end (for its fade). */
+export function useMoreAhead(ref: RefObject<HTMLElement>, key: unknown) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const more = () => el.classList.toggle('more', el.scrollLeft + el.clientWidth < el.scrollWidth - 2 || el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    more();
+    const ro = new ResizeObserver(more);
+    ro.observe(el);
+    el.addEventListener('scroll', more, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', more);
+    };
+  }, [ref, key]);
+}
+
 /** Letter and number keys belong to a text field, or to a dialog such as the ⌘K palette, not to the page's shortcuts. */
 export const typing = (t: EventTarget | null) =>
   !!(t as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable]') || !!document.querySelector('[role="dialog"]');

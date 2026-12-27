@@ -17,7 +17,7 @@ import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } 
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
-import { dockTop, railKeys, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import { dockTop, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSongSync } from './recording';
@@ -579,6 +579,16 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const activeId = activeSeq?.id ?? null;
   const current = activeSeq ? display(activeSeq.chord) : null;
   const next = activeIdx >= 0 && sequence[activeIdx + 1] ? display(sequence[activeIdx + 1].chord) : null;
+  // Before the first chord (the lead-in, an intro) or where none sounds: the chord to have ready, and the
+  // one after it, so the hand has them and nothing jumps when it comes.
+  const comingIdx = activeSeq ? -1 : useRec && sync ? sync.changes.findIndex((c) => c !== null && c > rec.now()) : startIdx;
+  const ready = activeSeq ? current : sequence[comingIdx] ? display(sequence[comingIdx].chord) : null;
+  // The next one your hand moves to: a chord played twice in a row is one shape.
+  const soon = useMemo(() => {
+    const from = activeIdx >= 0 ? activeIdx : comingIdx;
+    const s = from < 0 ? undefined : sequence.slice(from + 1).find((c) => display(c.chord) !== ready);
+    return s ? display(s.chord) : null;
+  }, [sequence, display, activeIdx, comingIdx, ready]);
 
   /* ---------- keyboard ---------- */
   const mixing = useRec && rec.stems.active;
@@ -686,31 +696,76 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, [layout, following, isTabSong]);
 
   const [more, setMore] = useState(false);
-  const rails = useRails();
+  // A phone (layout.ts Compact): the words and the player are the page, the rest gives way.
+  const compact = useCompact();
+  const roomy = useRails();
+  const rails = compact ? 'none' : roomy;
   // A UG "tab" page has no setup or chord rail: it keeps the one column.
   const wide = rails !== 'none' && !isTabSong;
   const [setupOpen, toggleSetup] = useSetupRail(wide);
   const active = playing || playingTab !== null;
   // The chord marks light as "now" only when the sound is following the sheet.
   const lit = following || playingTab !== null;
+  // A phone's header steps aside once the playing song has moved up as far as the header is tall (on its
+  // side, always): one line is left, with the title, which opens the rest, and "adjust". It comes back on
+  // pause. Nothing folds or unfolds under an open "adjust" panel.
+  const [peek, setPeek] = useState(false);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => setPeek(false), [active, compact]);
+  const foldNow = compact === 'side' || (compact === 'upright' && active && moved && layout === 'flow');
+  const fold = useRef(false);
+  if (!more) fold.current = foldNow && !peek;
+  const folded = !!compact && fold.current;
+  const screen = useRef<HTMLDivElement>(null);
+  useLead(screen, folded && compact === 'upright', '.sheet-window');
+  const [factsOpen, setFactsOpen] = useState(false);
+  const [strumOpen, setStrumOpen] = useState(() => load<boolean>('strumRow', false));
+  // The chord now, and the one after it, stay in sight in the row of shapes.
   const shapesRow = useRef<HTMLDivElement>(null);
+  useMoreAhead(shapesRow, `${compact}|${active}`);
   useEffect(() => {
     const row = shapesRow.current;
-    const el = row?.querySelector('.shape.on, .shape.cued') as HTMLElement | null;
-    if (!row || !el) return;
-    if (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth - 40)
-      row.scrollTo({ left: el.offsetLeft - 8, behavior: scrollBehavior() });
-  }, [current, active]);
+    const on = row?.querySelector('.shape.on, .shape.cued') as HTMLElement | null;
+    if (!row || !on) return;
+    const soon = row.querySelector('.shape.next') as HTMLElement | null;
+    const [at, size] = compact === 'side' ? (['offsetTop', 'offsetHeight'] as const) : (['offsetLeft', 'offsetWidth'] as const);
+    const from = compact === 'side' ? row.scrollTop : row.scrollLeft;
+    const seen = (el: HTMLElement) => el[at] >= from && el[at] + el[size] <= from + row[size];
+    if (seen(on) && (!soon || seen(soon))) return;
+    const to = (soon && Math.abs(soon[at] - on[at]) + on[size] < row[size] ? Math.min(on[at], soon[at]) : on[at]) - 8;
+    row.scrollTo({ [compact === 'side' ? 'top' : 'left']: to, behavior: scrollBehavior() });
+  }, [ready, soon, active, compact]);
   const sameKind = useMemo(() => (song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : []), [song]);
   const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
   // With the setup folded away, its key and capo are said here instead (as the one column says them).
-  const folded = wide && !setupOpen;
+  const railFolded = wide && !setupOpen;
   const difficulty = song.difficulty && song.difficulty.toLowerCase();
   const facts = [
-    folded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
-    folded && `capo ${capo || 'none'}`,
+    railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
+    railFolded && `capo ${capo || 'none'}`,
+    // A phone says it all on one line: the key and capo first, the way to an easier capo beside it.
+    compact && !isTabSong && (
+      <Fragment key="key">
+        key <b>{keyLabel}</b>
+        {soundingKey && !song.keyFromSource && ' (est.)'}
+      </Fragment>
+    ),
+    compact && !isTabSong && (
+      <Fragment key="capo">
+        capo <b>{capo || 'none'}</b>
+        {tip && (
+          <>
+            {' '}
+            <button className="text-btn easier" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}: ${tip.shapes.join(' ')}`}>
+              easier with {tip.capo}
+            </button>
+          </>
+        )}
+      </Fragment>
+    ),
+    compact && !isTabSong && prefs.simplify && 'simplified',
     // Otherwise the key lives in the setup; mention it here only when it's a guess.
-    wide && !folded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
+    wide && !railFolded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
     useRec && sync ? (
       `${Math.round(sync.tempo)} bpm`
     ) : (
@@ -732,7 +787,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
     ),
     song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
     song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
-    wide && difficulty,
   ].filter(Boolean);
 
   // Which section each chord is in (by its id), and where each section starts in the chord sequence.
@@ -954,6 +1008,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
     [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, beatsPerChord, rails, setupOpen, rec.stems, swipe],
   );
 
+  const adjustRef = useRef<HTMLButtonElement>(null);
+  const railNext = current ? (next !== current ? next : null) : soon;
   const strumRow = !isTabSong && pattern && (
     <Hint
       title="strum"
@@ -964,7 +1020,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       <div className="strum">
         <span className="label">strum</span>
         <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
-        <button className="strum-row" style={{ '--n': Math.min(16, pattern.strokes.length) } as React.CSSProperties} onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
+        <button className="strum-row" style={{ '--n': Math.min(compact === 'side' ? 32 : 16, pattern.strokes.length) } as React.CSSProperties} onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
           {pattern.strokes.map((s, i) => (
             <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
               <b>{ARROW[s]}</b>
@@ -976,10 +1032,16 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </Hint>
   );
 
-  const shapeButton = (c: string, size: number) => (
-    <Hint key={c} title={c} text="Click to hear it. Right-click for another way to play it." side={wide ? 'left' : 'bottom'}>
+  const adjust = (
+    <button ref={adjustRef} className={`text-btn adjust ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
+      {more ? 'done' : 'adjust'}
+    </button>
+  );
+
+  const shapeButton = (c: string, size: number, key = c) => (
+    <Hint key={key} title={c} text="Click to hear it. Right-click for another way to play it." side={wide ? 'left' : 'bottom'}>
       <button
-        className={`shape ${current === c ? (lit ? 'on' : 'cued') : ''} ${!wide && next === c && lit && c !== current ? 'next' : ''}`}
+        className={`shape ${ready === c ? (lit && current ? 'on' : 'cued') : ''} ${!wide && soon === c && lit ? 'next' : ''}`}
         onClick={() => playChord(c)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -994,35 +1056,32 @@ function SongView({ song, href }: { song: Song; href: string }) {
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const shapeGrid = useMemo(() => shown.map((c) => shapeButton(c, 0.55)), [shown, current, next, lit, shapeFor, prefs.lefty, wide]);
+  const shapeGrid = useMemo(() => shown.map((c) => shapeButton(c, 0.55)), [shown, current, ready, soon, lit, shapeFor, prefs.lefty, wide]);
   const grid = useRef<HTMLDivElement>(null);
   useWholeRows(grid, `${shown.length}|${rails}|${layout}`);
   const railRef = useRef<HTMLElement>(null);
   useWholeRail(railRef, `${wide}|${setupOpen}`);
   // One column: the "adjust" panel floats over the song and ends above the player, scrolling inside.
   const panelRef = useRef<HTMLDivElement>(null);
-  useWholeRail(panelRef, `${wide}|${more}`, dockTop);
+  useWholeRail(panelRef, `${wide}|${more}|${compact}`, () => (dockTop() ?? 0) + (compact ? 8 : 0) || null);
   // Esc or a click outside closes it, and focus goes back to "adjust".
-  const adjustRef = useRef<HTMLButtonElement>(null);
   useDismiss(!wide && more, () => setMore(false), panelRef, adjustRef);
 
   return (
-    <div className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
+    <div ref={screen} className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${compact ? `compact ${compact}` : ''} ${folded ? 'folded' : ''} ${compact && more ? 'adjusting' : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef} {...railKeys}>{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
       <div className="center" ref={centre}>
       <div className="screen-top">
-        <SongHeader title={title} artist={artist} views={views} current={href} />
+        <SongHeader title={title} artist={artist} views={views} current={href} aside={setup && adjust} more={foldNow ? { open: !folded, toggle: () => setPeek(!peek) } : undefined} />
 
-        {!wide && setup && (
-          <div className="config" role="toolbar" aria-label="Song settings">
+        {!wide && !compact && setup && (
+          <div className="config" role="toolbar" aria-label="Song settings" {...railKeys}>
             <span className="summary">
               key <b>{keyLabel}</b>
               {soundingKey && !song.keyFromSource && ' (est.)'} · capo <b>{capo || 'none'}</b>
               {prefs.simplify && ' · simplified'}
             </span>
-            <button ref={adjustRef} className={`text-btn adjust ${more ? 'on' : ''}`} onClick={() => setMore(!more)} aria-expanded={more}>
-              {more ? 'done' : 'adjust'}
-            </button>
+            {adjust}
           </div>
         )}
         {!wide && more && setup && (
@@ -1031,14 +1090,38 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </div>
         )}
 
-        <p className="facts">
+        <div className="facts-line">
+        {/* A phone: what doesn't fit on the line slides, or a tap opens it all. */}
+        <p
+          className={`facts sorted ${compact && factsOpen ? 'open' : ''}`}
+          onClick={compact ? (e) => !(e.target as Element).closest('button, a') && (factsOpen || e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 1) && setFactsOpen(!factsOpen) : undefined}
+        >
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
-          {dragging ? <span className="drop-note">{DROP_WORDS}</span> : facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>)}
-          {!dragging && statusShown && <StatusNote shown={statusShown} />}
-          {/* One column: last, after what you can act on. */}
-          {!dragging && !wide && difficulty && ` · ${difficulty}`}
+          {dragging ? (
+            <span className="drop-note">{DROP_WORDS}</span>
+          ) : (
+            <span className="facts-main">
+              {facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>)}
+              {statusShown && <StatusNote shown={statusShown} />}
+            </span>
+          )}
+          {/* Last, after what you can act on: the first to go where the line is short. */}
+          {!dragging && difficulty && <span className="facts-least"> · {difficulty}</span>}
         </p>
-        {!wide && tip && !more && (
+        {compact && strumRow && (
+          <button
+            className={`text-btn strum-word ${strumOpen ? 'on' : ''}`}
+            aria-expanded={strumOpen}
+            onClick={() => {
+              save('strumRow', !strumOpen);
+              setStrumOpen(!strumOpen);
+            }}
+          >
+            strum
+          </button>
+        )}
+        </div>
+        {!wide && !compact && tip && !more && (
           <div className="suggest inline">
             <span>
               easier with capo {tip.capo}: {tip.shapes.slice(0, 5).join(' ')}
@@ -1049,18 +1132,18 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </div>
         )}
 
-        {!wide && shown.length > 0 && !isTabSong && (
+        {!wide && !compact && shown.length > 0 && !isTabSong && (
           <div className="shapes" aria-label="Chord shapes" ref={shapesRow}>
             {shown.map((c) => shapeButton(c, 0.78))}
           </div>
         )}
-        {!wide && strumRow}
+        {!wide && !compact && strumRow}
       </div>
 
       {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide ? null : current} next={wide ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
+        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing}>
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing} compact={!!compact} onMoved={setMoved}>
           <Sheet
             sections={shownSheet.shown}
             display={display}
@@ -1080,6 +1163,20 @@ function SongView({ song, href }: { song: Song; href: string }) {
           />
         </SheetWindow>
       )}
+
+      {/* A phone: the shapes sit by the player, near the hands. Playing: the chord now and the one after it, always in the same two places. */}
+      {compact && strumOpen && strumRow}
+      {compact && shown.length > 0 && !isTabSong &&
+        (active ? (
+          <div className="shapes now-soon" key="play" aria-label="Now and next">
+            {ready && shapeButton(ready, 0.66, 'now')}
+            {soon && shapeButton(soon, 0.66, 'next')}
+          </div>
+        ) : (
+          <div className="shapes" key="all" aria-label="Chord shapes" ref={shapesRow}>
+            {shown.map((c) => shapeButton(c, 0.66))}
+          </div>
+        ))}
 
       <Player
         playing={active}
@@ -1106,8 +1203,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
           <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
         ) : (
           <span className="now">
-            <b className={counting ? 'count' : ''}>{counting ? (beat ?? 0) + 1 : current ?? '–'}</b>
-            {next && !counting && <span className="next">→ {next}</span>}
+            {/* Nothing sounds yet: the chord to have ready, dim. */}
+            <b className={counting ? 'count' : !current && ready ? 'coming' : ''}>{counting ? (beat ?? 0) + 1 : ready ?? '–'}</b>
+            {(compact || !current ? soon : next) && !counting && <span className="next">→ {compact || !current ? soon : next}</span>}
             {/* Not following the recording: no beat is known, so no dots (their room is kept). */}
             <span className="beats" aria-hidden="true" style={free ? { visibility: 'hidden' } : undefined}>
               {Array.from({ length: song.beatsPerBar }, (_, i) => (
@@ -1122,15 +1220,13 @@ function SongView({ song, href }: { song: Song; href: string }) {
         <aside className="rail rail-right">
           {/* The chord now, large, and the one after it beside it: a fixed-size block, so nothing below moves. */}
           <div className="now-next" aria-label="Now and next">
-            {current && (
-              <div className={`nn now ${lit ? 'live' : ''}`}>
-                <span>{current}</span>
-                <ChordDiagram name={current} shape={shapeFor(current)} size={rails === 'full' ? 1.25 : 1} lefty={prefs.lefty} />
-              </div>
-            )}
-            <div className={`nn soon ${next && next !== current ? '' : 'empty'}`} aria-hidden={!next || next === current}>
-              <span>then {next ?? ''}</span>
-              <ChordDiagram name={next ?? ''} shape={next ? shapeFor(next) : undefined} size={rails === 'full' ? 0.8 : 0.66} lefty={prefs.lefty} showFingers={false} />
+            <div className={`nn now ${lit && current ? 'live' : ''} ${ready ? '' : 'empty'}`} aria-hidden={!ready}>
+              <span>{ready ?? '–'}</span>
+              <ChordDiagram name={ready ?? ''} shape={ready ? shapeFor(ready) : undefined} size={rails === 'full' ? 1.25 : 1} lefty={prefs.lefty} />
+            </div>
+            <div className={`nn soon ${railNext ? '' : 'empty'}`} aria-hidden={!railNext}>
+              <span>then {railNext ?? ''}</span>
+              <ChordDiagram name={railNext ?? ''} shape={railNext ? shapeFor(railNext) : undefined} size={rails === 'full' ? 0.8 : 0.66} lefty={prefs.lefty} showFingers={false} />
             </div>
           </div>
           {strumRow}
@@ -1152,10 +1248,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
  * top fade. The edge nearest `want` that keeps the cued line (its top at `lineTop`) between 8%
  * and 65% of the window; `want` itself if there's none.
  */
-function snapTop(win: HTMLElement, want: number, lineTop: number) {
+function snapTop(win: HTMLElement, want: number, lineTop: number, lead = 0) {
   const edges: number[] = [];
   for (const n of win.querySelectorAll<HTMLElement>('.sec-label, .line, .gap, .tab-block')) {
-    edges.push(n.offsetTop);
+    edges.push(n.offsetTop - lead);
     if (!n.classList.contains('pair')) continue;
     // A long line wraps: each row of words (bottom-aligned, give or take a pixel of rounding)
     // starts where its tallest word does.
@@ -1166,9 +1262,9 @@ function snapTop(win: HTMLElement, want: number, lineTop: number) {
       if (row) row.top = Math.min(row.top, w.offsetTop);
       else rows.push({ bottom, top: w.offsetTop });
     }
-    edges.push(...rows.map((r) => r.top));
+    edges.push(...rows.map((r) => r.top - lead));
   }
-  const h = win.clientHeight;
+  const h = win.clientHeight - lead;
   let best: number | null = null;
   for (const e of edges) {
     const at = lineTop - e;
@@ -1178,13 +1274,19 @@ function snapTop(win: HTMLElement, want: number, lineTop: number) {
   return Math.max(0, best ?? want);
 }
 
-/** Layout A: the whole sheet in a window that glides to keep the current line in place. */
-function SheetWindow({ activeId, follow, playing, children }: { activeId: number | null; follow: boolean; playing: boolean; children: React.ReactNode }) {
+/**
+ * Layout A: the whole sheet in a window that glides to keep the current line in place. On a phone
+ * (`compact`) the window grows over the header while the song plays: the words hold still through it
+ * (`.lead` stands in for the header above them, see useLead), and the line rests where it would with the
+ * header there, so nothing moves on play or pause.
+ */
+function SheetWindow({ activeId, follow, playing, compact, onMoved, children }: { activeId: number | null; follow: boolean; playing: boolean; compact: boolean; /** The words have scrolled up by more than the header's height, or are back near their top. */ onMoved: (moved: boolean) => void; children: React.ReactNode }) {
   const win = useRef<HTMLDivElement>(null);
+  const lead = useRef<HTMLDivElement>(null);
   const userAt = useRef(0);
   const pointerAt = useRef(0);
-  const live = useRef({ activeId, follow, playing });
-  live.current = { activeId, follow, playing };
+  const live = useRef({ activeId, follow, playing, compact });
+  live.current = { activeId, follow, playing, compact };
   /** Bring the cued line about a third of the way down, its top edge on a line's edge. */
   const place = useCallback((smooth: boolean) => {
     const el = win.current;
@@ -1201,23 +1303,42 @@ function SheetWindow({ activeId, follow, playing, children }: { activeId: number
     // Waiting at the first chord: the page is at its top, whatever comes before that chord (a tab, notes).
     if (!live.current.playing && el.querySelector('[data-chord-id]')?.getAttribute('data-chord-id') === String(id))
       return el.scrollTo({ top: 0, behavior: smooth ? scrollBehavior() : 'auto' });
-    el.scrollTo({ top: snapTop(el, target.offsetTop - el.clientHeight * 0.3, target.offsetTop), behavior: smooth ? scrollBehavior() : 'auto' });
+    const above = lead.current?.offsetHeight ?? 0;
+    const line = target.offsetTop - above;
+    el.scrollTo({ top: snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above), behavior: smooth ? scrollBehavior() : 'auto' });
   }, []);
   useEffect(() => {
     if (Date.now() - userAt.current < 3500) return;
     place(true);
   }, [activeId, follow, place]);
+  // Has the header's room been scrolled through (so folding it leaves no hole above the first line)?
+  const moved = useRef(false);
+  const scrolled = () => {
+    const el = win.current;
+    if (!el || !compact) return;
+    const header = lead.current?.offsetHeight || el.offsetTop - 40;
+    const now = el.scrollTop >= header - (moved.current ? 30 : 0);
+    if (now !== moved.current) onMoved((moved.current = now));
+  };
   // A new window size (or rails folding) puts the cued line back in place at once.
   useEffect(() => {
     const el = win.current;
     if (!el) return;
     let w = el.clientWidth;
     let h = el.clientHeight;
+    let top = el.getBoundingClientRect().top;
+    let above = lead.current?.getBoundingClientRect().height ?? 0;
     const ro = new ResizeObserver(() => {
-      if (el.clientWidth === w && el.clientHeight === h) return;
+      const was = { w, h, top, above };
       w = el.clientWidth;
       h = el.clientHeight;
-      place(false);
+      top = el.getBoundingClientRect().top;
+      above = lead.current?.getBoundingClientRect().height ?? 0;
+      if (w === was.w && h === was.h) return;
+      if (!live.current.compact || w !== was.w) return place(false);
+      // The header came or went: the words stay where they are on the screen (at the song's very top, they follow it).
+      const by = top - was.top + above - was.above;
+      if (by && el.scrollTop > 1) el.scrollTop += by;
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -1232,7 +1353,9 @@ function SheetWindow({ activeId, follow, playing, children }: { activeId: number
         if (!e.defaultPrevented) userAt.current = Date.now();
       }}
       onTouchMove={() => (userAt.current = Date.now())}
+      onScroll={scrolled}
     >
+      <div className="lead" ref={lead} aria-hidden="true" />
       {children}
     </div>
   );

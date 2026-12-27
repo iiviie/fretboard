@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { ViewSet } from '../lib/songViews';
 import { setTitle } from '../lib/title';
 import { Chevron, Hint } from './Controls';
+import { railKeys, useCompact } from './layout';
 
 /**
  * A song's views as plain words, the one on screen lit: chords · tab · full tab, then a quiet
@@ -41,20 +42,44 @@ export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { vi
   );
 }
 
-/** Title, artist and the views switch, shared by every kind of song page. */
-export default function SongHeader({ title, artist, views, current }: { title: string; artist: string; views: ViewSet; current: string }) {
+/**
+ * Title, artist and the views switch, shared by every kind of song page. On a phone the title and the
+ * artist share a line (set smaller when they're long), and on its side the views join them.
+ *
+ * `aside`: the page's "adjust", at the end of the header's last line. `more`: while a phone's header is
+ * folded to that one line, the title opens the rest of it (and folds it away again).
+ */
+export default function SongHeader({ title, artist, views, current, aside, more }: { title: string; artist: string; views: ViewSet; current: string; aside?: React.ReactNode; more?: { open: boolean; toggle: () => void } }) {
+  const compact = useCompact();
   const shown = views.main.length + views.more.length > 1;
   // On every draw: another part of the same song is another page, which App named afresh.
   useEffect(() => setTitle(title, artist, views.main.find((v) => v.href === current)?.label));
+  const nav = shown && (
+    <nav className="views" aria-label="Views" {...railKeys}>
+      <ViewLinks views={views} current={current} />
+    </nav>
+  );
+  if (!compact)
+    return (
+      <header className="song-head">
+        <h1>{title}</h1>
+        <p className="artist">{artist}</p>
+        {nav}
+      </header>
+    );
   return (
-    <header className="song-head">
-      <h1>{title}</h1>
-      <p className="artist">{artist}</p>
-      {shown && (
-        <nav className="views" aria-label="Views">
-          <ViewLinks views={views} current={current} />
-        </nav>
-      )}
+    <header className={`song-head phone ${compact} ${shown ? '' : 'no-views'}`} style={{ '--title': title.length, '--artist': artist.length } as React.CSSProperties}>
+      <div className="song-name">
+        <h1>{title}</h1>
+        <p className="artist">{artist}</p>
+        {more && (
+          <button type="button" className={`text-btn head-more ${more.open ? 'on' : ''}`} onClick={more.toggle} aria-expanded={more.open} aria-label={more.open ? 'Show less about the song' : 'Show more about the song'}>
+            <Chevron />
+          </button>
+        )}
+      </div>
+      {nav}
+      {aside && <div className="head-aside">{aside}</div>}
     </header>
   );
 }

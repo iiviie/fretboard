@@ -794,6 +794,21 @@ kbd {
   opacity: 0.2;
 }
 
+/* No pointer to bring them forward with: quieter, but there to read and to tap. */
+@media (hover: none) {
+  .is-playing .config,
+  .is-playing .facts,
+  .is-playing .views {
+    opacity: 0.75;
+  }
+}
+
+/* A phone's header steps aside as a whole instead: what stays is plain to see. */
+.is-playing .song-head.phone .views,
+.is-playing.compact .facts {
+  opacity: 1;
+}
+
 .is-playing .rail-left.folded,
 .is-playing .rail-left > .setup > *,
 .is-playing .shape-grid,
@@ -810,6 +825,8 @@ kbd {
 
 .is-playing .config:hover,
 .is-playing .views:hover,
+.is-playing .config.kbd,
+.is-playing .views.kbd,
 .is-playing .rail-left.folded:hover,
 .is-playing .rail-left:hover > .setup > *,
 .is-playing .rail-left.kbd > .setup > *,
@@ -1522,7 +1539,7 @@ kbd {
   min-width: 0;
 }
 
-.now {
+.player .now {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1530,21 +1547,26 @@ kbd {
   overflow: hidden;
 }
 
-.now b {
+.player .now b {
   font: 650 18px var(--sans);
   letter-spacing: -0.01em;
   min-width: 2.2ch;
 }
 
-.now b.count {
+.player .now b.count {
   color: var(--accent-text);
 }
 
-.now .bar-no {
+/* The chord to have ready, before it sounds. */
+.player .now b.coming {
+  color: var(--sub);
+}
+
+.player .now .bar-no {
   font: 500 14px var(--mono);
 }
 
-.now .bar-no small,
+.player .now .bar-no small,
 .tempo small {
   color: var(--sub);
   font-size: 12px;
@@ -2721,6 +2743,11 @@ button.step-val {
   border-radius: 4px;
 }
 
+/* (The row holds it: placed against the page instead, it made the page itself taller than the window.) */
+.stem-row {
+  position: relative;
+}
+
 .stem-name::after {
   /* Out of the row's layout (placed by the row, where the text would run on): "only" shows in
      the gap and never pushes the controls. */
@@ -3185,6 +3212,11 @@ button.step-val {
   align-items: center;
 }
 
+.nn.now,
+.focus-chord.now {
+  gap: 12px;
+}
+
 .nn span {
   font: 650 24px var(--mono);
   margin-bottom: -6px;
@@ -3208,7 +3240,7 @@ button.step-val {
   margin-bottom: -2px;
 }
 
-.nn.soon.empty {
+.nn.empty {
   visibility: hidden;
 }
 
@@ -3343,20 +3375,20 @@ button.step-val {
     flex: 1 1 auto;
   }
 
-  .now {
+  .player .now {
     flex-wrap: wrap;
     gap: 0 10px;
     height: 26px;
   }
 
-  .now > b,
-  .now > span {
+  .player .now > b,
+  .player .now > span {
     flex: none;
     height: 26px;
     line-height: 26px;
   }
 
-  .now .beats {
+  .player .now .beats {
     order: 1;
     align-items: center;
   }
@@ -3464,6 +3496,24 @@ button.step-val {
 
 .facts .hint-anchor {
   display: inline;
+}
+
+/* The chords page beside its rails: what you can act on is whole; the difficulty goes when it doesn't fit
+   (it wraps onto a second line, which isn't shown). */
+.wide .facts.sorted {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1.5em;
+}
+
+.wide .facts-main {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wide .facts-least {
+  white-space: pre;
 }
 
 /* A dim aside after a link ("recording ↗ · another cut"). */
@@ -4509,6 +4559,18 @@ button.step-val {
   }
 }
 
+/* A phone on its side: the play button as big as upright. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .transport {
+    height: 46px;
+  }
+
+  .play {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* A finger: the words and marks stay the size they are, with about 40px to touch around each. */
 @media (pointer: coarse) {
   .srow,
@@ -5067,4 +5129,421 @@ button.step-val {
     position: absolute;
     inset: -13px -10px;
   }
+}
+
+/* ---------- a phone (layout.ts Compact): the words and the player are the page ---------- */
+
+/* The header, on every song page: title and artist share a line, set smaller when they're long
+   (--title and --artist are their lengths), then the views with the page's "adjust" at the end. */
+.song-head.phone {
+  grid-template-areas: 'name name' 'views aside';
+  align-items: center;
+  column-gap: 14px;
+  --side-room: 0px;
+}
+
+.song-head.phone.no-views {
+  grid-template-areas: 'name aside';
+}
+
+.song-name {
+  grid-area: name;
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0 9px;
+  min-width: 0;
+}
+
+.song-head.phone h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: clamp(16px, calc((100vw - 50px - var(--side-room) - var(--artist) * 7.4px) / (var(--title) * 0.53)), 23px);
+  line-height: 30px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-head.phone .artist {
+  flex: none;
+  max-width: 45%;
+  margin: 0;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-head.phone .views {
+  grid-area: views;
+  gap: 0;
+  margin: 0 0 0 -7px;
+}
+
+/* A thumb's height around each word; the lit one's line keeps its place just under the letters. */
+.song-head.phone .views a,
+.song-head.phone .view-more {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 7px;
+  border: 0;
+}
+
+.song-head.phone .views a {
+  text-decoration: underline 1.5px transparent;
+  text-underline-offset: 7px;
+}
+
+.song-head.phone .views a.on {
+  text-decoration-color: var(--accent);
+}
+
+.song-head.phone .view-more .select {
+  height: 38px;
+}
+
+.song-head.phone .view-more .chev {
+  right: 7px;
+}
+
+.head-aside {
+  grid-area: aside;
+  justify-self: end;
+}
+
+.head-aside .adjust {
+  height: 38px;
+  /* "done" takes no less room than "adjust": the views beside it stay put. */
+  min-width: calc(6ch + 14px);
+  padding: 0 7px;
+  margin-right: -7px;
+  text-align: right;
+}
+
+/* Folded to one line: the whole name opens the rest, a small chevron says so. */
+.head-more {
+  position: static;
+  align-self: center;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 20px;
+}
+
+.head-more::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.head-more.on .chev {
+  transform: rotate(180deg);
+}
+
+/* On its side: one line. */
+.song-head.phone.side {
+  height: 40px;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  grid-template-areas: 'name views aside';
+  --side-room: 330px;
+}
+
+.song-head.phone.side h1 {
+  font-size: clamp(14px, calc((100vw - 50px - var(--side-room) - var(--artist) * 7.4px) / (var(--title) * 0.53)), 18px);
+}
+
+.song-head.phone.side .artist {
+  font-size: 13px;
+}
+
+/* What follows the views keeps close to them (they carry a thumb's room of their own). */
+.song-head.phone ~ .config {
+  margin-top: 2px;
+}
+
+/* On its side but narrow (a desktop window at 200%): folded, the views wait with the rest behind the title. */
+@media (max-width: 620px) {
+  .compact.side.folded .views {
+    display: none;
+  }
+
+  .compact.side:not(.folded) .song-head {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas: 'name aside' 'views views';
+  }
+
+  .compact .song-head.phone.side {
+    --side-room: 60px;
+  }
+}
+
+/* The chords page. */
+.screen.compact {
+  max-width: none;
+  padding: 5px 16px 0;
+}
+
+.screen.compact.side {
+  padding: 0 20px;
+}
+
+.facts-line {
+  min-width: 0;
+}
+
+.compact .facts-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.compact .facts-line .facts {
+  flex: 1;
+  margin: 0;
+  line-height: 30px;
+}
+
+/* Tapped: all of it, on as many lines as it takes. */
+.screen.compact .facts-line .facts.open {
+  padding: 5px 0;
+  line-height: 20px;
+  white-space: normal;
+  overflow: visible;
+  mask-image: none;
+}
+
+.compact .facts-line:has(.facts.open) {
+  align-items: flex-start;
+}
+
+.compact .facts b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.compact .strum-word {
+  position: relative;
+  flex: none;
+  height: 30px;
+  padding: 0 7px;
+  margin-right: -7px;
+  font-size: 13px;
+}
+
+/* (To touch, it reaches down over the song's first few pixels.) */
+.compact .strum-word::before {
+  content: '';
+  position: absolute;
+  inset: 0 -9px -8px;
+}
+
+.strum-word.on {
+  color: var(--text-hi);
+  font-weight: 600;
+}
+
+/* An easier capo, beside the one you have: a tap uses it. */
+.easier {
+  color: var(--accent-text);
+  text-decoration: underline 1px;
+  text-underline-offset: 4px;
+}
+
+/* While the song plays the header is one quiet line; the words keep still under it (useLead). */
+.app:has(.screen.folded) .top,
+.compact.folded .facts-line,
+.compact.upright.folded .views {
+  display: none;
+}
+
+.compact.folded .song-head.phone.upright {
+  grid-template-areas: 'name aside';
+}
+
+.compact.folded .song-head.phone.upright h1 {
+  font-size: 15px;
+  line-height: 40px;
+}
+
+.compact.folded .song-head.phone.upright .artist {
+  font-size: 13px;
+}
+
+.compact.upright.folded {
+  padding-top: 0;
+}
+
+/* The header line it folds to, and what comes back, fade in where they are. */
+.compact .screen-top {
+  animation: settle 0.3s ease-out;
+}
+
+.compact.folded .screen-top {
+  animation-name: settle-folded;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes settle-folded {
+  from {
+    opacity: 0;
+  }
+}
+
+.lead {
+  height: var(--lead, 0);
+}
+
+.compact .sheet-window {
+  padding-top: 10px;
+  /* The page itself holds the words still when the header comes and goes (SheetWindow). */
+  overflow-anchor: none;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 36px), transparent 100%);
+}
+
+/* Lines gone by leave softly: there is no line's edge to rest on up there. */
+.compact.upright.folded .sheet-window {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 36px), transparent 100%);
+}
+
+.compact .focus {
+  padding: 8px 10px 0;
+  align-items: start;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent 100%);
+}
+
+.compact.layout-focus .shapes {
+  display: flex;
+}
+
+/* "adjust" opens under the header's line. What it floats over steps out of sight, so nothing shows half covered at its edges. */
+.compact .setup-panel {
+  width: 100%;
+  margin-top: 0;
+  padding-top: 6px;
+}
+
+.compact.adjusting .facts-line,
+.compact.adjusting .sheet-window,
+.compact.adjusting .focus,
+.compact.adjusting .strum,
+.compact.adjusting .shapes {
+  visibility: hidden;
+}
+
+/* The shapes, just above the player. The fade only while there are more to the right. */
+.compact .shapes {
+  flex: none;
+  height: 88px;
+  /* A diagram has room at its left for a fret number: the first one's grid sits near the page's edge. */
+  margin: 0 0 0 -8px;
+  gap: 0 4px;
+  mask-image: none;
+  animation: settle 0.3s ease-out;
+}
+
+.compact .shapes.more {
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.compact .shape {
+  height: 88px;
+  padding: 0;
+}
+
+.compact .shape.next {
+  background: none;
+}
+
+.compact .shape.next .shape-name {
+  color: var(--sub);
+}
+
+.compact .shape.next svg {
+  opacity: 0.7;
+}
+
+.compact .strum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 2px 0 6px;
+}
+
+.compact .strum .label {
+  display: none;
+}
+
+.compact .strum .strum-row {
+  flex: 0 1 calc(var(--n, 8) * 21px);
+}
+
+.compact .strum .strum-name {
+  order: 1;
+  flex: none;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.compact .player {
+  margin: 0 0 4px;
+}
+
+/* On its side: the words and, in the room their lines leave at the right, the shapes; the player under both. */
+.screen.compact.side .center {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  column-gap: 20px;
+}
+
+.compact.side .screen-top,
+.compact.side .center > .hint-anchor,
+.compact.side .player {
+  grid-column: 1 / -1;
+}
+
+.compact.side .center > .hint-anchor {
+  grid-row: 3;
+}
+
+.compact.side .player {
+  grid-row: 4;
+  margin-bottom: 4px;
+}
+
+.compact.side .sheet-window,
+.compact.side .focus,
+.compact.side .shapes {
+  grid-row: 2;
+  height: auto;
+}
+
+/* As many whole shapes as there's height for; the rest scroll. */
+.compact.side .shapes {
+  flex-direction: column;
+  align-self: start;
+  width: 70px;
+  margin: 0;
+  max-height: 100%;
+  max-height: round(down, 100%, 88px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.compact.side .shapes.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+}
+
+.compact.side .shapes.now-soon {
+  overflow: hidden;
 }
