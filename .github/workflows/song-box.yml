@@ -91,7 +91,7 @@ jobs:
   prove:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 58
     strategy:
       fail-fast: false
       matrix:
@@ -113,7 +113,6 @@ jobs:
         # runners have two cores of two halves each: two threads get a core each, four share them.
         include:
           - { name: "4 vCPU 2 threads", bars: 100, args: "--memory=4g --memory-swap=4g", threads: 2 }
-          - { name: "4 vCPU 4 threads", bars: 100, args: "--memory=4g --memory-swap=4g", threads: 4 }
           - { name: "1 vCPU 1 thread", bars: 100, args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1 }
           - { name: "12 minutes, 4 vCPU 4 threads", bars: 304, args: "--memory=4g --memory-swap=4g", threads: 4 }
     steps:

@@ -70,6 +70,8 @@ async function answer(req: IncomingMessage, res: ServerResponse, fn: () => Promi
 
 const SS_ID = 990001;
 export const SHEET = (version: 1 | 2) => `https://tabs.ultimate-guitar.com/tab/the-test-tones/made-in-a-container-chords-${990010 + version}`;
+/** The tab site's address of the song. */
+export const TAB = `https://www.songsterr.com/a/wsa/the-test-tones-made-in-a-container-tab-s${SS_ID}`;
 export const HOSTS = ['www.ultimate-guitar.com', 'tabs.ultimate-guitar.com', 'www.songsterr.com', 'dqsljvtekg760.cloudfront.net', 'musicbrainz.org', 'lrclib.net'];
 
 /** The sheet's text: chords over words. Version 1 with the capo's shapes, version 2 as they sound. */
@@ -117,6 +119,8 @@ function transcription(t: Truth, kind: 'guitar' | 'bass' | 'drums') {
 
 export function sources(t: Truth, tls: { key: Buffer; cert: Buffer }) {
   const calls: string[] = [];
+  /** Whether the tab site has the song yet. */
+  const has = { tab: true };
   const names = { song_name: t.title, artist_name: t.artist };
   const versions = ([1, 2] as const).map((v) => ({ id: 990010 + v, ...names, type: 'Chords', version: v, rating: v === 1 ? 4.8 : 4.1, votes: v === 1 ? 120 : 9, tonality_name: '', tab_url: SHEET(v), part: '', recording: { performance: null } }));
   const tracks = [
@@ -131,7 +135,8 @@ export function sources(t: Truth, tls: { key: Buffer; cert: Buffer }) {
       const v = ([1, 2] as const).find((x) => SHEET(x) === `https://${host}${u.pathname}`);
       if (v) return new Response(store({ tab: versions[v - 1], tab_view: { wiki_tab: { content: sheetText(t, v) }, meta: { capo: v === 1 ? t.capo : 0, tuning: { value: 'E A D G B E' } }, versions, strummings: [], applicature: {} } }));
     }
-    if (host === 'www.songsterr.com') {
+    if (host === 'www.songsterr.com' && !has.tab && u.pathname === '/api/songs') return Response.json([]);
+    if (host === 'www.songsterr.com' && has.tab) {
       if (u.pathname === '/api/songs') return Response.json([{ songId: SS_ID, artist: t.artist, title: t.title, hasPlayer: true, hasChords: false, tracks }]);
       if (u.pathname === `/api/meta/${SS_ID}`) return Response.json({ songId: SS_ID, revisionId: 1, image: 'made-up', artist: t.artist, title: t.title, popularTrackGuitar: 0, defaultTrack: 0, tracks });
       if (u.pathname.startsWith('/api/video-points/')) return Response.json([]);
@@ -148,5 +153,5 @@ export function sources(t: Truth, tls: { key: Buffer; cert: Buffer }) {
     calls.push(`${host}${req.url}`);
     void answer(req, res, async () => get(host, new URL(`https://${host}${req.url}`)));
   });
-  return { calls, server };
+  return { calls, has, server };
 }

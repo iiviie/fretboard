@@ -13,13 +13,14 @@ browser ──► fretboard.iiviie.dev ── Worker "fretboard" (worker/)
 browser ──► fretboard-media.iiviie.dev ── R2 public custom domain (CDN-cached, immutable keys)
                                           audio/<track>.<sha>.m4a, multi/<track>.<sha>.webm
 
-your Mac ── `npm run runner` ── polls /api/runner/claim, runs the existing pipeline locally
-            (yt-dlp, Demucs, librosa: none of it can run on Workers), uploads the result.
+the runner ─ claims a job from /api/runner/claim, runs the pipeline (yt-dlp, the separator, librosa:
+             none of it can run in a Worker) and uploads the result. Either your own machine
+             (`npm run runner`), or a container that is started for one job and ends with it
+             ("Songs without a Mac").
 ```
 
 Why this shape:
-- **Nothing heavy runs on Cloudflare.** Every song is processed once, on the machine that already
-  runs the pipeline (GPU for Demucs). Cloudflare only stores and serves finished results, which
+- **Nothing heavy runs in the Worker.** Every song is processed once, by a runner. The Worker only stores and serves finished results, which
   fits the free tier: Workers 100k requests/day, D1 5M reads/day, R2 10 GB + zero egress,
   static assets and Turnstile unlimited.
 - **The queue is a D1 table with leases**, not Cloudflare Queues: the consumer is outside
@@ -36,7 +37,7 @@ Why this shape:
   a Turnstile check sets once per browser session. Requests and uploads are also limited per
   session per day, and the whole queue has a cap.
 - **Videos are the exception to all of this**: they are read on Cloudflare itself, in a container, which needs
-  Workers Paid. That is a second config, `wrangler.video.jsonc`; without it nothing here changes. See "Tabs
+  Workers Paid. (Songs can be made that way too: "Songs without a Mac".) That is a second config, `wrangler.video.jsonc`; without it nothing here changes. See "Tabs
   from videos" below.
 
 ## Cloudflare resources
@@ -57,10 +58,11 @@ Worker secrets: `TURNSTILE_SECRET`, `SESSION_SECRET`, `RUNNER_TOKEN`, optional
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (login is offered only when both are set),
 optional `ADMIN_EMAILS` (comma-separated; a signed-in admin may remove songs).
 Audio uploads are off unless the var `ALLOW_UPLOADS=on` is set: an upload is a stranger's file that the
-runner opens with ffmpeg, so they stay off while the runner is a personal machine. When off, /api/me says
+runner opens with ffmpeg, so they stay off while the runner is a personal machine; the container of
+"Songs without a Mac" is made for opening them. When off, /api/me says
 `uploads: false`, the request page offers links only, and both upload and request routes refuse a file.
 
-## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql, 0003_videos.sql)
+## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql, 0003_videos.sql, 0004_recipes.sql)
 
 ```sql
 songs   (id TEXT PK, entry TEXT, detail TEXT, track_id TEXT, updated_at INTEGER)
@@ -68,7 +70,7 @@ plays   (song_id TEXT, key TEXT, body TEXT, PK(song_id, key))   -- key: chords |
 tracks  (id TEXT PK, info TEXT, audio_key TEXT, multi_key TEXT, updated_at INTEGER)
 jobs    (id TEXT PK, kind TEXT, target TEXT, state TEXT, sid TEXT, uid TEXT, request TEXT,
          request_key TEXT, view TEXT, created_at INTEGER, started_at INTEGER, ended_at INTEGER,
-         lease_until INTEGER, attempts INTEGER DEFAULT 0, dismissed_at INTEGER)
+         lease_until INTEGER, attempts INTEGER DEFAULT 0, dismissed_at INTEGER, released INTEGER DEFAULT 0)
          -- kind: request (target = song id) | stems (target = track id) | video (target = videos.id);
          -- state: queued|running|done|failed. Videos wait in a line of their own: they never count in a
          -- song's place or cap, nor songs in theirs
@@ -81,6 +83,8 @@ videos  (id TEXT PK, token TEXT UNIQUE, job TEXT UNIQUE, sid, uid, addr, name, s
          -- addr: a keyed hash of the address and the day, never the address, and gone after two days;
          -- id: the first half of the SHA-256 of the key the page made (docs/video-tabs.md), else random
 usage   (month TEXT PK, cpu_sec, gb_sec, disk_gb_sec, jobs)   -- what containers used, by calendar month (UTC)
+recipes (song_id TEXT PK, recipe TEXT, report TEXT, updated_at INTEGER)
+         -- the song's data/songs files, for the next job; read only by a runner
 ```
 
 `entry` is `entryOf(recipe, report)`; `detail` is `detailOf(recipe, report)` (no `job`, no `checks`:
@@ -201,8 +205,9 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
 - `POST /api/runner/claim[?kinds=request,stems,video]` (without `kinds`: songs only, `request` and `stems`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
   One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
   lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
-  claimed a 4th time is failed instead (`it was tried three times and couldn’t finish · ask for it
-  again`) and the next is claimed. `request` is the full request (`audioUpload` the 64-hex token);
+  claimed a 4th time (give-backs aside, below) is failed instead (`it was tried three times and
+  couldn’t finish · ask for it again`) and the next is claimed. A job waits while another with the
+  same target runs under a live lease, so runners side by side never work on one song at once. `request` is the full request (`audioUpload` the 64-hex token);
   ids are 16 hex.
 - `POST /api/runner/jobs/:id/progress` `{ view, attempts }` → stores the view, renews the lease → `{ ok, leaseUntil }`.
 - `POST /api/runner/jobs/:id/finish` `{ state: done|failed, view, attempts }`.
@@ -211,16 +216,24 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   `AND attempts = ?`; 400 without `attempts`, 409 when the job isn't running or was claimed again. The Worker writes the row's id, kind, songId, state,
   createdAt, startedAt (and endedAt on finish) over the view and drops `request` / `pid`.
   A stems job's view carries `progress` and, on failure, `error`.
+- `POST /api/runner/jobs/:id/release` `{ attempts }`: the claim gives its job back (its runner was
+  told to stop) → queued again, in its old place, free at once. The first 3 give-backs of a job
+  don't count as tries (`jobs.released`). 409 as above.
 - `GET /api/runner/uploads/:token` → the file (`x-upload-name` header, URI-encoded); `DELETE` removes
   the object and sets the row's `gone_at` (the row stays: it still counts toward the session's day).
 - `PUT /api/runner/media/<key>` (raw body, Content-Length required, ≤ 100 MB) → R2 with
   `Content-Type` by extension (audio/mp4, audio/webm) and `Cache-Control: public, max-age=31536000,
   immutable`. Keys: `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
+  `GET` of the same address reads the file back.
+- `GET /api/runner/tracks/:id` → `{ track: { id, info, audioKey, multiKey } }`, or 404.
 - `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey }`: keys must be this track's, and the
   objects must already be in R2 (409 otherwise). After the upsert, the track's previous
   `audio_key` / `multi_key` objects are deleted from R2 when they changed (keys are per track).
-- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body } }` (replaces all plays,
-  in one batch). `entry`, `detail` and each play may be an object or that object already as JSON
+- `GET /api/runner/songs/:id` → `{ id, updatedAt, recipe, report, track }`, or 404. `recipe` and
+  `report` are null for a song put online before 0004, or by an older runner.
+- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body }, recipe?, report? }`
+  (replaces all plays and the recipe and report, in one batch; without those two, none are kept:
+  older ones would describe another result). `entry`, `detail` and each play may be an object or that object already as JSON
   text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
   `preparing` in it is refused. Body ≤ 8 MB.
 - `DELETE /api/runner/songs/:id`.
@@ -302,7 +315,7 @@ container is started, and what waits is told so within a day.
 
 ```
 npm run runner                        # claim → process → repeat; idle polls every 5 s
-npm run runner -- once                # at most one job, then exit
+npm run runner -- once                # at most one job, then exit with a code ("Songs without a Mac")
 npm run runner -- publish <id>… | --all [--dry]   # --dry: .cache/publish-dry/<id>/{song,track,media}.json, no API calls
 npm run runner -- unpublish <id>
 npm run runner -- status              # the cloud's songs and tracks vs the local catalog and media keys
@@ -324,6 +337,13 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   `finish(done)` (a request whose notes say "the song keeps what it had" is not published again, unless the
   cloud lacks the song); failed → `finish(failed)`. While it publishes, the view says `running`, "putting the
   song online". The cloud upload is deleted once the job has ended.
+- **What an earlier job left:** before a request is worked on, the song's recipe and report are taken
+  from the cloud when they aren't in data/songs, or are older there (by the report's `builtAt`), and
+  its recording from R2 when it isn't in .cache/audio with the sha256 the recipe pins (checked against
+  the hash in the media key). A stems job gets its recording the same way. So any machine can do any
+  job. A song that is online without its recipe, and isn't here either, isn't changed: the request
+  fails and says so (`npm run runner -- publish --all`, once, on the machine that has data/songs,
+  puts every recipe online).
 - **Restart:** a job claimed again whose local job exists is picked up where it is: queued/running → mirror,
   done → publish + finish, failed → finish failed. A 4xx on progress means the job isn't this runner's any more:
   it is left alone (never finished).
@@ -335,5 +355,116 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   waits for that local build job, then is computed again; one is never uploaded. The mixer's split is made
   first if missing (a failed split: published without `multiKey`, said in the log). Every string is cleared of
   absolute local paths. Media keys: `audio/<track>.<sha256 16 hex>.m4a`, `multi/<track>.<…>.webm`, skipped
-  when `/api/runner/state` already lists the key.
+  when the track online already names the key. The song's recipe and report go up with it.
 - **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
+
+## Songs without a Mac (container/songs/)
+
+A container image does what the Mac does, one song per start: it claims one job, works, publishes the
+result and ends. Its disk goes with it; what the next job needs is in R2 and D1 ("What an earlier job
+left", above). The Mac's runner keeps working beside it, on the same queue.
+
+```
+docker build --platform linux/amd64 -f container/songs/Dockerfile -t fretboard-songs .
+docker run --rm -e FRETBOARD_API=https://… -e FRETBOARD_RUNNER_TOKEN=… fretboard-songs
+```
+
+**What is in it:** Debian slim; Node with the server's code in three bundled files (no node_modules);
+the aligner's Python with scripts/requirements-audio.txt; yt-dlp; an ffmpeg built with only the audio
+formats an upload may have, and no network; and htdemucs-rs at a pinned commit with its `kimmega`
+weights (Kim's Mel-Band RoFormer and Mega 53, both MIT), fetched from where its README says, converted in the build and
+checked against their sha256. Everything is pinned and nothing is installed at run time. There is no PyTorch:
+the Demucs environment (scripts/requirements-demucs.txt) is needed only where Demucs does the splitting
+(`FRETBOARD_SEPARATOR=demucs`). librosa's compiled functions are in the image too (container/songs/warm.py).
+It is 1.4 GB on disk and 815 MB packed: 608 MB of weights, 537 MB of Python and its packages, 154 MB of
+Node, 79 MB of Debian, 9 MB of ffmpeg, 5 MB of separator, 1 MB of the app.
+
+**How a start ends:**
+
+| code | meaning |
+|---|---|
+| 0 | a job ended, done or failed, and the queue knows which and why |
+| 1 | something is wrong here: no token, the queue can't be reached or told |
+| 3 | nothing was queued |
+| 4 | told to stop (SIGTERM): the job was given back to the queue, free at once |
+| 5 | over the time or memory limit: the job is failed in the queue, in plain words |
+| 6 | the job was no longer this start's (its lease ran out and another took it) |
+
+A start that is killed outright says nothing: its lease runs out within 10 minutes and the next start
+takes the job. The last line of its output is `@@usage {…}`: seconds, CPU seconds and peak memory, by
+stage and by program, and the processor it ran on. When a job fails, the end of its own log comes before that.
+
+**Settings** (environment; the image sets the paths itself):
+
+| name | in the image | |
+|---|---|---|
+| `FRETBOARD_API` | the live site | where the queue is |
+| `FRETBOARD_RUNNER_TOKEN` | – | the Worker's `RUNNER_TOKEN`; a secret, given at the start, never built in |
+| `FRETBOARD_HTDEMUCS_THREADS` | 2 | the separator's threads ("What a song costs", below) |
+| `FRETBOARD_JOB_MINUTES` | 180 | the time limit (a song of 22 minutes, the longest taken, needs about 140 on the slowest processor below) |
+| `FRETBOARD_JOB_MEMORY_MB` | 92% of what the machine has | the memory limit |
+| `FRETBOARD_KIMMEGA_FAST`, `FRETBOARD_HTDEMUCS_QUANT` | on, `f32` | the separator's settings, as on the Mac |
+
+**A stranger's file** is opened here by ffmpeg, Python and the separator. They run as a normal user that
+can write only its work folder, in a container that ends with the job, and the runner's token stays out of their reach: no
+program is started with a secret in its environment (server/proc.ts), and the runner closes its own
+environment and memory to them (container/songs/private.c). It checks that at every start by trying to
+read the token the way they could, and doesn't start if that works. So `ALLOW_UPLOADS=on` is reasonable
+once no personal machine runs the queue.
+
+### What a song costs
+
+Cloudflare bills a container's CPU as it is used ($0.00002 per vCPU-second), its memory and disk for all the
+time it runs ($0.0000025 per GiB-second, $0.00000007 per GB-second). Nearly all of a song is the split: 95 to 97% of its CPU
+seconds. **So: 4 vCPU, 4 GiB, 8 GB of disk, and 2 threads for the separator.**
+
+- **Fewer threads than vCPUs.** A vCPU is usually half a core. Two threads on the halves of one core take
+  about twice the CPU seconds for the same work, so four threads on four vCPUs cost 1.6 to 1.75 times what two do, and finish
+  no sooner. A vCPU that waits costs nothing. (8 vCPU and 4 threads should cost the same and take half the
+  time; that is not measured.)
+- **Memory:** a job held 1.5 GB at most with a 4-minute song. 3 GiB would do and saves about 5%.
+- **`f32`, and the fast setting.** `int8` takes more CPU than `f32` on the newest processors and 7% less on an older one.
+
+The processor matters more than any setting, and which one a container gets isn't ours to choose. A
+4-minute song, with the size above, two threads each with a core to itself:
+
+| processor | CPU seconds | time | cost | |
+|---|---|---|---|---|
+| AMD Zen 5 (EPYC 9V45) | 1,200 | 11 min | $0.03 | the split's rate measured, the rest added |
+| Intel Granite Rapids (6975P-C) | 1,400 | 12 min | $0.04 | the same |
+| AMD Zen 4 (EPYC 9V74) | 2,500 | 22 min | $0.065 | a whole job measured (89 s of music) |
+| AMD Zen 3 (EPYC 7763) | 2,900 | 25 min | $0.074 | a whole job measured (236 s of music) |
+| Zen 4, its cores shared with busy neighbours | 4,500 | 37 min | $0.11 | the split's rate measured, the rest added |
+
+All of that is from GitHub's runners; nothing has run on Cloudflare. Its own servers were last described
+(blog.cloudflare.com/gen-12-servers) as Zen 3 and Zen 4, so count on **6 to 7 cents a song**, 3 at best and 11 at worst. The
+`@@usage` line of the first real jobs names the processor and settles it.
+
+| new songs a month | at $0.065 | at $0.03 | at $0.11 |
+|---|---|---|---|
+| 1,000 | $69 | $34 | $114 |
+| 2,000 | $134 | $64 | $224 |
+| 3,000 | $199 | $94 | $334 |
+
+That is $5 for the plan plus the songs, less what the plan includes (worth $0.73, and shared with the videos).
+Storage comes on top: a song leaves 25 to 45 MB in R2, so 1,000 songs add about $0.50 a month for as long as they stay.
+A change to a song that is online splits its recording again and costs as much as a new one.
+
+**Proving it:** .github/workflows/song-box.yml builds the image on x86 and runs container/songs/test/prove.ts: a
+made-up song, synthesised there with known chord times; this Worker's own code as the queue; stand-ins
+for the tab sites; and a Docker network that reaches nothing else. A push to `song-box` runs it, and
+`[cost]` in the commit message measures whole jobs too.
+
+**To switch it on** (none of this has been done; the parts above are proved only against the stand-ins):
+
+1. `npm run cf:migrate`, then `npm run cf:deploy`: the Worker first, since a runner of this version asks
+   it for things an older one doesn't have.
+2. Once, on the machine that has data/songs: `npm run runner -- publish --all`, so that every song's
+   recipe is online. Until then a request to change an older song fails and says so.
+3. Something that starts the image when a song's job is queued, and on a cron for jobs whose lease ran
+   out. Videos have exactly that (worker/reader.ts, wrangler.video.jsonc; Workers Paid): a Durable Object that
+   starts a container of a given size, watches it, keeps its cost in `usage` and rests after failures. Songs
+   need one of their own: this image, the size above, and one start per job rather than one that stays.
+   Unlike a video's reader it gets `RUNNER_TOKEN` itself, since it writes the catalog. Several at once
+   are fine: the queue hands each another song.
+4. Stop the Mac's runner.

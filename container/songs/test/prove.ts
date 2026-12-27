@@ -6,8 +6,9 @@
  *   vite-node container/songs/test/prove.ts <image> <song dir> <tls dir> <what…>
  *
  *   formats   every kind of file an upload may be, read and converted by the image's own ffmpeg
- *   song      a request with an uploaded recording, published with chords and tab that follow it;
- *             then, each in a fresh container: the split made again, and another sheet for the song
+ *   song      a request with an uploaded recording, published with chords that follow it; then, each
+ *             in a fresh container: the split made again, a tab added to the song, and another sheet
+ *             for it, which must not take the place of the checked one
  *   stop      told to stop: the job is given back; the limits; an empty queue; and the runner's
  *             token out of reach of the programs that open the file
  *   cost      one song, its CPU and memory by stage; COST names the machine sizes to measure
@@ -16,7 +17,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Usage } from '../../../server/cloud/meter';
-import { HOSTS, queue, SHEET, sources, type Truth } from './standin';
+import { HOSTS, queue, SHEET, sources, TAB, type Truth } from './standin';
 
 const [image, songDir, tlsDir, ...what] = process.argv.slice(2);
 const NET = 'song-box';
@@ -49,7 +50,9 @@ let n = 0;
 async function start(env: Record<string, string> = {}, args: string[] = [], during?: (name: string) => Promise<void>): Promise<Ran> {
   const name = `song-box-${++n}`;
   const gateway = docker(['network', 'inspect', NET, '-f', '{{(index .IPAM.Config 0).Gateway}}']).trim();
-  const all: Record<string, string> = { FRETBOARD_API: `http://${gateway}:8787`, NODE_EXTRA_CA_CERTS: '/tls/ca.pem', ...env };
+  const all: Record<string, string> = { FRETBOARD_API: `http://${gateway}:8787`, NODE_EXTRA_CA_CERTS: '/tls/ca.pem',
+    // Shorter than a split here: a job that goes quiet while it splits fails the proof, on a fast machine too.
+    ...(what.includes('cost') ? {} : { FRETBOARD_STALL_MINUTES: '2' }), ...env };
   const p = spawn(
     'docker',
     ['run', '--name', name, '--rm', '--network', NET, ...HOSTS.flatMap((h) => ['--add-host', `${h}:${gateway}`]), '-v', `${resolve(tlsDir, 'ca.pem')}:/tls/ca.pem:ro`,
@@ -81,9 +84,8 @@ const used = (label: string, r: Ran) => {
 };
 
 /** The published answers a page gets, against where the chords and bars really are. */
-async function follows(label: string) {
+async function follows(label: string, views: ('chords' | 'tab')[] = ['chords', 'tab']) {
   const chords = (await q.page('GET', `/api/songs/${id}/play?view=chords`)).body;
-  const tab = (await q.page('GET', `/api/songs/${id}/play?view=tab`)).body;
   check(`${label}: the chords follow the recording`, chords.follow === 'synced', { follow: chords.follow, why: chords.why });
   const got: (number | null)[] = chords.sync?.changes ?? [];
   const off = truth.chords.map((c, i) => (typeof got[i] === 'number' ? Math.abs((got[i] as number) - c.t) : Infinity));
@@ -92,13 +94,17 @@ async function follows(label: string) {
   // What a sheet without the recording could do at best: the same chords spread evenly over it.
   const even = truth.chords.map((c, i) => Math.abs((truth.seconds * (i + 0.5)) / truth.chords.length - c.t));
   note(`     (spread evenly they would be off by ${median(even).toFixed(2)} s)`);
+  if (!views.includes('tab')) return { chords };
+  const tab = (await q.page('GET', `/api/songs/${id}/play?view=tab`)).body;
   const bars: number[] = tab.sync?.bars ?? [];
   const barOff = truth.bars.map((t, i) => Math.abs((bars[i] ?? Infinity) - t));
   check(`${label}: the tab follows it too`, tab.follow === 'synced' && median(barOff) <= 0.06, { follow: tab.follow, why: tab.why, median: +median(barOff).toFixed(3) });
-  return { chords, tab };
+  return { chords };
 }
 
 async function proveSong() {
+  // Nobody has written a tab of it yet.
+  s.has.tab = false;
   const token = await upload();
   const asked = await q.page('POST', '/api/songs', { ...song, audioUpload: token });
   check('a visitor asks for a song with a file of their own', asked.status === 202, asked.status);
@@ -120,7 +126,7 @@ async function proveSong() {
   check('the page saw it move', seen.size >= 3 && leases > 3, { stages: [...seen], renewals: leases });
   check('the upload is gone once used', q.uploads.objects.size === 0);
   used('a new song', r);
-  const first = await follows('the published song');
+  const first = await follows('the published song', ['chords']);
   const d = (await q.page('GET', `/api/songs/${id}`)).body;
   note(`     verdicts: ${JSON.stringify(d.verdicts ?? (await q.page('GET', '/api/songs')).body.songs[0]?.verdicts)}`);
   check('its split is there for the mixer', !!first.chords.track.multiSrc, first.chords.track.multiSrc);
@@ -140,16 +146,30 @@ async function proveSong() {
   check('a fresh container fetched the recording and split it', r2.code === 0 && after.body.state === 'ready' && q.calls.includes(`GET /api/runner/media/${audio}`), { code: r2.code, state: after.body });
   used('a split', r2);
 
-  // An empty disk again: another sheet for the same song.
+  // An empty disk again: now there is a tab, and a visitor brings it.
+  const recipe = () => JSON.parse((q.db.prepare('SELECT recipe FROM recipes WHERE song_id = ?').get(id) as { recipe: string }).recipe) as { chords?: { url: string }; tab?: { id: unknown } };
+  check('the song has no tab yet', !recipe().tab && !!recipe().chords);
+  s.has.tab = true;
+  const more = await q.page('POST', '/api/songs', { ...song, tabUrl: TAB });
+  check('a visitor brings a tab for it', more.status === 202, more.status);
+  const r3 = await start();
+  const j3 = JSON.parse(job(more.body.job.id).view);
+  check('a fresh container did the follow-up job', r3.code === 0 && j3.state === 'done' && !(j3.notes ?? []).length, { code: r3.code, state: j3.state, error: j3.error, notes: j3.notes });
+  used('a tab added to it', r3);
+  await follows('the changed song');
+  check('from the same recording', sha() === audio, sha());
+  check('its sheet is the one it had, and it has a tab now', recipe().chords?.url === SHEET(1) && !!recipe().tab, recipe().chords?.url);
+
+  // And again: another sheet. Which one a song is learned from isn't a visitor's choice (keepsOld in
+  // server/songs/catalog.ts), and only the recipe from the queue can tell this container there was one.
+  const before = JSON.stringify(recipe());
   const again = await q.page('POST', '/api/songs', { ...song, chordsUrl: SHEET(2) });
   check('a visitor brings another sheet', again.status === 202, again.status);
-  const r3 = await start();
-  const j3 = JSON.parse(job(again.body.job.id).view);
-  check('a fresh container did the follow-up job', r3.code === 0 && j3.state === 'done' && !(j3.notes ?? []).length, { code: r3.code, state: j3.state, error: j3.error, notes: j3.notes });
-  used('another sheet for it', r3);
-  const next = await follows('the changed song');
-  check('from the same recording', sha() === audio, sha());
-  check('with the sheet that was brought', next.chords.sync && (q.db.prepare('SELECT recipe FROM recipes WHERE song_id = ?').get(id) as { recipe: string }).recipe.includes(SHEET(2)), SHEET(2));
+  const r4 = await start();
+  const j4 = JSON.parse(job(again.body.job.id).view);
+  check('a fresh container measured it, and said the checked one stays', r4.code === 0 && j4.state === 'done' && /keeps its checked sheet/.test((j4.notes ?? []).join()), { code: r4.code, state: j4.state, error: j4.error, notes: j4.notes });
+  check('the song is as it was', JSON.stringify(recipe()) === before && sha() === audio);
+  await follows('the song that stayed');
   const strays = [...new Set(s.calls.map((c) => c.split('/')[0]))].filter((h) => !HOSTS.includes(h));
   check('nothing else was asked', strays.length === 0, strays);
 }
