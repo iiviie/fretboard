@@ -5645,11 +5645,12 @@ button.step-val {
   gap: 12px;
 }
 
-/* A phone's facts are each whole or not there: what has no room wraps onto a second line, which isn't shown. */
+/* A phone's facts are each whole or not there: what has no room wraps onto a second line, which isn't shown.
+   (To touch, the line reaches down over the song's first few pixels.) */
 .screen .facts.whole {
   display: flex;
   flex-wrap: wrap;
-  height: 30px;
+  height: 38px;
   padding-right: 0;
   overflow: hidden;
   line-height: 30px;
@@ -5657,6 +5658,7 @@ button.step-val {
 }
 
 .fact {
+  height: 38px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5665,17 +5667,7 @@ button.step-val {
 
 .compact .facts-line .facts {
   flex: 1;
-  margin: 0;
-}
-
-/* (To touch, the line reaches down over the song's first few pixels.) */
-.compact .fact:has(.easier) {
-  height: 38px;
-}
-
-.compact .facts-line .facts:has(.easier) {
-  height: 38px;
-  margin-bottom: -8px;
+  margin: 0 0 -8px;
 }
 
 .compact .easier::after {
