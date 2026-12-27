@@ -67,10 +67,13 @@ jobs:
             ls -l /usr/local/bin/node
             ! cat /usr/local/bin/node >/dev/null 2>&1'
       - name: Every kind of file an upload may be
+        timeout-minutes: 5
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          # A full ffmpeg to make them with (the image's own can write only what the app writes).
+          python3 -m venv /tmp/full && /tmp/full/bin/pip install -q imageio-ffmpeg==0.6.0
+          full=$(/tmp/full/bin/python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
           mkdir -p song/formats && cd song/formats && echo '{}' > ../song.json
-          ff() { ffmpeg -v error -y "$@"; }
+          ff() { timeout 60 "$full" -nostdin -v error -y "$@"; }
           ff -f lavfi -i "sine=frequency=330:duration=5:sample_rate=44100" -ac 2 src.wav
           ff -f lavfi -i testsrc=size=320x320:duration=1:rate=1 -frames:v 1 c.png
           ff -i src.wav a.wav; ff -i src.wav -c:a pcm_s24le a24.wav; ff -i src.wav a.flac; ff -i src.wav a.mp3; ff -i src.wav a.aiff

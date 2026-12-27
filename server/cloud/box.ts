@@ -173,6 +173,8 @@ async function stopFor(client: RunnerClient, job: ClaimedJob, why: 'time' | 'mem
   log(`  stopped: ${words}`);
   try {
     await client.finish(job, 'failed', failedView(job, words));
+    // The job has ended, so its upload is of no more use (the daily sweep would take it otherwise).
+    if (job.request?.audioUpload) await client.deleteUpload(job.request.audioUpload).catch(() => {});
     return EXIT.limit;
   } catch (e) {
     log(`  couldn’t say so to the cloud: ${e instanceof Error ? e.message : String(e)}`);
