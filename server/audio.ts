@@ -760,10 +760,10 @@ if (!gr.__fretboardRepairedUrls && !process.env.VITEST) {
  * 0.73 on these vs 0.64 on the 6-stem vocals). Apple GPU first, CPU if that fails; the device is
  * recorded in separated.json. Half a minute on the GPU, minutes on the CPU, once per recording.
  */
-export function ensureStems(id: string): Promise<string[]> {
+export function ensureStems(id: string, progress?: (p: number) => void): Promise<string[]> {
   if (stemsOf(id).length === 4) return Promise.resolve(stemsOf(id));
-  if (SEPARATOR === 'htdemucs-rs-kimmega') return kimmegaSplit(id).then(() => stemsOf(id));
-  if (SEPARATOR === 'htdemucs-rs-ensemble') return ensembleSplit(id).then(() => stemsOf(id));
+  if (SEPARATOR === 'htdemucs-rs-kimmega') return kimmegaSplit(id, progress).then(() => stemsOf(id));
+  if (SEPARATOR === 'htdemucs-rs-ensemble') return ensembleSplit(id, progress).then(() => stemsOf(id));
   return once('stems:' + id, async () => {
     const t0 = Date.now();
     const demucs = (dev: string, child: (pid: number) => void) =>

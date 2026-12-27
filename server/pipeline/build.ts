@@ -688,6 +688,18 @@ interface StemProbe {
   rmsShare?: Record<string, number>;
 }
 
+/**
+ * Says how far a split is, every 5%. It takes a minute on a GPU and an hour on two slow cores, and a job
+ * that says nothing for half an hour is taken for stuck (server/songs/jobs.ts, STALL_MS).
+ */
+export function splitLines(log: Log): (p: number) => void {
+  let said = 0;
+  return (p) => {
+    const now = Math.floor(p * 20) * 5;
+    if (now > said && now < 100) log(`splitting stems · ${(said = now)}%`);
+  };
+}
+
 async function stemsStage(ctx: Ctx): Promise<StageReport> {
   const t0 = Date.now();
   const dir = join(STEMS6, ctx.id);
@@ -698,7 +710,7 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
   if (ctx.recipe.tab) {
     try {
       if (appAlignerStems(ctx.id).vocals === undefined) ctx.log(`splitting stems (${SEPARATOR})…`);
-      aligner = await ensureStems(ctx.id);
+      aligner = await ensureStems(ctx.id, splitLines(ctx.log));
     } catch (e) {
       alignerError = (e as Error).message.slice(0, 200);
     }
@@ -708,11 +720,13 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
     ctx.log(`splitting stems (${SEPARATOR})…`);
     ran = true;
     startStems(ctx.id);
+    const far = splitLines(ctx.log);
     for (;;) {
       await new Promise((r) => setTimeout(r, 2000));
       const st = stemStatus(ctx.id);
       if (st.state === 'ready') break;
       if (st.state !== 'running') throw new Error(st.error ?? `stems ${st.state}`);
+      far(st.progress);
     }
   }
   const { result: p, cached } = await probe<StemProbe>(ctx.id, { kind: 'stems', audio: ctx.audio, dir }, ctx.audioSha!);

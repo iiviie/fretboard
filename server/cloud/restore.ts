@@ -16,7 +16,7 @@ import type { CloudSong, CloudTrack, RunnerClient } from './client';
 import type { Log } from './publish';
 
 /** What a request is told when the song it would change can't be read back. */
-export const NO_RECIPE = 'this song was put online before its recipe was kept there, so it can’t be changed yet · nothing about it has changed';
+export const NO_RECIPE = 'this song was made before its workings were kept online, so it can’t be changed yet · it stays as it is';
 
 const builtAt = (s: { report: { builtAt?: string } | null } | null) => Date.parse(s?.report?.builtAt ?? '') || 0;
 

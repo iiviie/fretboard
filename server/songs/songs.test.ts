@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { detailOf, entryOf, fixesOf, foundLine, isStaleUpgradeDiff, keepsOld, listNote, worseVerdicts, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
-import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, withPumpLock, workerState, type Job } from './jobs';
+import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, supervises, withPumpLock, workerState, type Job } from './jobs';
+import { splitLines } from '../pipeline/build';
 import { judgeProbe, UPLOAD } from './upload';
 import { asksForChange, cleanName, linkKind, validateRequest } from './validate';
 import { forward } from './worker';
@@ -186,6 +187,8 @@ describe('a job’s stages', () => {
     expect(stageFromLog('stems…', 'build')).toBe('stems');
     expect(progressText('finding a recording: SoundCloud search, ranked…')).toBe('looking for a recording');
     expect(progressText('id x')).toBeNull();
+    expect(progressText('splitting stems (htdemucs-rs-kimmega)…')).toBe('splitting the recording into parts');
+    expect(progressText('splitting stems · 45%')).toBe('splitting the recording into parts · 45%');
   });
 
 });
@@ -254,6 +257,18 @@ describe('the queue', () => {
     store.write(job);
     expect(workerState(job, store)).toBe('gone');
     expect(workerState({ ...job, pid: process.pid, startedAt: Date.now() }, store)).toBe('ok');
+  });
+
+  it('a split that takes over half an hour keeps saying how far it is, so it isn’t taken for stuck', () => {
+    const said: string[] = [];
+    const far = splitLines((l) => said.push(l));
+    for (const p of [0, 0.02, 0.049, 0.05, 0.051, 0.3, 0.29, 0.31, 0.95, 0.99, 1]) far(p);
+    expect(said.map(progressText)).toEqual(['5%', '30%', '95%'].map((x) => `splitting the recording into parts · ${x}`));
+  });
+
+  it('only a server looks after the queue, never a job’s own processes', () => {
+    expect(supervises({})).toBe(true);
+    expect(supervises({ FRETBOARD_IN_JOB: '1' })).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ import { CACHE, trackIdFor, type TrackInfo } from '../audio';
 import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, isStaleUpgradeDiff, readCatalog, readSong, usable, verdictsOf, withTab, type Song, type SyncVerdict } from './catalog';
 import { UPLOADS } from './common';
-import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, sweepOld, sweepScratch, waiting, type Job } from './jobs';
+import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, supervises, sweepOld, sweepScratch, waiting, type Job } from './jobs';
 import { join } from 'node:path';
 import { promoting } from './promote';
 import { removeSong } from './remove';
@@ -22,7 +22,7 @@ const store = new JobStore(jobsDir(CACHE));
 /* ---------------- the supervisor: one per server, the newest code ---------------- */
 
 const g = globalThis as { __fretboardJobPump?: ReturnType<typeof setInterval> };
-if (!process.env.VITEST) {
+if (supervises()) {
   if (g.__fretboardJobPump) clearInterval(g.__fretboardJobPump);
   let n = 0;
   g.__fretboardJobPump = setInterval(() => {
@@ -42,7 +42,7 @@ if (!process.env.VITEST) {
   g.__fretboardJobPump.unref?.();
 }
 const kick = () => {
-  if (process.env.VITEST) return;
+  if (!supervises()) return;
   try {
     pump(store, spawnWorker(store));
   } catch (e) {

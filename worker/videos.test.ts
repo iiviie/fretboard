@@ -710,8 +710,23 @@ describe('a container’s pass', () => {
       ['PUT', 'songs/a-b'],
       ['PUT', 'tracks/a-b'],
       ['PUT', 'media/audio/a-b.0123456789abcdef.m4a'],
+      ['GET', 'songs/a-b'],
+      ['GET', 'tracks/a-b'],
+      ['GET', 'media/audio/a-b.0123456789abcdef.m4a'],
     ])
       expect((await call(env, m, `/api/runner/${path}`, { runner, body: m === 'PUT' ? {} : undefined })).status, path).toBe(403);
+  });
+
+  it('gives back no song’s job, and a video’s job is not given back this way', async () => {
+    const env = on();
+    const runner = await readerPass('reader-0', RUNNER, now);
+    await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: 'B' } });
+    const song = await claim(env, true, '?kinds=request');
+    expect((await call(env, 'POST', `/api/runner/jobs/${song.id}/release`, { runner, body: { attempts: 1 } })).status).toBe(404);
+    await send(env);
+    const video = await claim(env, runner);
+    expect((await call(env, 'POST', `/api/runner/jobs/${video.id}/release`, { runner, body: { attempts: 1 } })).status).toBe(400);
+    expect((await call(env, 'POST', `/api/runner/jobs/${song.id}/release`, { runner: true, body: { attempts: 1 } })).status).toBe(200);
   });
 
   it('gets no more work in its last hour, when videos are off, or once the month is over', async () => {

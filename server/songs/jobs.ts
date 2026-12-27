@@ -83,7 +83,13 @@ export class JobStore {
 /* ---------------- the supervisor ---------------- */
 
 /** A running job's worker is stuck when its job file hasn't changed for this long (no progress line). */
-export const STALL_MS = 30 * 60_000;
+export const STALL_MS = (Number(process.env.FRETBOARD_STALL_MINUTES) || 30) * 60_000;
+
+/**
+ * Whether this process looks after the queue. Not a job's own: the pipeline imports the server's code
+ * too, and a job that judged itself stuck would kill itself with the queue's lock in its hand.
+ */
+export const supervises = (env: NodeJS.ProcessEnv = process.env) => !env.VITEST && !env.FRETBOARD_IN_JOB;
 
 /** When a process started (ms), or null if there is none / it can't be told. */
 function processStart(pid: number): number | null {
@@ -180,7 +186,7 @@ export function pump(
         const fresh = store.read(j.id);
         if (!fresh || fresh.state !== 'running') continue;
         if (st === 'stalled') killWorker(fresh.pid);
-        store.write(failJob(fresh, now, st === 'stalled' ? 'stopped: no progress for 30 minutes · retry' : 'stopped before it finished · retry'));
+        store.write(failJob(fresh, now, st === 'stalled' ? `stopped: no progress for ${STALL_MS / 60_000} minutes · retry` : 'stopped before it finished · retry'));
       }
       const next = nextToRun(store.list());
       if (!next) return null;
@@ -204,7 +210,7 @@ export function spawnWorker(store: JobStore) {
         cwd: resolve('.'),
         detached: true,
         stdio: ['ignore', out, out],
-        env: toolEnv({ FRETBOARD_JOBS: store.dir }),
+        env: toolEnv({ FRETBOARD_JOBS: store.dir, FRETBOARD_IN_JOB: '1' }),
       });
       stopFirst(p.pid);
       p.on('error', (e) => console.error('[jobs] worker failed to start', e));

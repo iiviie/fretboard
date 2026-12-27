@@ -103,7 +103,10 @@ export function progressText(line: string): string | null {
   if (/^tab…$/.test(l)) return 'choosing a tab';
   if (/^repairing the chords/.test(l)) return 'lining the chords up';
   if (/^repairing the tab/.test(l)) return 'lining the tab up';
-  if (/splitting/.test(l)) return 'splitting the recording into parts';
+  if (/splitting/.test(l)) {
+    const p = / (\d{1,2}%)$/.exec(l);
+    return `splitting the recording into parts${p ? ` · ${p[1]}` : ''}`;
+  }
   if (/another version/.test(l)) return 'trying another version of the chords';
   if (/tab at .* tempo/.test(l)) return 'trying the tab at another tempo';
   if (/beat grid/.test(l)) return 'checking the beat';
