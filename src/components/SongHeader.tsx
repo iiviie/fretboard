@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import type { ViewSet } from '../lib/songViews';
+import { setTitle } from '../lib/title';
 import { Chevron, Hint } from './Controls';
 
 /**
@@ -42,6 +44,8 @@ export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { vi
 /** Title, artist and the views switch, shared by every kind of song page. */
 export default function SongHeader({ title, artist, views, current }: { title: string; artist: string; views: ViewSet; current: string }) {
   const shown = views.main.length + views.more.length > 1;
+  // On every draw: another part of the same song is another page, which App named afresh.
+  useEffect(() => setTitle(title, artist, views.main.find((v) => v.href === current)?.label));
   return (
     <header className="song-head">
       <h1>{title}</h1>

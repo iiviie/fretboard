@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Account from './components/Account';
 import Home from './components/Home';
 import HumanCheck from './components/HumanCheck';
@@ -9,33 +9,45 @@ import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import { LEARNING } from './data/library';
 import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
-import { viewWord } from './lib/songViews';
-import { loadCatalog, loose, type CatalogEntry } from './lib/songs';
+import { lastCatalog, loadCatalog, loose, type CatalogEntry } from './lib/songs';
+import { knownPages, type Known } from './lib/recent';
 import { loadMe, useSession } from './lib/session';
 import { getRecent, load, save } from './lib/storage';
+import { onTouch } from './lib/touch';
+import { setTitle } from './lib/title';
+import { trail } from './lib/trail';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
 
+/** The page the address names. A new page starts at its top; one that Back returns to, where it was left. */
 function useHashRoute(): Route {
-  const [route, setRoute] = useState(() => parseRoute(location.hash));
-  useEffect(() => {
-    const on = () => {
-      setRoute(parseRoute(location.hash));
-      window.scrollTo(0, 0);
-    };
-    addEventListener('hashchange', on);
-    return () => removeEventListener('hashchange', on);
-  }, []);
-  return route;
+  const hash = useSyncExternalStore(trail.subscribe, () => location.hash);
+  const visit = useSyncExternalStore(trail.subscribe, trail.id);
+  // Once the page is drawn and before it is shown: nothing flashes at the top first.
+  // (Braces: scrolling answers with a promise in new browsers, which isn't an effect's to return.)
+  useLayoutEffect(() => {
+    window.scrollTo(0, trail.place().y ?? 0);
+  }, [visit]);
+  return useMemo(() => parseRoute(hash), [hash]);
 }
 
 type Theme = 'dark' | 'light';
 
+/** What the browser's tab says of a page before the page itself knows more. */
+function titleOf(route: Route): string[] {
+  if (route.name === 'search') return [route.q, 'search'];
+  if (route.name === 'request') return [[route.params.title, route.params.artist].filter(Boolean).join(' · '), route.params.queue ? 'requests' : 'request a song'];
+  if (route.name === 'retune') return ['retune'];
+  return [];
+}
+
 export default function App() {
   const route = useHashRoute();
   const [theme, setTheme] = useState<Theme>(() => load<Theme>('theme', 'dark'));
-  const [palette, setPalette] = useState(false);
-  const [help, setHelp] = useState(false);
+  // What lies over the page (search, or the list of keys) is in the history too: Back closes it first.
+  const over = useSyncExternalStore(trail.subscribe, trail.over);
+  const palette = over === 'search';
+  const help = over === 'keys';
   // The public site checks for a person before anything else (the local server never asks).
   const { me, gate, error } = useSession();
   useEffect(() => void loadMe(), []);
@@ -47,28 +59,45 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     save('theme', theme);
+    // The phone's own bar, above the page, takes the page's colour.
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
   }, [theme]);
+
+  // Before the page's own name for itself: a song's comes once it is known (SongHeader).
+  useLayoutEffect(() => setTitle(...titleOf(route)), [route]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const typing = (e.target as Element | null)?.closest?.('input, textarea, select');
+      const box = document.querySelector<HTMLElement>('.palette');
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
-        setHelp(false);
-        setPalette(true);
+        trail.open('search');
+        box?.querySelector('input')?.focus();
       } else if (e.key === '?' && !typing && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        setPalette(false);
-        setHelp((h) => !h);
-      } else if (e.key === 'Escape' && help) {
+        if (help) trail.close();
+        else trail.open('keys');
+      } else if (!over) {
+        return;
+      } else if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setHelp(false);
+        trail.close();
+      } else if (e.key === 'Tab') {
+        // Only the field takes the focus here: the arrows choose among the rows.
+        e.preventDefault();
+        box?.querySelector('input')?.focus();
+      } else if (!box?.contains(e.target as Node)) {
+        // The page behind doesn't play or move under the box, and what's typed goes to its field.
+        e.stopPropagation();
+        if (!e.metaKey && !e.ctrlKey && !e.altKey) box?.querySelector('input')?.focus();
       }
     };
     addEventListener('keydown', on, true);
     return () => removeEventListener('keydown', on, true);
-  }, [help]);
+  }, [over, help]);
 
   // A control you clicked doesn't hold on to the keyboard: the next key is the page's (Space plays, arrows
   // move), and no focus ring lights up around a word you clicked a while ago. Tab and Enter still work it,
@@ -98,14 +127,14 @@ export default function App() {
       <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
           <span className="brand-dot" aria-hidden="true" />
-          fretboard
+          <span className="brand-word">fretboard</span>
         </a>
         <nav className="top-nav">
           <a className={`link ${route.name === 'retune' ? 'on' : ''}`} href={hrefFor.retune()} aria-current={route.name === 'retune' ? 'page' : undefined}>
             retune
           </a>
           {route.name !== 'home' && (
-            <button className="link" onClick={() => setPalette(true)}>
+            <button className="link" onClick={() => trail.open('search')}>
               search <kbd>⌘K</kbd>
             </button>
           )}
@@ -120,7 +149,7 @@ export default function App() {
         {entered && (
           // No box of its own: the pages lay out in <main> as before; hidden while a check is shown.
           <div className="routes" style={{ display: checking ? 'none' : 'contents' }}>
-            {route.name === 'home' && <Home />}
+            {route.name === 'home' && <Home key={trail.id()} />}
             {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
             {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
             {route.name === 'retune' && <RetunePage />}
@@ -131,8 +160,8 @@ export default function App() {
           </div>
         )}
       </main>
-      {palette && !checking && <Palette onClose={() => setPalette(false)} />}
-      {help && !checking && <Shortcuts route={route.name} onClose={() => setHelp(false)} />}
+      {palette && !checking && <Palette onClose={trail.close} />}
+      {help && !checking && <Shortcuts route={route.name} onClose={trail.close} />}
     </div>
   );
 }
@@ -188,88 +217,128 @@ function Shortcuts({ route, onClose }: { route: Route['name']; onClose: () => vo
   );
 }
 
-interface Item {
-  title: string;
-  sub: string;
-  href: string;
-}
-
 /** ⌘K: jump to a song you know, or search for a new one. */
 function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const bg = useRef<HTMLDivElement>(null);
+  const [touch] = useState(onTouch);
 
-  const [songs, setSongs] = useState<CatalogEntry[] | null>(null);
+  const [songs, setSongs] = useState<CatalogEntry[] | null>(() => lastCatalog()?.songs ?? null);
   useEffect(() => {
     loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
   }, []);
-  const known: Item[] = useMemo(() => {
-    const items: Item[] = [];
-    // The catalog's songs (the learning list only when the server can't be reached).
-    const list = songs ?? LEARNING.map((s) => ({ title: s.title, artist: s.artist, views: s.views }));
-    for (const s of list) for (const v of s.views) items.push({ title: s.title, sub: `${s.artist} · ${viewWord(v)}`, href: v.href });
-    // Recents saved under an older link for the same song and view would repeat it.
-    for (const r of getRecent()) {
-      const sub = `${r.artist} · ${r.type.toLowerCase()}`;
-      if (!items.some((i) => i.href === r.href || (i.title === r.title && i.sub === sub))) items.push({ title: r.title, sub, href: r.href });
-    }
-    return items;
-  }, [songs]);
+  // What you opened last, then the catalog's songs (the learning list only when the server can't be reached).
+  const known = useMemo(() => knownPages(songs ?? LEARNING.map((s) => ({ title: s.title, artist: s.artist, views: s.views })), getRecent()), [songs]);
 
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
     const local = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
     const go = destinationFor(q);
-    const search: Item[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
+    const search: Known[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
     // Not in the catalog: ask for it to be lined up (the request form, prefilled).
     const named = splitQuery(q);
     // Already in your songs: it's in the list above; no request.
     const mine = (songs ?? []).some((x) => loose(x.title) === loose(named.title) && (!named.artist || loose(x.artist) === loose(named.artist)));
-    const request: Item[] = mine
+    const request: Known[] = mine
       ? []
       : go?.startsWith('#/search')
       ? [{ title: `request “${q.trim()}”`, sub: 'line it up · about 5 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
       : [{ title: 'request a song', sub: 'line it up · about 5 min', href: hrefFor.request() }];
     // The app's other page, found by its name (or with nothing typed yet).
-    const retune: Item[] = !t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : [];
+    const retune: Known[] = !t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : [];
+    // On a phone the keys cover the list's end: the search for what's typed sits right under the field.
+    if (t && touch) return [...search, ...local.slice(0, 7), ...retune, ...request];
     // What you already know comes first (the app's own page too, once its name is typed); a fresh search, then a request, last.
     return t.length > 2 ? [...local.slice(0, 7), ...retune, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...retune];
-  }, [q, known, songs]);
+  }, [q, known, songs, touch]);
 
-  useEffect(() => input.current?.focus(), []);
+  // The field takes the focus at once (while a phone still counts the tap that opened it: its keys come
+  // up), and hands it back when the box closes over the same page.
+  useLayoutEffect(() => {
+    const from = document.activeElement;
+    const page = trail.id();
+    input.current?.focus();
+    return () => {
+      if (!onTouch() && trail.id() === page && from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+    };
+  }, []);
   useEffect(() => setSel(0), [q]);
+  // The arrows carry the list along when it's taller than its room.
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    list.current?.children[sel]?.scrollIntoView({ block: 'nearest' });
+  }, [sel, items]);
 
-  const open = (i: Item | undefined) => {
-    if (!i) return;
-    location.hash = i.href;
-    onClose();
-  };
+  // The part of the window the on-screen keys leave free: the box ends above them (its list scrolls).
+  useLayoutEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const fit = () => {
+      // Pinched larger, the free part says nothing about the keys.
+      const free = v.scale > 1.01 ? null : v;
+      bg.current?.style.setProperty('--free-h', free ? `${free.height}px` : '100dvh');
+      bg.current?.style.setProperty('--free-top', free ? `${free.offsetTop}px` : '0px');
+    };
+    fit();
+    v.addEventListener('resize', fit);
+    v.addEventListener('scroll', fit);
+    return () => {
+      v.removeEventListener('resize', fit);
+      v.removeEventListener('scroll', fit);
+    };
+  }, []);
+
+  const open = (i: Known | undefined) => i && trail.go(i.href);
 
   return (
-    <div className="palette-bg" onMouseDown={onClose}>
-      <div className="palette" role="dialog" aria-label="Search" onMouseDown={(e) => e.stopPropagation()}>
-        <input
-          ref={input}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="search a song, or paste a link"
-          aria-label="Search a song"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') onClose();
-            else if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              setSel((s) => Math.min(items.length - 1, s + 1));
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              setSel((s) => Math.max(0, s - 1));
-            } else if (e.key === 'Enter') open(items[sel]);
-          }}
-        />
+    <div className="palette-bg" ref={bg} onMouseDown={onClose}>
+      <div
+        className="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search"
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          // A press on the box's edge or a row leaves the focus in the field.
+          if (e.target !== input.current) e.preventDefault();
+        }}
+      >
+        <div className="palette-field">
+          <input
+            ref={input}
+            enterKeyHint="go"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={touch ? 'search, or paste a link' : 'search a song, or paste a link'}
+            aria-label="Search a song"
+            role="combobox"
+            aria-expanded={items.length > 0}
+            aria-controls="palette-list"
+            aria-activedescendant={items[sel] ? `palette-${sel}` : undefined}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSel((s) => Math.min(items.length - 1, s + 1));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSel((s) => Math.max(0, s - 1));
+              } else if (e.key === 'Enter') open(items[sel]);
+            }}
+          />
+          {/* No Esc on a phone, and little of the page left to tap beside the box. */}
+          <button type="button" className="text-btn palette-close" onClick={onClose}>
+            close
+          </button>
+        </div>
         {items.length > 0 && (
-          <ul className="palette-list" role="listbox">
+          <ul className="palette-list" id="palette-list" role="listbox" aria-label="Songs and pages" ref={list}>
             {items.map((i, n) => (
-              <li key={i.href + n} role="option" aria-selected={n === sel} className={n === sel ? 'sel' : ''} onMouseEnter={() => setSel(n)} onClick={() => open(i)}>
+              <li key={i.href + n} id={`palette-${n}`} role="option" aria-selected={n === sel} className={n === sel ? 'sel' : ''} onMouseEnter={() => setSel(n)} onClick={() => open(i)}>
                 <span>{i.title}</span>
                 <span className="sub">{i.sub}</span>
               </li>

@@ -4,6 +4,7 @@
  * becomes behaviour and words on a page.
  */
 import { apiFetch, needHuman, wantsHuman } from './session';
+import { load, save } from './storage';
 import type { Track } from './track';
 
 
@@ -134,11 +135,26 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
+let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
+/** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */
+export function lastCatalog() {
+  if (!catalogNow) {
+    const songs = load<CatalogEntry[] | null>('catalog', null);
+    if (Array.isArray(songs)) catalogNow = { songs, jobs: [] };
+  }
+  return catalogNow;
+}
 /** The catalog (fetched once; `fresh` asks again, after a request finishes). */
 export function loadCatalog(fresh = false) {
   if (!catalogP || fresh) {
     catalogP = apiFetch('/api/songs').then((r) => json<{ songs: CatalogEntry[]; jobs: JobView[] }>(r));
-    catalogP.catch(() => (catalogP = null));
+    catalogP.then(
+      (c) => {
+        catalogNow = c;
+        save('catalog', c.songs);
+      },
+      () => (catalogP = null),
+    );
   }
   return catalogP;
 }
