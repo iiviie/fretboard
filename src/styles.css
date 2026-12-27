@@ -712,6 +712,11 @@ kbd {
   opacity: 0.85;
 }
 
+/* (The select says "more" itself, except to touch.) */
+.more-word {
+  display: none;
+}
+
 /* The same foot as the views' links (room, then the lit one's line), so the word sits on their line. */
 .view-more {
   color: var(--sub);
@@ -3873,6 +3878,28 @@ button.step-val {
     column-gap: 10px;
   }
 
+  /* A step's words, all of them: on as many lines as they take, clear of the mark before them. */
+  .st {
+    height: auto;
+    min-height: 30px;
+    padding: 5px 0;
+    align-items: baseline;
+    line-height: 20px;
+  }
+
+  .st-line {
+    position: relative;
+    padding-left: 15px;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+
+  .st-line::before {
+    position: absolute;
+    left: 0;
+  }
+
   /* What a field asks for, and what's said under it, in full. */
   .req-row {
     grid-template-rows: auto minmax(18px, auto);
@@ -3925,6 +3952,32 @@ button.step-val {
 /* With songs out of sight, the search field gives up its air to the list. */
 .page.home.tight .home-search {
   margin: 2vh 0 28px;
+}
+
+/* The songs' heading and, to touch, their keeper's "edit" at its end, over the "remove"s it brings out. */
+.songs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex: none;
+}
+
+.songs-edit {
+  font: 12px var(--mono);
+}
+
+/* A search that failed: once more, at a word (as on a song's page). */
+.search-again {
+  margin: 14px 0 0;
+}
+
+.search-again .link {
+  padding: 0;
+  color: var(--text-hi);
+}
+
+.search-again .link:disabled {
+  color: var(--sub);
 }
 
 .page.home .list-foot {
@@ -5045,11 +5098,33 @@ button.step-val {
     width: 68px;
   }
 
-  .row-views .view-more .select {
-    padding: 13px 21px 13px 8px;
-    width: calc(4ch + 29px);
+  /* "more": an iPhone may zoom into a select under 16px, so the word is drawn at its own size and
+     the select lies over it, its text see-through. */
+  .more-word {
+    display: inline;
+    padding-right: 13px;
+    color: var(--sub);
+    opacity: 0.85;
+  }
+
+  .view-more .select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
     max-width: none;
-    margin: -13px -8px;
+    height: 100%;
+    font-size: 16px;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .view-more .select option {
+    -webkit-text-fill-color: initial;
+  }
+
+  .row-views .view-more .select {
+    inset: -13px -8px;
+    width: calc(100% + 16px);
+    height: calc(100% + 26px);
   }
 
   .row-line {
@@ -5081,14 +5156,24 @@ button.step-val {
     z-index: 2;
   }
 
-  /* No pointer to show these with: they are simply there, "remove" quieter than the views beside it. */
+  /* No pointer to show these with: "dismiss" is simply there, "remove" once "edit" is tapped. */
   .row-x,
-  .row-remove.asking {
+  .row-remove {
     opacity: 1;
   }
 
-  .row-remove {
-    opacity: 0.75;
+  .songs:not(.editing) .row-remove {
+    display: none;
+  }
+
+  .search-again .link {
+    padding: 13px 8px;
+    margin: -13px -8px;
+  }
+
+  .songs-edit {
+    padding: 15px 8px;
+    margin: -15px -8px;
   }
 
   /* "search" beside what's typed, for as long as something is. */
@@ -5177,6 +5262,24 @@ button.step-val {
     height: 44px;
     padding: 0 8px;
     margin: -8px 0 -8px -8px;
+  }
+}
+
+/* On a phone's second line "remove" takes its room from the gap before it, so the notes keep theirs. */
+@media (hover: none) and (max-width: 600px), (pointer: coarse) and (max-width: 600px) {
+  .row-remove {
+    width: 59px;
+    margin-left: -20px;
+  }
+
+  /* Beside "remove" a long note gives way (it is whole again after "done"). */
+  .songs.editing .row > .hint-anchor {
+    max-width: 100%;
+  }
+
+  .songs.editing .row-note {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
