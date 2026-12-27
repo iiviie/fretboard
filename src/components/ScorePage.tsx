@@ -47,6 +47,7 @@ import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
+import { VisitMap } from '../lib/visit';
 import { END_SLACK, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub } from '../lib/cue';
 import { useClickNotDrag } from './clicks';
 import { SwipeRow, useFinger, useSwipe, useSwipeMode, type SwipeHandlers } from './swipe';
@@ -233,7 +234,7 @@ function useRoom(centre: RefObject<HTMLElement>): number {
 /** Where the page was when its part was switched, by Songsterr song id: the next part goes on from there, as it was. */
 const partHandoff = new Map<string, { beat: number; playing: boolean; bpm: number | null; sound: Prefs['sound'] }>();
 /** What each song's tab was left with this visit, by song: the bar (a beat) and the loop. */
-const leftAt = new Map<string, { beat: number; loop: { bars: number; at: number | null } }>();
+const leftAt = new VisitMap<{ beat: number; loop: { bars: number; at: number | null } }>('tab');
 
 /** The bar times (and voice) of every part lined up this session, by song: another part shows on them while it lines up. */
 const linedUp = new Map<string, { bars: number[]; secondsPerBeat: number; contour: NoteSync['contour'] }>();
@@ -485,7 +486,7 @@ function ScoreView({
   const cueBar = barOf(cue);
   // (Kept as it changes: the part that comes next reads it before this one is gone.)
   useEffect(() => void leftAt.set(song, { beat: cue, loop: { bars: loopBars, at: loopBars ? (loopAt ?? cueBar) : null } }), [song, cue, cueBar, loopBars, loopAt]);
-  const loopBar = loopAt ?? cueBar;
+  const loopBar = Math.min(loopAt ?? cueBar, score.measures.length - 1);
   const loop = useMemo(() => {
     if (!loopBars) return null;
     const from = score.measures[loopBar].start;
@@ -690,7 +691,7 @@ function ScoreView({
     if (pos !== null && lead.current?.beat != null && pos >= lead.current.beat) lead.current = null;
     show(scrub.target ?? pos ?? cue);
     const left = leftAt.get(song);
-    if (left && pos !== null) left.beat = pos;
+    if (left && pos !== null) leftAt.set(song, { ...left, beat: pos });
   });
   // "play: synth" chosen: the recording stops.
   const recWas = useRef(recOn);
@@ -732,7 +733,8 @@ function ScoreView({
       showTime(at);
       return;
     }
-    rec.seek(clock.toTime(cue), false, true);
+    // (The tab's first bar is only where the page starts; any other was somebody's.)
+    rec.seek(clock.toTime(cue), false, cue === 0);
     last.current = '';
     show(cue, clock.toTime(cue));
   }, [useRec, clock, rec.ready]); // eslint-disable-line react-hooks/exhaustive-deps

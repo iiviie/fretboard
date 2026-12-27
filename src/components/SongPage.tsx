@@ -16,6 +16,7 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
 import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
+import { VisitMap } from '../lib/visit';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
@@ -138,7 +139,7 @@ function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Rel
 }
 
 /** The chord each sheet was left at this visit (by song id): it opens there again. */
-const leftAt = new Map<string, number>();
+const leftAt = new VisitMap<number>('chord');
 
 const noop = () => {};
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
@@ -397,7 +398,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
     if (!stopped || !useRec || !sync || timeCueRef.current !== null) return;
     const t = rec.now();
     const over = rec.duration > 0 && t >= rec.duration - END_SLACK;
-    if (!over && playIdxRef.current !== null) setStartIdx(playIdxRef.current);
+    if (over) setStartIdx(0);
+    else if (playIdxRef.current !== null) setStartIdx(playIdxRef.current);
     setTimeCue(over ? 0 : t);
   }, [rec.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSound = (k: Prefs['sound']) => {
@@ -427,7 +429,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, [useRec, sync, rec.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const startIdxRef = useRef(startIdx);
   startIdxRef.current = startIdx;
-  const left = synthPlaying ? (playIdx ?? startIdx) : startIdx;
+  const left = following ? (playIdx ?? startIdx) : startIdx;
   useEffect(() => void (left > 0 ? leftAt.set(song.id, left) : leftAt.delete(song.id)), [song.id, left]);
 
   // Synth guitar over backing: strums the exact chords on screen locked to rec.now(), so you hear the

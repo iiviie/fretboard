@@ -47,6 +47,7 @@ import { RecPlayer } from '../lib/recPlayer';
 import { nameGains, STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
 import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
+import { VisitMap } from '../lib/visit';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 
@@ -466,6 +467,7 @@ const player = new RecPlayer({
   },
   crossOrigin: crossOriginUrl,
   now: () => performance.now(),
+  places: new VisitMap<number>('place'),
 });
 // For checking playback from the browser console while developing: the element that sounds.
 if (import.meta.env.DEV) Object.defineProperty(window, '__rec', { configurable: true, get: () => player.el });

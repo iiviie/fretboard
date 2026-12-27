@@ -17,6 +17,7 @@
  *
  * Nothing here knows React: `subscribe` / `state` is what the hook in components/recording.ts reads.
  */
+import { END_SLACK } from './cue';
 import { leaveFloor, takeFloor } from './floor';
 import type { Levels } from './stems';
 import { load, save } from './storage';
@@ -52,6 +53,8 @@ export interface PlayerEnv {
   /** Media from another origin needs CORS for Web Audio. */
   crossOrigin: (url: string) => boolean;
   now: () => number;
+  /** Where each recording was left, by track (src/lib/visit.ts keeps it over a reload). */
+  places?: { get(k: string): number | undefined; set(k: string, t: number): void; delete(k: string): void };
 }
 
 /** Nothing has moved for this long: say so. */
@@ -95,14 +98,16 @@ export class RecPlayer {
 
   private owned = false;
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Somebody chose this place (it isn't just where the page started). */
+  /** Somebody chose this place, or played here (it isn't just where the page started). */
   private touched = false;
-  private places = new Map<string, number>();
+  private places: NonNullable<PlayerEnv['places']>;
 
   private watchTimer: ReturnType<typeof setInterval> | null = null;
   private seen = { pos: -1, moved: 0, bytes: 0, grew: 0 };
 
-  constructor(private env: PlayerEnv) {}
+  constructor(private env: PlayerEnv) {
+    this.places = env.places ?? new Map<string, number>();
+  }
 
   subscribe = (f: () => void) => {
     this.subs.add(f);
@@ -154,6 +159,11 @@ export class RecPlayer {
    */
   release(stay: boolean) {
     this.owned = false;
+    // Where only the page put it (a tab's first bar), or run out: the next view starts it over, and its clock says so.
+    if (stay && !this.want && (!this.touched || this.over)) {
+      this.seek(0, false, true);
+      this.touched = false;
+    }
     this.remember();
     this.clearHold();
     if (!stay) return this.close();
@@ -186,11 +196,18 @@ export class RecPlayer {
     this.holdTimer = null;
   }
 
+  /** The recording has run out. */
+  private get over() {
+    const d = this.state.duration;
+    return d > 0 && this.now() >= d - END_SLACK;
+  }
+
+  /** (As it goes, not only when the page is left: a phone drops a page without a word.) */
   private remember() {
-    // (The very start is where a song opens anyway.)
     if (!this.state.track || !this.touched) return;
     const t = this.now();
-    if (t > 0.5) this.places.set(this.state.track, t);
+    // The very start is where a song opens anyway, and one that has run out starts over.
+    if (t > 0.5 && !this.over) this.places.set(this.state.track, t);
     else this.places.delete(this.state.track);
   }
 
@@ -326,6 +343,7 @@ export class RecPlayer {
   private start(): void {
     const a = this.el;
     if (!a) return;
+    this.touched = true;
     takeFloor(this.pause);
     if (this.on === 'parts' && !this.mixer()) return this.start(); // no mixer: back on the plain recording
     a.volume = 1;
@@ -371,6 +389,7 @@ export class RecPlayer {
         s.grew = t;
       }
       this.set({ waiting: t - s.moved > SLOW });
+      this.remember();
       if (t - Math.max(s.moved, s.grew) < STUCK) return;
       s.moved = s.grew = t;
       if (this.on === 'parts') return this.partsLost();
@@ -404,6 +423,7 @@ export class RecPlayer {
     if (this.seekTimer !== null) clearTimeout(this.seekTimer);
     this.seekTimer = null;
     const since = this.env.now() - this.lastSeek;
+    if (!scrubbing) this.remember();
     if (!scrubbing || since >= COALESCE) return this.land();
     this.seekTimer = setTimeout(() => {
       this.seekTimer = null;
