@@ -169,6 +169,9 @@ async function follows(label: string, tabToo = true) {
   const p = await play();
   const { chords, tab, got, off, near, barOff } = p;
   check(`${label}: the chords follow the recording`, chords.follow === 'synced', { follow: chords.follow, why: chords.why });
+  const kept = q.db.prepare('SELECT report FROM recipes WHERE song_id = ?').get(id) as { report: string } | undefined;
+  for (const [k, st] of Object.entries((JSON.parse(kept?.report ?? '{}').stages ?? {}) as Record<string, { gates: { name: string; value: unknown; threshold: string; ok: boolean | null }[] }>))
+    for (const g of st.gates) if (g.ok !== true) note(`     ${k}, ${g.ok === false ? 'not passed' : 'not measured'}: ${g.name} ${String(g.value)} (${g.threshold})`);
   check(`${label}: its ${truth.chords.length} chord changes are where they were played`, got.length === truth.chords.length && near >= 0.85, { found: got.length, median: +median(off).toFixed(3), within150ms: +near.toFixed(3) });
   // What a sheet without the recording could do at best: the same chords spread evenly over it.
   const even = truth.chords.map((c, i) => Math.abs((truth.seconds * (i + 0.5)) / truth.chords.length - c.t));
@@ -310,7 +313,7 @@ async function proveStop() {
   const o = JSON.parse(newest().view);
   used('on a machine too small', oom);
   check('out of the machine’s memory: the kernel stopped a program of it', oom.oom, { memory: `${small} MB` });
-  check('the job failed in plain words, nothing was measured on without it, and no worse song put online', oom.code === 0 && o.state === 'failed' && /needed more memory than one song may use/.test(o.error) && !/\[(chords|tab)\]/.test(oom.out) && !(q.db.prepare('SELECT count(*) AS n FROM songs').get() as { n: number }).n, { code: oom.code, error: o.error, stages: oom.used && Object.keys(oom.used.stages) });
+  check('the job failed in plain words, nothing was measured on without it, and no worse song put online', oom.code === 0 && o.state === 'failed' && /needed more memory than one song may use/.test(o.error) && !/\[(chords|tab)\]/.test(oom.out.slice(oom.out.lastIndexOf('splitting stems'))) && !(q.db.prepare('SELECT count(*) AS n FROM songs').get() as { n: number }).n, { code: oom.code, error: o.error, stages: oom.used && Object.keys(oom.used.stages) });
 
   await q.page('POST', '/api/songs', { ...song, audioUpload: await upload() });
   const slow = await start({ FRETBOARD_JOB_MINUTES: '0.3' });

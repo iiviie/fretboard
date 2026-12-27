@@ -185,40 +185,51 @@ def chordscan(req):
 # ---------------------------------------------------------------- stems
 
 def stems(req):
+    """A second of every file at a time: a 20-minute song's stems held whole are 3 GB."""
     import soundfile as sf
     ffmpeg = shutil.which('ffmpeg') or '/opt/homebrew/bin/ffmpeg'
-    raw = subprocess.run([ffmpeg, '-v', 'error', '-i', req['audio'], '-ac', '2', '-ar', '44100', '-f', 'f32le', '-'], capture_output=True, check=True).stdout
-    orig = np.frombuffer(raw, dtype=np.float32).reshape(-1, 2)
     names = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other']
     present = [s for s in names if os.path.exists(os.path.join(req['dir'], f'{s}.flac'))]
-    out = {'present': present, 'origSamples': int(len(orig))}
-    if len(present) < len(names):
+    files = {s: sf.SoundFile(os.path.join(req['dir'], f'{s}.flac')) for s in names} if len(present) == len(names) else {}
+    M = 44100 * 60
+    heads, power, samples, more = [], {'orig': 0.0, 'rest': 0.0, **{s: 0.0 for s in names}}, 0, True
+    with subprocess.Popen([ffmpeg, '-v', 'error', '-i', req['audio'], '-ac', '2', '-ar', '44100', '-f', 'f32le', '-'], stdout=subprocess.PIPE) as p:
+        while raw := p.stdout.read(44100 * 8):
+            orig = np.frombuffer(raw, dtype=np.float32).reshape(-1, 2)
+            at, samples = samples, samples + len(orig)
+            if not files or not more:
+                continue
+            block = {s: f.read(len(orig), dtype='float32', always_2d=True) for s, f in files.items()}
+            # Compared as far as all of them go.
+            n = min(len(v) for v in block.values())
+            more = n == len(orig)
+            tot = sum(v[:n] for v in block.values())
+            for k, v in {'orig': orig[:n], 'rest': orig[:n] - tot, **{s: v[:n] for s, v in block.items()}}.items():
+                power[k] += float(np.sum(v.astype(np.float64) ** 2))
+            if at < M:
+                heads.append((orig[:n].mean(1).astype(np.float64), tot.mean(1).astype(np.float64)))
+        if p.wait():
+            raise RuntimeError('ffmpeg could not decode the recording')
+    out = {'present': present, 'origSamples': samples}
+    if not files:
         return out
-    st = {}
-    rates = set()
-    for s in names:
-        data, rate = sf.read(os.path.join(req['dir'], f'{s}.flac'), dtype='float32', always_2d=True)
-        st[s] = data
-        rates.add(rate)
-    lens = {s: int(len(v)) for s, v in st.items()}
-    n = min(len(orig), *lens.values())
-    tot = sum(v[:n] for v in st.values())
-    rms = lambda x: float(np.sqrt(np.mean(x.astype(np.float64) ** 2)) + 1e-12)
+    lens = {s: int(f.frames) for s, f in files.items()}
+    n = min(samples, *lens.values())
+    rms = lambda k: float(np.sqrt(power[k] / (2 * n)) + 1e-12)
     # Lag of the stems' sum against the original: cross-correlation of the first 60 s, +-50 ms.
-    m = min(n, 44100 * 60)
-    a = orig[:m].mean(1).astype(np.float64)
-    b = tot[:m].mean(1).astype(np.float64)
+    m = min(n, M)
+    a, b = (np.concatenate([h[i] for h in heads])[:m] for i in (0, 1))
     L = 2205
     size = 1 << int(np.ceil(np.log2(2 * m)))
     xc = np.fft.irfft(np.fft.rfft(a, size) * np.conj(np.fft.rfft(b, size)), size)
     cand = np.concatenate([xc[-L:], xc[:L + 1]])
     lag = int(np.argmax(cand)) - L
     out.update({
-        'stemSampleRates': sorted(rates),
+        'stemSampleRates': sorted({f.samplerate for f in files.values()}),
         'stemSamples': lens,
-        'residualDb': round(20 * np.log10(rms(orig[:n] - tot) / rms(orig[:n])), 2),
+        'residualDb': round(20 * np.log10(rms('rest') / rms('orig')), 2),
         'lagSamples': lag,
-        'rmsShare': {s: round(rms(v[:n]) / rms(orig[:n]), 3) for s, v in st.items()},
+        'rmsShare': {s: round(rms(s) / rms('orig'), 3) for s in names},
     })
     return out
 
