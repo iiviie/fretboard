@@ -191,11 +191,13 @@ describe('RunnerClient', () => {
 
   it('puts songs and tracks as JSON', async () => {
     const { client, calls } = fake([new Response(null, { status: 200 }), new Response(null, { status: 200 }), new Response(null, { status: 200 })]);
-    await client.putSong('a-b', { entry: {}, detail: {}, trackId: 'a-b', plays: { chords: {} }, recipe: {}, report: {} });
-    await client.putTrack('a-b', { info: {}, audioKey: 'audio/x', multiKey: null });
+    await client.putSong('a-b', { entry: {}, detail: {}, trackId: 'a-b', track: null, plays: { chords: {} }, recipe: {}, report: {} }, { unlessBuiltAfter: '2026' });
+    await client.putTrack('a-b', { info: {}, audioKey: 'audio/x', multiKey: null }, { claim: { id: 'j1', attempts: 2 } });
     await client.deleteSong('a-b');
     expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual(['PUT /api/runner/songs/a-b', 'PUT /api/runner/tracks/a-b', 'DELETE /api/runner/songs/a-b']);
     expect(calls[0].headers['content-type']).toBe('application/json');
-    expect(JSON.parse(calls[1].body!)).toEqual({ info: {}, audioKey: 'audio/x', multiKey: null });
+    // With what they are for: the site refuses them when that no longer holds.
+    expect(JSON.parse(calls[0].body!)).toMatchObject({ entry: {}, unlessBuiltAfter: '2026' });
+    expect(JSON.parse(calls[1].body!)).toEqual({ info: {}, audioKey: 'audio/x', multiKey: null, claim: { id: 'j1', attempts: 2 } });
   });
 });

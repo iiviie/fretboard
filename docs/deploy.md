@@ -218,7 +218,7 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
 - `POST /api/runner/jobs/:id/progress` `{ view, attempts }` → stores the view, renews the lease → `{ ok, leaseUntil }`.
 - `POST /api/runner/jobs/:id/finish` `{ state: done|failed, view, attempts }`.
   `attempts` is the claim's (as `claim` answered it): only the current claim may report, so a runner
-  whose lease ran out and whose job was claimed again can't renew or finish it. Both UPDATEs carry
+  whose lease ran out and whose job was claimed again can't renew or finish it, nor put its song online (412, below). Both UPDATEs carry
   `AND attempts = ?`; 400 without `attempts`, 409 when the job isn't running or was claimed again. The Worker writes the row's id, kind, songId, state,
   createdAt, startedAt (and endedAt on finish) over the view and drops `request` / `pid`.
   A stems job's view carries `progress` and, on failure, `error`.
@@ -233,14 +233,17 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   immutable`. Keys: `audio/<track>.<sha256-16>.m4a`, `multi/<track>.<sha256-16>.webm`.
   `GET` of the same address reads the file back.
 - `GET /api/runner/tracks/:id` → `{ track: { id, info, audioKey, multiKey } }`, or 404.
-- `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey }`: keys must be this track's, and the
+- `PUT /api/runner/tracks/:id` `{ info, audioKey, multiKey, claim? }`: keys must be this track's, and the
   objects must already be in R2 (409 otherwise). After the upsert, the track's previous
   `audio_key` / `multi_key` objects are deleted from R2 when they changed (keys are per track).
-- `GET /api/runner/songs/:id` → `{ id, updatedAt, recipe, report, track }`, or 404. `recipe` and
-  `report` are null for a song put online before 0004, or by an older runner.
-- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, plays: { [key]: body }, recipe?, report? }`
-  (replaces all plays and the recipe and report, in one batch; without those two, none are kept:
-  older ones would describe another result). `entry`, `detail` and each play may be an object or that object already as JSON
+- `GET /api/runner/songs/:id` → `{ id, updatedAt, builtAt, recipe, report, track }`, or 404. `recipe` and
+  `report` are null for a song put online before 0004, or by an older runner or site since; `builtAt` is there all the same.
+- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, track?, plays: { [key]: body }, recipe?, report?, claim? | unlessBuiltAfter? }`
+  (replaces all plays and the recipe and report, and with `track` (as above) its track, in one batch: a page never has one
+  recording under the times of another; without recipe and report, none are kept: older ones would describe another result).
+  Both PUTs are for somebody: `claim` `{ id, attempts }` is the job they are made under, and `unlessBuiltAfter` the `builtAt` of a
+  song put there by hand. When the job is another claim's by now, or the song online was built later, nothing is written and the answer is 412:
+  a runner that slept past its lease can't put its song over the next one's. Without either they always write. `entry`, `detail` and each play may be an object or that object already as JSON
   text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
   `preparing` in it is refused. Body ≤ 8 MB.
 - `DELETE /api/runner/songs/:id`.
@@ -338,7 +341,9 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
 - **While it holds a job** it goes on trying for 8 minutes (a wait of 30 s at most between tries), less than
   the lease: what it has made was paid for. If the site still can't be reached the job goes back to the queue, or its lease
   runs out; it is never failed for that. Once the result is online, only `done` is ever said of it.
-- **It checks the site first** (`GET /api/runner/version`) and stops with words on one older than itself.
+- **It checks the site first** (`GET /api/runner/version`), and again after any trouble with it, and stops with words on one older than itself;
+  a job it held then is left to its lease. **Rolling the site back** therefore stops the runner: start the one of that older version (its
+  checkout) until the site goes forward again.
 - **One supervisor:** the runner imports `server/songs/routes.ts`, which starts the local job supervisor in
   its process (once per process, `globalThis.__fretboardJobPump`). A dev server running in the same checkout
   has its own; both take `.cache/jobs/pump.lock` for each pass and start a job only when none is running, so
@@ -355,21 +360,21 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
 - **What an earlier job left:** before a request is worked on, the song's recipe and report are taken
   from the cloud when they aren't in data/songs, or are older there (by the report's `builtAt`), and
   its recording from R2 when it isn't in .cache/audio with the sha256 the recipe pins (checked against
-  the hash in the media key). A stems job gets its recording the same way, unless this machine has the song
+  the hash in the media key). A stems job gets its recording the same way, unless this machine has the song, no older than the one online,
   with another recording that its own recipe pins: then the job is refused, in words, and nothing here is replaced. So any machine can do any
   job. A song that is online without its recipe, and isn't here either, isn't changed: the request
   fails and says so (`npm run runner -- publish --all`, once, on the machine that has data/songs,
   puts every recipe online).
 - **Restart:** a job claimed again whose local job exists is picked up where it is: queued/running → mirror,
-  done → publish + finish, failed → finish failed. A 4xx on progress means the job isn't this runner's any more:
-  it is left alone (never finished).
+  done → publish + finish, failed → finish failed. A 4xx on progress, or a 412 on the song itself, means the job isn't
+  this runner's any more: it is left alone (never finished), and nothing of it goes online.
 - **A stems job** (`target` = track id): `startStems` here, views `{ state: 'running', progress, text }`, then
   the multi webm (and the m4a, if the cloud lacks that key) uploaded, `PUT tracks/:id` with `multiKey`, and
   `finish(done, { state: 'ready', progress: 1, text: 'ready' })`; a failure: `{ state: 'error', progress, text, error }`.
 - **Publish** computes `entryOf`, `detailOf` and routes.ts's `play()` for `chords`, `tab` and `tab:<n>` for every
   part the tab lists (the pinned one included; a tab without a list: its pinned part). A play with `preparing`
   waits for that local build job, then is computed again; one is never uploaded. The mixer's split is made
-  first if missing (a failed split: published without `multiKey`, said in the log). Every string is cleared of
+  first if missing (a failed split: published without `multiKey`, said in the log, unless the track online is of the same recording and has one: it keeps it). Every string is cleared of
   absolute local paths. Media keys: `audio/<track>.<sha256 16 hex>.m4a`, `multi/<track>.<…>.webm`, skipped
   when the track online already names the key. The song's recipe and report go up with it.
 - **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
@@ -407,9 +412,9 @@ about both. The Mac's setting is unchanged.
 | code | meaning |
 |---|---|
 | 0 | a job ended, done or failed, and the queue knows which and why. That includes one whose separator or probe the system stopped for want of memory: it is failed at once, in plain words, and nothing worse is published in its place |
-| 1 | something is wrong here: no token, a site older than this runner, the queue can't be reached or told |
+| 1 | something is wrong here: no token, one that its programs could read, a site older than this runner, the queue can't be reached or told; or the site stayed away for 8 minutes at the end of a job, which was given back and counted as a try |
 | 3 | nothing was queued |
-| 4 | told to stop (SIGTERM), or the site stayed away for 8 minutes: the job was given back to the queue |
+| 4 | told to stop (SIGTERM): the job was given back to the queue |
 | 5 | over the time or memory limit: the job is failed in the queue, in plain words |
 | 6 | the job was no longer this start's (its lease ran out and another took it) |
 
@@ -468,8 +473,10 @@ Each start has a name (`FRETBOARD_RUN`), which its claim leaves on the job (`job
 
 1. `npm run cf:migrate`, then the site's deploy (`npm run cf:deploy`, or `cf:deploy:video` once videos are on). In that order:
    the deploys stop with words when the live database lacks a migration, and a runner doesn't start on a site older than itself.
+   Then stop the Mac's runner and start it again from the new code: the old one goes on working, but takes away the recipe of every song it publishes.
 2. Once, on the machine that has data/songs: `npm run runner -- publish --all`, so that every song's
-   recipe is online. A song that was built later online is left alone (`--force` replaces it). Until then a request to change an older song fails and says so.
+   recipe is online. A song that was built later online is left alone and named at the end (another machine or checkout made it: publish it from
+   there; `--force` replaces it). Until then a request to change an older song fails and says so.
 3. Workers Paid. Then the image, best on an x86 Linux machine (an Apple one would emulate it, slowly):
    ```
    docker build --platform linux/amd64 -f container/songs/Dockerfile -t fretboard-songs:1 .

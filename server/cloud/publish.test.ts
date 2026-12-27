@@ -70,7 +70,7 @@ describe('publish', () => {
     const later = new Date(Date.parse(builtAt) + 60_000).toISOString();
     const asked: string[] = [];
     // Anything but reading the song would throw: this client can do nothing else.
-    const client = { song: async (x: string) => (asked.push(x), { id, updatedAt: 1, recipe: {}, report: { builtAt: later }, track: null }) } as unknown as RunnerClient;
+    const client = { song: async (x: string) => (asked.push(x), { id, updatedAt: 1, builtAt: later, recipe: {}, report: { builtAt: later }, track: null }) } as unknown as RunnerClient;
     const lines: string[] = [];
     const p = await publish(id, { client, log: (l) => lines.push(l) });
     expect(p).toMatchObject({ id, media: [], skipped: expect.stringContaining(later) });

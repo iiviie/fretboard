@@ -105,6 +105,8 @@ export interface CloudTrack {
 export interface CloudSong {
   id: string;
   updatedAt: number;
+  /** When it was built (its report's word, which a song online has with or without its report). */
+  builtAt: string | null;
   /** Null for a song put online before recipes were kept there. */
   recipe: Recipe | null;
   report: Report | null;
@@ -117,10 +119,18 @@ export interface TrackPut {
   multiKey: string | null;
 }
 
+/** What a write is for: the claim it was made under, or by hand, unless the song online was built after this moment. Refused (412) when that no longer holds. */
+export type PutFor = { claim: JobClaim } | { unlessBuiltAfter: string };
+
+/** The job is another's by now, or the song online a later one. */
+export const isTooLate = (e: unknown): boolean => e instanceof RunnerApiError && e.status === 412;
+
 export interface SongPut {
   entry: unknown;
   detail: unknown;
   trackId: string | null;
+  /** Its track, stored in the same step. */
+  track: TrackPut | null;
   plays: Record<string, unknown>;
   /** The song's recipe and report, for the next job (never shown to a page); both null for a song that was never built. */
   recipe: unknown;
@@ -353,12 +363,13 @@ export class RunnerClient {
     return (await this.read<{ track: CloudTrack }>(`/api/runner/tracks/${encodeURIComponent(id)}`, 'no such track'))?.track ?? null;
   }
 
-  async putTrack(id: string, track: TrackPut): Promise<void> {
-    await drain(await this.json('PUT', `/api/runner/tracks/${encodeURIComponent(id)}`, track));
+  async putTrack(id: string, track: TrackPut, what: PutFor): Promise<void> {
+    await drain(await this.json('PUT', `/api/runner/tracks/${encodeURIComponent(id)}`, { ...track, ...named(what) }));
   }
 
-  async putSong(id: string, song: SongPut): Promise<void> {
-    await drain(await this.json('PUT', `/api/runner/songs/${encodeURIComponent(id)}`, song));
+  /** A song, over whatever is online unless `what` says for whom. */
+  async putSong(id: string, song: SongPut, what?: PutFor): Promise<void> {
+    await drain(await this.json('PUT', `/api/runner/songs/${encodeURIComponent(id)}`, { ...song, ...named(what) }));
   }
 
   async deleteSong(id: string): Promise<void> {
@@ -370,6 +381,9 @@ export class RunnerClient {
     return { songs: j?.songs ?? [], tracks: j?.tracks ?? [] };
   }
 }
+
+/** What the Worker is told of a write's reason: of a job, only its claim. */
+const named = (w?: PutFor) => (w && 'claim' in w ? { claim: { id: w.claim.id, attempts: w.claim.attempts } } : (w ?? {}));
 
 /** The Worker's `{ error }` words, or the start of its body. */
 async function errorText(res: Response): Promise<string> {

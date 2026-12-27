@@ -36,6 +36,7 @@ const recipe = () => {
 const online = (over: Partial<CloudSong> = {}): CloudSong => ({
   id,
   updatedAt: 1,
+  builtAt: committed('report').builtAt,
   recipe: recipe(),
   report: committed('report'),
   track: { id, info: { duration: 258, artist: 'Oasis', title: 'Wonderwall', source: { title: 't', uploader: 'u', url: 'file:mine.mp3' } }, audioKey: key, multiKey: null },
@@ -49,7 +50,7 @@ const quiet = () => {};
 const here = (f: string) => existsSync(join(dir, f));
 
 describe('which of two copies of a song a job starts from', () => {
-  const at = (builtAt: string) => ({ recipe: {}, report: { builtAt } }) as never;
+  const at = (builtAt: string) => ({ builtAt, recipe: {}, report: { builtAt } }) as never;
   it('the newer one; this machine’s when they are the same, or the song isn’t online', () => {
     expect(R.newer(null, null)).toBe('none');
     expect(R.newer(at('2026-01-01'), null)).toBe('here');
@@ -58,9 +59,12 @@ describe('which of two copies of a song a job starts from', () => {
     expect(R.newer(at('2026-01-02'), at('2026-01-01'))).toBe('here');
     expect(R.newer(at('2026-01-01'), at('2026-01-02'))).toBe('online');
   });
-  it('online without its recipe: this machine’s if it has one, else it can’t be changed', () => {
-    expect(R.newer(at('2026-01-01'), { recipe: null, report: null })).toBe('here');
-    expect(R.newer(null, { recipe: null, report: null })).toBe('lost');
+  it('online without its recipe: this machine’s if it has that very result or a later one, else it can’t be changed', () => {
+    const bare = { builtAt: '2026-01-02', recipe: null, report: null };
+    expect(R.newer(at('2026-01-02'), bare)).toBe('here');
+    expect(R.newer(at('2026-01-01'), bare)).toBe('lost');
+    expect(R.newer(null, bare)).toBe('lost');
+    expect(R.newer(at('2026-01-01'), { ...bare, builtAt: null })).toBe('here');
   });
 });
 

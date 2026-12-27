@@ -23,7 +23,7 @@ import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
 import { pinnedTrackReady, gatedChords, gatedTab, partOnGrid } from '../songs/pinned';
 import { promoting } from '../songs/promote';
 import { jobView, play, prepareWith, type Play, type PlayDeps } from '../songs/routes';
-import type { CloudState, RunnerClient, SongPut, TrackPut } from './client';
+import type { CloudState, JobClaim, RunnerClient, SongPut, TrackPut } from './client';
 import { newer } from './restore';
 
 export type Log = (line: string) => void;
@@ -181,7 +181,7 @@ export async function mediaOf(track: string): Promise<{ audio: Media | null; mul
 /* ---------------- what a song is online ---------------- */
 
 export interface Computed {
-  song: SongPut;
+  song: Omit<SongPut, 'track'>;
   track: TrackPut | null;
   media: Media[];
   /** Said in the log and the report: what isn't as it could be. */
@@ -253,7 +253,7 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
     if (multi) media.push(multi);
     track = { info, audioKey: m.audio?.key ?? null, multiKey: multi?.key ?? null };
   }
-  const out: SongPut = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, recipe: song.report ? song.recipe : null, report: song.report };
+  const out: Computed['song'] = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, recipe: song.report ? song.recipe : null, report: song.report };
   const s = stripLocalPaths(out);
   const t = stripLocalPaths(track);
   if (s.stripped + t.stripped) notes.push(`${s.stripped + t.stripped} local path(s) taken out`);
@@ -274,6 +274,10 @@ export interface PublishOptions {
   /** Write what would be uploaded to <dry>/<songId>/ instead of calling the API. */
   dry?: string;
   client?: RunnerClient;
+  /** The claimed job this is for: nothing is stored once another runner has it. */
+  claim?: JobClaim;
+  /** Asked before every upload; throws when there is no point in it any more. */
+  check?: () => void;
   /** Put it online even over a song that was built later. */
   force?: boolean;
   /** The cloud's state, if already read (publish --all reads it once); without it only this song's track is asked for. */
@@ -292,12 +296,14 @@ export interface Published {
 
 export async function publish(id: string, o: PublishOptions): Promise<Published> {
   const { log } = o;
+  const check = o.check ?? (() => {});
   log(`publish ${id}`);
-  if (o.client && !o.dry && !o.force) {
+  const here = readSong(SONGS, id);
+  if (here && o.client && !o.dry && !o.force) {
     // Another machine may have made it anew since: this one's older copy would take its place, and its recording's.
     const online = await o.client.song(id);
-    if (newer(readSong(SONGS, id), online) === 'online') {
-      const skipped = `the one online was built later (${online!.report!.builtAt}) · left as it is (--force puts this one there)`;
+    if (newer(here, online) !== 'here') {
+      const skipped = `the one online was built later (${online!.builtAt}) · left as it is (--force puts this one there)`;
       log(`  ${id}: ${skipped}`);
       return { id, plays: [], stems: false, media: [], notes: [], skipped };
     }
@@ -316,20 +322,25 @@ export async function publish(id: string, o: PublishOptions): Promise<Published>
     log(`  ${id}: written to ${relative(resolve('.'), dir)}`);
   } else {
     if (!o.client) throw new Error('publish needs the runner API (or --dry)');
-    const online = o.state || !c.song.trackId ? null : await o.client.track(c.song.trackId);
+    const online = o.state ? o.state.tracks.find((t) => t.id === c.song.trackId) : c.song.trackId ? await o.client.track(c.song.trackId) : null;
     for (const k of [online?.audioKey, online?.multiKey]) if (k) have.add(k);
+    if (online?.multiKey && c.track && !c.track.multiKey && c.track.audioKey === online.audioKey) {
+      log(`  ${online.multiKey}: the split online is of this very recording, and stays`);
+      c.track.multiKey = online.multiKey;
+    }
     for (const m of c.media) {
       if (have.has(m.key)) {
         log(`  ${m.key}: already there`);
         media.push({ key: m.key, bytes: m.bytes, uploaded: false });
         continue;
       }
+      check();
       log(`  ${m.key}: uploading ${(m.bytes / 1024 / 1024).toFixed(1)} MB`);
       await o.client.putMedia(m.key, m.file, m.contentType);
       media.push({ key: m.key, bytes: m.bytes, uploaded: true });
     }
-    if (c.track && c.song.trackId) await o.client.putTrack(c.song.trackId, c.track);
-    await o.client.putSong(id, c.song);
+    check();
+    await o.client.putSong(id, { ...c.song, track: c.track }, o.force ? undefined : o.claim ? { claim: o.claim } : { unlessBuiltAfter: here?.report?.builtAt ?? '' });
     log(`  ${id}: online (${Object.keys(c.song.plays).join(', ')})`);
   }
   return { id, plays: Object.keys(c.song.plays), stems: !!c.track?.multiKey, media, notes: c.notes };

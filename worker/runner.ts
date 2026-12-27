@@ -72,6 +72,68 @@ function storedJson(v: unknown, what: string): string {
   return JSON.stringify(v);
 }
 
+/** When a write may happen: SQL that every statement of it carries, with its values, and what to say when it may not. */
+interface While {
+  sql: string;
+  args: unknown[];
+  why: string;
+}
+
+/**
+ * A song or a track is written for the claim it was made under (`claim`): a runner that slept past its
+ * lease must not put its result over the next one's. By hand (`unlessBuiltAfter`), it isn't put over a song
+ * that was built later. Asked by the write itself, so nothing comes in between. With neither (an
+ * older runner, `publish --force`): always.
+ */
+function whileOurs(b: Record<string, unknown> | null, song: string): While {
+  if (b?.claim !== undefined) {
+    const c = b.claim as { id?: unknown; attempts?: unknown } | null;
+    if (typeof c?.id !== 'string' || !Number.isInteger(c.attempts)) throw new ApiError(400, 'claim is { id, attempts }');
+    return { sql: `EXISTS (SELECT 1 FROM jobs WHERE id = ? AND state = 'running' AND attempts = ?)`, args: [c.id, c.attempts], why: 'that job is no longer this claim’s' };
+  }
+  if (typeof b?.unlessBuiltAfter === 'string')
+    return { sql: `NOT EXISTS (SELECT 1 FROM songs WHERE id = ? AND json_extract(detail, '$.builtAt') > ?)`, args: [song, b.unlessBuiltAfter], why: 'the one online was built later' };
+  return { sql: '1', args: [], why: '' };
+}
+
+interface TrackIn {
+  id: string;
+  info: string;
+  audioKey: string;
+  multiKey: string | null;
+}
+
+/** A track as the runner sends it: keys of its own, and never media that isn't there. */
+async function trackIn(env: Env, id: string, v: unknown): Promise<TrackIn> {
+  const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const audioKey = b.audioKey;
+  const multiKey = b.multiKey ?? null;
+  if (typeof audioKey !== 'string' || !audioKey.startsWith('audio/') || !MEDIA_KEY.test(audioKey) || keyTrack(audioKey) !== id) throw new ApiError(400, 'audioKey must be audio/<this track>.<sha256-16>.m4a');
+  if (multiKey !== null && (typeof multiKey !== 'string' || !multiKey.startsWith('multi/') || !MEDIA_KEY.test(multiKey) || keyTrack(multiKey) !== id))
+    throw new ApiError(400, 'multiKey must be multi/<this track>.<sha256-16>.webm or null');
+  const info = storedJson(b.info, 'info');
+  const [a, mu] = await Promise.all([env.MEDIA.head(audioKey), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
+  if (!a || !mu) throw new ApiError(409, 'upload the media first (PUT /api/runner/media/<key>)');
+  return { id, info, audioKey, multiKey };
+}
+
+/** The statements that store a track, for a batch: the first answers with the keys it had. */
+const putTrack = (env: Env, t: TrackIn, ours: While, now: number) => [
+  env.DB.prepare('SELECT audio_key, multi_key FROM tracks WHERE id = ?').bind(t.id),
+  env.DB.prepare(
+    `INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) SELECT ?, ?, ?, ?, ? WHERE ${ours.sql}
+     ON CONFLICT (id) DO UPDATE SET info = excluded.info, audio_key = excluded.audio_key, multi_key = excluded.multi_key, updated_at = excluded.updated_at
+     RETURNING id`,
+  ).bind(t.id, t.info, t.audioKey, t.multiKey, now, ...ours.args),
+];
+
+/** Once a track is stored, the media it no longer names is removed (keys are per track, so nothing else uses them). */
+async function dropReplaced(env: Env, had: unknown, t: TrackIn) {
+  const before = had as { audio_key: string | null; multi_key: string | null } | undefined;
+  const replaced = [before?.audio_key, before?.multi_key].filter((k): k is string => !!k && k !== t.audioKey && k !== t.multiKey);
+  if (replaced.length) await env.MEDIA.delete(replaced);
+}
+
 /** `?kinds=video` or `?kinds=request,stems`; without it songs only, so a runner from before videos never gets one. */
 function kindsOf(raw: string | null): Kind[] {
   if (!raw) return SONG_KINDS;
@@ -195,45 +257,32 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
   if (tm && m === 'PUT') {
     const id = tm[1];
     if (!isTrackId(id)) return error(400, 'bad track id');
-    const b = (await readJson(req, 64 * 1024)) as { info?: unknown; audioKey?: unknown; multiKey?: unknown } | null;
-    const audioKey = b?.audioKey;
-    const multiKey = b?.multiKey ?? null;
-    if (typeof audioKey !== 'string' || !audioKey.startsWith('audio/') || !MEDIA_KEY.test(audioKey) || keyTrack(audioKey) !== id) return error(400, 'audioKey must be audio/<this track>.<sha256-16>.m4a');
-    if (multiKey !== null && (typeof multiKey !== 'string' || !multiKey.startsWith('multi/') || !MEDIA_KEY.test(multiKey) || keyTrack(multiKey) !== id))
-      return error(400, 'multiKey must be multi/<this track>.<sha256-16>.webm or null');
-    const info = storedJson(b?.info, 'info');
-    // Never point a track at media that isn't there.
-    const [a, mu] = await Promise.all([env.MEDIA.head(audioKey), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
-    if (!a || !mu) return error(409, 'upload the media first (PUT /api/runner/media/<key>)');
-    const before = await env.DB.prepare('SELECT audio_key, multi_key FROM tracks WHERE id = ?').bind(id).first<{ audio_key: string | null; multi_key: string | null }>();
-    await env.DB.prepare(
-      `INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
-       ON CONFLICT (id) DO UPDATE SET info = excluded.info, audio_key = excluded.audio_key, multi_key = excluded.multi_key, updated_at = excluded.updated_at`,
-    )
-      .bind(id, info, audioKey, multiKey, now)
-      .run();
-    // Media a track no longer names is removed (keys are per track, so nothing else uses them).
-    const replaced = [before?.audio_key, before?.multi_key].filter((k): k is string => !!k && k !== audioKey && k !== multiKey);
-    if (replaced.length) await env.MEDIA.delete(replaced);
+    const b = (await readJson(req, 64 * 1024)) as Record<string, unknown> | null;
+    const ours = whileOurs(b, id);
+    const t = await trackIn(env, id, b);
+    const [had, put] = await env.DB.batch(putTrack(env, t, ours, now));
+    if (!put.results.length) return error(412, ours.why);
+    await dropReplaced(env, had.results[0], t);
     return json({ ok: true });
   }
 
   const sm = /^\/api\/runner\/songs\/([^/]+)$/.exec(path);
   if (sm && m === 'GET') {
     const [song, kept, track] = await env.DB.batch([
-      env.DB.prepare('SELECT id, updated_at FROM songs WHERE id = ?').bind(sm[1]),
-      env.DB.prepare('SELECT recipe, report FROM recipes WHERE song_id = ?').bind(sm[1]),
+      env.DB.prepare(`SELECT id, updated_at, json_extract(detail, '$.builtAt') AS built_at FROM songs WHERE id = ?`).bind(sm[1]),
+      // Only those of this very result: an older site stores a song and leaves the recipe of the one before it.
+      env.DB.prepare('SELECT r.recipe, r.report FROM recipes r JOIN songs s ON s.id = r.song_id WHERE r.song_id = ? AND r.updated_at >= s.updated_at').bind(sm[1]),
       env.DB.prepare('SELECT t.id, t.info, t.audio_key, t.multi_key FROM tracks t JOIN songs s ON s.track_id = t.id WHERE s.id = ?').bind(sm[1]),
     ]);
-    const s = song.results[0] as { id: string; updated_at: number } | undefined;
+    const s = song.results[0] as { id: string; updated_at: number; built_at: string | null } | undefined;
     if (!s) return error(404, 'no such song');
     const k = kept.results[0] as { recipe: string; report: string } | undefined;
-    return jsonText(`{"id":${JSON.stringify(s.id)},"updatedAt":${s.updated_at},"recipe":${k?.recipe ?? 'null'},"report":${k?.report ?? 'null'},"track":${trackText(track.results[0] as TrackKeys | undefined)}}`);
+    return jsonText(`{"id":${JSON.stringify(s.id)},"updatedAt":${s.updated_at},"builtAt":${JSON.stringify(s.built_at)},"recipe":${k?.recipe ?? 'null'},"report":${k?.report ?? 'null'},"track":${trackText(track.results[0] as TrackKeys | undefined)}}`);
   }
   if (sm && m === 'PUT') {
     const id = sm[1];
     if (!isTrackId(id)) return error(400, 'bad song id');
-    const b = (await readJson(req, SONG_MAX)) as { entry?: unknown; detail?: unknown; trackId?: unknown; plays?: unknown; recipe?: unknown; report?: unknown } | null;
+    const b = (await readJson(req, SONG_MAX)) as Record<string, unknown> | null;
     const entry = storedJson(b?.entry, 'entry');
     const detail = storedJson(b?.detail, 'detail');
     const trackId = b?.trackId ?? null;
@@ -249,18 +298,26 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
     }
     if ((b?.recipe == null) !== (b?.report == null)) return error(400, 'recipe and report go together');
     const kept = b?.recipe == null ? null : { recipe: storedJson(b.recipe, 'recipe'), report: storedJson(b.report, 'report') };
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM plays WHERE song_id = ?').bind(id),
-      ...rows.map(([k, body]) => env.DB.prepare('INSERT INTO plays (song_id, key, body) VALUES (?, ?, ?)').bind(id, k, body)),
-      env.DB.prepare(
-        `INSERT INTO songs (id, entry, detail, track_id, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (id) DO UPDATE SET entry = excluded.entry, detail = excluded.detail, track_id = excluded.track_id, updated_at = excluded.updated_at`,
-      ).bind(id, entry, detail, trackId, now),
+    const ours = whileOurs(b, id);
+    // Its track goes with it, all or nothing: never one recording under the times of another.
+    const track = trackId !== null && b?.track != null ? await trackIn(env, trackId, b.track) : null;
+    const done = await env.DB.batch([
+      ...(track ? putTrack(env, track, ours, now) : []),
+      env.DB.prepare(`DELETE FROM plays WHERE song_id = ? AND ${ours.sql}`).bind(id, ...ours.args),
+      ...rows.map(([k, body]) => env.DB.prepare(`INSERT INTO plays (song_id, key, body) SELECT ?, ?, ? WHERE ${ours.sql}`).bind(id, k, body, ...ours.args)),
       // What the next job for the song starts from. A runner that doesn't send them leaves none:
       // older ones would describe another result than the plays just stored.
-      env.DB.prepare('DELETE FROM recipes WHERE song_id = ?').bind(id),
-      ...(kept ? [env.DB.prepare('INSERT INTO recipes (song_id, recipe, report, updated_at) VALUES (?, ?, ?, ?)').bind(id, kept.recipe, kept.report, now)] : []),
+      env.DB.prepare(`DELETE FROM recipes WHERE song_id = ? AND ${ours.sql}`).bind(id, ...ours.args),
+      ...(kept ? [env.DB.prepare(`INSERT INTO recipes (song_id, recipe, report, updated_at) SELECT ?, ?, ?, ? WHERE ${ours.sql}`).bind(id, kept.recipe, kept.report, now, ...ours.args)] : []),
+      // Last: the statements before it ask about the song that was there.
+      env.DB.prepare(
+        `INSERT INTO songs (id, entry, detail, track_id, updated_at) SELECT ?, ?, ?, ?, ? WHERE ${ours.sql}
+         ON CONFLICT (id) DO UPDATE SET entry = excluded.entry, detail = excluded.detail, track_id = excluded.track_id, updated_at = excluded.updated_at
+         RETURNING id`,
+      ).bind(id, entry, detail, trackId, now, ...ours.args),
     ]);
+    if (!done.at(-1)!.results.length) return error(412, ours.why);
+    if (track) await dropReplaced(env, done[0].results[0], track);
     return json({ ok: true, plays: rows.length });
   }
   if (sm && m === 'DELETE') {

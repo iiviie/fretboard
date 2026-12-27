@@ -20,10 +20,10 @@ import { readSong } from '../songs/catalog';
 import { displayName, plainError, UPLOADS, uploadFile } from '../songs/common';
 import { failJob, newJob, type Job } from '../songs/jobs';
 import { judgeProbe, UPLOAD } from '../songs/upload';
-import { isOutage, PATIENCE_MS, RunnerApiError, type ClaimedJob, type JobClaim, type RunnerClient } from './client';
+import { isOutage, isTooLate, PATIENCE_MS, RunnerApiError, type ClaimedJob, type JobClaim, type RunnerClient } from './client';
 import { decide, keptOld, localJobId, shouldSend } from './decide';
 import { ensureMixer, kick, localJobs, mediaOf, MIXER_MAX_SEC, publish, stripLocalPaths, viewOf, type Log } from './publish';
-import { bringRecording, bringSong, keepsAnother, NO_RECIPE } from './restore';
+import { bringRecording, bringSong, keepsAnother, newer, NO_RECIPE } from './restore';
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
@@ -220,10 +220,11 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log, n
     const m = new Mirror(client, job, () => ({ ...viewOf(ended, job.id), state: 'running', text: 'putting the song online', endedAt: undefined }), log);
     await m.start();
     try {
-      await publish(target, { client, log });
+      m.check();
+      await publish(target, { client, log, claim: job, check: () => m.check() });
     } catch (e) {
-      if (isOutage(e)) throw e;
-      const why = `couldn’t put the song online · ${plainError(e)}`;
+      if (isOutage(e) || isLost(e)) throw e;
+      const why = `couldn’t put the song online · ${wordsFor(e, log)}`;
       log(`  ${why}`);
       await client.finish(job, 'failed', viewOf(failJob(ended, Date.now(), why), job.id));
       return 'failed';
@@ -258,7 +259,12 @@ async function processStems(client: RunnerClient, job: ClaimedJob, log: Log, now
   if (!online) return fail('that song has no recording online');
   const seconds = Number((online.info as { duration?: number } | null)?.duration);
   if (seconds > MIXER_MAX_SEC) return fail(`this recording is ${Math.round(seconds / 60)} minutes long · the mixer takes up to ${Math.floor(MIXER_MAX_SEC / 60)}`);
-  if (await keepsAnother(online)) return fail('the machine that took this keeps this song with another recording · it was left as it is');
+  if (await keepsAnother(online)) {
+    // An older copy gives way to the song online, as it does for a request; a newer one stays.
+    const song = await client.song(id);
+    if (newer(readSong(SONGS, id), song) !== 'online') return fail('the machine that took this keeps this song with another recording · it was left as it is');
+    await bringSong(client, id, song, true, log);
+  }
   await bringRecording(client, online, log);
   if (!trackInfo(id)) return fail('that recording isn’t on the machine that splits songs');
   now.stage = 'stems';
@@ -287,10 +293,12 @@ async function processStems(client: RunnerClient, job: ClaimedJob, log: Log, now
         log(`  ${f.key}: already there`);
         continue;
       }
+      m.check();
       log(`  ${f.key}: uploading ${(f.bytes / 1024 / 1024).toFixed(1)} MB`);
       await client.putMedia(f.key, f.file, f.contentType);
     }
-    await client.putTrack(id, stripLocalPaths({ info: trackInfo(id), audioKey: media.audio?.key ?? null, multiKey: media.multi.key }).value);
+    m.check();
+    await client.putTrack(id, stripLocalPaths({ info: trackInfo(id), audioKey: media.audio?.key ?? null, multiKey: media.multi.key }).value, { claim: job });
   } finally {
     m.stop();
   }
@@ -333,9 +341,19 @@ export async function processJob(client: RunnerClient, job: ClaimedJob, log: Log
   return end;
 }
 
+/** The job is another runner's by now: nothing of this one goes online, and nothing is said of it. */
+const isLost = (e: unknown): boolean => e instanceof LeaseLost || isTooLate(e);
+
+/** An error as a visitor reads it: what the site said to the runner is for the log. */
+function wordsFor(e: unknown, log: Log): string {
+  if (!(e instanceof RunnerApiError)) return plainError(e);
+  log(`  ${e.message}`);
+  return 'the site wouldn’t take it · ask for it again';
+}
+
 async function endedBy(e: unknown, client: RunnerClient, job: ClaimedJob, log: Log, now: JobNow): Promise<Outcome> {
-  if (e instanceof LeaseLost) {
-    log(`  left alone: ${e.message}`);
+  if (isLost(e)) {
+    log(`  left alone: ${(e as Error).message}`);
     return 'lost';
   }
   if (now.online) {
@@ -352,7 +370,7 @@ async function endedBy(e: unknown, client: RunnerClient, job: ClaimedJob, log: L
     }
     return 'outage';
   }
-  const error = plainError(e);
+  const error = wordsFor(e, log);
   log(`  failed: ${error}`);
   try {
     await client.finish(job, 'failed', failedView(job, error));

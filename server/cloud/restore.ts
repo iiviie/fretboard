@@ -18,20 +18,20 @@ import type { Log } from './publish';
 /** What a request is told when the song it would change can't be read back. */
 export const NO_RECIPE = 'this song was made before its workings were kept online, so it can’t be changed yet · it stays as it is';
 
-const builtAt = (s: { report: { builtAt?: string } | null } | null) => Date.parse(s?.report?.builtAt ?? '') || 0;
+const at = (builtAt: string | null | undefined) => Date.parse(builtAt ?? '') || 0;
 
 /**
  * Which of the two a job should start from. Pure.
- * - `here`: this machine's files (the song isn't online, or not newer there, or online without its recipe);
+ * - `here`: this machine's files (the song isn't online, or not newer there);
  * - `online`: the cloud's recipe and report;
  * - `none`: the song is new;
- * - `lost`: it is online, but its recipe is neither there nor here: changing it blind could make it
- *   worse (nothing to keep, nothing to compare with), so it isn't.
+ * - `lost`: it is online, but its recipe is neither there nor here (or here is that of an older result):
+ *   changing it blind could make it worse (nothing to keep, nothing to compare with), so it isn't.
  */
-export function newer(here: Song | null, online: Pick<CloudSong, 'recipe' | 'report'> | null): 'here' | 'online' | 'none' | 'lost' {
+export function newer(here: Song | null, online: Pick<CloudSong, 'builtAt' | 'recipe' | 'report'> | null): 'here' | 'online' | 'none' | 'lost' {
   if (!online) return here ? 'here' : 'none';
-  if (!online.recipe || !online.report) return here ? 'here' : 'lost';
-  return !here || builtAt(online) > builtAt(here) ? 'online' : 'here';
+  if (here && at(online.builtAt) <= at(here.report?.builtAt)) return 'here';
+  return online.recipe && online.report ? 'online' : 'lost';
 }
 
 /** The first 16 hex of a media key's sha256 (audio/<track>.<sha256-16>.m4a). */
@@ -82,7 +82,7 @@ export async function bringSong(client: RunnerClient, id: string, online: CloudS
   if (from === 'online') {
     if (online!.recipe!.canonical?.id !== id) throw new Error('the recipe that came back is another song’s');
     writeSong(online!.recipe!, online!.report!, SONGS);
-    log(`  its recipe and report are the online ones (built ${online!.report!.builtAt})`);
+    log(`  its recipe and report are the online ones (built ${online!.builtAt})`);
   }
   const recording = readSong(SONGS, id)?.recipe.recording;
   if (keepsRecording && recording && online?.track && shaOfKey(online.track.audioKey) === recording.sha256.slice(0, 16)) await bringRecording(client, online.track, log);

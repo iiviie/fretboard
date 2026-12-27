@@ -448,7 +448,7 @@ describe('the Worker’s routes', () => {
     const put = (more: object) => call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: { id: 'a-b' }, detail: { id: 'a-b' }, trackId: 'a-b', plays: {}, ...more } });
     expect((await put({ recipe: { canonical: { id: 'a-b' } }, report: JSON.stringify({ builtAt: 'x' }) })).status).toBe(200);
     const track = { id: 'a-b', info: { id: 'a-b', duration: 9 }, audioKey: key, multiKey: null };
-    expect(await call(env, 'GET', '/api/runner/songs/a-b', { runner: true })).toEqual({ status: 200, body: { id: 'a-b', updatedAt: expect.any(Number), recipe: { canonical: { id: 'a-b' } }, report: { builtAt: 'x' }, track } });
+    expect(await call(env, 'GET', '/api/runner/songs/a-b', { runner: true })).toEqual({ status: 200, body: { id: 'a-b', updatedAt: expect.any(Number), builtAt: null, recipe: { canonical: { id: 'a-b' } }, report: { builtAt: 'x' }, track } });
     expect(await call(env, 'GET', '/api/runner/tracks/a-b', { runner: true })).toEqual({ status: 200, body: { track } });
     expect((await call(env, 'GET', '/api/runner/tracks/zz', { runner: true })).status).toBe(404);
     expect((await call(env, 'GET', '/api/runner/songs/zz', { runner: true })).status).toBe(404);
@@ -461,6 +461,7 @@ describe('the Worker’s routes', () => {
     // Never in what a page reads.
     expect(JSON.stringify((await call(env, 'GET', '/api/songs/a-b', { sid: 's' })).body)).not.toMatch(/recipe|builtAt/);
     expect((await call(env, 'GET', '/api/runner/songs/a-b', { sid: 's' })).status).toBe(401);
+    expect((await put({ claim: { id: 'x' } })).status).toBe(400);
     // One without the other is refused; a runner that sends neither leaves none that describe another result.
     expect((await put({ recipe: {} })).status).toBe(400);
     expect((await put({})).status).toBe(200);
