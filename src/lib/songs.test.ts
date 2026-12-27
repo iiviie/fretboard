@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hrefFor, splitQuery } from './routes';
-import { filterSongs, matchPage, orderSongs, requestHref, shownFor, tabKeyOf, type CatalogEntry, type Play } from './songs';
+import { filterSongs, handWords, matchPage, orderSongs, requestHref, shownFor, tabKeyOf, wantsRecording, type CatalogEntry, type JobView, type Play } from './songs';
 
 const entry = (o: Partial<CatalogEntry> = {}): CatalogEntry => ({
   id: 'some-band-a-song',
@@ -65,6 +65,16 @@ describe('a verdict becomes what the page does and says', () => {
     expect(c.statusShort!.length).toBeLessThan(c.status!.length);
     expect(shownFor('tab', { kind: 'checked', play: play({ follow: 'none', sync: null }) }).status).toBe('not lined up with this recording · the tab won’t follow it');
   });
+  it('beside Play on a phone, when nothing follows: why, in a word or two', () => {
+    const none = { follow: 'none' as const, sync: null };
+    const words = (o: Partial<Play>) => [false, true].map((playing) => handWords(shownFor('chords', { kind: 'checked', play: play({ ...none, ...o }) }), playing));
+    expect(words({})).toEqual(['not lined up', 'not lined up']);
+    expect(words({ unchecked: true })).toEqual(['not checked', 'not checked']);
+    const job = { state: 'running', text: 'splitting the recording into parts', position: 0 } as Play['preparing'];
+    expect(words({ preparing: job })).toEqual(['splitting the recording into parts', 'not lined up yet']);
+    // Another version that was checked and didn't do better.
+    expect(handWords(shownFor('chords', { kind: 'unchecked', entry: entry(), checked: 'the song keeps its sheet' }), false)).toBe('not lined up');
+  });
   it('no recording: the synth only, no status, and the offer to add one', () => {
     expect(shownFor('chords', { kind: 'checked', play: play({ track: null, sync: null, follow: 'none', recording: 'none', why: 'No recording …' }) })).toMatchObject({ plays: false, status: null, offer: 'add-recording' });
   });
@@ -101,6 +111,23 @@ describe('a verdict becomes what the page does and says', () => {
   });
   it('a server error reaches the page in its own words', () => {
     expect(shownFor('chords', { kind: 'error', message: 'a source site didn’t answer' }).status).toBe('a source site didn’t answer');
+  });
+});
+
+describe('a phone says that it’s the synth (its setup, which says so, is folded away)', () => {
+  const wants = (s: Parameters<typeof shownFor>[1], sound: 'recording' | 'synth' = 'recording') => wantsRecording(shownFor('chords', s), sound);
+  it('for a song outside the catalog, a request under way, and a song no recording was found for', () => {
+    expect(wants({ kind: 'new' })).toBe(true);
+    expect(wants({ kind: 'new' }, 'synth')).toBe(true);
+    expect(wants({ kind: 'requesting', job: { state: 'queued', position: 2 } as JobView }, 'synth')).toBe(true);
+    expect(wants({ kind: 'checked', play: play({ track: null, recording: 'none' }) })).toBe(true);
+    expect(wants({ kind: 'error', message: 'couldn’t be lined up' })).toBe(true);
+  });
+  it('not where a recording plays, nor for a text tab', () => {
+    expect(wants({ kind: 'checked', play: play({}) })).toBe(false);
+    expect(wants({ kind: 'checked', play: play({ follow: 'none', sync: null }) })).toBe(false);
+    expect(wants({ kind: 'checked', play: play({}) }, 'synth')).toBe(false);
+    expect(wants({ kind: 'off' })).toBe(false);
   });
 });
 

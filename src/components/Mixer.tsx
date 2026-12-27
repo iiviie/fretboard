@@ -148,6 +148,13 @@ function SplitRow({ stems }: { stems: Stems }) {
 function StemRow({ stems, stem, n }: { stems: Stems; stem: Stem; n: number }) {
   const on = stems.mix.on[stem];
   const solo = stems.isSolo(stem);
+  // The synth guitar plays this part: the recording's is silent, and its switch would change nothing.
+  if (stems.standIn === stem)
+    return (
+      <Row label={stem} hint={<>The synth plays this part, so the recording’s own is silent. Switch “synth guitar” off to hear it again.</>}>
+        <span className="srow-note">synth</span>
+      </Row>
+    );
   return (
     <Hint
       title={stem}
@@ -317,8 +324,19 @@ export function MixLink({ stems }: { stems: Stems }) {
   );
 }
 
-/** In the player, beside the speed: what's missing from the recording, so nobody wonders. Click for the full mix. */
-export function MixTag({ stems }: { stems: Stems }) {
+/**
+ * In the player, beside the speed: what's missing from the recording, so nobody wonders. Click for the full mix.
+ * With the whole mix on, that the synth plays one of its parts; click (`onReal`) for the real one.
+ */
+export function MixTag({ stems, onReal }: { stems: Stems; onReal: () => void }) {
+  if (stems.active && stems.standIn && stems.mixName === 'full')
+    return (
+      <Hint title="synth guitar" text={<>The synth plays what’s written in place of the recording’s {stems.standIn}. Click to hear the real one again.</>} side="top">
+        <button className={`text-btn mix-tag stand-in ${stems.loading ? 'pulse-soft' : ''}`} onClick={onReal} aria-label={`Synth guitar in place of the recording’s ${stems.standIn}. Click for the real one`}>
+          synth<span className="phone-hide"> guitar</span>
+        </button>
+      </Hint>
+    );
   if (!stems.active || stems.mixName === 'full') return null;
   return (
     <Hint title={`mix: ${stems.mixName}`} text={stems.loading ? <>The parts are on their way: the whole recording plays until they’re here.</> : <>Not the whole recording: the mixer (setup, under sound) has parts off or down. Click to hear everything again. Key: 0.</>} side="top">

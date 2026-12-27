@@ -99,3 +99,15 @@ export function songViews(o: ViewsInput): ViewSet {
   }
   return { main, more };
 }
+
+/** Where a page's words come from: "tab" (Ultimate Guitar), "score" (flat.io), "songsterr". */
+const siteIn = (href: string) => /^#\/(\w+)/.exec(href)?.[1];
+
+/**
+ * What to read when this page can't be had: the chords, else the full tab, else what there is. While its
+ * site doesn't answer at all, only what comes from another one.
+ */
+export function insteadOf(views: ViewSet, current: string, siteDown: boolean): ViewLink | null {
+  const others = views.main.filter((v) => v.href !== current && !(siteDown && siteIn(v.href) === siteIn(current)));
+  return others.find((v) => v.label === 'chords') ?? others.find((v) => v.label === 'full tab') ?? others[0] ?? null;
+}

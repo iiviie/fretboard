@@ -22,6 +22,9 @@ describe('whose key is it', () => {
     expect(press(['button'], true)).toEqual([false, true]);
     expect(press(['[role="switch"]', 'button'], true)).toEqual([false, true]);
   });
+  it('on a chord in the words Space plays, as everywhere in the song', () => {
+    expect(press(['button', '.sheet .ch'], true)).toEqual([true, true]);
+  });
   it('the arrows go through a choice or move a slider', () => {
     expect(press(['button', '[role="radiogroup"]'], true)).toEqual([false, false]);
     expect(press(['[role="slider"]'], true)[1]).toBe(false);

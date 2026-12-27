@@ -118,7 +118,7 @@ class FakeAudio extends EventTarget {
 
 const FULL: Levels = { vocals: 1, drums: 1, bass: 1, guitar: 1, other: 1 };
 const gains: { g: Levels; now?: boolean }[] = [];
-const make = () => {
+const make = (places?: Map<string, number>) => {
   FakeAudio.all = [];
   gains.length = 0;
   return new RecPlayer({
@@ -129,6 +129,7 @@ const make = () => {
     },
     crossOrigin: () => false,
     now: () => performance.now(),
+    places,
   });
 };
 const run = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -366,6 +367,71 @@ describe('from one page to the next', () => {
     await run(2000);
     expect(p.state.playing).toBe(false);
     expect(FakeAudio.all[0].paused).toBe(true);
+  });
+
+  it('a place only the page chose is not taken along to the next view: its clock says where Play starts', async () => {
+    const p = make();
+    p.open('a', '/a.m4a');
+    FakeAudio.all[0].arrive(4);
+    p.seek(49, false, true);
+    await run(100);
+    p.release(true);
+    p.open('a', '/a.m4a');
+    expect(p.visited).toBe(false);
+    expect(p.now()).toBe(0);
+    p.play();
+    await run(1000);
+    expect(p.now()).toBeLessThan(1.1);
+  });
+
+  it('but played there, it is somewhere somebody was', async () => {
+    const p = make();
+    p.open('a', '/a.m4a');
+    FakeAudio.all[0].arrive(4);
+    p.seek(49, false, true);
+    await run(100);
+    p.play();
+    await run(2000);
+    p.pause();
+    p.release(true);
+    p.open('a', '/a.m4a');
+    expect(p.visited).toBe(true);
+    expect(p.now()).toBeGreaterThan(50.5);
+  });
+
+  it('a song that has run out starts over on the next view, and the next time', async () => {
+    const p = make();
+    p.open('a', '/a.m4a');
+    const el = FakeAudio.all[0];
+    el.arrive(4, 200);
+    p.seek(199.95);
+    await run(100);
+    p.release(true);
+    p.open('a', '/a.m4a');
+    expect(p.now()).toBe(0);
+    p.seek(199.95);
+    p.release(false);
+    p.open('a', '/a.m4a');
+    expect(p.now()).toBe(0);
+  });
+
+  it('the page dropped and loaded again (another player): paused where the song was, wherever it was heard or moved', async () => {
+    const places = new Map<string, number>();
+    const p = make(places);
+    p.open('a', '/a.m4a');
+    FakeAudio.all[0].arrive(4);
+    p.play();
+    await run(20_000);
+    // No word that the page goes: what it wrote as it played is all there is.
+    const q = make(places);
+    q.open('a', '/a.m4a');
+    expect(q.state.playing).toBe(false);
+    expect(q.visited).toBe(true);
+    expect(q.now()).toBeGreaterThan(19.5);
+    q.seek(97);
+    const r = make(places);
+    r.open('a', '/a.m4a');
+    expect(r.now()).toBe(97);
   });
 
   it('a place only the page chose is not a place somebody was', () => {

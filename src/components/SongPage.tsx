@@ -1,5 +1,5 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CatalogEntry } from '../lib/songs';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { handWords, wantsRecording, type CatalogEntry } from '../lib/songs';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
 import { audio, hushStrings, strum } from '../lib/audio';
@@ -15,15 +15,19 @@ import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke 
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
 import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
+import { tuningSaid } from '../lib/tunings';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
+import { VisitMap } from '../lib/visit';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
-import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
+import { anotherSheetHref, DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
+import { kindInUrl } from '../lib/ugUrl';
 import { tempoHint, type Related } from '../lib/related';
 import { songViews, type ViewSet } from '../lib/songViews';
 import { useRelated } from './useRelated';
@@ -41,8 +45,13 @@ function useSong(source: Source) {
   const [song, setSong] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [asked, setAsked] = useState(0);
+  const k = source.kind === 'demo' ? source.id : source.url;
+  const last = useRef(k);
   useEffect(() => {
-    setError(null);
+    // Asking again for the same one: what's said stays until there's an answer.
+    if (last.current !== k) setError(null);
+    last.current = k;
     if (source.kind === 'demo') {
       const s = demoById(source.id);
       if (s) setSong(s);
@@ -53,14 +62,17 @@ function useSong(source: Source) {
     const ctl = new AbortController();
     setLoading(true);
     fetchTab(source.url, ctl.signal)
-      .then((raw) => setSong(songFromUG(raw)))
+      .then((raw) => {
+        setSong(songFromUG(raw));
+        setError(null);
+      })
       .catch((e) => !ctl.signal.aborted && setError(e.message))
       .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
-  }, [source.kind === 'demo' ? source.id : source.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [k, asked]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming from another view of the song, it plays on meanwhile; not if this one can't be opened.
   useEffect(() => void (error && stopHeld()), [error]);
-  return { song, error, loading };
+  return { song, error, loading, retry: () => setAsked((n) => n + 1) };
 }
 
 /** What a sideways swipe on the chords page is for: the words, and the player under them. */
@@ -95,8 +107,10 @@ export function LoadingBar({ on }: { on: boolean }) {
 }
 
 export default function SongPage({ source }: { source: Source }) {
-  const { song, error, loading } = useSong(source);
+  const { song, error, loading, retry } = useSong(source);
   const href = source.kind === 'demo' ? hrefFor.demo(source.id) : hrefFor.ug(source.url);
+  if (error && source.kind === 'ug')
+    return <Missing key={source.url} source={source} href={href} label={viewLabel(kindInUrl(source.url))} opened={(r) => r === href} why={refusal('Ultimate Guitar', error)} asking={loading} retry={retry} />;
   if (error)
     return (
       <div className="page">
@@ -138,7 +152,10 @@ function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Rel
 }
 
 /** The chord each sheet was left at this visit (by song id): it opens there again. */
-const leftAt = new Map<string, number>();
+const leftAt = new VisitMap<number>('chord');
+
+/** Facts on a line, a dot between them. */
+const dotted = (facts: React.ReactNode[]) => facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>);
 
 const noop = () => {};
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
@@ -353,6 +370,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
         onEnd: () => {
           stopSynth();
           setPlayIdx(null);
+          // Over: Play starts the song again, as it does the recording.
+          setStartIdx(0);
         },
       });
       engine.current = e;
@@ -397,7 +416,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
     if (!stopped || !useRec || !sync || timeCueRef.current !== null) return;
     const t = rec.now();
     const over = rec.duration > 0 && t >= rec.duration - END_SLACK;
-    if (!over && playIdxRef.current !== null) setStartIdx(playIdxRef.current);
+    if (over) setStartIdx(0);
+    else if (playIdxRef.current !== null) setStartIdx(playIdxRef.current);
     setTimeCue(over ? 0 : t);
   }, [rec.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSound = (k: Prefs['sound']) => {
@@ -427,7 +447,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   }, [useRec, sync, rec.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const startIdxRef = useRef(startIdx);
   startIdxRef.current = startIdx;
-  const left = synthPlaying ? (playIdx ?? startIdx) : startIdx;
+  const left = following ? (playIdx ?? startIdx) : startIdx;
   useEffect(() => void (left > 0 ? leftAt.set(song.id, left) : leftAt.delete(song.id)), [song.id, left]);
 
   // Synth guitar over backing: strums the exact chords on screen locked to rec.now(), so you hear the
@@ -519,14 +539,18 @@ function SongView({ song, href }: { song: Song; href: string }) {
       } else {
         // A cued moment: from it. A cued chord: a beat before it, so you hear it coming.
         const from = chordPlayFrom({ idx: startIdx, time: timeCue }, changeAt(startIdx), rec.now(), playIdx ?? -1, sync ? 60 / sync.tempo : 0.5);
-        if (from !== null) rec.seek(from);
+        if (from !== null) {
+          rec.seek(from);
+          // (At once, not with the first frame: at the end, Play is back at the start.)
+          followRecording();
+        }
         setTimeCue(null);
         rec.play();
       }
       return;
     }
     startSynth(playIdx ?? startIdx);
-  }, [isTabSong, playingTab, recordLoading, armPendingPlay, useRec, free, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isTabSong, playingTab, recordLoading, armPendingPlay, useRec, free, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync, followRecording]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Play was pressed while the recording was looked up: it starts now that it's here, or the synth when there is none.
   useEffect(() => {
@@ -662,12 +686,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
         if (!e.repeat) togglePlay();
       } else if (e.key === ']') set('transpose', prefs.transpose + 1);
       else if (e.key === '[') set('transpose', prefs.transpose - 1);
-      else if (e.key === 'ArrowRight' && !isTabSong) {
+      else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !isTabSong) {
         e.preventDefault();
-        jumpTo(activeIdx + 1);
-      } else if (e.key === 'ArrowLeft' && !isTabSong) {
-        e.preventDefault();
-        jumpTo(activeIdx - 1);
+        jumpTo(activeIdx + (e.key === 'ArrowRight' ? 1 : -1));
+        // With the keyboard on a chord of the sheet, it goes along to the new one (the sheet's one Tab stop).
+        if ((e.target as Element | null)?.closest?.('.sheet .ch')) setTimeout(() => centre.current?.querySelector<HTMLElement>('.sheet .ch[tabindex="0"]')?.focus({ preventScroll: true }));
       } else if (e.key === 'Escape') {
         stopSynth();
         setPlayingTab(null);
@@ -788,11 +811,10 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const folded = !!compact && fold.current;
   const screen = useRef<HTMLDivElement>(null);
   useLead(screen, folded && compact === 'upright', '.sheet-window');
-  const [factsOpen, setFactsOpen] = useState(false);
   const [strumOpen, setStrumOpen] = useState(() => load<boolean>('strumRow', false));
   // The chord now, and the one after it, stay in sight in the row of shapes.
   const shapesRow = useRef<HTMLDivElement>(null);
-  useMoreAhead(shapesRow, `${compact}|${active}`);
+  useMoreAhead(shapesRow, `${compact}|${following}|${free}`);
   useEffect(() => {
     const row = shapesRow.current;
     const on = row?.querySelector('.shape.on, .shape.cued') as HTMLElement | null;
@@ -804,59 +826,128 @@ function SongView({ song, href }: { song: Song; href: string }) {
     if (seen(on) && (!soon || seen(soon))) return;
     const to = (soon && Math.abs(soon[at] - on[at]) + on[size] < row[size] ? Math.min(on[at], soon[at]) : on[at]) - 8;
     row.scrollTo({ [compact === 'side' ? 'top' : 'left']: to, behavior: scrollBehavior() });
-  }, [ready, soon, active, compact]);
+  }, [ready, soon, following, compact]);
   const sameKind = useMemo(() => (song.source.kind === 'ug' ? song.source.versions.filter((v) => viewLabel(v.type) === viewLabel(song.type)) : []), [song]);
+  const versions = (
+    <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))} aria-label="Version">
+      {sameKind.map((v, i) => (
+        <option key={v.url} value={v.url}>
+          {i + 1} · ★ {v.rating.toFixed(1)}
+        </option>
+      ))}
+    </select>
+  );
+  // A sheet that doesn't line up: another one may. The song's other versions, or a request with one of yours.
+  const anotherVersion =
+    sameKind.length > 1 ? (
+      <span className="hand-do go">
+        <span aria-hidden="true">another version?</span>
+        {versions}
+      </span>
+    ) : (
+      <a className="hand-do go" href={anotherSheetHref(artist, title)}>
+        another version?
+      </a>
+    );
   const keyLabel = soundingKey ? keyName(soundingKey) : prefs.transpose ? (prefs.transpose > 0 ? `+${prefs.transpose}` : String(prefs.transpose)) : 'original';
   // With the setup folded away, its key and capo are said here instead (as the one column says them).
   const railFolded = wide && !setupOpen;
   const difficulty = song.difficulty && song.difficulty.toLowerCase();
+  const recordLinks = song.source.kind === 'ug' && viewLabel(song.type) === 'chords' ? { chordsUrl: song.source.url } : {};
+  // One column: the setup, which says that it's the synth and offers the real recording, is folded away. Its words are here then.
+  const synthNote = !wide && !isTabSong && !useRec && synced.state.kind !== 'loading' && wantsRecording(shownState, prefs.sound) && (
+    <SynthNote key="synth" shown={shownState} artist={artist} title={title} links={recordLinks} onLineUp={synced.lineUp} />
+  );
+  const easier = tip && (
+    <button key="easier" className="text-btn easier" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}: ${tip.shapes.join(' ')}`}>
+      easier with {synthNote ? 'capo ' : ''}{tip.capo}
+    </button>
+  );
+  const tempoFact = useRec && sync ? (
+    `${Math.round(sync.tempo)} bpm`
+  ) : (
+    <Hint key="tempo" text={tempoHint(songTempo)} side="bottom">
+      <span className={bpmGuess ? 'tempo-guess' : undefined}>{`${bpmGuess ? '~' : ''}${songBpm} bpm`}</span>
+    </Hint>
+  );
+  const lyricFact =
+    synced.lyricSync?.status === 'cover-aligned' ? (
+      <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
+        <span>cover reconciled</span>
+      </Hint>
+    ) : (
+      synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched') && (
+        <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
+          <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ'}</span>
+        </Hint>
+      )
+    );
+  const metaFact = useRec && sync && shownState.meta;
+  const shiftFact = baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`;
+  const meterFact = song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`;
+  const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   const facts = [
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     railFolded && `capo ${capo || 'none'}`,
-    // A phone says it all on one line: the key and capo first, the way to an easier capo beside it.
-    compact && !isTabSong && (
+    synthNote,
+    // Otherwise the key lives in the setup; mention it here only when it's a guess.
+    wide && !railFolded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
+    tempoFact,
+    metaFact,
+    shiftFact,
+    lyricFact,
+    meterFact,
+    strings !== 'E A D G B E' && `tuning ${song.tuningName}`,
+  ].filter(Boolean);
+  // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
+  const statusShown = isTabSong || synthNote ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
+  // A phone, and nothing follows the recording: its player says so, where Play is pressed.
+  const byHand = !!compact && free && !isTabSong;
+  const says = pendingPlay ? 'finding the recording…' : rec.says;
+  const phoneStatus = !byHand && statusShown?.status && <StatusNote key="status" shown={statusShown} first brief />;
+  const looking = synced.state.kind === 'loading';
+  // A phone's one line: news first, then what your hands need (with the way to an easier capo beside the capo).
+  // Each is there whole or not at all, the last ones going first; "adjust" ends with them all.
+  const phoneFacts = [
+    !looking && phoneStatus,
+    // (On its side the line is folded away too: the player says it.)
+    compact !== 'side' && synthNote,
+    !isTabSong && (
       <Fragment key="key">
         key <b>{keyLabel}</b>
         {soundingKey && !song.keyFromSource && ' (est.)'}
       </Fragment>
     ),
-    compact && !isTabSong && (
+    !isTabSong && (
       <Fragment key="capo">
         capo <b>{capo || 'none'}</b>
-        {tip && (
-          <>
-            {' '}
-            <button className="text-btn easier" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}: ${tip.shapes.join(' ')}`}>
-              easier with {tip.capo}
-            </button>
-          </>
-        )}
+        {easier && !synthNote && <> {easier}</>}
       </Fragment>
     ),
-    compact && !isTabSong && prefs.simplify && 'simplified',
-    // Otherwise the key lives in the setup; mention it here only when it's a guess.
-    wide && !railFolded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
-    useRec && sync ? (
-      `${Math.round(sync.tempo)} bpm`
-    ) : (
-      <Hint key="tempo" text={tempoHint(songTempo)} side="bottom">
-        <span className={bpmGuess ? 'tempo-guess' : undefined}>{`${bpmGuess ? '~' : ''}${songBpm} bpm`}</span>
+    synthNote && easier,
+    !isTabSong && prefs.simplify && 'simplified',
+    strings !== 'E A D G B E' && (
+      <Hint key="tuning" text={`The strings, low to high: ${strings}.`} side="bottom">
+        <span>{tuningSaid(strings)}</span>
       </Hint>
     ),
-    useRec && sync && shownState.meta,
-    baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`,
-    synced.lyricSync?.status === 'cover-aligned' && (
-      <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-        <span>cover reconciled</span>
-      </Hint>
-    ),
-    synced.lyricSync && (synced.lyricSync.status === 'instrumental' || synced.lyricSync.status === 'mismatched') && (
-      <Hint key="lsync" text={synced.lyricSync.note} side="bottom">
-        <span>{synced.lyricSync.status === 'instrumental' ? 'instrumental recording' : 'vocals differ'}</span>
-      </Hint>
-    ),
-    song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`,
-    song.tuningName.replace(/\s+/g, ' ') !== 'E A D G B E' && `tuning ${song.tuningName}`,
+    looking && phoneStatus,
+    meterFact,
+    tempoFact,
+    metaFact,
+    shiftFact,
+    lyricFact,
+    difficulty,
+  ].filter(Boolean);
+  // …all of them, on as many lines as they take, under the settings (which say the key and the capo).
+  const allFacts = [
+    tempoFact,
+    meterFact,
+    strings !== 'E A D G B E' && `tuning ${strings}`,
+    metaFact,
+    shiftFact,
+    lyricFact,
+    difficulty,
   ].filter(Boolean);
 
   // Which section each chord is in (by its id), and where each section starts in the chord sequence.
@@ -929,9 +1020,6 @@ function SongView({ song, href }: { song: Song; href: string }) {
             marks: sectionStarts.map(({ i, label }) => ({ at: i / sequence.length, label })),
           };
 
-  // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = isTabSong ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
-
   // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
   const toggle = rails !== 'none' ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined;
@@ -995,13 +1083,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         {sameKind.length > 1 && (
           <Row label="version" hint="Other people's transcriptions of this song, best rated first. They can differ in chords, key and detail.">
             <span className="select-wrap">
-              <select className="select" value={song.id} onChange={(e) => (location.hash = hrefFor.ug(e.target.value))} aria-label="Version">
-                {sameKind.map((v, i) => (
-                  <option key={v.url} value={v.url}>
-                    {i + 1} · ★ {v.rating.toFixed(1)}
-                  </option>
-                ))}
-              </select>
+              {versions}
               <Chevron />
             </span>
           </Row>
@@ -1068,7 +1150,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           artist={artist}
           title={title}
           view="chords"
-          links={song.source.kind === 'ug' && viewLabel(song.type) === 'chords' ? { chordsUrl: song.source.url } : {}}
+          links={recordLinks}
           onLineUp={synced.lineUp}
         />
       </div>
@@ -1157,26 +1239,36 @@ function SongView({ song, href }: { song: Song; href: string }) {
         {!wide && more && setup && (
           <div className="setup-panel" ref={panelRef}>
             {setup}
+            {compact && (
+              <p className="setup-facts">
+                {allFacts.map((f, i) => (
+                  <span key={i}>{f}</span>
+                ))}
+              </p>
+            )}
           </div>
         )}
 
         <div className="facts-line">
-        {/* A phone: what doesn't fit on the line slides, or a tap opens it all. */}
-        <p
-          className={`facts sorted ${compact && factsOpen ? 'open' : ''}`}
-          onClick={compact ? (e) => !(e.target as Element).closest('button, a') && (factsOpen || e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 1) && setFactsOpen(!factsOpen) : undefined}
-        >
+        <p className={`facts sorted ${compact ? 'whole' : ''}`}>
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
           {dragging ? (
             <span className="drop-note">{DROP_WORDS}</span>
+          ) : compact ? (
+            phoneFacts.map((f, i) => (
+              <span key={i} className="fact">
+                {i > 0 && ' · '}
+                {f}
+              </span>
+            ))
           ) : (
             <span className="facts-main">
-              {facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>)}
+              {dotted(facts)}
               {statusShown && <StatusNote shown={statusShown} />}
             </span>
           )}
           {/* Last, after what you can act on: the first to go where the line is short. */}
-          {!dragging && difficulty && <span className="facts-least"> · {difficulty}</span>}
+          {!dragging && !compact && difficulty && <span className="facts-least"> · {difficulty}</span>}
         </p>
         {compact && strumRow && (
           <button
@@ -1213,7 +1305,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       {layout === 'focus' && !isTabSong ? (
         <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following && !intro} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing} jumps={jumps} compact={!!compact} onMoved={setMoved}>
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={following} jumps={jumps} compact={!!compact} onMoved={setMoved}>
           <Sheet
             sections={shownSheet.shown}
             display={display}
@@ -1234,16 +1326,16 @@ function SongView({ song, href }: { song: Song; href: string }) {
         </SheetWindow>
       )}
 
-      {/* A phone: the shapes sit by the player, near the hands. Playing: the chord now and the one after it, always in the same two places. */}
+      {/* A phone: the shapes sit by the player, near the hands. Following the song: the chord now and the one after it, always in the same two places. */}
       {compact && strumOpen && strumRow}
       {compact && shown.length > 0 && !isTabSong &&
-        (active ? (
+        (following && !pendingPlay ? (
           <div className="shapes now-soon" key="play" aria-label="Now and next">
             {ready && shapeButton(ready, 0.66, 'now')}
             {soon && shapeButton(soon, 0.66, 'next')}
           </div>
         ) : (
-          <div className="shapes" key="all" aria-label="Chord shapes" ref={shapesRow}>
+          <div className={`shapes ${byHand ? 'by-hand' : ''}`} key="all" aria-label="Chord shapes" ref={shapesRow}>
             {shown.map((c) => shapeButton(c, 0.66))}
           </div>
         ))}
@@ -1254,25 +1346,37 @@ function SongView({ song, href }: { song: Song; href: string }) {
         right={
           useRec ? (
             <>
-              <MixTag stems={rec.stems} />
+              <MixTag stems={rec.stems} onReal={() => set('synthGuitar', false)} />
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
-            <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+            <>
+              {compact === 'side' && synthNote}
+              <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+            </>
           )
         }
         timeline={timeline}
-        says={pendingPlay ? 'finding the recording…' : rec.says}
+        says={says}
         waiting={pendingPlay || rec.waiting}
-        section={isTabSong || counting || (intro && playing) ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
+        section={isTabSong || byHand || counting || (intro && playing) ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
         keys={
           isTabSong
             ? 'Space plays or pauses the tab.'
             : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song, or click the words or a heading to go there.${swipe !== 'off' ? ` Swipe sideways over the song or here to move ${swipe === 'notes' ? 'a chord at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`
         }
       >
-        {isTabSong ? (
-          <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
+        {byHand ? (
+          !says && (
+            <span className="hand-note">
+              <Hint text={shownState.statusHint} side="top" off={!shownState.statusHint}>
+                <span>{handWords(shownState, playing)}</span>
+              </Hint>
+              {playing ? <span className="hand-do">scroll along by hand</span> : shownState.offer === 'another-sheet' && anotherVersion}
+            </span>
+          )
+        ) : isTabSong ? (
+          <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : compact ? 'plays the tab' : 'plays the tab with a cursor'}</span>
         ) : (
           <span className="now">
             {/* Nothing sounds yet (the intro plays): the chord to have ready, dim. */}
@@ -1359,13 +1463,23 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
   const pointerAt = useRef(0);
   const live = useRef({ activeId, follow, playing, compact });
   live.current = { activeId, follow, playing, compact };
-  /** Bring the cued line about a third of the way down, its top edge on a line's edge. */
+  /** The line of the chord now. */
+  const cuedLine = () => {
+    const { activeId: id, follow: on } = live.current;
+    return !on || id === null ? null : (win.current?.querySelector(`[data-chord-id="${id}"]`)?.closest('.line, .chord-row') as HTMLElement | null);
+  };
+  /** Where the window rests for it: about a third of the way down, its top edge on a line's edge. */
+  const restFor = (el: HTMLElement, target: HTMLElement) => {
+    const above = lead.current?.offsetHeight ?? 0;
+    const line = target.offsetTop - above;
+    return snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above);
+  };
+  /** Bring the cued line there. */
   const place = useCallback((smooth: boolean) => {
     const el = win.current;
-    const { activeId: id, follow: on } = live.current;
-    if (!el || !on || id === null) return;
-    const target = el.querySelector(`[data-chord-id="${id}"]`)?.closest('.line, .chord-row') as HTMLElement | null;
-    if (!target) return;
+    const id = live.current.activeId;
+    const target = cuedLine();
+    if (!el || !target) return;
     // Just clicked (a word, a chord): if its line is already comfortably in view, leave the sheet
     // where it is, so the line stays under the pointer for the next click.
     if (smooth && performance.now() - pointerAt.current < 1200) {
@@ -1375,10 +1489,8 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
     // Waiting at the first chord: the page is at its top, whatever comes before that chord (a tab, notes).
     if (!live.current.playing && el.querySelector('[data-chord-id]')?.getAttribute('data-chord-id') === String(id))
       return el.scrollTo({ top: 0, behavior: smooth ? scrollBehavior() : 'auto' });
-    const above = lead.current?.offsetHeight ?? 0;
-    const line = target.offsetTop - above;
-    el.scrollTo({ top: snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above), behavior: smooth ? scrollBehavior() : 'auto' });
-  }, []);
+    el.scrollTo({ top: restFor(el, target), behavior: smooth ? scrollBehavior() : 'auto' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const jumped = useRef(jumps);
   useEffect(() => {
     // Somebody went somewhere: the words come along at once, whatever was scrolled a moment ago.
@@ -1396,10 +1508,25 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
   }, [activeId, follow, place, jumps]); // eslint-disable-line react-hooks/exhaustive-deps
   // Has the header's room been scrolled through (so folding it leaves no hole above the first line)?
   const moved = useRef(false);
+  /** How tall the header is over the one line it folds to, as last seen unfolded. */
+  const headerRoom = useRef(0);
+  // Play from the beginning, with the words still further down (at the end of the song): they're back at their
+  // top before anything is drawn, so the header stays, rather than folding away for the second a glide takes.
+  useLayoutEffect(() => {
+    const el = win.current;
+    const target = cuedLine();
+    if (!playing || !compact || !el || !target || !moved.current) return;
+    const top = restFor(el, target);
+    if (top >= headerRoom.current) return;
+    userAt.current = 0;
+    el.scrollTop = top;
+    onMoved((moved.current = false));
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const scrolled = () => {
     const el = win.current;
     if (!el || !compact) return;
-    const header = lead.current?.offsetHeight || el.offsetTop - 40;
+    if (!lead.current?.offsetHeight) headerRoom.current = el.offsetTop - 40;
+    const header = headerRoom.current;
     const now = el.scrollTop >= header - (moved.current ? 30 : 0);
     if (now !== moved.current) onMoved((moved.current = now));
   };

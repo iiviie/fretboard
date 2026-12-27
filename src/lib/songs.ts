@@ -136,6 +136,7 @@ async function json<T>(res: Response): Promise<T> {
 
 let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
 let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
+let jobsKnown = false;
 /** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */
 export function lastCatalog() {
   if (!catalogNow) {
@@ -144,6 +145,9 @@ export function lastCatalog() {
   }
   return catalogNow;
 }
+
+/** The requests as last answered this visit; null: not asked yet (the songs kept from an earlier visit say nothing of them). */
+export const lastJobs = (): JobView[] | null => (jobsKnown ? catalogNow?.jobs ?? null : null);
 /** The catalog (fetched once; `fresh` asks again, after a request finishes). */
 export function loadCatalog(fresh = false) {
   if (!catalogP || fresh) {
@@ -151,6 +155,7 @@ export function loadCatalog(fresh = false) {
     catalogP.then(
       (c) => {
         catalogNow = c;
+        jobsKnown = true;
         save('catalog', c.songs);
       },
       () => (catalogP = null),
@@ -340,6 +345,18 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
       return { ...NOTHING, plays: true, follows: true, beats: p.follow !== 'beats-unreliable', meta, status, statusHint: status ? 'A request for this song is being worked on; the page follows what was checked until it ends.' : p.why, recordingNote, recordingNotes, provenance: p.provenance, recordingWhy: p.recordingWhy ?? null };
     }
   }
+}
+
+/** The song has no recording to play here, and something can be done about it, or is being done, or is to be said (not to who chose the synth). */
+export const wantsRecording = (shown: Shown, sound: 'recording' | 'synth') => !shown.plays && (shown.pending || shown.offer === 'line-up' || shown.offer === 'add-recording' || (!!shown.status && sound === 'recording'));
+
+/**
+ * Nothing follows the recording that plays: why, in a word or two for a phone's player (where the chord
+ * would stand). While it's being lined up, how far that is; playing, "scroll along by hand" comes after it.
+ */
+export function handWords(shown: Shown, playing: boolean): string {
+  if (shown.pending) return playing || !shown.status ? 'not lined up yet' : shown.status;
+  return /^not checked/.test(shown.status ?? '') ? 'not checked' : 'not lined up';
 }
 
 /** The recording line's words for a play: whose upload, which cut, how in tune (each a word group of its own). */

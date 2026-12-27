@@ -7,14 +7,14 @@ import { loadCatalog, requestHref, type Shown } from '../lib/songs';
 import { isPageUrl, type Track } from '../lib/track';
 import { Hint } from './Controls';
 
-/** "not lined up with this recording · try another version", one line; the reason on a delayed hover. */
-export function StatusNote({ shown }: { shown: Shown }) {
+/** "not lined up with this recording · try another version", one line; the reason on a delayed hover. `first`: nothing stands before it. `brief`: in its short words, however long the line. */
+export function StatusNote({ shown, first = false, brief = false }: { shown: Shown; first?: boolean; brief?: boolean }) {
   // The facts line never wraps: when the full words don't fit on it, the short ones are said.
   const ref = useRef<HTMLSpanElement>(null);
   const [short, setShort] = useState(false);
   useLayoutEffect(() => {
     const line = ref.current?.closest('.facts') as HTMLElement | null;
-    if (!line || !shown.statusShort) return setShort(false);
+    if (!line || !shown.statusShort || brief) return setShort(brief);
     const fit = () => {
       const el = ref.current;
       if (!el) return;
@@ -37,7 +37,7 @@ export function StatusNote({ shown }: { shown: Shown }) {
       ro.disconnect();
       mo.disconnect();
     };
-  }, [shown.status, shown.statusShort]);
+  }, [shown.status, shown.statusShort, brief]);
   if (!shown.status) return null;
   const text = (
     <span ref={ref} className={`status-note ${shown.pending ? 'pulse' : ''}`}>
@@ -46,7 +46,7 @@ export function StatusNote({ shown }: { shown: Shown }) {
   );
   return (
     <>
-      {' · '}
+      {!first && ' · '}
       {shown.statusHint && shown.statusHint !== shown.status ? (
         <Hint text={shown.statusHint} side="bottom">
           {text}
@@ -55,6 +55,31 @@ export function StatusNote({ shown }: { shown: Shown }) {
         text
       )}
     </>
+  );
+}
+
+/**
+ * "synth · line it up": where the setup is folded away (a phone), its words for a song without a
+ * recording. What plays is the synth, and this is the way to the real record; asked for, how far it is.
+ */
+export function SynthNote({ shown, artist, title, links, onLineUp }: { shown: Shown; artist: string; title: string; links: { chordsUrl?: string; tabUrl?: string }; onLineUp: (links: { chordsUrl?: string; tabUrl?: string }) => void }) {
+  if (shown.status) return <StatusNote shown={shown} first />;
+  return (
+    <span className="synth-note">
+      <Hint text="There is no recording to play with this yet, so a built-in instrument plays what’s written." side="bottom">
+        <span>synth</span>
+      </Hint>
+      {' · '}
+      {shown.offer === 'line-up' ? (
+        <button className="text-btn" onClick={() => onLineUp(links)} aria-label="Line it up: find the real recording and have this page follow it (about 5 minutes)">
+          line it up
+        </button>
+      ) : (
+        <a className="link" href={requestHref({ artist, title, refresh: ['recording'], focus: 'audio' })}>
+          add a recording
+        </a>
+      )}
+    </span>
   );
 }
 

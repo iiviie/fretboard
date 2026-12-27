@@ -869,7 +869,14 @@ export default function RetunePage() {
         <span className="rt-key" aria-hidden="true">
           A
         </span>
-        <span className="rt-time rt-dim">{take ? `${mmss(Math.min(pos, duration))} / ${mmss(duration)}` : ''}</span>
+        <span className="rt-time rt-dim">
+          {take && (
+            <>
+              {mmss(Math.min(pos, duration))}
+              <span className="rt-total"> / {mmss(duration)}</span>
+            </>
+          )}
+        </span>
         <span className="rt-status">{status}</span>
       </section>
 
@@ -1008,15 +1015,22 @@ function Wave({
   }, [live, columns, draw]);
 
   const empty = !take && !live;
+  /** A finger on it may only be scrolling the page: it moves the playhead once it was a tap. */
+  const finger = useRef(false);
+  const seekTo = (e: React.MouseEvent) => {
+    if (!take || live || !duration) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    onSeek(((e.clientX - r.left) / r.width) * duration);
+  };
   return (
     <div
       ref={box}
       className={`rt-wave ${dragging ? 'drop' : ''} ${take && !live ? 'seekable' : ''}`}
       onPointerDown={(e) => {
-        if (!take || live || !duration) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        onSeek(((e.clientX - r.left) / r.width) * duration);
+        finger.current = e.pointerType === 'touch';
+        if (!finger.current) seekTo(e);
       }}
+      onClick={(e) => finger.current && seekTo(e)}
     >
       <canvas ref={canvas} aria-hidden="true" />
       {(dragging || empty) && <span className="rt-wave-note">{dragging ? 'drop to use this recording' : 'record a take, or drop an audio file anywhere here'}</span>}

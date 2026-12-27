@@ -99,14 +99,15 @@ export const typing = (t: EventTarget | null) =>
  * Is this key the page's own (Space plays, the arrows move through the song)? Not while something is
  * typed or a window is open over the page; and a control reached with Tab keeps its keys: Space presses
  * a button or switch, the arrows go through a choice or move a slider. (A control that was clicked has
- * let go of the keyboard by then: App.tsx.)
+ * let go of the keyboard by then: App.tsx.) A chord in the words is a place in the song, not a switch:
+ * Space plays from it, Enter goes to it.
  */
 export function pageKey(e: KeyboardEvent): boolean {
   // (Used already: a choice's arrows move the focus along before the page hears of them.)
   if (e.defaultPrevented || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false;
   const el = e.target as Element | null;
   if (!el?.matches?.(':focus-visible')) return true;
-  if (e.code === 'Space') return !el.closest('button, summary, [role="button"], [role="switch"], [role="radio"]');
+  if (e.code === 'Space') return !!el.closest('.sheet .ch') || !el.closest('button, summary, [role="button"], [role="switch"], [role="radio"]');
   return !(e.key?.startsWith('Arrow') && el.closest('[role="radiogroup"], [role="slider"], [role="menu"]'));
 }
 
@@ -172,7 +173,7 @@ export function useWholeRail(ref: RefObject<HTMLElement>, key: unknown, bottom?:
       const top = el.getBoundingClientRect().top - el.scrollTop;
       const room = el.clientHeight - SLACK;
       let cut = 0;
-      for (const r of el.querySelectorAll('.sgroup-head, .sgroup-rows > *, .setup-links')) {
+      for (const r of el.querySelectorAll('.sgroup-head, .sgroup-rows > *, .setup-links, .setup-facts')) {
         const rb = r.getBoundingClientRect().bottom - top;
         if (rb <= room && rb > cut) cut = rb;
       }

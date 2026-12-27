@@ -19,6 +19,9 @@ export interface ChordSheet {
  */
 export type ChordSheetState = 'waiting' | 'pending' | 'ready' | 'failed';
 
+/** The sheets had this visit: another part of the song shows its own from the start, while it's asked for again. */
+const known = new Map<string, ChordSheet>();
+
 /**
  * A tab's chord sheet on the same recording: the catalog song's checked sheet with the alignment
  * its build measured (/api/songs/<id>/play?view=chords), so the chord names and words over the
@@ -27,10 +30,10 @@ export type ChordSheetState = 'waiting' | 'pending' | 'ready' | 'failed';
  * `pending`: that isn't known yet.
  */
 export function useChordSheet(entry: CatalogEntry | null, following: boolean, pending = false): { sheet: ChordSheet | null; state: ChordSheetState } {
-  const [sheet, setSheet] = useState<ChordSheet | null>(null);
-  const [state, setState] = useState<ChordSheetState>('waiting');
   const id = entry?.id ?? null;
   const chords = entry?.views.find((v) => v.label === 'chords')?.href ?? null;
+  const [sheet, setSheet] = useState<ChordSheet | null>(() => (following && known.get(`${id}|${chords}`)) || null);
+  const [state, setState] = useState<ChordSheetState>(sheet ? 'ready' : 'waiting');
   const usable = !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords);
   useEffect(() => {
     if (!id || !chords || !usable) {
@@ -45,17 +48,26 @@ export function useChordSheet(entry: CatalogEntry | null, following: boolean, pe
       return;
     }
     const ctl = new AbortController();
-    setState('pending');
+    const had = known.get(`${id}|${chords}`);
+    if (had) setSheet(had);
+    setState(had ? 'ready' : 'pending');
     (async () => {
       const r = parseRoute(chords);
       if (r.name !== 'ug') throw new Error('no sheet');
       const [play, raw] = await Promise.all([playFor(id, 'chords', undefined, ctl.signal), fetchTab(r.url, ctl.signal)]);
       if (ctl.signal.aborted) return;
-      if (!play.sync || play.follow === 'none') return setState('failed');
+      if (!play.sync || play.follow === 'none') {
+        known.delete(`${id}|${chords}`);
+        setSheet(null);
+        return setState('failed');
+      }
       const song = songFromUG(raw);
-      setSheet({ song, sync: play.sync as ChordSync, sounding: song.capo + (play.displayTranspose ?? 0) });
+      const got = { song, sync: play.sync as ChordSync, sounding: song.capo + (play.displayTranspose ?? 0) };
+      const same = JSON.stringify(had) === JSON.stringify(got);
+      known.set(`${id}|${chords}`, same ? had! : got);
+      if (!same) setSheet(got);
       setState('ready');
-    })().catch(() => !ctl.signal.aborted && setState('failed'));
+    })().catch(() => !ctl.signal.aborted && !had && setState('failed'));
     return () => ctl.abort();
   }, [id, chords, usable, following, pending]); // eslint-disable-line react-hooks/exhaustive-deps
   return { sheet, state };

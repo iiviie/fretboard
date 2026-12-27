@@ -74,6 +74,15 @@ export function loopWraps(prev: { t: number; seeks: number } | null, t: number, 
   return !!prev && prev.seeks === seeks && prev.t < end && t >= end;
 }
 
+/** How far before its first note a loop turns back to, in seconds, so the note's attack is heard whole. */
+export const LOOP_LEAD = 0.05;
+
+/**
+ * `t` is in that hair before the loop's start (`from`): the page shows the loop's first beat already, not
+ * the last one of the bar before. (A little more than the lead: players land a few hundredths early.)
+ */
+export const inLoopTurn = (t: number, from: number) => t < from && t > from - LOOP_LEAD - 0.05;
+
 /**
  * The moment the words describe: during Play's lead-in (the second before the cue) the cued
  * moment, so the line shown is the same one paused and playing; the real time after it.

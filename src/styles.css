@@ -1025,7 +1025,8 @@ kbd {
 
 .sheet.goes .p .tl,
 .sheet.goes .line.lyric {
-  text-decoration: underline transparent;
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -1454,8 +1455,8 @@ kbd {
   min-width: 3px;
 }
 
-/* "loop 2 bars" in the player's row, while a loop is on. */
-.p-loop {
+/* "loop 2 bars" in the player's row, while a loop is on. Click: it stops. */
+.now .p-loop {
   color: var(--accent-text);
   font-size: 12.5px;
 }
@@ -1570,6 +1571,8 @@ kbd {
 }
 
 .player .now b {
+  /* (Whole, however little room there is: the beats give way, never the next chord drawn over it.) */
+  flex: none;
   font: 650 18px var(--sans);
   letter-spacing: -0.01em;
   min-width: 2.2ch;
@@ -1599,8 +1602,16 @@ kbd {
   color: var(--sub);
 }
 
+/* (It gives way before the tempo beside it does.) */
+.now-hint {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .p-section {
-  flex: 0 1 auto;
+  flex: 0 8 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1692,6 +1703,11 @@ kbd {
 /* The mix, when it isn't the whole recording: amber, it's a state worth noticing. Click: full. */
 .mix-tag {
   color: var(--accent-text);
+}
+
+/* ("synth guitar" is the longest of them: the speed's own word makes room.) */
+.p-right:has(.stand-in) .rate small {
+  display: none;
 }
 
 /* ---------- original recording ---------- */
@@ -1910,7 +1926,7 @@ kbd {
 
 /* Rows wait below: a soft fade over the last row's empty foot (under its rhythm), never its staff. */
 .screen .score-tab.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--foot, 8px)), transparent 100%);
 }
 
 /* The page layout's window ends on a whole row: the room left over is shared above the words
@@ -2193,6 +2209,11 @@ kbd {
 .tn .head {
   fill: var(--bg);
   stroke: var(--line-strong);
+}
+
+/* (Too near its neighbour for an edge: only the string is cleared behind the number, as on the page.) */
+.tn .head.bare {
+  stroke: none;
 }
 
 .tn .fret {
@@ -3008,6 +3029,7 @@ button.step-val {
 }
 
 .setup-panel .setup-links {
+  align-items: baseline;
   grid-column: 1 / -1;
   margin-top: 0;
   padding-top: 0;
@@ -4519,7 +4541,9 @@ button.step-val {
 
 /* Chosen, but not ready yet: a quiet underline says it will play once it is. */
 .rt-ab button.want {
-  text-decoration: underline dotted var(--sub-mark);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--sub-mark);
   text-underline-offset: 4px;
 }
 
@@ -4620,12 +4644,19 @@ button.step-val {
     column-gap: 10px;
   }
 
-  .rt-strings {
-    --rt-col: 48px;
+  /* The strings take the whole width: six columns that always fit, and arrows as wide as they can be. */
+  .rt-row > .rt-strings {
+    --rt-col: calc((100vw - 32px) / 6);
+    grid-column: 1 / -1;
+  }
+
+  .rt-row .rt-mini {
+    width: var(--rt-col);
   }
 
   .rt-mini .step {
-    width: 14px;
+    flex: 1;
+    width: auto;
   }
 
   .rt-mini .step-val {
@@ -4634,6 +4665,16 @@ button.step-val {
 
   .rt-key {
     display: none;
+  }
+
+  /* Closer together; a longer word at the row's end goes under it, never over the others. */
+  .rt-play {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+
+  .rt-play > * {
+    flex: none;
   }
 
   /* What went wrong (or "clipping") has a line of its own under the record row, its room always kept. */
@@ -4647,6 +4688,29 @@ button.step-val {
     flex: 1 1 100%;
     min-height: 18px;
     overflow: visible;
+  }
+}
+
+/* A take and its heading are always in sight: a window too short for them scrolls the page. */
+.page.retune > .rt-takes {
+  min-height: 56px;
+}
+
+/* (Each take says its own length.) */
+@media (max-width: 380px) {
+  .rt-total {
+    display: none;
+  }
+}
+
+/* A phone: the page scrolls, and all of the takes are on it (a list with a line's height can't be scrolled by a finger). */
+@media (max-height: 500px), (max-width: 560px) {
+  .page.retune {
+    height: auto;
+  }
+
+  .page.retune > .rt-takes {
+    flex: none;
   }
 }
 
@@ -4854,8 +4918,12 @@ button.step-val {
 
 /* ---------- the tab page on a phone: the strings and the play button are the page ---------- */
 
-/* (The facts lie under the open settings: none of them shows past their rounded corner.) */
-.screen.score .setup-panel ~ .facts-row {
+/* (The facts lie under the open settings: none of them shows past their rounded corner. On a phone the
+   tab and its words do too: they step out of sight, as on the chords page.) */
+.screen.score .setup-panel ~ .facts-row,
+.screen.score.adjusting .stage,
+.screen.score.adjusting .score-tab,
+.screen.score.adjusting .lyrics-view {
   visibility: hidden;
 }
 
@@ -4882,6 +4950,16 @@ button.step-val {
 @media (max-width: 640px) {
   .screen.score .now .bar-no {
     line-height: 26px;
+  }
+
+  /* The loop's tag stops it: a thumb's height, in a row that shows one line of what it holds. */
+  .screen.score .now.busy {
+    height: 44px;
+  }
+
+  .screen.score .now.busy > * {
+    height: 44px;
+    line-height: 44px;
   }
 
   .screen.score .now.busy .bar-no small {
@@ -4974,15 +5052,97 @@ button.step-val {
     min-width: 0;
   }
 
+  .screen.score .now .p-loop {
+    height: 44px;
+  }
+
   .screen.score .now .facts {
     margin: 0;
     font-size: 12px;
-    /* What doesn't fit slides, as upright. */
+  }
+}
+
+/* The tab's facts on a phone: one line of whole ones. The least of them (.facts-least) goes first, onto a
+   second line, which isn't shown; what's still too long for the line slides under a finger. */
+@media (max-width: 640px), (max-height: 500px) {
+  .screen.score .facts {
+    display: flex;
+    flex-wrap: wrap;
+    height: 1.5em;
+    overflow: hidden;
+    padding-right: 0;
+    mask-image: none;
+  }
+
+  .screen.score .facts > * {
+    max-width: 100%;
+  }
+
+  .screen.score :is(.facts-main, .drop-note) {
     overflow-x: auto;
-    text-overflow: clip;
     scrollbar-width: none;
-    padding-right: 14px;
+  }
+
+  .screen.score .facts-main.more {
     mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+
+  .screen.score .facts-least {
+    white-space: pre;
+  }
+
+  /* A word to tap in it ("try again", "line it up"): the line reaches down for a thumb, over the first pixels
+     of the tab, which only the word itself takes from it. */
+  .screen.score .facts:has(.text-btn, .link) {
+    position: relative;
+    z-index: 1;
+    height: 40px;
+    margin-bottom: -22px;
+    pointer-events: none;
+  }
+
+  .screen.score .facts:has(.text-btn, .link) > * {
+    height: 40px;
+  }
+
+  .screen.score .facts :is(.text-btn, .link, .hint-anchor) {
+    pointer-events: auto;
+  }
+
+  .screen.score .facts :is(.text-btn, .link)::after {
+    inset: -13px 0 -20px;
+  }
+}
+
+/* …in the player's row, which is as tall as a thumb already; what a site answered takes two lines where one is too short. */
+@media (max-height: 500px) {
+  .screen.score .now .facts:has(.text-btn, .link) {
+    height: 44px;
+    margin: 0;
+    line-height: 44px;
+  }
+
+  .screen.score .now .facts:has(.text-btn, .link) > * {
+    height: 44px;
+  }
+
+  .screen.score .now .facts > .drop-note {
+    display: flow-root;
+    height: auto;
+    margin: auto 0;
+    line-height: 1.35;
+    white-space: normal;
+    text-wrap: balance;
+    overflow: visible;
+  }
+
+  .screen.score .now .facts .drop-note .text-btn::after {
+    inset: -13px 0;
+  }
+
+  /* (Its line is a thumb tall.) */
+  .screen.score .now .facts-main :is(.text-btn, .link)::after {
+    inset: 0;
   }
 }
 
@@ -5126,6 +5286,16 @@ button.step-val {
 
   .view-more .select option {
     -webkit-text-fill-color: initial;
+  }
+
+  /* A tap counts as a keyboard's focus on a select: the word lights up, without a box round it. */
+  .view-more .select:focus-visible {
+    outline: none;
+  }
+
+  .view-more:focus-within .more-word {
+    color: var(--text);
+    opacity: 1;
   }
 
   .row-views .view-more .select {
@@ -5350,6 +5520,43 @@ button.step-val {
   color: var(--sub);
 }
 
+/* "synth · line it up" in a sideways phone's player, before the tempo. */
+.p-right:has(.synth-note, .status-note) {
+  min-width: 0;
+}
+
+.p-right > :is(.synth-note, .status-note, .hint-anchor:has(.status-note)) {
+  min-width: 0;
+  margin-right: 8px;
+  color: var(--sub);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.p-right .status-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.synth-note :is(.text-btn, .link) {
+  position: relative;
+  font: inherit;
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .synth-note :is(.text-btn, .link)::after {
+    content: '';
+    position: absolute;
+    inset: -13px -10px;
+  }
+}
+
 /* "try again" in the facts line: a thumb's height, the words as they are. */
 @media (pointer: coarse) {
   .facts .text-btn {
@@ -5424,7 +5631,10 @@ button.step-val {
 }
 
 .song-head.phone .views a {
-  text-decoration: underline 1.5px transparent;
+  /* (Longhands: Safari knows no thickness in the short form, and drew no line at all.) */
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: transparent;
   text-underline-offset: 7px;
 }
 
@@ -5452,6 +5662,26 @@ button.step-val {
   padding: 0 7px;
   margin-right: -7px;
   text-align: right;
+}
+
+/* (The narrowest phones: "full tab" stays on one line.) */
+@media (max-width: 350px) {
+  .song-head.phone {
+    column-gap: 4px;
+  }
+
+  .song-head.phone .views {
+    margin-left: -5px;
+  }
+
+  .song-head.phone :is(.views a, .view-more) {
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+
+  .song-head.phone .view-more .chev {
+    right: 4px;
+  }
 }
 
 /* Folded to one line: the whole name opens the rest, a small chevron says so. */
@@ -5554,30 +5784,44 @@ button.step-val {
   gap: 12px;
 }
 
-/* (To touch, the line reaches down over the song's first few pixels.) */
+/* A phone's facts are each whole or not there: what has no room wraps onto a second line, which isn't shown.
+   (To touch, the line reaches down over the song's first few pixels.) */
+.screen .facts.whole {
+  display: flex;
+  flex-wrap: wrap;
+  height: 38px;
+  padding-right: 0;
+  overflow: hidden;
+  line-height: 30px;
+  mask-image: none;
+}
+
+.fact {
+  height: 38px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
 .compact .facts-line .facts {
   flex: 1;
   margin: 0 0 -8px;
-  padding-bottom: 8px;
-  line-height: 30px;
 }
 
 .compact .easier::after {
   inset: -9px 0 -12px;
 }
 
-/* Tapped: all of it, on as many lines as it takes. */
-.screen.compact .facts-line .facts.open {
-  margin: 0;
-  padding: 5px 0;
-  line-height: 20px;
-  white-space: normal;
-  overflow: visible;
-  mask-image: none;
-}
-
-.compact .facts-line:has(.facts.open) {
-  align-items: flex-start;
+/* All of them, under the settings. */
+.setup-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin: 2px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 24px;
 }
 
 .compact .facts b {
@@ -5608,7 +5852,8 @@ button.step-val {
 /* An easier capo, beside the one you have: a tap uses it. */
 .easier {
   color: var(--accent-text);
-  text-decoration: underline 1px;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 
@@ -5814,4 +6059,62 @@ button.step-val {
 
 .compact.side .shapes.now-soon {
   overflow: hidden;
+}
+
+/* A song nothing follows: the player says so in the chord's place. Upright, what can be done stands on a line
+   of its own under it; to touch, all of it opens the list of versions. */
+.hand-note {
+  position: relative;
+  display: block;
+  color: var(--sub);
+  font-size: 12.5px;
+  line-height: 17px;
+  text-wrap: balance;
+}
+
+.hand-do {
+  display: block;
+  white-space: nowrap;
+}
+
+.hand-do.go {
+  color: var(--text);
+}
+
+.hand-do .select {
+  position: absolute;
+  inset: -6px -10px;
+  width: calc(100% + 20px);
+  max-width: none;
+  height: calc(100% + 12px);
+  /* (An iPhone zooms into a smaller one.) */
+  font-size: 16px;
+  opacity: 0;
+}
+
+.hand-do:has(:focus-visible) > span {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.compact.side .hand-do {
+  display: inline;
+}
+
+.compact.side .hand-do::before {
+  content: ' · ';
+  color: var(--sub);
+}
+
+.compact.side .hand-do .select {
+  inset: -14px -10px;
+  height: calc(100% + 28px);
+}
+
+/* …and on its side its shapes stand in two columns: all in sight, as nothing brings the next one up. */
+.compact.side .shapes.by-hand {
+  flex-flow: row wrap;
+  align-content: flex-start;
+  gap: 0;
+  width: 140px;
 }
