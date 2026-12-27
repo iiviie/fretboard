@@ -5776,6 +5776,19 @@ button.step-val {
   height: auto;
 }
 
+/* Focus: too low for the line gone by; the line being sung stands first. */
+.compact.side .focus-lines .sec.past {
+  display: none;
+}
+
+.compact.side .focus-lines .sheet {
+  font-size: calc(20px * var(--fs));
+}
+
+.compact.side .focus-lines .ch {
+  font-size: calc(15px * var(--fs));
+}
+
 /* As many whole shapes as there's height for; the rest scroll. */
 .compact.side .shapes {
   flex-direction: column;
