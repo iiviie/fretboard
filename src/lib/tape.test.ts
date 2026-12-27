@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { soundingMidi, type ScoreEvent } from './flat';
-import { bendText, fretText, median, pageGap, pageShape, PAGE_GAP, PAGE_WORDS, TAPE_PX, TAPE_ROW, tapeEvents, tapeShape, tapeSpeed, tightSpeed } from './scoreLayout';
+import { bendText, fretText, median, nearestNote, pageGap, pageShape, PAGE_GAP, PAGE_WORDS, TAPE_PX, TAPE_ROW, tapeEvents, tapeShape, tapeSpeed, tightSpeed } from './scoreLayout';
 import { scoreFromSongsterr } from './songsterr';
 import { notesSyncRequest } from './track';
 
@@ -152,5 +152,23 @@ describe('the page layout keeps two rows in sight', () => {
     const p = pageShape({ ...o, room: 192 });
     expect(p.shape.height).toBe(168);
     expect(used(p, 192, 1)).toBeLessThanOrEqual(192);
+  });
+});
+
+describe('a thumb’s tap', () => {
+  // A fast run: 8 px from note to note, each on the string above, 36 px apart.
+  const run = [0, 1, 2, 3].map((k) => ev(k / 10, [{ string: k, fret: 5 }]));
+  const notes = tapeEvents(std, run, [0, 0.1, 0.2, 0.3], 80, 12.5, true);
+  const tap = (x: number, at: number) => nearestNote(notes, x / 80, at, 80, 36);
+
+  it('goes to the number under it, not to the one on the next string a moment later', () => {
+    expect(tap(8, 1)).toBe(1);
+    expect(tap(8 + 7, 1.3)).toBe(1);
+    expect(tap(24 - 7, 2.8)).toBe(3);
+  });
+  it('goes nowhere when no number is near, and never to a tied one', () => {
+    expect(tap(24 + 30, 3)).toBe(null);
+    const held = tapeEvents(std, [ev(0, [{ fret: 5 }]), ev(1, [{ fret: 5, tied: true }])], [0, 1], 80, 12.5, true);
+    expect(nearestNote(held, 1, 0, 80, 36)).toBe(null);
   });
 });

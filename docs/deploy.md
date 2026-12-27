@@ -35,6 +35,9 @@ Why this shape:
 - **Bots:** every `/api/*` call (except the ones listed below) needs a signed "human" cookie that
   a Turnstile check sets once per browser session. Requests and uploads are also limited per
   session per day, and the whole queue has a cap.
+- **Videos are the exception to all of this**: they are read on Cloudflare itself, in a container, which needs
+  Workers Paid. That is a second config, `wrangler.video.jsonc`; without it nothing here changes. See "Tabs
+  from videos" below.
 
 ## Cloudflare resources
 
@@ -45,7 +48,7 @@ Why this shape:
 | Worker | `fretboard`, custom domain `fretboard.iiviie.dev` |
 | D1 | `fretboard`, `755aa891-2a8c-4fd9-bbad-c8452f57ef66`, binding `DB` |
 | R2 | `fretboard-media`, binding `MEDIA`, public custom domain `fretboard-media.iiviie.dev` (every key in it is public) |
-| R2 | `fretboard-uploads`, binding `UPLOADS`, private (no public access): uploads only |
+| R2 | `fretboard-uploads`, binding `UPLOADS`, private (no public access): `uploads/` audio, `videos/` videos while they wait, `tabs/` the tabs read from them |
 | Turnstile | widget `fretboard`, site key `0x4AAAAAAGNXunyIyYh0ABJn` (managed) |
 
 Worker vars: `MEDIA_BASE=https://fretboard-media.iiviie.dev`, `APP_ORIGIN=https://fretboard.iiviie.dev`,
@@ -57,7 +60,7 @@ Audio uploads are off unless the var `ALLOW_UPLOADS=on` is set: an upload is a s
 runner opens with ffmpeg, so they stay off while the runner is a personal machine. When off, /api/me says
 `uploads: false`, the request page offers links only, and both upload and request routes refuse a file.
 
-## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql)
+## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql, 0003_videos.sql)
 
 ```sql
 songs   (id TEXT PK, entry TEXT, detail TEXT, track_id TEXT, updated_at INTEGER)
@@ -66,10 +69,18 @@ tracks  (id TEXT PK, info TEXT, audio_key TEXT, multi_key TEXT, updated_at INTEG
 jobs    (id TEXT PK, kind TEXT, target TEXT, state TEXT, sid TEXT, uid TEXT, request TEXT,
          request_key TEXT, view TEXT, created_at INTEGER, started_at INTEGER, ended_at INTEGER,
          lease_until INTEGER, attempts INTEGER DEFAULT 0, dismissed_at INTEGER)
-         -- kind: request (target = song id) | stems (target = track id); state: queued|running|done|failed
+         -- kind: request (target = song id) | stems (target = track id) | video (target = videos.id);
+         -- state: queued|running|done|failed. Videos wait in a line of their own: they never count in a
+         -- song's place or cap, nor songs in theirs
 users   (id TEXT PK, google_sub TEXT UNIQUE, email TEXT, name TEXT, picture TEXT, created_at INTEGER, last_seen INTEGER)
 uploads (token TEXT PK, sid TEXT, name TEXT, bytes INTEGER, created_at INTEGER, gone_at INTEGER)
          -- gone_at: the file was removed (used by the runner, or a day unused); the row stays 14 days
+videos  (id TEXT PK, token TEXT UNIQUE, job TEXT UNIQUE, sid, uid, addr, name, seconds, alone, bytes, created_at,
+         gone_at, deleted_at, reader, wall_sec, cpu_sec, gb_sec, disk_gb_sec, tab_bytes)
+         -- a video's file is never in `uploads`, so its token is no audio upload, nor the other way round;
+         -- addr: a keyed hash of the address and the day, never the address, and gone after two days;
+         -- id: the first half of the SHA-256 of the key the page made (docs/video-tabs.md), else random
+usage   (month TEXT PK, cpu_sec, gb_sec, disk_gb_sec, jobs)   -- what containers used, by calendar month (UTC)
 ```
 
 `entry` is `entryOf(recipe, report)`; `detail` is `detailOf(recipe, report)` (no `job`, no `checks`:
@@ -79,7 +90,8 @@ the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `p
 ## Public API (same paths and shapes the local dev server answers)
 
 Session (no human cookie needed):
-- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, turnstileSiteKey }`.
+- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, turnstileSiteKey }`
+  (`videos`: docs/video-tabs.md).
   Always 200 (the page reads a 404 as an older local server). The local dev server answers
   `{ human: true, user: null, admin: true, loginEnabled: false, turnstileSiteKey: null }`.
 - `POST /api/session` `{ token }` → Turnstile siteverify (`remoteip` from `CF-Connecting-IP`) → sets
@@ -164,6 +176,7 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   lacks the song's bass or ukulele), then the most voted chord sheets and the tab while no Songsterr
   tempo settles it. 400 without both
   names or with one over 200 characters.
+- `/api/videos*` → docs/video-tabs.md.
 - `/api/mix/*` → 410 `{ error: 'mixes are made in your browser now' }`. Unknown `/api/*` → 404 JSON.
 
 jobView = the stored `view` (the local `Job` minus `pid` and `request`, with the row's `state`,
@@ -181,9 +194,11 @@ try again` (logged, never shown).
 
 ## Runner API (`Authorization: Bearer RUNNER_TOKEN`)
 
-Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refused (401).
+Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refused (401). A container that reads
+videos has a pass instead, signed with `RUNNER_TOKEN` and good for 12 hours: it opens `claim`, `progress`, `finish`
+and `uploads` for the videos it claimed, and nothing of the catalog (worker/guard.ts).
 
-- `POST /api/runner/claim` → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
+- `POST /api/runner/claim[?kinds=request,stems,video]` (without `kinds`: songs only, `request` and `stems`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
   One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
   lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
   claimed a 4th time is failed instead (`it was tried three times and couldn’t finish · ask for it
@@ -214,6 +229,8 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
 A daily cron (`17 3 * * *`) deletes finished jobs (dismissed ones included) that ended more than 14
 days ago; removes an upload's file once it has waited a day unused (unless a queued or running request
 still names it) and sets its `gone_at`; and deletes upload rows (and any file left) after 14 days.
+The same cron removes the address hashes of videos older than two days, ends a video nobody read within a day, removes any video file left in the bucket for two days, tabs
+after 180 days and the rows of failed or removed videos after 14 (worker/videos.ts, `sweepVideos`).
 
 ### Trying it locally (`wrangler dev`)
 
@@ -232,11 +249,54 @@ npm run build && npx wrangler d1 migrations apply fretboard --local && npx wrang
 ## Commands
 
 ```
-npm run cf:migrate        # apply D1 migrations (remote)
+npm run cf:migrate        # apply D1 migrations (remote); before the deploy that needs them
 npm run cf:deploy         # build the app and deploy the Worker + assets
+npm run cf:deploy:video   # the same with the container that reads videos (Workers Paid; see below)
 npm run runner            # process the queue on this machine (Ctrl-C to stop)
 npm run runner -- publish --all   # upload every catalog song in data/songs
 ```
+
+## Tabs from videos (Workers Paid)
+
+`wrangler.video.jsonc` is `wrangler.jsonc` plus the container, the Durable Object `VideoReader` that starts it
+(worker/reader.ts), a cron every 5 minutes and the vars that switch it on; `worker/config.test.ts` fails when the
+two differ in anything else. On the free plan a deploy with `containers` fails, so the usual config has none of it.
+
+Once the account is on Workers Paid:
+
+```
+npm run cf:migrate                                       # 0003_videos.sql
+docker build --platform linux/amd64 -t video-reader:1 <the reader's folder>
+npx wrangler containers push video-reader:1              # to registry.cloudflare.com/<account>/video-reader
+docker image inspect --format '{{join .RepoDigests "\n"}}' registry.cloudflare.com/6608a96807afc7d585dc4e86c4b84449/video-reader:1
+# put that @sha256:… into wrangler.video.jsonc (containers → images → reader; the zeros there never deploy)
+npx wrangler deploy --dry-run -c wrangler.video.jsonc
+npm run cf:deploy:video
+```
+
+From then on every deploy is `cf:deploy:video`: the plain one would take the container's binding and the switch
+away, or be refused because the config doesn't name a Durable Object that exists. To stop videos, set `ALLOW_VIDEOS` to `off` there and deploy: nothing is taken, no
+container is started, and what waits is told so within a day.
+
+- **When it runs.** A sent video wakes as many `VideoReader` objects as there are videos, up to `VIDEO_READERS` (2:
+  each reads one at a time, two cost the same as one). Each starts its container, looks at it once a minute, and
+  adds the whole time it ran to the month. The container leaves by itself after 20 s without work.
+- **When it dies.** Its video goes back in the line at once (its lease needn't run out), behind those already waiting,
+  and a container is started again: at once after a good run; after a minute when it died on a video (that one has two
+  tries, and the others mustn't wait for what it did); after 1, 2, 4 … 60 minutes when it never took one, so a broken
+  image can't run up a bill. One that says nothing for a whole lease (10 min), keeps one video for over 15 minutes, or stays with
+  nothing to do for 3, is stopped. The cron finds a video nobody is reading. Should the object itself vanish,
+  Cloudflare stops the container after 5 minutes.
+- **Vars** (all optional but the first; defaults in worker/videoLimits.ts): `ALLOW_VIDEOS`, `VIDEO_BUDGET_USD`,
+  `VIDEO_READERS`, `READER_VCPU` / `READER_MEM_MIB` / `READER_DISK_MB` (4 / 8192 / 10000: memory and disk are billed
+  for all the time it runs, CPU as it is used), `VIDEO_MAX_MB`, `VIDEO_MAX_SEC`, `VIDEOS_PER_DAY`,
+  `VIDEOS_PER_DAY_ADDRESS`, `VIDEOS_PER_DAY_ALL`.
+- **Trying it locally** without a container: `npx wrangler dev -c wrangler.video.jsonc --enable-containers=false`, and a
+  reader started by hand with `FRETBOARD_API=http://localhost:8787` and the runner's token from `.dev.vars`.
+- **Open:** the container can reach all of the Internet, because it has to reach the Worker. Cloudflare can shut
+  everything else (`enableInternet: false` with an outbound intercept for the Worker's host), which would also keep
+  the pass out of the container. Worth doing once it can be tried on the paid plan. The `durable_object` scheduling
+  policy is a public beta (the older one is deprecated).
 
 ## Runner (server/cloud/, scripts/runner.ts)
 

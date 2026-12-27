@@ -2,14 +2,15 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { CatalogEntry } from '../lib/songs';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
-import { audio, strum } from '../lib/audio';
+import { audio, hushStrings, strum } from '../lib/audio';
+import { leaveFloor, takeFloor } from '../lib/floor';
 import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
 import { PlayAlong } from '../lib/practice';
-import { hrefFor } from '../lib/routes';
+import { hrefFor, samePage } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
 import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
-import { chordPlayFrom, Scrub } from '../lib/cue';
+import { chordPlayFrom, END_SLACK, handChords, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
@@ -17,10 +18,10 @@ import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } 
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
-import { dockTop, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
-import { useFrames, useRecording, useSongSync } from './recording';
+import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
 import { tempoHint, type Related } from '../lib/related';
@@ -28,7 +29,7 @@ import { songViews, type ViewSet } from '../lib/songViews';
 import { useRelated } from './useRelated';
 import Sheet from './Sheet';
 import SongHeader from './SongHeader';
-import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
+import { SwipeRow, useFinger, useSwipe, useSwipeMode, type SwipeHandlers } from './swipe';
 
 type Source = { kind: 'demo'; id: string } | { kind: 'ug'; url: string };
 
@@ -57,8 +58,13 @@ function useSong(source: Source) {
       .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
   }, [source.kind === 'demo' ? source.id : source.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Coming from another view of the song, it plays on meanwhile; not if this one can't be opened.
+  useEffect(() => void (error && stopHeld()), [error]);
   return { song, error, loading };
 }
+
+/** What a sideways swipe on the chords page is for: the words, and the player under them. */
+const SWIPED = '.sheet-window, .focus, .player';
 
 /** The classes that lay a song screen out: which rails show, and how wide they are. */
 export function screenClass(rails: Rails, setupOpen: boolean, chordRail: boolean) {
@@ -130,6 +136,9 @@ function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Rel
     current: { href, label: viewLabel(song.type) },
   });
 }
+
+/** The chord each sheet was left at this visit (by song id): it opens there again. */
+const leftAt = new Map<string, number>();
 
 const noop = () => {};
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
@@ -231,40 +240,52 @@ function SongView({ song, href }: { song: Song; href: string }) {
     () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(transposeKey(song.key, song.capo)) : undefined }),
     [href, song, title, artist],
   );
+  const [synthPlaying, setSynthPlaying] = useState(false);
   // The recording plays (the default when there is one); the page follows it only when it was lined up and checked.
-  const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
+  // One that arrives while the synth plays waits until that's paused: nothing is cut off by a request ending.
+  const useRec = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track && !synthPlaying;
   // The recording's rows (the mixer) stay put while another version lines up with the same
   // recording, rather than flipping to the synth's rows and back.
   const recRows = useRec || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
   // Not known yet whether there is a recording: the mixer's row is the likely one, keep its place.
-  const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
-  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
+  const recPending = prefs.sound === 'recording' && synced.state.kind === 'loading' && !synced.track;
   const sync = synced.sync;
+  // The page's own synth guitar plays instead of the recording's (which is silenced in the speakers only: the mix stays as it is).
+  const synthGuitar = useRec && !!sync && !!prefs.synthGuitar && !isTabSong;
+  const viewHrefs = useRef<string[]>([]);
+  viewHrefs.current = [href, ...views.main, ...views.more].map((v) => (typeof v === 'string' ? v : v.href)).concat(song.source.kind === 'ug' ? song.source.versions.map((v) => hrefFor.ug(v.url)) : []);
+  const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null, {
+    muted: synthGuitar ? 'guitar' : null,
+    stays: (hash) => viewHrefs.current.some((v) => samePage(v, hash)),
+    looking: prefs.sound === 'recording' && synced.state.kind === 'loading',
+  });
   /** The recording plays but nothing follows it (not lined up): the sheet is read by hand. */
   const free = useRec && !sync;
   const phase = useMemo(() => (sync ? downbeatPhase(sync.beats, sync.changes, song.beatsPerBar) : 0), [sync, song.beatsPerBar]);
 
   /* ---------- what is playing now (from the recording or the synth) ---------- */
-  const [synthPlaying, setSynthPlaying] = useState(false);
   const [playIdx, setPlayIdx] = useState<number | null>(null);
-  const [startIdx, setStartIdx] = useState(0);
-  // A moment of the recording cued by time (the timeline, a lyric, a swipe in seconds, a pause):
-  // Play starts there, even where no chord is sounding. A chord jump clears it.
-  const [timeCue, setTimeCue] = useState<number | null>(null);
+  const [startIdx, setStartIdx] = useState(() => leftAt.get(song.id) ?? 0);
+  // A moment of the recording cued by time (the timeline, a lyric, a swipe in seconds, a pause; a fresh
+  // page is at 0:00, intro and all): Play starts there, even where no chord is sounding. A chord jump clears it.
+  const [timeCue, setTimeCue] = useState<number | null>(() => (leftAt.has(song.id) ? null : 0));
+  const playIdxRef = useRef(playIdx);
+  playIdxRef.current = playIdx;
   const [slot, setSlot] = useState<number | null>(null);
   const [beat, setBeat] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
   const engine = useRef<PlayAlong | null>(null);
   const seqNotes = useRef<{ notes: number[] }[]>([]);
-  /** True while "record" is selected and still loading: never silently launch the synth. */
-  const recordLoading = prefs.sound === 'recording' && !useRec && !free && synced.status !== 'none';
+  /** Whether there is a recording is still being looked up: Play waits for the answer (a request can take minutes, and the synth plays meanwhile). */
+  const recordLoading = prefs.sound === 'recording' && !useRec && !synthPlaying && synced.state.kind === 'loading';
   const [pendingPlay, setPendingPlay] = useState(false);
   const pendingPlayRef = useRef(false);
   const armPendingPlay = useCallback((on: boolean) => {
     pendingPlayRef.current = on;
     setPendingPlay(on);
   }, []);
-  const playing = useRec || free ? rec.playing : recordLoading ? pendingPlay : synthPlaying;
+  // (While it's looked up, the song may be playing on from the view before this one.)
+  const playing = useRec ? rec.playing : recordLoading ? pendingPlay || rec.playing : synthPlaying;
   // What the sheet's cursor treats as playing: the recording moves it only when it follows.
   const following = free ? false : playing;
 
@@ -299,18 +320,27 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   const stopSynth = useCallback(() => {
     scrub.cancel();
+    if (engine.current?.playing) {
+      hushStrings();
+      // Paused, the cue is the chord it was on.
+      if (playIdxRef.current !== null) setStartIdx(playIdxRef.current);
+      setTimeCue(null);
+    }
     engine.current?.stop();
     setSynthPlaying(false);
     setSlot(null);
     setBeat(null);
     setCounting(false);
+    leaveFloor(stopSynthRef.current);
   }, []);
+  const stopSynthRef = useRef(stopSynth);
 
   const startSynth = useCallback(
     (from: number, countIn = true) => {
       audio();
       scrub.cancel();
       engine.current?.stop();
+      takeFloor(stopSynthRef.current, true);
       const e = new PlayAlong(() => seqNotes.current, { ...opts }, {
         onChord: (i) => {
           setCounting(i < 0);
@@ -342,34 +372,67 @@ function SongView({ song, href }: { song: Song; href: string }) {
     () => () => {
       scrub.cancel();
       engine.current?.stop();
+      leaveFloor(stopSynthRef.current);
     },
     [scrub],
   );
-  // Switching between recording and synth stops the previous mode without interrupting free -> synced.
-  const recMode = useRec || free;
+  // "play: synth" chosen: the recording stops, and the chord it was on is the cue.
+  const recWas = useRef(useRec);
   useEffect(() => {
-    if (recMode) stopSynth();
-    else rec.pause();
-  }, [recMode]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (prefs.sound === 'synth' || synced.status === 'none') armPendingPlay(false);
-  }, [prefs.sound, synced.status, armPendingPlay]);
-
-  // Synth guitar over backing: mutes the recording's guitar stem and strums the exact chords on
-  // screen locked to rec.now() so you hear the sheet's chords in pitch with the real band.
-  const synthGuitarOn = useRec && !!sync && rec.stems.active && !!prefs.synthGuitar && !isTabSong;
-  const prevGuitarOn = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!rec.stems.active) return;
-    if (synthGuitarOn) {
-      if (prevGuitarOn.current === null) prevGuitarOn.current = rec.stems.mix.on.guitar;
-      if (rec.stems.mix.on.guitar) rec.stems.toggle('guitar');
-    } else if (prevGuitarOn.current !== null) {
-      if (prevGuitarOn.current && !rec.stems.mix.on.guitar) rec.stems.toggle('guitar');
-      prevGuitarOn.current = null;
+    if (recWas.current && !useRec) {
+      rec.pause();
+      if (playIdxRef.current !== null) {
+        setStartIdx(playIdxRef.current);
+        setTimeCue(null);
+      }
     }
-  }, [synthGuitarOn, rec.stems.active]); // eslint-disable-line react-hooks/exhaustive-deps
+    recWas.current = useRec;
+  }, [useRec]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Paused by something else than this page's button (a call, the lock screen, headphones pulled out) the
+  // cue is right there too; at the end of the recording, Play starts over.
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    const stopped = wasPlaying.current && !rec.playing;
+    wasPlaying.current = rec.playing;
+    if (!stopped || !useRec || !sync || timeCueRef.current !== null) return;
+    const t = rec.now();
+    const over = rec.duration > 0 && t >= rec.duration - END_SLACK;
+    if (!over && playIdxRef.current !== null) setStartIdx(playIdxRef.current);
+    setTimeCue(over ? 0 : t);
+  }, [rec.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setSound = (k: Prefs['sound']) => {
+    if (k === 'recording') stopSynth();
+    set('sound', k);
+  };
+
+  // The sheet opens where the song was left this visit (or where another view of it is now). After
+  // that a chord that was cued without the recording (the synth's, or while it loaded) takes it there.
+  const opened = useRef(false);
+  const timeCueRef = useRef(timeCue);
+  timeCueRef.current = timeCue;
+  useEffect(() => {
+    if (!useRec || !sync || !rec.ready) return;
+    const at = rec.place();
+    if (at !== null && !opened.current) {
+      const i = indexAt(sync.changes, at);
+      setStartIdx(Math.max(0, i));
+      setPlayIdx(i >= 0 ? i : null);
+      setTimeCue(rec.playing ? null : at);
+    } else if (!rec.playing && timeCueRef.current === null) {
+      const t = changeAt(startIdxRef.current);
+      if (t !== null) rec.seek(t + 0.005);
+      setJumps((n) => n + 1);
+    }
+    opened.current = true;
+  }, [useRec, sync, rec.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startIdxRef = useRef(startIdx);
+  startIdxRef.current = startIdx;
+  const left = synthPlaying ? (playIdx ?? startIdx) : startIdx;
+  useEffect(() => void (left > 0 ? leftAt.set(song.id, left) : leftAt.delete(song.id)), [song.id, left]);
+
+  // Synth guitar over backing: strums the exact chords on screen locked to rec.now(), so you hear the
+  // sheet's chords in pitch with the real band (once the recording's own guitar can be silenced).
+  const synthGuitarOn = synthGuitar && rec.stems.active && !rec.stems.loading;
 
   // Follow the recording: chord, beat and strum slot, re-rendering only when one changes.
   const last = useRef('');
@@ -411,14 +474,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
   useFrames(useRec && rec.playing, followRecording);
 
   const [playingTab, setPlayingTab] = useState<number | null>(null);
+  /** Counts the places somebody went to (not what playing brings): the sheet comes along at once. */
+  const [jumps, setJumps] = useState(0);
   // Stable callbacks so the (memoised) sheet only re-renders when the chord changes.
-  const onTabPlay = useCallback(
-    (i: number | null) => {
-      if (i !== null) stopSynth();
-      setPlayingTab(i);
-    },
-    [stopSynth],
-  );
+  // (A tab that starts stops whatever else sounds, and the other way round: lib/floor.ts.)
+  const onTabPlay = setPlayingTab;
   const onTabEnd = useCallback((i: number) => setPlayingTab(isTabSong && i + 1 < tabCount ? i + 1 : null), [isTabSong, tabCount]);
 
   const changeAt = (i: number) => {
@@ -430,11 +490,17 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   const togglePlay = useCallback(() => {
     stepAt.current = null;
-    if (isTabSong) {
-      setPlayingTab((t) => (t === null ? 0 : null));
-      return;
-    }
+    // Whatever sounds, this stops it: a tab inside the sheet, the synth, the recording.
+    if (playingTab !== null) return setPlayingTab(null);
+    if (isTabSong) return setPlayingTab(0);
+    if (synthPlaying) return stopSynth();
     if (recordLoading) {
+      if (rec.playing) return rec.pause();
+      // Both ways to play are made ready inside this press (an iPhone asks for one).
+      if (!pendingPlayRef.current) {
+        audio();
+        rec.arm();
+      }
       armPendingPlay(!pendingPlayRef.current);
       return;
     }
@@ -459,18 +525,15 @@ function SongView({ song, href }: { song: Song; href: string }) {
       }
       return;
     }
-    if (synthPlaying) stopSynth();
-    else startSynth(playIdx ?? startIdx);
-  }, [isTabSong, recordLoading, armPendingPlay, useRec, free, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+    startSynth(playIdx ?? startIdx);
+  }, [isTabSong, playingTab, recordLoading, armPendingPlay, useRec, free, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-start the recording if the user hit Play while "record" was still loading.
+  // Play was pressed while the recording was looked up: it starts now that it's here, or the synth when there is none.
   useEffect(() => {
-    if (!pendingPlayRef.current || !rec.ready) return;
-    if (useRec || free) {
-      armPendingPlay(false);
-      togglePlay();
-    }
-  }, [useRec, free, rec.ready, togglePlay, armPendingPlay]);
+    if (!pendingPlayRef.current || recordLoading || (useRec && !rec.ready)) return;
+    armPendingPlay(false);
+    if (!playing) togglePlay();
+  }, [useRec, recordLoading, rec.ready, togglePlay, armPendingPlay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playChord = useCallback(
     (name: string) => {
@@ -489,6 +552,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       idx = Math.max(0, Math.min(sequence.length - 1, idx));
       if (!scrubbing) stepAt.current = null;
       setTimeCue(null);
+      setJumps((n) => n + 1);
       if (useRec && !free) {
         const at = changeAt(idx);
         setStartIdx(idx);
@@ -537,6 +601,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       const clamped = Math.max(0, t);
       if (free) return rec.seek(clamped, scrubbing);
       if (!sync) return;
+      setJumps((n) => n + 1);
       rec.seek(clamped, scrubbing);
       followRecording();
       const i = indexAt(sync.changes, clamped);
@@ -573,32 +638,28 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // For checking where clicks land from the console while developing: chord ids in playing order and their times.
   if (import.meta.env.DEV) Object.assign(window, { __seq: { ids: sequence.map((c) => c.id), changes: sync?.changes ?? null } });
 
-  // Paused on a moment where no chord sounds (the intro), no chord is marked: Play starts there.
-  const activeSeq = free ? sequence[startIdx] : playIdx !== null && (playing || useRec) ? sequence[playIdx] : !playing && !(useRec && timeCue !== null) ? sequence[startIdx] : undefined;
+  // Before the first chord (the intro), playing or paused, the chord to come is the one marked, not lit: it's what to get ready for.
+  const intro = useRec && !!sync && playIdx === null && (playing || timeCue !== null);
+  const activeSeq = free ? sequence[startIdx] : playIdx !== null && (playing || useRec) ? sequence[playIdx] : intro ? sequence[Math.max(0, sync!.changes.findIndex((t) => t !== null))] : !playing || pendingPlay ? sequence[startIdx] : undefined;
   const activeIdx = activeSeq ? sequence.indexOf(activeSeq) : -1;
   const activeId = activeSeq?.id ?? null;
   const current = activeSeq ? display(activeSeq.chord) : null;
   const next = activeIdx >= 0 && sequence[activeIdx + 1] ? display(sequence[activeIdx + 1].chord) : null;
   // Before the first chord (the lead-in, an intro) or where none sounds: the chord to have ready, and the
   // one after it, so the hand has them and nothing jumps when it comes.
-  const comingIdx = activeSeq ? -1 : useRec && sync ? sync.changes.findIndex((c) => c !== null && c > rec.now()) : startIdx;
-  const ready = activeSeq ? current : sequence[comingIdx] ? display(sequence[comingIdx].chord) : null;
-  // The next one your hand moves to: a chord played twice in a row is one shape.
-  const soon = useMemo(() => {
-    const from = activeIdx >= 0 ? activeIdx : comingIdx;
-    const s = from < 0 ? undefined : sequence.slice(from + 1).find((c) => display(c.chord) !== ready);
-    return s ? display(s.chord) : null;
-  }, [sequence, display, activeIdx, comingIdx, ready]);
+  const names = useMemo(() => sequence.map((c) => display(c.chord)), [sequence, display]);
+  const { ready, soon } = handChords(names, activeSeq ? activeIdx : useRec && sync ? sync.changes.findIndex((c) => c !== null && c > rec.now()) : startIdx);
 
   /* ---------- keyboard ---------- */
   const mixing = useRec && rec.stems.active;
   useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+      if (!pageKey(e)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        togglePlay();
+        // (Held down, it's still one press.)
+        if (!e.repeat) togglePlay();
       } else if (e.key === ']') set('transpose', prefs.transpose + 1);
       else if (e.key === '[') set('transpose', prefs.transpose - 1);
       else if (e.key === 'ArrowRight' && !isTabSong) {
@@ -609,18 +670,21 @@ function SongView({ song, href }: { song: Song; href: string }) {
         jumpTo(activeIdx - 1);
       } else if (e.key === 'Escape') {
         stopSynth();
+        setPlayingTab(null);
+        armPendingPlay(false);
         rec.pause();
         rec.seek(0);
         setPlayIdx(null);
         setStartIdx(0);
-        setTimeCue(null);
+        setTimeCue(0);
+        setJumps((n) => n + 1);
         // Forget the chord last shown, so a seek back to that same chord shows it again.
         last.current = '';
       }
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [togglePlay, prefs.transpose, set, stopSynth, rec, jumpTo, activeIdx, isTabSong]);
+  }, [togglePlay, prefs.transpose, set, stopSynth, armPendingPlay, rec, jumpTo, activeIdx, isTabSong]);
 
   /* ---------- swipe sideways over the song or the player ---------- */
   const [swipe, setSwipe] = useSwipeMode();
@@ -628,7 +692,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // Where the last swipe step went, so quick steps build on each other before the page catches up.
   const stepAt = useRef<{ idx: number; at: number } | null>(null);
   const synthSecs = useRef(0);
-  useSwipe(centre, isTabSong ? 'off' : swipe, '.sheet-window, .focus, .player', {
+  const swipes: SwipeHandlers = {
     step: (n) => {
       const s = stepAt.current;
       const from = s && performance.now() - s.at < 400 ? s.idx : scrub.target ?? (activeIdx >= 0 ? activeIdx : startIdx);
@@ -658,7 +722,13 @@ function SongView({ song, href }: { song: Song; href: string }) {
     settle: () => {
       if (useRec || free) rec.commitSeek();
     },
-  });
+    // Through the seconds, the recording is silent while a finger has it; chord by chord, each one is heard.
+    grab: () => swipe === 'seconds' && useRec && rec.grab(),
+    // In focus nothing scrolls: up and down read on.
+    line: layout === 'focus' && !following ? (dir) => lineStep.current(dir) : undefined,
+  };
+  useSwipe(centre, isTabSong ? 'off' : swipe, SWIPED, swipes);
+  useFinger(centre, isTabSong ? 'off' : swipe, SWIPED, swipes);
 
   /* ---------- focus layout, not following: a vertical wheel or two-finger scroll reads on, a line at a time ---------- */
   const lineStarts = useMemo(() => {
@@ -705,7 +775,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const [setupOpen, toggleSetup] = useSetupRail(wide);
   const active = playing || playingTab !== null;
   // The chord marks light as "now" only when the sound is following the sheet.
-  const lit = following || playingTab !== null;
+  const lit = (following && !intro) || playingTab !== null;
   // A phone's header steps aside once the playing song has moved up as far as the header is tall (on its
   // side, always): one line is left, with the title, which opens the rest, and "adjust". It comes back on
   // pause. Nothing folds or unfolds under an open "adjust" panel.
@@ -860,7 +930,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           };
 
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = isTabSong || (prefs.sound === 'synth' && !shownState.pending) ? null : shownState;
+  const statusShown = isTabSong ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
 
   // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
@@ -945,11 +1015,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
             options={['recording', 'synth'] as const}
             value={synced.status === 'none' ? 'synth' : prefs.sound}
             disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined}
-            onChange={(k) => set('sound', k)}
+            onChange={setSound}
             render={(k) => (k === 'recording' ? 'record' : 'synth')}
           />
         </Row>
-        {recRows && <Mixer stems={rec.stems} waiting={!useRec} />}
+        {recRows && !synthPlaying && <Mixer stems={rec.stems} waiting={!useRec} />}
         {useRec && sync && rec.stems.active && !isTabSong && (
           <Row
             label="synth guitar"
@@ -959,8 +1029,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </Row>
         )}
         {/* Still looking for the recording: hold the mix row's place, so nothing below moves. */}
-        {!recRows && recPending && <MixPending />}
-        {!recRows && !recPending && (
+        {!synthPlaying && !recRows && recPending && <MixPending />}
+        {(synthPlaying || (!recRows && !recPending)) && (
           <>
             <Row label="guitar" hint="Strums each chord with the pattern shown.">
               <Switch label="Guitar" on={prefs.strum} onChange={(v) => set('strum', v)} />
@@ -1005,7 +1075,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, beatsPerChord, rails, setupOpen, rec.stems, swipe],
+    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, synthPlaying, beatsPerChord, rails, setupOpen, rec.stems, swipe],
   );
 
   const adjustRef = useRef<HTMLButtonElement>(null);
@@ -1141,15 +1211,15 @@ function SongView({ song, href }: { song: Song; href: string }) {
       </div>
 
       {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
+        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following && !intro} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing} compact={!!compact} onMoved={setMoved}>
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing} jumps={jumps} compact={!!compact} onMoved={setMoved}>
           <Sheet
             sections={shownSheet.shown}
             display={display}
             shapeFor={shapeFor}
             activeId={activeId}
-            live={following}
+            live={following && !intro}
             onChord={onChordClick}
             tuning={song.tuning}
             lefty={prefs.lefty}
@@ -1192,7 +1262,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
           )
         }
         timeline={timeline}
-        section={isTabSong || counting ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
+        says={pendingPlay ? 'finding the recording…' : rec.says}
+        waiting={pendingPlay || rec.waiting}
+        section={isTabSong || counting || (intro && playing) ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
         keys={
           isTabSong
             ? 'Space plays or pauses the tab.'
@@ -1203,8 +1275,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
           <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
         ) : (
           <span className="now">
-            {/* Nothing sounds yet: the chord to have ready, dim. */}
-            <b className={counting ? 'count' : !current && ready ? 'coming' : ''}>{counting ? (beat ?? 0) + 1 : ready ?? '–'}</b>
+            {/* Nothing sounds yet (the intro plays): the chord to have ready, dim. */}
+            <b className={counting ? 'count' : (!current || (intro && playing)) && ready ? 'coming' : ''}>{counting ? (beat ?? 0) + 1 : ready ?? '–'}</b>
             {(compact || !current ? soon : next) && !counting && <span className="next">→ {compact || !current ? soon : next}</span>}
             {/* Not following the recording: no beat is known, so no dots (their room is kept). */}
             <span className="beats" aria-hidden="true" style={free ? { visibility: 'hidden' } : undefined}>
@@ -1231,7 +1303,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </div>
           {strumRow}
           <div className="label grid-label">all chords</div>
-          <div className="shape-grid" ref={grid}>
+          <div className="shape-grid" ref={grid} {...railKeys}>
             {shapeGrid}
           </div>
         </aside>
@@ -1280,7 +1352,7 @@ function snapTop(win: HTMLElement, want: number, lineTop: number, lead = 0) {
  * (`.lead` stands in for the header above them, see useLead), and the line rests where it would with the
  * header there, so nothing moves on play or pause.
  */
-function SheetWindow({ activeId, follow, playing, compact, onMoved, children }: { activeId: number | null; follow: boolean; playing: boolean; compact: boolean; /** The words have scrolled up by more than the header's height, or are back near their top. */ onMoved: (moved: boolean) => void; children: React.ReactNode }) {
+function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, children }: { activeId: number | null; follow: boolean; playing: boolean; /** Counts the places somebody went to: the words come along at once. */ jumps: number; compact: boolean; /** The words have scrolled up by more than the header's height, or are back near their top. */ onMoved: (moved: boolean) => void; children: React.ReactNode }) {
   const win = useRef<HTMLDivElement>(null);
   const lead = useRef<HTMLDivElement>(null);
   const userAt = useRef(0);
@@ -1307,10 +1379,21 @@ function SheetWindow({ activeId, follow, playing, compact, onMoved, children }: 
     const line = target.offsetTop - above;
     el.scrollTo({ top: snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above), behavior: smooth ? scrollBehavior() : 'auto' });
   }, []);
+  const jumped = useRef(jumps);
   useEffect(() => {
-    if (Date.now() - userAt.current < 3500) return;
-    place(true);
-  }, [activeId, follow, place]);
+    // Somebody went somewhere: the words come along at once, whatever was scrolled a moment ago.
+    if (jumped.current !== jumps) userAt.current = 0;
+    jumped.current = jumps;
+    const wait = 3500 - (Date.now() - userAt.current);
+    if (wait <= 0) {
+      place(true);
+      return;
+    }
+    // Reading ahead holds the glide for a moment; while it plays, the sheet then comes back by itself.
+    if (!playing) return;
+    const t = setTimeout(() => Date.now() - userAt.current >= 3400 && place(true), wait + 20);
+    return () => clearTimeout(t);
+  }, [activeId, follow, place, jumps]); // eslint-disable-line react-hooks/exhaustive-deps
   // Has the header's room been scrolled through (so folding it leaves no hole above the first line)?
   const moved = useRef(false);
   const scrolled = () => {
@@ -1352,7 +1435,10 @@ function SheetWindow({ activeId, follow, playing, compact, onMoved, children }: 
       onWheel={(e) => {
         if (!e.defaultPrevented) userAt.current = Date.now();
       }}
-      onTouchMove={() => (userAt.current = Date.now())}
+      onTouchMove={(e) => {
+        // (A finger going sideways moves the song: that's no reading ahead.)
+        if (!e.currentTarget.closest('[data-swiping]')) userAt.current = Date.now();
+      }}
       onScroll={scrolled}
     >
       <div className="lead" ref={lead} aria-hidden="true" />

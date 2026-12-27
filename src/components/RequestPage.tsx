@@ -78,13 +78,17 @@ function useJob(id: string | null) {
         jobStatus(id).then(
           (j) => {
             if (stop) return null;
+            setError(null);
             setJob(j);
             if (j.state === 'queued' || j.state === 'running') return jobPoll(j);
             void loadCatalog(true);
             return null;
           },
-          (e) => {
-            if (!stop) setError(e.message);
+          (e: Error & { status?: number }) => {
+            // A lost answer is asked for again, later each time; only a request that isn't there ends it.
+            if (stop) return null;
+            if (e.status !== 404) return { answer: 'lost' };
+            setError(e.message);
             return null;
           },
         ),
@@ -317,7 +321,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <ol className="stages">
             {STAGES.map((s) => {
               const st = job.stages[s];
-              const line = st.line || (st.state === 'active' ? job.text : st.state === 'done' ? 'done' : '');
+              // (Where the words take two lines, a "·" ends the first rather than starting the second.)
+              const line = (st.line || (st.state === 'active' ? job.text : st.state === 'done' ? 'done' : '')).replace(/ · /g, '\u00a0· ');
               return (
                 <li key={s} className={`st ${st.state}`}>
                   <span className="st-name">{STAGE_WORDS[s]}</span>

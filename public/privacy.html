@@ -15,7 +15,10 @@
 <p>Fretboard (<a href="/">fretboard.iiviie.dev</a>) is a free site for guitar chords and tabs played along with recordings. This page says what it keeps about you.</p>
 
 <h2>Without signing in</h2>
-<p>A bot check (Cloudflare Turnstile) runs when you open the site. Passing it sets a cookie for this browser session holding a random id. That id is used to apply daily limits on song requests and uploads, and to show you your own requests. Songs you request, and files you upload for a request, are stored so the song can be built; uploads are deleted after 14 days.</p>
+<p>A bot check (Cloudflare Turnstile) runs when you open the site. Passing it sets a cookie for this browser session holding a random id. That id is used to apply daily limits on song requests, uploads and videos, and to show you your own requests. Songs you request, and audio files you upload for a request, are stored so the song can be built; those files are deleted after 14 days.</p>
+
+<h2>Tabs from your videos</h2>
+<p>If you send a video to get its tab, the video goes to private storage, where only the program that reads it opens it. It is deleted as soon as it has been read, and within two days at the latest, whatever happens. The tab made from it, with the video's file name, stays under a link of its own for 180 days, and anyone who has the link can open it; the link is not listed anywhere. You can remove it sooner from the list on the video page, in the browser you sent it from: that browser keeps the key to it, along with a copy of your video to play above the tab. To limit how many videos one network sends in a day, a scrambled form of your internet address is stored for up to two days; the address itself is not stored.</p>
 
 <h2>Signing in with Google (optional)</h2>
 <p>If you sign in, Google tells Fretboard your account id, email address, name and profile picture. These are stored to show who you are on the site and, later, to attach your name to things like comments. A sign-in cookie keeps you signed in for 30 days; signing out removes it. Fretboard asks for nothing else from your Google account.</p>

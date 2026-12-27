@@ -105,7 +105,7 @@ function typed(q: string): Record<string, string> {
   return artist ? { artist, title } : { title };
 }
 
-/** "remove" on a song's row (on hover), asking once in place: "remove · sure?". */
+/** "remove" on a song's row (on hover; to touch, after "edit"), asking once in place: "remove · sure?". */
 function Remove({ id, title, onDone }: { id: string; title: string; onDone: () => void }) {
   const [asking, setAsking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -184,7 +184,9 @@ export default function Home() {
   here.recents = recents;
   const { cat, offline, reload } = useCatalog();
   // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
-  const { admin } = useMe();
+  const { admin, videos } = useMe();
+  // To touch there is no pointing at a row: "edit" at the list's heading brings the "remove"s out, "done" puts them away.
+  const [editing, setEditing] = useState(false);
   const all: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
   // Requests: only the one being worked on gets a row above the songs; the waiting ones are one line;
   // the ones that couldn't be finished come after the songs, two at most. Songs always come first.
@@ -208,7 +210,7 @@ export default function Home() {
   const recent = tight ? [] : filterSongs(others, q).slice(0, 5);
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
-  const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}`;
+  const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
   useWholeRows(list, listKey);
   const hidden = useHiddenRows(list, listKey);
   // The list takes the room first: with songs hidden, the search field gives up its air.
@@ -259,8 +261,15 @@ export default function Home() {
         </button>
       </form>
 
-      <section className="list songs">
-        <h2 className="label">songs</h2>
+      <section className={`list songs ${editing ? 'editing' : ''}`}>
+        <div className="songs-head">
+          <h2 className="label">songs</h2>
+          {cat && admin && all.some((s) => !s.job) && (
+            <button type="button" className="text-btn by-touch songs-edit" onClick={() => setEditing(!editing)} aria-label={editing ? 'Done taking songs out' : 'Edit: take songs out of the list'}>
+              {editing ? 'done' : 'edit'}
+            </button>
+          )}
+        </div>
         {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
         {running && <JobRow j={running} reload={reload} />}
         {waitingN > 0 && (
@@ -285,7 +294,7 @@ export default function Home() {
                   </a>
                 ))}
               </span>
-              {!s.job && cat && admin && s.note !== 'recent' ? <Remove id={s.id} title={s.title} onDone={reload} /> : <span />}
+              {!s.job && cat && admin && s.note !== 'recent' ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (
@@ -323,6 +332,13 @@ export default function Home() {
             </button>
           )}
         </p>
+        {videos.on && (
+          <p className="list-foot">
+            <a className="link" href={hrefFor.video()}>
+              have a video of it? get its tab
+            </a>
+          </p>
+        )}
       </section>
 
       {/* Short of room, your songs come before what you glanced at recently. */}

@@ -9,9 +9,8 @@ import { createServer, type IncomingMessage, type RequestListener, type ServerRe
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeStream } from 'node:stream/web';
 import { sign } from '../../../worker/cookies';
-import { fakeD1 } from '../../../worker/d1fake';
-import type { Env } from '../../../worker/env';
 import worker from '../../../worker/index';
+import { ctx, SECRET, testEnv } from '../../../worker/testkit';
 
 export interface Truth {
   artist: string;
@@ -27,52 +26,17 @@ export interface Truth {
 
 /* ---------------- the queue ---------------- */
 
-function bucket() {
-  const objects = new Map<string, { bytes: Uint8Array; type?: string; meta?: Record<string, string> }>();
-  return {
-    objects,
-    async put(k: string, body: ReadableStream | string, o: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> } = {}) {
-      objects.set(k, { bytes: new Uint8Array(await new Response(body).arrayBuffer()), type: o.httpMetadata?.contentType, meta: o.customMetadata });
-    },
-    async get(k: string) {
-      const o = objects.get(k);
-      return o ? { body: new Response(o.bytes as BodyInit).body, size: o.bytes.length, httpMetadata: { contentType: o.type }, customMetadata: o.meta } : null;
-    },
-    async head(k: string) {
-      return objects.has(k) ? {} : null;
-    },
-    async delete(k: string | string[]) {
-      for (const x of [k].flat()) objects.delete(x);
-    },
-  };
-}
-
+/** The app's address in the tests' environment (worker/testkit.ts). */
 const ORIGIN = 'https://app.example';
 
 export function queue(token: string) {
-  const session = 'only-for-this-run';
-  const media = bucket();
-  const uploads = bucket();
-  const db = fakeD1();
-  const env = {
-    DB: db,
-    MEDIA: media,
-    UPLOADS: uploads,
-    ASSETS: { fetch: async () => new Response('') },
-    MEDIA_BASE: 'https://media.example',
-    APP_ORIGIN: ORIGIN,
-    TURNSTILE_SITE_KEY: 'site',
-    SESSION_SECRET: session,
-    RUNNER_TOKEN: token,
-    ALLOW_UPLOADS: 'on',
-  } as unknown as Env;
-  const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+  const env = testEnv({ RUNNER_TOKEN: token });
   const ask = (req: Request) => worker.fetch(req, env, ctx);
 
   /** A page's call, as a visitor. */
   const page = async (method: string, path: string, body?: unknown, raw?: { bytes: Uint8Array; type: string }) => {
     const bytes = raw?.bytes ?? (body === undefined ? undefined : new TextEncoder().encode(JSON.stringify(body)));
-    const headers: Record<string, string> = { origin: ORIGIN, cookie: `fb_h=${await sign({ sid: 'visitor', exp: Date.now() + 3600_000 }, session)}` };
+    const headers: Record<string, string> = { origin: ORIGIN, cookie: `fb_h=${await sign({ sid: 'visitor', exp: Date.now() + 3600_000 }, SECRET)}` };
     if (bytes) Object.assign(headers, { 'content-type': raw?.type ?? 'application/json', 'content-length': String(bytes.length) });
     const res = await ask(new Request(`${ORIGIN}${path}`, { method, headers, body: bytes as BodyInit | undefined }));
     const text = await res.text();
@@ -87,7 +51,7 @@ export function queue(token: string) {
       return ask(new Request(`${ORIGIN}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body, duplex: 'half' } as RequestInit));
     });
   };
-  return { db: db.raw, media, uploads, page, calls, server: createServer(listener) };
+  return { db: env.DB.raw, media: env.MEDIA, uploads: env.UPLOADS, page, calls, server: createServer(listener) };
 }
 
 async function answer(req: IncomingMessage, res: ServerResponse, fn: () => Promise<Response>) {

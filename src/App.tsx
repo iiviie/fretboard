@@ -7,11 +7,14 @@ import RequestPage from './components/RequestPage';
 import RetunePage from './components/RetunePage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
+import VideoNav from './components/VideoNav';
+import VideoPage from './components/VideoPage';
+import VideoTabPage from './components/VideoTabPage';
 import { LEARNING } from './data/library';
 import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
 import { lastCatalog, loadCatalog, loose, type CatalogEntry } from './lib/songs';
 import { knownPages, type Known } from './lib/recent';
-import { loadMe, useSession } from './lib/session';
+import { loadMe, useMe, useSession } from './lib/session';
 import { getRecent, load, save } from './lib/storage';
 import { onTouch } from './lib/touch';
 import { setTitle } from './lib/title';
@@ -38,6 +41,7 @@ function titleOf(route: Route): string[] {
   if (route.name === 'search') return [route.q, 'search'];
   if (route.name === 'request') return [[route.params.title, route.params.artist].filter(Boolean).join(' · '), route.params.queue ? 'requests' : 'request a song'];
   if (route.name === 'retune') return ['retune'];
+  if (route.name === 'video') return ['video to tab'];
   return [];
 }
 
@@ -71,7 +75,7 @@ export default function App() {
   // html:has(…): that would have every change in a playing song looked over.)
   useLayoutEffect(() => {
     const { classList } = document.documentElement;
-    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr'].includes(route.name));
+    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr'].includes(route.name) || (route.name === 'video' && !!route.id));
     classList.toggle('covered', !!over);
   }, [route, over]);
 
@@ -138,6 +142,7 @@ export default function App() {
           <span className="brand-word">fretboard</span>
         </a>
         <nav className="top-nav">
+          {me?.videos.on && <VideoNav route={route} />}
           <a className={`link ${route.name === 'retune' ? 'on' : ''}`} href={hrefFor.retune()} aria-current={route.name === 'retune' ? 'page' : undefined}>
             retune
           </a>
@@ -161,6 +166,7 @@ export default function App() {
             {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
             {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
             {route.name === 'retune' && <RetunePage />}
+            {route.name === 'video' && (route.id ? <VideoTabPage key={route.id} id={route.id} /> : <VideoPage />)}
             {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
             {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
             {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
@@ -190,6 +196,15 @@ function shortcutsFor(route: Route['name']): Shortcut[] {
       [['A'], 'original or retuned'],
       [['←', '→'], '5 seconds back, on'],
       [['↑', '↓'], 'the tuning you want'],
+      ...ANYWHERE,
+    ];
+  if (route === 'video')
+    return [
+      [['space'], 'play, pause'],
+      [['←', '→'], 'a note back, on (2 seconds while it plays)'],
+      [['↑', '↓'], 'faster, slower'],
+      [['L'], 'loop from here, to here, off'],
+      [['esc'], 'back to the start'],
       ...ANYWHERE,
     ];
   if (route === 'home' || route === 'search' || route === 'request') return [[['↵'], 'search the web for what you typed'], ...ANYWHERE];
@@ -233,6 +248,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const bg = useRef<HTMLDivElement>(null);
   const [touch] = useState(onTouch);
 
+  const { videos } = useMe();
   const [songs, setSongs] = useState<CatalogEntry[] | null>(() => lastCatalog()?.songs ?? null);
   useEffect(() => {
     loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
@@ -254,13 +270,16 @@ function Palette({ onClose }: { onClose: () => void }) {
       : go?.startsWith('#/search')
       ? [{ title: `request “${q.trim()}”`, sub: 'line it up · about 5 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
       : [{ title: 'request a song', sub: 'line it up · about 5 min', href: hrefFor.request() }];
-    // The app's other page, found by its name (or with nothing typed yet).
-    const retune: Known[] = !t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : [];
+    // The app's other pages, found by their names (or with nothing typed yet).
+    const pages: Known[] = [
+      ...(videos.on && (!t || 'video to tab, tab from a video'.includes(t)) ? [{ title: 'video', sub: 'a guitar video’s tab', href: hrefFor.video() }] : []),
+      ...(!t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : []),
+    ];
     // On a phone the keys cover the list's end: the search for what's typed sits right under the field.
-    if (t && touch) return [...search, ...local.slice(0, 7), ...retune, ...request];
-    // What you already know comes first (the app's own page too, once its name is typed); a fresh search, then a request, last.
-    return t.length > 2 ? [...local.slice(0, 7), ...retune, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...retune];
-  }, [q, known, songs, touch]);
+    if (t && touch) return [...search, ...local.slice(0, 7), ...pages, ...request];
+    // What you already know comes first (the app's own pages too, once their names are typed); a fresh search, then a request, last.
+    return t.length > 2 ? [...local.slice(0, 7), ...pages, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...pages];
+  }, [q, known, songs, touch, videos.on]);
 
   // The field takes the focus at once (while a phone still counts the tap that opened it: its keys come
   // up), and hands it back when the box closes over the same page.

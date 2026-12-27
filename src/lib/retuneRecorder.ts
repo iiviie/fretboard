@@ -3,6 +3,7 @@
  * automatic gain, which would smear a guitar's attack and level), mono, captured sample by sample
  * through an AudioWorklet at the audio context's own rate. No MediaRecorder: its codec is lossy.
  */
+import { leaveFloor, microphone, takeFloor } from './floor';
 
 /** The worklet: hands the main thread its input in ~43 ms blocks (transferred, not copied). */
 const WORKLET = `
@@ -85,20 +86,36 @@ export const CLIP = 0.995;
  */
 export async function record(ctx: AudioContext, deviceId?: string): Promise<Recording> {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no getUserMedia'), { name: 'NoMic' });
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-      channelCount: 1,
-    },
-  });
-  const release = () => stream.getTracks().forEach((t) => t.stop());
+  // An iPhone has to be told the page records as well as plays; and a screen that sleeps would end the take.
+  const take = () => {};
+  microphone(true);
+  takeFloor(take);
+  const letGo = () => {
+    leaveFloor(take);
+    microphone(false);
+  };
+  const stream = await navigator.mediaDevices
+    .getUserMedia({
+      audio: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
+    })
+    .catch((e) => {
+      letGo();
+      throw e;
+    });
+  const release = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    letGo();
+  };
   try {
     await addWorklet(ctx);
     // Not awaited: without a click or key behind it, resume() waits for one, and the take shouldn't.
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {});
   } catch (e) {
     release();
     throw e;

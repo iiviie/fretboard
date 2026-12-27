@@ -8,6 +8,8 @@ export type Route =
   | { name: 'request'; params: Record<string, string> }
   /** Record a take and hear it in another tuning. */
   | { name: 'retune' }
+  /** A tab from a video: send one (no id), or play its tab. */
+  | { name: 'video'; id?: string }
   | { name: 'demo'; id: string }
   | { name: 'ug'; url: string }
   | { name: 'flat'; id: string; key?: string }
@@ -19,6 +21,9 @@ export function parseRoute(hash: string): Route {
   if (path === '/search') return { name: 'search', q: params.get('q') ?? '' };
   if (path === '/request') return { name: 'request', params: Object.fromEntries(params) };
   if (path === '/retune') return { name: 'retune' };
+  if (path === '/video') return { name: 'video' };
+  // The id is the permission: 32 random hex characters. Anything else is no video of anyone's.
+  if (/^\/video\/[0-9a-f]{32}$/.test(path)) return { name: 'video', id: path.slice(7) };
   if (path.startsWith('/song/')) return { name: 'demo', id: decodeURIComponent(path.slice(6)) };
   if (path === '/tab' && params.get('url')) return { name: 'ug', url: params.get('url')! };
   if (path.startsWith('/score/')) return { name: 'flat', id: path.slice(7), key: params.get('key') ?? undefined };
@@ -33,11 +38,21 @@ export const hrefFor = {
   search: (q: string) => `#/search?q=${encodeURIComponent(q)}`,
   request: (p: Record<string, string> = {}) => `#/request${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
   retune: () => '#/retune',
+  video: (id?: string) => (id ? `#/video/${id}` : '#/video'),
   demo: (id: string) => `#/song/${encodeURIComponent(id)}`,
   ug: (url: string) => `#/tab?url=${encodeURIComponent(url)}`,
   flat: (id: string, key?: string) => `#/score/${id}${key ? `?key=${key}` : ''}`,
   songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
 };
+
+/** Do these two addresses open the same song page (a transcription's parts are one song)? */
+export function samePage(a: string, b: string): boolean {
+  const [x, y] = [parseRoute(a), parseRoute(b)];
+  if (x.name === 'ug' && y.name === 'ug') return x.url === y.url;
+  if (x.name === 'flat' && y.name === 'flat') return x.id === y.id;
+  if (x.name === 'songsterr' && y.name === 'songsterr') return x.id === y.id;
+  return x.name === 'demo' && y.name === 'demo' && x.id === y.id;
+}
 
 /** Search box input → where to go. A pasted UG or flat.io link opens directly. */
 export function destinationFor(input: string): string | null {

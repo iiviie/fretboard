@@ -2,6 +2,7 @@
  * Tiny synth: Karplus–Strong plucked strings, strums, a drum kit and a click.
  * Everything is generated in the browser, so there are no samples to download.
  */
+import { playbackSession, synthSilenced } from './floor';
 import { midiToFreq } from './music';
 
 let ctx: AudioContext | null = null;
@@ -17,6 +18,8 @@ export const mix = { guitar: 0.9, drums: 0.7, click: 0.6 };
 export function audio(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });
+    // An iPhone takes the sound away for a call or Siri ('interrupted', and it stays so): the synth stops, and says so.
+    ctx.addEventListener('statechange', () => (ctx!.state as string) === 'interrupted' && synthSilenced());
     master = ctx.createGain();
     master.gain.value = 0.9;
     const comp = ctx.createDynamicsCompressor();
@@ -43,7 +46,9 @@ export function audio(): AudioContext {
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === 'suspended') void ctx.resume();
+  playbackSession();
+  // ('suspended', or an iPhone's 'interrupted')
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
   guitarBus.gain.value = mix.guitar;
   drumBus.gain.value = mix.drums;
   clickBus.gain.value = mix.click;
@@ -85,7 +90,23 @@ function stringBuffer(midi: number): { buffer: AudioBuffer; rate: number } {
   return { buffer, rate: f / (sr / period) };
 }
 
-export function pluck(midi: number, time: number, gain = 0.5, length = 2.4) {
+/** Strings sounding or about to. */
+const ringing = new Set<GainNode>();
+
+/** Stop means stop: strings still ringing are damped (over a few hundredths of a second, so nothing clicks). */
+export function hushStrings() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  for (const g of ringing) {
+    g.gain.cancelScheduledValues(t);
+    // (A note not begun yet has no value of its own to fade from: it never begins.)
+    g.gain.setTargetAtTime(0, t, 0.02);
+  }
+  ringing.clear();
+}
+
+/** One string: how loud (`gain`), and how long it rings (`length`, seconds) before it is damped. Answers a way to stop it at once (even before it has sounded). */
+export function pluck(midi: number, time: number, gain = 0.5, length = 2.4): () => void {
   const c = audio();
   const { buffer, rate } = stringBuffer(midi);
   const src = c.createBufferSource();
@@ -95,8 +116,18 @@ export function pluck(midi: number, time: number, gain = 0.5, length = 2.4) {
   g.gain.setValueAtTime(gain, time);
   g.gain.setTargetAtTime(0, time + length, 0.08);
   src.connect(g).connect(guitarBus);
+  ringing.add(g);
+  src.onended = () => void ringing.delete(g);
   src.start(time);
   src.stop(time + length + 0.5);
+  return () => {
+    const now = c.currentTime;
+    // Not struck yet: it never is.
+    if (now < time) return src.stop(0);
+    g.gain.cancelScheduledValues(now);
+    g.gain.setTargetAtTime(0, now, 0.015);
+    src.stop(now + 0.1);
+  };
 }
 
 /** Strum a chord. "D" goes low→high, "U" high→low; lowercase = muted "chuck". */

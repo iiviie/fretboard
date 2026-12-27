@@ -1,6 +1,7 @@
 import { Clock, audio, chuck, click, hat, kick, pluck, snare, strum } from './audio';
 import type { Stroke } from './song';
 import type { ParsedTab } from './tabs';
+import { beatClock, tempoPoints } from './track';
 
 export interface PracticeOptions {
   bpm: number;
@@ -197,7 +198,11 @@ export class TabPlayer {
 }
 
 export interface ScorePlayOptions {
+  /** The tempo asked for: the notation's own (`written`) as it is, or all of it slower or faster. */
   bpm: number;
+  /** The tempo the notation gives (default: `bpm`), and where it changes on the way. */
+  written?: number;
+  tempoMap?: { beat: number; bpm: number }[];
   click: boolean;
   /** Beats [from, to) to repeat, or null to play to the end. */
   loop: { from: number; to: number } | null;
@@ -212,16 +217,21 @@ interface TimedNote {
 }
 
 /**
- * Plays a timed score (see lib/flat.ts) note by note with exact rhythm.
+ * Plays a timed score (see lib/flat.ts) note by note with exact rhythm, tempo changes and all.
  * position() maps the audio clock back to a beat, so the UI can draw a smooth cursor.
+ *
+ * Beats become seconds in two steps: the notation's own time (`score`, its tempo map), then how
+ * fast that is played (`speed`), so a tempo set by hand scales every change alike.
  */
 export class ScorePlayer {
   private notes: TimedNote[];
   private timer = 0;
   private next = 0;
   private nextClick = 0;
-  /** Time base segments: beat b0 sounds at audio time t0. A new one starts on loops and tempo changes. */
-  private segs: { t0: number; b0: number; spb: number }[] = [];
+  private score: ReturnType<typeof beatClock>;
+  private written: number;
+  /** Time base segments: the notation's second s0 sounds at audio time t0. A new one starts on loops and tempo changes. */
+  private segs: { t0: number; s0: number; speed: number }[] = [];
   private ended = false;
 
   constructor(
@@ -233,6 +243,8 @@ export class ScorePlayer {
     public opts: ScorePlayOptions,
     private onEnd: () => void,
   ) {
+    this.written = opts.written ?? opts.bpm;
+    this.score = beatClock(tempoPoints({ totalBeats: Math.max(total, 1), bpm: this.written, tempoMap: opts.tempoMap }));
     this.notes = events
       .filter((e) => !e.rest)
       .map((e) => {
@@ -250,8 +262,12 @@ export class ScorePlayer {
     return this.segs[this.segs.length - 1];
   }
 
+  private get speed() {
+    return this.opts.bpm / this.written;
+  }
+
   private timeOf(beat: number) {
-    return this.seg.t0 + (beat - this.seg.b0) * this.seg.spb;
+    return this.seg.t0 + (this.score.toTime(beat) - this.seg.s0) / this.seg.speed;
   }
 
   private indexAt(beat: number) {
@@ -259,16 +275,23 @@ export class ScorePlayer {
     return i < 0 ? this.notes.length : i;
   }
 
+  /** From here on, the notation runs from `beat` at audio time `t0`. */
+  private from(beat: number, t0: number) {
+    this.segs.push({ t0, s0: this.score.toTime(beat), speed: this.speed });
+    if (this.segs.length > 8) this.segs.splice(0, this.segs.length - 8);
+    this.next = this.indexAt(beat);
+    this.nextClick = Math.ceil(beat - 1e-6);
+  }
+
   start(fromBeat: number, countIn = true) {
     this.stop();
     const ctx = audio();
-    const spb = 60 / this.opts.bpm;
+    const spb = (this.score.toTime(fromBeat + 1) - this.score.toTime(fromBeat)) / this.speed;
     const lead = countIn ? this.beatsPerBar * spb : 0;
     const t0 = ctx.currentTime + 0.1 + lead;
     for (let i = 0; i < (countIn ? this.beatsPerBar : 0); i++) click(t0 - lead + i * spb, i === 0);
-    this.segs = [{ t0, b0: fromBeat, spb }];
-    this.next = this.indexAt(fromBeat);
-    this.nextClick = Math.ceil(fromBeat - 1e-6);
+    this.segs = [];
+    this.from(fromBeat, t0);
     this.ended = false;
     this.timer = window.setInterval(() => this.tick(), 25);
     this.tick();
@@ -279,10 +302,18 @@ export class ScorePlayer {
     this.opts.bpm = bpm;
     if (!this.playing) return;
     const now = audio().currentTime;
-    const b = this.position() ?? this.seg.b0;
     const t0 = Math.max(now, this.seg.t0);
+    const s0 = this.seg.s0 + (t0 - this.seg.t0) * this.seg.speed;
     // Notes already queued keep their times; everything after follows the new tempo.
-    this.segs.push({ t0, b0: Math.max(b, this.seg.b0), spb: 60 / bpm });
+    this.segs.push({ t0, s0, speed: this.speed });
+  }
+
+  /** Repeat these bars from now on. Playing somewhere else, it goes to their start. */
+  setLoop(loop: ScorePlayOptions['loop']) {
+    this.opts.loop = loop;
+    const at = this.position();
+    if (!loop || !this.playing || at === null || (at >= loop.from - 1e-6 && at < loop.to)) return;
+    this.from(loop.from, audio().currentTime + 0.05);
   }
 
   /** Current beat, or null before the count-in ends. */
@@ -291,7 +322,7 @@ export class ScorePlayer {
     const now = audio().currentTime;
     for (let i = this.segs.length - 1; i >= 0; i--) {
       const s = this.segs[i];
-      if (now >= s.t0) return s.b0 + (now - s.t0) / s.spb;
+      if (now >= s.t0) return this.score.toBeat(s.s0 + (now - s.t0) * s.speed);
     }
     return null;
   }
@@ -316,7 +347,7 @@ export class ScorePlayer {
       }
       if (noteDue) {
         const t = Math.max(ctx.currentTime, this.timeOf(n.t));
-        const ring = Math.min(3, n.dur * this.seg.spb + 0.35);
+        const ring = Math.min(3, this.timeOf(n.t + n.dur) - this.timeOf(n.t) + 0.35);
         n.midi.forEach((m, k) => pluck(m, t + k * 0.008, 0.42, ring));
         if (n.muted) chuck(t, 0.35);
         this.next++;
@@ -325,13 +356,8 @@ export class ScorePlayer {
       break;
     }
     if (this.timeOf(end) < horizon) {
-      if (this.opts.loop) {
-        const { from } = this.opts.loop;
-        this.segs.push({ t0: this.timeOf(end), b0: from, spb: this.seg.spb });
-        if (this.segs.length > 8) this.segs.splice(0, this.segs.length - 8);
-        this.next = this.indexAt(from);
-        this.nextClick = Math.ceil(from - 1e-6);
-      } else if (!this.ended && ctx.currentTime >= this.timeOf(end)) {
+      if (this.opts.loop) this.from(this.opts.loop.from, this.timeOf(end));
+      else if (!this.ended && ctx.currentTime >= this.timeOf(end)) {
         this.ended = true;
         this.stop();
         this.onEnd();

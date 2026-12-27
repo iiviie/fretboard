@@ -24,6 +24,10 @@ export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { vi
       {views.more.length > 0 && (
         <Hint text={`Also: ${views.more.map((v) => v.label).join(', ')}.`} side={side}>
           <span className="select-wrap view-more">
+            {/* To touch, the word is drawn here and the select over it is see-through (styles.css, "a finger…"). */}
+            <span className="more-word" aria-hidden="true">
+              more
+            </span>
             <select className="select" value="" onChange={(e) => e.target.value && (location.hash = e.target.value.replace(/^#/, ''))} aria-label="More views">
               <option value="" disabled hidden>
                 more

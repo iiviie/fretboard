@@ -31,10 +31,15 @@ function keep(q: string, f: Found) {
   if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
 }
 
-/** A search's results as they arrive (the page is made anew for other words: App.tsx keys it). */
-function useSearch(q: string): { found: Found; error: string | null } {
+/**
+ * A search's results as they arrive (the page is made anew for other words: App.tsx keys it).
+ * `again` asks once more after an error; what was said stays until the answer is here (`asking`).
+ */
+function useSearch(q: string): { found: Found; error: string | null; again: () => void; asking: boolean } {
   const [found, setFound] = useState<Found>(() => kept.get(q) ?? { pages: [], more: true, songsterr: null });
   const [error, setError] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     const ctl = new AbortController();
     let now = found;
@@ -43,6 +48,11 @@ function useSearch(q: string): { found: Found; error: string | null } {
       now = { ...now, ...f };
       if (now.pages.length) keep(q, now);
       setFound(now);
+    };
+    const settle = (why: string | null) => {
+      if (ctl.signal.aborted) return;
+      setError(why);
+      setAsking(false);
     };
     // A song's bass and ukulele versions are often on the next page (read as /api/related reads them).
     const second = () =>
@@ -56,19 +66,28 @@ function useSearch(q: string): { found: Found; error: string | null } {
         .then((r) => {
           const more = r.pages >= 2 && SEARCH_PAGES >= 2;
           add({ pages: [r.results], more });
+          settle(null);
           if (more) void second();
         })
         // Ultimate Guitar answers 404 when a search finds nothing: that's "nothing found", not an error.
-        .catch((e) => !ctl.signal.aborted && (/404/.test(e.message) ? add({ pages: [[]], more: false }) : setError(e.message)));
+        .catch((e) => {
+          const nothing = /404/.test(e.message);
+          if (nothing) add({ pages: [[]], more: false });
+          settle(nothing ? null : e.message);
+        });
     // Matched to each row as the song's page matches them (src/lib/related.ts).
     if (!now.songsterr) songsterrHits(q, ctl.signal).then((songsterr) => add({ songsterr }), () => {});
     return () => ctl.abort();
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { found, error };
+  }, [q, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  const again = () => {
+    setAsking(true);
+    setTries((n) => n + 1);
+  };
+  return { found, error, again, asking };
 }
 
 export default function SearchPage({ q }: { q: string }) {
-  const { found, error } = useSearch(q);
+  const { found, error, again, asking } = useSearch(q);
   const ss = found.songsterr ?? [];
   const groups = useMemo(() => groupPages(found.pages), [found.pages]);
   // Results already in the catalog say so, and open its checked views. The rows wait for it: a row that
@@ -88,7 +107,16 @@ export default function SearchPage({ q }: { q: string }) {
         results for <span className="text">{q}</span>
       </h1>
 
-      {error && <p className="note">couldn’t search right now: {error}</p>}
+      {error && (
+        <>
+          <p className="note">couldn’t search right now: {error}</p>
+          <p className="search-again">
+            <button type="button" className="link text-btn" onClick={again} disabled={asking}>
+              {asking ? 'asking again…' : 'try again'}
+            </button>
+          </p>
+        </>
+      )}
       {!ready && !error && <p className="note pulse">searching…</p>}
       {ready && !groups.length && !found.more && !error && <p className="note">nothing found for “{q}” · try just the song title, or request it below</p>}
 

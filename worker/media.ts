@@ -7,7 +7,7 @@ import { newJobId, QUEUE_CAP, waiting } from '../server/songs/jobState';
 import { isTrackId } from '../server/trackId';
 import type { Env } from './env';
 import { error, json } from './http';
-import { queueJob, type JobRow, type StemsView } from './jobs';
+import { queueJob, SONGS_ACTIVE, type JobRow, type StemsView } from './jobs';
 import { mediaUrl } from './songs';
 
 /** GET /api/audio/:track[/multi] → the media URL (for links made before media moved to R2). */
@@ -57,7 +57,7 @@ export async function stemsPost(env: Env, id: string, sid: string | null, uid: s
   const s = await status(env, id);
   if (!s.track) return error(404, 'Unknown track');
   if (s.status.state === 'ready' || s.status.state === 'running') return json(s.status);
-  const active = (await env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running')`).all<JobRow>()).results;
+  const active = (await env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE}`).all<JobRow>()).results;
   if (waiting(active.map(queueJob)) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
   const info = JSON.parse(s.track.info) as { artist?: string; title?: string; source?: { title?: string } };
   const jobId = newJobId();

@@ -12,9 +12,8 @@ import { proxied } from './proxy';
 import { keyTrack, MEDIA_KEY } from './runner';
 import { idClaims, locationPath, safeReturn } from './session';
 import { playKey } from './songs';
+import { call, ctx, SECRET, testEnv } from './testkit';
 import worker from './index';
-
-const SECRET = 'test-secret-0123456789';
 
 describe('signed cookies', () => {
   it('round-trips a payload', async () => {
@@ -298,57 +297,6 @@ describe('the job queue', () => {
 });
 
 /* ---------------- the routes, through the Worker ---------------- */
-
-/** An R2 stand-in: put, get (bytes and metadata), head, delete. */
-function fakeBucket() {
-  const objects = new Map<string, { bytes: Uint8Array; contentType?: string; customMetadata?: Record<string, string> }>();
-  return {
-    objects,
-    async put(k: string, body: ReadableStream | string, o: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> } = {}) {
-      objects.set(k, { bytes: new Uint8Array(await new Response(body).arrayBuffer()), contentType: o.httpMetadata?.contentType, customMetadata: o.customMetadata });
-    },
-    async get(k: string) {
-      const o = objects.get(k);
-      return o ? { body: new Response(o.bytes).body, size: o.bytes.length, httpMetadata: { contentType: o.contentType }, customMetadata: o.customMetadata } : null;
-    },
-    async head(k: string) {
-      return objects.has(k) ? {} : null;
-    },
-    async delete(k: string | string[]) {
-      for (const x of [k].flat()) objects.delete(x);
-    },
-  };
-}
-
-function testEnv(): Env & { DB: ReturnType<typeof fakeD1>; MEDIA: R2Bucket & ReturnType<typeof fakeBucket>; UPLOADS: R2Bucket & ReturnType<typeof fakeBucket> } {
-  return {
-    DB: fakeD1(),
-    MEDIA: fakeBucket() as unknown as R2Bucket & ReturnType<typeof fakeBucket>,
-    UPLOADS: fakeBucket() as unknown as R2Bucket & ReturnType<typeof fakeBucket>,
-    ASSETS: { fetch: async () => new Response('asset') } as unknown as Fetcher,
-    MEDIA_BASE: 'https://media.example',
-    APP_ORIGIN: 'https://app.example',
-    TURNSTILE_SITE_KEY: 'site',
-    SESSION_SECRET: SECRET,
-    RUNNER_TOKEN: 'runner-token-for-tests',
-    ALLOW_UPLOADS: 'on',
-  };
-}
-
-const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
-
-async function call(env: Env, method: string, path: string, opts: { body?: unknown; sid?: string; runner?: boolean } = {}) {
-  const headers: Record<string, string> = { origin: 'https://app.example' };
-  if (opts.sid) headers.cookie = `fb_h=${await sign({ sid: opts.sid, exp: Date.now() + 60_000 }, SECRET)}`;
-  if (opts.runner) headers.authorization = 'Bearer runner-token-for-tests';
-  if (opts.body !== undefined) {
-    headers['content-type'] = 'application/json';
-    headers['content-length'] = String(new TextEncoder().encode(JSON.stringify(opts.body)).length);
-  }
-  const res = await worker.fetch(new Request(`https://app.example${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env, ctx);
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
-}
 
 describe('the Worker’s routes', () => {
   it('asks for the human check first', async () => {

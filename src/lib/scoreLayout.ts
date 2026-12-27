@@ -374,3 +374,24 @@ export function pageShape(o: { room: number; strings: number; chords: boolean; w
   const [shape, n] = two ?? shapes.flatMap((s) => lines.map((k): [PageShape, number] => [s, k])).find(([s, k]) => fits(s, k, 1)) ?? [tiny, 0];
   return { shape, lines: n };
 }
+
+/** How far a thumb's tap may be from the number it was meant for, in px. */
+const THUMB = 26;
+
+/**
+ * The event of the number a tap was nearest to, across and between the strings: at the time `t`, at the
+ * height of string `at` (0 the lowest, 1.5 halfway from the second to the third). Null when nothing was near.
+ */
+export function nearestNote(notes: Pick<TapeEvent, 'i' | 't' | 'notes'>[], t: number, at: number, px: number, row: number): number | null {
+  let best: number | null = null;
+  let least = Infinity;
+  for (const e of notes) {
+    const dx = (e.t - t) * px;
+    if (Math.abs(dx) > THUMB) continue;
+    for (const n of e.notes) {
+      const d = Math.hypot(dx, (n.string - at) * row);
+      if (!n.tied && d < least) [best, least] = [e.i, d];
+    }
+  }
+  return best;
+}

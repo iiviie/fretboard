@@ -9,7 +9,7 @@ import { trackIdFor } from '../server/trackId';
 import { uploadsOn, type Env } from './env';
 import { refuseType } from './guard';
 import { ApiError, error, json, jsonText, randomHex, readJson, withFields } from './http';
-import { catalogJobs, checksOf, jobRow, jobView, pendingRequest, queueJob, toJob, type JobRow } from './jobs';
+import { catalogJobs, checksOf, jobRow, jobView, pendingRequest, queueJob, SONGS_ACTIVE, toJob, type JobRow } from './jobs';
 import { isAdmin, type Who } from './session';
 
 /** Song requests one session may make in a day. */
@@ -38,7 +38,7 @@ export async function catalogRoute(env: Env, who: Who): Promise<Response> {
                            AND (l.created_at > j.created_at OR (l.created_at = j.created_at AND l.id > j.id)))
        ORDER BY created_at, id`,
     ).bind(who.sid),
-    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
+    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE} ORDER BY created_at, id`),
   ]);
   const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null }[];
   const activeRows = active.results as JobRow[];
@@ -54,7 +54,7 @@ export async function catalogRoute(env: Env, who: Who): Promise<Response> {
 export async function detailRoute(env: Env, id: string): Promise<Response> {
   const [song, active, done] = await env.DB.batch([
     env.DB.prepare('SELECT detail FROM songs WHERE id = ?').bind(id),
-    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running') AND target = ?`).bind(id),
+    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE} AND target = ?`).bind(id),
     env.DB.prepare(`SELECT * FROM jobs WHERE target = ? AND kind = 'request' AND state = 'done' AND dismissed_at IS NULL AND view LIKE '%the song keeps%'`).bind(id),
   ]);
   const row = song.results[0] as { detail: string } | undefined;
@@ -140,7 +140,7 @@ function refusal(activeRows: JobRow[], mine: number, id: string, key: string, in
 /** The queue as a request sees it: every unfinished job, and this session's requests in the last day. */
 async function queueNow(env: Env, sid: string | null, now: number) {
   const [active, mine] = await env.DB.batch([
-    env.DB.prepare(`SELECT ${ACTIVE_COLS} FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`),
+    env.DB.prepare(`SELECT ${ACTIVE_COLS} FROM jobs WHERE ${SONGS_ACTIVE} ORDER BY created_at, id`),
     env.DB.prepare(`SELECT count(*) AS n FROM jobs WHERE sid = ? AND kind = 'request' AND created_at > ?`).bind(sid, now - DAY),
   ]);
   return { activeRows: active.results as JobRow[], mine: (mine.results[0] as { n: number } | undefined)?.n ?? 0 };
@@ -178,7 +178,7 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
     `INSERT INTO jobs (id, kind, target, state, sid, uid, request, request_key, view, created_at, attempts)
      SELECT ?1, 'request', ?2, 'queued', ?3, ?4, ?5, ?6, ?7, ?8, 0
      WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE kind = 'request' AND target = ?2 AND state IN ('queued', 'running'))
-       AND (SELECT count(*) FROM jobs WHERE state = 'queued') < ?9
+       AND (SELECT count(*) FROM jobs WHERE state = 'queued' AND kind <> 'video') < ?9
        AND (SELECT count(*) FROM jobs WHERE sid = ?3 AND kind = 'request' AND created_at > ?10) < ?11`,
   )
     .bind(job.id, id, who.sid, who.uid, JSON.stringify(request), key, JSON.stringify(view), now, QUEUE_CAP, now - DAY, REQUESTS_PER_DAY)
@@ -196,7 +196,7 @@ export async function jobRoute(env: Env, id: string): Promise<Response> {
   const row = await jobRow(env.DB, id);
   if (!row || row.kind !== 'request' || row.dismissed_at != null) return error(404, 'no such request (requests are kept 14 days)');
   const [active, song] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE state IN ('queued', 'running')`),
+    env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE}`),
     env.DB.prepare('SELECT 1 FROM songs WHERE id = ?').bind(row.target),
   ]);
   return json(jobView(toJob(row), (active.results as JobRow[]).map(queueJob), song.results.length > 0));

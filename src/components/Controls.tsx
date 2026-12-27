@@ -146,10 +146,22 @@ export function Seg<T extends string | number>({
   /** Words that can't be chosen now (no recording): shown, but quieter and not clickable. */
   disabled?: readonly T[];
 }) {
+  // One Tab stop, and the arrows go through the words (as a screen reader says of a radio group).
+  const usable = options.filter((o) => !disabled?.includes(o));
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d || !(e.target as Element).matches(':focus-visible')) return;
+    e.preventDefault();
+    const next = usable[(Math.max(0, usable.indexOf(value)) + d + usable.length) % usable.length];
+    if (next === undefined || next === value) return;
+    onChange(next);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[options.indexOf(next)]?.focus();
+  };
+  const stop = usable.includes(value) ? value : usable[0];
   return (
-    <div className="opts" role="radiogroup" aria-label={label}>
+    <div className="opts" role="radiogroup" aria-label={label} onKeyDown={onKey}>
       {options.map((o) => (
-        <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} disabled={disabled?.includes(o)} onClick={() => onChange(o)}>
+        <button key={String(o)} role="radio" aria-checked={o === value} tabIndex={o === stop ? 0 : -1} className={o === value ? 'on' : ''} disabled={disabled?.includes(o)} onClick={() => onChange(o)}>
           {render ? render(o) : String(o)}
         </button>
       ))}

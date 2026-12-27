@@ -76,6 +76,17 @@ html.swipe-lock,
 html.swipe-lock body {
   overscroll-behavior-x: none;
 }
+/* A finger going sideways over these moves the song (useFinger); up and down, and a pinch, stay the page's.
+   Focus has nothing to scroll: a finger going up or down there reads on, a line at a time. */
+html.swipe-lock :is(.sheet-window, .stage, .tape-view, .score-tab, .lyrics-view, .player) {
+  touch-action: pan-y pinch-zoom;
+}
+.focus {
+  touch-action: pan-x pinch-zoom;
+}
+html.swipe-lock .focus {
+  touch-action: pinch-zoom;
+}
 
 /* A song's one screen has nothing to scroll to: a drag down neither bounces nor reloads it. */
 html.one-screen,
@@ -701,6 +712,11 @@ kbd {
   opacity: 0.85;
 }
 
+/* (The select says "more" itself, except to touch.) */
+.more-word {
+  display: none;
+}
+
 /* The same foot as the views' links (room, then the lit one's line), so the word sits on their line. */
 .view-more {
   color: var(--sub);
@@ -794,15 +810,6 @@ kbd {
   opacity: 0.2;
 }
 
-/* No pointer to bring them forward with: quieter, but there to read and to tap. */
-@media (hover: none) {
-  .is-playing .config,
-  .is-playing .facts,
-  .is-playing .views {
-    opacity: 0.85;
-  }
-}
-
 /* A phone's header steps aside as a whole instead: what stays is plain to see. */
 .is-playing .song-head.phone .views,
 .is-playing.compact .facts {
@@ -823,6 +830,20 @@ kbd {
   opacity: 0.65;
 }
 
+/* No pointer to bring them forward with: quieter, but there to read and to tap. */
+@media (hover: none) {
+  .is-playing .config,
+  .is-playing .facts,
+  .is-playing .views,
+  .is-playing .rail-left.folded,
+  .is-playing .rail-left > .setup > *,
+  .is-playing .rail-left:not(:hover, .kbd) > .setup > .sgroup[aria-label='sound'],
+  .is-playing .shape-grid,
+  .is-playing .grid-label {
+    opacity: 0.85;
+  }
+}
+
 .is-playing .config:hover,
 .is-playing .views:hover,
 .is-playing .config.kbd,
@@ -830,6 +851,7 @@ kbd {
 .is-playing .rail-left.folded:hover,
 .is-playing .rail-left:hover > .setup > *,
 .is-playing .rail-left.kbd > .setup > *,
+.is-playing .shape-grid.kbd,
 .is-playing .shape-grid:hover {
   opacity: 1;
 }
@@ -1596,6 +1618,25 @@ kbd {
   color: var(--sub);
 }
 
+/* Why nothing is heard, beside the button that was pressed: two short lines where there's no room for one. */
+.p-says {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--sub);
+  font-size: 12.5px;
+  line-height: 1.35;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.player.saying :is(.beats, .next, .now .facts) {
+  display: none;
+}
+
+.screen .player.saying .player-now {
+  flex: none;
+}
+
 .p-right {
   margin: 0 -4px 0 auto;
   display: flex;
@@ -1842,8 +1883,14 @@ kbd {
   transition: opacity 0.3s;
 }
 
-.shapes.live .shape:not(.on, .next) {
+.shapes.live .shape:not(.on, .next, :focus-visible) {
   opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .shapes.live .shape:not(.on):hover {
+    opacity: 1;
+  }
 }
 
 .shape.next .shape-name {
@@ -3838,6 +3885,28 @@ button.step-val {
     column-gap: 10px;
   }
 
+  /* A step's words, all of them: on as many lines as they take, clear of the mark before them. */
+  .st {
+    height: auto;
+    min-height: 30px;
+    padding: 5px 0;
+    align-items: baseline;
+    line-height: 20px;
+  }
+
+  .st-line {
+    position: relative;
+    padding-left: 15px;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+
+  .st-line::before {
+    position: absolute;
+    left: 0;
+  }
+
   /* What a field asks for, and what's said under it, in full. */
   .req-row {
     grid-template-rows: auto minmax(18px, auto);
@@ -3890,6 +3959,32 @@ button.step-val {
 /* With songs out of sight, the search field gives up its air to the list. */
 .page.home.tight .home-search {
   margin: 2vh 0 28px;
+}
+
+/* The songs' heading and, to touch, their keeper's "edit" at its end, over the "remove"s it brings out. */
+.songs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex: none;
+}
+
+.songs-edit {
+  font: 12px var(--mono);
+}
+
+/* A search that failed: once more, at a word (as on a song's page). */
+.search-again {
+  margin: 14px 0 0;
+}
+
+.search-again .link {
+  padding: 0;
+  color: var(--text-hi);
+}
+
+.search-again .link:disabled {
+  color: var(--sub);
 }
 
 .page.home .list-foot {
@@ -4684,7 +4779,7 @@ button.step-val {
   .timeline::before {
     content: '';
     position: absolute;
-    inset: -16px 0 -2px;
+    inset: -18px 0 -2px;
   }
 
   .rate,
@@ -4759,10 +4854,27 @@ button.step-val {
 
 /* ---------- the tab page on a phone: the strings and the play button are the page ---------- */
 
-/* Four parts and "adjust" on one line: the layout's name goes first (adjust says it). */
-@media (max-width: 389px) {
-  .screen.score .views.parts ~ .summary-view {
-    display: none;
+/* (The facts lie under the open settings: none of them shows past their rounded corner.) */
+.screen.score .setup-panel ~ .facts-row {
+  visibility: hidden;
+}
+
+/* A thumb's height around each part and "adjust": over the facts below, which only read. */
+@media (pointer: coarse) {
+  .screen.score .config a,
+  .screen.score .config .adjust {
+    position: relative;
+  }
+
+  .screen.score .config a::after,
+  .screen.score .config .adjust::after {
+    content: '';
+    position: absolute;
+    inset: -3px -5px -11px;
+  }
+
+  .screen.score .config .adjust::after {
+    inset: -5px -8px -7px;
   }
 }
 
@@ -4794,45 +4906,47 @@ button.step-val {
     gap: 24px;
   }
 
-  .screen.score .song-head {
-    container: song / inline-size;
+  .screen.score .screen-top .song-head {
     flex: 1 1 0;
     min-width: 0;
+    height: auto;
     display: flex;
     align-items: baseline;
     gap: 12px;
+    /* What the views, the parts and "adjust" take of the line: a long name is set smaller to fit beside them. */
+    --side-room: 550px;
   }
 
-  .screen.score .song-head h1,
-  .screen.score .song-head .artist {
-    min-width: 0;
+  /* The artist goes whole before the song's name is cut: onto a second line, which isn't shown. */
+  .screen.score .song-name {
+    flex: 1;
+    flex-wrap: wrap;
+    height: 30px;
+    overflow: hidden;
+  }
+
+  .screen.score .screen-top .song-head h1 {
+    flex: 0 1 auto;
+    max-width: 100%;
     margin: 0;
+    font-size: clamp(12px, calc((100vw - 50px - var(--side-room)) / (var(--title, 10) * 0.53)), 18px);
+    line-height: 30px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .screen.score .song-head h1 {
-    flex: 0 1 auto;
-    font-size: 17px;
-  }
-
-  .screen.score .song-head .artist {
-    flex: 0 100 auto;
+  .screen.score .screen-top .song-head .artist {
+    max-width: 100%;
+    margin: 0;
     font-size: 13px;
+    line-height: 30px;
+    white-space: nowrap;
   }
 
-  .screen.score .song-head .views {
+  .screen.score .screen-top .song-head .views {
     flex: none;
     margin: 0 0 0 auto;
-    gap: 14px;
-  }
-
-  /* Short of width, the artist goes whole before the song's name is cut. */
-  @container song (max-width: 450px) {
-    .screen.score .song-head .artist {
-      display: none;
-    }
   }
 
   .screen.score .config {
@@ -4842,15 +4956,12 @@ button.step-val {
     margin: 0;
   }
 
-  .screen.score .summary-view {
-    display: none;
-  }
-
   .screen.score .setup-panel {
     top: 100%;
     left: auto;
     right: 0;
-    margin-top: 6px;
+    margin-top: 0;
+    padding-top: 4px;
   }
 
   .screen.score .player {
@@ -4866,6 +4977,46 @@ button.step-val {
   .screen.score .now .facts {
     margin: 0;
     font-size: 12px;
+    /* What doesn't fit slides, as upright. */
+    overflow-x: auto;
+    text-overflow: clip;
+    scrollbar-width: none;
+    padding-right: 14px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+}
+
+/* Narrower: closer together, and the facts before the section's name, which the tape says too. */
+@media (max-height: 500px) and (max-width: 799.98px) {
+  .screen.score .screen-top {
+    gap: 12px;
+  }
+
+  .screen.score .screen-top .song-head {
+    gap: 4px;
+  }
+
+  .screen.score .p-section {
+    display: none;
+  }
+}
+
+/* A small phone on its side (or a window zoomed to 200%): the parts and "adjust" take a line of their own. */
+@media (max-height: 500px) and (max-width: 719.98px) {
+  .screen.score .screen-top {
+    flex-wrap: wrap;
+    gap: 0 24px;
+  }
+
+  .screen.score .screen-top .song-head {
+    flex-basis: 100%;
+    --side-room: 260px;
+  }
+
+  .screen.score .config {
+    flex: 1;
+    justify-content: space-between;
+    min-height: 28px;
   }
 }
 
@@ -4954,11 +5105,33 @@ button.step-val {
     width: 68px;
   }
 
-  .row-views .view-more .select {
-    padding: 13px 21px 13px 8px;
-    width: calc(4ch + 29px);
+  /* "more": an iPhone may zoom into a select under 16px, so the word is drawn at its own size and
+     the select lies over it, its text see-through. */
+  .more-word {
+    display: inline;
+    padding-right: 13px;
+    color: var(--sub);
+    opacity: 0.85;
+  }
+
+  .view-more .select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
     max-width: none;
-    margin: -13px -8px;
+    height: 100%;
+    font-size: 16px;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .view-more .select option {
+    -webkit-text-fill-color: initial;
+  }
+
+  .row-views .view-more .select {
+    inset: -13px -8px;
+    width: calc(100% + 16px);
+    height: calc(100% + 26px);
   }
 
   .row-line {
@@ -4990,14 +5163,24 @@ button.step-val {
     z-index: 2;
   }
 
-  /* No pointer to show these with: they are simply there, "remove" quieter than the views beside it. */
+  /* No pointer to show these with: "dismiss" is simply there, "remove" once "edit" is tapped. */
   .row-x,
-  .row-remove.asking {
+  .row-remove {
     opacity: 1;
   }
 
-  .row-remove {
-    opacity: 0.75;
+  .songs:not(.editing) .row-remove {
+    display: none;
+  }
+
+  .search-again .link {
+    padding: 13px 8px;
+    margin: -13px -8px;
+  }
+
+  .songs-edit {
+    padding: 15px 8px;
+    margin: -15px -8px;
   }
 
   /* "search" beside what's typed, for as long as something is. */
@@ -5086,6 +5269,24 @@ button.step-val {
     height: 44px;
     padding: 0 8px;
     margin: -8px 0 -8px -8px;
+  }
+}
+
+/* On a phone's second line "remove" takes its room from the gap before it, so the notes keep theirs. */
+@media (hover: none) and (max-width: 600px), (pointer: coarse) and (max-width: 600px) {
+  .row-remove {
+    width: 59px;
+    margin-left: -20px;
+  }
+
+  /* Beside "remove" a long note gives way (it is whole again after "done"). */
+  .songs.editing .row > .hint-anchor {
+    max-width: 100%;
+  }
+
+  .songs.editing .row-note {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -5274,6 +5475,14 @@ button.step-val {
   transform: rotate(180deg);
 }
 
+/* The app's top line reaches down over the title to touch: it is nothing to tap there. */
+@media (pointer: coarse) and (min-height: 500.02px) and (max-width: 640px) {
+  .top {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 /* On its side: one line. */
 .song-head.phone.side {
   height: 40px;
@@ -5329,24 +5538,37 @@ button.step-val {
   padding: 0 20px;
 }
 
+.app:has(.screen.compact.side:not(.folded)) .top {
+  padding-bottom: 3px;
+}
+
 .facts-line {
   min-width: 0;
 }
 
 .compact .facts-line {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
+/* (To touch, the line reaches down over the song's first few pixels.) */
 .compact .facts-line .facts {
   flex: 1;
-  margin: 0;
+  margin: 0 0 -8px;
+  padding-bottom: 8px;
   line-height: 30px;
+}
+
+.compact .easier::after {
+  inset: -9px 0 -12px;
 }
 
 /* Tapped: all of it, on as many lines as it takes. */
 .screen.compact .facts-line .facts.open {
+  margin: 0;
   padding: 5px 0;
   line-height: 20px;
   white-space: normal;
@@ -5372,7 +5594,6 @@ button.step-val {
   font-size: 13px;
 }
 
-/* (To touch, it reaches down over the song's first few pixels.) */
 .compact .strum-word::before {
   content: '';
   position: absolute;
@@ -5560,6 +5781,19 @@ button.step-val {
 .compact.side .shapes {
   grid-row: 2;
   height: auto;
+}
+
+/* Focus: too low for the line gone by; the line being sung stands first. */
+.compact.side .focus-lines .sec.past {
+  display: none;
+}
+
+.compact.side .focus-lines .sheet {
+  font-size: calc(20px * var(--fs));
+}
+
+.compact.side .focus-lines .ch {
+  font-size: calc(15px * var(--fs));
 }
 
 /* As many whole shapes as there's height for; the rest scroll. */

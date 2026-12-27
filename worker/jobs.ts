@@ -2,7 +2,8 @@
  * The job queue in D1, and the job views the page sees. The queue rules are the local server's
  * (server/songs/jobState.ts: position, pendingFor, latestBySong); only the storage differs. A
  * claimed job holds a lease the runner renews; one whose lease ran out is claimed again, at most
- * three times.
+ * three times. Videos wait in the same table but in a line of their own: other runners read them, so
+ * they never count in a song's place, nor songs in theirs.
  */
 import { failJob, latestBySong, newJob, pendingFor, position, type Job } from '../server/songs/jobState';
 import type { SongRequest } from '../server/songs/validate';
@@ -13,7 +14,13 @@ export const MAX_ATTEMPTS = 3;
 export const MAX_RELEASES = 3;
 export const GAVE_UP = 'it was tried three times and couldn’t finish · ask for it again';
 
-export type Kind = 'request' | 'stems';
+export type Kind = 'request' | 'stems' | 'video';
+/** What a runner that doesn't say gets: one from before videos must never be handed one. */
+export const SONG_KINDS: Kind[] = ['request', 'stems'];
+
+/** A video is tried twice, not three times: each try costs money, and a file that broke the reader once may do it again. */
+export const attemptsOf = (kind: Kind) => (kind === 'video' ? 2 : MAX_ATTEMPTS);
+export const gaveUpWords = (kind: Kind) => (kind === 'video' ? 'it couldn’t be read, twice · try a shorter part of it, or another video' : GAVE_UP);
 export type RequestPart = Omit<SongRequest, 'artist' | 'title'>;
 
 export interface JobRow {
@@ -52,6 +59,28 @@ export interface StemsView {
   error?: string;
 }
 
+/** What is kept of a video's job view: how far it is, in words, and why it failed. The rest is in its row (worker/videos.ts). */
+export interface VideoWork {
+  progress: number;
+  text: string;
+  error?: string;
+}
+
+/** Words from a reader, for the page: one line of plain text. */
+const line = (v: unknown, max: number): string =>
+  // eslint-disable-next-line no-control-regex
+  typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
+
+/** A view from the reader, with only what is kept of it. */
+export function videoWork(view: unknown, state: Job['state']): VideoWork {
+  const v = (view && typeof view === 'object' ? view : {}) as Record<string, unknown>;
+  const p = Number(v.progress);
+  const work: VideoWork = { progress: state === 'done' ? 1 : Number.isFinite(p) ? Math.min(0.99, Math.max(0, p)) : 0, text: line(v.text, 200) };
+  if (state !== 'failed') return work;
+  const error = line(v.error, 300) || 'it couldn’t be read · try another video';
+  return { ...work, error, text: error };
+}
+
 /** A row as the local Job (its view, with the row's own state and times, and its request). */
 export function toJob(r: JobRow): Job {
   const v = JSON.parse(r.view) as Job;
@@ -80,11 +109,8 @@ export type JobView = ReturnType<typeof jobView>;
 
 const COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts, released, dismissed_at';
 
-/** Jobs still to finish (queued or running), oldest first: all queue order needs. */
-export async function activeJobs(db: D1Database): Promise<JobRow[]> {
-  const r = await db.prepare(`SELECT ${COLS} FROM jobs WHERE state IN ('queued', 'running') ORDER BY created_at, id`).all<JobRow>();
-  return r.results;
-}
+/** Songs' jobs still to finish: the line a song waits in. */
+export const SONGS_ACTIVE = `kind <> 'video' AND state IN ('queued', 'running')`;
 
 export async function jobRow(db: D1Database, id: string): Promise<JobRow | null> {
   if (!/^[0-9a-f]{16}$/.test(id)) return null;
@@ -126,18 +152,21 @@ export function checksOf(all: Job[], songId: string) {
  * Claims the oldest job that is queued, or running with its lease run out, in one statement (two
  * runners can't both get it): running, lease now + 10 min, one more attempt. A job whose song
  * another runner is working on waits: two at once would put one's recording under the other's times.
+ * A video whose reader left it stands behind those that already waited then: one that breaks readers
+ * mustn't hold up the rest.
  */
-export async function claimOne(db: D1Database, now: number): Promise<JobRow | null> {
-  const free = `(state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
+export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG_KINDS): Promise<JobRow | null> {
+  const free = `kind IN (${kinds.map((k) => `'${k}'`).join(', ')}) AND (state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
   const row = await db
     .prepare(
       `UPDATE jobs SET state = 'running', started_at = ?1, lease_until = ?2, attempts = attempts + 1,
-         view = CASE WHEN kind = 'request'
-           THEN json_set(view, '$.state', 'running', '$.startedAt', ?1, '$.text', 'starting')
+         view = CASE kind
+           WHEN 'request' THEN json_set(view, '$.state', 'running', '$.startedAt', ?1, '$.text', 'starting')
+           WHEN 'video' THEN json_object('progress', 0, 'text', 'starting')
            ELSE json_set(view, '$.state', 'running', '$.startedAt', ?1) END
        WHERE id = (SELECT id FROM jobs WHERE ${free}
                      AND target NOT IN (SELECT target FROM jobs WHERE state = 'running' AND lease_until >= ?1)
-                   ORDER BY created_at, id LIMIT 1) AND ${free}
+                   ORDER BY CASE WHEN kind = 'video' AND state = 'running' THEN lease_until ELSE created_at END, id LIMIT 1) AND ${free}
        RETURNING ${COLS}`,
     )
     .bind(now, now + LEASE_MS)
@@ -152,6 +181,7 @@ export function failedView(r: JobRow, now: number, error: string): string {
     const { request: _r, ...rest } = failJob({ ...v, state: 'running' }, now, error);
     return JSON.stringify(rest);
   }
+  if (r.kind === 'video') return JSON.stringify(videoWork({ ...v, error }, 'failed'));
   return JSON.stringify({ ...v, state: 'failed', endedAt: now, error });
 }
 
@@ -187,22 +217,27 @@ export async function endJob(db: D1Database, id: string, state: 'done' | 'failed
   return !!r;
 }
 
+/** Fails a job that was tried as often as it may be. */
+export type GiveUp = (row: JobRow, view: string) => Promise<unknown>;
+
 /**
- * The claim the runner gets: the oldest free job; one that has been tried MAX_ATTEMPTS times
- * already (not counting give-backs) is failed with plain words instead, and the next is claimed.
+ * The claim the runner gets: the oldest free job of these kinds; one that has been tried as often as
+ * it may be (not counting give-backs) is failed with plain words instead, and the next is claimed.
+ * `giveUp`: how a job ends that has more to end than its row (a video's file goes too).
  */
-export async function claim(db: D1Database, now = Date.now()): Promise<JobRow | null> {
+export async function claim(db: D1Database, now = Date.now(), kinds: Kind[] = SONG_KINDS, giveUp: GiveUp = (row, view) => endJob(db, row.id, 'failed', view, now, row.attempts)): Promise<JobRow | null> {
   for (let i = 0; i < 20; i++) {
-    const row = await claimOne(db, now);
+    const row = await claimOne(db, now, kinds);
     if (!row) return null;
-    if (row.attempts - Math.min(row.released ?? 0, MAX_RELEASES) <= MAX_ATTEMPTS) return row;
-    await endJob(db, row.id, 'failed', failedView(row, now, GAVE_UP), now, row.attempts);
+    if (row.attempts - Math.min(row.released ?? 0, MAX_RELEASES) <= attemptsOf(row.kind)) return row;
+    await giveUp(row, failedView(row, now, gaveUpWords(row.kind)));
   }
   return null;
 }
 
 /** What a view from the runner may be: an object, with the row's identity and state written over it. */
 export function runnerView(r: JobRow, view: unknown, state: Job['state'], now: number): string {
+  if (r.kind === 'video') return JSON.stringify(videoWork(view, state));
   if (!view || typeof view !== 'object' || Array.isArray(view)) throw new Error('view must be an object');
   const { request: _r, pid: _p, ...rest } = view as Record<string, unknown>;
   const out: Record<string, unknown> = { ...rest, id: r.id, kind: r.kind, songId: r.target, state, createdAt: r.created_at };

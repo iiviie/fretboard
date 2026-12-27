@@ -95,6 +95,21 @@ export function useMoreAhead(ref: RefObject<HTMLElement>, key: unknown) {
 export const typing = (t: EventTarget | null) =>
   !!(t as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable]') || !!document.querySelector('[role="dialog"]');
 
+/**
+ * Is this key the page's own (Space plays, the arrows move through the song)? Not while something is
+ * typed or a window is open over the page; and a control reached with Tab keeps its keys: Space presses
+ * a button or switch, the arrows go through a choice or move a slider. (A control that was clicked has
+ * let go of the keyboard by then: App.tsx.)
+ */
+export function pageKey(e: KeyboardEvent): boolean {
+  // (Used already: a choice's arrows move the focus along before the page hears of them.)
+  if (e.defaultPrevented || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const el = e.target as Element | null;
+  if (!el?.matches?.(':focus-visible')) return true;
+  if (e.code === 'Space') return !el.closest('button, summary, [role="button"], [role="switch"], [role="radio"]');
+  return !(e.key?.startsWith('Arrow') && el.closest('[role="radiogroup"], [role="slider"], [role="menu"]'));
+}
+
 /** Smooth scrolling, unless the reader asked for less motion. */
 export const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
@@ -238,7 +253,21 @@ export function useDismiss(open: boolean, close: () => void, panel: RefObject<HT
       const t = e.target as Node | null;
       // The button toggles the panel by itself; hint cards float outside it but belong to it.
       if (!t || panel.current?.contains(t) || button.current?.contains(t) || (t as Element).closest?.('.hint-card') || document.querySelector('[role="dialog"]')) return;
-      done(true);
+      if (e.pointerType !== 'touch') return done(true);
+      // A finger: closed when its tap has gone through. An iPhone sends no click at all if the page
+      // changes under the finger, so a tap on Play would only close the panel.
+      let wait = 0;
+      const over = () => {
+        clearTimeout(wait);
+        removeEventListener('click', over, true);
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', over, true);
+        done();
+      };
+      const up = () => void (wait = window.setTimeout(over, 350));
+      addEventListener('click', over, true);
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', over, true);
     };
     // Capture: before the page's Esc handler (bubbling on window) and before anything else reacts.
     addEventListener('keydown', key, true);
