@@ -676,12 +676,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
         if (!e.repeat) togglePlay();
       } else if (e.key === ']') set('transpose', prefs.transpose + 1);
       else if (e.key === '[') set('transpose', prefs.transpose - 1);
-      else if (e.key === 'ArrowRight' && !isTabSong) {
+      else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !isTabSong) {
         e.preventDefault();
-        jumpTo(activeIdx + 1);
-      } else if (e.key === 'ArrowLeft' && !isTabSong) {
-        e.preventDefault();
-        jumpTo(activeIdx - 1);
+        jumpTo(activeIdx + (e.key === 'ArrowRight' ? 1 : -1));
+        // With the keyboard on a chord of the sheet, it goes along to the new one (the sheet's one Tab stop).
+        if ((e.target as Element | null)?.closest?.('.sheet .ch')) setTimeout(() => centre.current?.querySelector<HTMLElement>('.sheet .ch[tabindex="0"]')?.focus({ preventScroll: true }));
       } else if (e.key === 'Escape') {
         stopSynth();
         setPlayingTab(null);
