@@ -5052,6 +5052,10 @@ button.step-val {
     min-width: 0;
   }
 
+  .screen.score .now .p-loop {
+    height: 44px;
+  }
+
   .screen.score .now .facts {
     margin: 0;
     font-size: 12px;

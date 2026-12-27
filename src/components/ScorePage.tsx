@@ -572,6 +572,7 @@ function ScoreView({
       lastPlucked.current = { idx: -1, seeks: rec.seeks() };
       return;
     }
+    if (inTab(t)) followed.current = Math.max(0, clock.toBeat(t));
     if (synthGuitarOn && eventTimes) {
       const lp = lastPlucked.current;
       // Find the latest sounding note whose time <= t + 0.02s
@@ -610,6 +611,16 @@ function ScoreView({
   useEffect(() => {
     if (!rec.playing) prevT.current = null;
   }, [rec.playing]);
+  // It turns out that this part can't be lined up: the tab stands at the bar that was being played, not where it was opened.
+  const followed = useRef<number | null>(null);
+  useEffect(() => {
+    if (!free || followed.current === null) return;
+    const at = score.measures[barOf(followed.current)].start;
+    followed.current = null;
+    setCue(at, true);
+    chosen.current = false;
+    show(at);
+  }, [free]); // eslint-disable-line react-hooks/exhaustive-deps
   // The record on its own (the tab not lined up): the words still follow it, through the chords'
   // checked alignment; the tab's cue stays where it was put.
   const lastFree = useRef('');
