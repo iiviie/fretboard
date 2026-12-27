@@ -71,3 +71,17 @@ export function groupHits<H extends Pick<SearchHit, 'artist' | 'song' | 'type' |
     })
     .sort((a, b) => b.best - a.best);
 }
+
+/**
+ * The rows of a search whose pages arrive one after another. A row already shown keeps its place (a
+ * finger may be on its way to it): a later page adds views to it, and new songs come after, best first.
+ */
+export function groupPages<H extends Pick<SearchHit, 'artist' | 'song' | 'type' | 'rating' | 'votes'> & Coverage = SearchHit>(pages: H[][]): SongGroup<H>[] {
+  const place = new Map<string, number>();
+  let groups: SongGroup<H>[] = [];
+  for (let n = 1; n <= pages.length; n++) {
+    groups = groupHits(pages.slice(0, n).flat());
+    for (const g of groups) if (!place.has(g.key)) place.set(g.key, place.size);
+  }
+  return groups.sort((a, b) => place.get(a.key)! - place.get(b.key)!);
+}

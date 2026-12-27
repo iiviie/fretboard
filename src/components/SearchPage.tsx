@@ -3,8 +3,8 @@ import { searchTabs, songsterrHits, type SearchHit } from '../lib/api';
 import { relatedSongsterr, type SongsterrHit } from '../lib/related';
 import { songViews } from '../lib/songViews';
 import { hrefFor, splitQuery } from '../lib/routes';
-import { loadCatalog, loose, type CatalogEntry } from '../lib/songs';
-import { groupHits, SEARCH_PAGES } from '../lib/ugSearch';
+import { lastCatalog, loadCatalog, loose, type CatalogEntry } from '../lib/songs';
+import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
 import { ViewLinks } from './SongHeader';
 
@@ -12,45 +12,73 @@ export function compact(n: number) {
   return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
 }
 
-export default function SearchPage({ q }: { q: string }) {
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
+/** What a search has found so far. */
+interface Found {
+  /** Ultimate Guitar's answer, a page at a time. */
+  pages: SearchHit[][];
+  /** Another page is still to come. */
+  more: boolean;
+  /** Songsterr's transcriptions for the same words (null: not answered yet). */
+  songsterr: SongsterrHit[] | null;
+}
+
+/** The last searches, so that Back finds the results as they were, at once. */
+const kept = new Map<string, Found>();
+const KEEP = 8;
+function keep(q: string, f: Found) {
+  kept.delete(q);
+  kept.set(q, f);
+  if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
+}
+
+/** A search's results as they arrive (the page is made anew for other words: App.tsx keys it). */
+function useSearch(q: string): { found: Found; error: string | null } {
+  const [found, setFound] = useState<Found>(() => kept.get(q) ?? { pages: [], more: true, songsterr: null });
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
     const ctl = new AbortController();
-    setHits(null);
-    setError(null);
-    searchTabs(q, 1, ctl.signal)
-      .then((r) => {
-        setHits(r.results);
-        // A song's bass and ukulele versions are often on the next page (read as /api/related reads them).
-        if (r.pages >= 2 && SEARCH_PAGES >= 2)
-          searchTabs(q, 2, ctl.signal).then(
-            (n) => setHits((h) => [...(h ?? []), ...n.results]),
-            () => {},
-          );
-      })
-      // Ultimate Guitar answers 404 when a search finds nothing: that's "nothing found", not an error.
-      .catch((e) => !ctl.signal.aborted && (/404/.test(e.message) ? setHits([]) : setError(e.message)));
+    let now = found;
+    const add = (f: Partial<Found>) => {
+      if (ctl.signal.aborted) return;
+      now = { ...now, ...f };
+      if (now.pages.length) keep(q, now);
+      setFound(now);
+    };
+    // A song's bass and ukulele versions are often on the next page (read as /api/related reads them).
+    const second = () =>
+      searchTabs(q, 2, ctl.signal).then(
+        (n) => add({ pages: [...now.pages, n.results], more: false }),
+        () => add({ more: false }),
+      );
+    if (now.more && now.pages.length) void second();
+    else if (now.more)
+      searchTabs(q, 1, ctl.signal)
+        .then((r) => {
+          const more = r.pages >= 2 && SEARCH_PAGES >= 2;
+          add({ pages: [r.results], more });
+          if (more) void second();
+        })
+        // Ultimate Guitar answers 404 when a search finds nothing: that's "nothing found", not an error.
+        .catch((e) => !ctl.signal.aborted && (/404/.test(e.message) ? add({ pages: [[]], more: false }) : setError(e.message)));
+    // Matched to each row as the song's page matches them (src/lib/related.ts).
+    if (!now.songsterr) songsterrHits(q, ctl.signal).then((songsterr) => add({ songsterr }), () => {});
     return () => ctl.abort();
-  }, [q]);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { found, error };
+}
 
-  // Songsterr's transcriptions for the same words, matched to each row as the song's page matches them (src/lib/related.ts).
-  const [ss, setSs] = useState<SongsterrHit[]>([]);
+export default function SearchPage({ q }: { q: string }) {
+  const { found, error } = useSearch(q);
+  const ss = found.songsterr ?? [];
+  const groups = useMemo(() => groupPages(found.pages), [found.pages]);
+  // Results already in the catalog say so, and open its checked views. The rows wait for it: a row that
+  // learned it a moment later would grow a line, and move the ones below from under a finger.
+  const [songs, setSongs] = useState<CatalogEntry[] | null>(() => lastCatalog()?.songs ?? null);
   useEffect(() => {
-    const ctl = new AbortController();
-    setSs([]);
-    songsterrHits(q, ctl.signal).then(setSs, () => {});
-    return () => ctl.abort();
-  }, [q]);
-
-  const groups = useMemo(() => groupHits(hits ?? []), [hits]);
-  // Results already in the catalog say so, and open its checked views.
-  const [songs, setSongs] = useState<CatalogEntry[]>([]);
-  useEffect(() => {
-    loadCatalog().then((c) => setSongs(c.songs), () => {});
+    loadCatalog().then((c) => setSongs(c.songs), () => setSongs((s) => s ?? []));
   }, []);
-  const inCatalog = (artist: string, song: string) => songs.find((s) => loose(s.artist) === loose(artist) && loose(s.title) === loose(song)) ?? null;
+  const ready = found.pages.length > 0 && songs !== null;
+  const inCatalog = (artist: string, song: string) => songs?.find((s) => loose(s.artist) === loose(artist) && loose(s.title) === loose(song)) ?? null;
   const named = splitQuery(q);
   const requestLink = hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title });
 
@@ -61,11 +89,11 @@ export default function SearchPage({ q }: { q: string }) {
       </h1>
 
       {error && <p className="note">couldn’t search right now: {error}</p>}
-      {!hits && !error && <p className="note pulse">searching…</p>}
-      {hits && !groups.length && !error && <p className="note">nothing found for “{q}” · try just the song title, or request it below</p>}
+      {!ready && !error && <p className="note pulse">searching…</p>}
+      {ready && !groups.length && !found.more && !error && <p className="note">nothing found for “{q}” · try just the song title, or request it below</p>}
 
       <section className="list">
-        {groups.map((g) => {
+        {ready && groups.map((g) => {
           const top = g.views[0].hit;
           const mine = inCatalog(g.artist, g.song);
           // The same set the song's pages show: chords · tab · full tab, then "more".
@@ -105,8 +133,14 @@ export default function SearchPage({ q }: { q: string }) {
             </div>
           );
         })}
+        {/* The next page's songs go here, under the ones already shown. */}
+        {ready && found.more && (
+          <div className="row">
+            <span className="note pulse">looking for more…</span>
+          </div>
+        )}
       </section>
-      {(hits || error) && (
+      {((ready && !found.more) || error) && (
         <p className="list-foot">
           <a className="link" href={requestLink}>
             not here? request it
