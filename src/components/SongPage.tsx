@@ -10,7 +10,7 @@ import { hrefFor, samePage } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
 import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
-import { chordPlayFrom, handChords, Scrub } from '../lib/cue';
+import { chordPlayFrom, END_SLACK, handChords, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
@@ -387,6 +387,18 @@ function SongView({ song, href }: { song: Song; href: string }) {
     }
     recWas.current = useRec;
   }, [useRec]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Paused by something else than this page's button (a call, the lock screen, headphones pulled out) the
+  // cue is right there too; at the end of the recording, Play starts over.
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    const stopped = wasPlaying.current && !rec.playing;
+    wasPlaying.current = rec.playing;
+    if (!stopped || !useRec || !sync || timeCueRef.current !== null) return;
+    const t = rec.now();
+    const over = rec.duration > 0 && t >= rec.duration - END_SLACK;
+    if (!over && playIdxRef.current !== null) setStartIdx(playIdxRef.current);
+    setTimeCue(over ? 0 : t);
+  }, [rec.playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSound = (k: Prefs['sound']) => {
     if (k === 'recording') stopSynth();
     set('sound', k);

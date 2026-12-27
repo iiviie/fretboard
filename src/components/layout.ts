@@ -253,7 +253,21 @@ export function useDismiss(open: boolean, close: () => void, panel: RefObject<HT
       const t = e.target as Node | null;
       // The button toggles the panel by itself; hint cards float outside it but belong to it.
       if (!t || panel.current?.contains(t) || button.current?.contains(t) || (t as Element).closest?.('.hint-card') || document.querySelector('[role="dialog"]')) return;
-      done(true);
+      if (e.pointerType !== 'touch') return done(true);
+      // A finger: closed when its tap has gone through. An iPhone sends no click at all if the page
+      // changes under the finger, so a tap on Play would only close the panel.
+      let wait = 0;
+      const over = () => {
+        clearTimeout(wait);
+        removeEventListener('click', over, true);
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', over, true);
+        done();
+      };
+      const up = () => void (wait = window.setTimeout(over, 350));
+      addEventListener('click', over, true);
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', over, true);
     };
     // Capture: before the page's Esc handler (bubbling on window) and before anything else reacts.
     addEventListener('keydown', key, true);

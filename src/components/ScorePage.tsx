@@ -46,7 +46,7 @@ import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
-import { END_SLACK, loopWraps, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
+import { END_SLACK, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub } from '../lib/cue';
 import { useClickNotDrag } from './clicks';
 import { SwipeRow, useFinger, useSwipe, useSwipeMode, type SwipeHandlers } from './swipe';
 import { clock as fmt, Player, Rate, Tempo, type Timeline } from './Player';
@@ -690,10 +690,15 @@ function ScoreView({
     const left = leftAt.get(song);
     if (left && pos !== null) left.beat = pos;
   });
-  // "play: synth" chosen: the recording stops.
+  // "play: synth" chosen: the recording stops, and the bar it was on is the cue.
   const recWas = useRef(recOn);
   useEffect(() => {
-    if (recWas.current && !recOn) rec.pause();
+    if (recWas.current && !recOn) {
+      const pos = clock && rec.playing && inTab(rec.now()) ? clock.toBeat(rec.now()) : null;
+      rec.pause();
+      if (pos !== null) setCue(Math.max(0, score.measures[barOf(pos)].start), true);
+      chosen.current = false;
+    }
     recWas.current = recOn;
   }, [recOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSound = (k: Prefs['sound']) => {
@@ -746,7 +751,7 @@ function ScoreView({
       if (useRec && clock) {
         const t = rec.now();
         const at = rec.duration > 0 && t >= rec.duration - END_SLACK ? clock.toTime(beat) : t;
-        const from = Math.max(0, at - (chosen.current ? 1 : 0));
+        const from = recPlayStart(clock.toTime(beat), t, rec.duration, chosen.current ? 1 : 0);
         lead.current = chosen.current ? { beat: inTab(at) ? Math.max(0, clock.toBeat(at)) : null, time: at } : null;
         chosen.current = false;
         if (Math.abs(from - t) > 0.005) rec.seek(from);

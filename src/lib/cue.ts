@@ -6,7 +6,8 @@
  * timeline, a lyric without a chord, a swipe in seconds). A moment can fall where no chord is
  * sounding (the intro): Play starts there, not at the chord cued before it.
  *
- * Tab page: Play starts a second before the cue, so you hear where you are. Pausing moves the
+ * Tab page: Play starts a second before a note, bar or word somebody chose, so you hear it coming;
+ * else exactly where the clock is. Pausing moves the
  * cue to the start of the bar being played, except during that lead-in second: then play hasn't
  * reached the cue yet and the cue stays put (quick Space taps never walk it backwards).
  */
@@ -41,11 +42,11 @@ export function chordPlayFrom(cue: ChordCue, chordTime: number | null, now: numb
 export const END_SLACK = 0.1;
 
 /**
- * Tab page: where Play starts the recording. A second (`lead`) before where it's paused (which
- * is the cue's moment, or a moment chosen outside the tab); at the end of the recording, a second
- * before the cue (not the recording's last second over again).
+ * Tab page: where Play starts the recording. `lead` seconds before where it's paused (which
+ * is the cue's moment, or a moment chosen outside the tab): a second to a note somebody chose, else
+ * none; at the end of the recording, from the cue (not the recording's last second over again).
  */
-export function recPlayStart(cueTime: number, now: number, duration: number, lead = 1): number {
+export function recPlayStart(cueTime: number, now: number, duration: number, lead: number): number {
   const atEnd = duration > 0 && now >= duration - END_SLACK;
   return Math.max(0, (atEnd ? cueTime : now) - lead);
 }

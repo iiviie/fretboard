@@ -54,16 +54,19 @@ describe('tab page cue', () => {
     expect(pausedTabCue({ cue: 8, from: 8, pos: null, barStart: null })).toBe(8);
   });
 
-  it('Play starts a second before where it is; at the end, a second before the cue', () => {
-    expect(recPlayStart(49.1, 49.1, 280)).toBeCloseTo(48.1);
+  it('Play starts a second before a chosen note, else where the clock is; at the end, from the cue', () => {
+    expect(recPlayStart(49.1, 49.1, 280, 1)).toBeCloseTo(48.1);
     // A moment chosen outside the tab: from there, not from the cue.
-    expect(recPlayStart(49.1, 20, 280)).toBe(19);
+    expect(recPlayStart(49.1, 20, 280, 1)).toBe(19);
     // The recording ended (or is within 0.1 s of it): from the cue, not the last second.
-    expect(recPlayStart(49.1, 280, 280)).toBeCloseTo(48.1);
-    expect(recPlayStart(49.1, 279.95, 280)).toBeCloseTo(48.1);
-    expect(recPlayStart(0.4, 0.4, 280)).toBe(0);
+    expect(recPlayStart(49.1, 280, 280, 1)).toBeCloseTo(48.1);
+    expect(recPlayStart(49.1, 279.95, 280, 1)).toBeCloseTo(48.1);
+    expect(recPlayStart(0.4, 0.4, 280, 1)).toBe(0);
+    // Nothing chosen (a pause, the timeline, a fresh page): exactly where the clock is.
+    expect(recPlayStart(49.1, 20, 280, 0)).toBe(20);
+    expect(recPlayStart(49.1, 280, 280, 0)).toBe(49.1);
     // Duration still unknown: never "at the end".
-    expect(recPlayStart(10, 0, 0)).toBe(0);
+    expect(recPlayStart(10, 0, 0, 1)).toBe(0);
   });
 
   it('during the lead-in the words hold the cued moment', () => {
