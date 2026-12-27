@@ -163,7 +163,7 @@ export default function Home() {
   const [q, setQ] = useState('');
   const { cat, offline, reload } = useCatalog();
   // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
-  const { admin } = useMe();
+  const { admin, videos } = useMe();
   const all: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
   const known = new Set(all.flatMap((s) => s.views.map((v) => v.href)));
   const named = new Set(all.map((s) => `${loose(s.artist)}|${loose(s.title)}`));
@@ -189,7 +189,7 @@ export default function Home() {
   const [tight, setTight] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
-  const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}`;
+  const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
   useWholeRows(list, listKey);
   const hidden = useHiddenRows(list, listKey);
   // The list takes the room first: with songs hidden, the search field gives up its air.
@@ -273,6 +273,13 @@ export default function Home() {
             </button>
           )}
         </p>
+        {videos.on && (
+          <p className="list-foot">
+            <a className="link" href={hrefFor.video()}>
+              have a video of it? get its tab
+            </a>
+          </p>
+        )}
       </section>
 
       {/* Short of room, your songs come before what you glanced at recently. */}

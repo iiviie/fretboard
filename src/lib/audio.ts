@@ -85,7 +85,8 @@ function stringBuffer(midi: number): { buffer: AudioBuffer; rate: number } {
   return { buffer, rate: f / (sr / period) };
 }
 
-export function pluck(midi: number, time: number, gain = 0.5, length = 2.4) {
+/** One plucked note. Answers a way to stop it at once (even before it has sounded). */
+export function pluck(midi: number, time: number, gain = 0.5, length = 2.4): () => void {
   const c = audio();
   const { buffer, rate } = stringBuffer(midi);
   const src = c.createBufferSource();
@@ -97,6 +98,14 @@ export function pluck(midi: number, time: number, gain = 0.5, length = 2.4) {
   src.connect(g).connect(guitarBus);
   src.start(time);
   src.stop(time + length + 0.5);
+  return () => {
+    const now = c.currentTime;
+    // Not struck yet: it never is.
+    if (now < time) return src.stop(0);
+    g.gain.cancelScheduledValues(now);
+    g.gain.setTargetAtTime(0, now, 0.015);
+    src.stop(now + 0.1);
+  };
 }
 
 /** Strum a chord. "D" goes low→high, "U" high→low; lowercase = muted "chuck". */

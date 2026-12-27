@@ -7,11 +7,13 @@ import RequestPage from './components/RequestPage';
 import RetunePage from './components/RetunePage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
+import VideoPage from './components/VideoPage';
+import VideoTabPage from './components/VideoTabPage';
 import { LEARNING } from './data/library';
 import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
 import { viewWord } from './lib/songViews';
 import { loadCatalog, loose, type CatalogEntry } from './lib/songs';
-import { loadMe, useSession } from './lib/session';
+import { loadMe, useMe, useSession } from './lib/session';
 import { getRecent, load, save } from './lib/storage';
 
 export { destinationFor, hrefFor, parseRoute } from './lib/routes';
@@ -101,6 +103,11 @@ export default function App() {
           fretboard
         </a>
         <nav className="top-nav">
+          {me?.videos.on && (
+            <a className={`link nav-video ${route.name === 'video' ? 'on' : ''}`} href={hrefFor.video()} aria-current={route.name === 'video' ? 'page' : undefined}>
+              video
+            </a>
+          )}
           <a className={`link ${route.name === 'retune' ? 'on' : ''}`} href={hrefFor.retune()} aria-current={route.name === 'retune' ? 'page' : undefined}>
             retune
           </a>
@@ -124,6 +131,7 @@ export default function App() {
             {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
             {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
             {route.name === 'retune' && <RetunePage />}
+            {route.name === 'video' && (route.id ? <VideoTabPage key={route.id} id={route.id} /> : <VideoPage />)}
             {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
             {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
             {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
@@ -153,6 +161,15 @@ function shortcutsFor(route: Route['name']): Shortcut[] {
       [['A'], 'original or retuned'],
       [['←', '→'], '5 seconds back, on'],
       [['↑', '↓'], 'the tuning you want'],
+      ...ANYWHERE,
+    ];
+  if (route === 'video')
+    return [
+      [['space'], 'play, pause'],
+      [['←', '→'], 'a note back, on (2 seconds while it plays)'],
+      [['↑', '↓'], 'faster, slower'],
+      [['L'], 'loop from here, to here, off'],
+      [['esc'], 'back to the start'],
       ...ANYWHERE,
     ];
   if (route === 'home' || route === 'search' || route === 'request') return [[['↵'], 'search the web for what you typed'], ...ANYWHERE];
@@ -200,6 +217,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
+  const { videos } = useMe();
   const [songs, setSongs] = useState<CatalogEntry[] | null>(null);
   useEffect(() => {
     loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
@@ -231,11 +249,14 @@ function Palette({ onClose }: { onClose: () => void }) {
       : go?.startsWith('#/search')
       ? [{ title: `request “${q.trim()}”`, sub: 'line it up · about 5 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
       : [{ title: 'request a song', sub: 'line it up · about 5 min', href: hrefFor.request() }];
-    // The app's other page, found by its name (or with nothing typed yet).
-    const retune: Item[] = !t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : [];
-    // What you already know comes first (the app's own page too, once its name is typed); a fresh search, then a request, last.
-    return t.length > 2 ? [...local.slice(0, 7), ...retune, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...retune];
-  }, [q, known, songs]);
+    // The app's other pages, found by their names (or with nothing typed yet).
+    const pages: Item[] = [
+      ...(videos.on && (!t || 'video to tab, tab from a video'.includes(t)) ? [{ title: 'video', sub: 'a guitar video’s tab', href: hrefFor.video() }] : []),
+      ...(!t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : []),
+    ];
+    // What you already know comes first (the app's own pages too, once their names are typed); a fresh search, then a request, last.
+    return t.length > 2 ? [...local.slice(0, 7), ...pages, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...pages];
+  }, [q, known, songs, videos.on]);
 
   useEffect(() => input.current?.focus(), []);
   useEffect(() => setSel(0), [q]);
