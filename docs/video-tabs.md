@@ -15,8 +15,10 @@ browser ── PUT the file ──► Worker ──► R2 fretboard-uploads (pri
   upload, reports progress, puts the result and finishes. So it runs in a Cloudflare Container, on any
   Linux machine or on a laptop, unchanged; the Durable Object only starts it when a job is waiting,
   and it exits when nothing has been queued for 20 s (memory is billed while it runs).
-- **The video is never shown to anyone and never kept**: it is deleted when the job ends, or by the
-  daily sweep. The page plays the visitor's own copy (the `File` they dropped, kept in the browser's
+- **The video is never shown to anyone and never kept**: it is deleted when the job ends (whichever way
+  it ends), or by the daily sweep, which also looks through the bucket itself: nothing outlives two days.
+  The tab stays under its link for 180 days (R2, `tabs/<id>.json`; a D1 row can't hold 2 MB), a failed
+  job's words for 14. The page plays the visitor's own copy (the `File` they dropped, kept in the browser's
   own storage so a reload still has it). Someone opening the link without the file sees and hears the
   tab with the synth, and may drop the same video in.
 
@@ -24,25 +26,39 @@ browser ── PUT the file ──► Worker ──► R2 fretboard-uploads (pri
 
 | route | |
 | --- | --- |
-| `POST /api/videos?name=<file name>&seconds=<length>&alone=1` | body = the file (`video/*`, Content-Length required, at most `VIDEO_MAX_MB`, 95). `alone=1`: one guitar and nothing else (a lesson): the splitter is skipped. Checks, in this order: videos on (`ALLOW_VIDEOS=on`), type, size, length (3 s to `VIDEO_MAX_SEC`, 180), the session's day (`VIDEOS_PER_DAY`, 5), the month's budget, the queue (40 waiting). `202 { id, state: 'queued', … }` = the job view |
+| `POST /api/videos?name=<file name>&seconds=<length>&alone=1` | body = the file (`video/*`, Content-Length required, at most `VIDEO_MAX_MB`, 95). `alone=1`: one guitar and nothing else (a lesson): the splitter is skipped. Checks, in this order: videos on (`ALLOW_VIDEOS=on`), type, size, length (3 s to `VIDEO_MAX_SEC`, 180), the session's day (`VIDEOS_PER_DAY`, 5), the address's day (`VIDEOS_PER_DAY_ADDRESS`, 15), everyone's day (`VIDEOS_PER_DAY_ALL`, 300), the month's budget, the queue (40 waiting or being read). Once stored, its first bytes must be a video's (400 otherwise, and it counts toward the day). `202 { id, state: 'queued', … }` = the job view |
 | `GET /api/videos/:id` | the job view; when done, with `tab` (below). 404 in plain words when unknown |
-| `DELETE /api/videos/:id` | the asking session or the signed-in owner of it: removes the tab and the upload |
-| `GET /api/me` | gains `videos: { on, maxMb, maxSec, left }` (`left`: how many this session may still send today) |
+| `DELETE /api/videos/:id` | the asking session or the signed-in owner of it (or an admin): removes the tab and the upload, also while it waits or is being read; it still counts toward the day |
+| `GET /api/me` | gains `videos: { on, maxMb, maxSec, left, why? }` (`left`: how many this session may still send today; 0 also when nobody's can be taken now: `why` says it in plain words, the same a POST would answer) |
 
 `:id` is 32 random hex characters (128 bits): the link is the permission. It is a new column of its own,
 not the job's id.
 
 Job view: `{ id, state: 'queued'|'running'|'done'|'failed', name, seconds, alone, position, progress (0..1),
-text, createdAt, startedAt?, endedAt?, error?, tab? }`. `text` and `error` are plain words for the page.
+text, createdAt, startedAt?, endedAt?, error?, mine, tab? }`. `mine`: whoever looks may remove it. `text` and `error` are plain words for the page.
 
 ## The runner's API, added
 
 - `POST /api/runner/claim?kinds=video` claims only those kinds. Without `kinds` it claims `request` and
   `stems` only, so a runner from before never gets a video.
 - The claim's `request` for a video: `{ upload: <token>, alone: boolean, seconds: number, maxSec: number }`.
-- `GET` and `DELETE /api/runner/uploads/<token>` as for audio.
-- `finish` with `state: 'done'` takes `tab` (at most 2 MB) and `cost: { cpuSec, wallSec, memGb }` beside `view`.
-  The Worker checks the shape of `tab`, stores it, deletes the upload and adds the cost to the month.
+  `seconds` is what the page said: the reader measures the file itself and refuses one over `maxSec`.
+- `GET` and `DELETE /api/runner/uploads/<token>` as for audio. (There is no need to delete: finishing does.)
+- `progress`: only `progress` and `text` of the view are kept. A video read for more than 15 minutes is
+  ended there: 409, and the reader goes on to the next.
+- `finish` with `state: 'done'` takes `tab` (at most 2 MB) and `cost: { cpuSec, wallSec, memGb }` beside `view`;
+  with `failed`, `view.error` is what the page shows. The Worker checks the shape of `tab` (400 with what is
+  wrong; the job goes on), stores it, deletes the upload and adds the cost to the month.
+- **The cost is not taken on trust.** The time is the Worker's own, from claim to finish; `cpuSec` counts up to
+  every core busy all that time, and as exactly that when it is missing or 0; `memGb` counts only from a
+  reader started by hand (a container is as big as it was started).
+- A video is tried twice, not three times (each try costs money).
+
+**The container** gets `FRETBOARD_API` and `FRETBOARD_RUNNER_TOKEN` in its environment and nothing else. The
+token is a pass, not the runner's: signed with it, good for 12 hours, for claiming videos and for the ones this
+reader claimed; everything else answers 403 or 404. It opens strangers' files, so it must not hold a key to the
+catalog. In the pass's last hour `claim` answers 204, so the reader leaves and a fresh one is started.
+The reader sends a `User-Agent` of its own: Cloudflare's browser check turns away some HTTP libraries' default.
 
 ## The result, `tab`
 
@@ -66,14 +82,20 @@ text, createdAt, startedAt?, endedAt?, error?, tab? }`. `text` and `error` are p
 ## Money
 
 Containers have no hard spending limit at Cloudflare, so the app has its own: table `usage (month, cpu_sec,
-gb_sec, jobs)`. `VIDEO_BUDGET_USD` (default 5, on top of the plan) is the most a month may cost beyond what
-the plan includes, by the prices in `worker/budget.ts` (0.000020 $ per vCPU-second after 375 vCPU-minutes,
-0.0000025 $ per GiB-second after 25 GiB-hours). A job is taken only when the month so far plus the waiting
-jobs at the recent average fits; else `429` "that's all the videos this month · it starts again on the 1st".
-Shown to admins: `GET /api/videos/usage`.
+gb_sec, disk_gb_sec, jobs)`. `VIDEO_BUDGET_USD` (default 5, on top of the plan) is the most a month may cost
+beyond what the plan includes, by the prices in `worker/budget.ts` (0.000020 $ per vCPU-second after 375
+vCPU-minutes, 0.0000025 $ per GiB-second after 25 GiB-hours, 0.00000007 $ per GB-second of disk after 200
+GB-hours). A job is taken only when the month so far plus the waiting jobs at the recent average (per second of
+video, over the last 30 that got a tab) fits; else `429` "that's all the videos this month · it starts again on
+the 1st". Once the month has cost its budget no container is given work, and what still waits is told the same.
+The time a container spends starting, waiting or dying is charged too, by the Durable Object that ran it.
+So the budget can be passed only by what is being read at that moment: at most about 0.10 $ a container.
+Shown to admins: `GET /api/videos/usage` `{ month, jobs, cpuSec, gbSec, diskGbSec, usd, budgetUsd, usdPerVideo,
+secondsLeft, waiting, months }`.
 
 ## Without Containers
 
 The Durable Object and the container binding exist only when the account has Workers Paid. Without them the
-Worker deploys and works as before, `ALLOW_VIDEOS` stays off and the page doesn't mention videos. A reader
+Worker deploys and works as before (`wrangler.jsonc`), `ALLOW_VIDEOS` stays off and the page doesn't mention
+videos. With it: `wrangler.video.jsonc`, docs/deploy.md "Tabs from videos". A reader
 started by hand (`docker run … video-reader`) can serve the same queue for tests.
