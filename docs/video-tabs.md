@@ -111,18 +111,29 @@ secondsLeft, waiting, months }`.
 ## The page
 
 `#/video` sends one and lists the ones this browser has sent; `#/video/<id>` plays one. Code:
-`src/components/VideoPage.tsx`, `VideoTabPage.tsx`, `VideoTape.tsx`; `src/lib/videos.ts` (the routes above, the
-upload, the list), `videoFiles.ts`, `videoDeck.ts`, `videoTab.ts`; looks in `src/video.css`.
+`src/components/VideoPage.tsx`, `VideoTabPage.tsx`, `VideoTape.tsx`, `VideoNav.tsx` (the word in the app bar);
+`src/lib/videos.ts` (the routes above, the upload, the keys, the list), `videoFiles.ts`, `videoDeck.ts`, `videoTab.ts`; looks in `src/video.css`.
 
 - **The length is read in the browser** before anything is sent, and a file that is too long, too big or can't be
   played there is refused with the reason. "Is it only a guitar?" starts at no: that works for any video.
 - **The upload goes on while other pages of the app are open**; closing the tab stops it (the browser asks first).
-- **Kept in the browser**: the ids (localStorage, 30), and the files (IndexedDB, 8 and 500 MB at most, the oldest go
+  The app bar says how it goes on every other page and at every width ("video 42%", "video stopped", "video ready" till
+  that tab has been opened), and asks about the videos still being read while it's there.
+- **Stopped, cut off, refused.** "stop" also sends DELETE with the key: the last byte may have arrived. After a lost
+  connection the next try has the same key and asks for the id first, so nothing is sent or read twice. After a refusal
+  the next try is a new video. From its last byte on a video is in the list, so closing the page then loses nothing.
+- **A video leaves the list only when the server says it's gone** (200 or 404 to a DELETE, 404 to a GET); any other
+  answer is shown in its row.
+- **Kept in the browser**: the ids with their keys (localStorage, 30), and the files (IndexedDB, 8 and 500 MB at most, the oldest go
   first). A file chosen again must be as long as the tab's video, within a second.
 - **The tape follows the picture**, not the other way round: the time of the picture on screen
   (`requestVideoFrameCallback`, else `currentTime`), smoothed, and drawn 1.5 screen frames ahead, because that is how
   much later than the video a page's own drawing shows (measured off screenshots in Chrome and Safari). Only one
   layer's transform changes per frame, a second one when there are beats.
+- A loop turns back only when play runs over its end; a jump past it plays on from there, as on the songs' pages.
+- **One screen, whatever the window**: two rows of controls on a phone, the tape never under the 146 px its strings
+  need. Windows under about 300 px on their side, or 460 px upright, scroll.
+- A tuning that isn't the usual one is named first in the quiet line. A tab without notes is said to have none.
 - A strike is every note within 0.05 s of its first, each on its own string: they stand in one column.
 - Without the file the app's plucked synth plays; with it, "hear: synth" plays the notes in place of the video's
   sound, to check the tab by ear.

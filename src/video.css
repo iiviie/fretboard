@@ -184,7 +184,7 @@
 
 /* Why it's still in the list. */
 .vid-mine .row-note.stay {
-  max-width: 34ch;
+  max-width: 40ch;
   color: var(--accent-text);
   white-space: normal;
 }
@@ -792,6 +792,10 @@
     display: none;
   }
 
+  .vid-mine .row-note.stay {
+    max-width: none;
+  }
+
   .vid-remove {
     grid-area: 1 / 2;
   }
@@ -912,9 +916,18 @@
 
 /* A phone's app bar has room for one of the app's two pages: this one on its own pages and while it
    has something to say (home has a line for it, and search finds it), retune everywhere else. */
-@media (max-width: 480px) {
+@media (max-width: 540px) {
   .nav-video:not(.on, .news),
-  .nav-video:is(.on, .news) + .link {
+  .nav-video:is(.on, .news) + .link,
+  /* What it says is a few letters longer than its name: the theme waits till it has been read. */
+  .nav-video.news ~ .link[aria-label='Switch theme'] {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .nav-video.on ~ .link[aria-label='Switch theme'],
+  .nav-video.news ~ .link {
     display: none;
   }
 }
