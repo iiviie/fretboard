@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { load, save } from '../lib/storage';
-import { SWIPE_MODES, SwipeTracker, wheelPixels, type SwipeMode } from '../lib/swipe';
+import { dragAxis, EDGE_PX, glide, liftSpeed, SWIPE_MODES, SwipeTracker, TOUCH, wheelPixels, type SwipeMode } from '../lib/swipe';
 import { Row, Seg } from './Controls';
 import { flashTimeline } from './Player';
 
@@ -33,12 +33,26 @@ export interface SwipeHandlers {
   seconds: (s: number) => void;
   /** Called shortly after a sideways swipe gesture stops (e.g. to commit a coalesced audio seek). */
   settle?: () => void;
+  /** A finger has taken hold of the song (settle follows when it, and its glide, are over). */
+  grab?: () => void;
+  /**
+   * What lies under the finger moves with it (the tape), rather than going a step at a time: told how
+   * far the finger has gone (px, right is positive), then that it's over, before `settle`.
+   */
+  follow?: (target: Element) => { move: (px: number) => void; end: () => void } | null;
+  /** A finger going up or down reads on, a line at a time (where nothing scrolls): 1 is the next line. */
+  line?: (dir: 1 | -1) => void;
 }
+
+/** These have a drag of their own. */
+const OWN_DRAG = '.timeline, [role="slider"], input, select, textarea';
+/** How far up or down a finger goes for a line. */
+const LINE_PX = 44;
 
 /**
  * Listens for sideways wheel gestures on `root` whose target is inside `selector`. A sideways
  * gesture is taken (preventDefault: no page scroll, no browser back / forward); vertical
- * scrolling is left exactly as it was. Nothing at all while the mode is off.
+ * scrolling is left exactly as it was. Nothing at all while the mode is off. Fingers: useFinger.
  */
 export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector: string, handlers: SwipeHandlers) {
   const h = useRef(handlers);
@@ -103,6 +117,115 @@ export function useSwipe(root: RefObject<HTMLElement>, mode: SwipeMode, selector
   }, [root, mode, selector]);
 }
 
+/**
+ * The same with a finger. Up and down stays the page's (styles.css: `touch-action: pan-y` on what is
+ * swiped), a finger from the screen's side edge stays the browser's (back), and a tap stays a tap.
+ * While a finger moves the song, the root says so (`data-swiping`).
+ */
+export function useFinger(root: RefObject<HTMLElement>, mode: SwipeMode, selector: string, handlers: SwipeHandlers) {
+  const h = useRef(handlers);
+  h.current = handlers;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    type Drag = { id: number; x: number; y: number; axis: 'x' | 'y' | null; target: Element; track: { x: number; t: number }[]; follow: ReturnType<NonNullable<SwipeHandlers['follow']>>; tracker: SwipeTracker; gone: number; lines: number };
+    let d: Drag | null = null;
+    let raf = 0;
+
+    /** Move the song by `px` of finger (to the right: earlier). */
+    const by = (g: Drag, px: number) => {
+      if (!px) return;
+      g.gone += px;
+      flashTimeline();
+      if (g.follow) return g.follow.move(g.gone);
+      const out = g.tracker.push(-px, 0, performance.now());
+      if (mode === 'notes') {
+        if (out.steps) h.current.step(out.steps);
+      } else if (out.seconds) h.current.seconds(out.seconds);
+    };
+    const over = (g: Drag) => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      d = null;
+      delete el.dataset.swiping;
+      g.follow?.end();
+      h.current.settle?.();
+    };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      // A finger on a gliding song stops it there. A second finger (a pinch) is not a swipe.
+      if (d?.axis === 'x') over(d);
+      d = null;
+      const t = e.target as Element | null;
+      if (!e.isPrimary || !t?.closest?.(selector) || t.closest(OWN_DRAG)) return;
+      if (e.clientX < EDGE_PX || e.clientX > innerWidth - EDGE_PX) return;
+      d = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, target: t, track: [], follow: null, tracker: new SwipeTracker(TOUCH), gone: 0, lines: 0 };
+    };
+    const move = (e: PointerEvent) => {
+      const g = d;
+      if (!g || e.pointerId !== g.id || raf) return;
+      const dx = e.clientX - g.x;
+      const dy = e.clientY - g.y;
+      if (!g.axis) {
+        g.axis = dragAxis(dx, dy);
+        if (!g.axis) return;
+        if (g.axis === 'x' ? mode === 'off' : !h.current.line || !g.target.closest('.focus')) return void (d = null);
+        // What it took to tell is not made up for: the song starts under the finger where it is now.
+        g.x = e.clientX;
+        g.y = e.clientY;
+        // The element pressed may be gone before the finger lifts (a new line): the root hears the rest.
+        el.setPointerCapture(e.pointerId);
+        if (g.axis === 'x') {
+          el.dataset.swiping = '';
+          h.current.grab?.();
+          g.follow = h.current.follow?.(g.target) ?? null;
+        }
+        return;
+      }
+      if (g.axis === 'x') {
+        g.track.push({ x: e.clientX, t: performance.now() });
+        g.x = e.clientX;
+        return by(g, dx);
+      }
+      const n = Math.trunc(-dy / LINE_PX) - g.lines;
+      if (n) {
+        g.lines += Math.sign(n);
+        h.current.line?.(Math.sign(n) as 1 | -1);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      const g = d;
+      if (!g || e.pointerId !== g.id) return;
+      if (g.axis !== 'x') return void (d = null);
+      let v = e.type === 'pointerup' ? liftSpeed(g.track, performance.now()) : 0;
+      if (Math.abs(v) < 0.25 || matchMedia('(prefers-reduced-motion: reduce)').matches) return over(g);
+      let last = performance.now();
+      const go = () => {
+        const now = performance.now();
+        const s = glide(v, Math.min(50, now - last));
+        last = now;
+        v = s.v;
+        if (!v) return over(g);
+        by(g, s.px);
+        raf = requestAnimationFrame(go);
+      };
+      raf = requestAnimationFrame(go);
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      if (d?.axis === 'x') over(d);
+      cancelAnimationFrame(raf);
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+  }, [root, mode, selector]);
+}
+
 /** The setup row: swipe · notes seconds off. `unit` names what a step is on this page. */
 export function SwipeRow({ mode, onChange, unit }: { mode: SwipeMode; onChange: (m: SwipeMode) => void; unit: 'chord' | 'note' }) {
   return (
@@ -110,7 +233,7 @@ export function SwipeRow({ mode, onChange, unit }: { mode: SwipeMode; onChange: 
       label="swipe"
       hint={
         <>
-          <p>A sideways swipe over the song or the player (two fingers on a trackpad, or shift + scroll) moves through it, like dragging the tape.</p>
+          <p>A sideways swipe over the song or the player (a finger, two on a trackpad, or shift + scroll) moves through it, like dragging the tape.</p>
           <p>
             <b>Notes</b> · a {unit} at a time{unit === 'note' ? ' (or a bar, where there are no single notes)' : ''}; a quick flick goes a few.
           </p>

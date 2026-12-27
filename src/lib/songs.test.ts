@@ -72,9 +72,10 @@ describe('a verdict becomes what the page does and says', () => {
     expect(shownFor('chords', { kind: 'checked', play: play({ recording: 'ok-unlisted-cut' }) })).toMatchObject({ follows: true, status: null, recordingNote: 'another cut' });
     expect(shownFor('chords', { kind: 'checked', play: play({ recording: 'unverified' }) }).recordingNote).toBe('unverified');
   });
-  it('being lined up: the job’s words, pulsing; nothing plays yet', () => {
+  it('being lined up: the job’s words, pulsing; the recording plays on its own, once there is one', () => {
     const job = { id: 'a', kind: 'build', state: 'running', text: 'splitting the recording into parts', position: 0 } as never;
-    expect(shownFor('tab', { kind: 'checked', play: play({ preparing: job, sync: null, follow: 'none' }) })).toMatchObject({ plays: false, pending: true, status: 'splitting the recording into parts' });
+    expect(shownFor('tab', { kind: 'checked', play: play({ preparing: job, sync: null, follow: 'none' }) })).toMatchObject({ plays: true, follows: false, pending: true, status: 'splitting the recording into parts' });
+    expect(shownFor('tab', { kind: 'checked', play: play({ preparing: job, track: null, sync: null, follow: 'none' }) })).toMatchObject({ plays: false, pending: true });
   });
   it('an unchecked sheet version: readable with the synth, "not checked", and the offer to check it', () => {
     expect(shownFor('chords', { kind: 'unchecked', entry: entry() })).toMatchObject({ plays: false, follows: false, status: 'not checked against the recording', offer: 'check' });

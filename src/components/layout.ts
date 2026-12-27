@@ -95,6 +95,20 @@ export function useMoreAhead(ref: RefObject<HTMLElement>, key: unknown) {
 export const typing = (t: EventTarget | null) =>
   !!(t as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable]') || !!document.querySelector('[role="dialog"]');
 
+/**
+ * Is this key the page's own (Space plays, the arrows move through the song)? Not while something is
+ * typed or a window is open over the page; and a control reached with Tab keeps its keys: Space presses
+ * a button or switch, the arrows go through a choice or move a slider. (A control that was clicked has
+ * let go of the keyboard by then: App.tsx.)
+ */
+export function pageKey(e: KeyboardEvent): boolean {
+  if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const el = e.target as Element | null;
+  if (!el?.matches?.(':focus-visible')) return true;
+  if (e.code === 'Space') return !el.closest('button, summary, [role="button"], [role="switch"], [role="radio"]');
+  return !(e.key?.startsWith('Arrow') && el.closest('[role="radiogroup"], [role="slider"], [role="menu"]'));
+}
+
 /** Smooth scrolling, unless the reader asked for less motion. */
 export const scrollBehavior = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 

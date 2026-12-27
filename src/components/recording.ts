@@ -68,7 +68,10 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const [match, setMatch] = useState<{ entry: CatalogEntry; pinned: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
-  const key = `${JSON.stringify(source)}|${view}|${part ?? ''}|${artist}|${title}|${nonce}|${enabled}`;
+  const page = `${JSON.stringify(source)}|${view}|${part ?? ''}|${artist}|${title}|${enabled}`;
+  const key = `${page}|${nonce}`;
+  /** The page whose answer is on screen: looked up again (a request ended), it stays until the new answer is in. */
+  const answered = useRef<string | null>(null);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -80,10 +83,13 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       const backoff = new Backoff(2000);
       while (alive() && (j.state === 'queued' || j.state === 'running')) {
         setState(as(j));
+        answered.current = page;
         const next = jobPoll(j)!;
         await pause(backoff.next(next.answer, next.atLeast), ctl.signal);
         if (!alive()) return;
-        j = await jobStatus(j.id, ctl.signal);
+        // A lost answer is asked for again (later each time); only a request that is gone ends it.
+        const got = await jobStatus(j.id, ctl.signal).catch((e: Error & { status?: number }) => (e.status === 404 ? ({ ...j, state: 'failed', error: 'the request is gone' } as JobView) : null));
+        if (got) j = got;
       }
       if (!alive()) return;
       // A new song's request that couldn't be finished is this page's news; for a catalog song, the page goes on as it was.
@@ -95,7 +101,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       }
       // A check that measured this part or sheet but kept it out of the song says what it found.
       if (j.kind === 'request' && j.notes?.length) checkedNote.set(`${artist}|${title}|${JSON.stringify(source)}`, j.notes[j.notes.length - 1]);
-      await loadCatalog(true);
+      await loadCatalog(true).catch(() => {});
       setNonce((n) => n + 1);
     };
     if (!enabled) {
@@ -104,8 +110,9 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       if (source.kind !== 'other') loadCatalog().then((cat) => alive() && setMatch(matchPage(cat.songs, source, artist, title)), () => {});
       return () => ctl.abort();
     }
+    const again = answered.current === page;
     (async () => {
-      setState({ kind: 'loading' });
+      if (!again) setState({ kind: 'loading' });
       const cat = await loadCatalog();
       if (!alive()) return;
       const m = matchPage(cat.songs, source, artist, title);
@@ -131,7 +138,15 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       // A request for this song: the page goes on following what was checked; the request is a quiet word.
       if (job) return follow(job, (j) => ({ kind: 'checked', play, request: j }));
       setState({ kind: 'checked', play });
-    })().catch((e) => alive() && setState({ kind: 'error', message: e.message }));
+    })()
+      .then(() => alive() && (answered.current = page))
+      .catch(async (e) => {
+        if (!alive()) return;
+        if (!again) return setState({ kind: 'error', message: e.message });
+        // What is on screen (and playing) stays; asked again in a while.
+        await pause(5000, ctl.signal);
+        if (alive()) setNonce((n) => n + 1);
+      });
     return () => ctl.abort();
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -166,14 +181,18 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
 
   const lineUp = useCallback(
     (links: { chordsUrl?: string; tabUrl?: string }, refresh?: string[]) => {
-      setState({ kind: 'loading' });
+      // What plays now goes on meanwhile.
+      setOutcome('sending the request…');
       requestSong({ artist, title, ...links, refresh })
         .then((r) => {
           if (r.job) rememberJob(r.job);
           return loadCatalog(true);
         })
-        .then(() => setNonce((n) => n + 1))
-        .catch((e) => setState({ kind: 'error', message: e.message }));
+        .then(() => {
+          setOutcome(null);
+          setNonce((n) => n + 1);
+        })
+        .catch((e: Error) => setOutcome(`couldn’t ask for it · ${e.message}`));
     },
     [artist, title],
   );
@@ -190,7 +209,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   const status: SyncStatus = shown.plays && track ? 'ready' : shown.pending ? 'finding' : 'none';
   // What a request for this song came to (or a file on its way): the status slot says it while nothing else is said.
   const short = outcome && /YouTube is refusing/.test(outcome) ? 'YouTube is refusing this network · try again later' : outcome?.split(' · ')[0] ?? null;
-  const shownWithOutcome = outcome && !shown.status ? { ...shown, status: outcome, statusHint: outcome, statusShort: short, pending: /^sending/.test(outcome) } : shown;
+  const shownWithOutcome = outcome && (!shown.status || /^(sending|couldn’t ask)/.test(outcome)) ? { ...shown, status: outcome, statusHint: outcome, statusShort: short, pending: /^sending/.test(outcome) } : shown;
   return {
     track,
     sync,
@@ -504,7 +523,7 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
   const duration = mine ? st.duration : 0;
   const rate = mine ? st.rate : 1;
   /** Why there's no sound though Play was pressed, in a few words. */
-  const says = mine && st.failed ? 'couldn’t load the recording · play tries again' : mine && st.waiting ? 'loading the recording…' : null;
+  const says = mine && st.failed ? 'recording didn’t load · press play' : mine && st.waiting ? 'loading the recording…' : null;
   const loading = active && !whole && st.parts === 'loading';
   const known = stems.known && (!split || verdict !== 'unknown');
   const stemsOut: Stems = useMemo(() => ({ ...stems, known, active, failed, loading, retry: player.retryParts }), [stems, known, active, failed, loading]);

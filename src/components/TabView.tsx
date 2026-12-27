@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { audio, pluck } from '../lib/audio';
+import { audio, hushStrings, pluck } from '../lib/audio';
+import { leaveFloor, takeFloor } from '../lib/floor';
 import { TabPlayer } from '../lib/practice';
 import { parseTab, splitSystems } from '../lib/tabs';
 import { pcName } from '../lib/music';
@@ -26,6 +27,8 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
   const player = useRef<TabPlayer | null>(null);
   const endRef = useRef(onEnd);
   endRef.current = onEnd;
+  const toggleRef = useRef(onToggle);
+  toggleRef.current = onToggle;
 
   useEffect(() => {
     const el = wrap.current;
@@ -56,8 +59,15 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
       },
     );
     player.current = p;
+    // One thing sounds at a time: whatever else starts stops this one.
+    const stop = () => toggleRef.current(false);
+    takeFloor(stop, true);
     p.start(cursor && cursor < tab.width - 1 ? cursor : 0);
-    return () => p.stop();
+    return () => {
+      p.stop();
+      hushStrings();
+      leaveFloor(stop);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, tab]);
 

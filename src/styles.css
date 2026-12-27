@@ -76,6 +76,17 @@ html.swipe-lock,
 html.swipe-lock body {
   overscroll-behavior-x: none;
 }
+/* A finger going sideways over these moves the song (useFinger); up and down, and a pinch, stay the page's.
+   Focus has nothing to scroll: a finger going up or down there reads on, a line at a time. */
+html.swipe-lock :is(.sheet-window, .stage, .tape-view, .score-tab, .lyrics-view, .player) {
+  touch-action: pan-y pinch-zoom;
+}
+.focus {
+  touch-action: pan-x pinch-zoom;
+}
+html.swipe-lock .focus {
+  touch-action: pinch-zoom;
+}
 
 /* A song's one screen has nothing to scroll to: a drag down neither bounces nor reloads it. */
 html.one-screen,

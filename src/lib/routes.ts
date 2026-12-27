@@ -39,6 +39,15 @@ export const hrefFor = {
   songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
 };
 
+/** Do these two addresses open the same song page (a transcription's parts are one song)? */
+export function samePage(a: string, b: string): boolean {
+  const [x, y] = [parseRoute(a), parseRoute(b)];
+  if (x.name === 'ug' && y.name === 'ug') return x.url === y.url;
+  if (x.name === 'flat' && y.name === 'flat') return x.id === y.id;
+  if (x.name === 'songsterr' && y.name === 'songsterr') return x.id === y.id;
+  return x.name === 'demo' && y.name === 'demo' && x.id === y.id;
+}
+
 /** Search box input → where to go. A pasted UG or flat.io link opens directly. */
 export function destinationFor(input: string): string | null {
   const q = input.trim();

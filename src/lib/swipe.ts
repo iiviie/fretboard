@@ -65,6 +65,39 @@ export const TUNING: SwipeTuning = {
   pagePx: 800,
 };
 
+/**
+ * A finger: it has no momentum events of its own (the glide after it lifts is `glide`, below), and a
+ * finger resting mid-drag hasn't ended it. A little less far to a step than on a trackpad.
+ */
+export const TOUCH: SwipeTuning = { ...TUNING, stepPx: 44, gestureGapMs: Infinity, momentumRun: Infinity };
+
+/** A finger this near a side edge is the browser's own swipe (back and forward). */
+export const EDGE_PX = 24;
+/** A finger has to go this far before it's a drag, and which way it went by then is the drag's direction. */
+export const SLOP_PX = 8;
+
+/** Which way a finger is going, once it has gone far enough to tell. */
+export const dragAxis = (dx: number, dy: number): 'x' | 'y' | null => (Math.hypot(dx, dy) < SLOP_PX ? null : Math.abs(dx) > Math.abs(dy) ? 'x' : 'y');
+
+/**
+ * After a flick the song glides on: this many pixels in the next `ms`, and the speed (px/ms) left.
+ * A quick flick (1.5 px/ms) goes about 240 px further: a couple of seconds of tape, or a few chords.
+ */
+export function glide(v: number, ms: number): { px: number; v: number } {
+  const next = v * 0.9 ** (ms / 16);
+  if (Math.abs(next) < 0.06) return { px: 0, v: 0 };
+  return { px: ((v + next) / 2) * ms, v: next };
+}
+
+/** A finger's speed as it lifts (px/ms), from where it was over its last ~80 ms; 0 when it had come to rest. */
+export function liftSpeed(track: { x: number; t: number }[], now: number): number {
+  const recent = track.filter((p) => now - p.t <= 80);
+  if (recent.length < 2) return 0;
+  const a = recent[0];
+  const b = recent[recent.length - 1];
+  return b.t - a.t < 8 ? 0 : (b.x - a.x) / (b.t - a.t);
+}
+
 export interface WheelLike {
   deltaX: number;
   deltaY: number;

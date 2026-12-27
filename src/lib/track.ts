@@ -66,6 +66,26 @@ export function beatClock(points: { beat: number; time: number }[]) {
   };
 }
 
+/**
+ * A notation's own time: the points (beat, seconds) that put its tempo, and every change of it, on a
+ * clock starting at 0:00 (for beatClock). `bpm` holds until the first change, or all through.
+ */
+export function tempoPoints(score: { totalBeats: number; bpm: number; tempoMap?: { beat: number; bpm: number }[] }): { beat: number; time: number }[] {
+  const changes = [...(score.tempoMap ?? [])].filter((m) => m.bpm > 0 && m.beat < score.totalBeats).sort((a, b) => a.beat - b.beat);
+  const out = [{ beat: 0, time: 0 }];
+  let bpm = score.bpm;
+  const to = (beat: number) => {
+    const last = out[out.length - 1];
+    if (beat > last.beat) out.push({ beat, time: last.time + ((beat - last.beat) * 60) / bpm });
+  };
+  for (const m of changes) {
+    to(m.beat);
+    bpm = m.bpm;
+  }
+  to(score.totalBeats);
+  return out;
+}
+
 async function json<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => ({ error: 'Bad response from server' }));
   if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);

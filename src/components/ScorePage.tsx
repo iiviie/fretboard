@@ -1,11 +1,12 @@
 import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { audio, chuck, pluck } from '../lib/audio';
+import { audio, chuck, hushStrings, pluck } from '../lib/audio';
+import { leaveFloor, takeFloor } from '../lib/floor';
 import { scoreFromFlat, soundingMidi, type Score, type ScoreEvent } from '../lib/flat';
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey } from '../lib/music';
 import { ScorePlayer } from '../lib/practice';
-import { hrefFor, parseRoute } from '../lib/routes';
+import { hrefFor, parseRoute, samePage } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
 import {
@@ -33,21 +34,21 @@ import {
 } from '../lib/scoreLayout';
 import { getRecent, load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
-import { audioUrl, beatClock, type NoteSync } from '../lib/track';
+import { audioUrl, beatClock, tempoPoints, type NoteSync } from '../lib/track';
 import { loadCatalog, matchPage, songDetail, type CatalogEntry, type SongDetail } from '../lib/songs';
 import { apiFetch } from '../lib/session';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
-import { dockTop, railKeys, scrollBehavior, useCompact, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
+import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
-import { useFrames, useRecording, useSongSync } from './recording';
+import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
 import { END_SLACK, loopWraps, lyricTime, pausedTabCue, Scrub } from '../lib/cue';
 import { useClickNotDrag } from './clicks';
-import { SwipeRow, useSwipe, useSwipeMode } from './swipe';
+import { SwipeRow, useFinger, useSwipe, useSwipeMode, type SwipeHandlers } from './swipe';
 import { clock as fmt, Player, Rate, Tempo, type Timeline } from './Player';
 import { LoadingBar, ScreenSkeleton, screenClass } from './SongPage';
 import SongHeader from './SongHeader';
@@ -137,6 +138,8 @@ export default function ScorePage({ source }: { source: ScoreSource }) {
  * elsewhere), what happened in plain words, and a way to ask again.
  */
 function ScoreMissing({ source, why, asking, retry }: { source: ScoreSource; why: string; asking: boolean; retry: () => void }) {
+  // Coming from another view of the song, it played on meanwhile: not on a page with nothing to play.
+  useEffect(stopHeld, []);
   const [entry, setEntry] = useState<CatalogEntry | null>(null);
   useEffect(() => {
     let live = true;
@@ -179,6 +182,9 @@ function ScoreMissing({ source, why, asking, retry }: { source: ScoreSource; why
     </div>
   );
 }
+
+/** What a sideways swipe on the tab page is for: the tab, its words, and the player under them. */
+const SWIPED = '.stage, .score-tab, .lyrics-view, .player';
 
 /** A/B for tabs: rows that turn like pages, or a tape that runs past a fixed playhead. */
 type TabLayout = 'page' | 'tape';
@@ -223,8 +229,10 @@ function useRoom(centre: RefObject<HTMLElement>): number {
   return room;
 }
 
-/** Where the page was when its part was switched, by Songsterr song id: the next part starts there. */
-const partHandoff = new Map<string, { beat: number; playing: boolean }>();
+/** Where the page was when its part was switched, by Songsterr song id: the next part goes on from there, as it was. */
+const partHandoff = new Map<string, { beat: number; playing: boolean; bpm: number | null; sound: Prefs['sound'] }>();
+/** What each song's tab was left with this visit, by song: the bar (a beat) and the loop. */
+const leftAt = new Map<string, { beat: number; loop: { bars: number; at: number | null } }>();
 
 /** The bar times (and voice) of every part lined up this session, by song: another part shows on them while it lines up. */
 const linedUp = new Map<string, { bars: number[]; secondsPerBeat: number; contour: NoteSync['contour'] }>();
@@ -261,7 +269,14 @@ function ScoreView({
     songDetail(entry.id, ctl.signal).then(setDetail, () => {});
     return () => ctl.abort();
   }, [entry?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [prefs, setPrefs] = useState<Prefs>(() => songPrefs<Prefs>('flat:' + score.id, SCORE_DEFAULTS));
+  // Coming from another part of the same song: the same place (parts share their bars), the same sound and tempo.
+  const songId = score.id.split('-')[1];
+  const handoff = useRef(partHandoff.get(songId) ?? null);
+  useEffect(() => void partHandoff.delete(songId), [songId]);
+  const [prefs, setPrefs] = useState<Prefs>(() => ({
+    ...songPrefs<Prefs>('flat:' + score.id, SCORE_DEFAULTS),
+    ...(handoff.current && { sound: handoff.current.sound, ...(handoff.current.bpm !== null && { bpm: handoff.current.bpm }) }),
+  }));
   useEffect(() => saveSongPrefs('flat:' + score.id, prefs), [score.id, prefs]);
   useEffect(() => pushRecent({ href, title, artist, type: 'tab' }), [href, title, artist]);
   const [layout, setLayoutState] = useState<TabLayout>(() => load<TabLayout>('tabLayout', 'tape'));
@@ -271,15 +286,17 @@ function ScoreView({
   };
   const set = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v }));
   const bpm = prefs.bpm ?? score.bpm;
-  const [loopBars, setLoopBars] = useState(0);
+  const song = score.id.replace(/-\d+$/, '');
+  const [loopBars, setLoopBars] = useState(() => leftAt.get(song)?.loop.bars ?? 0);
+  const [synthPlaying, setSynthPlaying] = useState(false);
 
   const events = useMemo(() => score.measures.flatMap((m) => m.events), [score]);
   const sounding = useMemo(() => events.map((e, i) => ({ e, i })).filter((x) => !x.e.rest), [events]);
 
   /* ---------- the recording, with every tab note placed where it's really played ---------- */
   const sync = synced.sync;
-  /** The recording plays (the default when there is one). */
-  const recOn = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track;
+  /** The recording plays (the default when there is one). One that arrives while the synth plays waits until that's paused. */
+  const recOn = prefs.sound === 'recording' && synced.status === 'ready' && !!synced.track && !synthPlaying;
   /** …and the tab follows it: lined up and checked. */
   const useRec = recOn && !!sync;
   /** The recording plays on its own; the tab is read by hand (not lined up with it). */
@@ -287,13 +304,19 @@ function ScoreView({
   // While another part of the same song lines up, the recording's rows (the mixer) hold.
   const recRows = recOn || (prefs.sound === 'recording' && synced.status !== 'none' && !!synced.track);
   // Still looking for the recording: the mixer's row keeps its place meanwhile.
-  const recPending = prefs.sound === 'recording' && synced.status !== 'none' && !synced.track;
-  const rec = useRecording(recOn && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null);
+  const recPending = prefs.sound === 'recording' && synced.state.kind === 'loading' && !synced.track;
+  // The tab's own notes play instead of the part they were written from (silenced in the speakers only: the mix stays as it is).
+  const targetStem = score.melody === 'voice' ? 'vocals' : 'guitar';
+  const synthGuitar = useRec && !!prefs.synthGuitar;
+  const viewHrefs = useRef<string[]>([href]);
+  const rec = useRecording(recOn && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null, {
+    muted: synthGuitar ? targetStem : null,
+    stays: (hash) => viewHrefs.current.some((v) => samePage(v, hash)),
+  });
 
   // While this part lines up (half a minute the first time), the tape stays a tape: on the bar
   // times of a part of the same song already lined up (parts share their bars), else on the
   // notation's own tempo, without the recording's chords and words until the real times come.
-  const song = score.id.replace(/-\d+$/, '');
   if (sync) linedUp.set(song, { bars: sync.bars, secondsPerBeat: sync.secondsPerBeat, contour: sync.contour });
   const before = !sync ? linedUp.get(song) : undefined;
   const borrowed = before && before.bars.length === score.measures.length ? before : null;
@@ -313,7 +336,7 @@ function ScoreView({
   }, [sync, timing, sounding, score]);
   // Only the notation: the tape runs on its tempo from 0:00 (nothing of the recording is placed on it).
   const notationClock = useMemo(
-    () => (clock ? null : beatClock([{ beat: 0, time: 0 }, { beat: score.totalBeats, time: (score.totalBeats * 60) / score.bpm }])),
+    () => (clock ? null : beatClock(tempoPoints(score))),
     [clock, score],
   );
   const tapeClock = clock ?? notationClock;
@@ -322,20 +345,22 @@ function ScoreView({
   // And of every bar line, on the same map: the bar the playhead is in is the bar the player names.
   const barStarts = useMemo(() => (tapeClock ? barTimes(score, tapeClock.toTime) : null), [tapeClock, score]);
 
-  // Coming from another part of the same song: the same place (parts share their bars).
-  const handoff = useRef(partHandoff.get(score.id.split('-')[1]) ?? null);
-  useEffect(() => void partHandoff.delete(score.id.split('-')[1]), [score.id]);
-  const [cue, setCueAt] = useState(handoff.current?.beat ?? 0);
+  const [cue, setCueAt] = useState(() => Math.min(score.totalBeats - 0.001, handoff.current?.beat ?? leftAt.get(song)?.beat ?? 0));
   // A loop starts at the cue's bar and follows it (click a note, ← →), except while swiping inside it:
   // then it holds where it is (`loopAt`), so the swipe can't carry the loop along with it.
-  const [loopAt, setLoopAt] = useState<number | null>(null);
+  const [loopAt, setLoopAt] = useState<number | null>(() => leftAt.get(song)?.loop.at ?? null);
   const setCue = useCallback((b: number, holdLoop = false) => {
     if (!holdLoop) setLoopAt(null);
     // A new cue: whatever Play's lead-in was heading for no longer counts.
     lead.current = null;
+    chosen.current = true;
     setCueAt(b);
   }, []);
-  const [synthPlaying, setSynthPlaying] = useState(false);
+  /**
+   * Somebody chose the cue (a note, a bar, a word): Play leads in to it with a second of the song.
+   * Everywhere else (a pause, the timeline, a fresh page) it starts where the clock says.
+   */
+  const chosen = useRef(false);
   /**
    * What the page shows now, all of one instant: the bar (-1 outside the tab's part of the
    * recording), the beat, the note, the word being sung (line, word), the lyric line whose start
@@ -440,21 +465,24 @@ function ScoreView({
   const tab = useRef<TabHandle>(null);
   const tape = useRef<TapeHandle>(null);
   const player = useRef<ScorePlayer | null>(null);
-  /** True when the user chose "record" and the recording/sync is still loading: never fall back to synth silently. */
-  const recordLoading = prefs.sound === 'recording' && !useRec && !free && synced.status !== 'none';
+  /** Whether there is a recording is still being looked up: Play waits for the answer (a request can take minutes, and the synth plays meanwhile). */
+  const recordLoading = prefs.sound === 'recording' && !recOn && !synthPlaying && synced.state.kind === 'loading';
   const [pendingPlay, setPendingPlay] = useState(false);
   const pendingPlayRef = useRef(false);
   const armPendingPlay = useCallback((on: boolean) => {
     pendingPlayRef.current = on;
     setPendingPlay(on);
   }, []);
-  const playing = useRec || free ? rec.playing : recordLoading ? pendingPlay : synthPlaying;
+  // (While it's looked up, the song may be playing on from the view before this one.)
+  const playing = recOn ? rec.playing : recordLoading ? pendingPlay || rec.playing : synthPlaying;
   const live = useRef(false);
   live.current = playing;
 
   // Past the tab's last note the last bar is still the bar (not the first): the tape still shows it.
   const barOf = useCallback((beat: number) => barAt(score, beat), [score]);
   const cueBar = barOf(cue);
+  // (Kept as it changes: the part that comes next reads it before this one is gone.)
+  useEffect(() => void leftAt.set(song, { beat: cue, loop: { bars: loopBars, at: loopBars ? (loopAt ?? cueBar) : null } }), [song, cue, cueBar, loopBars, loopAt]);
   const loopBar = loopAt ?? cueBar;
   const loop = useMemo(() => {
     if (!loopBars) return null;
@@ -519,22 +547,10 @@ function ScoreView({
   // outside the tab) plays on from there instead of bouncing back.
   // Ran over, not jumped (see loopWraps): a seek in between is a jump, anything else is playback.
   const prevT = useRef<{ t: number; seeks: number } | null>(null);
-  // Synth guitar over backing: plays the tab's exact Karplus-Strong notes locked to rec.now()
-  // while muting the matched stem (guitar, or vocals on a vocal-melody arrangement) so what you
-  // see on the tab is literally what you hear over the band.
-  const synthGuitarOn = useRec && !!clock && rec.stems.active && !!prefs.synthGuitar;
-  const targetStem = score.melody === 'voice' ? 'vocals' : 'guitar';
-  const prevStemOn = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (!rec.stems.active) return;
-    if (synthGuitarOn) {
-      if (prevStemOn.current === null) prevStemOn.current = rec.stems.mix.on[targetStem];
-      if (rec.stems.mix.on[targetStem]) rec.stems.toggle(targetStem);
-    } else if (prevStemOn.current !== null) {
-      if (prevStemOn.current && !rec.stems.mix.on[targetStem]) rec.stems.toggle(targetStem);
-      prevStemOn.current = null;
-    }
-  }, [synthGuitarOn, rec.stems.active, targetStem]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Synth guitar over backing: plays the tab's exact Karplus-Strong notes locked to rec.now(), in
+  // place of the matched stem (guitar, or vocals on a vocal-melody arrangement), so what you
+  // see on the tab is literally what you hear over the band (once that stem can be silenced).
+  const synthGuitarOn = synthGuitar && !!clock && rec.stems.active && !rec.stems.loading;
 
   const lastPlucked = useRef<{ idx: number; seeks: number }>({ idx: -1, seeks: -1 });
   useEffect(() => {
@@ -549,7 +565,8 @@ function ScoreView({
     prevT.current = { t, seeks };
     // Play has reached the moment it was started for: the lead-in is over.
     if (lead.current?.time != null && t >= lead.current.time) lead.current = null;
-    if (loop && loopWraps(p, t, seeks, clock.toTime(loop.to))) {
+    // (A loop on the song's last bars turns back a hair before the recording runs out.)
+    if (loop && loopWraps(p, t, seeks, Math.min(clock.toTime(loop.to), rec.duration ? rec.duration - 0.12 : Infinity))) {
       const back = clock.toTime(loop.from) - 0.05;
       rec.seek(back);
       prevT.current = { t: back, seeks: rec.seeks() };
@@ -583,7 +600,7 @@ function ScoreView({
             if (n.tied) return;
             if (n.dead) return chuck(at, 0.3);
             const midi = soundingMidi(score, n);
-            if (Number.isFinite(midi)) pluck(midi, at + ni * 0.012, durSec, 0.22);
+            if (Number.isFinite(midi)) pluck(midi, at + ni * 0.012, 0.22, durSec);
           });
         }
         lastPlucked.current = { idx: cur, seeks };
@@ -614,14 +631,21 @@ function ScoreView({
   const scrub = useMemo(() => new Scrub<number>((b) => playSynthRef.current(b, false)), []);
   const stopSynth = useCallback(() => {
     scrub.cancel();
+    if (player.current?.playing) hushStrings();
     player.current?.stop();
     setSynthPlaying(false);
+    leaveFloor(floorRef.current);
   }, [scrub]);
+  // Something else starts sounding: the synth pauses where it is, as if the button had been pressed.
+  const pauseRef = useRef(stopSynth);
+  const floorRef = useRef(() => pauseRef.current());
   const playSynth = useCallback(
     (from: number, countIn = true) => {
       scrub.cancel();
       player.current?.stop();
-      const p = new ScorePlayer(events, score.tuning.map((m) => m + (score.capo ?? 0)), score.totalBeats, score.beatsPerBar, { bpm, click: prefs.click, loop }, () => {
+      takeFloor(floorRef.current, true);
+      const p = new ScorePlayer(events, score.tuning.map((m) => m + (score.capo ?? 0)), score.totalBeats, score.beatsPerBar, { bpm, written: score.bpm, tempoMap: score.tempoMap, click: prefs.click, loop }, () => {
+        leaveFloor(floorRef.current);
         setSynthPlaying(false);
         setNow(null);
       });
@@ -645,7 +669,7 @@ function ScoreView({
     const p = player.current;
     if (!p) return;
     p.opts.click = prefs.click;
-    p.opts.loop = loop;
+    p.setLoop(loop);
   }, [prefs.click, loop]);
   useEffect(() => {
     player.current?.setBpm(bpm);
@@ -654,25 +678,28 @@ function ScoreView({
     () => () => {
       scrub.cancel();
       player.current?.stop();
+      leaveFloor(floorRef.current);
     },
     [scrub],
   );
   // During the count-in the cue is still where it is; during a scrub, where the gesture is.
-  useFrames(!useRec && synthPlaying, () => {
+  useFrames(synthPlaying, () => {
     const pos = player.current?.position() ?? null;
     if (pos !== null && lead.current?.beat != null && pos >= lead.current.beat) lead.current = null;
     show(scrub.target ?? pos ?? cue);
+    const left = leftAt.get(song);
+    if (left && pos !== null) left.beat = pos;
   });
-  const recMode = useRec || free;
+  // "play: synth" chosen: the recording stops.
+  const recWas = useRef(recOn);
   useEffect(() => {
-    if (recMode) stopSynth();
-    else rec.pause();
-  }, [recMode]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Cancel any armed recording-play if the user explicitly switches to synth or no recording exists.
-  useEffect(() => {
-    if (prefs.sound === 'synth' || synced.status === 'none') armPendingPlay(false);
-  }, [prefs.sound, synced.status, armPendingPlay]);
+    if (recWas.current && !recOn) rec.pause();
+    recWas.current = recOn;
+  }, [recOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setSound = (k: Prefs['sound']) => {
+    if (k === 'recording' && synthPlaying) toggle();
+    set('sound', k);
+  };
 
   /*
    * With the recording, the paused audio is where the page is: every cue (a clicked note, a bar,
@@ -684,60 +711,74 @@ function ScoreView({
     if (!useRec) placed.current = null;
     if (!useRec || !clock || !rec.ready || placed.current === clock) return;
     placed.current = clock;
+    // It is playing (it was, when the view or the part changed): only what's drawn is new.
     if (rec.playing) return;
-    rec.seek(clock.toTime(cue));
+    // Somebody was somewhere in this recording this visit (here, or on its chords): there again.
+    const at = synthUsed.current ? null : rec.place();
+    synthUsed.current = false;
+    if (at !== null) {
+      if (inTab(at)) {
+        setCue(Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(at))), true);
+        chosen.current = false;
+      }
+      last.current = '';
+      showTime(at);
+      return;
+    }
+    rec.seek(clock.toTime(cue), false, true);
     last.current = '';
     show(cue, clock.toTime(cue));
-    // It was playing when the part changed: it plays on.
-    if (handoff.current?.playing) {
-      handoff.current = null;
-      rec.play();
-    }
   }, [useRec, clock, rec.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const synthUsed = useRef(false);
+  useEffect(() => {
+    if (synthPlaying) synthUsed.current = true;
+  }, [synthPlaying]);
 
   const start = useCallback(
     (beat: number) => {
       stepped.current = null;
-      // Never start the synth while "record" is selected and still loading: arm play until ready.
-      if (recordLoading) {
-        armPendingPlay(true);
-        return;
-      }
       if (free) {
         rec.play();
         return;
       }
-      // A second of the song first, so you hear where you are. From the very end (the recording
-      // ran out), from the cue again rather than the last second over.
+      // To a note somebody chose, a second of the song first, so it's heard coming; else exactly from
+      // where the clock is. From the very end (the recording ran out), from the cue again.
       if (useRec && clock) {
         const t = rec.now();
         const at = rec.duration > 0 && t >= rec.duration - END_SLACK ? clock.toTime(beat) : t;
-        lead.current = { beat: inTab(at) ? Math.max(0, clock.toBeat(at)) : null, time: at };
-        rec.seek(Math.max(0, at - 1));
+        const from = Math.max(0, at - (chosen.current ? 1 : 0));
+        lead.current = chosen.current ? { beat: inTab(at) ? Math.max(0, clock.toBeat(at)) : null, time: at } : null;
+        chosen.current = false;
+        if (Math.abs(from - t) > 0.005) rec.seek(from);
         rec.play();
       } else {
         lead.current = { beat, time: null };
         playSynth(Math.min(Math.max(0, beat), Math.max(0, score.totalBeats - 0.1)));
       }
     },
-    [recordLoading, armPendingPlay, free, useRec, clock, rec, playSynth, inTab, score.totalBeats],
+    [free, useRec, clock, rec, playSynth, inTab, score.totalBeats],
   );
 
-  // If the user hit Play while "record" was still loading, start the recording the moment it's ready.
+  // Play was pressed while the recording was looked up: it starts now that it's here, or the synth when there is none.
   useEffect(() => {
-    if (!pendingPlayRef.current) return;
-    if (useRec && clock && rec.ready) {
-      armPendingPlay(false);
-      start(cue);
-    } else if (free && rec.ready) {
-      armPendingPlay(false);
-      rec.play();
-    }
-  }, [useRec, free, clock, rec.ready, cue, start, rec, armPendingPlay]);
+    if (!pendingPlayRef.current || recordLoading || (recOn && !rec.ready)) return;
+    armPendingPlay(false);
+    if (!playing) start(cue);
+  }, [recordLoading, recOn, rec.ready, cue, start, playing, armPendingPlay]);
+  // The synth was playing when the part changed: this one plays on from there.
+  useEffect(() => {
+    if (handoff.current?.playing && handoff.current.sound === 'synth') playSynth(handoff.current.beat, false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = useCallback(() => {
     stepped.current = null;
     if (recordLoading) {
+      if (rec.playing) return rec.pause();
+      // Both ways to play are made ready inside this press (an iPhone asks for one).
+      if (!pendingPlayRef.current) {
+        audio();
+        rec.arm();
+      }
       armPendingPlay(!pendingPlayRef.current);
       return;
     }
@@ -762,26 +803,33 @@ function ScoreView({
         if (inLead && l?.time != null) rec.seek(l.time);
         else if (pos !== null) rec.seek(clock.toTime(next));
       }
+      const wasChosen = inLead;
       if (next !== cue) setCue(next, true);
+      // Paused before the note it was leading in to: the next Play leads in to it again.
+      chosen.current = wasChosen;
     } else start(cue);
   }, [recordLoading, armPendingPlay, playing, free, useRec, rec, stopSynth, score, start, cue, clock, inTab, barOf, setCue, scrub]);
+
+  pauseRef.current = () => (synthPlaying ? toggle() : stopSynth());
 
   const seek = useCallback(
     (e: ScoreEvent) => {
       stepped.current = null;
       setCue(e.t);
-      if (playing && !recordLoading) {
+      // (The record on its own goes on: the tab isn't lined up with it, only the cue moves.)
+      if (playing && !recordLoading && !free) {
         if (useRec && clock) rec.seek(clock.toTime(e.t) - 0.05);
         else playSynth(e.t);
         return;
       }
       if (useRec && clock) rec.seek(clock.toTime(e.t));
       show(e.t);
+      if (playing) return;
       audio();
       const t = audio().currentTime + 0.02;
       e.notes.filter((n) => !n.tied).forEach((n) => (n.dead ? chuck(t, 0.35) : pluck(soundingMidi(score, n), t, 0.45, 1.4)));
     },
-    [playing, recordLoading, useRec, clock, rec, playSynth, show, score, setCue],
+    [playing, recordLoading, free, useRec, clock, rec, playSynth, show, score, setCue],
   );
 
   // Clicking a chord name, a word or a line of the words jumps to that moment of the recording.
@@ -836,12 +884,14 @@ function ScoreView({
         const target = Math.max(0, clock.toTime(b) - (playing ? leadIn : 0));
         rec.seek(target, !!scrubbing);
         show(b, target);
+      } else if (free) {
+        show(b);
       } else if (playing && !recordLoading) {
         if (scrubbing) scrubSynth(b, scrubbing === 'swipe');
         else playSynth(b, countIn);
       }
     },
-    [useRec, clock, rec, playing, recordLoading, show, playSynth, scrubSynth, setCue],
+    [useRec, free, clock, rec, playing, recordLoading, show, playSynth, scrubSynth, setCue],
   );
 
   const toBar = (d: number) => goBeat(score.measures[Math.max(0, Math.min(score.measures.length - 1, barNow() + d))].start);
@@ -863,7 +913,68 @@ function ScoreView({
     }
     return scrub.target ?? (synthPlaying ? (player.current?.position() ?? cue) : cue);
   };
-  useSwipe(centre, swipe, '.stage, .score-tab, .lyrics-view, .player', {
+  /** A finger moves the tape itself: the moment `t` under the playhead (the recording's, or the notation's own). */
+  const tapeTo = (t: number) => {
+    const c = tapeClock!;
+    const lo = loop ? c.toTime(loop.from) : 0;
+    const hi = loop ? c.toTime(loop.to) - 0.05 : useRec ? (rec.duration || c.end + 1) - 0.05 : c.end - 0.02;
+    const at = Math.max(lo, Math.min(hi, t));
+    if (loop && loopAt === null) setLoopAt(loopBar);
+    if (useRec && clock) {
+      rec.seek(at, true);
+      if (inTab(at)) setCue(Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(at))), true);
+      showTime(at);
+    } else {
+      const b = Math.min(score.totalBeats - 0.001, Math.max(0, c.toBeat(at)));
+      setCue(b, true);
+      if (synthPlaying) scrubSynth(b, false);
+      show(b);
+    }
+    chosen.current = false;
+    return at;
+  };
+  const tapeToRef = useRef(tapeTo);
+  tapeToRef.current = tapeTo;
+  /** Swiping notes, the tape comes to rest on one: slid there, not jumped. */
+  const restOnNote = (from: number) => {
+    const c = tapeClock!;
+    if (from < c.start - 0.2 || from > c.end + 0.2) return rest();
+    const b = c.toBeat(from);
+    const near = onsets.reduce((a, o) => (Math.abs(o - b) < Math.abs(a - b) ? o : a), onsets[0]);
+    const to = c.toTime(near);
+    const t0 = performance.now();
+    const go = () => {
+      const k = Math.min(1, (performance.now() - t0) / 160);
+      tapeToRef.current(k < 1 ? from + (to - from) * (1 - (1 - k) ** 2) : to + 0.002);
+      if (k < 1) resting.current = requestAnimationFrame(go);
+      else rest();
+    };
+    resting.current = requestAnimationFrame(go);
+  };
+  const resting = useRef(0);
+  const rest = () => {
+    resting.current = 0;
+    if (recOn) rec.commitSeek();
+    else scrub.settle();
+  };
+  const swipes: SwipeHandlers = {
+    grab: () => {
+      if (resting.current) cancelAnimationFrame(resting.current);
+      resting.current = 0;
+      stepped.current = null;
+      // Silent while a finger has it, like a tape held by hand (not a record the tab isn't lined up with).
+      if (useRec) rec.grab();
+    },
+    follow: (target) => {
+      if (!target.closest('.stage') || !tapeClock) return null;
+      const from = useRec ? rec.now() : tapeClock.toTime(posNow());
+      let at = from;
+      const speed = tape.current?.pxPerSec() ?? TAPE_PX;
+      return {
+        move: (px) => void (at = tapeToRef.current(from - px / speed)),
+        end: () => (swipe === 'notes' ? restOnNote(at) : undefined),
+      };
+    },
     step: (n) => {
       let at = posNow();
       const s = stepped.current;
@@ -904,26 +1015,31 @@ function ScoreView({
       if (synthPlaying && !recordLoading) scrubSynth(b, true);
     },
     settle: () => {
-      if (useRec || free) rec.commitSeek();
+      if (!resting.current) rest();
     },
-  });
+  };
+  useSwipe(centre, swipe, SWIPED, swipes);
+  useFinger(centre, swipe, SWIPED, swipes);
 
   const mixing = recOn && rec.stems.active;
   useMixerKeys(rec.stems, mixing);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+      if (!pageKey(e)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        toggle();
+        // (Held down, it's still one press.)
+        if (!e.repeat) toggle();
       } else if (e.key === 'ArrowRight') toBar(1);
       else if (e.key === 'ArrowLeft') toBar(-1);
       else if (e.key === 'Escape') {
         // Back to the start of the tab (with the recording, that moment of it).
         stopSynth();
+        armPendingPlay(false);
         rec.pause();
         lead.current = null;
         setCue(0);
+        chosen.current = false;
         if (useRec && clock) {
           rec.seek(clock.toTime(0));
           last.current = '';
@@ -933,7 +1049,7 @@ function ScoreView({
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [toggle, toBar, stopSynth, rec, useRec, clock, show]);
+  }, [toggle, toBar, stopSynth, armPendingPlay, rec, useRec, clock, show]);
 
   // The stages are memoised (hundreds of notes): hand them the same objects until these change.
   const tabChords = useMemo(() => (chords && clock ? { marks: chords, beatOf: clock.toBeat } : null), [chords, clock]);
@@ -949,6 +1065,7 @@ function ScoreView({
     () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
     [title, entry, rel, href, otherOne],
   );
+  viewHrefs.current = [href, ...[...views.main, ...views.more, ...(entry?.views ?? []), ...(entry?.alsoTabs ?? [])].map((v) => v.href)];
   const flat = useMedia(FLAT);
   // On its side a big phone is as wide as a small desktop window, but the strings need its whole width.
   const roomy = useRails();
@@ -982,7 +1099,8 @@ function ScoreView({
   const bar = now ? now.bar : cueBar;
   const sectionNow = now ? now.section : sectionAtBar(cueBar);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
+  // Before that, why there's no sound though Play was pressed.
+  const statusShown = rec.says ? { ...shownState, status: rec.says, statusShort: null, statusHint: null, pending: rec.waiting } : prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
 
   const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
   const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
@@ -1084,6 +1202,8 @@ function ScoreView({
             // dragging before the tab resets the cue to bar 1 so resume never jumps back to an old bar.
             if (inTab(t)) setCue(Math.min(score.totalBeats - 0.001, Math.max(0, clock.toBeat(t))));
             else if (t < clock.start) setCue(0);
+            // A moment, not a note: Play starts right there.
+            chosen.current = false;
             showTime(t);
           },
           settle: () => rec.commitSeek(),
@@ -1124,11 +1244,12 @@ function ScoreView({
   }, [score.tracks, parts, detail]);
   // Another part goes on from the same moment, playing if this one was.
   const handOver = () => {
-    partHandoff.set(score.id.split('-')[1], { beat: useRec && clock && playing ? Math.max(0, clock.toBeat(rec.now())) : cue, playing });
+    const beat = useRec && clock && playing ? Math.max(0, clock.toBeat(rec.now())) : synthPlaying ? (player.current?.position() ?? cue) : cue;
+    partHandoff.set(songId, { beat, playing, bpm: prefs.bpm, sound: synthPlaying ? 'synth' : prefs.sound });
   };
   const toPart = (v: number) => {
     handOver();
-    location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v);
+    location.hash = hrefFor.songsterr(Number(songId), v);
   };
   // A guitarist's way in: the lead, rhythm, acoustic and bass parts by name (this transcription's, from /api/related).
   const partPicks = rel?.songsterr && rel.songsterr.id === ssId && rel.songsterr.picks.length > 1 ? rel.songsterr : null;
@@ -1174,7 +1295,8 @@ function ScoreView({
         </Row>
         <Row label="loop" hint={<>Repeats a few bars from where you are, so you can practise a hard bit. Click a note first to choose where the loop starts{loopBars ? <> (now bar {barName(score, loopBar)})</> : null}.</>}>
           <Seg label="Loop" options={[0, 1, 2, 4] as const} value={loopBars as 0} onChange={(n) => {
-              setLoopAt(null);
+              // The bars being heard now, not the ones Play was pressed at.
+              setLoopAt(n && playing && !free ? Math.max(0, Math.min(score.measures.length - 1, barNow())) : null);
               setLoopBars(n);
             }} render={(n) => (n ? `${n}` : 'off')} />
         </Row>
@@ -1192,9 +1314,9 @@ function ScoreView({
       </Group>
       <Group label="sound" aside={recOn && <MixLink stems={rec.stems} />}>
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
-          <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={(k) => set('sound', k)} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
+          <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={setSound} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
-        {recRows && <Mixer stems={rec.stems} waiting={!recOn} />}
+        {recRows && !synthPlaying && <Mixer stems={rec.stems} waiting={!recOn} />}
         {useRec && rec.stems.active && (
           <Row
             label="synth guitar"
@@ -1203,8 +1325,8 @@ function ScoreView({
             <Switch label="Synth guitar over backing" on={!!prefs.synthGuitar} onChange={(v) => set('synthGuitar', v)} />
           </Row>
         )}
-        {!recRows && recPending && <MixPending />}
-        {!recRows && !recPending && (
+        {!synthPlaying && !recRows && recPending && <MixPending />}
+        {(synthPlaying || (!recRows && !recPending)) && (
           <>
             <Row label="click" hint="A metronome tick on every beat.">
               <Switch label="Click" on={prefs.click} onChange={(v) => set('click', v)} />
@@ -1354,7 +1476,8 @@ function ScoreView({
       )}
 
       <Player
-        playing={free ? rec.playing : playing}
+        playing={playing}
+        waiting={!!rec.says}
         onToggle={toggle}
         right={
           recOn ? (

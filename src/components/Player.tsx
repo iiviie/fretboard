@@ -252,6 +252,7 @@ export function Player({
   right,
   timeline,
   section,
+  waiting = false,
   keys,
   children,
 }: {
@@ -260,6 +261,8 @@ export function Player({
   right: React.ReactNode;
   timeline?: Timeline;
   section?: string | null;
+  /** Play was pressed and nothing is heard yet: the time breathes (the page says why, in its facts line). */
+  waiting?: boolean;
   /** The keyboard shortcuts, shown on the play button's hint. */
   keys: string;
   children: React.ReactNode;
@@ -286,7 +289,7 @@ export function Player({
         <div className="player-now">{children}</div>
         {section && <span className="p-section">{section}</span>}
         {timeline && timeline.duration > 0 && (
-          <span className="p-time" aria-label="Time" style={{ '--digits': clock(timeline.duration).length } as React.CSSProperties}>
+          <span className={`p-time ${waiting ? 'pulse' : ''}`} aria-label="Time" style={{ '--digits': clock(timeline.duration).length } as React.CSSProperties}>
             <span ref={elapsed}>{clock(clamp01(timeline.at()) * timeline.duration)}</span>
             <span className="p-total"> / {clock(timeline.duration)}</span>
           </span>
