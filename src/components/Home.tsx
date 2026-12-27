@@ -4,14 +4,18 @@ import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
 import { catalogPoll, poll } from '../lib/poll';
-import { dismissJob, filterSongs, loadCatalog, loose, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
+import { nameOf, openedIds, recentSongs } from '../lib/recent';
+import { dismissJob, filterSongs, lastCatalog, loadCatalog, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe } from '../lib/session';
-import { getRecent } from '../lib/storage';
+import { getRecent, type SongRef } from '../lib/storage';
+import { onTouch } from '../lib/touch';
+import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
 
 /** The catalog, asked again every few seconds while a request is being worked on. */
 function useCatalog() {
-  const [cat, setCat] = useState<{ songs: CatalogEntry[]; jobs: JobView[] } | null>(null);
+  // Coming back, the list as last known is there at once, while it's asked again.
+  const [cat, setCat] = useState<{ songs: CatalogEntry[]; jobs: JobView[] } | null>(lastCatalog);
   const [offline, setOffline] = useState(false);
   const [nonce, setNonce] = useState(0);
   useEffect(() => {
@@ -90,6 +94,7 @@ const NOTE_HINTS: Record<string, string> = {
   'not lined up': 'The recording plays, but the sheet and tab are read by hand: they didn’t line up with it closely enough to trust.',
   'tab not lined up': 'The chords follow the recording; the tab is read by hand or played by the synth in time.',
   'chords not lined up': 'The tab follows the recording; the chords are read by hand.',
+  recent: 'You opened it lately. It isn’t lined up with a recording yet; its page can ask for that.',
   'recording looks wrong': 'The recording found doesn’t match the song, so nothing follows it. Its page says how to add another.',
 };
 
@@ -159,34 +164,48 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
   );
 }
 
+/** A window too short for one screen: the page scrolls (styles.css, "a short window"). */
+const short = () => matchMedia('(max-height: 500px)').matches;
+
+/** What home leaves behind for Back: what was typed, how far down the list was, and the order it had. */
+interface HomePlace extends Place {
+  q?: string;
+  top?: number;
+  recents?: SongRef[];
+}
+
 export default function Home() {
-  const [q, setQ] = useState('');
+  const here = useRef(trail.place() as HomePlace).current;
+  const [q, setQ] = useState(here.q ?? '');
+  useEffect(() => void (here.q = q), [here, q]);
+  // What was opened lately. Back to a list left part-way down finds the order it had: the song just
+  // opened doesn't move to the top and shift the rest.
+  const [recents] = useState(() => ((here.top || here.y) && here.recents) || getRecent());
+  here.recents = recents;
   const { cat, offline, reload } = useCatalog();
   // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
   const { admin } = useMe();
   const all: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
-  const known = new Set(all.flatMap((s) => s.views.map((v) => v.href)));
-  const named = new Set(all.map((s) => `${loose(s.artist)}|${loose(s.title)}`));
-  // Most recently opened first (a recent page of any of its versions counts), then newest added.
-  const opened = getRecent()
-    .map((r) => all.find((s) => s.views.some((v) => v.href === r.href) || (loose(s.artist) === loose(r.artist) && loose(s.title) === loose(r.title)))?.id)
-    .filter((id): id is string => !!id);
-  // Typing filters the list (Enter still searches the web).
-  const songs = filterSongs(orderSongs(all, opened), q);
   // Requests: only the one being worked on gets a row above the songs; the waiting ones are one line;
   // the ones that couldn't be finished come after the songs, two at most. Songs always come first.
-  const jobs = filterSongs((cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId) && !hiddenJobs.has(j.id)), q);
+  const requests = (cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId) && !hiddenJobs.has(j.id));
+  const jobs = filterSongs(requests, q);
   const allJobs = cat?.jobs ?? [];
   const running = jobs.find((j) => j.state === 'running') ?? null;
   const waitingN = allJobs.filter((j) => j.state === 'queued').length;
   const failed = jobs.filter((j) => j.state === 'failed');
   const jobState = (id: string | null) => allJobs.find((j) => j.id === id)?.state ?? null;
-  // Recent songs that aren't in the list above (another version of one of them is: it's there).
+  const [tight, setTight] = useState(short);
+  // The very first visit, before the songs are known: everything where it will most likely be.
+  const waiting = !cat && !offline;
+  // Songs opened lately that aren't in the catalog (found by searching). With room to spare they have a
+  // list of their own; without, they are among the songs, in the same order: most recently opened first.
   // Until the catalog is known, which recents are catalog songs isn't: show none rather than flash them.
-  const recent = (cat || offline ? getRecent() : [])
-    .filter((r) => !known.has(r.href) && !named.has(`${loose(r.artist)}|${loose(r.title)}`) && !jobs.some((j) => loose(j.artist) === loose(r.artist) && loose(j.title) === loose(r.title)))
-    .slice(0, 5);
-  const [tight, setTight] = useState(false);
+  const others = cat || offline ? recentSongs(all, recents).filter((s) => !requests.some((j) => nameOf(j) === nameOf(s))) : [];
+  const among = tight ? (q.trim() ? others : others.slice(0, 5)) : [];
+  // Typing filters the list (Enter still searches the web).
+  const songs = filterSongs(orderSongs([...all, ...among], openedIds(all, recents)), q);
+  const recent = tight ? [] : filterSongs(others, q).slice(0, 5);
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
   const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}`;
@@ -197,12 +216,21 @@ export default function Home() {
     if (hidden > 0 && !tight) setTight(true);
   }, [hidden, tight]);
   useEffect(() => {
-    const on = () => setTight(false);
+    const on = () => setTight(short());
     addEventListener('resize', on);
     return () => removeEventListener('resize', on);
   }, []);
   const rows = useRef<HTMLDivElement>(null);
-  useWholeRows(rows, recent.map((r) => r.href).join());
+  useWholeRows(rows, recent.map((r) => r.id).join());
+  // Where the list was left, put back as its rows are laid out (twice, when `tight`), before they are shown.
+  const back = useRef(here.top ?? 0);
+  useLayoutEffect(() => {
+    if (back.current && list.current) list.current.scrollTop = back.current;
+  }, [listKey]);
+  useEffect(() => {
+    const shown = requestAnimationFrame(() => (back.current = 0));
+    return () => cancelAnimationFrame(shown);
+  }, []);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -211,10 +239,24 @@ export default function Home() {
   };
 
   return (
-    <div className={`page home ${tight ? 'tight' : ''}`}>
+    <div className={`page home ${tight || waiting ? 'tight' : ''} ${waiting ? 'waiting' : ''}`}>
       <form className="home-search" onSubmit={submit} role="search">
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="search a song…" aria-label="Search a song" spellCheck={false} />
-        <span className="home-hint">enter ↵</span>
+        {/* On a phone the field waits for a tap: its keys would cover the songs. */}
+        <input
+          autoFocus={!onTouch()}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="search a song…"
+          aria-label="Search a song"
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <button type="submit" className="home-hint" tabIndex={-1}>
+          <span className="by-key">enter ↵</span>
+          <span className="by-touch">search</span>
+        </button>
       </form>
 
       <section className="list songs">
@@ -228,7 +270,7 @@ export default function Home() {
             </a>
           </p>
         )}
-        <div className="song-rows" ref={list}>
+        <div className="song-rows" ref={list} onScroll={(e) => (here.top = e.currentTarget.scrollTop)}>
           {songs.map((s) => (
             <div key={s.id} className="row">
               <a className="row-main" href={s.views[0]?.href ?? '#/'}>
@@ -243,7 +285,7 @@ export default function Home() {
                   </a>
                 ))}
               </span>
-              {!s.job && cat && admin ? <Remove id={s.id} title={s.title} onDone={reload} /> : <span />}
+              {!s.job && cat && admin && s.note !== 'recent' ? <Remove id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (
@@ -258,15 +300,23 @@ export default function Home() {
           )}
           {q.trim() && !songs.length && !jobs.length && (
             <div className="row empty">
-              <span className="row-sub">nothing in your songs matches · enter searches the web</span>
+              <span className="row-sub">
+                nothing in your songs matches<span className="by-key"> · enter searches the web</span>
+              </span>
+              <a className="link accent by-touch search-web" href={destinationFor(q) ?? '#/'}>
+                search the web for “{q.trim()}”
+              </a>
             </div>
           )}
         </div>
+        {waiting && <p className="row-line pulse">loading…</p>}
         <p className="list-foot">
           {/* What was typed goes along. */}
-          <a className="link" href={hrefFor.request(typed(q))}>
-            not here? request a song
-          </a>
+          {!waiting && (
+            <a className="link" href={hrefFor.request(typed(q))}>
+              not here? request a song
+            </a>
+          )}
           {hidden > 0 && (
             <button className="text-btn more-rows" onClick={() => list.current?.scrollBy({ top: list.current.clientHeight, behavior: 'smooth' })}>
               {hidden} more ↓
@@ -276,19 +326,23 @@ export default function Home() {
       </section>
 
       {/* Short of room, your songs come before what you glanced at recently. */}
-      {recent.length > 0 && !tight && (
+      {recent.length > 0 && (
         <section className="list recent">
           <h2 className="label">recent</h2>
           {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
           <div className="recent-rows" ref={rows}>
-            {recent.map((r) => (
-              <div key={r.href} className="row">
-                <a className="row-main" href={r.href}>
-                  <span className="row-title">{r.title}</span>
-                  <span className="row-sub">{r.artist}</span>
+            {recent.map((s) => (
+              <div key={s.id} className="row">
+                <a className="row-main" href={s.views[0].href}>
+                  <span className="row-title">{s.title}</span>
+                  <span className="row-sub">{s.artist}</span>
                 </a>
                 <span className="row-views">
-                  <a href={r.href}>{r.type.toLowerCase()}</a>
+                  {s.views.map((v) => (
+                    <a key={v.label} href={v.href}>
+                      {v.label}
+                    </a>
+                  ))}
                 </span>
               </div>
             ))}

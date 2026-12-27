@@ -206,9 +206,11 @@ export function useWholeRows(ref: RefObject<HTMLElement>, key: unknown) {
       const first = el.firstElementChild as HTMLElement | null;
       if (!first) return;
       const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
-      const row = first.offsetHeight + gap;
-      const bottom = parent.getBoundingClientRect().bottom - parseFloat(getComputedStyle(parent).paddingBottom);
-      const room = bottom - el.getBoundingClientRect().top;
+      const row = first.getBoundingClientRect().height + gap;
+      const box = el.getBoundingClientRect();
+      // With something under it (home's foot line), the list has the room the layout just left it.
+      const bottom = el.nextElementSibling ? box.bottom : parent.getBoundingClientRect().bottom - parseFloat(getComputedStyle(parent).paddingBottom);
+      const room = bottom - box.top;
       // Everything fits (rows can be fractional pixels tall): leave it be.
       if (el.scrollHeight <= room + 1) return more();
       const rows = Math.max(1, Math.floor((room + gap) / row));

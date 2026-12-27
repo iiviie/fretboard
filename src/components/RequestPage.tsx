@@ -8,10 +8,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { catalogPoll, jobPoll, poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
-import { jobStatus, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
+import { jobStatus, lastCatalog, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
 import { useWait } from './SongState';
 import { useMe } from '../lib/session';
+import { onTouch } from '../lib/touch';
 
 type Field = 'artist' | 'title' | 'chordsUrl' | 'tabUrl' | 'audioUrl';
 interface Upload {
@@ -138,7 +139,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
   useEffect(() => {
     const f: Field | undefined = params.focus === 'audio' ? 'audioUrl' : params.focus === 'chords' ? 'chordsUrl' : params.focus === 'tab' ? 'tabUrl' : undefined;
     const first: Field = f ?? (!values.artist ? 'artist' : !values.title ? 'title' : 'chordsUrl');
-    if (!jobId || f) inputs.current[first]?.focus();
+    // On a phone only the field asked for comes into view: its keys wait for a tap.
+    if (onTouch()) f && inputs.current[f]?.scrollIntoView({ block: 'nearest' });
+    else if (!jobId || f) inputs.current[first]?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- an audio file dropped anywhere on the page ---------- */
@@ -294,7 +297,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
               <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>
                 choose a file
               </button>
-              , or drop one here · 20 s – 20 min, up to 60 MB
+              <span className="by-key">, or drop one here</span> · 20 s – 20 min, up to 60 MB
             </span>
           ) : '')}
         </span>
@@ -433,7 +436,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
 /** The requests being worked on, waiting, or that couldn't be finished (home links here). */
 function Queue() {
-  const [jobs, setJobs] = useState<JobView[] | null>(null);
+  // Coming back, the list as last known is there at once, while it's asked again.
+  const [jobs, setJobs] = useState<JobView[] | null>(() => lastCatalog()?.jobs ?? null);
   useEffect(() => {
     let stop = false;
     const end = poll(

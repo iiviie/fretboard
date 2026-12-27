@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 /* ---------- hover hints ---------- */
 
 const HINT_DELAY = 700;
+const CONTROL = 'button, a, select, input, [role="slider"]';
 // Once one hint has shown, neighbours appear straight away (like menus do) for a moment.
 let warmUntil = 0;
 
@@ -23,6 +24,7 @@ export function Hint({ title, children, text, side = 'right', block = false, off
   const timer = useRef(0);
   // Pressing the control means it's understood: its card goes, and stays away until the pointer has left.
   const used = useRef(false);
+  const finger = useRef(false);
   const hide = () => {
     clearTimeout(timer.current);
     timer.current = 0;
@@ -46,6 +48,19 @@ export function Hint({ title, children, text, side = 'right', block = false, off
     },
     [],
   );
+  // The card is placed once: when what it speaks of scrolls away under it, or a finger goes elsewhere
+  // (which leaves nothing, as a pointer would), it closes.
+  useEffect(() => {
+    if (!open) return;
+    const scrolled = (e: Event) => (e.target as Node).contains(anchor.current) && hide();
+    const pressed = (e: PointerEvent) => e.pointerType === 'touch' && !anchor.current?.contains(e.target as Node) && hide();
+    addEventListener('scroll', scrolled, { capture: true, passive: true });
+    addEventListener('pointerdown', pressed, true);
+    return () => {
+      removeEventListener('scroll', scrolled, { capture: true });
+      removeEventListener('pointerdown', pressed, true);
+    };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span
       className={`hint-anchor ${block ? 'block' : ''}`}
@@ -58,9 +73,18 @@ export function Hint({ title, children, text, side = 'right', block = false, off
       onFocus={show}
       onBlur={hide}
       onPointerDownCapture={(e) => {
-        if (!(e.target as Element).closest('button, a, select, input, [role="slider"]')) return;
+        finger.current = e.pointerType === 'touch';
+        if (!(e.target as Element).closest(CONTROL)) return;
         used.current = true;
         hide();
+      }}
+      // A finger doesn't rest on a word to ask about it: its tap opens the card, and closes it again.
+      onClick={(e) => {
+        const at = e.target as Element;
+        if (!finger.current || off || at.closest(CONTROL) || at.closest('.hint-anchor') !== anchor.current) return;
+        clearTimeout(timer.current);
+        timer.current = 0;
+        setOpen(!open);
       }}
     >
       {children}

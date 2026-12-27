@@ -77,6 +77,12 @@ html.swipe-lock body {
   overscroll-behavior-x: none;
 }
 
+/* A song's one screen has nothing to scroll to: a drag down neither bounces nor reloads it. */
+html.one-screen,
+html.one-screen body {
+  overscroll-behavior-y: none;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -182,15 +188,65 @@ kbd {
 
 /* A phone: no keyboard for ⌘K, a little less air, and "sign out" takes the name's place while offered. */
 @media (max-width: 480px) {
+  .top {
+    gap: 20px;
+  }
+
   .top-nav {
     gap: 16px;
+    min-width: 0;
   }
 
   .top-nav kbd {
     display: none;
   }
 
+  /* The words stay whole; a long first name is what gives way. */
+  .top-nav > .link,
+  .brand {
+    flex: none;
+  }
+
+  .account {
+    min-width: 0;
+  }
+
+  .account .link {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .account.asking .hint-anchor {
+    display: none;
+  }
+}
+
+/* The narrowest phones: the same words a size smaller, so they stay apart. */
+@media (max-width: 385px) {
+  .top {
+    gap: 16px;
+  }
+
+  .top-nav {
+    gap: 14px;
+  }
+
+  .top-nav .link {
+    font-size: 12px;
+  }
+
+  .brand {
+    gap: 8px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 345px) {
+  .top-nav {
+    gap: 12px;
+  }
+
+  .brand-word {
     display: none;
   }
 }
@@ -308,11 +364,19 @@ kbd {
   font-size: 12px;
   color: var(--sub);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.2s;
 }
 
-.home-search input:focus:not(:placeholder-shown) + .home-hint {
+.home-search input:focus:not(:placeholder-shown) + .home-hint,
+.home-hint:active {
   opacity: 1;
+  pointer-events: auto;
+}
+
+/* Words for a finger, in place of the ones about keys (the touch rules at the end of this file). */
+.by-touch {
+  display: none;
 }
 
 .list {
@@ -462,13 +526,27 @@ kbd {
   border-radius: 12px;
   box-shadow: var(--shadow);
   overflow: hidden;
+  /* Never past the window's foot, nor under a phone's keys (--free-h: App.tsx): the list scrolls. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--free-h, 100dvh) - 14vh - 16px);
+}
+
+.palette-field {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.palette-close {
+  display: none;
 }
 
 .palette input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   background: none;
   border: 0;
-  border-bottom: 1px solid var(--line);
   padding: 16px 18px;
   font: 16px var(--mono);
   color: var(--text);
@@ -484,6 +562,14 @@ kbd {
   list-style: none;
   margin: 0;
   padding: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.palette-list::-webkit-scrollbar {
+  display: none;
 }
 
 .palette-list li {
@@ -3197,6 +3283,20 @@ button.step-val {
     text-align: left;
   }
 
+  /* A result's views keep their width and their air; a song of yours says so on a line of its own. */
+  .row-views {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .row-views > .hint-anchor {
+    flex: none;
+  }
+
+  .row-views > .hint-anchor:last-child {
+    flex: 0 0 100%;
+  }
+
   .song-head h1 {
     font-size: 25px;
   }
@@ -3718,6 +3818,11 @@ button.step-val {
   justify-self: start;
 }
 
+/* Until the songs are known, their list keeps the room they will take. */
+.page.home.waiting > .list.songs {
+  flex-grow: 1;
+}
+
 /* With songs out of sight, the search field gives up its air to the list. */
 .page.home.tight .home-search {
   margin: 2vh 0 28px;
@@ -3743,7 +3848,13 @@ button.step-val {
   transition: opacity 0.15s;
 }
 
-.row:hover .row-x,
+/* Only for a real pointer: an iPhone spends its first tap on what hovering reveals. */
+@media (hover: hover) {
+  .row:hover .row-x {
+    opacity: 1;
+  }
+}
+
 .row-x:focus-visible {
   opacity: 1;
 }
@@ -3812,6 +3923,22 @@ button.step-val {
   column-gap: 20px;
 }
 
+/* A phone: the page scrolls, not a list inside it, and a request's words have a line of their own. */
+@media (max-width: 600px) {
+  .req-queue {
+    max-height: none;
+  }
+
+  .req-queue .row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+
+  .req-queue .row-note {
+    white-space: normal;
+  }
+}
+
 /* A short window: the tape's words panel sits closer and its lines are a little tighter, so the
    tape, the words and the player fit without touching. */
 @media (max-height: 760px) {
@@ -3829,7 +3956,12 @@ button.step-val {
   transition: opacity 0.15s;
 }
 
-.row:hover .row-remove,
+@media (hover: hover) {
+  .row:hover .row-remove {
+    opacity: 1;
+  }
+}
+
 .row-remove:focus-visible,
 .row-remove.asking {
   opacity: 1;
@@ -4617,5 +4749,234 @@ button.step-val {
   .screen.score .now .facts {
     margin: 0;
     font-size: 12px;
+  }
+}
+
+/* ---------- a short window: a phone on its side ---------- */
+
+/* Home gives up its one screen: the songs at their own height, and the page scrolls. */
+@media (max-height: 500px) {
+  .top {
+    padding-top: 14px;
+  }
+
+  .app:has(.page.home) {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  .app:has(.page.home) main {
+    overflow: visible;
+  }
+
+  .page.home {
+    height: auto;
+    padding-top: 14px;
+  }
+
+  .page.home .home-search,
+  .page.home.tight .home-search {
+    margin: 0 0 22px;
+  }
+
+  .page.home > .list.songs,
+  .page.home > .list.recent {
+    flex: none;
+  }
+
+  .song-rows,
+  .recent-rows {
+    height: auto !important;
+    overflow: visible;
+    mask-image: none !important;
+  }
+
+  .req-queue {
+    max-height: none;
+  }
+
+  .palette {
+    margin-top: 12px;
+    max-height: calc(var(--free-h, 100dvh) - 24px);
+  }
+}
+
+/* ---------- a finger in place of a pointer and keys (src/lib/touch.ts asks the same) ---------- */
+
+@media (hover: none), (pointer: coarse) {
+  /* Nothing about keys; the room goes to the songs. */
+  .keys,
+  .top-nav kbd,
+  .by-key {
+    display: none;
+  }
+
+  .by-touch {
+    display: inline;
+  }
+
+  .page.home.tight > .list.songs {
+    margin-bottom: 0;
+  }
+
+  /* Words with room around them for a thumb (44px), the words themselves where they were. */
+  .brand,
+  .top-nav .link,
+  .list-foot .link,
+  .more-rows,
+  .row-views a,
+  .row-x,
+  .row-remove {
+    padding: 13px 8px;
+    margin: -13px -8px;
+  }
+
+  .row-x,
+  .row-remove {
+    width: 68px;
+  }
+
+  .row-views .view-more .select {
+    padding: 13px 21px 13px 8px;
+    width: calc(4ch + 29px);
+    max-width: none;
+    margin: -13px -8px;
+  }
+
+  .row-line {
+    padding: 0;
+  }
+
+  .row-line .link {
+    display: inline-block;
+    padding: 13px 0;
+  }
+
+  /* A song's whole row opens it; what else can be tapped in the row lies over that. */
+  .row {
+    position: relative;
+  }
+
+  .row-main::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .row-views a,
+  .row-views .view-more,
+  .row .hint-anchor {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* No pointer to show these with: they are simply there, "remove" quieter than the views beside it. */
+  .row-x,
+  .row-remove.asking {
+    opacity: 1;
+  }
+
+  .row-remove {
+    opacity: 0.75;
+  }
+
+  /* "search" beside what's typed, for as long as something is. */
+  .home-hint {
+    right: -8px;
+    bottom: 2px;
+    padding: 12px 8px;
+    font-size: 13px;
+    color: var(--accent-text);
+  }
+
+  .home-search input:not(:placeholder-shown) + .home-hint {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .search-web {
+    display: block;
+    padding: 12px 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* The search box at the top of the window, above the keys; the page behind it stays still. */
+  html.covered {
+    overflow: hidden;
+  }
+
+  .palette-bg {
+    top: var(--free-top, 0);
+    touch-action: none;
+  }
+
+  .palette {
+    margin-top: 12px;
+    max-height: calc(var(--free-h, 100dvh) - 24px);
+  }
+
+  .palette-list {
+    touch-action: pan-y;
+  }
+
+  .palette-list li {
+    padding: 12px;
+  }
+
+  .palette input {
+    padding-right: 8px;
+  }
+
+  .palette-close {
+    display: block;
+    flex: none;
+    padding: 0 18px 0 8px;
+    font-size: 13px;
+  }
+
+  /* 16px: an iPhone zooms into a field with smaller text, and stays there. */
+  .req-row input {
+    font-size: 16px;
+    padding: 11px 0;
+  }
+
+  .req-label {
+    padding-bottom: 13px;
+  }
+
+  .req-row input::placeholder {
+    font-size: 12px;
+  }
+
+  .req-err {
+    overflow: visible;
+  }
+
+  .req-choose,
+  .req-file .text-btn,
+  .req-end .link,
+  .req-note .link {
+    display: inline-block;
+    padding: 13px 8px;
+    margin: -13px -8px;
+  }
+
+  .req-go {
+    height: 44px;
+    padding: 0 8px;
+    margin: -8px 0 -8px -8px;
+  }
+}
+
+/* The narrowest phones: what a field asks for still fits it whole. */
+@media (max-width: 385px) {
+  .req-row {
+    grid-template-columns: 66px minmax(0, 1fr);
+    column-gap: 8px;
+  }
+
+  .req-row input::placeholder {
+    font-size: 11.3px;
   }
 }

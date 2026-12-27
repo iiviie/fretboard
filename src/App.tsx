@@ -67,6 +67,14 @@ export default function App() {
   // Before the page's own name for itself: a song's comes once it is known (SongHeader).
   useLayoutEffect(() => setTitle(...titleOf(route)), [route]);
 
+  // For the styles: a song's page doesn't scroll, and nothing does under what lies over it. (Classes, not
+  // html:has(…): that would have every change in a playing song looked over.)
+  useLayoutEffect(() => {
+    const { classList } = document.documentElement;
+    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr'].includes(route.name));
+    classList.toggle('covered', !!over);
+  }, [route, over]);
+
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const typing = (e.target as Element | null)?.closest?.('input, textarea, select');
