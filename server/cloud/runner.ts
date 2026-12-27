@@ -32,8 +32,8 @@ export class LeaseLost extends Error {}
 
 /**
  * Sends a job's view to the cloud: looked at every `everyMs`, sent when it changed or when the lease
- * wants renewing. A network failure (after the client's retries) is logged and tried on the next
- * tick; a 4xx means the job isn't this runner's any more.
+ * wants renewing. A network failure (after the client's retries), or too many calls (429), is logged and
+ * tried on the next tick; another 4xx means the job isn't this runner's any more.
  */
 export class Mirror {
   private last: { text: string; at: number } | null = null;
@@ -60,7 +60,7 @@ export class Mirror {
       await this.client.progress(this.job, view);
       this.last = { text, at: now };
     } catch (e) {
-      if (e instanceof RunnerApiError && e.status >= 400 && e.status < 500) this.lost = e;
+      if (e instanceof RunnerApiError && e.status >= 400 && e.status < 500 && e.status !== 429) this.lost = e;
       else this.log(`  progress not sent: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       this.busy = false;

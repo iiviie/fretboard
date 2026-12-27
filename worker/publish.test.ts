@@ -212,6 +212,13 @@ describe('a song that is online already', () => {
     expect(online()).toEqual({ builtAt: '2026-12-20T10:00:00.000Z', audio: audio('the later recording'), multi: split('the later recording') });
   });
 
+  it('goes up although the site had enough of calls when it was told how far it is', async () => {
+    here('2026-12-20T10:00:00.000Z', 'the first recording');
+    const job = await mine();
+    meanwhile = (what) => (what.endsWith('/progress') ? new Response('error code: 1027', { status: 429 }) : null);
+    expect(await R.processJob(client, job, quiet)).toBe('done');
+  });
+
   it('refused by the site: the visitor reads plain words, and the log the site’s own', async () => {
     here('2026-12-20T10:00:00.000Z', 'the first recording');
     const job = await mine();
