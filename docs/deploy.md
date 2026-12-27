@@ -418,6 +418,7 @@ about both. The Mac's setting is unchanged.
 | 5 | over the time or memory limit: the job is failed in the queue, in plain words |
 | 6 | the job was no longer this start's (its lease ran out and another took it) |
 
+A start that is told to stop, or is over its time, while a finished song is on its way online finishes that first, for up to five minutes.
 A start that is killed outright says nothing: its lease runs out within 10 minutes and the next start
 takes the job, which has three tries. The last line of its output is `@@usage {…}`: seconds, CPU seconds and peak memory, by
 stage and by program, and the processor it ran on. When a job fails, the end of its own log comes before that.
@@ -485,9 +486,10 @@ Each start has a name (`FRETBOARD_RUN`), which its claim leaves on the job (`job
    # put that @sha256:… into wrangler.songs.jsonc (containers → images → songs; the zeros there never deploy), and choose SONG_BUDGET_USD
    npx wrangler deploy --dry-run -c wrangler.songs.jsonc
    npm run cf:deploy:songs
-   npx wrangler secret put RUNNER_TOKEN -c wrangler.songs.jsonc      # the site's own; until it is there nothing starts
+   npx wrangler secret put RUNNER_TOKEN -c wrangler.songs.jsonc      # the site's own; until it is there nothing starts, then the next minute does
    ```
-4. Ask for one song, and read the `@@usage` line in the container's log: it names the processor and settles the price. Ask for one
+4. Ask for one song, and read the container's log. "not starting" there means that Cloudflare's root capabilities were not given up as they are in
+   the proof ("A stranger's file", above): no song is made until they are. The `@@usage` line names the processor and settles the price. Ask for one
    that has to be found on the web too: whether the recording's site answers a Cloudflare address is not known.
 5. Stop the Mac's runner.
 
@@ -526,15 +528,17 @@ held to one core ($0.060).
 |---|---|---|---|
 | **Mega 53 alone:** containers and plan | $42 to $73 | $79 to $142 | $117 to $211 |
 | one song in 20 made twice | $2 to $3 | $4 to $7 | $6 to $10 |
-| the object that watches a container | $0 | $0 | $0 to $2 |
+| the object that watches a container | $0 | $0 | $0 to $12.50 |
 | R2, the first month / after a year | $0.50 / $8 | $1 / $15 | $2 / $23 |
-| **together, the first month** | **$44 to $77** | **$84 to $150** | **$124 to $224** |
-| **together, after a year** | **$51 to $84** | **$98 to $164** | **$145 to $246** |
+| **together, the first month** | **$44 to $77** | **$84 to $150** | **$124 to $235** |
+| **together, after a year** | **$51 to $84** | **$98 to $164** | **$145 to $257** |
 | *kimmega: containers and plan* | *$68 to $121* | *$131 to $238* | *$195 to $355* |
-| *kimmega, together, the first month* | *$72 to $128* | *$139 to $251* | *$206 to $376* |
+| *kimmega, together, the first month* | *$72 to $128* | *$139 to $263* | *$219 to $387* |
 
 - **R2** keeps every song: 25 to 45 MB each, taken as 35, at $0.0185 per GB a month (new subscriptions from 1 January 2027; $0.015 before) after 10 GB free. It adds up month after month for
   as long as the songs stay; the other lines don't.
+- **The object** is in memory (128 MB) as long as its container runs. The plan includes 400,000 GB-seconds a month, which videos share; a use beyond
+  that is rounded up to a whole million, $12.50. At the slow end that begins at about 2,240 songs of 4 minutes a month, with kimmega at about 1,330.
 - **Length matters as much as anything:** the 11 songs in data/songs average 269 s, which is 12% more than these figures for the containers.
 - **A changed song, or one that failed late, costs a whole split again.** The stems aren't kept: the six files
   would make what a song stores two to three times as big.
@@ -555,7 +559,7 @@ that reaches nothing else. A push to `song-box` runs, each on a machine of its o
 | killed | worker/maker.ts starts the container by itself; `kill -9` in the middle of the split; a second start once the lease has run out, which finishes the job |
 | sources | the recording found by search and by link, through the image's own yt-dlp: Opus in WebM, m4a whole and fragmented, mp3, and HLS as MPEG-TS, fMP4 and mp3 |
 | outage | the site gone twice for 75 s while the result is sent: done all the same, on the first try |
-| stop | told to stop; over its time and its memory limit; out of the machine's memory; an older site; the token out of reach |
+| stop | told to stop; over its time and its memory limit; out of the machine's memory; an older site; the token out of reach, also when started with root's capabilities, as Cloudflare does |
 | long | 19 minutes in 4 GiB (sources, outage and long use known parts in the separator's place, to stay under an hour) |
 
 The run behind this page: [all six passed](https://github.com/iiviie/fretboard/actions/runs/52075652570). `[cost]` in the commit message measures whole jobs, `[score]` six more songs under both separators, and `[listen]` leaves a page to hear them beside each other
