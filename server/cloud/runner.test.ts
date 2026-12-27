@@ -179,6 +179,41 @@ describe('a site that can’t be reached, or a queue that can’t be told', () =
   });
 });
 
+describe('a site put back to an older version while the runner runs', () => {
+  it('its next job is left to its lease, not failed, and the runner stops with words', async () => {
+    const { RunnerApiError } = await import('./client');
+    const older = async () => {
+      throw new RunnerApiError(426, 'https://… runs an older version than this runner');
+    };
+    let back = false;
+    const jobs = [claimed({ id: 'aaaaaaaaaaaaaaaa', target: 'some-song' }), claimed({ id: 'bbbbbbbbbbbbbbbb', target: 'another-song' })];
+    const { client, calls } = fakeClient({
+      checkVersion: async () => (back ? older() : undefined),
+      claim: async () => ((back = true), jobs.shift() ?? null),
+      song: older,
+      release: older,
+    } as never);
+    (client as unknown as { another: () => unknown }).another = () => client;
+    await expect(R.loop(client, quiet, { stopping: () => false, idleMs: 1 })).rejects.toThrow(/older version/);
+    expect(jobs.length).toBe(1);
+    expect(calls.map((c) => c.fn)).not.toContain('finish');
+  });
+
+  it('it is asked again after every claim that failed', async () => {
+    let checks = 0;
+    let claims = 0;
+    const { client } = fakeClient({
+      checkVersion: async () => void checks++,
+      claim: async () => {
+        if (++claims % 2) throw new Error('network');
+        return null;
+      },
+    } as never);
+    await R.loop(client, quiet, { stopping: () => claims >= 5, idleMs: 1 });
+    expect(checks).toBe(3);
+  });
+});
+
 describe('a new request with an upload', () => {
   it('a file that isn’t audio: finished failed with the same words a local upload gets', async () => {
     const { client, calls } = fakeClient({

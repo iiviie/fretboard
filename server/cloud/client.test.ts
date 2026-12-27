@@ -10,7 +10,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: string | null };
 
-function fake(answers: (Response | Error)[]) {
+/** `tryMs`: how long each try takes before it is answered. */
+function fake(answers: (Response | Error)[], tryMs = 0) {
   const calls: Call[] = [];
   const f = (async (url: string, init: RequestInit) => {
     let body: string | null = null;
@@ -23,8 +24,11 @@ function fake(answers: (Response | Error)[]) {
     return a;
   }) as unknown as typeof fetch;
   const sleeps: number[] = [];
-  const client = new RunnerClient({ base: 'https://api.test/', token: 'secret', fetch: f, sleep: async (ms) => void sleeps.push(ms), attempts: 4, backoffMs: 100 });
-  return { client, calls, sleeps };
+  let clock = 0;
+  const sleep = async (ms: number) => void (sleeps.push(ms), (clock += ms));
+  const slow: typeof fetch = (...a) => ((clock += tryMs), f(...a));
+  const client = new RunnerClient({ base: 'https://api.test/', token: 'secret', fetch: slow, sleep, now: () => clock, attempts: 4, backoffMs: 100 });
+  return { client, calls, sleeps, clock: () => clock };
 }
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
@@ -117,7 +121,9 @@ describe('RunnerClient', () => {
     await expect(client.song('a-b')).rejects.toThrow(/bad token/);
     // An older site doesn't know the question: that isn't "no such song".
     const old = fake([json({ error: 'Not found' }, 404)]);
-    await expect(old.client.song('a-b')).rejects.toThrow(/Not found/);
+    const older = await old.client.song('a-b').catch((x) => x);
+    expect(older).toMatchObject({ status: 426, message: expect.stringMatching(/older version than this runner/) });
+    expect(isOutage(older)).toBe(true);
     expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/songs/a-b', method: 'GET' });
   });
 
@@ -147,6 +153,10 @@ describe('RunnerClient', () => {
     const waited = gone.sleeps.reduce((a, b) => a + b, 0);
     expect(waited).toBeGreaterThanOrEqual(8 * 60_000);
     expect(waited).toBeLessThan(9 * 60_000);
+    // By the clock: tries that hang count too.
+    const hangs = fake(Array.from({ length: 200 }, down), 20_000);
+    await hangs.client.another({ patienceMs: 8 * 60_000 }).finish({ id: 'j1', attempts: 1 }, 'done', {}).catch((x) => x);
+    expect(hangs.clock()).toBeLessThan(9 * 60_000);
     const quick = fake(Array.from({ length: 200 }, down));
     await expect(quick.client.another({ patienceMs: 8 * 60_000 }).progress({ id: 'j1', attempts: 1 }, {})).rejects.toThrow(/after 4 tries/);
     expect(isOutage(new RunnerApiError(409, 'no'))).toBe(false);
@@ -168,6 +178,15 @@ describe('RunnerClient', () => {
     const { client } = fake([cut, new Response('whole')]);
     await client.getMedia('audio/x.m4a', out);
     expect(readFileSync(out, 'utf8')).toBe('whole');
+  });
+
+  it('an answer cut off half way is asked for again; for good, the site couldn’t be reached', async () => {
+    const cut = () => new Response(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode('{"id":"a-b","rec')), c.error(new TypeError('terminated'))) }));
+    const once = fake([cut(), json({ id: 'a-b', updatedAt: 1 })]);
+    expect(await once.client.song('a-b')).toMatchObject({ id: 'a-b' });
+    const e = await fake([cut(), cut(), cut(), cut()]).client.song('a-b').catch((x) => x);
+    expect(isOutage(e)).toBe(true);
+    expect(await fake([cut(), new Response(null, { status: 204 })]).client.claim()).toBeNull();
   });
 
   it('puts songs and tracks as JSON', async () => {

@@ -343,7 +343,7 @@ async function endedBy(e: unknown, client: RunnerClient, job: ClaimedJob, log: L
     return e instanceof RunnerApiError && e.status === 409 ? 'lost' : 'outage';
   }
   if (isOutage(e)) {
-    log(`  the site can’t be reached: ${(e as Error).message}`);
+    log(`  the site can’t take it now: ${(e as Error).message}`);
     try {
       await client.release(job, true);
       log('  given back to the queue');
@@ -375,6 +375,7 @@ export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
     for (let t = 0; t < ms && !o.stopping(); t += 250) await sleep(250);
   };
   let quiet = false;
+  // Asked again after any trouble with the site: it may have come back as an older version, which would fail every job.
   let checked = false;
   while (!o.stopping()) {
     let job: ClaimedJob | null;
@@ -384,6 +385,7 @@ export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
       job = await client.claim();
     } catch (e) {
       if (e instanceof RunnerApiError && [401, 403, 426].includes(e.status)) throw e;
+      checked = false;
       log(`claim failed: ${e instanceof Error ? e.message : String(e)}`);
       await idle(o.idleMs ?? 5000);
       continue;
@@ -395,6 +397,6 @@ export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
       continue;
     }
     quiet = false;
-    await processJob(client.another({ patienceMs: PATIENCE_MS }), job, log);
+    if ((await processJob(client.another({ patienceMs: PATIENCE_MS }), job, log)) === 'outage') checked = false;
   }
 }

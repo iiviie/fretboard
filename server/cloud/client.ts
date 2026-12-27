@@ -61,8 +61,8 @@ export class RunnerApiError extends Error {
   }
 }
 
-/** The site couldn't be reached or kept failing: nothing is wrong with the job. (A 4xx is an answer.) */
-export const isOutage = (e: unknown): boolean => e instanceof RunnerApiError && (e.status === 0 || e.status >= 500);
+/** The site couldn't be reached, kept failing, or is an older one than this runner (426): nothing is wrong with the job. (Another 4xx is an answer.) */
+export const isOutage = (e: unknown): boolean => e instanceof RunnerApiError && (e.status === 0 || e.status === 426 || e.status >= 500);
 
 /** The runner API this runner was written against (worker/runner.ts RUNNER_API). */
 export const RUNNER_API = 2;
@@ -137,9 +137,10 @@ export interface ClientOptions {
   attempts?: number;
   /** First wait between attempts, doubled each time (capped at 30 s). */
   backoffMs?: number;
-  /** Go on after the attempts are used up until this much time has been waited. */
+  /** Go on after the attempts are used up until this much time has gone by, the tries' own included. */
   patienceMs?: number;
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
   log?: (line: string) => void;
 }
 
@@ -152,6 +153,7 @@ export class RunnerClient {
   private attempts: number;
   private backoffMs: number;
   private sleep: (ms: number) => Promise<void>;
+  private now: () => number;
   private log: (line: string) => void;
   private closed = false;
 
@@ -162,6 +164,7 @@ export class RunnerClient {
     this.attempts = o.attempts ?? 5;
     this.backoffMs = o.backoffMs ?? 1000;
     this.sleep = o.sleep ?? wait;
+    this.now = o.now ?? Date.now;
     this.log = o.log ?? (() => {});
   }
 
@@ -178,19 +181,25 @@ export class RunnerClient {
   /**
    * One call, tried again on a network error or a 5xx. `init` is made afresh for every attempt
    * (a streamed body can be read only once). A 4xx throws at once with the Worker's own words.
+   * `take` reads the answer: one that is cut off half way is asked for again too.
    */
-  async request(method: string, path: string, init: () => { body?: BodyInit; headers?: Record<string, string> } = () => ({}), patienceMs = this.o.patienceMs ?? 0): Promise<Response> {
+  async request<T = Response>(
+    method: string,
+    path: string,
+    init: () => { body?: BodyInit; headers?: Record<string, string> } = () => ({}),
+    patienceMs = this.o.patienceMs ?? 0,
+    take: (res: Response) => Promise<T> = async (res) => res as T,
+  ): Promise<T> {
     if (!this.token) throw new RunnerApiError(0, NO_TOKEN);
     const shut = () => new RunnerApiError(0, `${method} ${path}: this runner has stopped`);
     if (this.closed) throw shut();
     const url = `${this.base}${path}`;
     let last: unknown = null;
     let tries = 0;
-    let waited = 0;
-    for (let i = 0; i < this.attempts || waited < patienceMs; i++) {
+    const from = this.now();
+    for (let i = 0; i < this.attempts || this.now() - from < patienceMs; i++) {
       if (i > 0) {
         const ms = Math.min(30_000, this.backoffMs * 2 ** (i - 1));
-        waited += ms;
         this.log(`  ${method} ${path}: ${last instanceof Error ? last.message : String(last)} · again in ${Math.round(ms / 100) / 10} s`);
         await this.sleep(ms);
         if (this.closed) throw shut();
@@ -215,7 +224,11 @@ export class RunnerClient {
         continue;
       }
       if (res.status >= 400) throw new RunnerApiError(res.status, `${method} ${path}: ${res.status} ${await errorText(res)}`);
-      return res;
+      try {
+        return await take(res);
+      } catch (e) {
+        last = new Error(`the answer was cut off: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
     if (last instanceof RunnerApiError) throw new RunnerApiError(last.status, `${method} ${path}: ${last.message} (after ${tries} tries)`);
     throw new RunnerApiError(0, `${method} ${path}: ${last instanceof Error ? last.message : String(last)} (after ${tries} tries)`);
@@ -223,6 +236,16 @@ export class RunnerClient {
 
   private json(method: string, path: string, value?: unknown, patienceMs?: number) {
     return this.request(method, path, () => (value === undefined ? {} : { body: JSON.stringify(value), headers: { 'content-type': 'application/json' } }), patienceMs);
+  }
+
+  /** A call whose answer is JSON; null for one without a body (204). */
+  private async answer<T>(method: string, path: string): Promise<T | null> {
+    return this.request(method, path, undefined, undefined, async (res) => (res.status === 204 ? null : ((await res.json()) as T)));
+  }
+
+  /** The site is older than this runner: it doesn't do what this one needs. */
+  private older(api: unknown) {
+    return new RunnerApiError(426, `${this.base} runs an older version than this runner (${String(api)}, not ${RUNNER_API}) · deploy it first (npm run cf:migrate, then npm run cf:deploy)`);
   }
 
   /**
@@ -233,20 +256,17 @@ export class RunnerClient {
   async checkVersion(): Promise<void> {
     let api: unknown;
     try {
-      api = ((await (await this.request('GET', '/api/runner/version')).json()) as { api?: unknown }).api;
+      api = (await this.answer<{ api?: unknown }>('GET', '/api/runner/version'))?.api;
     } catch (e) {
       if (!(e instanceof RunnerApiError && e.status === 404)) throw e;
       api = 1;
     }
-    if (typeof api !== 'number' || api < RUNNER_API) throw new RunnerApiError(426, `${this.base} runs an older version than this runner (${String(api)}, not ${RUNNER_API}) · deploy it first (npm run cf:migrate, then npm run cf:deploy)`);
+    if (typeof api !== 'number' || api < RUNNER_API) throw this.older(api);
   }
 
   /** The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none. `run`: the name a container was started with. */
   async claim(run?: string): Promise<ClaimedJob | null> {
-    const res = await this.json('POST', `/api/runner/claim${run ? `?run=${encodeURIComponent(run)}` : ''}`);
-    if (res.status === 204) return null;
-    const j = (await res.json()) as { job?: ClaimedJob | null };
-    return j.job ?? null;
+    return (await this.answer<{ job?: ClaimedJob | null }>('POST', `/api/runner/claim${run ? `?run=${encodeURIComponent(run)}` : ''}`))?.job ?? null;
   }
 
   /** The job's view as it stands; renews the lease. Only for this claim (its `attempts`): 409 once it was claimed again. */
@@ -312,13 +332,14 @@ export class RunnerClient {
     await this.download(`/api/runner/media/${key.split('/').map(encodeURIComponent).join('/')}`, file);
   }
 
-  /** A JSON answer, or null when the Worker says there is `none` of it (any other 404 is a question it doesn't know). */
+  /** A JSON answer, or null when the Worker says there is `none` of it. (Any other 404 is a question it doesn't know: the site was put back to an older version since this runner asked.) */
   private async read<T>(path: string, none: 'no such song' | 'no such track'): Promise<T | null> {
     try {
-      return (await (await this.request('GET', path)).json()) as T;
+      return await this.answer<T>('GET', path);
     } catch (e) {
-      if (e instanceof RunnerApiError && e.status === 404 && e.message.endsWith(none)) return null;
-      throw e;
+      if (!(e instanceof RunnerApiError && e.status === 404)) throw e;
+      if (e.message.endsWith(none)) return null;
+      throw this.older(1);
     }
   }
 
@@ -345,8 +366,8 @@ export class RunnerClient {
   }
 
   async state(): Promise<CloudState> {
-    const j = (await (await this.request('GET', '/api/runner/state')).json()) as Partial<CloudState>;
-    return { songs: j.songs ?? [], tracks: j.tracks ?? [] };
+    const j = await this.answer<Partial<CloudState>>('GET', '/api/runner/state');
+    return { songs: j?.songs ?? [], tracks: j?.tracks ?? [] };
   }
 }
 
