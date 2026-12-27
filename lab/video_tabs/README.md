@@ -309,7 +309,7 @@ spacing law (Motokawa and Saito 2008), nor teaching a transcriber with camera la
 notes together. Neither has been compared with another method yet.
 
 **Licences, and what is not in this repository.** The weights behind the scores above are not published: they learned from EGDB (no licence stated, only "feel free to use"), MUSDB18 and GAPS (non-commercial; GAPS stands behind the
-guitar-gaps weights, whatever their own label), Cambridge-MT multitracks, and in part from other people's reels. SynthTab and Guitab are non-commercial, IDMT-SMT-Guitar allows no derivatives and is used for setting limits and for tests only. Our own eye
+guitar-gaps weights, whatever their own label), Cambridge-MT multitracks, and in part from other people's reels (`side.pt` and an earlier neck network; none of the files video2tab ships did). SynthTab and Guitab are non-commercial, IDMT-SMT-Guitar allows no derivatives and is used for setting limits and for tests only. Our own eye
 starts from ImageNet weights. Which reels were used stays on the machine that has them (`notes.private`). Without those weights `tab.py` falls back to two small listeners and the old neck search, which score lower.
 
 ### One more reel, checked by hand (2026-12-25)
