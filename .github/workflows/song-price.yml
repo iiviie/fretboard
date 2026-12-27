@@ -131,8 +131,9 @@ jobs:
             [mega20]="mega X=" [mega20-q8]="mega MEGA_WEIGHTS=mega-q8"
             [mega10]="mega10 MEGA10_WEIGHTS=mega" [mega10-q8]="mega10 MEGA10_WEIGHTS=mega-q8"
             [one10]="one10 ONE10_WEIGHTS=mega5" [one10-q8]="one10 ONE10_WEIGHTS=mega5-q8"
+            [one10-w200]="one10 ONE10_WEIGHTS=mega5 MR_ATTN_WINDOW=200" [one5]="one5 ONE5_WEIGHTS=mega5"
             [one10-q8-w200]="one10 ONE10_WEIGHTS=mega5-q8 MR_ATTN_WINDOW=200" [one5-q8]="one5 ONE5_WEIGHTS=mega5-q8")
-          for l in kim kim-q8 kim-q4 mega20 mega20-q8 mega10 mega10-q8 one10 one10-q8 one10-q8-w200 one5-q8; do rate $l 1 alone; done
+          for l in kim kim-q8 kim-q4 mega20 mega20-q8 mega10 mega10-q8 one10 one10-q8 one10-w200 one10-q8-w200 one5 one5-q8; do rate $l 1 alone; done
           for t in 2 4; do for l in kim kim-q8 mega10 mega10-q8; do rate $l $t free; done; done
           # Two threads on one core's two halves, and on two cores.
           read -r a b <<<"$(cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list | tr ',-' '  ')"
@@ -395,9 +396,9 @@ jobs:
       matrix:
         piece: [sung-guitar, sung-band, sung-folk, sung-rock, guitar-rock, guitar-keys]
         group:
-          - { n: a, variants: "whole-q8 fast fast-q8 one noov-q8" }
-          - { n: b, variants: "one-fast-q8 one-fast fast-q4 noov whole-q4 mega10" }
-          - { n: c, variants: "one-noov-q8 one-5s-q8 one-fast-q8-w200 fast-q8-w200 ensemble chain whole" }
+          - { n: a, variants: "fast fast-q8 one whole-q8" }
+          - { n: b, variants: "one-fast one-fast-q8 fast-q4 noov mega10 whole-q4" }
+          - { n: c, variants: "one-noov one-5s one-fast-w200 fast-w200 ensemble chain whole" }
     steps:
       - uses: actions/checkout@v4   # scripts/sync.py, the aligner the stems are for
       - *scripts
