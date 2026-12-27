@@ -19,8 +19,9 @@ import { createRequire } from 'node:module';
 import { cpus, totalmem } from 'node:os';
 import { stopSplit } from '../audio';
 import { toolEnv } from '../proc';
+import { TOO_BIG } from '../songs/common';
 import { failJob, killWorker, STAGES, type Job } from '../songs/jobs';
-import { RunnerApiError, type ClaimedJob, type RunnerClient } from './client';
+import { PATIENCE_MS, RunnerApiError, type ClaimedJob, type RunnerClient } from './client';
 import { localJobId } from './decide';
 import { Meter } from './meter';
 import { localJobs, type Log } from './publish';
@@ -28,15 +29,15 @@ import { failedView, processJob, type JobNow, type Outcome } from './runner';
 
 /** Exit codes of one start. */
 export const EXIT = {
-  /** A job ended, done or failed, and the queue knows which and why. */
+  /** A job ended, done or failed (also when the system stopped a program of it for lack of memory), and the queue knows which and why. */
   finished: 0,
-  /** Something is wrong here: no token, the queue can't be reached or told, the token isn't safe. */
+  /** Something is wrong here: no token, the site can't be reached or is older than this runner, the token isn't safe. */
   error: 1,
   /** Nothing was queued. */
   idle: 3,
   /** Told to stop: the job was given back. */
   givenBack: 4,
-  /** The time or memory limit: the job was stopped and is failed in the queue. */
+  /** The runner's own time or memory limit: the job was stopped and is failed in the queue. */
   limit: 5,
   /** The job was no longer this start's (its lease ran out and another took it). */
   lost: 6,
@@ -62,7 +63,6 @@ export function limitsFrom(env: NodeJS.ProcessEnv = process.env, machine = machi
 }
 
 export const TOO_LONG = (minutes: number) => `it took longer than ${minutes} minutes and was stopped · a shorter recording may work`;
-export const TOO_BIG = 'it needed more memory than one song may use and was stopped · a shorter recording may work';
 
 type Why = 'signal' | 'time' | 'memory';
 
@@ -122,6 +122,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
   try {
     let job: ClaimedJob | null;
     try {
+      await client.checkVersion();
       job = await client.claim();
     } catch (e) {
       log(`couldn’t claim a job: ${e instanceof Error ? e.message : String(e)}`);
@@ -138,7 +139,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     const meter = Meter.start(at, (mb) => limits.memoryMb && mb > limits.memoryMb && halt('memory'));
     // The work holds a client of its own: closed when the work is stopped, so nothing of it that is
     // still awake can finish the job, delete its upload or publish half of it.
-    const own = client.another();
+    const own = client.another({ patienceMs: PATIENCE_MS });
     let stopped = false;
     const work = (o.work ?? processJob)(own, job, (l) => stopped || log(l), now);
     let end: Outcome | Why = await Promise.race([work, halted]);
@@ -152,7 +153,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
       work.catch(() => {});
       stopWork(job);
       code = end === 'signal' ? await giveBack(client, job, log) : await stopFor(client, job, end, limits, log);
-    } else code = end === 'lost' ? EXIT.lost : end === 'untold' ? EXIT.error : EXIT.finished;
+    } else code = end === 'lost' ? EXIT.lost : end === 'outage' ? EXIT.error : EXIT.finished;
     if (end !== 'done' && end !== 'signal') sayLog(job, log);
     if (end === 'signal') forget(job);
     const used = meter?.stop();

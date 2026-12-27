@@ -71,7 +71,12 @@ export async function requestSongScratch(
         }
       });
       p.on('error', fail);
-      p.on('close', (code) => (code === 0 ? ok() : fail(new Error(tail.replace(/^Error: /, '') || `the request failed (${code})`))));
+      p.on('close', (code, signal) => {
+        if (code === 0) ok();
+        // Nobody else kills it: the system did, to have memory.
+        else if (signal === 'SIGKILL') fail(new Error('the request was stopped by the system: out of memory'));
+        else fail(new Error(tail.replace(/^Error: /, '') || `the request failed (${code})`));
+      });
       p.stdin.end(JSON.stringify({ artist, title, opts }));
     });
     const recipe = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.recipe.json`), 'utf8')) as Recipe;

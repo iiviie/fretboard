@@ -7,7 +7,7 @@
  * Every progress line and any error (with its stack) goes to stdout/stderr, which is the job's log.
  */
 import '../pipeline/quiet';
-import { CACHE } from '../audio';
+import { CACHE, whenOutOfMemory } from '../audio';
 import { discardSong, requestSongScratch } from '../pipeline/scratch';
 import { rebuildSong, SONGS, writeSong } from '../pipeline/song';
 import { promoteLocked } from './promote';
@@ -70,6 +70,12 @@ async function main(jobId: string) {
     save(forward(job!, stage, line), false);
   };
 
+  // A build runs its programs here: what a machine too small for it measured is no result.
+  whenOutOfMemory((why) => {
+    logLine(why);
+    save(failJob(job!, Date.now(), plainError(new Error(why))));
+    process.exit(1);
+  });
   try {
     save(activate(job, 'reference', job.kind === 'build' ? 'downloading the recording' : 'looking up the song’s known lengths'));
     if (job.kind === 'build') {

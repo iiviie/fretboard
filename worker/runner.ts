@@ -25,6 +25,12 @@ const VIEW_MAX = 256 * 1024;
 /** chords, the song's own tab and its parts, and each other tab it keeps with its parts (playKey in songs.ts asks for these). */
 const PLAY_KEY = /^(chords|tab(@(songsterr|flat):[A-Za-z0-9_-]{1,64})?(:\d{1,3})?)$/;
 
+/**
+ * What this API can do: a runner asks before its first claim and doesn't start on an older one
+ * (server/cloud/client.ts). 2: give a job back, read a song and its recipe, a track and media.
+ */
+export const RUNNER_API = 2;
+
 export const mediaType = (key: string) => (key.endsWith('.m4a') ? 'audio/mp4' : 'audio/webm');
 
 /** The track a media key belongs to. */
@@ -96,6 +102,16 @@ async function uploadKeys(env: Env, by: Runner, token: string): Promise<string[]
 export async function runnerApi(req: Request, env: Env, path: string, by: Runner, now = Date.now()): Promise<Response> {
   const m = req.method;
 
+  if (path === '/api/runner/version' && m === 'GET') {
+    // And the database: a Worker deployed before its migration would fail in the middle of a job.
+    try {
+      await env.DB.batch(['SELECT released FROM jobs LIMIT 1', 'SELECT song_id FROM recipes LIMIT 1'].map((q) => env.DB.prepare(q)));
+    } catch {
+      return error(503, 'the database is older than the site · npm run cf:migrate');
+    }
+    return json({ api: RUNNER_API });
+  }
+
   if (path === '/api/runner/claim' && m === 'POST') return claimRoute(env, by, new URL(req.url).searchParams.get('kinds'), now);
 
   const jm = /^\/api\/runner\/jobs\/([0-9a-f]{16})\/(progress|finish|release)$/.exec(path);
@@ -104,7 +120,7 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
     if (!row || (by.reader !== null && !(await isReadersVideo(env, by, 'job', row.id)))) return error(404, 'no such job');
     const video = row.kind === 'video';
     if (row.state !== 'running') return error(409, `that job is ${row.state}, not running`);
-    const body = (await readJson(req, video && jm[2] === 'finish' ? TAB_MAX + VIEW_MAX : VIEW_MAX)) as { view?: unknown; state?: unknown; attempts?: unknown; tab?: unknown; cost?: unknown } | null;
+    const body = (await readJson(req, video && jm[2] === 'finish' ? TAB_MAX + VIEW_MAX : VIEW_MAX)) as { view?: unknown; state?: unknown; attempts?: unknown; tried?: unknown; tab?: unknown; cost?: unknown } | null;
     // Only the current claim may report: `attempts` as the claim gave it.
     const attempts = body?.attempts;
     if (typeof attempts !== 'number' || !Number.isInteger(attempts)) return error(400, 'attempts (the claim’s) is needed');
@@ -118,7 +134,7 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
       return ok ? json({ ok: true, leaseUntil: now + LEASE_MS }) : error(409, 'that job is no longer this claim’s');
     }
     if (jm[2] === 'release' && video) return error(400, 'a song’s job can be given back, a video’s can’t');
-    if (jm[2] === 'release') return (await releaseJob(env.DB, row, attempts)) ? json({ ok: true }) : error(409, 'that job is no longer this claim’s');
+    if (jm[2] === 'release') return (await releaseJob(env.DB, row, attempts, body?.tried === true)) ? json({ ok: true }) : error(409, 'that job is no longer this claim’s');
     const state = body?.state;
     if (state !== 'done' && state !== 'failed') return error(400, 'state is done or failed');
     if (video) return finishVideo(env, row, body!, now);

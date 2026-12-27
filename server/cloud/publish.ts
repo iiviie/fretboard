@@ -24,6 +24,7 @@ import { pinnedTrackReady, gatedChords, gatedTab, partOnGrid } from '../songs/pi
 import { promoting } from '../songs/promote';
 import { jobView, play, prepareWith, type Play, type PlayDeps } from '../songs/routes';
 import type { CloudState, RunnerClient, SongPut, TrackPut } from './client';
+import { newer } from './restore';
 
 export type Log = (line: string) => void;
 
@@ -273,6 +274,8 @@ export interface PublishOptions {
   /** Write what would be uploaded to <dry>/<songId>/ instead of calling the API. */
   dry?: string;
   client?: RunnerClient;
+  /** Put it online even over a song that was built later. */
+  force?: boolean;
   /** The cloud's state, if already read (publish --all reads it once); without it only this song's track is asked for. */
   state?: CloudState;
 }
@@ -283,11 +286,22 @@ export interface Published {
   stems: boolean;
   media: { key: string; bytes: number; uploaded: boolean }[];
   notes: string[];
+  /** Nothing was sent, and why: the song online was built later than the one here. */
+  skipped?: string;
 }
 
 export async function publish(id: string, o: PublishOptions): Promise<Published> {
   const { log } = o;
   log(`publish ${id}`);
+  if (o.client && !o.dry && !o.force) {
+    // Another machine may have made it anew since: this one's older copy would take its place, and its recording's.
+    const online = await o.client.song(id);
+    if (newer(readSong(SONGS, id), online) === 'online') {
+      const skipped = `the one online was built later (${online!.report!.builtAt}) · left as it is (--force puts this one there)`;
+      log(`  ${id}: ${skipped}`);
+      return { id, plays: [], stems: false, media: [], notes: [], skipped };
+    }
+  }
   const c = await computeSong(id, log);
   for (const n of c.notes) log(`  ${id}: ${n}`);
   const have = new Set((o.state?.tracks ?? []).flatMap((t) => [t.audioKey, t.multiKey]).filter(Boolean) as string[]);

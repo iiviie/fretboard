@@ -2,7 +2,7 @@
  * The runner's command line (scripts/runner.ts; docs/deploy.md):
  *   npm run runner                         claim → process → repeat (Ctrl-C: stop after this job; twice: now)
  *   npm run runner -- once                 at most one job, then exit with a code (./box.ts; what a container runs)
- *   npm run runner -- publish <id>… | --all [--dry]
+ *   npm run runner -- publish <id>… | --all [--dry] [--force]   (a song that was built later online is skipped; --force replaces it)
  *   npm run runner -- unpublish <id>
  *   npm run runner -- status               what the cloud has vs what is here
  */
@@ -27,21 +27,24 @@ async function publishCmd(args: string[]) {
   const ids = all ? readCatalog(SONGS).map((s) => s.recipe.canonical.id) : args.filter((a) => !a.startsWith('--'));
   if (!ids.length) throw new Error('publish <songId>… or publish --all');
   const client = dry ? undefined : clientFromEnv(log);
+  await client?.checkVersion();
   const state = client ? await client.state() : undefined;
   if (dry) log(`dry run: writing what would be uploaded to ${resolve(dry).replace(resolve('.') + '/', '')}/<song>/`);
   const done: Published[] = [];
   const failed: { id: string; why: string }[] = [];
   for (const id of ids) {
     try {
-      done.push(await publish(id, { log, dry, client, state }));
+      done.push(await publish(id, { log, dry, client, state, force: args.includes('--force') }));
     } catch (e) {
       const why = plainError(e);
       log(`  ${id}: not published: ${why}`);
       failed.push({ id, why });
     }
   }
-  log(`${dry ? 'would publish' : 'published'} ${done.length} of ${ids.length}`);
-  for (const p of done) {
+  const skipped = done.filter((p) => p.skipped);
+  log(`${dry ? 'would publish' : 'published'} ${done.length - skipped.length} of ${ids.length}`);
+  for (const p of skipped) log(`  ${p.id}: skipped: ${p.skipped}`);
+  for (const p of done.filter((p) => !p.skipped)) {
     const media = p.media.map((m) => `${m.key} ${mb(m.bytes)}${m.uploaded ? ' (uploaded)' : ''}`).join(', ') || 'no media';
     log(`  ${p.id}: plays ${p.plays.join(' ')} · stems ${p.stems ? 'yes' : 'no'} · ${media}`);
     for (const n of p.notes) log(`    ${n}`);

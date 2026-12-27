@@ -194,16 +194,17 @@ export function waitingView(r: JobRow): string {
 }
 
 /**
- * The claim that made `attempts` gives its job back (its runner was told to stop): queued again, in
- * its old place, free at once. False when it wasn't running under that claim.
+ * The claim that made `attempts` gives its job back: queued again, in its old place, free at once.
+ * Its runner was told to stop, and it isn't counted as a try; or it couldn't get the result to the
+ * site (`tried`), and it is: three of those cost three splits. False when it wasn't running under that claim.
  */
-export async function releaseJob(db: D1Database, r: JobRow, attempts: number): Promise<boolean> {
+export async function releaseJob(db: D1Database, r: JobRow, attempts: number, tried = false): Promise<boolean> {
   const ok = await db
     .prepare(
-      `UPDATE jobs SET state = 'queued', started_at = NULL, lease_until = NULL, released = released + 1, view = ?2
+      `UPDATE jobs SET state = 'queued', started_at = NULL, lease_until = NULL, released = released + ?4, view = ?2
        WHERE id = ?1 AND state = 'running' AND attempts = ?3 RETURNING id`,
     )
-    .bind(r.id, waitingView(r), attempts)
+    .bind(r.id, waitingView(r), attempts, tried ? 0 : 1)
     .first();
   return !!ok;
 }

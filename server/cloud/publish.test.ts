@@ -1,7 +1,9 @@
 /** What a song becomes online: its play keys, its media keys, no local paths. */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Recipe } from '../pipeline/recipe';
-import { mediaKey, playKeys, stripLocalPaths, viewOf } from './publish';
+import type { RunnerClient } from './client';
+import { mediaKey, playKeys, publish, stripLocalPaths, viewOf } from './publish';
 import { newJob } from '../songs/jobs';
 
 const recipe = (over: Partial<Recipe>): Recipe => ({ canonical: { id: 'a-b', artist: 'A', title: 'B' }, chords: null, tab: null, ...over }) as unknown as Recipe;
@@ -58,5 +60,21 @@ describe('viewOf', () => {
     expect(v).not.toHaveProperty('pid');
     expect(v).not.toHaveProperty('request');
     expect(v).toMatchObject({ id: 'cloud-1', songId: 'a-b', state: 'queued', createdAt: 1 });
+  });
+});
+
+describe('publish', () => {
+  it('never puts an older song over one that was built later somewhere else: it is skipped, in words', async () => {
+    const id = 'oasis-wonderwall';
+    const { builtAt } = JSON.parse(readFileSync(`data/songs/${id}.report.json`, 'utf8')) as { builtAt: string };
+    const later = new Date(Date.parse(builtAt) + 60_000).toISOString();
+    const asked: string[] = [];
+    // Anything but reading the song would throw: this client can do nothing else.
+    const client = { song: async (x: string) => (asked.push(x), { id, updatedAt: 1, recipe: {}, report: { builtAt: later }, track: null }) } as unknown as RunnerClient;
+    const lines: string[] = [];
+    const p = await publish(id, { client, log: (l) => lines.push(l) });
+    expect(p).toMatchObject({ id, media: [], skipped: expect.stringContaining(later) });
+    expect(lines.join()).toMatch(/left as it is/);
+    expect(asked).toEqual([id]);
   });
 });

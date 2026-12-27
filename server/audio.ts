@@ -65,14 +65,12 @@ export function pythonCommand(which: 'audio' | 'demucs', args: string[], env: No
   return baked ? { cmd: baked, args } : { cmd: 'uv', args: [...(which === 'audio' ? PY : DEMUCS_ENV), ...args] };
 }
 
-/**
- * Why the system stopped a program this process ran, if it ever did. A stage that fails is worked
- * around (chords without a split, say), which is right for a song it can't be done for, and wrong
- * for a machine that is too small: a request asks this at its end, and isn't kept (pipeline/cli.ts).
- */
-export let ranOutOfMemory: string | null = null;
 let onOutOfMemory: (why: string) => void = () => {};
-/** Told at once when the system stops a program for lack of memory: a request ends there, before it measures on without it. */
+/**
+ * Told at once when the system stops a program this process ran, to have memory. A stage that fails
+ * is worked around (chords without a split, say), which is right for a song it can't be done for,
+ * and wrong for a machine that is too small: a request ends there instead, before it measures on.
+ */
 export const whenOutOfMemory = (fn: (why: string) => void) => void (onOutOfMemory = fn);
 
 /** `run` for one of our Python scripts. */
@@ -265,9 +263,9 @@ export function run(cmd: string, args: string[], input?: string, timeout = 15 * 
       // Killed, so stderr's last line says nothing about why.
       else if (late) fail(new Error(runError(cmd, args, `it took longer than ${Math.round(timeout / 60_000)} minutes`, code)));
       else if (signal === 'SIGKILL') {
-        ranOutOfMemory ??= runError(cmd, args, 'stopped by the system: out of memory', code);
-        fail(new Error(ranOutOfMemory));
-        onOutOfMemory(ranOutOfMemory);
+        const why = runError(cmd, args, 'stopped by the system: out of memory', code);
+        fail(new Error(why));
+        onOutOfMemory(why);
       } else fail(new Error(runError(cmd, args, err, code)));
     });
     if (input !== undefined) p.stdin.end(input);

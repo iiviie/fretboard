@@ -38,6 +38,17 @@ export function newer(here: Song | null, online: Pick<CloudSong, 'recipe' | 'rep
 const shaOfKey = (key: string) => /\.([0-9a-f]{16})\.(m4a|webm)$/.exec(key)?.[1] ?? null;
 
 /**
+ * This machine has the song with the recording its own recipe pins, and that isn't the one online:
+ * putting the online one in its place would take the recording, its split and what follows it from
+ * a song that is right here.
+ */
+export async function keepsAnother(t: CloudTrack): Promise<boolean> {
+  const pinned = readSong(SONGS, t.id)?.recipe.recording?.sha256;
+  const here = audioFile(t.id).file;
+  return !!pinned && pinned.slice(0, 16) !== shaOfKey(t.audioKey) && existsSync(here) && (await fileSha256(here)) === pinned;
+}
+
+/**
  * The track's recording as it is online, in this machine's cache: left alone when it is that very
  * file, else fetched from R2, checked against the hash in its name, and put in place of whatever
  * was there (with everything made from that).

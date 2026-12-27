@@ -9,7 +9,7 @@ import { readJson, withFields } from './http';
 import { catalogJobs, claim, GAVE_UP, LEASE_MS, MAX_ATTEMPTS, MAX_RELEASES, releaseJob, type JobRow } from './jobs';
 import { stemStatusOf } from './media';
 import { proxied } from './proxy';
-import { keyTrack, MEDIA_KEY } from './runner';
+import { keyTrack, MEDIA_KEY, RUNNER_API } from './runner';
 import { idClaims, locationPath, safeReturn } from './session';
 import { playKey } from './songs';
 import { call, ctx, SECRET, testEnv } from './testkit';
@@ -284,6 +284,14 @@ describe('the job queue', () => {
     expect(((await db.prepare('SELECT * FROM jobs WHERE id = ?').bind('0000000000000001').first()) as unknown as JobRow).state).toBe('failed');
   });
 
+  it('takes a job back whose result couldn’t be sent here: that was a try, so three of them are the end', async () => {
+    const db = fakeD1();
+    insert(db, row('0000000000000001', 'a', 'queued', 10));
+    for (let i = 1; i <= MAX_ATTEMPTS; i++) expect(await releaseJob(db, (await claim(db, 100 + i))!, i, true)).toBe(true);
+    expect(await claim(db, 200)).toBeNull();
+    expect(((await db.prepare('SELECT * FROM jobs WHERE id = ?').bind('0000000000000001').first()) as unknown as JobRow).state).toBe('failed');
+  });
+
   it('fails a job tried three times with plain words, and claims the next', async () => {
     const db = fakeD1();
     insert(db, { ...row('0000000000000001', 'a', 'running', 10), attempts: 3, lease_until: 5 });
@@ -313,6 +321,14 @@ describe('the Worker’s routes', () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  it('tells a runner what it can do, and that its database lacks the last migration', async () => {
+    const env = testEnv();
+    expect((await call(env, 'GET', '/api/runner/version')).status).toBe(401);
+    expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API } });
+    (env.DB as unknown as { raw: { exec(q: string): void } }).raw.exec('DROP TABLE recipes');
+    expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toMatchObject({ status: 503, body: { error: expect.stringMatching(/cf:migrate/) } });
+  });
 
   it('takes song requests by the local rules, five a day per session', async () => {
     // Every request a few ms apart (jobs made in the same millisecond share a queue place, as locally).

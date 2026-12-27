@@ -36,9 +36,12 @@ export function uploadFile(token: string): { file: string; name: string } | null
   }
 }
 
+export const TOO_BIG = 'it needed more memory than one song may use and was stopped · a shorter recording may work';
+
 /** Plain words for an error the pipeline threw (no paths, no stack). */
 export function plainError(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e)).replace(/\/(?:Users|private|tmp|var|opt)\/\S*/g, '…').replace(/\s+/g, ' ').trim();
+  if (/stopped by the system: out of memory/.test(m)) return TOO_BIG;
   if (/older version of the pipeline and can't be read/.test(m)) return 'this song was made by an older version of the pipeline · request it again';
   if (/pinned recording .* can't be downloaded any more|recording was a file the requester supplied/.test(m)) return 'this song’s recording can no longer be fetched · add one';
   // The pipeline's own words when YouTube refuses this network (a VPN): kept as they are.

@@ -23,23 +23,30 @@ afterAll(() => {
 
 const claimed: ClaimedJob = { id: '0123456789abcdef', kind: 'request', target: 'a-b', artist: 'A', title: 'B', request: { refresh: [] }, view: {}, attempts: 1 } as ClaimedJob;
 
-function start(work: (own: RunnerClient, now: JobNow) => Promise<Outcome>, o: { job?: ClaimedJob | null; refuse?: number; limits?: { minutes: number | null; memoryMb: number | null } } = {}) {
+function start(work: (own: RunnerClient, now: JobNow) => Promise<Outcome>, o: { job?: ClaimedJob | null; refuse?: number; old?: boolean; limits?: { minutes: number | null; memoryMb: number | null } } = {}) {
   const told: [string, ...unknown[]][] = [];
   const signals = new EventEmitter();
   let closed = false;
+  let claims = 0;
   const say = (fn: string) => async (_j: unknown, ...a: unknown[]) => {
     told.push([fn, ...a]);
     if (o.refuse) throw new C.RunnerApiError(o.refuse, 'no');
   };
   const client = {
-    claim: async () => (o.job === undefined ? claimed : o.job),
+    checkVersion: async () => {
+      if (o.old) throw new C.RunnerApiError(426, 'the site runs an older version than this runner');
+    },
+    claim: async () => {
+      claims++;
+      return o.job === undefined ? claimed : o.job;
+    },
     release: say('release'),
     finish: say('finish'),
     another: () => ({ close: () => (closed = true) }),
   } as unknown as RunnerClient;
   const lines: string[] = [];
   const code = B.oneJob(client, (l) => lines.push(l), { limits: o.limits ?? { minutes: null, memoryMb: null }, signals: signals as never, work: (own, _j, _l, now) => work(own, now) });
-  return { code, told, lines, signals, closed: () => closed };
+  return { code, told, claims: () => claims, lines, signals, closed: () => closed };
 }
 const never = () => new Promise<Outcome>(() => {});
 const soon = () => new Promise((ok) => setTimeout(ok, 20));
@@ -48,9 +55,16 @@ describe('one start, one job', () => {
   it('a job that ended, done or failed, is a finished start; the other ends have their own codes', async () => {
     expect(await start(async () => 'done').code).toBe(0);
     expect(await start(async () => 'failed').code).toBe(0);
-    expect(await start(async () => 'untold').code).toBe(1);
+    expect(await start(async () => 'outage').code).toBe(1);
     expect(await start(async () => 'lost').code).toBe(6);
     expect(await start(never, { job: null }).code).toBe(3);
+  });
+
+  it('a site older than this runner: said so, and nothing is claimed', async () => {
+    const s = start(never, { old: true });
+    expect(await s.code).toBe(1);
+    expect(s.claims()).toBe(0);
+    expect(s.lines.join()).toMatch(/older version than this runner/);
   });
 
   it('told to stop: the work is cut off from the queue, and the job given back', async () => {

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadConfig, parseEnvFile, RunnerApiError, RunnerClient } from './client';
+import { isOutage, loadConfig, parseEnvFile, RUNNER_API, RunnerApiError, RunnerClient } from './client';
 
 const dir = mkdtempSync(join(tmpdir(), 'runner-client-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -111,6 +111,9 @@ describe('RunnerClient', () => {
     expect(await client.song('a-b')).toBeNull();
     expect(await client.track('a-b')).toBeNull();
     await expect(client.song('a-b')).rejects.toThrow(/bad token/);
+    // An older site doesn't know the question: that isn't "no such song".
+    const old = fake([json({ error: 'Not found' }, 404)]);
+    await expect(old.client.song('a-b')).rejects.toThrow(/Not found/);
     expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/songs/a-b', method: 'GET' });
   });
 
@@ -125,6 +128,42 @@ describe('RunnerClient', () => {
     await other.release({ id: 'j1', attempts: 1 });
     expect(calls[1]).toMatchObject({ url: 'https://api.test/api/runner/jobs/j1/release', method: 'POST' });
     expect(JSON.parse(calls[1].body!)).toEqual({ attempts: 1 });
+  });
+
+  it('while a job is held it keeps trying for minutes; what is said again in a moment anyway doesn’t', async () => {
+    const down = () => new Response('', { status: 502 });
+    const { client, sleeps, calls } = fake([...Array.from({ length: 20 }, down), new Response(null, { status: 200 })]);
+    await client.another({ patienceMs: 8 * 60_000 }).finish({ id: 'j1', attempts: 1 }, 'done', {});
+    expect(calls.length).toBe(21);
+    expect(Math.max(...sleeps)).toBe(30_000);
+    // Not for ever: less than the lease, so that nobody else has the job meanwhile.
+    const gone = fake(Array.from({ length: 200 }, down));
+    const e = await gone.client.another({ patienceMs: 8 * 60_000 }).finish({ id: 'j1', attempts: 1 }, 'done', {}).catch((x) => x);
+    expect(isOutage(e)).toBe(true);
+    const waited = gone.sleeps.reduce((a, b) => a + b, 0);
+    expect(waited).toBeGreaterThanOrEqual(8 * 60_000);
+    expect(waited).toBeLessThan(9 * 60_000);
+    const quick = fake(Array.from({ length: 200 }, down));
+    await expect(quick.client.another({ patienceMs: 8 * 60_000 }).progress({ id: 'j1', attempts: 1 }, {})).rejects.toThrow(/after 4 tries/);
+    expect(isOutage(new RunnerApiError(409, 'no'))).toBe(false);
+  });
+
+  it('asks the site which API it speaks: an older one, or one whose database is behind, is refused', async () => {
+    // The number the Worker of this very repo gives (its own file has Cloudflare's types, so it is read, not imported).
+    expect(readFileSync('worker/runner.ts', 'utf8')).toContain(`export const RUNNER_API = ${RUNNER_API};`);
+    await fake([json({ api: RUNNER_API })]).client.checkVersion();
+    await fake([json({ api: RUNNER_API + 1 })]).client.checkVersion();
+    for (const a of [json({ error: 'Not found' }, 404), json({ api: 1 }), json({})]) await expect(fake([a]).client.checkVersion()).rejects.toMatchObject({ status: 426, message: expect.stringMatching(/older version than this runner/) });
+    const behind = () => json({ error: 'the database is older than the site · npm run cf:migrate' }, 503);
+    await expect(fake([behind(), behind(), behind(), behind()]).client.checkVersion()).rejects.toThrow(/cf:migrate/);
+  });
+
+  it('a download cut off half way is fetched again', async () => {
+    const out = join(dir, 'cut.part');
+    const cut = new Response(new ReadableStream({ start: (c) => (c.enqueue(new Uint8Array([1, 2])), c.error(new Error('socket hang up'))) }));
+    const { client } = fake([cut, new Response('whole')]);
+    await client.getMedia('audio/x.m4a', out);
+    expect(readFileSync(out, 'utf8')).toBe('whole');
   });
 
   it('puts songs and tracks as JSON', async () => {

@@ -89,6 +89,21 @@ describe('bringing a song to an empty disk', () => {
     await expect(R.bringSong(c.client, id, online(), true, quiet)).rejects.toThrow(/damaged/);
     expect(here(`cache/audio/${id}.m4a`)).toBe(false);
   });
+  it('knows when this machine has the song with a recording of its own', async () => {
+    const mine = Buffer.from('another recording, the one this machine’s recipe pins');
+    const other = createHash('sha256').update(mine).digest('hex');
+    const t = online().track!;
+    // Nothing here, or the very same recording: nothing to lose.
+    expect(await R.keepsAnother(t)).toBe(false);
+    await R.bringSong(client().client, id, online(), true, quiet);
+    expect(await R.keepsAnother(t)).toBe(false);
+    const r = recipe();
+    writeFileSync(join(dir, `songs/${id}.recipe.json`), JSON.stringify({ ...r, recording: { ...r.recording, sha256: other } }));
+    // The recipe pins another, but what is in the cache isn't it: only a stale copy.
+    expect(await R.keepsAnother(t)).toBe(false);
+    writeFileSync(join(dir, `cache/audio/${id}.m4a`), mine);
+    expect(await R.keepsAnother(t)).toBe(true);
+  });
   it('a song online without its recipe isn’t touched; a new song needs nothing', async () => {
     const c = client();
     expect(await R.bringSong(c.client, id, online({ recipe: null, report: null }), true, quiet)).toBe(false);

@@ -77,6 +77,7 @@ function fakeClient(over: Partial<Record<keyof RunnerClient, unknown>> = {}) {
   const client = {
     progress: rec('progress'),
     finish: rec('finish'),
+    release: rec('release'),
     deleteUpload: rec('deleteUpload'),
     putSong: rec('putSong'),
     putTrack: rec('putTrack'),
@@ -139,6 +140,43 @@ describe('a request claimed again after a restart', () => {
     await R.processJob(client, claimed(), quiet);
     expect(calls.some((c) => c.fn === 'finish')).toBe(false);
   }, 10_000);
+});
+
+describe('a site that can’t be reached, or a queue that can’t be told', () => {
+  const token = 'f'.repeat(64);
+  const withUpload = () => claimed({ request: { refresh: [], audioUpload: token } });
+  const down = async () => {
+    const { RunnerApiError } = await import('./client');
+    throw new RunnerApiError(502, 'POST …: 502 (after 20 tries)');
+  };
+  const failedHere = () => P.localJobs().write(local({ state: 'failed', error: 'a linked page doesn’t exist (404)', endedAt: 5 }));
+
+  it('the job goes back to the queue, counted as a try, never failed; its upload stays for that try', async () => {
+    failedHere();
+    const { client, calls } = fakeClient({ finish: down });
+    expect(await R.processJob(client, withUpload(), quiet)).toBe('outage');
+    expect(calls.map((c) => c.fn)).toEqual(['release']);
+    expect(calls[0].args[1]).toBe(true);
+  });
+
+  it('nor can it be given back: its lease runs out by itself', async () => {
+    failedHere();
+    const { client, calls } = fakeClient({ finish: down, release: down });
+    expect(await R.processJob(client, withUpload(), quiet)).toBe('outage');
+    expect(calls).toEqual([]);
+  });
+
+  it('once the result is online it is never said to have failed, whatever the queue answers', async () => {
+    const { RunnerApiError } = await import('./client');
+    failedHere();
+    for (const [status, end] of [[502, 'outage'], [400, 'outage'], [409, 'lost']] as const) {
+      const said: unknown[] = [];
+      const { client, calls } = fakeClient({ finish: async (_j: unknown, state: unknown) => (said.push(state), Promise.reject(new RunnerApiError(status, 'no'))) });
+      expect(await R.processJob(client, withUpload(), quiet, { stage: 'publish', online: true })).toBe(end);
+      expect(said.length).toBe(1);
+      expect(calls).toEqual([]);
+    }
+  });
 });
 
 describe('a new request with an upload', () => {
