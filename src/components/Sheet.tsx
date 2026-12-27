@@ -51,14 +51,19 @@ function Sheet(props: Props) {
   const click = useClickNotDrag();
   const { onLyric, onSection, spots } = props;
   let tabIndex = 0;
+  let first = true;
 
   const chordBtn = (c: ChordAt, extra = '') => {
     const name = display(c.chord);
+    // One Tab stop for all the chords, the one the song is on: ← → go through them (a sheet has a hundred and more).
+    const stop = activeId === null ? first : activeId === c.id;
+    first = false;
     return (
       <button
         type="button"
         className={`ch ${extra} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
         data-chord-id={c.id}
+        tabIndex={stop ? 0 : -1}
         onClick={() => onChord(c, name)}
         // A mouse resting on it, not a finger: a tap goes to the chord, and nothing would take the card away again.
         onPointerEnter={(e) => e.pointerType !== 'touch' && setHover({ name, at: e.currentTarget.getBoundingClientRect() })}

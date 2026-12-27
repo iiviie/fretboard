@@ -102,7 +102,8 @@ export const typing = (t: EventTarget | null) =>
  * let go of the keyboard by then: App.tsx.)
  */
 export function pageKey(e: KeyboardEvent): boolean {
-  if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false;
+  // (Used already: a choice's arrows move the focus along before the page hears of them.)
+  if (e.defaultPrevented || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return false;
   const el = e.target as Element | null;
   if (!el?.matches?.(':focus-visible')) return true;
   if (e.code === 'Space') return !el.closest('button, summary, [role="button"], [role="switch"], [role="radio"]');

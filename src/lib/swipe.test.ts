@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepThrough, SwipeTracker, TUNING, wheelPixels } from './swipe';
+import { dragAxis, glide, liftSpeed, SLOP_PX, stepThrough, SwipeTracker, TOUCH, TUNING, wheelPixels } from './swipe';
 
 /** Feeds deltas (one event every `dt` ms from `t0`) and totals what comes out. */
 function run(deltas: [number, number][], dt = 16, tracker = new SwipeTracker(), t0 = 1000) {
@@ -145,5 +145,43 @@ describe('stepping through notes', () => {
     expect(stepThrough(onsets, 1.5, 1, 1, 2)).toBe(2);
     expect(stepThrough(onsets, 2, 1, 1, 2)).toBeNull();
     expect(stepThrough(onsets, 1, -1, 1, 2)).toBeNull();
+  });
+});
+
+describe('a finger', () => {
+  it('is a drag once it has gone far enough to say which way', () => {
+    expect(dragAxis(SLOP_PX - 2, 1)).toBeNull();
+    expect(dragAxis(-12, 5)).toBe('x');
+    expect(dragAxis(6, -12)).toBe('y');
+  });
+  it('steps by the distance, however long it rests on the way', () => {
+    const tr = new SwipeTracker(TOUCH);
+    let steps = 0;
+    for (let i = 0; i < 20; i++) steps += tr.push(6, 0, i * 100 + (i > 10 ? 3000 : 0)).steps;
+    expect(steps).toBe(Math.floor(120 / TOUCH.stepPx));
+  });
+  it('lifts at the speed of its last moments: at rest, nothing', () => {
+    const track = [0, 16, 32, 48].map((t) => ({ x: t * 1.5, t }));
+    expect(liftSpeed(track, 50)).toBeCloseTo(1.5);
+    expect(liftSpeed(track, 400)).toBe(0);
+    expect(liftSpeed([{ x: 0, t: 0 }], 1)).toBe(0);
+  });
+  it('a flick glides on, slows and stops, the same whatever the frame rate', () => {
+    const far = (ms: number) => {
+      let v = 1.5;
+      let px = 0;
+      let n = 0;
+      while (v && n++ < 1000) {
+        const g = glide(v, ms);
+        px += g.px;
+        v = g.v;
+      }
+      expect(n).toBeLessThan(1000);
+      return px;
+    };
+    expect(far(16)).toBeGreaterThan(150);
+    expect(far(16)).toBeLessThan(300);
+    expect(Math.abs(far(8) - far(16))).toBeLessThan(15);
+    expect(glide(-1, 16).px).toBeLessThan(0);
   });
 });

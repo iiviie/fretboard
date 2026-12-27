@@ -46,6 +46,13 @@ export interface SwipeHandlers {
 
 /** These have a drag of their own. */
 const OWN_DRAG = '.timeline, [role="slider"], input, select, textarea';
+/** Something wider than its box, under the finger: that scrolls, then. */
+function scrollsSideways(from: Element, root: Element): boolean {
+  for (let e: Element | null = from; e && e !== root; e = e.parentElement) {
+    if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return true;
+  }
+  return false;
+}
 /** How far up or down a finger goes for a line. */
 const LINE_PX = 44;
 
@@ -157,7 +164,7 @@ export function useFinger(root: RefObject<HTMLElement>, mode: SwipeMode, selecto
       if (d?.axis === 'x') over(d);
       d = null;
       const t = e.target as Element | null;
-      if (!e.isPrimary || !t?.closest?.(selector) || t.closest(OWN_DRAG)) return;
+      if (!e.isPrimary || !t?.closest?.(selector) || t.closest(OWN_DRAG) || scrollsSideways(t, el)) return;
       if (e.clientX < EDGE_PX || e.clientX > innerWidth - EDGE_PX) return;
       d = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, target: t, track: [], follow: null, tracker: new SwipeTracker(TOUCH), gone: 0, lines: 0 };
     };
