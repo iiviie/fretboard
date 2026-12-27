@@ -5545,6 +5545,26 @@ button.step-val {
   text-align: right;
 }
 
+/* (The narrowest phones: "full tab" stays on one line.) */
+@media (max-width: 350px) {
+  .song-head.phone {
+    column-gap: 4px;
+  }
+
+  .song-head.phone .views {
+    margin-left: -5px;
+  }
+
+  .song-head.phone :is(.views a, .view-more) {
+    padding: 0 5px;
+    white-space: nowrap;
+  }
+
+  .song-head.phone .view-more .chev {
+    right: 4px;
+  }
+}
+
 /* Folded to one line: the whole name opens the rest, a small chevron says so. */
 .head-more {
   position: static;
