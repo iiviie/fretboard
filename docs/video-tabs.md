@@ -21,17 +21,22 @@ browser ── PUT the file ──► Worker ──► R2 fretboard-uploads (pri
   job's words for 14. The page plays the visitor's own copy (the `File` they dropped, kept in the browser's
   own storage so a reload still has it). Someone opening the link without the file sees and hears the
   tab with the synth, and may drop the same video in.
+- **Who may remove a tab for as long as it's there: whoever holds its key.** The page makes 32 random bytes (64 hex
+  characters) for each video it sends and says them in the header `X-Video-Key`; the video's `:id` is the first 32 hex
+  characters of the SHA-256 of that text. So the page knows the id before the upload has ended, the link gives
+  nothing away about the key, and the server has nothing more to store. The human check's session lasts 12 hours at
+  most, a tab 180 days: the key is what a visitor who isn't signed in has the next day.
 
 ## Routes (all behind the existing human check)
 
 | route | |
 | --- | --- |
-| `POST /api/videos?name=<file name>&seconds=<length>&alone=1` | body = the file (`video/*`, Content-Length required, at most `VIDEO_MAX_MB`, 95). `alone=1`: one guitar and nothing else (a lesson): the splitter is skipped. Checks, in this order: videos on (`ALLOW_VIDEOS=on`), type, size, length (3 s to `VIDEO_MAX_SEC`, 180), the session's day (`VIDEOS_PER_DAY`, 5), the address's day (`VIDEOS_PER_DAY_ADDRESS`, 15), everyone's day (`VIDEOS_PER_DAY_ALL`, 300), the month's budget, the queue (40 waiting or being read). Once stored, its first bytes must be a video's (400 otherwise, and it counts toward the day). `202 { id, state: 'queued', … }` = the job view |
+| `POST /api/videos?name=<file name>&seconds=<length>&alone=1` | body = the file (`video/*`, Content-Length required, at most `VIDEO_MAX_MB`, 95). `alone=1`: one guitar and nothing else (a lesson): the splitter is skipped. Checks, in this order: videos on (`ALLOW_VIDEOS=on`), type, size, length (3 s to `VIDEO_MAX_SEC`, 180), the session's day (`VIDEOS_PER_DAY`, 5), the address's day (`VIDEOS_PER_DAY_ADDRESS`, 15), everyone's day (`VIDEOS_PER_DAY_ALL`, 300), the month's budget, the queue (40 waiting or being read). Once stored, its first bytes must be a video's (400 otherwise, and it counts toward the day). `202 { id, state: 'queued', … }` = the job view. With a key (the page always sends one; without, the id is random): one already queued or read under it is answered with its own job view, not taken twice, and one still arriving under it is given up for this one |
 | `GET /api/videos/:id` | the job view; when done, with `tab` (below). 404 in plain words when unknown |
-| `DELETE /api/videos/:id` | the asking session or the signed-in owner of it (or an admin): removes the tab and the upload, also while it waits or is being read; it still counts toward the day |
+| `DELETE /api/videos/:id` | whoever sends its key, the asking session or the signed-in owner of it (or an admin): removes the tab and the upload, also while it waits, is being read, or is still arriving (then it's never queued); once queued it still counts toward the day |
 | `GET /api/me` | gains `videos: { on, maxMb, maxSec, left, why? }` (`left`: how many this session may still send today; 0 also when nobody's can be taken now: `why` says it in plain words, the same a POST would answer) |
 
-`:id` is 32 random hex characters (128 bits): the link is the permission. It is a new column of its own,
+`:id` is 32 hex characters (128 bits) nobody can guess: the link is the permission to look. It is a new column of its own,
 not the job's id.
 
 Job view: `{ id, state: 'queued'|'running'|'done'|'failed', name, seconds, alone, position, progress (0..1),
@@ -47,7 +52,7 @@ text, createdAt, startedAt?, endedAt?, error?, mine, tab? }`. `mine`: whoever lo
 - `progress`: only `progress` and `text` of the view are kept. A video read for more than 15 minutes is
   ended there: 409, and the reader goes on to the next.
 - `finish` with `state: 'done'` takes `tab` (at most 2 MB) and `cost: { cpuSec, wallSec, memGb }` beside `view`;
-  with `failed`, `view.error` is what the page shows. The Worker checks the shape of `tab` (400 with what is
+  with `failed`, `view.error` is what the page shows. A reader that found no notes finishes as `failed`, and says so. The Worker checks the shape of `tab` (400 with what is
   wrong; the job goes on), stores it, deletes the upload and adds the cost to the month.
 - **The cost is not taken on trust.** The time is the Worker's own, from claim to finish; `cpuSec` counts up to
   every core busy all that time, and as exactly that when it is missing or 0; `memGb` counts only from a
