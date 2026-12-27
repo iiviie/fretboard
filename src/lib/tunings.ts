@@ -65,6 +65,14 @@ export function midi(note: string): number {
   return 12 * (Number(m[3]) + 1) + PC[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
 }
 
+/** A tuning by its strings, as players say it: "Eb Ab Db Gb Bb Eb" → "Eb tuning", "D A D G B E" → "drop D tuning"; one without a name, by its strings. */
+export function tuningSaid(strings: string): string {
+  const pitch = (n: string) => midi(`${n[0].toUpperCase()}${n.slice(1).replace('♭', 'b')}4`) % 12;
+  const notes = strings.trim().split(/\s+/);
+  const named = notes.every((n) => /^[A-Ga-g][#b♭]?$/.test(n)) && TUNINGS.find((t) => t.strings.length === notes.length && t.strings.every((s, i) => midi(s) % 12 === pitch(notes[i])));
+  return named ? `${named.name.replace(/ standard$/, '').replace('♭', 'b')} tuning` : `tuning ${notes.join(' ')}`;
+}
+
 /** A string's note as shown (no octave, a flat as ♭): "Bb3" → "B♭". */
 export const noteName = (note: string) => note.replace(/\d+$/, '').replace(/^([A-G])b$/, '$1♭');
 

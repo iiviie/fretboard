@@ -345,6 +345,15 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
 /** The song has no recording to play here, and something can be done about it, or is being done, or is to be said (not to who chose the synth). */
 export const wantsRecording = (shown: Shown, sound: 'recording' | 'synth') => !shown.plays && (shown.pending || shown.offer === 'line-up' || shown.offer === 'add-recording' || (!!shown.status && sound === 'recording'));
 
+/**
+ * Nothing follows the recording that plays: why, in a word or two for a phone's player (where the chord
+ * would stand). While it's being lined up, how far that is; playing, "scroll along by hand" comes after it.
+ */
+export function handWords(shown: Shown, playing: boolean): string {
+  if (shown.pending) return playing || !shown.status ? 'not lined up yet' : shown.status;
+  return /^not checked/.test(shown.status ?? '') ? 'not checked' : 'not lined up';
+}
+
 /** The recording line's words for a play: whose upload, which cut, how in tune (each a word group of its own). */
 export function recordingWords(p: Play): Pick<Shown, 'recordingNote' | 'recordingNotes' | 'provenance' | 'recordingWhy'> {
   const notes = [provenanceWords(p.provenance), p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter((x): x is string => !!x);

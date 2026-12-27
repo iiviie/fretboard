@@ -3016,6 +3016,7 @@ button.step-val {
 }
 
 .setup-panel .setup-links {
+  align-items: baseline;
   grid-column: 1 / -1;
   margin-top: 0;
   padding-top: 0;
@@ -5644,30 +5645,52 @@ button.step-val {
   gap: 12px;
 }
 
-/* (To touch, the line reaches down over the song's first few pixels.) */
+/* A phone's facts are each whole or not there: what has no room wraps onto a second line, which isn't shown. */
+.screen .facts.whole {
+  display: flex;
+  flex-wrap: wrap;
+  height: 30px;
+  padding-right: 0;
+  overflow: hidden;
+  line-height: 30px;
+  mask-image: none;
+}
+
+.fact {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
 .compact .facts-line .facts {
   flex: 1;
-  margin: 0 0 -8px;
-  padding-bottom: 8px;
-  line-height: 30px;
+  margin: 0;
+}
+
+/* (To touch, the line reaches down over the song's first few pixels.) */
+.compact .fact:has(.easier) {
+  height: 38px;
+}
+
+.compact .facts-line .facts:has(.easier) {
+  height: 38px;
+  margin-bottom: -8px;
 }
 
 .compact .easier::after {
   inset: -9px 0 -12px;
 }
 
-/* Tapped: all of it, on as many lines as it takes. */
-.screen.compact .facts-line .facts.open {
-  margin: 0;
-  padding: 5px 0;
-  line-height: 20px;
-  white-space: normal;
-  overflow: visible;
-  mask-image: none;
-}
-
-.compact .facts-line:has(.facts.open) {
-  align-items: flex-start;
+/* All of them, under the settings. */
+.setup-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin: 2px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 24px;
 }
 
 .compact .facts b {
@@ -5905,4 +5928,62 @@ button.step-val {
 
 .compact.side .shapes.now-soon {
   overflow: hidden;
+}
+
+/* A song nothing follows: the player says so in the chord's place. Upright, what can be done stands on a line
+   of its own under it; to touch, all of it opens the list of versions. */
+.hand-note {
+  position: relative;
+  display: block;
+  color: var(--sub);
+  font-size: 12.5px;
+  line-height: 17px;
+  text-wrap: balance;
+}
+
+.hand-do {
+  display: block;
+  white-space: nowrap;
+}
+
+.hand-do.go {
+  color: var(--text);
+}
+
+.hand-do .select {
+  position: absolute;
+  inset: -6px -10px;
+  width: calc(100% + 20px);
+  max-width: none;
+  height: calc(100% + 12px);
+  /* (An iPhone zooms into a smaller one.) */
+  font-size: 16px;
+  opacity: 0;
+}
+
+.hand-do:has(:focus-visible) > span {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.compact.side .hand-do {
+  display: inline;
+}
+
+.compact.side .hand-do::before {
+  content: ' · ';
+  color: var(--sub);
+}
+
+.compact.side .hand-do .select {
+  inset: -14px -10px;
+  height: calc(100% + 28px);
+}
+
+/* …and on its side its shapes stand in two columns: all in sight, as nothing brings the next one up. */
+.compact.side .shapes.by-hand {
+  flex-flow: row wrap;
+  align-content: flex-start;
+  gap: 0;
+  width: 140px;
 }

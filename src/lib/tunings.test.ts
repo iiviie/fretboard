@@ -17,6 +17,7 @@ import {
   shiftWords,
   targetWord,
   TUNING_GROUPS,
+  tuningSaid,
   TUNINGS,
   tuningById,
   type Tuning,
@@ -144,5 +145,16 @@ describe('tunings', () => {
     expect(noteName('C#2')).toBe('C#');
     expect(fileWord('drop C#')).toBe('drop-Csharp');
     expect(fileWord('E♭ standard')).toBe('Eflat-standard');
+  });
+});
+
+describe('a tuning as players say it', () => {
+  it('by its name, however its strings are spelled', () => {
+    expect(['Eb Ab Db Gb Bb Eb', 'D# G# C# F# A# D#', 'D A D G B E', 'D A D G B e', 'D A D G A D', 'D G D G B D'].map(tuningSaid)).toEqual(['Eb tuning', 'Eb tuning', 'drop D tuning', 'drop D tuning', 'DADGAD tuning', 'open G tuning']);
+  });
+  it('by its strings when it has none', () => {
+    expect(tuningSaid('E A D G  B D')).toBe('tuning E A D G B D');
+    expect(tuningSaid('G C E A')).toBe('tuning G C E A');
+    expect(tuningSaid('half a step down')).toBe('tuning half a step down');
   });
 });

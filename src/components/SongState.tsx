@@ -7,14 +7,14 @@ import { loadCatalog, requestHref, type Shown } from '../lib/songs';
 import { isPageUrl, type Track } from '../lib/track';
 import { Hint } from './Controls';
 
-/** "not lined up with this recording · try another version", one line; the reason on a delayed hover. `first`: nothing stands before it. */
-export function StatusNote({ shown, first = false }: { shown: Shown; first?: boolean }) {
+/** "not lined up with this recording · try another version", one line; the reason on a delayed hover. `first`: nothing stands before it. `brief`: in its short words, however long the line. */
+export function StatusNote({ shown, first = false, brief = false }: { shown: Shown; first?: boolean; brief?: boolean }) {
   // The facts line never wraps: when the full words don't fit on it, the short ones are said.
   const ref = useRef<HTMLSpanElement>(null);
   const [short, setShort] = useState(false);
   useLayoutEffect(() => {
     const line = ref.current?.closest('.facts') as HTMLElement | null;
-    if (!line || !shown.statusShort) return setShort(false);
+    if (!line || !shown.statusShort || brief) return setShort(brief);
     const fit = () => {
       const el = ref.current;
       if (!el) return;
@@ -37,7 +37,7 @@ export function StatusNote({ shown, first = false }: { shown: Shown; first?: boo
       ro.disconnect();
       mo.disconnect();
     };
-  }, [shown.status, shown.statusShort]);
+  }, [shown.status, shown.statusShort, brief]);
   if (!shown.status) return null;
   const text = (
     <span ref={ref} className={`status-note ${shown.pending ? 'pulse' : ''}`}>
