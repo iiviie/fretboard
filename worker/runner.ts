@@ -1,11 +1,16 @@
 /**
  * /api/runner/*: the runner on your own machine claims jobs, reports progress, and uploads what the
  * pipeline made (media to R2, the catalog's stored answers to D1). `Authorization: Bearer RUNNER_TOKEN`.
+ * A video's reader speaks the same API (docs/video-tabs.md), in a container with a pass of its own
+ * that opens only the routes a video needs, for the videos it claimed.
  */
 import { isTrackId } from '../server/trackId';
 import type { Env } from './env';
+import type { Runner } from './guard';
 import { ApiError, error, json, readJson } from './http';
-import { claim, endJob, jobRow, LEASE_MS, runnerView, type JobRow } from './jobs';
+import { claim, endJob, jobRow, LEASE_MS, runnerView, SONG_KINDS, type JobRow, type Kind } from './jobs';
+import { TAB_MAX } from './videoTab';
+import { fileKey, finishVideo, giveUpVideo, isReadersVideo, mayRead, readTooLong } from './videos';
 
 /** Media keys: content-hashed, so a key's bytes never change (served immutable). */
 export const MEDIA_KEY = /^(audio\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.m4a|multi\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.webm)$/;
@@ -49,25 +54,51 @@ function storedJson(v: unknown, what: string): string {
   return JSON.stringify(v);
 }
 
-export async function runnerApi(req: Request, env: Env, path: string, now = Date.now()): Promise<Response> {
+/** `?kinds=video` or `?kinds=request,stems`; without it songs only, so a runner from before videos never gets one. */
+function kindsOf(raw: string | null): Kind[] {
+  if (!raw) return SONG_KINDS;
+  const kinds = [...new Set(raw.split(','))];
+  if (!kinds.every((k) => k === 'request' || k === 'stems' || k === 'video')) throw new ApiError(400, 'kinds are request, stems and video');
+  return kinds as Kind[];
+}
+
+async function claimRoute(env: Env, by: Runner, kindsQ: string | null, now: number): Promise<Response> {
+  const none = new Response(null, { status: 204 });
+  // A container reads videos and nothing else, whatever it asks for.
+  if (by.reader !== null && !(await mayRead(env, by, now))) return none;
+  const row = await claim(env.DB, now, by.reader === null ? kindsOf(kindsQ) : ['video'], async (r, view) =>
+    r.kind === 'video' ? giveUpVideo(env, now)(r, view) : endJob(env.DB, r.id, 'failed', view, now, r.attempts),
+  );
+  if (!row) return none;
+  if (row.kind === 'video') await env.DB.prepare('UPDATE videos SET reader = ? WHERE job = ?').bind(by.reader, row.id).run();
+  return json({ job: claimed(row) });
+}
+
+/** An upload in the private bucket: audio under uploads/, a video under videos/ (a container only its own). */
+async function uploadKeys(env: Env, by: Runner, token: string): Promise<string[]> {
+  const video = await isReadersVideo(env, by, 'token', token);
+  if (by.reader !== null) return video ? [fileKey(token)] : [];
+  return [video ? fileKey(token) : `uploads/${token}`];
+}
+
+export async function runnerApi(req: Request, env: Env, path: string, by: Runner, now = Date.now()): Promise<Response> {
   const m = req.method;
 
-  if (path === '/api/runner/claim' && m === 'POST') {
-    const row = await claim(env.DB, now);
-    return row ? json({ job: claimed(row) }) : new Response(null, { status: 204 });
-  }
+  if (path === '/api/runner/claim' && m === 'POST') return claimRoute(env, by, new URL(req.url).searchParams.get('kinds'), now);
 
   const jm = /^\/api\/runner\/jobs\/([0-9a-f]{16})\/(progress|finish)$/.exec(path);
   if (jm && m === 'POST') {
     const row = await jobRow(env.DB, jm[1]);
-    if (!row) return error(404, 'no such job');
+    if (!row || (by.reader !== null && !(await isReadersVideo(env, by, 'job', row.id)))) return error(404, 'no such job');
+    const video = row.kind === 'video';
     if (row.state !== 'running') return error(409, `that job is ${row.state}, not running`);
-    const body = (await readJson(req, VIEW_MAX)) as { view?: unknown; state?: unknown; attempts?: unknown } | null;
+    const body = (await readJson(req, video && jm[2] === 'finish' ? TAB_MAX + VIEW_MAX : VIEW_MAX)) as { view?: unknown; state?: unknown; attempts?: unknown; tab?: unknown; cost?: unknown } | null;
     // Only the current claim may report: `attempts` as the claim gave it.
     const attempts = body?.attempts;
     if (typeof attempts !== 'number' || !Number.isInteger(attempts)) return error(400, 'attempts (the claim’s) is needed');
     if (attempts !== row.attempts) return error(409, 'that job was claimed again since');
     if (jm[2] === 'progress') {
+      if (video && (await readTooLong(env, row, now))) return error(409, 'that video took too long: its job is over');
       const view = runnerView(row, body?.view, 'running', now);
       const ok = await env.DB.prepare(`UPDATE jobs SET view = ?2, lease_until = ?3 WHERE id = ?1 AND state = 'running' AND attempts = ?4 RETURNING id`)
         .bind(row.id, view, now + LEASE_MS, attempts)
@@ -76,13 +107,15 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     }
     const state = body?.state;
     if (state !== 'done' && state !== 'failed') return error(400, 'state is done or failed');
+    if (video) return finishVideo(env, row, body!, now);
     const ok = await endJob(env.DB, row.id, state, runnerView(row, body?.view, state, now), now, attempts);
     return ok ? json({ ok: true }) : error(409, 'that job is no longer this claim’s');
   }
 
   const um = /^\/api\/runner\/uploads\/([0-9a-f]{64})$/.exec(path);
   if (um && m === 'GET') {
-    const obj = await env.UPLOADS.get(`uploads/${um[1]}`);
+    const [key] = await uploadKeys(env, by, um[1]);
+    const obj = key ? await env.UPLOADS.get(key) : null;
     if (!obj) return error(404, 'no such upload');
     const h = new Headers({ 'Content-Type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'Content-Length': String(obj.size) });
     h.set('x-upload-name', encodeURIComponent(obj.customMetadata?.name ?? 'uploaded recording'));
@@ -90,10 +123,14 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
   }
   if (um && m === 'DELETE') {
     // The file goes; its row stays (until the sweep) so it still counts toward the session's day.
-    await env.UPLOADS.delete(`uploads/${um[1]}`);
+    // (A video keeps its place in the queue until its job ends, which removes the file anyway.)
+    await env.UPLOADS.delete(await uploadKeys(env, by, um[1]));
     await env.DB.prepare('UPDATE uploads SET gone_at = ? WHERE token = ? AND gone_at IS NULL').bind(now, um[1]).run();
     return json({ ok: true });
   }
+
+  // From here on it is the catalog: the runner's own, never a container's that opens strangers' files.
+  if (by.reader !== null) return error(403, 'a video’s reader can’t do that');
 
   if (path.startsWith('/api/runner/media/') && m === 'PUT') {
     const key = path.slice('/api/runner/media/'.length);

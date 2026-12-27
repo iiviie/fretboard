@@ -17,6 +17,27 @@ export interface Env {
   ADMIN_EMAILS?: string;
   /** "on" lets visitors upload audio files for a request. Off unless set: an upload is a stranger's file opened by the runner. */
   ALLOW_UPLOADS?: string;
+
+  /* Tabs from videos (docs/video-tabs.md). Read through videoRules (worker/videoLimits.ts), which has the defaults. */
+
+  /** "on" takes videos. Off unless set: reading one costs money. */
+  ALLOW_VIDEOS?: string;
+  VIDEO_MAX_MB?: string;
+  VIDEO_MAX_SEC?: string;
+  /** Videos a day: from one session, from one address, from everyone. */
+  VIDEOS_PER_DAY?: string;
+  VIDEOS_PER_DAY_ADDRESS?: string;
+  VIDEOS_PER_DAY_ALL?: string;
+  /** Dollars a month may cost beyond what the plan includes. */
+  VIDEO_BUDGET_USD?: string;
+  /** The Durable Object that starts the reader's container (worker/reader.ts): only in wrangler.video.jsonc. */
+  READER?: DurableObjectNamespace;
+  /** Containers that may run at once, and the size of each. */
+  VIDEO_READERS?: string;
+  READER_VCPU?: string;
+  READER_MEM_MIB?: string;
+  READER_DISK_MB?: string;
 }
 
 export const uploadsOn = (env: Pick<Env, 'ALLOW_UPLOADS'>) => env.ALLOW_UPLOADS === 'on';
+export const videosOn = (env: Pick<Env, 'ALLOW_VIDEOS'>) => env.ALLOW_VIDEOS === 'on';

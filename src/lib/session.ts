@@ -24,7 +24,19 @@ export interface Me {
   loginEnabled: boolean;
   /** Visitors may upload an audio file with a request (a server can switch it off). */
   uploads: boolean;
+  /** Tabs from a video (docs/video-tabs.md): offered here at all, and what may be sent. */
+  videos: VideosHere;
   turnstileSiteKey: string | null;
+}
+
+export interface VideosHere {
+  on: boolean;
+  maxMb: number;
+  maxSec: number;
+  /** How many this session may still send today (null: the server doesn't say). */
+  left: number | null;
+  /** Why none can be sent now, when `left` is 0. */
+  why?: string;
 }
 
 export interface Session {
@@ -36,8 +48,16 @@ export interface Session {
   error: string | null;
 }
 
+const NO_VIDEOS: VideosHere = { on: false, maxMb: 95, maxSec: 180, left: null };
+
 /** A server without sessions (an older local server): everyone is a person, nobody signs in. */
-const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, turnstileSiteKey: null };
+const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: NO_VIDEOS, turnstileSiteKey: null };
+
+function parseVideos(v: unknown): VideosHere {
+  const b = (v ?? {}) as Partial<VideosHere>;
+  const size = (n: unknown, otherwise: number) => (typeof n === 'number' && n > 0 ? n : otherwise);
+  return { on: b.on === true, maxMb: size(b.maxMb, NO_VIDEOS.maxMb), maxSec: size(b.maxSec, NO_VIDEOS.maxSec), left: typeof b.left === 'number' ? Math.max(0, b.left) : null, ...(typeof b.why === 'string' && b.why ? { why: b.why } : {}) };
+}
 
 export function parseMe(body: unknown): Me {
   const b = (body ?? {}) as Partial<Me> & { user?: Partial<User> | null };
@@ -48,6 +68,7 @@ export function parseMe(body: unknown): Me {
     admin: b.admin === true,
     loginEnabled: b.loginEnabled === true,
     uploads: b.uploads !== false,
+    videos: parseVideos(b.videos),
     turnstileSiteKey: typeof b.turnstileSiteKey === 'string' && b.turnstileSiteKey ? b.turnstileSiteKey : null,
   };
 }
@@ -76,7 +97,7 @@ export const useSession = () => useSyncExternalStore(subscribe, session, session
 /** Who is signed in, and what they may do: for features that care (removing songs, comments). */
 export function useMe() {
   const { me } = useSession();
-  return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true };
+  return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true, videos: me ? me.videos : NO_VIDEOS };
 }
 
 let meP: Promise<Me | null> | null = null;
@@ -103,6 +124,16 @@ export function loadMe(fresh = false): Promise<Me | null> {
       },
     );
   return meP;
+}
+
+/** Ask again in passing (how many videos are left, say): when it can't be asked, nothing changes. */
+export async function refreshMe(): Promise<void> {
+  const r = await fetch('/api/me', { headers: { accept: 'application/json' }, cache: 'no-store' }).catch(() => null);
+  const body = r?.ok ? await r.json().catch(() => null) : null;
+  const me = body && parseMe(body);
+  if (!me?.human) return;
+  meP = Promise.resolve(me);
+  set({ me });
 }
 
 /** Trade a Turnstile token for the session cookie. True when the server now takes us for a person. */

@@ -14,6 +14,7 @@
     "typecheck:worker": "tsc -p worker",
     "cf:dev": "npm run build && wrangler dev",
     "cf:deploy": "npm run build && wrangler deploy",
+    "cf:deploy:video": "npm run build && wrangler deploy -c wrangler.video.jsonc",
     "cf:migrate": "wrangler d1 migrations apply fretboard --remote",
     "retune:eval": "uv run --project lab/retune python -m retune_lab.run",
     "retune:listen": "uv run --project lab/retune python -m retune_lab.listen serve --open"

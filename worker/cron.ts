@@ -1,6 +1,7 @@
 /**
  * The daily sweep: finished jobs (dismissed ones too) older than 14 days; an upload's file once it
  * has waited a day unused (unless a waiting request still names it); upload rows after 14 days.
+ * Videos have a sweep of their own (worker/videos.ts).
  */
 import { KEEP_MS } from '../server/songs/jobState';
 import type { Env } from './env';
@@ -9,7 +10,7 @@ import type { Env } from './env';
 export const UPLOAD_KEEP_MS = 24 * 3600_000;
 
 export async function sweep(env: Env, now = Date.now()): Promise<{ jobs: number; uploads: number; rows: number }> {
-  const jobs = await env.DB.prepare(`DELETE FROM jobs WHERE state IN ('done', 'failed') AND coalesce(ended_at, created_at) < ?`).bind(now - KEEP_MS).run();
+  const jobs = await env.DB.prepare(`DELETE FROM jobs WHERE kind <> 'video' AND state IN ('done', 'failed') AND coalesce(ended_at, created_at) < ?`).bind(now - KEEP_MS).run();
   let uploads = 0;
   for (;;) {
     const old = (

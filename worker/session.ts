@@ -5,6 +5,7 @@
 import { clearCookie, cookies, setCookie, sign, verify } from './cookies';
 import { uploadsOn, type Env } from './env';
 import { ApiError, json, randomHex, readJson } from './http';
+import { videoRules, videosFor } from './videoLimits';
 
 export const HUMAN_MS = 12 * 3600_000;
 export const LOGIN_S = 30 * 24 * 3600;
@@ -52,25 +53,26 @@ export async function isAdmin(env: Env, who: Who): Promise<boolean> {
   return isAdminEmail(env, (await userOf(env, who.uid))?.email);
 }
 
-async function me(env: Env, human: boolean, uid: string | null) {
-  const user = await userOf(env, uid);
+async function me(req: Request, env: Env, who: Who) {
+  const [user, videos] = await Promise.all([userOf(env, who.uid), videosFor(req, env, who.sid)]);
   return {
-    human,
+    human: !!who.sid,
     user: user ? { name: user.name, email: user.email, picture: user.picture } : null,
     admin: isAdminEmail(env, user?.email),
     loginEnabled: loginEnabled(env),
     uploads: uploadsOn(env),
+    videos,
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
   };
 }
 
 /** GET /api/me: always 200 (the page reads a 404 as "an older local server"); a failed user lookup is no user. */
-export async function meRoute(env: Env, who: Who): Promise<Response> {
+export async function meRoute(req: Request, env: Env, who: Who): Promise<Response> {
   try {
-    return json(await me(env, !!who.sid, who.uid));
+    return json(await me(req, env, who));
   } catch (e) {
     console.error('[me]', e);
-    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
+    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), videos: { on: false, maxMb: videoRules(env).maxMb, maxSec: videoRules(env).maxSec, left: 0 }, turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
   }
 }
 
@@ -99,7 +101,7 @@ export async function sessionRoute(req: Request, env: Env, who: Who, now = Date.
   if (!(await turnstileOk(env, token, req.headers.get('cf-connecting-ip')))) throw new ApiError(403, 'the human check didn’t pass · try again', { verify: true });
   const sid = who.sid ?? randomHex(16);
   const cookie = await sign({ sid, exp: now + HUMAN_MS }, env.SESSION_SECRET);
-  return json(await me(env, true, who.uid), 200, { 'Set-Cookie': setCookie('fb_h', cookie) });
+  return json(await me(req, env, { sid, uid: who.uid }), 200, { 'Set-Cookie': setCookie('fb_h', cookie) });
 }
 
 /* ---------------- Google sign-in (authorization code flow) ---------------- */
@@ -192,6 +194,6 @@ export async function googleCallback(req: Request, env: Env, now = Date.now()): 
   return new Response(null, { status: 302, headers: h });
 }
 
-export async function logoutRoute(env: Env, who: Who): Promise<Response> {
-  return json(await me(env, !!who.sid, null), 200, { 'Set-Cookie': clearCookie('fb_u') });
+export async function logoutRoute(req: Request, env: Env, who: Who): Promise<Response> {
+  return json(await me(req, env, { ...who, uid: null }), 200, { 'Set-Cookie': clearCookie('fb_u') });
 }

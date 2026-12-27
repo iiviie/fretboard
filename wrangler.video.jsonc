@@ -1,0 +1,66 @@
+// Fretboard with tabs from videos: wrangler.jsonc plus the reader's container. Only for an account on
+// Workers Paid (on the free plan a deploy with `containers` fails): `npm run cf:deploy:video`.
+// docs/deploy.md, "Tabs from videos", has the steps. Everything not marked "video" below is the same
+// as in wrangler.jsonc, and worker/config.test.ts fails when the two drift apart.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fretboard",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Only the API runs the Worker; every page and file is served as a static asset.
+    // /__media/* serves R2 under wrangler dev only (the Worker answers 404 for it in production).
+    "run_worker_first": ["/api/*", "/__media/*"]
+  },
+  "routes": [{ "pattern": "fretboard.iiviie.dev", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fretboard",
+      "database_id": "755aa891-2a8c-4fd9-bbad-c8452f57ef66",
+      "migrations_dir": "worker/migrations"
+    }
+  ],
+  "r2_buckets": [
+    // Public (custom domain fretboard-media.iiviie.dev): finished media only.
+    { "binding": "MEDIA", "bucket_name": "fretboard-media" },
+    // Private (no public access): files people upload, read only by the runner through the Worker.
+    { "binding": "UPLOADS", "bucket_name": "fretboard-uploads" }
+  ],
+  "vars": {
+    "MEDIA_BASE": "https://fretboard-media.iiviie.dev",
+    "APP_ORIGIN": "https://fretboard.iiviie.dev",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGNXunyIyYh0ABJn",
+    // video: the switch, what a month may cost beyond the plan, and how many containers of which size.
+    "ALLOW_VIDEOS": "on",
+    "VIDEO_BUDGET_USD": "5",
+    "VIDEO_READERS": "2",
+    "READER_VCPU": "4",
+    "READER_MEM_MIB": "8192",
+    "READER_DISK_MB": "10000"
+  },
+  // video: the container and the Durable Object that starts it (worker/reader.ts). The size is given there.
+  "containers": [
+    {
+      "class_name": "VideoReader",
+      "scheduling_policy": "durable_object",
+      "images": {
+        // The pushed image, by digest (docs/deploy.md says how to get it).
+        "reader": { "image": "registry.cloudflare.com/6608a96807afc7d585dc4e86c4b84449/video-reader@sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+      },
+      "observability": { "enabled": true }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "READER", "class_name": "VideoReader" }] },
+  "exports": { "VideoReader": { "type": "durable-object", "storage": "sqlite" } },
+  // Daily: finished jobs and uploads older than 14 days.
+  // video: every five minutes, a video waiting with nobody reading it starts a container (READER_CRON).
+  "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] },
+  "observability": { "enabled": true },
+  // wrangler dev: requests keep their localhost URL and Origin (not rewritten to the route's host).
+  "dev": { "port": 8787, "host": "localhost:8787", "local_protocol": "http" }
+}

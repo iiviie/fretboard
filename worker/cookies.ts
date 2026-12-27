@@ -32,10 +32,14 @@ function unb64url(s: string): Uint8Array | null {
   }
 }
 
+/** The keyed hash of a text: the same text gives the same bytes, and nobody without the secret can tell which text it was. */
+export async function keyedHash(text: string, secret: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.sign('HMAC', await key(secret), enc.encode(text)));
+}
+
 export async function sign(payload: { exp: number } & Record<string, unknown>, secret: string): Promise<string> {
   const body = b64url(enc.encode(JSON.stringify(payload)));
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', await key(secret), enc.encode(body)));
-  return `${body}.${b64url(mac)}`;
+  return `${body}.${b64url(await keyedHash(body, secret))}`;
 }
 
 /** The payload of a cookie this secret signed and that hasn't expired; null otherwise. */

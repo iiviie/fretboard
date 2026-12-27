@@ -1,0 +1,969 @@
+/* A tab from a video: sending one (#/video), and its tab under it (#/video/<id>). Phones first: every
+   control is at least 44px tall, and the playing page is one screen that never scrolls. */
+
+.page.vid {
+  padding: 32px max(24px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+.page.vid button,
+.page.vid a {
+  touch-action: manipulation;
+}
+
+.vid p {
+  margin: 0;
+}
+
+.vid-line,
+.vid .note {
+  max-width: 62ch;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ---------- sending one ---------- */
+
+/* The same line as home's search field: one thing to do. */
+.vid-choose {
+  display: block;
+  width: 100%;
+  margin: 5vh 0 18px;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line-strong);
+  font: 26px var(--mono);
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: border-color 0.2s;
+}
+
+.vid-choose:hover,
+.vid-choose.over {
+  border-bottom-color: var(--accent);
+}
+
+.vid-choose:disabled {
+  color: var(--sub);
+  cursor: default;
+}
+
+.vid-pick .vid-line + .vid-line {
+  margin-top: 4px;
+}
+
+.vid .vid-problem {
+  margin-bottom: 10px;
+  color: var(--accent-text);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.vid-look {
+  display: block;
+  max-width: 100%;
+  max-height: 34dvh;
+  margin: 18px 0 14px;
+}
+
+.vid-name {
+  overflow-wrap: anywhere;
+}
+
+.vid-size {
+  margin-left: 8px;
+  color: var(--sub);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.vid-ask {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.vid-ask .opts button {
+  height: 44px;
+  min-width: 44px;
+  font-size: 14px;
+}
+
+.vid .vid-chosen .vid-problem {
+  margin: 12px 0 0;
+}
+
+.vid-do {
+  display: flex;
+  gap: 26px;
+  margin-top: 14px !important;
+}
+
+.vid-do .text-btn {
+  height: 44px;
+  font-size: 14px;
+}
+
+.vid-go {
+  color: var(--text-hi);
+  font-weight: 700;
+}
+
+.vid-go:hover {
+  color: var(--accent-text);
+}
+
+.vid-go:disabled {
+  color: var(--sub);
+}
+
+.vid-going {
+  margin-top: 10px;
+}
+
+.vid-going > p:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vid-stop {
+  height: 44px;
+  padding: 0 0 0 20px;
+  font-size: 13px;
+}
+
+/* How far: a thin line, filled in amber. */
+.vt-bar {
+  display: block;
+  height: 2px;
+  margin-bottom: 12px;
+  border-radius: 1px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.vt-bar b {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 0.4s ease-out;
+}
+
+.vid-mine {
+  margin-top: 52px;
+}
+
+.vid-mine .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 52px;
+  column-gap: 18px;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.vid-mine .row-main {
+  row-gap: 0;
+  align-content: center;
+  min-height: 44px;
+  align-items: center;
+}
+
+.vid-mine .row-note {
+  text-align: right;
+}
+
+/* Its tab is there and hasn't been opened yet. */
+.row-note.new {
+  color: var(--accent-text);
+}
+
+/* Why it's still in the list. */
+.vid-mine .row-note.stay {
+  max-width: 40ch;
+  color: var(--accent-text);
+  white-space: normal;
+}
+
+.nav-news {
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.vid-remove {
+  height: 44px;
+  text-align: right;
+  font-size: 12px;
+}
+
+.vid-remove.asking {
+  color: var(--text-hi);
+}
+
+/* ---------- playing one ---------- */
+
+.app:has(.page.vid.playing) {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app:has(.page.vid.playing) .top {
+  width: 100%;
+  flex: none;
+}
+
+.app:has(.page.vid.playing) main {
+  flex: 1;
+  min-height: 0;
+}
+
+.app:has(.page.vid.playing) .top,
+.page.vid.playing {
+  max-width: 1048px;
+}
+
+/* Everything fits down to the smallest phones; in a window smaller still it scrolls, rather than lose the controls. */
+.page.vid.playing {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  padding-top: 14px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+
+.page.vid.playing > * {
+  flex: none;
+}
+
+.vt-top {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.vt-back {
+  position: relative;
+  width: 26px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 15px;
+}
+
+/* A finger's width, whatever the arrow's. */
+.vt-back::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px 0 -16px;
+}
+
+.vt-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 600 17px var(--sans);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vt-word {
+  color: var(--sub);
+  font-size: 12.5px;
+}
+
+.vt-save {
+  display: flex;
+  align-items: center;
+  margin-right: -7px;
+  padding-left: 14px;
+}
+
+.vt-save .text-btn {
+  height: 44px;
+  min-width: 44px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.vt-save .text-btn:hover {
+  color: var(--text-hi);
+}
+
+/* The picture as wide as the page, up to under half the window; the tab always keeps its room. */
+.page.vid.playing > .vt-film {
+  flex: 0 1 auto;
+  min-height: 90px;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  max-height: 46dvh;
+}
+
+.vt-film video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.vt-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 18px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.vt-choose {
+  display: inline-block;
+  height: 44px;
+  line-height: 44px;
+  font-size: 13.5px;
+  color: var(--text-hi);
+}
+
+.vt-choose:hover {
+  color: var(--accent-text);
+}
+
+.vt-wrong {
+  width: 100%;
+  color: var(--accent-text);
+}
+
+.vt-say {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-top: 10px;
+}
+
+.vt-say .opts button {
+  height: 44px;
+  min-width: 44px;
+}
+
+.vt-trust {
+  position: relative;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: default;
+}
+
+.vt-trust b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vt-trust-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* All of it, over the tab: its first lines stay where they were, and nothing under it moves or loses its room. */
+.vt-trust-all {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  padding-bottom: 20px;
+}
+
+.vt-trust-all::before {
+  content: '';
+  position: absolute;
+  inset: 0 -100vw 0 0;
+  z-index: -1;
+  background: linear-gradient(to top, transparent, var(--bg) 14px);
+}
+
+/* The guitars can still be chosen. */
+.vt-say .opts {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- the tape ---------- */
+
+/* It gives in before the picture does, down to what six strings need (VideoTape: ABOVE + 5 x 17 + BELOW). */
+.page.vid.playing > .vt-tape {
+  flex: 1 3 230px;
+  min-height: 146px;
+}
+
+.vt-tape {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.vt-tape:active {
+  cursor: grabbing;
+}
+
+.vt-staff {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.vt-string {
+  position: absolute;
+  left: 28px;
+  right: 0;
+  height: 1px;
+  margin-top: -0.5px;
+  background: var(--line-strong);
+}
+
+.vt-head {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+}
+
+/* The one thing that moves. */
+.vt-strip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  will-change: transform;
+}
+
+.vt-strip svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.vt-strip text {
+  text-anchor: middle;
+  font-family: var(--mono);
+}
+
+/* Each number clears the string under it. */
+.vt-fret {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.vt-mark {
+  font-size: 11px;
+  fill: var(--sub);
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.vt-mark.half {
+  font-size: 14.5px;
+}
+
+.vt-second {
+  font-size: 10.5px;
+  fill: var(--sub);
+}
+
+.vt-link,
+.vt-ring,
+.vt-beat {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.vt-link {
+  stroke: var(--sub);
+  stroke-width: 1.3;
+}
+
+.vt-ring {
+  stroke: var(--sub-mark);
+  stroke-width: 2.5;
+}
+
+.vt-beat {
+  stroke: var(--line-strong);
+}
+
+/* The reader wasn't sure of it. */
+.vt-note.faint .vt-fret {
+  fill: var(--sub);
+  font-weight: 400;
+}
+
+.vt-note.on .vt-fret {
+  fill: var(--accent-text);
+}
+
+.vt-note.on .vt-ring {
+  stroke: var(--accent);
+}
+
+.vt-past {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  background: linear-gradient(to right, var(--bg) 26px, color-mix(in srgb, var(--bg) 50%, transparent) 60px, color-mix(in srgb, var(--bg) 40%, transparent) calc(100% - 14px), transparent);
+}
+
+.vt-far {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  background: linear-gradient(to left, var(--bg), transparent);
+}
+
+.vt-names span {
+  position: absolute;
+  left: 0;
+  width: 26px;
+  margin-top: -9px;
+  font: 12px/18px var(--mono);
+  color: var(--sub);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+/* A bracket round the stretch, not a tint: the numbers keep their own ground. */
+.vt-loop {
+  position: absolute;
+  top: 2px;
+  bottom: 20px;
+  border-top: 2px solid var(--accent);
+}
+
+/* The loop's ends: a line to see, a finger's width to pull. */
+.vt-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.vt-edge.to {
+  left: 100%;
+}
+
+.vt-edge::after {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+}
+
+/* ---------- waiting for it ---------- */
+
+.page.vid.playing > .vt-wait {
+  flex: 1 1 120px;
+  min-height: 110px;
+  padding-top: 26px;
+}
+
+.vt-now {
+  margin-bottom: 12px !important;
+  font-size: 15px;
+}
+
+.vt-pct {
+  color: var(--sub);
+}
+
+/* ---------- the transport, with this page's words ---------- */
+
+.vid .player {
+  margin: 0;
+}
+
+/* The thin line can be pressed from a finger's width around it. */
+.vid .timeline::before {
+  content: '';
+  position: absolute;
+  inset: -14px 0;
+}
+
+.vid .transport {
+  position: relative;
+  z-index: 1;
+  height: auto;
+  min-height: 44px;
+}
+
+/* As wide as its last number will be, so nothing beside it moves as it counts. */
+.vt-count {
+  display: inline-block;
+  min-width: calc((8 + 2 * var(--digits)) * 1ch);
+  color: var(--sub);
+  font: 12.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.vid .p-right {
+  margin-right: 0;
+  gap: 24px;
+}
+
+.vt-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vid .p-right .opts button {
+  height: 44px;
+  min-width: 30px;
+}
+
+/* The same air between any two of them, however short the word; the last ends on the row's edge. */
+.vid .p-right .vt-speed .opts {
+  margin-right: 0;
+}
+
+.vid .p-right .vt-speed .opts button {
+  position: relative;
+  min-width: 0;
+  padding: 0 7px;
+}
+
+.vid .p-right .vt-speed .opts button:last-child {
+  padding-right: 0;
+}
+
+/* A single digit is a thin thing to hit: the air after it counts too. */
+.vt-speed .opts button:last-child::after {
+  content: '';
+  position: absolute;
+  inset: 0 -16px 0 0;
+}
+
+.vt-loop-btn {
+  height: 44px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.on .vt-loop-word {
+  margin-right: 5px;
+}
+
+.vt-loop-btn.on {
+  color: var(--accent-text);
+}
+
+.vid .player-now,
+.vid .p-time {
+  line-height: 20px;
+}
+
+/* The app bar's own edges. */
+@media (max-width: 640px) {
+  .page.vid {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+}
+
+/* A phone: play, where we are and the loop on one line, what to choose from on the next. Two rows,
+   however long the words get: nothing here ever moves the tab over it. */
+@media (max-width: 760px), (max-height: 500px) {
+  .vid .transport {
+    display: grid;
+    grid-template: 44px 44px / 44px auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 14px;
+  }
+
+  .vid .play {
+    width: 44px;
+    height: 44px;
+  }
+
+  .vid .p-right {
+    display: contents;
+  }
+
+  .vid .player-now:empty {
+    display: none;
+  }
+
+  .vid .p-right > .hint-anchor {
+    grid-area: 1 / 4;
+    justify-self: end;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .vt-pick {
+    grid-area: 2 / 1 / auto / -1;
+    justify-self: start;
+  }
+
+  .vt-pick + .vt-pick {
+    justify-self: end;
+  }
+
+  .vid .p-right .opts button {
+    min-width: 40px;
+  }
+
+  .vid .p-right .vt-speed .opts button {
+    padding: 0 11px;
+  }
+
+  .vid .p-right .vt-speed .opts button:last-child {
+    padding-right: 0;
+  }
+
+  /* The loop's two times and its colour say what it is. */
+  .on .vt-loop-word,
+  .vt-of {
+    display: none;
+  }
+
+  .vt-count {
+    min-width: calc((5 + var(--digits)) * 1ch);
+  }
+
+  .vid-mine {
+    margin-top: 44px;
+  }
+
+  /* Where it is goes under its name. */
+  .vid-mine .row {
+    grid-template-columns: minmax(0, 1fr) 52px;
+  }
+
+  .vid-mine .row-main {
+    grid-column: 1;
+    padding: 8px 0;
+  }
+
+  .vid-mine .row-note {
+    grid-area: 2 / 1;
+    margin-top: -8px;
+    padding-bottom: 10px;
+    text-align: left;
+  }
+
+  .vid-mine .row-note:empty {
+    display: none;
+  }
+
+  .vid-mine .row-note.stay {
+    max-width: none;
+  }
+
+  .vid-remove {
+    grid-area: 1 / 2;
+  }
+}
+
+/* A phone on its side: the title across, the video at the left with what's said about the tab under
+   it, the tab and its controls beside them. The app's own bar gives up its room. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .app:has(.page.vid.playing) .top {
+    display: none;
+  }
+
+  .page.vid.playing {
+    display: grid;
+    /* The tab beside the picture never gets less than its strings need (146px); below that the page scrolls. */
+    grid-template: auto minmax(146px, auto) minmax(0, 1fr) auto / 42% minmax(0, 1fr);
+    column-gap: 20px;
+    padding: max(4px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+    max-width: none;
+  }
+
+  .vt-top {
+    grid-column: 1 / -1;
+    min-height: 40px;
+  }
+
+  .page.vid.playing > .vt-film,
+  .page.vid.playing > .vt-ask {
+    grid-area: 2 / 1;
+    align-self: start;
+    max-height: calc(100dvh - 156px);
+  }
+
+  .page.vid.playing > .vt-say {
+    grid-area: 3 / 1 / 5 / 2;
+    align-self: start;
+    flex-wrap: wrap;
+    column-gap: 18px;
+    row-gap: 0;
+    padding-top: 6px;
+  }
+
+  .page.vid.playing > .vt-tape,
+  .page.vid.playing > .vt-wait {
+    grid-area: 2 / 2 / 4 / 3;
+  }
+
+  .page.vid.playing > .player {
+    grid-area: 4 / 2;
+  }
+
+  .page.vid.playing > .vt-wait {
+    padding-top: 8px;
+  }
+
+  /* An upright video takes the height, and leaves the rest of the width to the tab. */
+  .page.vid.playing.tall {
+    grid-template: auto auto minmax(146px, 1fr) auto / calc(var(--ratio) * (100dvh - 52px)) minmax(0, 1fr);
+  }
+
+  .page.vid.playing.tall > .vt-film {
+    grid-area: 2 / 1 / -1 / 2;
+    align-self: center;
+    max-height: 100%;
+  }
+
+  .page.vid.playing.tall > .vt-say {
+    grid-area: 2 / 2;
+    flex-wrap: nowrap;
+    padding-top: 0;
+  }
+
+  .page.vid.playing.tall > .vt-tape {
+    grid-area: 3 / 2;
+  }
+
+  .tall .vt-trust-lines {
+    -webkit-line-clamp: 1;
+  }
+
+  /* Every row counts here: these are drawn lower than the finger's width they answer to. */
+  .tall .vt-top {
+    min-height: 36px;
+  }
+
+  .tall .vt-back {
+    height: 36px;
+    line-height: 36px;
+  }
+
+  .tall .vt-back::before {
+    inset: -4px -4px -4px -16px;
+  }
+
+  .tall .vt-save .text-btn,
+  .tall .vt-say .opts button {
+    position: relative;
+    height: 36px;
+  }
+
+  .tall .vt-say .opts button {
+    height: 26px;
+  }
+
+  .tall .vt-save .text-btn::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .tall .vt-say .opts button::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0 -13px;
+  }
+}
+
+/* A phone's app bar has room for one of the app's two pages: this one on its own pages and while it
+   has something to say (home has a line for it, and search finds it), retune everywhere else. */
+@media (max-width: 540px) {
+  .nav-video:not(.on, .news),
+  .nav-video:is(.on, .news) + .link,
+  /* What it says is a few letters longer than its name: the theme waits till it has been read. */
+  .nav-video.news ~ .link[aria-label='Switch theme'] {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .nav-video.on ~ .link[aria-label='Switch theme'],
+  .nav-video.news ~ .link {
+    display: none;
+  }
+}
+
+/* Short of height, the picture and the tab come before the whole of the quiet line. */
+@media (max-height: 700px) and (orientation: portrait) {
+  .vt-trust-lines {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* Shorter still (a small phone with its browser's bars): the app's bar gives up its room, as on its side. */
+@media (max-height: 600px) and (orientation: portrait) {
+  .app:has(.page.vid.playing) .top {
+    display: none;
+  }
+
+  .page.vid.playing {
+    padding-top: max(4px, env(safe-area-inset-top));
+  }
+}
+
+/* The narrowest phones: the choices say enough without their names. */
+@media (max-width: 374px), (max-height: 500px) and (max-width: 700px) {
+  .vt-pick .vt-word {
+    display: none;
+  }
+
+  .vt-pick:not(.vt-speed) .opts {
+    margin-left: -5px;
+  }
+}
+
+/* And a loop's two times take the count's place. */
+@media (max-width: 367px), (max-height: 500px) and (max-width: 660px) {
+  .looping .player-now {
+    display: none;
+  }
+}
