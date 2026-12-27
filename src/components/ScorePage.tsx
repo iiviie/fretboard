@@ -18,6 +18,7 @@ import {
   fretText,
   layoutScore,
   median,
+  nearestNote,
   TAPE_PX,
   tapeEvents,
   tapeShape,
@@ -2048,8 +2049,8 @@ const Tape = memo(
       const y = e.clientY - r.top;
       if (y < top - row / 2 || y > bottom + row / 2) return;
       const t = (e.clientX - r.left - shiftAt.current) / px;
-      const near = notes.reduce<TapeEvent | null>((a, n) => (n.notes.some((q) => !q.tied) && (!a || Math.abs(n.t - t) < Math.abs(a.t - t)) ? n : a), null);
-      if (near && Math.abs(near.t - t) * px <= 26) onSeek(events[near.i]);
+      const near = nearestNote(notes, t, (bottom - y) / row, px, row);
+      if (near !== null) onSeek(events[near]);
     };
 
     const labels = score.tuning.map((m, i) => (i === strings - 1 ? pcName(m, true).toLowerCase() : pcName(m, true)));
