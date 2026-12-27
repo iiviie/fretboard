@@ -5288,6 +5288,16 @@ button.step-val {
     -webkit-text-fill-color: initial;
   }
 
+  /* A tap counts as a keyboard's focus on a select: the word lights up, without a box round it. */
+  .view-more .select:focus-visible {
+    outline: none;
+  }
+
+  .view-more:focus-within .more-word {
+    color: var(--text);
+    opacity: 1;
+  }
+
   .row-views .view-more .select {
     inset: -13px -8px;
     width: calc(100% + 16px);

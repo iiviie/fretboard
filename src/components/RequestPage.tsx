@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { catalogPoll, jobPoll, poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
-import { jobStatus, lastCatalog, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
+import { jobStatus, lastJobs, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
 import { useWait } from './SongState';
 import { useMe } from '../lib/session';
@@ -442,7 +442,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
 /** The requests being worked on, waiting, or that couldn't be finished (home links here). */
 function Queue() {
   // Coming back, the list as last known is there at once, while it's asked again.
-  const [jobs, setJobs] = useState<JobView[] | null>(() => lastCatalog()?.jobs ?? null);
+  const [jobs, setJobs] = useState<JobView[] | null>(lastJobs);
   useEffect(() => {
     let stop = false;
     const end = poll(

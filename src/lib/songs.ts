@@ -136,6 +136,7 @@ async function json<T>(res: Response): Promise<T> {
 
 let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
 let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
+let jobsKnown = false;
 /** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */
 export function lastCatalog() {
   if (!catalogNow) {
@@ -144,6 +145,9 @@ export function lastCatalog() {
   }
   return catalogNow;
 }
+
+/** The requests as last answered this visit; null: not asked yet (the songs kept from an earlier visit say nothing of them). */
+export const lastJobs = (): JobView[] | null => (jobsKnown ? catalogNow?.jobs ?? null : null);
 /** The catalog (fetched once; `fresh` asks again, after a request finishes). */
 export function loadCatalog(fresh = false) {
   if (!catalogP || fresh) {
@@ -151,6 +155,7 @@ export function loadCatalog(fresh = false) {
     catalogP.then(
       (c) => {
         catalogNow = c;
+        jobsKnown = true;
         save('catalog', c.songs);
       },
       () => (catalogP = null),

@@ -201,10 +201,11 @@ export default function Home() {
   // The very first visit, before the songs are known: everything where it will most likely be.
   const waiting = !cat && !offline;
   // Songs opened lately that aren't in the catalog (found by searching). With room to spare they have a
-  // list of their own; without, they are among the songs, in the same order: most recently opened first.
+  // list of their own; without, a phone has them among the songs, in the same order: most recently opened
+  // first. A desktop's list stays the catalog's (search and typing find the others).
   // Until the catalog is known, which recents are catalog songs isn't: show none rather than flash them.
   const others = cat || offline ? recentSongs(all, recents).filter((s) => !requests.some((j) => nameOf(j) === nameOf(s))) : [];
-  const among = tight ? (q.trim() ? others : others.slice(0, 5)) : [];
+  const among = !tight ? [] : q.trim() ? others : onTouch() ? others.slice(0, 5) : [];
   // Typing filters the list (Enter still searches the web).
   const songs = filterSongs(orderSongs([...all, ...among], openedIds(all, recents)), q);
   const recent = tight ? [] : filterSongs(others, q).slice(0, 5);
