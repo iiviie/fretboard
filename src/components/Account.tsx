@@ -36,7 +36,7 @@ export default function Account() {
     );
   const name = firstName(me.user);
   return (
-    <span className="account" ref={wrap}>
+    <span className={`account ${open ? 'asking' : ''}`} ref={wrap}>
       <Hint text={<>Signed in{me.user.email ? <> as {me.user.email}</> : null}{me.admin ? ' (admin)' : ''}. Click to sign out.</>} side="bottom">
         <button className={`link ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Signed in as ${me.user.name || name}`}>
           {name}

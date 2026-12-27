@@ -188,7 +188,7 @@ kbd {
     display: none;
   }
 
-  .account .hint-anchor:has(.link.on) {
+  .account.asking .hint-anchor {
     display: none;
   }
 }
@@ -704,8 +704,10 @@ kbd {
   opacity: 0.35;
 }
 
+/* (.kbd: the keyboard is in the rail, set by layout.ts railKeys. Said with :has(:focus-visible), every
+   change of a word or a class anywhere on the page restyled all of it: 25 ms a note on a long tab.) */
 /* The sound group is used while the song plays (mix, parts, speed): it stays readable. */
-.is-playing .rail-left:not(:hover, :has(:focus-visible)) > .setup > .sgroup[aria-label='sound'] {
+.is-playing .rail-left:not(:hover, .kbd) > .setup > .sgroup[aria-label='sound'] {
   opacity: 0.65;
 }
 
@@ -713,7 +715,7 @@ kbd {
 .is-playing .views:hover,
 .is-playing .rail-left.folded:hover,
 .is-playing .rail-left:hover > .setup > *,
-.is-playing .rail-left:has(:focus-visible) > .setup > *,
+.is-playing .rail-left.kbd > .setup > *,
 .is-playing .shape-grid:hover {
   opacity: 1;
 }

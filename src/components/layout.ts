@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import { load, save } from '../lib/storage';
 import { refocusRailToggle } from './Controls';
 
@@ -62,6 +62,12 @@ export function useSetupRail(shown = true): [boolean, () => void] {
   }, [toggle, shown]);
   return [open, toggle];
 }
+
+/** On a rail: marked `kbd` while the keyboard is in it (Tab, not a click), so it doesn't step back while the song plays. */
+export const railKeys = {
+  onFocus: (e: FocusEvent<HTMLElement>) => e.currentTarget.classList.toggle('kbd', e.target.matches(':focus-visible')),
+  onBlur: (e: FocusEvent<HTMLElement>) => e.currentTarget.classList.remove('kbd'),
+};
 
 /**
  * The setup rail, when its rows don't all fit (a song with every row and the mixer on a short

@@ -17,7 +17,7 @@ import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } 
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
-import { dockTop, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import { dockTop, railKeys, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { useFrames, useRecording, useSongSync } from './recording';
@@ -1008,7 +1008,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   return (
     <div className={`screen song layout-${layout} ${wide ? screenClass(rails, setupOpen, true) : ''} ${active ? 'is-playing' : ''}`} style={{ ['--fs' as string]: prefs.font }}>
-      {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef}>{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
+      {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef} {...railKeys}>{setup}</aside> : <aside className="rail rail-left folded">{toggle}</aside>)}
       <div className="center" ref={centre}>
       <div className="screen-top">
         <SongHeader title={title} artist={artist} views={views} current={href} />
