@@ -463,8 +463,8 @@ for the tab sites; and a Docker network that reaches nothing else. A push to `so
 
 **To switch it on** (none of this has been done; the parts above are proved only against the stand-ins):
 
-1. `npm run cf:migrate`, then `npm run cf:deploy`: the Worker first, since a runner of this version asks
-   it for things an older one doesn't have.
+1. `npm run cf:migrate`, then the deploy (`npm run cf:deploy`, or `cf:deploy:video` once videos are on): the
+   Worker first, since a runner of this version asks it for things an older one doesn't have.
 2. Once, on the machine that has data/songs: `npm run runner -- publish --all`, so that every song's
    recipe is online. Until then a request to change an older song fails and says so.
 3. Something that starts the image when a song's job is queued, and on a cron for jobs whose lease ran
