@@ -47,14 +47,20 @@ export function useOf(size: Size, wallSec: number, cpuSec: number): Use {
   return { cpuSec: Math.min(Math.max(0, cpuSec), wall * size.vcpu), gbSec: wall * size.memGb, diskGbSec: wall * size.diskGb };
 }
 
+/** Reading a video keeps at least this part of a container's cores busy; the guess below has two thirds. To be set again from what the real image reports. */
+const CPU_LEAST = 0.25;
+
+/** The least CPU a video that took this long is charged: a report under it is wrong, or from a reader that isn't ours any more. */
+export const leastCpu = (size: Size, wallSec: number): number => Math.max(0, wallSec) * size.vcpu * CPU_LEAST;
+
 /**
  * What a video that was read cost. The time is the Worker's own (claim to finish), so a wrong report
- * can't make a month look free, or full. CPU is the reader's word, within what was possible; no word
- * counts as every core busy.
+ * can't make a month look free, or full. CPU is the reader's word, within what is possible and what is
+ * likely; no word counts as every core busy.
  */
 export function jobUse(size: Size, wallSec: number, reportedCpuSec: unknown): Use {
   const cpu = typeof reportedCpuSec === 'number' && Number.isFinite(reportedCpuSec) && reportedCpuSec > 0 ? reportedCpuSec : wallSec * size.vcpu;
-  return useOf(size, wallSec, cpu);
+  return useOf(size, wallSec, Math.max(cpu, leastCpu(size, wallSec)));
 }
 
 /** Work a container does before and between videos: starting, loading, asking for the next one. */

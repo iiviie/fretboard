@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { add, idleUse, INCLUDED, jobUse, monthOf, NONE, perSecond, PRICE, secondsLeft, usdBeyond, usdFull, useOf } from './budget';
+import { add, idleUse, INCLUDED, jobUse, leastCpu, monthOf, NONE, perSecond, PRICE, secondsLeft, usdBeyond, usdFull, useOf } from './budget';
 
 const size = { vcpu: 4, memGb: 8, diskGb: 10 };
 
@@ -29,6 +29,12 @@ describe('what a video cost', () => {
   });
   it('counts every core busy when the reader doesn’t say', () => {
     for (const no of [undefined, null, 'x', NaN, 0, -5, Infinity]) expect(jobUse(size, 60, no).cpuSec).toBe(240);
+  });
+  it('never counts less than a quarter of the cores: whoever reports that isn’t reading videos', () => {
+    expect(leastCpu(size, 60)).toBe(60);
+    expect(jobUse(size, 60, 0.001).cpuSec).toBe(60);
+    expect(jobUse(size, 60, 60.5).cpuSec).toBe(60.5);
+    expect(leastCpu(size, -5)).toBe(0);
   });
   it('never goes below nothing (a clock that went back)', () => {
     expect(jobUse(size, -3, 10)).toEqual(NONE);

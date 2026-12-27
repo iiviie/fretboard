@@ -6,8 +6,8 @@ import { sweep } from './cron';
 import { readerPass, whoRuns } from './guard';
 import { LEASE_MS } from './jobs';
 import { call, ctx, RUNNER, SECRET, testEnv, type TestEnv } from './testkit';
-import { MONTH_FULL, networkOf, SENDING_MS, videoRules } from './videoLimits';
-import { endRun, READ_MAX_MS, startsLikeVideo, sweepVideos, TAB_KEEP_MS, videoLine } from './videos';
+import { MONTH_FULL, networkOf, QUEUE_FULL, SENDING_MS, videoRules } from './videoLimits';
+import { endRun, keyedId, READ_MAX_MS, startsLikeVideo, sweepVideos, TAB_KEEP_MS, videoLine } from './videos';
 import worker from './index';
 
 const MP4 = '\0\0\0\x20ftypisom and then the rest of a video';
@@ -24,15 +24,40 @@ afterEach(() => vi.restoreAllMocks());
 
 const on = (over: Partial<TestEnv> = {}) => testEnv({ ALLOW_VIDEOS: 'on', ...over });
 
-async function send(env: TestEnv, who: { sid?: string; uid?: string; ip?: string } = {}, how: { q?: string; body?: string; type?: string; length?: string | null } = {}) {
+async function send(env: TestEnv, who: { sid?: string; uid?: string; ip?: string } = {}, how: { q?: string; body?: string; type?: string; length?: string | null; key?: string } = {}) {
   const body = how.body ?? MP4;
   const exp = now + HOUR;
   const cookie = [`fb_h=${await sign({ sid: who.sid ?? 's1', exp }, SECRET)}`, who.uid ? `fb_u=${await sign({ uid: who.uid, exp }, SECRET)}` : ''].filter(Boolean).join('; ');
   const headers: Record<string, string> = { origin: 'https://app.example', cookie, 'content-type': how.type ?? 'video/mp4', 'cf-connecting-ip': who.ip ?? '203.0.113.7' };
+  if (how.key) headers['x-video-key'] = how.key;
   if (how.length !== null) headers['content-length'] = how.length ?? String(body.length);
   const res = await worker.fetch(new Request(`https://app.example/api/videos${how.q ?? '?name=lesson.mp4&seconds=40&alone=1'}`, { method: 'POST', headers, body }), env, ctx);
   return { status: res.status, body: (await res.json()) as any };
 }
+
+/** Uploads that stay on their way until the test lets them arrive, or cuts them off. */
+function slowUploads(env: TestEnv) {
+  const put = env.UPLOADS.put.bind(env.UPLOADS);
+  const waiting: ((arrives: boolean) => void)[] = [];
+  env.UPLOADS.put = (async (k: string, ...rest: [any, any]) => {
+    if (k.startsWith('videos/') && !(await new Promise<boolean>((ok) => waiting.push(ok)))) throw new Error('Network connection lost');
+    return put(k, ...rest);
+  }) as typeof env.UPLOADS.put;
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  /** Until `n` are on their way. */
+  const on = async (n: number) => {
+    for (let i = 0; i < 200 && waiting.length < n; i++) await new Promise((ok) => setImmediate(ok));
+    expect(waiting.length).toBe(n);
+  };
+  return { on, end: (arrives: boolean, n = waiting.length) => waiting.splice(0, n).forEach((f) => f(arrives)) };
+}
+
+/** What /api/me says of videos. */
+const mine = async (env: TestEnv, sid = 's1', ip = '203.0.113.7') => {
+  const cookie = `fb_h=${await sign({ sid, exp: now + HOUR }, SECRET)}`;
+  const res = await worker.fetch(new Request('https://app.example/api/me', { headers: { cookie, 'cf-connecting-ip': ip } }), env, ctx);
+  return ((await res.json()) as { videos: { left: number; why?: string } }).videos;
+};
 
 const TAB = {
   version: 1,
@@ -101,13 +126,17 @@ describe('sending a video', () => {
     expect(res.status).toBe(403);
   });
 
-  it('isn’t queued when it is no video at all, and still counts toward the day', async () => {
+  it('isn’t queued when it is no video at all, and counts toward the day from the third on', async () => {
     const env = on();
     const r = await send(env, {}, { body: '<html>hello</html>' });
     expect(r).toMatchObject({ status: 400, body: { error: expect.stringMatching(/isn’t a video/) } });
     expect(env.UPLOADS.objects.size).toBe(0);
     expect(await claim(env)).toBeUndefined();
-    expect((await call(env, 'GET', '/api/me', { sid: 's1' })).body.videos.left).toBe(4);
+    expect((await mine(env)).left).toBe(5);
+    await send(env, {}, { body: 'Good morning, this is no video' });
+    await send(env, {}, { body: 'GIF89a' });
+    expect((await mine(env)).left).toBe(4);
+    expect(env.UPLOADS.objects.size).toBe(0);
     expect(await videoLine(env, now)).toEqual({ free: 0, running: 0 });
   });
 
@@ -118,6 +147,14 @@ describe('sending a video', () => {
     for (const bad of [s('<!DOCTYPE html>'), s('RIFF\0\0\0\0WAVE'), s('ID3\x04'), s('PK\x03\x04'), new Uint8Array(0), b(0xff, 0xd8, 0xff)]) expect(startsLikeVideo(bad)).toBe(false);
   });
 
+  it('knows an MPEG stream by two of its packets, not by a letter G', () => {
+    const packets = (first: number, size: number) => Uint8Array.from({ length: 200 }, (_, i) => (i === first || i === first + size ? 0x47 : 0xff));
+    expect(startsLikeVideo(packets(0, 188))).toBe(true);
+    expect(startsLikeVideo(packets(4, 192))).toBe(true);
+    const text = (s: string) => new TextEncoder().encode(s.padEnd(200, ' and more'));
+    for (const bad of [text('GIF89a'), text('Good morning'), text('the Guitar'), packets(0, 188).slice(0, 100)]) expect(startsLikeVideo(bad)).toBe(false);
+  });
+
   it('gives the place back when the file can’t be stored', async () => {
     const env = on();
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -125,7 +162,119 @@ describe('sending a video', () => {
       throw new Error('r2 down');
     };
     expect(await send(env)).toEqual({ status: 500, body: { error: 'something went wrong here · try again' } });
-    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM videos').get()).toEqual({ n: 0 });
+    expect(await mine(env)).toEqual({ on: true, maxMb: 95, maxSec: 180, left: 5 });
+    expect(env.DB.raw.prepare('SELECT name, gone_at FROM videos').get()).toEqual({ name: '', gone_at: now });
+  });
+
+  it('is kept alive when whoever sends it disconnects: cut off it gives its place back, all here it is queued', async () => {
+    const env = on();
+    const up = slowUploads(env);
+    const kept: Promise<unknown>[] = [];
+    const wait = vi.spyOn(ctx, 'waitUntil').mockImplementation((p) => void kept.push(p));
+    const [a, b] = [send(env), send(env, { sid: 's2' })];
+    await up.on(2);
+    // Handed to the runtime before the file is there, not after.
+    expect(kept).toHaveLength(2);
+    up.end(false, 1);
+    up.end(true);
+    await Promise.all(kept);
+    expect((await a).status).toBe(500);
+    expect((await b).status).toBe(202);
+    wait.mockRestore();
+  });
+});
+
+describe('a video’s key', () => {
+  const KEY = 'c0'.repeat(32);
+  /** The first half of the key's SHA-256, as the page works it out. */
+  const idOf = async (key: string) => Buffer.from(await crypto.subtle.digest('SHA-256', Buffer.from(key))).toString('hex').slice(0, 32);
+  const withKey = async (env: TestEnv, method: string, id: string, key: string, sid = 'tomorrow') => {
+    const res = await worker.fetch(new Request(`https://app.example/api/videos/${id}`, { method, headers: { origin: 'https://app.example', cookie: `fb_h=${await sign({ sid, exp: now + HOUR }, SECRET)}`, 'x-video-key': key } }), env, ctx);
+    return { status: res.status, body: (await res.json()) as any };
+  };
+
+  it('says the video’s id, and is never stored nor answered', async () => {
+    const env = on();
+    const r = await send(env, {}, { key: KEY });
+    expect(r).toMatchObject({ status: 202, body: { id: await idOf(KEY) } });
+    expect(await keyedId(new Request('https://x', { headers: { 'x-video-key': KEY } }))).toBe(r.body.id);
+    expect(JSON.stringify([r.body, env.DB.raw.prepare('SELECT * FROM videos').all(), env.DB.raw.prepare('SELECT * FROM jobs').all()])).not.toContain(KEY);
+    for (const key of ['short', KEY.toUpperCase(), `${KEY}0`]) expect((await send(env, {}, { key })).status).toBe(400);
+  });
+
+  it('removes its tab long after the session is over; the link alone, or another key, doesn’t', async () => {
+    const env = on();
+    const { id } = (await send(env, {}, { key: KEY })).body;
+    await finish(env, await claim(env));
+    now += 100 * DAY;
+    expect((await call(env, 'DELETE', `/api/videos/${id}`, { sid: 'tomorrow' })).status).toBe(403);
+    expect((await withKey(env, 'DELETE', id, id + id)).status).toBe(403);
+    expect((await withKey(env, 'GET', id, KEY)).body).toMatchObject({ state: 'done', mine: true });
+    expect((await withKey(env, 'GET', id, 'a'.repeat(64))).body.mine).toBe(false);
+    expect((await withKey(env, 'DELETE', id, KEY)).body).toEqual({ ok: true });
+    expect((await withKey(env, 'GET', id, KEY)).status).toBe(404);
+    expect(env.UPLOADS.objects.size).toBe(0);
+  });
+
+  it('sent again when only the answer was lost: the same video, not a second one, even with the day used up', async () => {
+    const env = on({ VIDEOS_PER_DAY: '1' });
+    const first = await send(env, {}, { key: KEY });
+    const put = vi.spyOn(env.UPLOADS, 'put');
+    expect(await send(env, {}, { key: KEY })).toMatchObject({ body: { id: first.body.id, state: 'queued', mine: true } });
+    await finish(env, await claim(env));
+    expect((await send(env, {}, { key: KEY })).body).toMatchObject({ state: 'done', tab: TAB });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM jobs').get()).toEqual({ n: 1 });
+  });
+
+  it('sent again while the first is still arriving, or after it was cut off: only the last is read', async () => {
+    const env = on();
+    const up = slowUploads(env);
+    const first = send(env, {}, { key: KEY });
+    await up.on(1);
+    const second = send(env, {}, { key: KEY });
+    await up.on(2);
+    up.end(true, 1);
+    expect(await first).toMatchObject({ status: 409, body: { error: expect.stringMatching(/sent again/) } });
+    up.end(false);
+    expect((await second).status).toBe(500);
+    const third = send(env, {}, { key: KEY });
+    await up.on(1);
+    up.end(true);
+    expect(await third).toMatchObject({ status: 202, body: { id: await idOf(KEY) } });
+    expect(env.UPLOADS.objects.size).toBe(1);
+    expect(await videoLine(env, now)).toEqual({ free: 1, running: 0 });
+  });
+
+  it('sent twice at the same moment: one of them', async () => {
+    const env = on();
+    const all = await Promise.all(Array.from({ length: 4 }, () => send(env, {}, { key: KEY })));
+    expect(all.filter((r) => r.status === 202)).toHaveLength(1);
+    expect(all.every((r) => r.status !== 500)).toBe(true);
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM jobs').get()).toEqual({ n: 1 });
+    expect(env.UPLOADS.objects.size).toBe(1);
+  });
+
+  it('stops one still on its way, or just arrived without anyone knowing: it is never read', async () => {
+    const env = on();
+    const up = slowUploads(env);
+    const id = await idOf(KEY);
+    const a = send(env, {}, { key: KEY });
+    await up.on(1);
+    expect((await withKey(env, 'GET', id, KEY)).status).toBe(404);
+    expect((await call(env, 'DELETE', `/api/videos/${id}`, { sid: 'other' })).status).toBe(403);
+    expect((await withKey(env, 'DELETE', id, KEY)).status).toBe(200);
+    // Its last byte came all the same.
+    up.end(true);
+    expect((await a).status).toBe(409);
+    expect(env.UPLOADS.objects.size).toBe(0);
+    const b = send(env, {}, { key: KEY });
+    await up.on(1);
+    up.end(true);
+    await b;
+    expect((await withKey(env, 'DELETE', id, KEY)).status).toBe(200);
+    expect(await claim(env)).toBeUndefined();
+    expect(env.UPLOADS.objects.size).toBe(0);
   });
 });
 
@@ -140,15 +289,79 @@ describe('the limits', () => {
     expect((await send(env)).status).toBe(202);
   });
 
-  it('holds under parallel requests: five of twelve get in, and the queue takes forty', async () => {
+  it('hold under parallel requests: one of twelve gets the day’s last place', async () => {
     const env = on();
-    const all = await Promise.all(Array.from({ length: 12 }, () => send(env, { sid: 'p' })));
-    expect(all.filter((r) => r.status === 202).length).toBe(5);
-    expect(all.filter((r) => r.status === 429).length).toBe(7);
-    const more = await Promise.all(Array.from({ length: 40 }, (_, i) => send(env, { sid: `q${i}`, ip: `198.51.100.${i}` })));
-    expect(more.filter((r) => r.status === 202).length).toBe(35);
-    expect(more.find((r) => r.status === 429)!.body.error).toBe('40 videos are already waiting · try again in a few minutes');
-    expect(env.UPLOADS.objects.size).toBe(40);
+    for (let i = 0; i < 4; i++) await send(env);
+    const all = await Promise.all(Array.from({ length: 12 }, () => send(env)));
+    expect(all.filter((r) => r.status === 202).length).toBe(1);
+    expect(all.filter((r) => r.status === 429).length).toBe(11);
+    expect(env.UPLOADS.objects.size).toBe(5);
+  });
+
+  it('the queue takes forty', async () => {
+    const env = on();
+    for (let i = 0; i < 40; i++) expect((await send(env, { sid: `q${i}`, ip: `198.51.100.${i}` })).status).toBe(202);
+    expect(await send(env)).toMatchObject({ status: 429, body: { error: QUEUE_FULL } });
+    await claim(env);
+    expect((await send(env)).status).toBe(429);
+  });
+
+  it('two at once from a session, four from an address, forty from everyone, at the same moment too', async () => {
+    const env = on({ VIDEO_BUDGET_USD: '100' });
+    const up = slowUploads(env);
+    const from = (n: number, sid: (i: number) => string, ip: (i: number) => string) => Array.from({ length: n }, (_, i) => send(env, { sid: sid(i), ip: ip(i) }));
+    const a = from(6, () => 'a', () => '10.0.0.1');
+    await up.on(2);
+    const b = from(9, (i) => `b${i}`, () => '10.0.0.1');
+    await up.on(4);
+    expect((await mine(env, 'a', '10.0.0.1')).why).toMatch(/2 videos are still on their way up from here/);
+    expect((await mine(env, 'z', '10.0.0.1')).why).toMatch(/from this network/);
+    expect((await mine(env, 'z', '10.0.0.2')).left).toBe(5);
+    const c = from(50, (i) => `c${i}`, (i) => `10.0.1.${i}`);
+    await up.on(40);
+    expect((await mine(env, 'z', '10.0.0.2')).why).toMatch(/many videos are on their way/);
+    up.end(true);
+    const all = await Promise.all([...a, ...b, ...c]);
+    expect(all.filter((r) => r.status === 202)).toHaveLength(40);
+    expect(all.filter((r) => r.status === 429)).toHaveLength(25);
+  });
+
+  it('uploads that never finish take nobody else’s place, and their own day ends', async () => {
+    const env = on();
+    const up = slowUploads(env);
+    let places = 0;
+    for (let round = 0; round < 12; round++) {
+      const slow = Array.from({ length: 15 }, (_, i) => send(env, { sid: `r${round}-${i % 5}`, ip: `10.0.0.${i % 3}` }));
+      const refused = slow.map((p) => p.then((r) => r.status === 429));
+      // Every one is either on its way up or was refused.
+      for (let i = 0; i < 100; i++) await new Promise((ok) => setImmediate(ok));
+      expect(await mine(env, 'honest', '198.51.100.7')).toMatchObject({ left: 5 });
+      up.end(false);
+      places += (await Promise.all(refused)).filter((no) => !no).length;
+    }
+    // Fifteen a day and the two forgiven, from each of the three addresses.
+    expect(places).toBe(3 * 17);
+    expect((await mine(env, 'new', '10.0.0.1')).why).toMatch(/from this network today/);
+    // Nobody else's day is any shorter.
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM videos WHERE job IS NOT NULL OR gone_at IS NULL').get()).toEqual({ n: 0 });
+    now += DAY + 1;
+    expect((await mine(env, 'new', '10.0.0.1')).left).toBe(5);
+  });
+
+  it('forgives two that were cut off, not a third', async () => {
+    const env = on();
+    const put = env.UPLOADS.put;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const left: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      env.UPLOADS.put = async () => Promise.reject(new Error('Network connection lost'));
+      await send(env);
+      left.push((await mine(env)).left);
+    }
+    expect(left).toEqual([5, 5, 4, 3]);
+    env.UPLOADS.put = put;
+    expect((await send(env)).status).toBe(202);
+    expect((await mine(env)).left).toBe(2);
   });
 
   it('a new session from the same address doesn’t start a new day', async () => {
@@ -318,6 +531,62 @@ describe('reading a video', () => {
     expect(usage(env)).toMatchObject({ cpu_sec: 4 * 900, gb_sec: 8 * 900 });
   });
 
+  it('knows how long it really was: a wrong length doesn’t make the next ones look dear', async () => {
+    const env = on();
+    const real = { ...TAB, seconds: 180 };
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      ids.push((await send(env, { sid: `s${i}`, ip: `10.0.0.${i}` }, { q: '?seconds=3' })).body.id);
+      const job = await claim(env);
+      now += 9 * 60_000;
+      await finish(env, job, { tab: real, cost: { cpuSec: 1500 } });
+    }
+    expect((await call(env, 'GET', `/api/videos/${ids[0]}`, { sid: 'x' })).body).toMatchObject({ seconds: 180, tab: { seconds: 180 } });
+    // Nine minutes of 8 GiB for three of video: still room for well over a hundred of them.
+    env.DB.raw.prepare(`INSERT INTO users (id, google_sub, email, created_at) VALUES ('boss', '1', 'boss@example.com', 1)`).run();
+    const u = (await call({ ...env, ADMIN_EMAILS: 'boss@example.com' }, 'GET', '/api/videos/usage', { sid: 's', uid: 'boss' })).body;
+    expect(u.secondsLeft).toBeGreaterThan(100 * 180);
+    // And no reader's word goes past what may be sent.
+    await send(env, { sid: 'z', ip: '10.0.1.1' });
+    await finish(env, await claim(env), { tab: { ...TAB, seconds: 3600 } });
+    expect(env.DB.raw.prepare('SELECT max(seconds) AS s FROM videos').get()).toEqual({ s: 180 });
+  });
+
+  it('without a single note it ends as failed, in plain words, and no empty tab is kept', async () => {
+    const env = on();
+    const { id } = (await send(env)).body;
+    const job = await claim(env);
+    now += 60_000;
+    expect((await finish(env, job, { tab: { ...TAB, notes: [] } })).status).toBe(200);
+    expect((await call(env, 'GET', `/api/videos/${id}`, { sid: 's1' })).body).toMatchObject({ state: 'failed', error: expect.stringMatching(/no notes were found/) });
+    expect(env.UPLOADS.objects.size).toBe(0);
+    expect(usage(env)).toMatchObject({ cpu_sec: 100, jobs: 1 });
+  });
+
+  it('a second try waits behind the videos already there, whoever noticed that the first one ended', async () => {
+    const env = on();
+    const pass = await readerPass('reader-0', RUNNER, now);
+    const a = (await send(env)).body.id;
+    now += 1000;
+    const b = (await send(env)).body.id;
+    now += 1000;
+    expect((await claim(env, pass)).target).toBe(a);
+    const c = (await send(env)).body.id;
+    now += 1000;
+    await endRun(env, 'reader-0', now - 2000, now);
+    now += 1000;
+    const d = (await send(env)).body.id;
+    const order: string[] = [];
+    for (let i = 0; i < 4; i++) order.push((await claim(env)).target);
+    expect(order).toEqual([b, c, a, d]);
+    // Left by a runner nobody watches: behind what waited when its lease ran out.
+    env.DB.raw.prepare(`UPDATE jobs SET state = 'done' WHERE target <> ?`).run(b);
+    const e = (await send(env, { sid: 's2' })).body.id;
+    now += LEASE_MS + 1;
+    expect((await claim(env)).target).toBe(e);
+    expect(await claim(env)).toMatchObject({ target: b, attempts: 2 });
+  });
+
   it('a wrong report can’t make the month look free, or full', async () => {
     const env = on();
     await send(env);
@@ -330,6 +599,14 @@ describe('reading a video', () => {
     now += 60_000;
     await finish(env, b, { cost: { cpuSec: 1e12, wallSec: 1e12, memGb: 1e12 } });
     expect(usage(env)).toMatchObject({ cpu_sec: 480, gb_sec: 960, jobs: 2 });
+    // Next to nothing isn't believed either, and the log says who said it.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await send(env);
+    const c = await claim(env);
+    now += 60_000;
+    await finish(env, c, { cost: { cpuSec: 0.001 } });
+    expect(usage(env)).toMatchObject({ cpu_sec: 540, jobs: 3 });
+    expect(warn.mock.calls[0][0]).toMatch(/said 0\.001 s of CPU for 60 s: 60 counted/);
   });
 });
 
@@ -500,6 +777,16 @@ describe('the daily sweep of videos', () => {
     expect((await call(env, 'GET', `/api/videos/${id}`, { sid: 's1' })).body).toMatchObject({ state: 'failed', error: expect.stringMatching(/within a day/) });
     expect((await call(env, 'GET', `/api/videos/${fresh}`, { sid: 's1' })).body.state).toBe('queued');
     expect(env.UPLOADS.objects.size).toBe(1);
+  });
+
+  it('forgets the addresses once their day can’t be asked about any more', async () => {
+    const env = on();
+    await send(env);
+    now += DAY;
+    await send(env);
+    now += DAY + 1;
+    await sweepVideos(env, now);
+    expect(env.DB.raw.prepare('SELECT addr FROM videos ORDER BY created_at').all()).toEqual([{ addr: null }, { addr: expect.stringMatching(/^[0-9a-f]{24}$/) }]);
   });
 
   it('removes a file whatever lost track of it, and nothing that isn’t a video', async () => {

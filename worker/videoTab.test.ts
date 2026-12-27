@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { storedTab } from './videoTab';
 
+const stored = (raw: unknown) => JSON.parse(storedTab(raw).text);
+
 const note = (over: object = {}) => ({ t: 1.234, off: 1.61, string: 0, fret: 7, midi: 47, how: 'pick', conf: 0.93, g: 0, ...over });
 const tab = (over: object = {}) => ({
   version: 1,
@@ -19,19 +21,23 @@ const tab = (over: object = {}) => ({
 
 describe('a reader’s tab', () => {
   it('is kept as the contract has it', () => {
-    expect(JSON.parse(storedTab(tab()))).toEqual(tab());
-    expect(JSON.parse(storedTab(tab({ notes: [note({ how: 'bend', peak: 49.5 })], bpm: 92.5, beats: [0, 0.65] })))).toMatchObject({ bpm: 92.5, beats: [0, 0.65], notes: [{ how: 'bend', peak: 49.5 }] });
+    expect(stored(tab())).toEqual(tab());
+    expect(stored(tab({ notes: [note({ how: 'bend', peak: 49.5 })], bpm: 92.5, beats: [0, 0.65] }))).toMatchObject({ bpm: 92.5, beats: [0, 0.65], notes: [{ how: 'bend', peak: 49.5 }] });
+  });
+  it('says how long the video is and how many notes it has', () => {
+    expect(storedTab(tab())).toMatchObject({ seconds: 37.2, notes: 1 });
+    expect(storedTab(tab({ notes: [] })).notes).toBe(0);
   });
   it('may leave out what may be missing', () => {
-    const t = JSON.parse(storedTab(tab({ expect: undefined, bpm: undefined, beats: undefined, notes: [note({ conf: undefined, g: undefined })] })));
+    const t = stored(tab({ expect: undefined, bpm: undefined, beats: undefined, notes: [note({ conf: undefined, g: undefined })] }));
     expect(t).not.toHaveProperty('expect');
     expect(t).toMatchObject({ bpm: null, beats: [] });
     expect(t.notes[0]).toMatchObject({ g: 0 });
     expect(t.notes[0]).not.toHaveProperty('conf');
-    expect(JSON.parse(storedTab(tab({ notes: [] }))).notes).toEqual([]);
+    expect(stored(tab({ notes: [] })).notes).toEqual([]);
   });
   it('is stored without anything the contract doesn’t name, by time', () => {
-    const t = JSON.parse(storedTab(tab({ path: '/work/x.mp4', notes: [note({ t: 3, off: 4, junk: 1 }), note({ t: 2, off: 5 })] })));
+    const t = stored(tab({ path: '/work/x.mp4', notes: [note({ t: 3, off: 4, junk: 1 }), note({ t: 2, off: 5 })] }));
     expect(t).not.toHaveProperty('path');
     expect(t.notes[1]).not.toHaveProperty('junk');
     expect(t.notes.map((n: { t: number }) => n.t)).toEqual([2, 3]);

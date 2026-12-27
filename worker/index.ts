@@ -12,7 +12,7 @@ import { googleCallback, googleStart, logoutRoute, meRoute, sessionRoute, whoIs 
 import { catalogRoute, detailRoute, dismissRoute, jobRoute, playRoute, removeRoute, requestRoute, songId, uploadRoute } from './songs';
 import { sweep } from './cron';
 import { READER_CRON, wakeReaders } from './reader';
-import { removeVideoRoute, sendRoute, sweepVideos, usageRoute, videoRoute } from './videos';
+import { keyedId, removeVideoRoute, sendRoute, sweepVideos, usageRoute, videoRoute } from './videos';
 
 export { VideoReader } from './reader';
 
@@ -72,15 +72,17 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (sm[2] && m === 'GET') return playRoute(env, id, u);
   }
   if (p === '/api/videos' && m === 'POST') {
-    const sent = await sendRoute(req, env, who, u);
-    if (sent.status === 202) ctx.waitUntil(wakeReaders(env));
-    return sent;
+    const sent = sendRoute(req, env, who, u);
+    // Also when whoever sends it disconnects: a file cut off gives its place back, one that is all here is queued and read.
+    ctx.waitUntil(sent.then((r) => (r.status === 202 ? wakeReaders(env) : 0)).catch(() => 0));
+    return await sent;
   }
   if (p === '/api/videos/usage' && m === 'GET') return usageRoute(env, who);
   const vm = /^\/api\/videos\/([^/]+)$/.exec(p);
   if (vm) {
-    if (m === 'GET') return videoRoute(env, who, vm[1]);
-    if (m === 'DELETE') return removeVideoRoute(env, who, vm[1]);
+    const keyed = await keyedId(req);
+    if (m === 'GET') return videoRoute(env, who, vm[1], keyed);
+    if (m === 'DELETE') return removeVideoRoute(env, who, vm[1], keyed);
   }
   if (p.startsWith('/api/stems/')) {
     const id = p.slice('/api/stems/'.length);

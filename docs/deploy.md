@@ -78,7 +78,8 @@ uploads (token TEXT PK, sid TEXT, name TEXT, bytes INTEGER, created_at INTEGER, 
 videos  (id TEXT PK, token TEXT UNIQUE, job TEXT UNIQUE, sid, uid, addr, name, seconds, alone, bytes, created_at,
          gone_at, deleted_at, reader, wall_sec, cpu_sec, gb_sec, disk_gb_sec, tab_bytes)
          -- a video's file is never in `uploads`, so its token is no audio upload, nor the other way round;
-         -- addr: a keyed hash of the address and the day, never the address
+         -- addr: a keyed hash of the address and the day, never the address, and gone after two days;
+         -- id: the first half of the SHA-256 of the key the page made (docs/video-tabs.md), else random
 usage   (month TEXT PK, cpu_sec, gb_sec, disk_gb_sec, jobs)   -- what containers used, by calendar month (UTC)
 ```
 
@@ -228,7 +229,7 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
 A daily cron (`17 3 * * *`) deletes finished jobs (dismissed ones included) that ended more than 14
 days ago; removes an upload's file once it has waited a day unused (unless a queued or running request
 still names it) and sets its `gone_at`; and deletes upload rows (and any file left) after 14 days.
-The same cron ends a video nobody read within a day, removes any video file left in the bucket for two days, tabs
+The same cron removes the address hashes of videos older than two days, ends a video nobody read within a day, removes any video file left in the bucket for two days, tabs
 after 180 days and the rows of failed or removed videos after 14 (worker/videos.ts, `sweepVideos`).
 
 ### Trying it locally (`wrangler dev`)
@@ -280,9 +281,10 @@ container is started, and what waits is told so within a day.
 - **When it runs.** A sent video wakes as many `VideoReader` objects as there are videos, up to `VIDEO_READERS` (2:
   each reads one at a time, two cost the same as one). Each starts its container, looks at it once a minute, and
   adds the whole time it ran to the month. The container leaves by itself after 20 s without work.
-- **When it dies.** Its video goes back to the front of the line at once (its lease needn't run out), and a container
-  is started again: at once after a good run, else after 1, 2, 4 … 60 minutes, so a broken image can't run up a
-  bill. One that says nothing for a whole lease (10 min), keeps one video for over 15 minutes, or stays with
+- **When it dies.** Its video goes back in the line at once (its lease needn't run out), behind those already waiting,
+  and a container is started again: at once after a good run; after a minute when it died on a video (that one has two
+  tries, and the others mustn't wait for what it did); after 1, 2, 4 … 60 minutes when it never took one, so a broken
+  image can't run up a bill. One that says nothing for a whole lease (10 min), keeps one video for over 15 minutes, or stays with
   nothing to do for 3, is stopped. The cron finds a video nobody is reading. Should the object itself vanish,
   Cloudflare stops the container after 5 minutes.
 - **Vars** (all optional but the first; defaults in worker/videoLimits.ts): `ALLOW_VIDEOS`, `VIDEO_BUDGET_USD`,

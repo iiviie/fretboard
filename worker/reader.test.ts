@@ -107,7 +107,7 @@ async function send(env: TestEnv): Promise<string> {
 }
 
 const claim = async (env: TestEnv, pass: string) => (await call(env, 'POST', '/api/runner/claim', { runner: pass })).body?.job;
-const fail = (env: TestEnv, pass: string, job: { id: string; attempts: number }) => call(env, 'POST', `/api/runner/jobs/${job.id}/finish`, { runner: pass, body: { state: 'failed', view: { error: 'no guitar' }, attempts: job.attempts, cost: { cpuSec: 5 } } });
+const fail = (env: TestEnv, pass: string, job: { id: string; attempts: number }) => call(env, 'POST', `/api/runner/jobs/${job.id}/finish`, { runner: pass, body: { state: 'failed', view: { error: 'no guitar' }, attempts: job.attempts, cost: { cpuSec: 50 } } });
 const look = async (env: TestEnv, id: string) => (await call(env, 'GET', `/api/videos/${id}`, { sid: 'x' })).body;
 
 describe('starting the container', () => {
@@ -188,7 +188,7 @@ describe('when it stops', () => {
     now += 20_000;
     await o.exit();
     expect(o.starts).toHaveLength(1);
-    expect(env.DB.raw.prepare('SELECT cpu_sec, gb_sec, jobs FROM usage').get()).toEqual({ cpu_sec: 15, gb_sec: 400, jobs: 1 });
+    expect(env.DB.raw.prepare('SELECT cpu_sec, gb_sec, jobs FROM usage').get()).toEqual({ cpu_sec: 60, gb_sec: 400, jobs: 1 });
     // The alarm set before finds nothing, and sets no other.
     await ring();
     expect(o.at.alarm).toBeNull();
@@ -244,6 +244,47 @@ describe('when it stops', () => {
     await fail(env, pass, await claim(env, pass));
     await o.exit();
     expect(o.kept.get('fails')).toBe(0);
+  });
+
+  it('dying on videos one after another: a minute each time, the others’ video soon, and the bad ones last', async () => {
+    for (const readers of [1, 2]) {
+      const { env, objects } = withReaders({ VIDEO_READERS: String(readers) });
+      const all: string[] = [];
+      for (let i = 0; i < 6; i++, now += 10) all.push(await send(env));
+      const good = all[5];
+      const bad = new Set(all.slice(0, 5));
+      const t0 = now;
+      let readAt = 0;
+      const tries: string[] = [];
+      const busy = new Map<string, number>();
+      // Ten seconds at a time: each container takes a video 20 s after it starts; a bad one kills it on the spot.
+      for (; now < t0 + 3 * 60 * MIN && tries.length < 11; now += 10_000) {
+        for (const [name, o] of objects) {
+          if (o.at.alarm !== null && o.at.alarm <= now) {
+            o.at.alarm = null;
+            await o.reader.alarm();
+            await settle();
+          }
+          if (!o.box.running) continue;
+          const since = busy.get(name) ?? busy.set(name, now).get(name)!;
+          if (now - since < 20_000) continue;
+          const pass = o.starts.at(-1).env.FRETBOARD_RUNNER_TOKEN;
+          const job = await claim(env, pass);
+          if (job) tries.push(job.target);
+          busy.delete(name);
+          if (job && bad.has(job.target)) await o.exit(new Error('killed'));
+          else if (job) {
+            readAt = now;
+            await fail(env, pass, job);
+          } else await o.exit();
+        }
+      }
+      expect(readAt, `${readers} readers`).toBeGreaterThan(0);
+      expect(readAt - t0).toBeLessThan((readers === 1 ? 10 : 5) * MIN);
+      // Every bad one had its first try before any had its second, and none a third.
+      expect(tries.slice(0, 6)).toEqual(all);
+      expect(tries.slice(6).sort()).toEqual([...bad].sort());
+    }
   });
 
   it('an image that isn’t there is a failure like the others', async () => {

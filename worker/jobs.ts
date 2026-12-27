@@ -146,7 +146,8 @@ export function checksOf(all: Job[], songId: string) {
 
 /**
  * Claims the oldest job that is queued, or running with its lease run out, in one statement (two
- * runners can't both get it): running, lease now + 10 min, one more attempt.
+ * runners can't both get it): running, lease now + 10 min, one more attempt. A video whose reader left
+ * it stands behind those that already waited then: one that breaks readers mustn't hold up the rest.
  */
 export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG_KINDS): Promise<JobRow | null> {
   const free = `kind IN (${kinds.map((k) => `'${k}'`).join(', ')}) AND (state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
@@ -157,7 +158,7 @@ export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG
            WHEN 'request' THEN json_set(view, '$.state', 'running', '$.startedAt', ?1, '$.text', 'starting')
            WHEN 'video' THEN json_object('progress', 0, 'text', 'starting')
            ELSE json_set(view, '$.state', 'running', '$.startedAt', ?1) END
-       WHERE id = (SELECT id FROM jobs WHERE ${free} ORDER BY created_at, id LIMIT 1) AND ${free}
+       WHERE id = (SELECT id FROM jobs WHERE ${free} ORDER BY CASE WHEN kind = 'video' AND state = 'running' THEN lease_until ELSE created_at END, id LIMIT 1) AND ${free}
        RETURNING ${COLS}`,
     )
     .bind(now, now + LEASE_MS)

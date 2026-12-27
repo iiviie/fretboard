@@ -1,8 +1,8 @@
 /**
  * How many videos may be sent, and why one can't be taken now: a day per session, a day per address,
- * a day for everyone, what the month may cost, and the queue (docs/video-tabs.md). Reading a video
- * costs money, so the limits hold under parallel requests: `takePlace` checks them all again in the
- * one statement that takes the place.
+ * a day for everyone, what the month may cost, how many are on their way up, and the queue
+ * (docs/video-tabs.md). Reading a video costs money, so the limits hold under parallel requests:
+ * `takePlace` checks them all again in the one statement that takes the place.
  */
 import { monthOf, perSecond, secondsLeft, usdBeyond, type Recent, type Size, type Use } from './budget';
 import { keyedHash } from './cookies';
@@ -11,10 +11,18 @@ import { videosOn } from './env';
 import { hex } from './http';
 
 const DAY = 24 * 3600_000;
-/** Videos waiting, being read or being sent, together. */
+/** Videos waiting or being read, together. */
 export const VIDEO_QUEUE = 40;
 /** A file still arriving after this long isn't coming any more: its place is free again. */
 export const SENDING_MS = 20 * 60_000;
+/**
+ * Files on their way up at once: from one session, from one address, from everyone. They have places
+ * of their own, not the queue's, so uploads that never finish can't keep others' videos out. A session
+ * has two: a second tab, or one whose connection died without a word.
+ */
+export const SENDING_MOST = { session: 2, address: 4, all: 40 };
+/** Of the videos that never got in the line (cut off, stopped, no video at all), this many a day aren't counted. */
+export const LOST_FREE = 2;
 export const VIDEO_MIN_SEC = 3;
 
 /** A number from a var: its default when it isn't one, held between min and max. */
@@ -71,7 +79,11 @@ export function networkOf(ip: string): string {
     .join(':');
 }
 
-/** An address as it is stored: a keyed hash of it and the day, so it can be counted today and never read back or followed. */
+/**
+ * An address as it is stored: a keyed hash of it and the day, so it can be counted today and not
+ * followed to the next. Whoever has the server's secret could still try every address there is, so the
+ * daily sweep removes it once it's no longer counted (worker/videos.ts).
+ */
 export async function addressKey(req: Request, env: Env, now: number): Promise<string | null> {
   const ip = req.headers.get('cf-connecting-ip');
   if (!ip || !env.SESSION_SECRET) return null;
@@ -81,21 +93,35 @@ export async function addressKey(req: Request, env: Env, now: number): Promise<s
 
 /* ---------------- how full it is ---------------- */
 
-/** The files here now: waiting, being read, or still arriving. `?now` is bound by the caller. */
-const here = (sending: string) => `gone_at IS NULL AND (job IS NOT NULL OR created_at > ${sending})`;
+/** On its way up. `since`: the parameter that has the time before which a file isn't coming any more. */
+const arriving = (since: string) => `(job IS NULL AND gone_at IS NULL AND created_at > ${since})`;
+/** The videos there now: waiting, being read, or on their way up. */
+const here = (since: string) => `gone_at IS NULL AND (job IS NOT NULL OR ${arriving(since)})`;
+/** How many are on their way up (`whose`: from whom). */
+const onTheWay = (since: string, whose = '1 = 1') => `(SELECT count(*) FROM videos WHERE ${whose} AND ${arriving(since)})`;
+/**
+ * A day's videos from a session or an address. One that never got in the line counts too, but for the
+ * first two: a bad connection isn't punished, and holding places with files that never arrive has an end.
+ */
+const dayOf = (whose: string, day: string, since: string) =>
+  `(SELECT count(CASE WHEN job IS NOT NULL OR ${arriving(since)} THEN 1 END) + max(0, count(CASE WHEN job IS NULL AND NOT ${arriving(since)} THEN 1 END) - ${LOST_FREE}) FROM videos WHERE ${whose} AND created_at > ${day})`;
+/** Everyone's day: only what is read, or may still be. */
+const dayOfAll = (day: string, since: string) => `(SELECT count(*) FROM videos WHERE created_at > ${day} AND (job IS NOT NULL OR ${arriving(since)}))`;
 
 export interface Room {
   /** Videos in the last day: this session's, this address's, everyone's. */
   mine: number;
   address: number;
   all: number;
-  /** Videos here now. */
+  /** On their way up now, from the same three. */
+  sending: { mine: number; address: number; all: number };
+  /** Videos waiting or being read now. */
   waiting: number;
   used: Use & { jobs: number };
   recent: Recent;
   /** Seconds of video the month's budget still pays for, the ones here now included. */
   monthSec: number;
-  /** Seconds of video here now. */
+  /** Seconds of video here now, the ones on their way up included. */
   waitingSec: number;
 }
 
@@ -111,24 +137,34 @@ export async function roomNow(env: Env, sid: string | null, addr: string | null,
   const rules = videoRules(env);
   const [days, open, recent] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT (SELECT count(*) FROM videos WHERE sid = ?1 AND created_at > ?3) AS mine,
-              (SELECT count(*) FROM videos WHERE addr = ?2 AND created_at > ?3) AS address,
-              (SELECT count(*) FROM videos WHERE created_at > ?3) AS everyone`,
-    ).bind(sid, addr, now - DAY),
-    env.DB.prepare(`SELECT count(*) AS n, coalesce(sum(seconds), 0) AS seconds FROM videos WHERE ${here('?1')}`).bind(now - SENDING_MS),
+      `SELECT ${dayOf('sid = ?1', '?3', '?4')} AS mine, ${dayOf('addr = ?2', '?3', '?4')} AS address, ${dayOfAll('?3', '?4')} AS everyone,
+              ${onTheWay('?4', 'sid = ?1')} AS sendingMine, ${onTheWay('?4', 'addr = ?2')} AS sendingAddress, ${onTheWay('?4')} AS sendingAll`,
+    ).bind(sid, addr, now - DAY, now - SENDING_MS),
+    env.DB.prepare(`SELECT count(job) AS n, coalesce(sum(seconds), 0) AS seconds FROM videos WHERE ${here('?1')}`).bind(now - SENDING_MS),
     // Only videos that got a tab: a broken file is over in a second and says nothing about the price.
     env.DB.prepare(
       `SELECT coalesce(sum(cpu_sec), 0) AS cpuSec, coalesce(sum(gb_sec), 0) AS gbSec, coalesce(sum(disk_gb_sec), 0) AS diskGbSec, coalesce(sum(seconds), 0) AS seconds
        FROM (SELECT * FROM videos WHERE tab_bytes IS NOT NULL ORDER BY created_at DESC LIMIT 30)`,
     ),
   ]);
-  const d = days.results[0] as { mine: number; address: number; everyone: number };
+  const d = days.results[0] as Record<'mine' | 'address' | 'everyone' | 'sendingMine' | 'sendingAddress' | 'sendingAll', number>;
   const o = open.results[0] as { n: number; seconds: number };
   const r = recent.results[0] as unknown as Recent;
   const used = await monthUse(env, now);
-  return { mine: d.mine, address: d.address, all: d.everyone, waiting: o.n, waitingSec: o.seconds, used, recent: r, monthSec: secondsLeft(used, perSecond(r, rules.size), rules.budgetUsd) };
+  return {
+    mine: d.mine,
+    address: d.address,
+    all: d.everyone,
+    sending: { mine: d.sendingMine, address: d.sendingAddress, all: d.sendingAll },
+    waiting: o.n,
+    waitingSec: o.seconds,
+    used,
+    recent: r,
+    monthSec: secondsLeft(used, perSecond(r, rules.size), rules.budgetUsd),
+  };
 }
 
+export const QUEUE_FULL = `${VIDEO_QUEUE} videos are already waiting · try again in a few minutes`;
 export const MONTH_FULL = 'that’s all the videos this month · it starts again on the 1st';
 
 /** Why a video of this length can't be taken now, in the contract's order. Null: it can. */
@@ -137,7 +173,10 @@ export function refusal(room: Room, rules: VideoRules, seconds: number): string 
   if (room.address >= rules.perDayAddress) return 'that’s all the videos from this network today · send the next one tomorrow';
   if (room.all >= rules.perDayAll) return 'that’s all the videos for today · send yours tomorrow';
   if (room.waitingSec + seconds > room.monthSec) return MONTH_FULL;
-  if (room.waiting >= VIDEO_QUEUE) return `${VIDEO_QUEUE} videos are already waiting · try again in a few minutes`;
+  if (room.sending.mine >= SENDING_MOST.session) return `${SENDING_MOST.session} videos are still on their way up from here · send this one after them`;
+  if (room.sending.address >= SENDING_MOST.address) return `${SENDING_MOST.address} videos are still on their way up from this network · try again in a few minutes`;
+  if (room.sending.all >= SENDING_MOST.all) return 'many videos are on their way up right now · try again in a few minutes';
+  if (room.waiting >= VIDEO_QUEUE) return QUEUE_FULL;
   return null;
 }
 
@@ -156,20 +195,24 @@ export interface NewVideo {
 /**
  * Takes the video's place, or doesn't: every limit is checked by the INSERT itself, so requests at the
  * same moment can't pass them together. (The month's price was read just before, in `room`; what is
- * waiting is summed here.) False: something is full; read the room again to say what.
+ * waiting is summed here.) False: something is full, or its id is taken; read the room again to say what.
  */
 export async function takePlace(env: Env, v: NewVideo, room: Room, now: number): Promise<boolean> {
   const rules = videoRules(env);
   const r = await env.DB.prepare(
     `INSERT INTO videos (id, token, sid, uid, addr, name, seconds, alone, bytes, created_at)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-     WHERE (SELECT count(*) FROM videos WHERE sid = ?3 AND created_at > ?11) < ?12
-       AND (SELECT count(*) FROM videos WHERE addr = ?5 AND created_at > ?11) < ?13
-       AND (SELECT count(*) FROM videos WHERE created_at > ?11) < ?14
+     WHERE ${dayOf('sid = ?3', '?11', '?15')} < ?12
+       AND ${dayOf('addr = ?5', '?11', '?15')} < ?13
+       AND ${dayOfAll('?11', '?15')} < ?14
        AND (SELECT coalesce(sum(seconds), 0) FROM videos WHERE ${here('?15')}) + ?7 <= ?16
-       AND (SELECT count(*) FROM videos WHERE ${here('?15')}) < ?17`,
+       AND ${onTheWay('?15', 'sid = ?3')} < ${SENDING_MOST.session}
+       AND ${onTheWay('?15', 'addr = ?5')} < ${SENDING_MOST.address}
+       AND ${onTheWay('?15')} < ${SENDING_MOST.all}
+       AND (SELECT count(*) FROM videos WHERE gone_at IS NULL AND job IS NOT NULL) < ${VIDEO_QUEUE}
+       AND NOT EXISTS (SELECT 1 FROM videos WHERE id = ?1)`,
   )
-    .bind(v.id, v.token, v.sid, v.uid, v.addr, v.name, v.seconds, v.alone ? 1 : 0, v.bytes, now, now - DAY, rules.perDay, rules.perDayAddress, rules.perDayAll, now - SENDING_MS, room.monthSec, VIDEO_QUEUE)
+    .bind(v.id, v.token, v.sid, v.uid, v.addr, v.name, v.seconds, v.alone ? 1 : 0, v.bytes, now, now - DAY, rules.perDay, rules.perDayAddress, rules.perDayAll, now - SENDING_MS, room.monthSec)
     .run();
   return !!r.meta.changes;
 }

@@ -31,6 +31,8 @@ const IDLE_STOP_MS = 3 * 60_000;
 /** Should the looking ever stop, Cloudflare stops the container itself after this long. */
 const INACTIVE_MS = 5 * 60_000;
 const REST_MAX_MS = 60 * 60_000;
+/** The rest after a container that died on a video. */
+const DIED_REST_MS = 60_000;
 
 /** The part of ctx.container used here (the installed types are older than the scheduling policy). */
 interface Box {
@@ -49,7 +51,7 @@ interface Run {
   seenAt: number;
 }
 
-/** How long to wait after a container failed `fails` times in a row: 1, 2, 4 … minutes, an hour at most. A broken image must not start over and over. */
+/** How long to wait after `fails` containers in a row that never took a video: 1, 2, 4 … minutes, an hour at most. A broken image must not start over and over. */
 export const restMs = (fails: number) => Math.min(REST_MAX_MS, 60_000 * 2 ** Math.max(0, fails - 1));
 
 /**
@@ -161,7 +163,7 @@ export class VideoReader {
       });
     } catch (e) {
       console.error('[reader] could not start', e);
-      return this.rest(now, true);
+      return this.failed(now);
     }
     await this.ctx.storage.put('run', { startedAt: now, seenAt: now } satisfies Run);
     await this.ctx.storage.setAlarm(now + LOOK_MS);
@@ -204,15 +206,22 @@ export class VideoReader {
   /** A run is over: its video goes back in the line, its time on the month, and a failing container gets a rest. */
   private async account(run: Run, end: number, ok: boolean): Promise<void> {
     const r = await endRun(this.env, await this.name(), run.startedAt, end);
+    // Dying on a video says nothing against the container: that video has two tries, and the others
+    // mustn't wait an hour for what it did.
+    if (r.left > 0) return this.restFor(end, 0, DIED_REST_MS);
     // Leaving with nothing read while videos wait is a failure too, however politely it left.
-    const idle = r.ended === 0 && (await videoLine(this.env, end)).free > 0;
-    await this.rest(end, r.left > 0 || idle || (!ok && r.ended === 0));
+    const failed = r.ended === 0 && (!ok || (await videoLine(this.env, end)).free > 0);
+    return failed ? this.failed(end) : this.restFor(end, 0, 0);
   }
 
-  private async rest(now: number, failed: boolean): Promise<void> {
-    const fails = failed ? ((await this.ctx.storage.get<number>('fails')) ?? 0) + 1 : 0;
-    const restUntil = failed ? now + restMs(fails) : 0;
-    await this.ctx.storage.put({ fails, restUntil });
-    if (failed) await this.ctx.storage.setAlarm(restUntil);
+  /** It never took a video: each time in a row, a longer rest. */
+  private async failed(now: number): Promise<void> {
+    const fails = ((await this.ctx.storage.get<number>('fails')) ?? 0) + 1;
+    await this.restFor(now, fails, restMs(fails));
+  }
+
+  private async restFor(now: number, fails: number, ms: number): Promise<void> {
+    await this.ctx.storage.put({ fails, restUntil: ms ? now + ms : 0 });
+    if (ms) await this.ctx.storage.setAlarm(now + ms);
   }
 }

@@ -62,8 +62,16 @@ function note(v: unknown, at: string, seconds: number, strings: number, guitars:
   };
 }
 
+/** A reader's tab, checked: the text that is stored, and what the Worker itself needs of it. */
+export interface StoredTab {
+  text: string;
+  /** How long the video really is: the reader measured the file. */
+  seconds: number;
+  notes: number;
+}
+
 /** The tab as it is stored: JSON text of only the fields the contract names, its notes by time. 400 in plain words otherwise. */
-export function storedTab(raw: unknown): string {
+export function storedTab(raw: unknown): StoredTab {
   const b = fields(raw, 'it');
   if (b.version !== 1) no('version must be 1');
   const seconds = num(b.seconds, 'seconds', 0.1, 3600);
@@ -88,5 +96,5 @@ export function storedTab(raw: unknown): string {
   const json = JSON.stringify(out);
   // Characters, not bytes, would let names in other scripts through at three times the size.
   if (new TextEncoder().encode(json).length > TAB_MAX) no('it is over 2 MB');
-  return json;
+  return { text: json, seconds, notes: out.notes.length };
 }

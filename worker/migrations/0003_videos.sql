@@ -3,18 +3,18 @@
 -- can't be used as an audio upload, nor an audio token as a video.
 
 CREATE TABLE videos (
-  id TEXT PRIMARY KEY,           -- 32 hex: the link, and the permission to read it
+  id TEXT PRIMARY KEY,           -- 32 hex: the link, and the permission to read it (a hash of the sender's key)
   token TEXT UNIQUE NOT NULL,    -- 64 hex: the file in R2, videos/<token>; never shown
   job TEXT UNIQUE,               -- jobs.id; null while the file is still being sent
   sid TEXT,
   uid TEXT,
-  addr TEXT,                     -- a keyed hash of the address and the day (never the address)
+  addr TEXT,                     -- a keyed hash of the address and the day; null after two days
   name TEXT NOT NULL,
-  seconds REAL NOT NULL,         -- the length the page said
+  seconds REAL NOT NULL,         -- the length the page said; with a tab, the one the reader measured
   alone INTEGER NOT NULL,        -- 1: one guitar and nothing else
   bytes INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
-  gone_at INTEGER,               -- when the file was removed; null: waiting, or being read
+  gone_at INTEGER,               -- when the file was removed, or was given up on its way; null: waiting, or being read
   deleted_at INTEGER,            -- when its owner removed it (the row still counts toward their day)
   reader TEXT,                   -- which container claimed it last; null: a runner started by hand
   wall_sec REAL,                 -- what reading it took and cost (its last claim)
