@@ -4910,7 +4910,7 @@ button.step-val {
   /* "search" beside what's typed, for as long as something is. */
   .home-hint {
     right: -8px;
-    bottom: 2px;
+    bottom: 6px;
     padding: 12px 8px;
     font-size: 13px;
     color: var(--accent-text);
@@ -4979,6 +4979,7 @@ button.step-val {
     overflow: visible;
   }
 
+  .human-check button,
   .req-choose,
   .req-file .text-btn,
   .req-end .link,
@@ -4995,6 +4996,13 @@ button.step-val {
   }
 }
 
+/* Beside the smaller type of an upright phone's field: on its line. */
+@media (hover: none) and (max-width: 640px), (pointer: coarse) and (max-width: 640px) {
+  .home-hint {
+    bottom: 2px;
+  }
+}
+
 /* The narrowest phones: what a field asks for still fits it whole. */
 @media (max-width: 385px) {
   .req-row {
@@ -5004,6 +5012,21 @@ button.step-val {
 
   .req-row input::placeholder {
     font-size: 11.3px;
+  }
+}
+
+@media (max-width: 345px) {
+  .req-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(18px, auto);
+  }
+
+  .req-label {
+    padding-bottom: 0;
+  }
+
+  .req-err {
+    grid-column: 1;
   }
 }
 

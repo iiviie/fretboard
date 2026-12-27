@@ -87,7 +87,7 @@ export default function App() {
         e.preventDefault();
         if (help) trail.close();
         else trail.open('keys');
-      } else if (!over) {
+      } else if (!over || !box) {
         return;
       } else if (e.key === 'Escape') {
         e.preventDefault();
@@ -96,11 +96,11 @@ export default function App() {
       } else if (e.key === 'Tab') {
         // Only the field takes the focus here: the arrows choose among the rows.
         e.preventDefault();
-        box?.querySelector('input')?.focus();
-      } else if (!box?.contains(e.target as Node)) {
+        box.querySelector('input')?.focus();
+      } else if (!box.contains(e.target as Node)) {
         // The page behind doesn't play or move under the box, and what's typed goes to its field.
         e.stopPropagation();
-        if (!e.metaKey && !e.ctrlKey && !e.altKey) box?.querySelector('input')?.focus();
+        if (!e.metaKey && !e.ctrlKey && !e.altKey) box.querySelector('input')?.focus();
       }
     };
     addEventListener('keydown', on, true);
