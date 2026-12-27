@@ -7,9 +7,13 @@
 #
 # Everything a job needs is baked in and pinned: nothing is installed or fetched at run time except
 # the job itself, its recording and its tabs. No PyTorch in the result: the separator is Rust
-# (htdemucs-rs, its `kimmega` mode), and PyTorch only converts its weights during the build.
+# (htdemucs-rs), and PyTorch only converts its weights during the build.
 # The layers go from what changes least to what changes most: a code change ships the last few MB.
 
+# What splits a recording. mega: Mega 53 alone, one pass (the default). kimmega: Kim's model for the
+# vocals, then Mega 53, for about 1.8 times the price: --build-arg SEPARATOR=kimmega. Both are
+# measured side by side in docs/song-price.md; the image holds only the weights its choice needs.
+ARG SEPARATOR=mega
 ARG DEBIAN=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 ARG NODE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ARG RUST=rust:1.99-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7
@@ -29,47 +33,68 @@ FROM ${RUST} AS private
 COPY container/songs/private.c /src/
 RUN mkdir /out && gcc -O2 -Wall -Werror -shared -fPIC -o /out/private.node /src/private.c
 
-# ---- the separator's weights: Kim's Mel-Band RoFormer (vocals) and Mega 53 (the instruments), both MIT ----
+# ---- the separator's weights, both MIT ----
 # From where the separator's README says, converted with its own tools in the environments it pins,
-# and checked before and after (the files' names go into the results, so they matter). One step, so the checkpoints and PyTorch stay in no layer.
-FROM ${DEBIAN} AS weights
+# and checked before and after (the files' names go into the results, so they matter). One step each, so the checkpoints and PyTorch stay in no layer.
+FROM ${DEBIAN} AS convert
 COPY --from=uv /uv /usr/local/bin/uv
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 ADD https://github.com/crosmos-labs/htdemucs-rs.git#71f70c2cfbbbc2cf28fce68220738c48d4df7798 /src
-ADD https://github.com/KimberleyJensen/Mel-Band-Roformer-Vocal-Model.git#25f44ffb55ee3c301281bba21b2d6d311cb69ae2 /kim
-WORKDIR /src
-RUN <<'SH'
+ENV UV_NO_CACHE=1 UV_PYTHON_INSTALL_DIR=/tmp/python
+COPY <<'SH' /convert.sh
 set -eu
-export UV_NO_CACHE=1 UV_PYTHON_INSTALL_DIR=/tmp/python
-get() { curl -sSfL --retry 5 --retry-all-errors -o "/tmp/$1" "$2"; }
-MSST=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21
-get MelBandRoformer.ckpt https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt
-get mega53.ckpt $MSST/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
-get mega.yaml $MSST/mvsep_mega_model_bs_roformer_53_stems.yaml
-sha256sum -c <<'SUMS'
-87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e  /tmp/MelBandRoformer.ckpt
-c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f  /tmp/mega53.ckpt
-7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103  /tmp/mega.yaml
-SUMS
+get() { curl -sSfL --retry 5 --retry-all-errors -o "/tmp/$1" "$2"; echo "$3  /tmp/$1" | sha256sum -c; }
 env_of() { # <name> <the repo's requirements, without what only its reference runs use>
   uv venv -q --python 3.11.17 "/tmp/$1"
   grep -vE '^(demucs|torchaudio)==' "$2" > "/tmp/$1.txt"
   uv pip install -q --python "/tmp/$1/bin/python" --index-strategy unsafe-best-match -r "/tmp/$1.txt"
 }
+mega53() { # <name> <arguments of the converter>
+  MSST=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21
+  get mega53.ckpt $MSST/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f
+  get mega.yaml $MSST/mvsep_mega_model_bs_roformer_53_stems.yaml 7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103
+  env_of megapy .github/bench/bsr_requirements.txt
+  /tmp/megapy/bin/python tools/bsroformer.py convert /tmp/mega53.ckpt /tmp/mega.yaml --name "$@"
+}
+keep() { # <file>...: only these, in /weights
+  mkdir /weights
+  for f in "$@"; do cp "weights/$f" /weights/; done
+  rm -rf /tmp/* weights
+  cd /weights && ls -l && sha256sum *
+}
+SH
+WORKDIR /src
+
+# Mega 53's five heads the app has a stem for: vocals, drums, bass, guitar and keys, in one pass.
+FROM convert AS weights-mega
+RUN <<'SH'
+. /convert.sh
+mega53 mega5 --stems vocal,drums,bass,guitar,keys
+keep mega5.json mega5.safetensors
+sha256sum -c <<'SUMS'
+4f8671430a7b6c9e5ff1b15cbe0aea19a1aff0188281bc62386333b706623817  mega5.json
+ae7bf218e7344f58a929011449ccde4366d901ed1ea1ae8483d3befaf807f44d  mega5.safetensors
+SUMS
+SH
+
+# Kim's Mel-Band RoFormer for the vocals, and Mega 53's other four heads.
+FROM convert AS weights-kimmega
+ADD https://github.com/KimberleyJensen/Mel-Band-Roformer-Vocal-Model.git#25f44ffb55ee3c301281bba21b2d6d311cb69ae2 /kim
+RUN <<'SH'
+. /convert.sh
+get MelBandRoformer.ckpt https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt 87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e
 env_of kimpy .github/bench/mr_requirements.txt
 /tmp/kimpy/bin/python tools/melroformer.py convert /kim /tmp/MelBandRoformer.ckpt
-env_of megapy .github/bench/bsr_requirements.txt
-/tmp/megapy/bin/python tools/bsroformer.py convert /tmp/mega53.ckpt /tmp/mega.yaml --name mega
-mkdir /weights
-cp weights/melroformer.json weights/melroformer.safetensors weights/mega.json weights/mega.safetensors /weights/
-rm -rf /tmp/* weights
-cd /weights && ls -l && sha256sum * && sha256sum -c <<'SUMS'
+mega53 mega
+keep melroformer.json melroformer.safetensors mega.json mega.safetensors
+sha256sum -c <<'SUMS'
 09ea199dcb950b1de48949eebdc5e39c2d32a55399ee9e206a54af687825d823  mega.json
 8d20c1dff9fc87be9b413855af4b105b4580922791851abec9feea9f9589e7af  mega.safetensors
 8a8fc7bc452f35c753f6879e0724d87b3782dbf621398a4d1c3c7e13eff9ce80  melroformer.json
 9415b610c38c5194212e0602b1b830c170188d51f337b546ae9c435a88dff03f  melroformer.safetensors
 SUMS
 SH
+FROM weights-${SEPARATOR} AS weights
 
 # ---- ffmpeg: only what a song needs ----
 # It opens files strangers upload, so it is built with the audio formats an upload may have (server/
@@ -132,6 +157,7 @@ RUN npx esbuild scripts/runner.ts scripts/song.ts server/songs/worker.ts --bundl
 
 # ---- the image ----
 FROM ${DEBIAN}
+ARG SEPARATOR
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 libatomic1 libopus0 && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --create-home --home-dir /work song
 COPY --from=weights /weights /opt/weights
@@ -152,7 +178,7 @@ COPY --from=app /out/ js/
 ENV HOME=/work TMPDIR=/work/tmp FRETBOARD_PRIVATE=/app/js/private.node \
     FRETBOARD_CACHE=/work/cache FRETBOARD_SONGS=/work/songs \
     FRETBOARD_BUNDLES=/app/js FRETBOARD_NODE=/usr/local/bin/node FRETBOARD_PYTHON=/opt/audio/bin/python \
-    FRETBOARD_SEPARATOR=kimmega FRETBOARD_HTDEMUCS_RS=/usr/local/bin/htdemucs-rs FRETBOARD_HTDEMUCS_WEIGHTS=/opt/weights FRETBOARD_HTDEMUCS_THREADS=2 \
+    FRETBOARD_SEPARATOR=${SEPARATOR} FRETBOARD_HTDEMUCS_RS=/usr/local/bin/htdemucs-rs FRETBOARD_HTDEMUCS_WEIGHTS=/opt/weights FRETBOARD_HTDEMUCS_THREADS=2 \
     FRETBOARD_JOB_MINUTES=180 \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 \
     NUMBA_CACHE_DIR=/work/numba NUMBA_CPU_NAME=generic NUMBA_CPU_FEATURES=

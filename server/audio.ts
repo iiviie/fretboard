@@ -25,6 +25,8 @@ const STEMS6 = join(CACHE, 'stems', 'htdemucs_6s');
 const STEMS6_OWN = join(CACHE, 'stems', 'htdemucs_6s.own');
 /** Kim Mel-Band RoFormer + MVSEP Mega 53 BS-RoFormer (6 stems, MIT weights, one htdemucs-rs pass). */
 const STEMS_KIMMEGA = join(CACHE, 'stems', 'kimmega');
+/** Mega 53 alone, its vocal head too: one pass instead of kimmega's two, about 56% of the work (docs/song-price.md). */
+const STEMS_MEGA = join(CACHE, 'stems', 'mega5');
 const MIXES = join(CACHE, 'mix');
 const TMP = join(CACHE, 'tmp');
 const SYNC = join(CACHE, 'sync');
@@ -69,6 +71,9 @@ export function pythonCommand(which: 'audio' | 'demucs', args: string[], env: No
  * for a machine that is too small: a request asks this at its end, and isn't kept (pipeline/cli.ts).
  */
 export let ranOutOfMemory: string | null = null;
+let onOutOfMemory: (why: string) => void = () => {};
+/** Told at once when the system stops a program for lack of memory: a request ends there, before it measures on without it. */
+export const whenOutOfMemory = (fn: (why: string) => void) => void (onOutOfMemory = fn);
 
 /** `run` for one of our Python scripts. */
 export function runPython(which: 'audio' | 'demucs', args: string[], input?: string, timeout?: number, opts?: RunOpts): Promise<string> {
@@ -107,27 +112,35 @@ function hasLocalKimmega(): boolean {
 /**
  * What splits the stems:
  * - `htdemucs-rs-kimmega` (FRETBOARD_SEPARATOR=kimmega, or default outside tests when local binary + weights exist):
- *   Kim Mel-Band RoFormer vocals + Mega 53 BS-RoFormer (drums, bass, guitar, keys), one Rust pass (Metal/Accelerate/SIMD).
+ *   Kim Mel-Band RoFormer vocals + Mega 53 BS-RoFormer (drums, bass, guitar, keys), one Rust run (Metal/Accelerate/SIMD).
+ * - `htdemucs-rs-mega` (FRETBOARD_SEPARATOR=mega; what the songs' container uses): Mega 53 for all of them.
  * - `htdemucs-rs-ensemble` (FRETBOARD_SEPARATOR=rust-ensemble): htdemucs + htdemucs_6s averaged in one Rust pass.
  * - `htdemucs-rs` (FRETBOARD_SEPARATOR=rust): htdemucs + htdemucs_6s in Rust (matching PyTorch Demucs).
  * - `demucs` (FRETBOARD_SEPARATOR=demucs): legacy Python/PyTorch Demucs via uv.
  */
-export type Separator = 'demucs' | 'htdemucs-rs' | 'htdemucs-rs-ensemble' | 'htdemucs-rs-kimmega';
+export type Separator = 'demucs' | 'htdemucs-rs' | 'htdemucs-rs-ensemble' | 'htdemucs-rs-kimmega' | 'htdemucs-rs-mega';
 export const SEPARATOR: Separator =
   process.env.FRETBOARD_SEPARATOR === 'kimmega' || process.env.FRETBOARD_SEPARATOR === 'rust-kimmega'
     ? 'htdemucs-rs-kimmega'
-    : process.env.FRETBOARD_SEPARATOR === 'rust'
-      ? 'htdemucs-rs'
-      : process.env.FRETBOARD_SEPARATOR === 'rust-ensemble'
-        ? 'htdemucs-rs-ensemble'
-        : process.env.FRETBOARD_SEPARATOR === 'demucs'
-          ? 'demucs'
-          : !process.env.VITEST && hasLocalKimmega()
-            ? 'htdemucs-rs-kimmega'
-            : 'demucs';
+    : process.env.FRETBOARD_SEPARATOR === 'mega'
+      ? 'htdemucs-rs-mega'
+      : process.env.FRETBOARD_SEPARATOR === 'rust'
+        ? 'htdemucs-rs'
+        : process.env.FRETBOARD_SEPARATOR === 'rust-ensemble'
+          ? 'htdemucs-rs-ensemble'
+          : process.env.FRETBOARD_SEPARATOR === 'demucs'
+            ? 'demucs'
+            : !process.env.VITEST && hasLocalKimmega()
+              ? 'htdemucs-rs-kimmega'
+              : 'demucs';
 const RUST = SEPARATOR !== 'demucs';
-const KIMMEGA = SEPARATOR === 'htdemucs-rs-kimmega';
-/** FRETBOARD_KIMMEGA_FAST: enable htdemucs-rs --fast preset (default true; set to "0" for reference overlap). */
+/** The separators that make all six stems in one run, for the mixer, the aligner and the chords alike: htdemucs-rs' name for each, and the folder it writes. */
+const SIX_IN_ONE = SEPARATOR === 'htdemucs-rs-kimmega' ? { model: 'kimmega', dir: STEMS_KIMMEGA } : SEPARATOR === 'htdemucs-rs-mega' ? { model: 'mega5', dir: STEMS_MEGA } : null;
+/** Whether the split has a guitar stem of its own that the aligner reads (the Demucs ones have a weak one, and leave it to "other"). */
+export const OWN_GUITAR = !!SIX_IN_ONE;
+/** What this separator's six stems are called in a report. */
+export const SIX_NAME = SIX_IN_ONE?.model ?? 'htdemucs_6s';
+/** FRETBOARD_KIMMEGA_FAST: htdemucs-rs' --fast preset, for kimmega and mega (default true; set to "0" for reference overlap). */
 export const KIMMEGA_FAST = process.env.FRETBOARD_KIMMEGA_FAST !== '0';
 /** FRETBOARD_HTDEMUCS_QUANT: RoFormer linear weight quantization ('f32' default, or 'int8'). */
 export const HTDEMUCS_QUANT: 'f32' | 'int8' = process.env.FRETBOARD_HTDEMUCS_QUANT === 'int8' ? 'int8' : 'f32';
@@ -141,12 +154,12 @@ const HTDEMUCS_THREADS = process.env.FRETBOARD_HTDEMUCS_THREADS;
 const SPLIT_MINUTES = Number(process.env.FRETBOARD_JOB_MINUTES) || 60;
 
 /** Every folder under .cache/stems that can hold a song's split, whichever separator made it: what is copied, moved or removed with a song. */
-export const STEM_FOLDERS = ['htdemucs', 'htdemucs_6s', 'htdemucs_6s.own', 'kimmega'] as const;
+export const STEM_FOLDERS = ['htdemucs', 'htdemucs_6s', 'htdemucs_6s.own', 'kimmega', 'mega5'] as const;
 
-/** Active 6-stem directory root (kimmega or htdemucs_6s). */
-export const STEM6_ROOT = KIMMEGA ? STEMS_KIMMEGA : STEMS6;
-/** Active 4-stem directory root (kimmega or htdemucs). */
-export const STEM4_ROOT = KIMMEGA ? STEMS_KIMMEGA : STEMS;
+/** Active 6-stem directory root (kimmega, mega5 or htdemucs_6s). */
+export const STEM6_ROOT = SIX_IN_ONE?.dir ?? STEMS6;
+/** Active 4-stem directory root (kimmega, mega5 or htdemucs). */
+export const STEM4_ROOT = SIX_IN_ONE?.dir ?? STEMS;
 
 /** htdemucs-rs separating `input` into CACHE/stems/<model>/<input's name>/ (its progress is tqdm's format, as Demucs'). */
 function htdemucsRs(model: string, input: string, extra: string[], child: (pid: number) => void, onData?: (d: string) => void, shifts?: number) {
@@ -254,8 +267,8 @@ export function run(cmd: string, args: string[], input?: string, timeout = 15 * 
       else if (signal === 'SIGKILL') {
         ranOutOfMemory ??= runError(cmd, args, 'stopped by the system: out of memory', code);
         fail(new Error(ranOutOfMemory));
-      }
-      else fail(new Error(runError(cmd, args, err, code)));
+        onOutOfMemory(ranOutOfMemory);
+      } else fail(new Error(runError(cmd, args, err, code)));
     });
     if (input !== undefined) p.stdin.end(input);
   });
@@ -424,7 +437,7 @@ function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 /** A 4-stem split file (mp3 or flac, see STEM4_EXT). */
 export const stem4File = (id: string, stem: string) => join(STEM4_ROOT, id, `${stem}.${STEM4_EXT}`);
-/** A 6-stem split file (flac) in the active separator's folder (kimmega or htdemucs_6s). */
+/** A 6-stem split file (flac) in the active separator's folder (STEM6_ROOT). */
 export const stem6Dir = (id: string) => join(STEM6_ROOT, id);
 export const stem6File = (id: string, stem: string) => join(STEM6_ROOT, id, `${stem}.flac`);
 
@@ -498,7 +511,7 @@ export async function installTrack(id: string, file: string, meta: { duration: n
   const dest = join(AUDIO, `${id}.m4a`);
   const same = existsSync(dest) && (await fileSha256(dest)) === (await fileSha256(file));
   if (!same) {
-    for (const d of [join(STEMS, id), join(STEMS6, id), join(STEMS6_OWN, id), join(STEMS_KIMMEGA, id), join(MIXES, id)]) rmSync(d, { recursive: true, force: true });
+    for (const d of [...STEM_FOLDERS.map((f) => join(CACHE, 'stems', f, id)), join(MIXES, id)]) rmSync(d, { recursive: true, force: true });
     for (const f of readdirSync(SYNC)) if (f.startsWith(`${id}-chords-`) || f.startsWith(`${id}-notes-`) || f.startsWith(`${id}-analyze-`)) rmSync(join(SYNC, f), { force: true });
     copyFileSync(file, `${dest}.part`);
     renameSync(`${dest}.part`, dest);
@@ -762,7 +775,7 @@ if (!gr.__fretboardRepairedUrls && !process.env.VITEST) {
  */
 export function ensureStems(id: string, progress?: (p: number) => void): Promise<string[]> {
   if (stemsOf(id).length === 4) return Promise.resolve(stemsOf(id));
-  if (SEPARATOR === 'htdemucs-rs-kimmega') return kimmegaSplit(id, progress).then(() => stemsOf(id));
+  if (SIX_IN_ONE) return sixInOneSplit(id, progress).then(() => stemsOf(id));
   if (SEPARATOR === 'htdemucs-rs-ensemble') return ensembleSplit(id, progress).then(() => stemsOf(id));
   return once('stems:' + id, async () => {
     const t0 = Date.now();
@@ -785,31 +798,35 @@ export function ensureStems(id: string, progress?: (p: number) => void): Promise
   });
 }
 
+/** Mega 53 names three of its stems its own way. */
+const RENAMED = { vocal: 'vocals', keys: 'piano', rest: 'other' };
+
 /**
- * FRETBOARD_SEPARATOR=kimmega: ONE htdemucs-rs run (Kim Mel-Band RoFormer vocals + Mega 53 BS-RoFormer
- * drums/bass/guitar/keys) writes all six stems (vocals, drums, bass, guitar, piano, other) into
- * CACHE/stems/kimmega/<id>/. Used by the mixer, aligner, and audio-first analyzer.
+ * FRETBOARD_SEPARATOR=kimmega or mega: ONE htdemucs-rs run writes all six stems (vocals, drums, bass,
+ * guitar, piano, other) into STEM6_ROOT/<id>/. Used by the mixer, aligner, and audio-first analyzer.
  */
-function kimmegaSplit(id: string, progress?: (p: number) => void): Promise<void> {
-  return once('kimmega:' + id, async () => {
+function sixInOneSplit(id: string, progress?: (p: number) => void): Promise<void> {
+  const { model } = SIX_IN_ONE!;
+  return once(`${model}:${id}`, async () => {
     if (separated(id)) return;
     const t0 = Date.now();
     const extra = ['--flac', '--clip-mode', 'clamp', ...(KIMMEGA_FAST ? ['--fast'] : []), ...(HTDEMUCS_QUANT === 'int8' ? ['--quant', 'int8'] : [])];
     await withDemucsLock((child) =>
-      withDecodedWav(id, 'kimmega', (wav) => {
+      withDecodedWav(id, model, (wav) => {
         progress?.(0.02);
-        return htdemucsRs('kimmega', wav, extra, child, progress && ((d) => {
+        return htdemucsRs(model, wav, extra, child, progress && ((d) => {
           const p = demucsProgress(d);
           if (p !== null) progress(0.02 + 0.88 * p);
         }));
       }),
     );
+    if (model === 'mega5') for (const [its, ours] of Object.entries(RENAMED)) renameSync(join(stemDir(id), `${its}.flac`), join(stemDir(id), `${ours}.flac`));
     const device = process.platform === 'darwin' ? 'metal' : 'cpu';
     writeFileSync(
-      join(STEMS_KIMMEGA, id, 'separated.json'),
+      join(stemDir(id), 'separated.json'),
       JSON.stringify({
         separator: SEPARATOR,
-        model: 'kimmega',
+        model,
         fast: KIMMEGA_FAST,
         quant: HTDEMUCS_QUANT,
         device,
@@ -912,7 +929,7 @@ export function demucsProgress(chunk: string): number | null {
  */
 async function splitForMixer(id: string, progress: (p: number) => void) {
   const dir = stemDir(id);
-  if (!separated(id) && SEPARATOR === 'htdemucs-rs-kimmega') await kimmegaSplit(id, progress);
+  if (!separated(id) && SIX_IN_ONE) await sixInOneSplit(id, progress);
   if (!separated(id) && SEPARATOR === 'htdemucs-rs-ensemble') await ensembleSplit(id, progress);
   if (!separated(id)) {
     mkdirSync(TMP, { recursive: true });
@@ -1158,8 +1175,8 @@ export function appAlignerStems(id: string): AlignerStems {
   const out: AlignerStems = {};
   if (separatorOf(join(STEM4_ROOT, id)) !== SEPARATOR) return out;
   for (const s of ['vocals', 'other', 'bass'] as const) {
-    // In kimmega, guitar.flac is the isolated guitar stem (+2.65 dB over htdemucs_6s) whereas other.flac is only residual.
-    const target = KIMMEGA && s === 'other' && existsSync(stem6File(id, 'guitar')) ? stem6File(id, 'guitar') : stem4File(id, s);
+    // Where Mega 53 splits, guitar.flac is the isolated guitar stem (+2.5 dB over htdemucs_6s) whereas other.flac is only residual.
+    const target = OWN_GUITAR && s === 'other' && existsSync(stem6File(id, 'guitar')) ? stem6File(id, 'guitar') : stem4File(id, s);
     if (existsSync(target)) out[s] = target;
   }
   return out;

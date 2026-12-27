@@ -1,5 +1,5 @@
 /**
- * FRETBOARD_SEPARATOR: verifies demucs, htdemucs-rs (rust), rust-ensemble, and kimmega
+ * FRETBOARD_SEPARATOR: verifies demucs, htdemucs-rs (rust), rust-ensemble, kimmega and mega
  * stem separation paths, cache isolation between separators, and FRETBOARD_NO_DOWNLOAD.
  */
 import { execFileSync } from 'node:child_process';
@@ -116,6 +116,38 @@ head -c 4 "$in" > ${wavHeader}
     expect(A.audioFile(sid, 'guitar')).toEqual({ file: join(cache, 'stems', 'kimmega', sid, 'guitar.flac'), type: 'audio/flac' });
     const sep = JSON.parse(readFileSync(join(cache, 'stems', 'kimmega', sid, 'separated.json'), 'utf8'));
     expect(sep).toMatchObject({ separator: 'htdemucs-rs-kimmega', model: 'kimmega', fast: true, quant: 'f32', format: 'flac' });
+  });
+
+  it('mega: Mega 53 alone in one pass, its stems under the names the app uses, in a folder of its own', async () => {
+    const sid = 'mega-test-song';
+    makeToneM4a(sid);
+    const log = join(cache, 'mega-args.txt');
+    const bin = join(cache, 'fake-htdemucs-rs-mega');
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+echo "$@" >> ${log}
+for a; do [ "$prev" = "-o" ] && o=$a; prev=$a; in=$a; done
+n=$(basename "$in" .wav)
+mkdir -p "$o/mega5/$n"
+for s in vocal drums bass guitar keys rest; do echo $s > "$o/mega5/$n/$s.flac"; done
+`,
+    );
+    chmodSync(bin, 0o755);
+    const A = await audioWith('mega', { FRETBOARD_HTDEMUCS_RS: bin, FRETBOARD_HTDEMUCS_WEIGHTS: join(cache, 'weights-km'), FRETBOARD_KIMMEGA_FAST: undefined });
+    expect(A.SEPARATOR).toBe('htdemucs-rs-mega');
+    // A split kimmega made of the same song isn't taken for this one's.
+    expect(A.appAlignerStems('kimmega-test-song')).toEqual({});
+    expect((await A.ensureStems(sid)).sort()).toEqual(['bass', 'drums', 'other', 'vocals']);
+    const runs = readFileSync(log, 'utf8').trim().split('\n');
+    expect(runs.length).toBe(1);
+    expect(runs[0]).toContain('separate -n mega5');
+    expect(runs[0]).toContain('--fast');
+    const dir = join(cache, 'stems', 'mega5', sid);
+    for (const [ours, its] of [['vocals', 'vocal'], ['piano', 'keys'], ['other', 'rest'], ['drums', 'drums'], ['bass', 'bass'], ['guitar', 'guitar']]) expect(readFileSync(join(dir, `${ours}.flac`), 'utf8').trim()).toBe(its);
+    expect(A.appAlignerStems(sid)).toEqual({ vocals: join(dir, 'vocals.flac'), other: join(dir, 'guitar.flac'), bass: join(dir, 'bass.flac') });
+    expect(A.audioFile(sid, 'piano')).toEqual({ file: join(dir, 'piano.flac'), type: 'audio/flac' });
+    expect(JSON.parse(readFileSync(join(dir, 'separated.json'), 'utf8'))).toMatchObject({ separator: 'htdemucs-rs-mega', model: 'mega5', fast: true });
   });
 });
 

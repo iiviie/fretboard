@@ -9,7 +9,7 @@ import { scoreFromFlat, type Score } from '../../src/lib/flat';
 import { songFromUG } from '../../src/lib/song';
 import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
-import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, SEPARATOR, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
+import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, OWN_GUITAR, SEPARATOR, SIX_NAME, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
 import { flatScore } from '../ug';
 import { songsterrVideoPoints } from '../sources';
 import { measureLyricSync } from './lyricsAlign';
@@ -637,7 +637,7 @@ async function noteAttacks(ctx: Ctx, bars: number[], spb: number, grid: { beats:
         ? stem4File(ctx.id, 'drums')
         : /bass/i.test(p.instrument)
           ? stem4File(ctx.id, 'bass')
-          : SEPARATOR === 'htdemucs-rs-kimmega' && /guitar/i.test(`${p.instrument} ${p.name}`)
+          : OWN_GUITAR && /guitar/i.test(`${p.instrument} ${p.name}`)
             ? stem6File(ctx.id, 'guitar')
             : stem4File(ctx.id, 'other');
   const req: { index: number; stem: string; times: number[] }[] = [];
@@ -777,7 +777,7 @@ async function stemsStage(ctx: Ctx): Promise<StageReport> {
 async function stemShas(id: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const [dir, label, names] of [
-    [join(STEMS6, id), SEPARATOR === 'htdemucs-rs-kimmega' ? 'kimmega' : 'htdemucs_6s', ['vocals.flac', 'drums.flac', 'bass.flac', 'guitar.flac', 'piano.flac', 'other.flac', 'harmonic.flac']],
+    [join(STEMS6, id), SIX_NAME, ['vocals.flac', 'drums.flac', 'bass.flac', 'guitar.flac', 'piano.flac', 'other.flac', 'harmonic.flac']],
     ...(STEMS4 === STEMS6 ? [] : [[join(STEMS4, id), 'htdemucs', ['vocals', 'drums', 'bass', 'other'].map((s) => `${s}.${STEM4_EXT}`)] as const]),
   ] as const)
     for (const n of names) {
