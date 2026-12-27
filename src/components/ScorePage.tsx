@@ -312,6 +312,7 @@ function ScoreView({
   const rec = useRecording(recOn && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null, {
     muted: synthGuitar ? targetStem : null,
     stays: (hash) => viewHrefs.current.some((v) => samePage(v, hash)),
+    looking: prefs.sound === 'recording' && synced.state.kind === 'loading',
   });
 
   // While this part lines up (half a minute the first time), the tape stays a tape: on the bar

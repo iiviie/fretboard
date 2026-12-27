@@ -478,8 +478,9 @@ export const stopHeld = () => player.letGo();
  * recording; the stems file (through the mixer) takes over once a part is changed. `muted`: a part
  * the page plays itself (synth guitar), silenced in the speakers only, never in the saved mix.
  * `stays(hash)`: is the page being gone to another view of this song (then it plays on)?
+ * `looking`: whether this view has a recording isn't known yet (one playing on from the view before waits for it).
  */
-export function useRecording(src: string | null, stemsTrack: string | null = null, o: { muted?: Stem | null; stays?: (hash: string) => boolean } = {}) {
+export function useRecording(src: string | null, stemsTrack: string | null = null, o: { muted?: Stem | null; stays?: (hash: string) => boolean; looking?: boolean } = {}) {
   // `stemsTrack`: the mixer's track while the recording isn't playable yet (still lining up),
   // so the mixer can show its rows meanwhile instead of flipping to other ones and back.
   const trackId = trackIdOf(src) ?? stemsTrack;
@@ -509,6 +510,11 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
     player.open(trackId, src);
     return () => player.release(!!stays.current?.(location.hash));
   }, [src, trackId]);
+  // A view that plays no recording (a text tab) can't pause it either: what plays on from the view before stops.
+  const none = !src && !o.looking;
+  useEffect(() => {
+    if (none) stopHeld();
+  }, [none]);
   const mine = !!src && st.track === trackId;
   useEffect(() => {
     if (!mine) return;

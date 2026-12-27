@@ -257,6 +257,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const rec = useRecording(useRec && synced.track ? audioUrl(synced.track.id) : null, recRows && synced.track ? synced.track.id : null, {
     muted: synthGuitar ? 'guitar' : null,
     stays: (hash) => viewHrefs.current.some((v) => samePage(v, hash)),
+    looking: prefs.sound === 'recording' && synced.state.kind === 'loading',
   });
   /** The recording plays but nothing follows it (not lined up): the sheet is read by hand. */
   const free = useRec && !sync;
