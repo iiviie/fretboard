@@ -167,6 +167,8 @@
 }
 
 .vid-mine .row-main {
+  row-gap: 0;
+  align-content: center;
   min-height: 44px;
   align-items: center;
 }
@@ -325,6 +327,11 @@
   justify-content: space-between;
   gap: 18px;
   padding-top: 10px;
+}
+
+.vt-say .opts button {
+  height: 44px;
+  min-width: 44px;
 }
 
 .vt-trust {
@@ -501,11 +508,12 @@
   pointer-events: none;
 }
 
+/* A bracket round the stretch, not a tint: the numbers keep their own ground. */
 .vt-loop {
   position: absolute;
-  top: 0;
-  bottom: 18px;
-  background: var(--accent-soft);
+  top: 2px;
+  bottom: 20px;
+  border-top: 2px solid var(--accent);
 }
 
 /* The loop's ends: a line to see, a finger's width to pull. */
@@ -531,7 +539,6 @@
   bottom: 0;
   width: 2px;
   background: var(--accent);
-  opacity: 0.55;
 }
 
 /* ---------- waiting for it ---------- */
@@ -607,13 +614,16 @@
   line-height: 20px;
 }
 
-/* A phone: play, where we are and the loop on one line, what to choose from on the next. */
-@media (max-width: 760px), (max-height: 500px) {
+/* The app bar's own edges. */
+@media (max-width: 640px) {
   .page.vid {
     padding-left: max(16px, env(safe-area-inset-left));
     padding-right: max(16px, env(safe-area-inset-right));
   }
+}
 
+/* A phone: play, where we are and the loop on one line, what to choose from on the next. */
+@media (max-width: 760px), (max-height: 500px) {
   .vid .transport {
     flex-wrap: wrap;
     gap: 0 14px;
@@ -657,6 +667,31 @@
   .vid-mine {
     margin-top: 44px;
   }
+
+  /* Where it is goes under its name. */
+  .vid-mine .row {
+    grid-template-columns: minmax(0, 1fr) 52px;
+  }
+
+  .vid-mine .row-main {
+    grid-column: 1;
+    padding: 8px 0;
+  }
+
+  .vid-mine .row-note {
+    grid-area: 2 / 1;
+    margin-top: -8px;
+    padding-bottom: 10px;
+    text-align: left;
+  }
+
+  .vid-mine .row-note:empty {
+    display: none;
+  }
+
+  .vid-remove {
+    grid-area: 1 / 2;
+  }
 }
 
 /* A phone on its side: the video at the left, all the rest beside it, and the app's own bar gives up its room. */
@@ -669,7 +704,7 @@
     display: grid;
     grid-template: auto auto minmax(0, 1fr) auto / min(42%, calc(var(--ratio) * (100dvh - 24px))) minmax(0, 1fr);
     column-gap: 20px;
-    padding-top: max(4px, env(safe-area-inset-top));
+    padding: max(4px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
     padding-bottom: calc(4px + env(safe-area-inset-bottom));
     max-width: none;
   }
@@ -708,5 +743,14 @@
 
   .page.vid.playing > .vt-wait {
     padding-top: 8px;
+  }
+}
+
+/* A phone's app bar has room for one of the app's two pages: this one on its own pages (home has a
+   line for it, and search finds it), retune everywhere else. */
+@media (max-width: 480px) {
+  .nav-video:not(.on),
+  .nav-video.on + .link {
+    display: none;
   }
 }

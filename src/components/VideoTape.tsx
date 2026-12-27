@@ -125,7 +125,7 @@ function pieces(list: readonly Strike[], x: (t: number) => number): Piece[] {
 }
 
 /** Everything that slides. Drawn once for a tab and a size; never while it plays. */
-const Strip = memo(function Strip({ list, strings, beats, seconds, pace, gap }: { list: readonly Strike[]; strings: number; beats: readonly number[]; seconds: number; pace: number; gap: number }) {
+const Strip = memo(function Strip({ list, strings, seconds, pace, gap }: { list: readonly Strike[]; strings: number; seconds: number; pace: number; gap: number }) {
   const k: Look = useMemo(() => ({ x: (t) => Math.round(t * pace * 10) / 10, y: (s) => ABOVE + (strings - 1 - s) * gap, gap }), [strings, pace, gap]);
   const drawn = useMemo(() => pieces(list, k.x), [list, k]);
   const height = ABOVE + (strings - 1) * gap + BELOW;
@@ -135,9 +135,6 @@ const Strip = memo(function Strip({ list, strings, beats, seconds, pace, gap }: 
   return (
     <>
       <svg className="vt-seconds" width={Math.ceil(seconds * pace)} height={height}>
-        {beats.map((b, i) => (
-          <path key={i} className="vt-beat" d={`M${k.x(b)} ${k.y(strings - 1)}V${k.y(0)}`} />
-        ))}
         {marks.map((s) => (
           <text key={s} className="vt-second" x={k.x(s)} y={height - 6}>
             {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
@@ -158,6 +155,15 @@ const Strip = memo(function Strip({ list, strings, beats, seconds, pace, gap }: 
   );
 });
 
+/** The beats, when they're known: thin lines that slide under the playhead, so it's never crossed out. */
+const Beats = memo(function Beats({ beats, seconds, pace, top, height }: { beats: readonly number[]; seconds: number; pace: number; top: number; height: number }) {
+  return (
+    <svg width={Math.ceil(seconds * pace)} height={top + height}>
+      <path className="vt-beat" d={beats.map((b) => `M${Math.round(b * pace * 10) / 10} ${top}v${height}`).join('')} />
+    </svg>
+  );
+});
+
 export const VideoTape = forwardRef<
   VideoTapeHandle,
   {
@@ -175,6 +181,7 @@ export const VideoTape = forwardRef<
 >(function VideoTape({ list, tuning, beats, seconds, loop, onLoop, onSeek, onGrab, onDrop }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const under = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = box.current!;
@@ -214,7 +221,7 @@ export const VideoTape = forwardRef<
   };
   const moveTo = (t: number) => {
     at.current = t;
-    if (strip.current) strip.current.style.transform = `translate3d(${head - t * pace}px,0,0)`;
+    for (const el of [strip.current, under.current]) if (el) el.style.transform = `translate3d(${head - t * pace}px,0,0)`;
     light(t);
   };
   useImperativeHandle(ref, () => ({ moveTo }));
@@ -285,6 +292,11 @@ export const VideoTape = forwardRef<
         {tuning.map((_, s) => (
           <i key={s} className="vt-string" style={{ top: y(s) }} />
         ))}
+        {beats.length > 0 && (
+          <div className="vt-strip" ref={under}>
+            <Beats beats={beats} seconds={seconds} pace={pace} top={ABOVE} height={(strings - 1) * gap} />
+          </div>
+        )}
         <i className="vt-head" style={{ left: head, top: ABOVE - 14, height: (strings - 1) * gap + 28 }} />
         <div className="vt-strip" ref={strip} style={{ width: Math.ceil(seconds * pace) }}>
           {loop && (
@@ -293,7 +305,7 @@ export const VideoTape = forwardRef<
               {loop.to !== null && edge('to')}
             </div>
           )}
-          <Strip list={list} strings={strings} beats={beats} seconds={seconds} pace={pace} gap={gap} />
+          <Strip list={list} strings={strings} seconds={seconds} pace={pace} gap={gap} />
         </div>
         {/* What has been played, dimmed by one still veil rather than note by note. */}
         <i className="vt-past" style={{ width: head - 12 }} />

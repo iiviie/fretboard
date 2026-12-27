@@ -20,6 +20,9 @@ import { clock, Player } from './Player';
 import { useSwipe, useSwipeMode } from './swipe';
 import { VideoTape, type Loop, type VideoTapeHandle } from './VideoTape';
 
+/** 71.94 → "1:11.9": a loop is often shorter than a second or two. */
+const tenths = (s: number) => `${clock(s)}.${Math.floor((s % 1) * 10)}`;
+
 const RATES = [0.25, 0.5, 0.75, 1] as const;
 const NOTHING: readonly Strike[] = [];
 
@@ -242,7 +245,7 @@ export default function VideoTabPage({ id }: { id: string }) {
     const note = nearNote(t);
     if (!loop) return prefer({ loop: { from: Math.max(0, (note === Infinity ? t : note) - 0.05), to: null } });
     if (loop.to !== null) return prefer({ loop: null });
-    const end = note === Infinity ? t : note - 0.03;
+    const end = note === Infinity ? t : note - 0.05;
     if (end - loop.from < 0.3) return prefer({ loop: null });
     prefer({ loop: { from: loop.from, to: end } });
     go(loop.from);
@@ -291,7 +294,7 @@ export default function VideoTabPage({ id }: { id: string }) {
     [id, tab, job?.seconds, setFile],
   );
   const needsFile = file === null || unplayable;
-  const over = useFileDrop(needsFile && !!job, (f) => void takeFile(f));
+  const over = useFileDrop(needsFile && !!job && job.state !== 'failed', (f) => void takeFile(f));
   const input = useRef<HTMLInputElement>(null);
 
   if (error?.gone)
@@ -306,7 +309,7 @@ export default function VideoTabPage({ id }: { id: string }) {
       </div>
     );
 
-  const loopWords = !loop ? 'loop' : loop.to === null ? `loop ${clock(loop.from)} – here` : `loop ${clock(loop.from)}–${clock(loop.to)}`;
+  const loopWords = !loop ? 'loop' : `loop ${tenths(loop.from)}${loop.to === null ? ' – here' : `–${tenths(loop.to)}`}`;
   return (
     <div className={`page vid playing ${tab ? '' : 'waiting'} ${film ? '' : 'no-film'}`} ref={root} style={{ '--ratio': prefs.ratio } as React.CSSProperties}>
       <div className="vt-top">
@@ -343,7 +346,8 @@ export default function VideoTabPage({ id }: { id: string }) {
         </div>
       ) : (
         needsFile &&
-        job && (
+        job &&
+        job.state !== 'failed' && (
           <div className="vt-ask">
             <input
               ref={input}
