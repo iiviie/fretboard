@@ -24,7 +24,12 @@ ADD https://github.com/crosmos-labs/htdemucs-rs.git#71f70c2cfbbbc2cf28fce6822073
 WORKDIR /src
 RUN cargo build --release --locked --bin htdemucs-rs && mkdir /out && cp target/release/htdemucs-rs /out/ && rm -rf target
 
-# ---- its weights: Kim's Mel-Band RoFormer (vocals) and Mega 53 (the instruments), both MIT ----
+# ---- a few lines of C that close the runner's memory to the programs it starts ----
+FROM ${RUST} AS private
+COPY container/songs/private.c /src/
+RUN mkdir /out && gcc -O2 -Wall -Werror -shared -fPIC -o /out/private.node /src/private.c
+
+# ---- the separator's weights: Kim's Mel-Band RoFormer (vocals) and Mega 53 (the instruments), both MIT ----
 # From where the separator's README says, converted with its own tools in the environments it pins,
 # and checked before and after (the files' names go into the results, so they matter). One step, so the checkpoints and PyTorch stay in no layer.
 FROM ${DEBIAN} AS weights
@@ -123,20 +128,18 @@ COPY --from=weights /weights /opt/weights
 COPY --from=python /opt /opt
 COPY --from=ffmpeg /out/usr/local/bin/ /usr/local/bin/
 COPY --from=separator /out/ /usr/local/bin/
-# Node may be run but not read by the user of this image. That is what keeps the runner's token (in
-# its environment) from the other programs of the same user: the kernel closes such a process's
-# /proc/<pid>/environ and memory to them. The runner checks it at every start (server/cloud/box.ts).
-COPY --from=node --chmod=0711 /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
 # YouTube's player code runs in Node, without a file or network permission (yt-dlp's own rule).
 RUN ln -s /opt/ytdlp/bin/yt-dlp /usr/local/bin/yt-dlp && echo '--js-runtimes node' > /etc/yt-dlp.conf \
  && mkdir -p /work/songs /work/tmp && chown -R song:song /work
 WORKDIR /app
 COPY scripts/*.py scripts/requirements-*.txt scripts/
+COPY --from=private /out/ js/
 COPY --from=app /out/ js/
 # Work, caches and temporary files go to /work, the only place its user can write; all of it goes
 # with the container. One thread per library in Python: its work is one stage after another, and
 # idle threads that spin are billed too.
-ENV HOME=/work TMPDIR=/work/tmp FRETBOARD_BOX=1 \
+ENV HOME=/work TMPDIR=/work/tmp FRETBOARD_PRIVATE=/app/js/private.node \
     FRETBOARD_CACHE=/work/cache FRETBOARD_SONGS=/work/songs \
     FRETBOARD_BUNDLES=/app/js FRETBOARD_NODE=/usr/local/bin/node FRETBOARD_PYTHON=/opt/audio/bin/python \
     FRETBOARD_SEPARATOR=kimmega FRETBOARD_HTDEMUCS_RS=/usr/local/bin/htdemucs-rs FRETBOARD_HTDEMUCS_WEIGHTS=/opt/weights \

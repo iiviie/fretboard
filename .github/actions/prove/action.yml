@@ -30,7 +30,7 @@ runs:
         npm ci --no-audit --no-fund --silent
         npx tsc -p container/songs/test
         lscpu | grep -E 'Model name|^CPU\(s\)|Thread|L3' | tee -a "$GITHUB_STEP_SUMMARY"
-        cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
+        cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list /proc/sys/fs/suid_dumpable
         mkdir -p song tls
         if [ "$BARS" != 0 ]; then python3 -m venv /tmp/py && /tmp/py/bin/pip install -q numpy==2.4.6 && /tmp/py/bin/python container/songs/test/song.py song --bars "$BARS"; fi
         # A certificate for the stand-ins' names, from a maker only this run knows.

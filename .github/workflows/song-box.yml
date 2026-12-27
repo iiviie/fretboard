@@ -29,6 +29,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+
 concurrency:
   group: song-box-${{ github.ref }}
   cancel-in-progress: true
@@ -63,9 +66,7 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint /bin/sh fretboard-songs -ec '
             id; node --version; yt-dlp --version; ffmpeg -version | head -1; htdemucs-rs --help >/dev/null 2>&1 || htdemucs-rs 2>&1 | head -3
-            echo "{\"kind\":\"versions\"}" | $FRETBOARD_PYTHON scripts/probe.py
-            ls -l /usr/local/bin/node
-            ! cat /usr/local/bin/node >/dev/null 2>&1'
+            echo "{\"kind\":\"versions\"}" | $FRETBOARD_PYTHON scripts/probe.py'
       - name: Every kind of file an upload may be
         timeout-minutes: 5
         run: |

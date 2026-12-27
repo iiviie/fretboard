@@ -11,7 +11,7 @@ import { CACHE, stemStatus } from '../audio';
 import { SONGS } from '../pipeline/song';
 import { readCatalog } from '../songs/catalog';
 import { plainError } from '../songs/common';
-import { EXIT, oneJob, readableByTools } from './box';
+import { closeToOthers, EXIT, oneJob, readableByTools } from './box';
 import { clientFromEnv, loadConfig } from './client';
 import { loop } from './runner';
 import { mediaOf, publish, type Published } from './publish';
@@ -89,10 +89,13 @@ export async function main(argv: string[]): Promise<void> {
   const token = process.env.FRETBOARD_RUNNER_TOKEN;
   delete process.env.FRETBOARD_RUNNER_TOKEN;
   if (cmd === 'once') {
-    if (process.env.FRETBOARD_BOX && token && readableByTools(token)) {
-      log('not starting: the programs that open strangers’ files could read the runner’s token here');
-      process.exitCode = EXIT.error;
-      return;
+    if (process.env.FRETBOARD_PRIVATE) {
+      closeToOthers(process.env.FRETBOARD_PRIVATE);
+      if (token && readableByTools(token)) {
+        log('not starting: the programs that open strangers’ files could read the runner’s token here');
+        process.exitCode = EXIT.error;
+        return;
+      }
     }
     log(`runner: ${client.base}, one job`);
     process.exitCode = await oneJob(client, log);

@@ -7,13 +7,14 @@
  *   not counted as a try. A result that is already online is only reported as finished.
  * - A time limit (FRETBOARD_JOB_MINUTES) and a memory limit (FRETBOARD_JOB_MEMORY_MB): the work is
  *   stopped and the job failed in plain words, since another try would end the same way.
- * - In the container (FRETBOARD_BOX) it first makes sure that the programs it starts can't read the
- *   runner's token out of this process, and doesn't start otherwise.
+ * - In the container (FRETBOARD_PRIVATE) it first closes its own environment and memory, where the
+ *   runner's token is, to the programs it starts, makes sure of it, and doesn't start otherwise.
  *
  * The last line it logs is `@@usage {…}`: what the job took (./meter.ts).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { stopSplit } from '../audio';
 import { toolEnv } from '../proc';
 import { failJob, killWorker, STAGES, type Job } from '../songs/jobs';
@@ -183,10 +184,15 @@ async function stopFor(client: RunnerClient, job: ClaimedJob, why: 'time' | 'mem
 }
 
 /**
- * Can a program this process starts read `secret` out of its environment (/proc/<pid>/environ keeps
- * what a process was started with, whatever it deletes later)? The container's Node is a file the
- * user may run but not read, which makes the kernel close those pages; this checks that it did.
+ * Closes this process to every other program of the same user (container/songs/private.c). They get
+ * no token in their environment (server/proc.ts), but /proc/<pid>/environ keeps what a process was
+ * started with, whatever it deletes later, and a program that opens a stranger's file could look.
  */
+export function closeToOthers(addon: string) {
+  createRequire(import.meta.url)(addon);
+}
+
+/** Can a program this process starts read `secret` out of its environment? Asked of a real one. */
 export function readableByTools(secret: string, pid = process.pid): boolean {
   if (process.platform !== 'linux') return false;
   try {
