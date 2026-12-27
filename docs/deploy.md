@@ -153,6 +153,7 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   `multiSrc` (absolute) when ready. Ready when `tracks.multi_key` is set; else the latest stems
   job: queued → running 0, running → its view's `progress`, failed → error with its view's `error`.
   `POST /api/stems/:track` → queues a stems job (once; a failed one again), answers the status;
+  429 after 5 splits asked for by one session in a day, or 2 of this track that failed in one;
   404 for a track not in `tracks`; the queue cap applies.
 - `GET /api/audio/:track[/multi]` → 302 to the media URL (compatibility; any query is ignored).
 - `/api/search`, `/api/tab`, `/api/flat`, `/api/songsterr`, `/api/songsterr/search`, `/api/youtube`
@@ -207,7 +208,7 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   and doesn't start on an older site (which answers 404), nor on one whose database lacks a migration
   (503, in words). Raise `RUNNER_API` in worker/runner.ts and server/cloud/client.ts together when a
   runner needs something new.
-- `POST /api/runner/claim[?kinds=request,stems,video]` (without `kinds`: songs only, `request` and `stems`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
+- `POST /api/runner/claim[?kinds=request,stems,video][&run=<name>]` (without `kinds`: songs only, `request` and `stems`; `run`: the container that asks, kept in `jobs.run`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
   One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
   lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
   claimed a 4th time (give-backs aside, below) is failed instead (`it was tried three times and
@@ -442,18 +443,25 @@ once no personal machine runs the queue. (The container can reach all of the Int
 
 `fretboard-songs` is a Worker with no address, on the site's database. Every minute it looks for a song's job nobody
 works on, new or left by a container that died (its lease ran out), and wakes a Durable Object for each, up to
-`SONG_BOXES`. The object starts one container for one job, looks at it once a minute, and when it ends puts what it cost in the table
+`SONG_BOXES`, passing over those that are at work or rest. The object starts one container for one job, looks at it once a minute, and when it ends puts what it cost in the table
 `usage` under `songs:<month>` and starts the next if there is one. A song asked for waits up to a minute for its container.
+Each start has a name (`FRETBOARD_RUN`), which its claim leaves on the job (`jobs.run`): that is how the object knows whether it got to one.
 
-- **One that dies at work** costs its job one of three tries; the object rests a minute. **One that can't begin** (a broken image, no
-  token) rests 1, 2, 4 … 60 minutes, so it can't run up a bill. **One that hangs** is stopped: over its time limit by 10 minutes, or
+- **One that dies at work** costs its job one of three tries; the object rests a minute. **One that never gets to a job** (a broken image, no
+  token, a site it can't reach), however long it took over that, is followed by a rest of 1, 2, 4 … 60 minutes, so it can't run up a bill;
+  another image, or the token once it is set, is tried at once. **One that hangs** is stopped: over its time limit by 10 minutes, or
   no word for a whole lease and 10 minutes more. Should the object itself vanish, Cloudflare stops the container after 5 minutes.
+- **When the database takes no writes**, the object keeps what its container cost and writes it later; it starts nothing until it has.
 - **Vars** (wrangler.songs.jsonc): `MAKE_SONGS` (the switch), `SONG_BUDGET_USD` (50), `SONG_BOXES` (3 at once: about
   185 songs of 4 minutes in a day at the slow end of the prices below, 330 at the fast), `SONG_VCPU` / `SONG_MEM_MIB` / `SONG_DISK_MB` (4 / 4096 / 8000),
   `SONG_THREADS` (2), `SONG_MAX_MIN` (180).
 - **The budget is a brake, and it fails songs.** Once the month's containers have cost it, counted with nothing taken off for what the plan
   includes, every song that waits is failed with "that's all the songs that can be made this month"; that includes songs the Mac would have
   taken. $50 is 730 to 1,330 songs of 4 minutes. **For 2,000 or 3,000 a month raise it** to the table below.
+- **It is spent by the day:** a tenth of it may be gone on the 1st and a thirtieth more each day after, so that a few busy days, or
+  somebody's mischief, can't end song-making until the next month. What waits beyond that isn't failed: it goes on the next day, or on the Mac.
+- **It is for a calendar month (UTC); Cloudflare's invoice runs from the day the plan was taken.** One invoice can hold the end of one
+  budget and the start of the next. Set a budget alert in Cloudflare's billing page too: it only sends mail, but it counts everything.
 - **To stop it:** `MAKE_SONGS` to `off` and deploy again. What waits stays in the queue, for the Mac or for later.
 
 ### Switching it on

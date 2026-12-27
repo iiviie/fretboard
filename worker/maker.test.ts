@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newJob } from '../server/songs/jobState';
 import { usdFull } from './budget';
 import { LEASE_MS } from './jobs';
-import maker, { SongMaker, songLine, SONGS_FULL, wakeMakers, type MakerEnv } from './maker';
+import maker, { budgetShare, freeSongs, SongMaker, SONGS_FULL, wakeMakers, type MakerEnv } from './maker';
 import { call, fakeObject, RUNNER, settle, testEnv, type TestEnv } from './testkit';
 
 const MIN = 60_000;
@@ -37,7 +37,8 @@ function world(over: Partial<MakerEnv> = {}, make = () => fakeObject(false, { so
       for (const o of objects.values())
         if (o.at.alarm !== null && o.at.alarm <= now) {
           o.at.alarm = null;
-          await o.maker.alarm();
+          // (One that throws is Cloudflare's to ring again; the cron comes by anyway.)
+          await o.maker.alarm().catch(() => {});
         }
       const later: Promise<unknown>[] = [];
       await maker.scheduled({ cron: '* * * * *' } as ScheduledController, env, { waitUntil: (p: Promise<unknown>) => void later.push(p) } as ExecutionContext);
@@ -45,8 +46,13 @@ function world(over: Partial<MakerEnv> = {}, make = () => fakeObject(false, { so
       await settle();
     }
   };
+  /** The next job, claimed as an object's container does (its last start's), or by a runner started by hand. */
+  const claim = async (o?: { starts: { env: { FRETBOARD_RUN: string } }[] }) =>
+    (await call(site, 'POST', `/api/runner/claim${o ? `?run=${o.starts.at(-1)!.env.FRETBOARD_RUN}` : ''}`, { runner: true })).body?.job as { id: string; attempts: number; target: string } | undefined;
+  /** What a runner at work does: its lease, renewed. */
+  const alive = (j: { id: string }) => site.DB.raw.prepare('UPDATE jobs SET lease_until = ? WHERE id = ?').run(now + LEASE_MS, j.id);
   const starts = () => [...objects.values()].reduce((n, o) => n + o.starts.length, 0);
-  return { site, env, objects, minute, starts };
+  return { site, env, objects, minute, starts, claim, alive };
 }
 
 let asked = 0;
@@ -57,7 +63,6 @@ async function ask(site: TestEnv, title = `Song ${asked}`): Promise<string> {
   expect(r.status).toBe(202);
   return r.body.job.id;
 }
-const claim = async (site: TestEnv) => (await call(site, 'POST', '/api/runner/claim', { runner: true })).body?.job as { id: string; attempts: number; target: string } | undefined;
 const report = (site: TestEnv, j: { id: string; attempts: number }, what: string, body: object = {}) => call(site, 'POST', `/api/runner/jobs/${j.id}/${what}`, { runner: true, body: { attempts: j.attempts, ...body } });
 const finish = (site: TestEnv, j: { id: string; attempts: number }) => report(site, j, 'finish', { state: 'done', view: { state: 'done' } });
 const exit = (code: number) => Object.assign(new Error(`exit ${code}`), { exitCode: code });
@@ -65,7 +70,7 @@ const row = (env: MakerEnv, id: string) => (env as unknown as TestEnv).DB.raw.pr
 
 describe('starting a container for a song', () => {
   it('a song asked for starts one within the minute, with its size, the site’s address and the runner’s token', async () => {
-    const { site, objects, minute } = world({ SONG_VCPU: '4', SONG_MEM_MIB: '4096', SONG_DISK_MB: '8000', SONG_THREADS: '2', SONG_MAX_MIN: '180' });
+    const { site, objects, minute, claim } = world({ SONG_VCPU: '4', SONG_MEM_MIB: '4096', SONG_DISK_MB: '8000', SONG_THREADS: '2', SONG_MAX_MIN: '180' });
     await minute();
     expect(objects.size).toBe(0);
     await ask(site);
@@ -76,12 +81,12 @@ describe('starting a container for a song', () => {
         image: 'registry/fretboard-songs@sha256:1',
         instance: { vcpu: 4, memoryMib: 4096, diskMb: 8000 },
         enableInternet: true,
-        env: { FRETBOARD_API: 'https://app.example', FRETBOARD_RUNNER_TOKEN: RUNNER, FRETBOARD_HTDEMUCS_THREADS: '2', FRETBOARD_JOB_MINUTES: '180' },
+        env: { FRETBOARD_API: 'https://app.example', FRETBOARD_RUNNER_TOKEN: RUNNER, FRETBOARD_RUN: expect.stringMatching(/^[\w-]{36}$/), FRETBOARD_HTDEMUCS_THREADS: '2', FRETBOARD_JOB_MINUTES: '180' },
       },
     ]);
     // While it starts, and while it works: no other for the same job.
     await minute();
-    await claim(site);
+    await claim(objects.get('maker-0')!);
     await minute(3);
     expect(objects.size).toBe(1);
     expect(objects.get('maker-0')!.starts).toHaveLength(1);
@@ -93,7 +98,7 @@ describe('starting a container for a song', () => {
     const again = newJob('request', { id: 'a-x', artist: 'A', title: 'X' }, undefined, 1, 'aaaaaaaaaaaaaaaa');
     for (const id of ['aaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbb']) site.DB.raw.prepare(`INSERT INTO jobs (id, kind, target, state, view, created_at, attempts) VALUES (?, 'request', 'a-x', 'queued', ?, 1, 0)`).run(id, JSON.stringify(again));
     site.DB.raw.prepare(`INSERT INTO jobs (id, kind, target, state, view, created_at, attempts) VALUES ('cccccccccccccccc', 'video', 'v', 'queued', '{}', 1, 0)`).run();
-    expect(await songLine(env, now)).toEqual({ free: 3, running: 0 });
+    expect(await freeSongs(env, now)).toBe(3);
     expect(await wakeMakers({ ...env, MAKE_SONGS: undefined })).toBe(0);
     for (let i = 0; i < 3; i++) await ask(site);
     await minute();
@@ -103,27 +108,27 @@ describe('starting a container for a song', () => {
   });
 
   it('a claim and the line agree about what is free', async () => {
-    const { site, env } = world();
+    const { site, env, claim } = world();
     for (let i = 0; i < 3; i++) await ask(site);
     for (let free = 3; free > 0; free--) {
-      expect(await songLine(env, now)).toEqual({ free, running: 3 - free });
-      expect(await claim(site)).toBeTruthy();
+      expect(await freeSongs(env, now)).toBe(free);
+      expect(await claim()).toBeTruthy();
     }
-    expect(await songLine(env, now)).toEqual({ free: 0, running: 3 });
-    expect(await claim(site)).toBeUndefined();
+    expect(await freeSongs(env, now)).toBe(0);
+    expect(await claim()).toBeUndefined();
     now += LEASE_MS + 1;
-    expect((await songLine(env, now)).free).toBe(3);
+    expect(await freeSongs(env, now)).toBe(3);
   });
 });
 
 describe('when it ends', () => {
   it('done: its time is charged, and the next song starts at once', async () => {
-    const { site, env, objects, minute } = world({ SONG_BOXES: '1' });
+    const { site, objects, minute, claim } = world({ SONG_BOXES: '1' });
     await ask(site);
     await ask(site);
     await minute();
     const o = objects.get('maker-0')!;
-    const j = (await claim(site))!;
+    const j = (await claim(o))!;
     now += 10 * MIN;
     await report(site, j, 'progress', { view: { state: 'running' } }).catch(() => {});
     site.DB.raw.prepare('UPDATE jobs SET lease_until = ? WHERE id = ?').run(now + LEASE_MS, j.id);
@@ -141,10 +146,10 @@ describe('when it ends', () => {
   });
 
   it('killed in the middle: the next one starts once the job’s lease has run out, and finishes it', async () => {
-    const { site, env, objects, minute, starts } = world();
+    const { site, env, objects, minute, starts, claim } = world({ SONG_BOXES: '1' });
     const id = await ask(site);
     await minute();
-    expect(await claim(site)).toMatchObject({ id, attempts: 1 });
+    expect(await claim(objects.get('maker-0'))).toMatchObject({ id, attempts: 1 });
     await minute(5);
     await objects.get('maker-0')!.exit(exit(137));
     // Its lease still runs: nobody could claim the job, so nothing starts for it.
@@ -152,7 +157,7 @@ describe('when it ends', () => {
     expect(starts()).toBe(1);
     await minute(2);
     expect(starts()).toBe(2);
-    const second = (await claim(site))!;
+    const second = (await claim(objects.get('maker-0')))!;
     expect(second).toMatchObject({ id, attempts: 2 });
     await finish(site, second);
     await objects.get('maker-0')!.exit();
@@ -162,7 +167,7 @@ describe('when it ends', () => {
   });
 
   it('dying on the same song every time: three tries, a minute’s rest, and the others’ songs go on', async () => {
-    const { site, env, objects, minute } = world({ SONG_BOXES: '1' });
+    const { site, env, objects, minute, claim } = world({ SONG_BOXES: '1' });
     const bad = await ask(site);
     const good = await ask(site);
     let done = 0;
@@ -171,8 +176,8 @@ describe('when it ends', () => {
       await minute();
       const o = objects.get('maker-0')!;
       if (!o.box.running) continue;
-      const j = await claim(site);
-      now += 3 * MIN;
+      const j = await claim(o);
+      now += 20_000;
       if (j?.id === bad) {
         died++;
         await o.exit(exit(137));
@@ -186,7 +191,7 @@ describe('when it ends', () => {
   });
 
   it('one that can’t even begin: longer and longer rests, never a loop; one that works clears them', async () => {
-    const { site, objects, minute } = world({ SONG_BOXES: '1' });
+    const { site, objects, minute, claim } = world({ SONG_BOXES: '1' });
     await ask(site);
     await minute();
     const o = objects.get('maker-0')!;
@@ -198,7 +203,7 @@ describe('when it ends', () => {
       waits.push((now - t) / MIN);
     }
     expect(waits).toEqual([1, 2, 4, 8, 16, 32, 60, 60]);
-    await finish(site, (await claim(site))!);
+    await finish(site, (await claim(o))!);
     await o.exit();
     expect(o.kept.get('fails')).toBe(0);
   });
@@ -219,11 +224,11 @@ describe('when it ends', () => {
   });
 
   it('while nobody watched: found by the next look, paid up to when it was last seen', async () => {
-    const { site, env, objects, minute } = world({ SONG_BOXES: '1' });
+    const { site, env, objects, minute, claim } = world({ SONG_BOXES: '1' });
     await ask(site);
     await minute();
     const o = objects.get('maker-0')!;
-    await claim(site);
+    await claim(o);
     await minute(3);
     // The object and its watcher are gone, and so is the container; two hours later it comes back.
     o.box.running = false;
@@ -233,9 +238,114 @@ describe('when it ends', () => {
   });
 });
 
+describe('when the database takes no writes', () => {
+  /** D1 whose writes to `usage` fail while told so; the rest goes on. */
+  function refusing(env: MakerEnv) {
+    const how = { down: true };
+    const db = env.DB;
+    env.DB = {
+      prepare: (sql: string) => {
+        if (how.down && /INSERT INTO usage/.test(sql)) throw new Error('D1_ERROR: storage operation exceeded timeout');
+        return db.prepare(sql);
+      },
+      batch: (s: D1PreparedStatement[]) => db.batch(s),
+    } as D1Database;
+    return how;
+  }
+
+  it('what a run cost is kept, and counted once they go through; until then nothing starts', async () => {
+    const { site, env, objects, minute, starts, claim } = world({ SONG_BOXES: '1' });
+    await ask(site);
+    await minute();
+    const o = objects.get('maker-0')!;
+    const j = (await claim(o))!;
+    now += 9 * MIN;
+    await finish(site, j);
+    await ask(site);
+    const how = refusing(env);
+    await o.exit();
+    await minute(3);
+    expect(starts()).toBe(1);
+    how.down = false;
+    await minute();
+    expect(starts()).toBe(2);
+    expect(site.DB.raw.prepare('SELECT gb_sec, jobs FROM usage').all().map((x) => ({ ...x }))).toEqual([{ gb_sec: expect.closeTo(9 * 60 * 4, 0), jobs: 1 }]);
+    await minute(2);
+    expect(site.DB.raw.prepare('SELECT jobs FROM usage').get()).toEqual({ jobs: 1 });
+  });
+
+  it('one that can’t begin has its growing rest all the same', async () => {
+    const { site, env, objects, minute, starts } = world({ SONG_BOXES: '1' });
+    refusing(env);
+    await ask(site);
+    for (let i = 0; i < 60; i++) {
+      await minute();
+      const o = objects.get('maker-0')!;
+      if (o.box.running) await o.exit(exit(1));
+    }
+    expect(starts()).toBe(1);
+    expect(objects.get('maker-0')!.kept.get('fails')).toBe(1);
+  });
+});
+
 describe('one that hangs, and a month that is full', () => {
+  it('one that never gets to a job is a failure however long it took, also while others work', async () => {
+    for (const others of [false, true]) {
+      const { site, minute, starts, claim, alive } = world({ SONG_BOXES: '1' });
+      await ask(site);
+      // On another machine, for hours.
+      const j = others ? (await claim())! : null;
+      if (j) await ask(site);
+      const at: number[] = [];
+      for (let i = 0; i < 240; i++) {
+        await minute();
+        if (j) alive(j);
+        if (starts() > at.length) at.push(i);
+      }
+      // Stopped after 21 minutes each time, then 1, 2, 4 … minutes of rest.
+      expect(at.slice(1).map((t, i) => t - at[i])).toEqual([22, 23, 25, 29, 37, 53]);
+    }
+  });
+
+  it('a song goes to the next object when the first is at work, hangs or rests', async () => {
+    const { site, objects, minute, claim, alive } = world({ SONG_BOXES: '3' });
+    await ask(site);
+    await ask(site);
+    await minute();
+    await claim(objects.get('maker-0'));
+    const b = (await claim(objects.get('maker-1')))!;
+    expect(objects.size).toBe(2);
+    // The first says nothing any more: its song is free again after its lease.
+    for (let i = 0; i < 12; i++) {
+      await minute();
+      alive(b);
+    }
+    expect([...objects.keys()]).toContain('maker-2');
+    expect(objects.get('maker-2')!.box.running).toBe(true);
+    expect(await claim(objects.get('maker-2'))).toMatchObject({ attempts: 2 });
+  });
+
+  it('a rest doesn’t outlive what it was for: the token set, or another image, is tried at once', async () => {
+    const { site, env, objects, minute, starts } = world({ SONG_BOXES: '1', RUNNER_TOKEN: undefined });
+    await ask(site);
+    await minute(300);
+    const o = objects.get('maker-0')!;
+    expect(o.kept.get('fails')).toBeGreaterThan(6);
+    // Right after a failure, with an hour's rest ahead.
+    while ((o.kept.get('restUntil') as number) - now < 59 * MIN) await minute();
+    env.RUNNER_TOKEN = RUNNER;
+    await minute();
+    expect(starts()).toBe(1);
+    await o.exit(exit(1));
+    expect(o.kept.get('fails')).toBe(1);
+    o.box.images.songs = 'registry/fretboard-songs@sha256:2';
+    now -= MIN - 1;
+    await minute();
+    expect(starts()).toBe(2);
+  });
+
   it('stopped after the longest a job may take, or when no job hears from it for a whole lease', async () => {
-    const { site, objects, minute, starts } = world({ SONG_BOXES: '1', SONG_MAX_MIN: '60' });
+    const { site, objects, minute, starts, claim, alive } = world({ SONG_BOXES: '1', SONG_MAX_MIN: '60' });
     await ask(site);
     await minute();
     // It never claims.
@@ -246,10 +356,10 @@ describe('one that hangs, and a month that is full', () => {
     await minute(2);
     expect(starts()).toBe(2);
     // It claims, and keeps saying it is busy.
-    const j = (await claim(site))!;
+    const j = (await claim(objects.get('maker-0')))!;
     for (let i = 0; i < 65; i++) {
       await minute();
-      site.DB.raw.prepare('UPDATE jobs SET lease_until = ? WHERE id = ?').run(now + LEASE_MS, j.id);
+      alive(j);
     }
     expect(objects.get('maker-0')!.box.running).toBe(true);
     await minute(8);
@@ -267,6 +377,19 @@ describe('one that hangs, and a month that is full', () => {
     // A new month, a new budget.
     now = Date.UTC(2027, 0, 1, 0, 1);
     await ask(site);
+    await minute();
+    expect(starts()).toBe(1);
+  });
+
+  it('a few days can’t spend the month: what waits then goes on the next day, and isn’t failed', async () => {
+    expect([1, 2, 15, 28, 29, 31].map((d) => +budgetShare(Date.UTC(2026, 11, d)).toFixed(3))).toEqual([0.097, 0.129, 0.548, 0.968, 1, 1]);
+    const { site, env, minute, starts } = world({ SONG_BUDGET_USD: '31' });
+    // Twelve dollars of thirty-one may be gone on the 10th.
+    site.DB.raw.prepare('INSERT INTO usage (month, cpu_sec) VALUES (?, ?)').run('songs:2026-12', 12.01 / 0.00002);
+    const id = await ask(site);
+    await minute(5);
+    expect([starts(), row(env, id).state]).toEqual([0, 'queued']);
+    now = Date.UTC(2026, 11, 11, 0, 1);
     await minute();
     expect(starts()).toBe(1);
   });

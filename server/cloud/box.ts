@@ -123,7 +123,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     let job: ClaimedJob | null;
     try {
       await client.checkVersion();
-      job = await client.claim();
+      job = await client.claim(process.env.FRETBOARD_RUN);
     } catch (e) {
       log(`couldn’t claim a job: ${e instanceof Error ? e.message : String(e)}`);
       return EXIT.error;

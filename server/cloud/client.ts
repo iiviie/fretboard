@@ -241,9 +241,9 @@ export class RunnerClient {
     if (typeof api !== 'number' || api < RUNNER_API) throw new RunnerApiError(426, `${this.base} runs an older version than this runner (${String(api)}, not ${RUNNER_API}) · deploy it first (npm run cf:migrate, then npm run cf:deploy)`);
   }
 
-  /** The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none. */
-  async claim(): Promise<ClaimedJob | null> {
-    const res = await this.json('POST', '/api/runner/claim');
+  /** The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none. `run`: the name a container was started with. */
+  async claim(run?: string): Promise<ClaimedJob | null> {
+    const res = await this.json('POST', `/api/runner/claim${run ? `?run=${encodeURIComponent(run)}` : ''}`);
     if (res.status === 204) return null;
     const j = (await res.json()) as { job?: ClaimedJob | null };
     return j.job ?? null;

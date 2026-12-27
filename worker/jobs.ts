@@ -153,13 +153,13 @@ export function checksOf(all: Job[], songId: string) {
  * runners can't both get it): running, lease now + 10 min, one more attempt. A job whose song
  * another runner is working on waits: two at once would put one's recording under the other's times.
  * A video whose reader left it stands behind those that already waited then: one that breaks readers
- * mustn't hold up the rest.
+ * mustn't hold up the rest. `run`: the container that asks (worker/maker.ts), if one does.
  */
-export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG_KINDS): Promise<JobRow | null> {
+export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG_KINDS, run: string | null = null): Promise<JobRow | null> {
   const free = `kind IN (${kinds.map((k) => `'${k}'`).join(', ')}) AND (state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
   const row = await db
     .prepare(
-      `UPDATE jobs SET state = 'running', started_at = ?1, lease_until = ?2, attempts = attempts + 1,
+      `UPDATE jobs SET state = 'running', started_at = ?1, lease_until = ?2, attempts = attempts + 1, run = ?3,
          view = CASE kind
            WHEN 'request' THEN json_set(view, '$.state', 'running', '$.startedAt', ?1, '$.text', 'starting')
            WHEN 'video' THEN json_object('progress', 0, 'text', 'starting')
@@ -169,7 +169,7 @@ export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG
                    ORDER BY CASE WHEN kind = 'video' AND state = 'running' THEN lease_until ELSE created_at END, id LIMIT 1) AND ${free}
        RETURNING ${COLS}`,
     )
-    .bind(now, now + LEASE_MS)
+    .bind(now, now + LEASE_MS, run)
     .first<JobRow>();
   return row ?? null;
 }
@@ -226,9 +226,9 @@ export type GiveUp = (row: JobRow, view: string) => Promise<unknown>;
  * it may be (not counting give-backs) is failed with plain words instead, and the next is claimed.
  * `giveUp`: how a job ends that has more to end than its row (a video's file goes too).
  */
-export async function claim(db: D1Database, now = Date.now(), kinds: Kind[] = SONG_KINDS, giveUp: GiveUp = (row, view) => endJob(db, row.id, 'failed', view, now, row.attempts)): Promise<JobRow | null> {
+export async function claim(db: D1Database, now = Date.now(), kinds: Kind[] = SONG_KINDS, giveUp: GiveUp = (row, view) => endJob(db, row.id, 'failed', view, now, row.attempts), run: string | null = null): Promise<JobRow | null> {
   for (let i = 0; i < 20; i++) {
-    const row = await claimOne(db, now, kinds);
+    const row = await claimOne(db, now, kinds, run);
     if (!row) return null;
     if (row.attempts - Math.min(row.released ?? 0, MAX_RELEASES) <= attemptsOf(row.kind)) return row;
     await giveUp(row, failedView(row, now, gaveUpWords(row.kind)));

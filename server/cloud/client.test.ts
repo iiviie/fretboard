@@ -49,6 +49,10 @@ describe('RunnerClient', () => {
     expect(await client.claim()).toBeNull();
     expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/claim', method: 'POST' });
     expect(calls[0].headers.authorization).toBe('Bearer secret');
+    // A container says which start it is (worker/maker.ts).
+    const named = fake([new Response(null, { status: 204 })]);
+    await named.client.claim('run-1');
+    expect(named.calls[0].url).toBe('https://api.test/api/runner/claim?run=run-1');
   });
 
   it('retries network errors and 5xx with growing waits', async () => {

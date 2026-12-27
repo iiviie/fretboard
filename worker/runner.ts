@@ -80,12 +80,18 @@ function kindsOf(raw: string | null): Kind[] {
   return kinds as Kind[];
 }
 
-async function claimRoute(env: Env, by: Runner, kindsQ: string | null, now: number): Promise<Response> {
+async function claimRoute(env: Env, by: Runner, q: URLSearchParams, now: number): Promise<Response> {
   const none = new Response(null, { status: 204 });
   // A container reads videos and nothing else, whatever it asks for.
   if (by.reader !== null && !(await mayRead(env, by, now))) return none;
-  const row = await claim(env.DB, now, by.reader === null ? kindsOf(kindsQ) : ['video'], async (r, view) =>
-    r.kind === 'video' ? giveUpVideo(env, now)(r, view) : endJob(env.DB, r.id, 'failed', view, now, r.attempts),
+  const run = q.get('run');
+  if (run !== null && !/^[\w-]{1,64}$/.test(run)) return error(400, 'run is the name a container was given');
+  const row = await claim(
+    env.DB,
+    now,
+    by.reader === null ? kindsOf(q.get('kinds')) : ['video'],
+    async (r, view) => (r.kind === 'video' ? giveUpVideo(env, now)(r, view) : endJob(env.DB, r.id, 'failed', view, now, r.attempts)),
+    run,
   );
   if (!row) return none;
   if (row.kind === 'video') await env.DB.prepare('UPDATE videos SET reader = ? WHERE job = ?').bind(by.reader, row.id).run();
@@ -105,14 +111,14 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
   if (path === '/api/runner/version' && m === 'GET') {
     // And the database: a Worker deployed before its migration would fail in the middle of a job.
     try {
-      await env.DB.batch(['SELECT released FROM jobs LIMIT 1', 'SELECT song_id FROM recipes LIMIT 1'].map((q) => env.DB.prepare(q)));
+      await env.DB.batch(['SELECT released, run FROM jobs LIMIT 1', 'SELECT song_id FROM recipes LIMIT 1'].map((q) => env.DB.prepare(q)));
     } catch {
       return error(503, 'the database is older than the site · npm run cf:migrate');
     }
     return json({ api: RUNNER_API });
   }
 
-  if (path === '/api/runner/claim' && m === 'POST') return claimRoute(env, by, new URL(req.url).searchParams.get('kinds'), now);
+  if (path === '/api/runner/claim' && m === 'POST') return claimRoute(env, by, new URL(req.url).searchParams, now);
 
   const jm = /^\/api\/runner\/jobs\/([0-9a-f]{16})\/(progress|finish|release)$/.exec(path);
   if (jm && m === 'POST') {
