@@ -4620,12 +4620,19 @@ button.step-val {
     column-gap: 10px;
   }
 
-  .rt-strings {
-    --rt-col: 48px;
+  /* The strings take the whole width: six columns that always fit, and arrows as wide as they can be. */
+  .rt-row > .rt-strings {
+    --rt-col: calc((100vw - 32px) / 6);
+    grid-column: 1 / -1;
+  }
+
+  .rt-row .rt-mini {
+    width: var(--rt-col);
   }
 
   .rt-mini .step {
-    width: 14px;
+    flex: 1;
+    width: auto;
   }
 
   .rt-mini .step-val {
@@ -4634,6 +4641,16 @@ button.step-val {
 
   .rt-key {
     display: none;
+  }
+
+  /* Closer together; a longer word at the row's end goes under it, never over the others. */
+  .rt-play {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+
+  .rt-play > * {
+    flex: none;
   }
 
   /* What went wrong (or "clipping") has a line of its own under the record row, its room always kept. */
@@ -4647,6 +4664,29 @@ button.step-val {
     flex: 1 1 100%;
     min-height: 18px;
     overflow: visible;
+  }
+}
+
+/* A take and its heading are always in sight: a window too short for them scrolls the page. */
+.page.retune > .rt-takes {
+  min-height: 56px;
+}
+
+/* (Each take says its own length.) */
+@media (max-width: 380px) {
+  .rt-total {
+    display: none;
+  }
+}
+
+/* A phone: the page scrolls, and all of the takes are on it (a list with a line's height can't be scrolled by a finger). */
+@media (max-height: 500px), (max-width: 560px) {
+  .page.retune {
+    height: auto;
+  }
+
+  .page.retune > .rt-takes {
+    flex: none;
   }
 }
 
