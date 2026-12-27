@@ -1025,7 +1025,8 @@ kbd {
 
 .sheet.goes .p .tl,
 .sheet.goes .line.lyric {
-  text-decoration: underline transparent;
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -4526,7 +4527,9 @@ button.step-val {
 
 /* Chosen, but not ready yet: a quiet underline says it will play once it is. */
 .rt-ab button.want {
-  text-decoration: underline dotted var(--sub-mark);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--sub-mark);
   text-underline-offset: 4px;
 }
 
@@ -5508,7 +5511,10 @@ button.step-val {
 }
 
 .song-head.phone .views a {
-  text-decoration: underline 1.5px transparent;
+  /* (Longhands: Safari knows no thickness in the short form, and drew no line at all.) */
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: transparent;
   text-underline-offset: 7px;
 }
 
@@ -5692,7 +5698,8 @@ button.step-val {
 /* An easier capo, beside the one you have: a tap uses it. */
 .easier {
   color: var(--accent-text);
-  text-decoration: underline 1px;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 
