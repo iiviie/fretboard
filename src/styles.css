@@ -4846,8 +4846,7 @@ button.step-val {
     gap: 24px;
   }
 
-  .screen.score .song-head {
-    container: song / inline-size;
+  .screen.score .screen-top .song-head {
     flex: 1 1 0;
     min-width: 0;
     height: auto;
@@ -4855,42 +4854,39 @@ button.step-val {
     align-items: baseline;
     gap: 12px;
     /* What the views, the parts and "adjust" take of the line: a long name is set smaller to fit beside them. */
-    --side-room: 560px;
+    --side-room: 550px;
   }
 
-  .screen.score .song-head h1,
-  .screen.score .song-head .artist {
-    min-width: 0;
+  /* The artist goes whole before the song's name is cut: onto a second line, which isn't shown. */
+  .screen.score .song-name {
+    flex: 1;
+    flex-wrap: wrap;
+    height: 30px;
+    overflow: hidden;
+  }
+
+  .screen.score .screen-top .song-head h1 {
+    flex: 0 1 auto;
+    max-width: 100%;
     margin: 0;
+    font-size: clamp(12px, calc((100vw - 50px - var(--side-room)) / (var(--title, 10) * 0.53)), 18px);
+    line-height: 30px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .screen.score .song-head h1 {
-    flex: 0 1 auto;
-    font-size: clamp(12px, calc((100vw - 50px - var(--side-room) - var(--artist, 0) * 7.4px) / (var(--title, 10) * 0.53)), 18px);
-  }
-
-  .screen.score .song-head .artist {
-    flex: 0 100 auto;
+  .screen.score .screen-top .song-head .artist {
+    max-width: 100%;
+    margin: 0;
     font-size: 13px;
+    line-height: 30px;
+    white-space: nowrap;
   }
 
-  .screen.score .song-head .views {
+  .screen.score .screen-top .song-head .views {
     flex: none;
-    margin: 0 -7px 0 auto;
-  }
-
-  /* Short of width, the artist goes whole before the song's name is cut. */
-  @container song (max-width: 450px) {
-    .screen.score .song-head .artist {
-      display: none;
-    }
-
-    .screen.score .song-head h1 {
-      --artist: 0;
-    }
+    margin: 0 0 0 auto;
   }
 
   .screen.score .config {
@@ -4930,8 +4926,16 @@ button.step-val {
   }
 }
 
-/* The facts before the section's name, which the tape says too. */
+/* Narrower: closer together, and the facts before the section's name, which the tape says too. */
 @media (max-height: 500px) and (max-width: 799.98px) {
+  .screen.score .screen-top {
+    gap: 12px;
+  }
+
+  .screen.score .screen-top .song-head {
+    gap: 4px;
+  }
+
   .screen.score .p-section {
     display: none;
   }
@@ -4944,7 +4948,7 @@ button.step-val {
     gap: 0 24px;
   }
 
-  .screen.score .song-head {
+  .screen.score .screen-top .song-head {
     flex-basis: 100%;
     --side-room: 260px;
   }
