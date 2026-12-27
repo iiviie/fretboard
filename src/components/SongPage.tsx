@@ -1303,7 +1303,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
       {layout === 'focus' && !isTabSong ? (
         <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following && !intro} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
-        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={playing} jumps={jumps} compact={!!compact} onMoved={setMoved}>
+        <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={following} jumps={jumps} compact={!!compact} onMoved={setMoved}>
           <Sheet
             sections={shownSheet.shown}
             display={display}
