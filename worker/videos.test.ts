@@ -276,6 +276,24 @@ describe('a video’s key', () => {
     expect(await claim(env)).toBeUndefined();
     expect(env.UPLOADS.objects.size).toBe(0);
   });
+
+  it('stops one that gets in the line while it is being stopped', async () => {
+    const env = on();
+    const up = slowUploads(env);
+    const a = send(env, {}, { key: KEY });
+    await up.on(1);
+    // The stop has looked it up; before it writes, the upload arrives and is queued.
+    const batch = env.DB.batch.bind(env.DB);
+    env.DB.batch = (async (stmts: D1PreparedStatement[]) => {
+      env.DB.batch = batch;
+      up.end(true);
+      expect((await a).status).toBe(202);
+      return batch(stmts);
+    }) as typeof env.DB.batch;
+    expect((await withKey(env, 'DELETE', await idOf(KEY), KEY)).status).toBe(200);
+    expect(await videoLine(env, now)).toEqual({ free: 0, running: 0 });
+    expect(env.UPLOADS.objects.size).toBe(0);
+  });
 });
 
 describe('the limits', () => {

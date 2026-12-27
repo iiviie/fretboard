@@ -231,7 +231,8 @@ export async function removeVideoRoute(env: Env, who: Who, id: string, keyed: st
   // A video being read is paid for up to here; the reader is told it's over at its next word.
   if (v.state === 'running') await endVideo(env, { id: v.job!, attempts: v.attempts, started_at: v.started_at }, 'failed', { progress: 0, text: 'removed', error: 'removed' }, now);
   await env.DB.batch([
-    env.DB.prepare(`UPDATE jobs SET state = 'failed', ended_at = ?2, lease_until = NULL WHERE id = ?1 AND state IN ('queued', 'running')`).bind(v.job, now),
+    // Its job as it is now: an upload may have got in the line since it was looked up.
+    env.DB.prepare(`UPDATE jobs SET state = 'failed', ended_at = ?2, lease_until = NULL WHERE id = (SELECT job FROM videos WHERE token = ?1) AND state IN ('queued', 'running')`).bind(v.token, now),
     env.DB.prepare(`UPDATE videos SET deleted_at = ?2, gone_at = coalesce(gone_at, ?2), name = '' WHERE id = ?1`).bind(v.id, now),
   ]);
   await env.UPLOADS.delete([fileKey(v.token), tabKey(v.id)]);
