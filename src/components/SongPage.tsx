@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogEntry } from '../lib/songs';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
@@ -533,14 +533,18 @@ function SongView({ song, href }: { song: Song; href: string }) {
       } else {
         // A cued moment: from it. A cued chord: a beat before it, so you hear it coming.
         const from = chordPlayFrom({ idx: startIdx, time: timeCue }, changeAt(startIdx), rec.now(), playIdx ?? -1, sync ? 60 / sync.tempo : 0.5);
-        if (from !== null) rec.seek(from);
+        if (from !== null) {
+          rec.seek(from);
+          // (At once, not with the first frame: at the end, Play is back at the start.)
+          followRecording();
+        }
         setTimeCue(null);
         rec.play();
       }
       return;
     }
     startSynth(playIdx ?? startIdx);
-  }, [isTabSong, playingTab, recordLoading, armPendingPlay, useRec, free, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isTabSong, playingTab, recordLoading, armPendingPlay, useRec, free, rec, playIdx, startIdx, timeCue, synthPlaying, stopSynth, startSynth, sync, followRecording]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Play was pressed while the recording was looked up: it starts now that it's here, or the synth when there is none.
   useEffect(() => {
@@ -1372,13 +1376,23 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
   const pointerAt = useRef(0);
   const live = useRef({ activeId, follow, playing, compact });
   live.current = { activeId, follow, playing, compact };
-  /** Bring the cued line about a third of the way down, its top edge on a line's edge. */
+  /** The line of the chord now. */
+  const cuedLine = () => {
+    const { activeId: id, follow: on } = live.current;
+    return !on || id === null ? null : (win.current?.querySelector(`[data-chord-id="${id}"]`)?.closest('.line, .chord-row') as HTMLElement | null);
+  };
+  /** Where the window rests for it: about a third of the way down, its top edge on a line's edge. */
+  const restFor = (el: HTMLElement, target: HTMLElement) => {
+    const above = lead.current?.offsetHeight ?? 0;
+    const line = target.offsetTop - above;
+    return snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above);
+  };
+  /** Bring the cued line there. */
   const place = useCallback((smooth: boolean) => {
     const el = win.current;
-    const { activeId: id, follow: on } = live.current;
-    if (!el || !on || id === null) return;
-    const target = el.querySelector(`[data-chord-id="${id}"]`)?.closest('.line, .chord-row') as HTMLElement | null;
-    if (!target) return;
+    const id = live.current.activeId;
+    const target = cuedLine();
+    if (!el || !target) return;
     // Just clicked (a word, a chord): if its line is already comfortably in view, leave the sheet
     // where it is, so the line stays under the pointer for the next click.
     if (smooth && performance.now() - pointerAt.current < 1200) {
@@ -1388,10 +1402,8 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
     // Waiting at the first chord: the page is at its top, whatever comes before that chord (a tab, notes).
     if (!live.current.playing && el.querySelector('[data-chord-id]')?.getAttribute('data-chord-id') === String(id))
       return el.scrollTo({ top: 0, behavior: smooth ? scrollBehavior() : 'auto' });
-    const above = lead.current?.offsetHeight ?? 0;
-    const line = target.offsetTop - above;
-    el.scrollTo({ top: snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above), behavior: smooth ? scrollBehavior() : 'auto' });
-  }, []);
+    el.scrollTo({ top: restFor(el, target), behavior: smooth ? scrollBehavior() : 'auto' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const jumped = useRef(jumps);
   useEffect(() => {
     // Somebody went somewhere: the words come along at once, whatever was scrolled a moment ago.
@@ -1409,10 +1421,25 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
   }, [activeId, follow, place, jumps]); // eslint-disable-line react-hooks/exhaustive-deps
   // Has the header's room been scrolled through (so folding it leaves no hole above the first line)?
   const moved = useRef(false);
+  /** How tall the header is over the one line it folds to, as last seen unfolded. */
+  const headerRoom = useRef(0);
+  // Play from the beginning, with the words still further down (at the end of the song): they're back at their
+  // top before anything is drawn, so the header stays, rather than folding away for the second a glide takes.
+  useLayoutEffect(() => {
+    const el = win.current;
+    const target = cuedLine();
+    if (!playing || !compact || !el || !target || !moved.current) return;
+    const top = restFor(el, target);
+    if (top >= headerRoom.current) return;
+    userAt.current = 0;
+    el.scrollTop = top;
+    onMoved((moved.current = false));
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
   const scrolled = () => {
     const el = win.current;
     if (!el || !compact) return;
-    const header = lead.current?.offsetHeight || el.offsetTop - 40;
+    if (!lead.current?.offsetHeight) headerRoom.current = el.offsetTop - 40;
+    const header = headerRoom.current;
     const now = el.scrollTop >= header - (moved.current ? 30 : 0);
     if (now !== moved.current) onMoved((moved.current = now));
   };
