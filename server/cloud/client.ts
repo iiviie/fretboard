@@ -1,6 +1,7 @@
 /**
  * The runner's side of the Cloudflare Worker's API (docs/deploy.md, "Runner API"): claim a job,
- * report its progress, finish it, read and remove an upload, and put media, tracks and songs.
+ * report its progress, finish it or give it back, read and remove an upload, put media, tracks and
+ * songs, and read back what an earlier job for the song left (its recipe, report and recording).
  *
  * Where and as whom: FRETBOARD_API (default https://fretboard.iiviie.dev) and
  * FRETBOARD_RUNNER_TOKEN, from the environment or from a gitignored `.env.runner` at the repo root
@@ -12,6 +13,8 @@ import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import type { Recipe } from '../pipeline/recipe';
+import type { Report } from '../pipeline/report';
 
 export const DEFAULT_API = 'https://fretboard.iiviie.dev';
 
@@ -80,6 +83,24 @@ export interface CloudState {
   tracks: { id: string; audioKey: string | null; multiKey: string | null }[];
 }
 
+/** A track as it is online. */
+export interface CloudTrack {
+  id: string;
+  info: { duration?: number; artist?: string; title?: string; source?: { title?: string; uploader?: string; url?: string } };
+  audioKey: string;
+  multiKey: string | null;
+}
+
+/** A song as it is online: what the next job for it starts from. */
+export interface CloudSong {
+  id: string;
+  updatedAt: number;
+  /** Null for a song put online before recipes were kept there. */
+  recipe: Recipe | null;
+  report: Report | null;
+  track: CloudTrack | null;
+}
+
 export interface TrackPut {
   info: unknown;
   audioKey: string | null;
@@ -91,6 +112,9 @@ export interface SongPut {
   detail: unknown;
   trackId: string | null;
   plays: Record<string, unknown>;
+  /** The song's recipe and report, for the next job (never shown to a page); both null for a song that was never built. */
+  recipe: unknown;
+  report: unknown;
 }
 
 /* ---------------- the client ---------------- */
@@ -117,8 +141,9 @@ export class RunnerClient {
   private backoffMs: number;
   private sleep: (ms: number) => Promise<void>;
   private log: (line: string) => void;
+  private closed = false;
 
-  constructor(o: ClientOptions) {
+  constructor(private o: ClientOptions) {
     this.base = o.base.replace(/\/+$/, '');
     this.token = o.token;
     this.f = o.fetch ?? fetch;
@@ -128,12 +153,24 @@ export class RunnerClient {
     this.log = o.log ?? (() => {});
   }
 
+  /** Another client for the same API (one can be closed without the other). */
+  another(): RunnerClient {
+    return new RunnerClient(this.o);
+  }
+
+  /** From now on every call is refused: whatever still holds this client can't tell the cloud anything more. */
+  close() {
+    this.closed = true;
+  }
+
   /**
    * One call, tried again on a network error or a 5xx. `init` is made afresh for every attempt
    * (a streamed body can be read only once). A 4xx throws at once with the Worker's own words.
    */
   async request(method: string, path: string, init: () => { body?: BodyInit; headers?: Record<string, string> } = () => ({})): Promise<Response> {
     if (!this.token) throw new RunnerApiError(0, NO_TOKEN);
+    const shut = () => new RunnerApiError(0, `${method} ${path}: this runner has stopped`);
+    if (this.closed) throw shut();
     const url = `${this.base}${path}`;
     let last: unknown = null;
     for (let i = 0; i < this.attempts; i++) {
@@ -141,6 +178,7 @@ export class RunnerClient {
         const ms = Math.min(30_000, this.backoffMs * 2 ** (i - 1));
         this.log(`  ${method} ${path}: ${last instanceof Error ? last.message : String(last)} · again in ${Math.round(ms / 100) / 10} s`);
         await this.sleep(ms);
+        if (this.closed) throw shut();
       }
       const { body, headers } = init();
       let res: Response;
@@ -188,11 +226,22 @@ export class RunnerClient {
     await drain(await this.json('POST', `/api/runner/jobs/${encodeURIComponent(job.id)}/finish`, { state, view, attempts: job.attempts }));
   }
 
+  /** The job given back (this runner was told to stop): queued again at once, and not counted as a try. */
+  async release(job: JobClaim): Promise<void> {
+    await drain(await this.json('POST', `/api/runner/jobs/${encodeURIComponent(job.id)}/release`, { attempts: job.attempts }));
+  }
+
+  /** A GET whose answer is a file, written to `file`. */
+  private async download(path: string, file: string): Promise<Response> {
+    const res = await this.request('GET', path);
+    if (!res.body) throw new RunnerApiError(res.status, `GET ${path}: it came back empty`);
+    await pipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream), createWriteStream(file));
+    return res;
+  }
+
   /** An upload's bytes, written to `file`; its name as the person gave it, and its size. */
   async getUpload(token: string, file: string): Promise<{ name: string | null; bytes: number }> {
-    const res = await this.request('GET', `/api/runner/uploads/${encodeURIComponent(token)}`);
-    if (!res.body) throw new RunnerApiError(res.status, 'the upload came back empty');
-    await pipeline(Readable.fromWeb(res.body as unknown as NodeReadableStream), createWriteStream(file));
+    const res = await this.download(`/api/runner/uploads/${encodeURIComponent(token)}`, file);
     const raw = res.headers.get('x-upload-name');
     let name: string | null = raw;
     try {
@@ -216,6 +265,31 @@ export class RunnerClient {
         headers: { 'content-type': contentType, 'content-length': String(size) },
       })),
     );
+  }
+
+  /** A file from R2, written to `file`. */
+  async getMedia(key: string, file: string): Promise<void> {
+    await this.download(`/api/runner/media/${key.split('/').map(encodeURIComponent).join('/')}`, file);
+  }
+
+  /** A JSON answer, or null when there is no such thing (404). */
+  private async read<T>(path: string): Promise<T | null> {
+    try {
+      return (await (await this.request('GET', path)).json()) as T;
+    } catch (e) {
+      if (e instanceof RunnerApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /** The song as it is online, or null. */
+  song(id: string): Promise<CloudSong | null> {
+    return this.read<CloudSong>(`/api/runner/songs/${encodeURIComponent(id)}`);
+  }
+
+  /** The track as it is online, or null. */
+  async track(id: string): Promise<CloudTrack | null> {
+    return (await this.read<{ track: CloudTrack }>(`/api/runner/tracks/${encodeURIComponent(id)}`))?.track ?? null;
   }
 
   async putTrack(id: string, track: TrackPut): Promise<void> {

@@ -250,7 +250,7 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
     if (m.multi) media.push(m.multi);
     track = { info, audioKey: m.audio?.key ?? null, multiKey: m.multi?.key ?? null };
   }
-  const out: SongPut = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays };
+  const out: SongPut = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, recipe: song.report ? song.recipe : null, report: song.report };
   const s = stripLocalPaths(out);
   const t = stripLocalPaths(track);
   if (s.stripped + t.stripped) notes.push(`${s.stripped + t.stripped} local path(s) taken out`);
@@ -266,7 +266,7 @@ export interface PublishOptions {
   /** Write what would be uploaded to <dry>/<songId>/ instead of calling the API. */
   dry?: string;
   client?: RunnerClient;
-  /** The cloud's state, if already read (publish --all reads it once). */
+  /** The cloud's state, if already read (publish --all reads it once); without it only this song's track is asked for. */
   state?: CloudState;
 }
 
@@ -295,8 +295,8 @@ export async function publish(id: string, o: PublishOptions): Promise<Published>
     log(`  ${id}: written to ${relative(resolve('.'), dir)}`);
   } else {
     if (!o.client) throw new Error('publish needs the runner API (or --dry)');
-    const state = o.state ?? (await o.client.state());
-    for (const t of state.tracks) for (const k of [t.audioKey, t.multiKey]) if (k) have.add(k);
+    const online = o.state || !c.song.trackId ? null : await o.client.track(c.song.trackId);
+    for (const k of [online?.audioKey, online?.multiKey]) if (k) have.add(k);
     for (const m of c.media) {
       if (have.has(m.key)) {
         log(`  ${m.key}: already there`);

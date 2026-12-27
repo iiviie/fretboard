@@ -81,7 +81,8 @@ function fakeClient(over: Partial<Record<keyof RunnerClient, unknown>> = {}) {
     putSong: rec('putSong'),
     putTrack: rec('putTrack'),
     putMedia: rec('putMedia'),
-    state: rec('state', () => ({ songs: [{ id: 'chris-isaak-wicked-game', updatedAt: 1 }], tracks: [] })),
+    song: rec('song', () => ({ id: 'chris-isaak-wicked-game', updatedAt: 1, recipe: null, report: null, track: null })),
+    track: rec('track', () => null),
     getUpload: rec('getUpload'),
     ...over,
   } as unknown as RunnerClient;
@@ -110,7 +111,7 @@ describe('a request claimed again after a restart', () => {
     P.localJobs().write(local({ state: 'done', endedAt: 5, notes: ['the song keeps what it had'] }));
     const { client, calls } = fakeClient();
     await R.processJob(client, claimed(), quiet);
-    expect(calls.map((c) => c.fn)).toEqual(['state', 'finish']);
+    expect(calls.map((c) => c.fn)).toEqual(['song', 'finish']);
     expect(calls[1].args[1]).toBe('done');
   });
 

@@ -103,9 +103,33 @@ describe('RunnerClient', () => {
     expect(readFileSync(out, 'utf8')).toBe('abc');
   });
 
+  it('reads a song and a track back; one that isn’t there is null, any other refusal is an error', async () => {
+    const song = { id: 'a-b', updatedAt: 5, recipe: null, report: null, track: null };
+    const { client, calls } = fake([json(song), json({ track: { id: 'a-b', info: {}, audioKey: 'audio/x', multiKey: null } }), json({ error: 'no such song' }, 404), json({ error: 'no such track' }, 404), json({ error: 'bad token' }, 401)]);
+    expect(await client.song('a-b')).toEqual(song);
+    expect(await client.track('a-b')).toMatchObject({ audioKey: 'audio/x' });
+    expect(await client.song('a-b')).toBeNull();
+    expect(await client.track('a-b')).toBeNull();
+    await expect(client.song('a-b')).rejects.toThrow(/bad token/);
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/songs/a-b', method: 'GET' });
+  });
+
+  it('once closed tells the cloud nothing more, not even a call it was about to try again; another() still can', async () => {
+    const { client, calls } = fake([new Response('', { status: 500 }), new Response(null, { status: 200 })]);
+    const other = client.another();
+    const late = client.finish({ id: 'j1', attempts: 1 }, 'done', {});
+    client.close();
+    await expect(late).rejects.toThrow(/has stopped/);
+    await expect(client.deleteUpload('f'.repeat(64))).rejects.toThrow(/has stopped/);
+    expect(calls.length).toBe(1);
+    await other.release({ id: 'j1', attempts: 1 });
+    expect(calls[1]).toMatchObject({ url: 'https://api.test/api/runner/jobs/j1/release', method: 'POST' });
+    expect(JSON.parse(calls[1].body!)).toEqual({ attempts: 1 });
+  });
+
   it('puts songs and tracks as JSON', async () => {
     const { client, calls } = fake([new Response(null, { status: 200 }), new Response(null, { status: 200 }), new Response(null, { status: 200 })]);
-    await client.putSong('a-b', { entry: {}, detail: {}, trackId: 'a-b', plays: { chords: {} } });
+    await client.putSong('a-b', { entry: {}, detail: {}, trackId: 'a-b', plays: { chords: {} }, recipe: {}, report: {} });
     await client.putTrack('a-b', { info: {}, audioKey: 'audio/x', multiKey: null });
     await client.deleteSong('a-b');
     expect(calls.map((c) => `${c.method} ${c.url.replace('https://api.test', '')}`)).toEqual(['PUT /api/runner/songs/a-b', 'PUT /api/runner/tracks/a-b', 'DELETE /api/runner/songs/a-b']);

@@ -1,7 +1,7 @@
 /**
  * The runner's command line (scripts/runner.ts; docs/deploy.md):
  *   npm run runner                         claim → process → repeat (Ctrl-C: stop after this job; twice: now)
- *   npm run runner -- once                 at most one job, then exit
+ *   npm run runner -- once                 at most one job, then exit with a code (./box.ts; what a container runs)
  *   npm run runner -- publish <id>… | --all [--dry]
  *   npm run runner -- unpublish <id>
  *   npm run runner -- status               what the cloud has vs what is here
@@ -11,6 +11,7 @@ import { CACHE, stemStatus } from '../audio';
 import { SONGS } from '../pipeline/song';
 import { readCatalog } from '../songs/catalog';
 import { plainError } from '../songs/common';
+import { EXIT, oneJob, readableByTools } from './box';
 import { clientFromEnv, loadConfig } from './client';
 import { loop } from './runner';
 import { mediaOf, publish, type Published } from './publish';
@@ -84,6 +85,19 @@ export async function main(argv: string[]): Promise<void> {
   if (cmd && cmd !== 'once') throw new Error(`unknown command ${cmd} (once, publish, unpublish, status)`);
 
   const client = clientFromEnv(log);
+  // Read once, then gone from this process's environment too: nothing it starts gets it (server/proc.ts).
+  const token = process.env.FRETBOARD_RUNNER_TOKEN;
+  delete process.env.FRETBOARD_RUNNER_TOKEN;
+  if (cmd === 'once') {
+    if (process.env.FRETBOARD_BOX && token && readableByTools(token)) {
+      log('not starting: the programs that open strangers’ files could read the runner’s token here');
+      process.exitCode = EXIT.error;
+      return;
+    }
+    log(`runner: ${client.base}, one job`);
+    process.exitCode = await oneJob(client, log);
+    return;
+  }
   let stopping = false;
   process.on('SIGINT', () => {
     if (stopping) {
@@ -93,7 +107,7 @@ export async function main(argv: string[]): Promise<void> {
     stopping = true;
     log('stopping after this job · Ctrl-C again to stop now');
   });
-  log(`runner: ${loadConfig().base}${cmd === 'once' ? ', one job' : ''}`);
-  await loop(client, log, { once: cmd === 'once', stopping: () => stopping });
+  log(`runner: ${loadConfig().base}`);
+  await loop(client, log, { stopping: () => stopping });
   log('runner stopped');
 }

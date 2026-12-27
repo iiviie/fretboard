@@ -7,6 +7,9 @@
  *
  * A runner that dies mid-job loses nothing: the local worker keeps going, the cloud lease runs out,
  * the job is claimed again, and `decide` picks up where things are (mirror, publish, or finish).
+ * What an earlier job for the song left (recipe, report, recording) is brought here first when it
+ * isn't here (./restore.ts), so a machine with an empty disk does any job. ./box.ts runs one job
+ * with its limits, for a container.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,6 +23,7 @@ import { judgeProbe, UPLOAD } from '../songs/upload';
 import { RunnerApiError, type ClaimedJob, type JobClaim, type RunnerClient } from './client';
 import { decide, keptOld, localJobId, shouldSend } from './decide';
 import { ensureMixer, kick, localJobs, mediaOf, publish, stripLocalPaths, viewOf, type Log } from './publish';
+import { bringRecording, bringSong, NO_RECIPE } from './restore';
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
@@ -76,6 +80,16 @@ export class Mirror {
   check() {
     if (this.lost) throw new LeaseLost(`the cloud no longer gives this runner the job (${this.lost.message})`);
   }
+}
+
+/** How a job ended: the queue was told `done` or `failed`; it was no longer ours (`lost`); or the queue couldn't be told (`untold`). */
+export type Outcome = 'done' | 'failed' | 'lost' | 'untold';
+
+/** Where a job is, for whoever runs it (./box.ts): `song` means the local job's own stage. */
+export interface JobNow {
+  stage: 'start' | 'song' | 'stems' | 'publish';
+  /** The result is online: only the queue has to be told. */
+  online: boolean;
 }
 
 /* ---------------- uploads ---------------- */
@@ -137,7 +151,7 @@ export function localJobFor(job: ClaimedJob, now = Date.now()): Job {
   return newJob('request', { id: job.target, artist: job.artist, title: job.title }, request, createdAt, localJobId(job.id));
 }
 
-async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
+async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log, now: JobNow): Promise<Outcome> {
   const store = localJobs();
   const localId = localJobId(job.id);
   const target = job.target;
@@ -147,19 +161,23 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
     const here = async (j: Job | null) => ({
       songExists: !!readSong(SONGS, target),
       // Only asked when it matters (a request that kept the old song).
-      cloudHasSong: j?.state === 'done' && keptOld(j) ? (await client.state()).songs.some((s) => s.id === target) : true,
+      cloudHasSong: j?.state === 'done' && keptOld(j) ? !!(await client.song(target)) : true,
     });
     let action = decide(local, await here(local));
     if (local) log(`  local job ${localId} is ${local.state}: ${action.do}`);
 
     if (action.do === 'create') {
+      const refused = async (why: string): Promise<Outcome> => {
+        log(`  refused: ${why}`);
+        await client.finish(job, 'failed', viewOf(failJob(localJobFor(job), Date.now(), why), job.id));
+        return 'failed';
+      };
+      const r = job.request;
+      const keepsRecording = !r?.audioUrl && !token && !(r?.refresh ?? []).includes('recording');
+      if (!(await bringSong(client, target, await client.song(target), keepsRecording, log))) return refused(NO_RECIPE);
       if (token) {
         const u = await fetchUpload(client, token, log);
-        if (!u.ok) {
-          log(`  upload refused: ${u.why}`);
-          await client.finish(job, 'failed', viewOf(failJob(localJobFor(job), Date.now(), u.why), job.id));
-          return;
-        }
+        if (!u.ok) return refused(u.why);
       }
       local = localJobFor(job);
       store.write(local);
@@ -169,6 +187,7 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
     }
 
     if (action.do === 'mirror') {
+      now.stage = 'song';
       let said = '';
       const m = new Mirror(client, job, () => viewOf(store.read(localId) ?? local!, job.id), log);
       try {
@@ -193,6 +212,7 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
     }
 
     const ended = local!;
+    now.stage = 'publish';
     if (action.do === 'publish') {
       // Still "running" to the cloud while it goes up: the song isn't there until it has.
       const m = new Mirror(client, job, () => ({ ...viewOf(ended, job.id), state: 'running', text: 'putting the song online', endedAt: undefined }), log);
@@ -203,19 +223,20 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
         const why = `couldn’t put the song online · ${plainError(e)}`;
         log(`  ${why}`);
         await client.finish(job, 'failed', viewOf(failJob(ended, Date.now(), why), job.id));
-        return;
+        return 'failed';
       } finally {
         m.stop();
       }
+      now.online = true;
       await client.finish(job, 'done', viewOf(ended, job.id));
       log(`  finished: done`);
-      return;
+      return 'done';
     }
-    if (action.do === 'finish') {
-      const view = action.error ? viewOf(failJob(ended, Date.now(), action.error), job.id) : viewOf(ended, job.id);
-      await client.finish(job, action.state, view);
-      log(`  finished: ${action.state}${action.state === 'failed' ? ` (${(view as { error?: string }).error ?? ''})` : ''}`);
-    }
+    if (action.do !== 'finish') throw new Error(`nothing to do with a job that is to ${action.do}`);
+    const view = action.error ? viewOf(failJob(ended, Date.now(), action.error), job.id) : viewOf(ended, job.id);
+    await client.finish(job, action.state, view);
+    log(`  finished: ${action.state}${action.state === 'failed' ? ` (${(view as { error?: string }).error ?? ''})` : ''}`);
+    return action.state;
   } finally {
     if (token) {
       const j = store.read(localId);
@@ -233,13 +254,19 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log) {
 
 const SPLITTING = 'splitting the recording into parts';
 
-async function processStems(client: RunnerClient, job: ClaimedJob, log: Log) {
+async function processStems(client: RunnerClient, job: ClaimedJob, log: Log, now: JobNow): Promise<Outcome> {
   const id = job.target;
-  const fail = async (error: string) => {
+  const fail = async (error: string): Promise<Outcome> => {
     log(`  failed: ${error}`);
     await client.finish(job, 'failed', { state: 'error', progress: stemStatus(id).progress, text: error, error });
+    return 'failed';
   };
+  // The recording the pages play is the one online: that is what gets split, wherever this runs.
+  const online = await client.track(id);
+  if (!online) return fail('that song has no recording online');
+  await bringRecording(client, online, log);
   if (!trackInfo(id)) return fail('that recording isn’t on the machine that splits songs');
+  now.stage = 'stems';
   let progress = stemStatus(id).progress;
   const m = new Mirror(client, job, () => ({ state: 'running', progress: Math.round(progress * 100) / 100, text: SPLITTING }), log);
   let shown = -1;
@@ -255,10 +282,10 @@ async function processStems(client: RunnerClient, job: ClaimedJob, log: Log) {
     m.check();
     if (!r.ok) return fail(r.error);
     progress = 1;
+    now.stage = 'publish';
     const media = await mediaOf(id);
     if (!media.multi) return fail('the split finished but its file isn’t there');
-    const state = await client.state();
-    const have = new Set(state.tracks.flatMap((t) => [t.audioKey, t.multiKey]));
+    const have = new Set([online.audioKey, online.multiKey]);
     for (const f of [media.audio, media.multi]) {
       if (!f) continue;
       if (have.has(f.key)) {
@@ -272,42 +299,51 @@ async function processStems(client: RunnerClient, job: ClaimedJob, log: Log) {
   } finally {
     m.stop();
   }
+  now.online = true;
   await client.finish(job, 'done', { state: 'ready', progress: 1, text: 'ready' });
   log(`  finished: ready`);
+  return 'done';
 }
 
 /* ---------------- one job, the loop ---------------- */
 
+/** A job's view when it failed with these words (its stages as far as they got here). */
+export function failedView(job: ClaimedJob, error: string): Record<string, unknown> {
+  if (job.kind === 'stems') return { state: 'error', progress: 0, text: error, error };
+  return viewOf(failJob(localJobs().read(localJobId(job.id)) ?? localJobFor(job), Date.now(), error), job.id);
+}
+
 /** One claimed job, whatever happens: an exception finishes it failed in plain words (never a local path). */
-export async function processJob(client: RunnerClient, job: ClaimedJob, log: Log) {
+export async function processJob(client: RunnerClient, job: ClaimedJob, log: Log, now: JobNow = { stage: 'start', online: false }): Promise<Outcome> {
   log(`job ${job.id}: ${job.kind} ${job.target} (${job.artist} – ${job.title})${job.attempts > 1 ? `, attempt ${job.attempts}` : ''}`);
   try {
-    if (job.kind === 'stems') await processStems(client, job, log);
-    else if (job.kind === 'request') await processRequest(client, job, log);
-    else throw new Error(`a job of a kind this runner doesn’t know (${String(job.kind)})`);
+    if (job.kind === 'stems') return await processStems(client, job, log, now);
+    if (job.kind === 'request') return await processRequest(client, job, log, now);
+    throw new Error(`a job of a kind this runner doesn’t know (${String(job.kind)})`);
   } catch (e) {
-    if (e instanceof LeaseLost) return log(`  left alone: ${e.message}`);
+    if (e instanceof LeaseLost) {
+      log(`  left alone: ${e.message}`);
+      return 'lost';
+    }
     const error = plainError(e);
     log(`  failed: ${error}`);
-    const local = job.kind === 'request' ? localJobs().read(localJobId(job.id)) : null;
-    const view =
-      job.kind === 'stems'
-        ? { state: 'error', progress: 0, text: error, error }
-        : local
-          ? viewOf(failJob(local, Date.now(), error), job.id)
-          : viewOf(failJob(localJobFor(job), Date.now(), error), job.id);
-    await client.finish(job, 'failed', view).catch((e2) => log(`  couldn’t say so to the cloud: ${e2 instanceof Error ? e2.message : String(e2)}`));
+    try {
+      await client.finish(job, 'failed', failedView(job, error));
+      return 'failed';
+    } catch (e2) {
+      log(`  couldn’t say so to the cloud: ${e2 instanceof Error ? e2.message : String(e2)}`);
+      return 'untold';
+    }
   }
 }
 
 export interface LoopOptions {
-  once?: boolean;
   /** True once the runner should stop (checked between jobs and while idle). */
   stopping: () => boolean;
   idleMs?: number;
 }
 
-/** Claim → process → repeat; every `idleMs` when nothing is queued. `once`: at most one job. */
+/** Claim → process → repeat; every `idleMs` when nothing is queued. (One job and out: ./box.ts.) */
 export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
   const idle = async (ms: number) => {
     for (let t = 0; t < ms && !o.stopping(); t += 250) await sleep(250);
@@ -318,13 +354,12 @@ export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
     try {
       job = await client.claim();
     } catch (e) {
-      if (o.once || (e instanceof RunnerApiError && (e.status === 401 || e.status === 403))) throw e;
+      if (e instanceof RunnerApiError && (e.status === 401 || e.status === 403)) throw e;
       log(`claim failed: ${e instanceof Error ? e.message : String(e)}`);
       await idle(o.idleMs ?? 5000);
       continue;
     }
     if (!job) {
-      if (o.once) return log('nothing queued');
       if (!quiet) log('nothing queued · waiting');
       quiet = true;
       await idle(o.idleMs ?? 5000);
@@ -332,6 +367,5 @@ export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
     }
     quiet = false;
     await processJob(client, job, log);
-    if (o.once) return;
   }
 }
