@@ -100,7 +100,9 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
     };
     if (!enabled) {
       setState({ kind: 'off' });
-      return;
+      // A page with nothing to follow (a text tab) is still a view of its song: its name and the other views are the catalog's.
+      if (source.kind !== 'other') loadCatalog().then((cat) => alive() && setMatch(matchPage(cat.songs, source, artist, title)), () => {});
+      return () => ctl.abort();
     }
     (async () => {
       setState({ kind: 'loading' });
