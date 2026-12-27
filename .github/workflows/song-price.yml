@@ -99,7 +99,7 @@ jobs:
           machine | tee -a results.txt
           for r in $1; do
             IFS=: read -r v t s <<<"$r"
-            if [ $SECONDS -gt 2700 ]; then echo "SKIPPED $r: out of time" | tee -a results.txt; continue; fi
+            if [ $SECONDS -gt $([ $s = 240 ] && echo 2400 || echo 2700) ]; then echo "SKIPPED $r: out of time" | tee -a results.txt; continue; fi
             in=music/long$s.wav; [ "$v" != "${v%-synth}" ] && in=music/synth$s.wav
             if [ "$v" = mixer ]; then mixer $s; continue; fi
             if split "${v%-synth}" "$t" "$in" out --flac --clip-mode clamp; then
@@ -315,7 +315,7 @@ jobs:
           # Monplaisir, "Surtout ne pas se perdre (2011-2016)" (CC0): a sung folk song, a sung rock song
           get 64b16029c710dc5432295f0e84d8119e4c4bf88f3ac0168a08c4df575f262dc9 $S "$P 03 Tu peux partir si tu veux.mp3"; cut sung-folk 60 60
           get 409809025848ef2991416d1ba82070286068b2d91e1db5c553011ecccdd0e988 $S "$P 22 Rock Alternatif de haute qualité.mp3"; cut sung-rock 40 60
-          # Monplaisir, "Heat of the Summer" (CC0): guitar rock without a voice
+          # Monplaisir, "Heat of the Summer" (CC0): guitar rock (Mega 53 hears no voice in it, Kim's model something)
           get c6bbb1682d72eb2b252ddcfbb47913c4123f3e4fd740689b0e86bcc641f0c7f4 Monplaisir-HeatOfTheSummer "Monplaisir - Monplaisir - Heat of the Summer - 02 Echoing your voice.flac"; cut guitar-rock 60 60
           # Loyalty Freak Music, "INSTRUMENTAL R&B BEATS TO SING OR RAP ON" (CC0): guitar, bass, drums and keys
           get 4c09d2e37c6e46d3fd652a1f2f57689959e63168a4b01be75bde85340f0852b1 LoyaltyFreakMusic-INSTRUMENTALRBBEATSTOSINGORRAPON "Loyalty Freak Music - INSTRUMENTAL R&B BEATS TO SING OR RAP ON - 05 The candle.flac"; cut guitar-keys 60 60
