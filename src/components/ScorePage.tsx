@@ -31,10 +31,10 @@ import {
   type TapeNote,
   type TapeShape,
 } from '../lib/scoreLayout';
-import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { getRecent, load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, type NoteSync } from '../lib/track';
-import { songDetail, type SongDetail } from '../lib/songs';
+import { loadCatalog, matchPage, songDetail, type CatalogEntry, type SongDetail } from '../lib/songs';
 import { apiFetch } from '../lib/session';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
@@ -56,50 +56,127 @@ import { otherLabel, songViews } from '../lib/songViews';
 
 export type ScoreSource = { kind: 'flat'; id: string; key?: string } | { kind: 'songsterr'; id: number; part?: number };
 
+/** Where a transcription lives, as a reader knows it. */
+const siteOf = (source: ScoreSource) => (source.kind === 'flat' ? 'flat.io' : 'Songsterr');
+
+/** A score with where it was asked for, and the catalog song it belongs to (known from the start, so its bands are). */
+interface Opened {
+  score: Score;
+  source: ScoreSource;
+  entry: CatalogEntry | null;
+}
+
+/**
+ * The score at `source`. One that can't be had leaves the last one where it is (`opened`), with the
+ * reason in `error`; `retry` asks again.
+ */
 function useScore(source: ScoreSource) {
-  const [score, setScore] = useState<Score | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [asked, setAsked] = useState(0);
   const k = JSON.stringify(source);
+  const last = useRef(k);
   useEffect(() => {
     const ctl = new AbortController();
+    // Asking again for the same one: what's said stays until there's an answer.
+    if (last.current !== k) setError(null);
+    last.current = k;
+    // Back to the part that's still on screen (another one didn't come).
+    if (opened && source.kind === 'songsterr' && opened.score.id === `songsterr-${source.id}-${source.part}`) {
+      partHandoff.delete(String(source.id));
+      return setLoading(false);
+    }
     setLoading(true);
-    setError(null);
     const url =
       source.kind === 'flat'
         ? `/api/flat?id=${encodeURIComponent(source.id)}${source.key ? `&key=${encodeURIComponent(source.key)}` : ''}`
         : `/api/songsterr?id=${source.id}${source.part !== undefined ? `&part=${source.part}` : ''}`;
-    apiFetch(url, { signal: ctl.signal })
-      .then(async (r) => {
-        const body = await r.json();
-        if (!r.ok) throw new Error(body.error || `request failed (${r.status})`);
-        setScore(source.kind === 'flat' ? scoreFromFlat(source.id, body.meta, body.score) : scoreFromSongsterr(body.meta, body.part, body.partIndex));
+    // The catalog comes along (it's quick, and a song in it says which bands to keep room for), but nothing waits long for it.
+    const catalog = Promise.race([loadCatalog().catch(() => null), new Promise<null>((r) => setTimeout(r, 1500, null))]);
+    Promise.all([apiFetch(url, { signal: ctl.signal }).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json() })), catalog])
+      .then(([{ ok, status, body }, cat]) => {
+        if (!ok) throw new Error(body.error || `request failed (${status})`);
+        const score = source.kind === 'flat' ? scoreFromFlat(source.id, body.meta, body.score) : scoreFromSongsterr(body.meta, body.part, body.partIndex);
+        setOpened({ score, source, entry: cat ? matchPage(cat.songs, source, score.artist, score.title)?.entry ?? null : null });
+        setError(null);
       })
       .catch((e) => !ctl.signal.aborted && setError(e.message))
       .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
-  }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { score, error, loading };
+  }, [k, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { opened, error, loading, retry: () => setAsked((n) => n + 1) };
+}
+
+/** Why a score didn't come, in plain words. */
+function refusal(source: ScoreSource, error: string): string {
+  if (/isn’t answering/.test(error)) return `${siteOf(source)} isn’t answering`;
+  if (/fetch|load failed|network/i.test(error)) return 'there’s no connection';
+  return error;
 }
 
 export default function ScorePage({ source }: { source: ScoreSource }) {
-  const { score, error, loading } = useScore(source);
-  if (error)
-    return (
-      <div className="page">
-        <p className="note">couldn’t open this score: {error}</p>
-        <a className="link" href="#/">
-          ← home
-        </a>
-      </div>
-    );
-  if (!score) return <ScreenSkeleton chordRail={false} />;
-  const href = source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part ?? score.part);
+  const { opened, error, loading, retry } = useScore(source);
+  const sameSong = opened?.source.kind === 'songsterr' && source.kind === 'songsterr' && opened.source.id === source.id;
+  if (error && !sameSong) return <ScoreMissing key={JSON.stringify(source)} source={source} why={refusal(source, error)} asking={loading} retry={retry} />;
+  if (!opened) return <ScreenSkeleton chordRail={false} />;
+  // The address of what's on screen (while another part or song is on its way, still this one's).
+  const { score, source: at } = opened;
+  const href = at.kind === 'flat' ? hrefFor.flat(at.id, at.key) : hrefFor.songsterr(at.id, score.part ?? at.part);
+  const refused = error && source.kind === 'songsterr' ? { part: source.part, why: refusal(source, error), asking: loading, retry } : null;
   return (
     <>
       <LoadingBar on={loading} />
-      <ScoreView key={score.id} score={score} href={href} />
+      <ScoreView key={score.id} score={score} href={href} known={opened.entry} refused={refused} />
     </>
+  );
+}
+
+/**
+ * The page of a tab whose site won't hand it over: the song's name and its other views (they come from
+ * elsewhere), what happened in plain words, and a way to ask again.
+ */
+function ScoreMissing({ source, why, asking, retry }: { source: ScoreSource; why: string; asking: boolean; retry: () => void }) {
+  const [entry, setEntry] = useState<CatalogEntry | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadCatalog().then((c) => live && setEntry(matchPage(c.songs, source, '', '')?.entry ?? null), () => {});
+    return () => void (live = false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const href = source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part);
+  // Not a catalog song: its name, if it was opened here before.
+  const before = useMemo(() => {
+    const id = `#/${source.kind === 'flat' ? 'score' : 'songsterr'}/${source.id}`;
+    return getRecent().find((r) => r.href === id || r.href.startsWith(`${id}?`)) ?? null;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const title = entry?.title ?? before?.title ?? '';
+  const artist = entry?.artist ?? before?.artist ?? '';
+  const rel = useRelated(artist, title);
+  const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, current: { href, label: 'full tab' } }), [title, entry, rel, href]);
+  const chords = views.main.find((v) => v.label === 'chords')?.href;
+  return (
+    <div className="screen song score missing">
+      <div className="center">
+        <div className="screen-top">{title && <SongHeader title={title} artist={artist} views={views} current={href} />}</div>
+        <p className="missing-why">
+          The tab couldn’t be opened: {why}.
+        </p>
+        <p className="missing-do">
+          <button className="link text-btn" onClick={retry} disabled={asking}>
+            {asking ? 'asking again…' : 'try again'}
+          </button>
+          {chords ? (
+            <a className="link" href={chords}>
+              read the chords
+            </a>
+          ) : (
+            <a className="link" href="#/">
+              ← home
+            </a>
+          )}
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -152,13 +229,25 @@ const partHandoff = new Map<string, { beat: number; playing: boolean }>();
 /** The bar times (and voice) of every part lined up this session, by song: another part shows on them while it lines up. */
 const linedUp = new Map<string, { bars: number[]; secondsPerBeat: number; contour: NoteSync['contour'] }>();
 
-function ScoreView({ score, href }: { score: Score; href: string }) {
+function ScoreView({
+  score,
+  href,
+  known,
+  refused,
+}: {
+  score: Score;
+  href: string;
+  /** The catalog song it belongs to, as found while the score was fetched. */
+  known: CatalogEntry | null;
+  /** Another part was asked for and didn't come: this one stays. */
+  refused: { part: number | undefined; why: string; asking: boolean; retry: () => void } | null;
+}) {
   /* ---------- the recording: only the catalog's checked part follows it, as its build measured ---------- */
   const route = parseRoute(href);
   const pageSource = route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
   const ownTitle = score.title.replace(/\s+tabs?$/i, '');
   const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, route.name === 'songsterr' ? score.part : undefined);
-  const entry = synced.entry;
+  const entry = synced.entry ?? known;
   // A catalog song keeps its name there, on every view.
   const title = entry?.title ?? ownTitle;
   const artist = entry?.artist ?? score.artist;
@@ -261,6 +350,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   // Live synced lyrics from LRCLIB (reconciled with the chord sheet + recording duration so lyrics
   // lock to actual vocals and still appear on Songsterr tabs with no linked chord sheet).
   const [lrc, setLrc] = useState<SyncedLyricsResponse | null>(null);
+  const [lrcAsked, setLrcAsked] = useState(false);
   useEffect(() => {
     if (!synced.track || !title) {
       setLrc(null);
@@ -269,7 +359,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     const ctl = new AbortController();
     fetchLyrics(artist, title, synced.track.duration, ctl.signal)
       .then((res) => !ctl.signal.aborted && setLrc(res.source === 'lrclib' && res.lines.length >= 2 ? res : null))
-      .catch(() => !ctl.signal.aborted && setLrc(null));
+      .catch(() => !ctl.signal.aborted && setLrc(null))
+      .finally(() => !ctl.signal.aborted && setLrcAsked(true));
     return () => ctl.abort();
   }, [synced.track?.id, artist, title, synced.track?.duration]);
 
@@ -316,11 +407,15 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
   const sheetComing = sheetState === 'waiting' || sheetState === 'pending';
   // The words and chords ride on the recording's time (the chords' own checked alignment); the
   // tape's lanes need the tab's time too, so they're there only when the tab follows.
+  // A catalog song's recording and its line-up are on their way: what they'll bring keeps its place from the start.
+  const looking = synced.state.kind === 'loading' || shownState.pending;
+  const voiceComing = !!entry && looking && !timing && score.melody !== 'instrument' && prefs.sound === 'recording' && !['none', 'unsynced'].includes(entry.verdicts.tab);
+  const lrcComing = !!entry && !lrc && !lrcAsked && (looking || !!synced.track) && !['none', 'fail'].includes(entry.verdicts.recording);
   const wordsKnown = !!marks?.length || (!!chordsHref && sheetComing);
   const chordsKnown = wordsKnown && (!!sync || sheetComing);
   const chordLane = prefs.chords && chordsKnown;
   // The words, a line at a time: offered whenever the song's words are (or are on their way).
-  const lyricsKnown = !!lyrics?.length || (!sheet && wordsKnown);
+  const lyricsKnown = !!lyrics?.length || (!sheet && wordsKnown) || lrcComing;
   const lyricsOn = prefs.lyrics && lyricsKnown;
   // For checking the words' timing from the console while developing (times only).
   if (import.meta.env.DEV) Object.assign(window, { __lyr: lyrics?.map((l) => ({ start: l.start, end: l.end, section: l.section })) ?? null });
@@ -1013,9 +1108,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     if (pinned === null || !all.some((p) => p.index === pinned)) return all;
     return [...all.filter((p) => p.index === pinned), ...all.filter((p) => p.index !== pinned)];
   }, [score.tracks, parts, detail]);
-  const toPart = (v: number) => {
-    // Another part goes on from the same moment, playing if this one was.
+  // Another part goes on from the same moment, playing if this one was.
+  const handOver = () => {
     partHandoff.set(score.id.split('-')[1], { beat: useRec && clock && playing ? Math.max(0, clock.toBeat(rec.now())) : cue, playing });
+  };
+  const toPart = (v: number) => {
+    handOver();
     location.hash = hrefFor.songsterr(Number(score.id.split('-')[1]), v);
   };
   // A guitarist's way in: the lead, rhythm, acoustic and bass parts by name (this transcription's, from /api/related).
@@ -1030,7 +1128,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
             aria-current={score.part === p.index ? 'page' : undefined}
             onClick={(e) => {
               e.preventDefault();
-              if (score.part !== p.index) toPart(p.index);
+              if (score.part !== p.index || refused) toPart(p.index);
             }}
           >
             {p.label}
@@ -1055,7 +1153,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     <div className="setup">
       <Group label="view" aside={wide ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined}>
         {partSelect && (
-          <Row label="part" wide side="bottom" hint={<>Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass… Now: {score.tracks?.find((t) => t.index === score.part)?.name ?? partNow}.</>}>
+          <Row label="part" wide hint={<>Which instrument's part of the song to show: the lead guitar riff, the rhythm guitar, the bass… Now: {score.tracks?.find((t) => t.index === score.part)?.name ?? partNow}.</>}>
             {partSelect}
           </Row>
         )}
@@ -1125,12 +1223,29 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
     </div>
   );
 
+  /** The part asked for that didn't come, by the name it was asked by. */
+  const missing = refused && (partPicks?.picks.find((p) => p.index === refused.part)?.label ?? parts[score.tracks?.findIndex((t) => t.index === refused.part) ?? -1] ?? 'that part');
+
   /** What the page is about, and what it has to say: a line under the settings, or (on its side) in the player's row. */
   const factsLine = (
     <>
       {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
       {dragging ? (
         <span className="drop-note">{DROP_WORDS}</span>
+      ) : refused ? (
+        <span className="drop-note">
+          {missing}: {refused.why} ·{' '}
+          <button
+            className="link text-btn"
+            disabled={refused.asking}
+            onClick={() => {
+              handOver();
+              refused.retry();
+            }}
+          >
+            {refused.asking ? 'asking again…' : 'try again'}
+          </button>
+        </span>
       ) : (
         facts.map((f, i) => (
           <Fragment key={i}>
@@ -1139,8 +1254,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           </Fragment>
         ))
       )}
-      {!dragging && statusShown && <StatusNote shown={statusShown} />}
-      {!dragging && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
+      {!dragging && !refused && statusShown && <StatusNote shown={statusShown} />}
+      {!dragging && !refused && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
     </>
   );
 
@@ -1196,12 +1311,12 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           times={eventTimes}
           bars={barStarts}
           contour={score.melody === 'instrument' || !timing || !timing.contour?.midi?.length ? null : timing.contour}
-          voiceLane={false}
+          voiceLane={voiceComing}
           onSeek={seek}
           loop={tapeLoop}
           chords={chords}
           chordLane={chordLane}
-          wordsLane={chordsKnown}
+          wordsLane={chordsKnown || lrcComing}
           onChord={seekTime}
           onWord={seekTime}
           end={timed ? rec.duration : 0}
@@ -1245,7 +1360,7 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
         section={sectionNow}
         keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start of the tab. Click or drag the line above to move through the song, or click a word or a line of the lyrics to go there.${swipe !== 'off' ? ` Swipe sideways over the tab or here to move ${swipe === 'notes' ? 'a note at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`}
       >
-        <span className="now">
+        <span className={`now ${loopBars > 0 || (recOn && (rec.rate !== 1 || rec.stems.mixName !== 'full')) ? 'busy' : ''}`}>
           <b className="bar-no">
             bar {bar >= 0 ? barName(score, bar) : '–'}
             <small> / {barTotal(score)}</small>
@@ -1259,7 +1374,8 @@ function ScoreView({ score, href }: { score: Score; href: string }) {
           {loopBars > 0 && (
             <Hint title="loop" text={<>Bars {barName(score, loopBar)}–{barName(score, Math.min(score.measures.length - 1, loopBar + loopBars - 1))} repeat (the amber stretch of the line above). Setup, under view, turns it off.</>} side="top">
               <span className="p-loop">
-                loop {loopBars} bar{loopBars > 1 ? 's' : ''}
+                loop {loopBars}
+                <span className="phone-hide"> bar{loopBars > 1 ? 's' : ''}</span>
               </span>
             </Hint>
           )}

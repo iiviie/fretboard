@@ -725,6 +725,11 @@ kbd {
   min-width: 0;
 }
 
+/* (The lit part's line hangs below the row: the parts arriving push nothing down.) */
+.facts-row .views.parts {
+  margin-bottom: -5px;
+}
+
 /* One column: the parts sit in the setup's summary line, in its own type. */
 .config .views.parts {
   display: inline-flex;
@@ -3991,6 +3996,14 @@ button.step-val {
   opacity: 1;
 }
 
+.facts .text-btn {
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
 /* ---------- retune: record a take, hear it in another tuning ---------- */
 
 /* One screen, like home: the takes list gives way (scrolling inside) before the page would scroll. */
@@ -4660,6 +4673,17 @@ button.step-val {
   }
 }
 
+/* The bar you're in is always whole: with a loop, a mix or another speed in the row, how many there are gives way. */
+@media (max-width: 640px) {
+  .screen.score .now .bar-no {
+    line-height: 26px;
+  }
+
+  .screen.score .now.busy .bar-no small {
+    display: none;
+  }
+}
+
 /* On its side (ScorePage FLAT): one line over the strings for the song, its views, parts and settings;
    the facts stand in the player's row, where there's width to spare. */
 @media (max-height: 500px) {
@@ -4980,5 +5004,44 @@ button.step-val {
 
   .req-row input::placeholder {
     font-size: 11.3px;
+  }
+}
+
+/* A tab its site won't hand over: the song and its views stay, one line says why, one says what to do. */
+.missing .screen-top {
+  min-height: 60px;
+}
+
+.missing-why {
+  margin: 40px 0 10px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.missing-do {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+
+.missing-do .link {
+  padding: 10px 0;
+  color: var(--text-hi);
+}
+
+.missing-do .link:disabled {
+  color: var(--sub);
+}
+
+/* "try again" in the facts line: a thumb's height, the words as they are. */
+@media (pointer: coarse) {
+  .facts .text-btn {
+    position: relative;
+  }
+
+  .facts .text-btn::after {
+    content: '';
+    position: absolute;
+    inset: -13px -10px;
   }
 }
