@@ -7,10 +7,11 @@ import { createHash } from 'node:crypto';
 import { closeSync, copyFileSync, createReadStream, existsSync, openSync, writeSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream';
 import { formatLevels, isTrackId, mixFileName, STEMS as MIX_STEMS, STEMS_VERSION, type Levels, type MixFormat, type StemStatus } from '../src/lib/stems';
 import { isPageUrl } from '../src/lib/track';
+import { stopFirst, toolEnv } from './proc';
 import type { ScHit } from './sourcePick';
 
 
@@ -50,7 +51,23 @@ export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-require
 export const DEMUCS_SHIFTS = 2;
 /** FRETBOARD_DEMUCS_SEED: another seed for the shifts' offsets (measuring run-to-run noise). */
 export const DEMUCS_SEED = Number(process.env.FRETBOARD_DEMUCS_SEED ?? 0);
-const DEMUCS = [...DEMUCS_ENV, 'scripts/demucs_seeded.py', String(DEMUCS_SEED)];
+const DEMUCS = ['scripts/demucs_seeded.py', String(DEMUCS_SEED)];
+
+/**
+ * Python with one of the two pinned environments, as a command: through uv, which fetches the
+ * packages the first time; or the interpreter that already has them, where one is baked in
+ * (FRETBOARD_PYTHON, FRETBOARD_DEMUCS_PYTHON: container/songs/Dockerfile), with no network.
+ */
+export function pythonCommand(which: 'audio' | 'demucs', args: string[], env: NodeJS.ProcessEnv = process.env): { cmd: string; args: string[] } {
+  const baked = which === 'audio' ? env.FRETBOARD_PYTHON : env.FRETBOARD_DEMUCS_PYTHON;
+  return baked ? { cmd: baked, args } : { cmd: 'uv', args: [...(which === 'audio' ? PY : DEMUCS_ENV), ...args] };
+}
+
+/** `run` for one of our Python scripts. */
+export function runPython(which: 'audio' | 'demucs', args: string[], input?: string, timeout?: number, opts?: RunOpts): Promise<string> {
+  const c = pythonCommand(which, args);
+  return run(c.cmd, c.args, input, timeout, opts);
+}
 
 /** Auto-detected local htdemucs-rs binary and weights folder (override with FRETBOARD_HTDEMUCS_RS / FRETBOARD_HTDEMUCS_WEIGHTS). */
 export function resolveHtdemucsBin(): string {
@@ -193,11 +210,15 @@ interface RunOpts {
 /** Run a command; its stdout, or an Error carrying the real message (a Python traceback's last error line). */
 export function run(cmd: string, args: string[], input?: string, timeout = 15 * 60_000, opts: RunOpts = {}): Promise<string> {
   return new Promise((ok, fail) => {
-    const p = spawn(cmd, args, { env: { ...process.env, PATH: BIN_PATH, ...opts.env }, cwd: resolve('.'), detached: !!opts.group });
+    // Never a secret in it: these programs open files and pages strangers made.
+    const p = spawn(cmd, args, { env: toolEnv({ PATH: BIN_PATH, ...opts.env }), cwd: resolve('.'), detached: !!opts.group });
+    stopFirst(p.pid);
     if (opts.group && p.pid) opts.group(p.pid);
     let out = '';
     let err = '';
+    let late = false;
     const kill = () => {
+      late = true;
       try {
         if (opts.group && p.pid) process.kill(-p.pid, 'SIGKILL');
         else p.kill('SIGKILL');
@@ -216,9 +237,12 @@ export function run(cmd: string, args: string[], input?: string, timeout = 15 * 
       opts.onData?.(String(d));
     });
     p.on('error', fail);
-    p.on('close', (code) => {
+    p.on('close', (code, signal) => {
       clearTimeout(timer);
       if (code === 0) ok(out);
+      // Killed, so stderr's last line says nothing about why.
+      else if (late) fail(new Error(runError(cmd, args, `it took longer than ${Math.round(timeout / 60_000)} minutes`, code)));
+      else if (signal === 'SIGKILL') fail(new Error(runError(cmd, args, 'stopped by the system: out of memory', code)));
       else fail(new Error(runError(cmd, args, err, code)));
     });
     if (input !== undefined) p.stdin.end(input);
@@ -233,7 +257,7 @@ function runError(cmd: string, args: string[], err: string, code: number | null)
   const lines = err.trim().split('\n').filter(Boolean);
   const last = lines.filter((l) => /error|exception/i.test(l)).slice(-1)[0] ?? lines.slice(-1)[0] ?? `exit ${code}`;
   const script = args.find((a) => /^scripts\/\w+\.py$/.test(a))?.slice(8);
-  return `${cmd}${script ? ` ${script}` : ''} failed: ${last.trim()}`;
+  return `${basename(cmd)}${script ? ` ${script}` : ''} failed: ${last.trim()}`;
 }
 
 /** The longest recording that is downloaded at all (s). */
@@ -363,6 +387,20 @@ export async function withDemucsLock<T>(fn: (child: (pid: number) => void) => Pr
   } finally {
     if (readLock(lockFile)?.pid === process.pid) rmSync(lockFile, { force: true });
     for (const f of readdirSync(join(lockFile, '..')).filter((x) => x.startsWith(`${lockFile.split('/').pop()}.stale-`))) rmSync(join(lockFile, '..', f), { force: true });
+  }
+}
+
+/**
+ * Stop the split this process started, or one whose owner is gone (a worker just killed): the
+ * separator runs in a process group of its own. Another process's split is left alone.
+ */
+export function stopSplit(lockFile = DEMUCS_LOCK) {
+  const held = readLock(lockFile);
+  if (!held?.child || (held.pid !== undefined && held.pid !== process.pid && alive(held.pid))) return;
+  try {
+    process.kill(-held.child, 'SIGKILL');
+  } catch {
+    /* gone */
   }
 }
 
@@ -717,7 +755,7 @@ export function ensureStems(id: string): Promise<string[]> {
   return once('stems:' + id, async () => {
     const t0 = Date.now();
     const demucs = (dev: string, child: (pid: number) => void) =>
-      run('uv', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
+      runPython('demucs', [...DEMUCS, '-n', 'htdemucs', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '-o', join(CACHE, 'stems'), '--mp3', '--mp3-bitrate', '160', join(AUDIO, `${id}.m4a`)], undefined, 30 * 60_000, { env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' }, group: child });
     let device = RUST ? 'cpu' : DEMUCS_DEVICE;
     await withDemucsLock(async (child) => {
       if (SEPARATOR === 'htdemucs-rs') return void (await withDecodedWav(id, 'htdemucs', (wav) => htdemucsRs('htdemucs', wav, ['--flac'], child, undefined, DEMUCS_SHIFTS)));
@@ -844,8 +882,8 @@ export function startStems(id: string): StemStatus {
 
 function humanError(e: unknown): string {
   const m = (e instanceof Error ? e.message : String(e)).replace(/\/\S*\//g, ''); // no local paths
-  if (/out of memory|MPS backend out of memory/i.test(m)) return 'Splitting ran out of memory. Close other apps and try again.';
-  if (/ENOENT|not found/i.test(m) && /uv|ffmpeg/i.test(m)) return 'Splitting needs uv and ffmpeg installed on this machine.';
+  if (/out of memory|MPS backend out of memory/i.test(m)) return 'Splitting the song ran out of memory.';
+  if (/ENOENT|not found/i.test(m) && /\buv\b|ffmpeg/i.test(m)) return 'Splitting needs uv and ffmpeg installed on this machine.';
   return `Couldn’t split the song (${m.replace(/\s+/g, ' ').slice(0, 200)})`;
 }
 
@@ -877,7 +915,7 @@ async function splitForMixer(id: string, progress: (p: number) => void) {
       // Flac, not mp3: lossless and no encoder delay. Clamp, not Demucs' default "rescale",
       // which would turn a whole stem down if it peaks over full scale and break the sum.
       const demucs = (dev: string, child: (pid: number) => void) =>
-        run('uv', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
+        runPython('demucs', [...DEMUCS, '-n', 'htdemucs_6s', '-d', dev, '--shifts', String(DEMUCS_SHIFTS), '--flac', '--clip-mode', 'clamp', '-o', join(CACHE, 'stems'), wav], undefined, 60 * 60_000, {
           env: { PYTORCH_ENABLE_MPS_FALLBACK: '1' },
           group: child,
           onData: (d) => {
@@ -1147,7 +1185,7 @@ export async function syncCached<T = unknown>(body: any, stems: AlignerStems, au
 function runSyncFile<T>(req: unknown, key: string, file: string): Promise<{ result: T; cached: boolean }> {
   mkdirSync(SYNC, { recursive: true });
   return once('sync:' + key, async () => {
-    const out = await run('uv', [...PY, 'scripts/sync.py'], JSON.stringify(req));
+    const out = await runPython('audio', ['scripts/sync.py'], JSON.stringify(req));
     writeFileSync(file, out);
     return { result: JSON.parse(out) as T, cached: false };
   });

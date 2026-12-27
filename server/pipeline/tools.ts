@@ -4,14 +4,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RecipeTools } from './recipe';
-import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, ENSEMBLE_4, ENSEMBLE_CHORDS, ENSEMBLE_SHIFTS, HTDEMUCS_QUANT, KIMMEGA_FAST, SEPARATOR, STEM4_EXT } from '../audio';
-import { DEMUCS_ENV, PY, run, sha256, STEMS4, STEMS6 } from './run';
+import { AUDIO_REQUIREMENTS, DEMUCS_REQUIREMENTS, DEMUCS_SEED, DEMUCS_SHIFTS, ENSEMBLE_4, ENSEMBLE_CHORDS, ENSEMBLE_SHIFTS, HTDEMUCS_QUANT, KIMMEGA_FAST, runPython, SEPARATOR, STEM4_EXT } from '../audio';
+import { run, sha256, STEMS4, STEMS6 } from './run';
 
 const first = (s: string) => s.trim().split('\n')[0]?.trim() ?? '';
 
-async function pyVersions(env: string[]): Promise<Record<string, string | null>> {
+async function pyVersions(which: 'audio' | 'demucs'): Promise<Record<string, string | null>> {
   try {
-    return JSON.parse(await run('uv', [...env, 'scripts/probe.py'], '{"kind":"versions"}', 10 * 60_000));
+    return JSON.parse(await runPython(which, ['scripts/probe.py'], '{"kind":"versions"}', 10 * 60_000));
   } catch {
     return {};
   }
@@ -20,12 +20,16 @@ async function pyVersions(env: string[]): Promise<Record<string, string | null>>
 const g = globalThis as { __pipelineTools?: Promise<RecipeTools> };
 const lockOf = (f: string) => sha256(readFileSync(f)).slice(0, 12);
 
-/** Versions of everything the build calls (once per process). `id`: whose stems' devices to report. */
+/**
+ * Versions of everything the build calls (once per process). `id`: whose stems' devices to report.
+ * Demucs' Python environment (PyTorch, over a gigabyte) is asked only when Demucs does the
+ * splitting: htdemucs-rs needs none of it, so a machine without it builds songs all the same.
+ */
 export function toolVersions(id?: string): Promise<RecipeTools> {
   g.__pipelineTools ??= (async () => {
     const [lib, dem, ff, yt] = await Promise.all([
-      pyVersions(PY),
-      pyVersions(DEMUCS_ENV),
+      pyVersions('audio'),
+      SEPARATOR === 'demucs' ? pyVersions('demucs') : ({} as Record<string, string | null>),
       run('ffmpeg', ['-version']).then(first, () => null),
       run('yt-dlp', ['--version']).then(first, () => null),
     ]);
@@ -76,9 +80,10 @@ export function stemsDevice(id?: string): string | null {
   return six === four || !four ? six : `${six ?? '?'} (6-stem), ${four} (4-stem)`;
 }
 
-/** Fields where the build's tools differ from the recipe's. */
+/** Fields where the build's tools differ from the recipe's (PyTorch Demucs' own only where it does the splitting). */
 export function toolMismatches(pinned: RecipeTools, actual: RecipeTools): string[] {
-  return (Object.keys(pinned) as (keyof RecipeTools)[]).filter((k) => k !== 'node' && pinned[k] !== actual[k]).map((k) => `${k}: recipe ${pinned[k]}, build ${actual[k]}`);
+  const unused = (k: keyof RecipeTools) => (k === 'demucs' || k === 'torch') && actual[k] === null;
+  return (Object.keys(pinned) as (keyof RecipeTools)[]).filter((k) => k !== 'node' && !unused(k) && pinned[k] !== actual[k]).map((k) => `${k}: recipe ${pinned[k]}, build ${actual[k]}`);
 }
 
 /** What can still make two builds of the same recipe differ (listed in every report). */

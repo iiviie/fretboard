@@ -11,8 +11,9 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { CACHE, fileSha256, STEM_FOLDERS, trackIdFor } from '../audio';
+import { scriptCommand, toolEnv } from '../proc';
 import type { BuildOptions } from './build';
 import type { Recipe } from './recipe';
 import type { Report } from './report';
@@ -49,8 +50,9 @@ export async function requestSongScratch(
     const refresh = opts.refresh ?? [];
     if (!opts.audio && !refresh.includes('recording') && !refresh.includes('all')) await seedScratch(scratch, CACHE);
     await new Promise<void>((ok, fail) => {
-      const p = spawn(resolve('node_modules/.bin/vite-node'), ['-c', 'scripts/song.config.ts', 'scripts/song.ts', 'request-scratch'], {
-        env: { ...process.env, FRETBOARD_CACHE: cacheOf(scratch), FRETBOARD_SONGS_OUT: songsOf(scratch), FRETBOARD_PROGRESS: '1' },
+      const c = scriptCommand('scripts/song.ts', ['request-scratch']);
+      const p = spawn(c.cmd, c.args, {
+        env: toolEnv({ FRETBOARD_CACHE: cacheOf(scratch), FRETBOARD_SONGS_OUT: songsOf(scratch), FRETBOARD_PROGRESS: '1' }),
         stdio: ['pipe', 'ignore', 'pipe'],
       });
       let tail = '';

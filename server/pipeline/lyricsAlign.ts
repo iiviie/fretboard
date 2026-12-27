@@ -6,7 +6,7 @@
  * returns numeric alignment & cover-reconciliation metadata (`offsetSec`, `scale`, `status`).
  */
 import { existsSync } from 'node:fs';
-import { PY, run } from '../audio';
+import { runPython } from '../audio';
 import { lrclibLyrics } from '../sources';
 
 export type LyricSyncStatus = 'matched' | 'cover-aligned' | 'instrumental' | 'mismatched';
@@ -107,7 +107,7 @@ export async function measureLyricSync(
   if (!lrc || lrc.lines.length < 3) return null;
   const intervals = lrc.lines.map((l) => ({ start: l.start, end: l.end }));
   try {
-    const out = await run('uv', [...PY, 'scripts/align_lyrics.py'], JSON.stringify({ vocals: vocalsPath, lines: intervals }), 60_000);
+    const out = await runPython('audio', ['scripts/align_lyrics.py'], JSON.stringify({ vocals: vocalsPath, lines: intervals }), 60_000);
     const parsed = JSON.parse(out) as RawLyricAlign & { error?: string };
     if (parsed.error || typeof parsed.overlap !== 'number') return null;
     return judgeLyricAlignment(parsed);

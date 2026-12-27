@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { appAlignerStems, CACHE, contentKeyOf, envKey, fileSha256, PY, run, STEM4_ROOT, STEM6_ROOT, syncWithStems, type AlignerStems } from '../audio';
+import { appAlignerStems, CACHE, contentKeyOf, envKey, fileSha256, runPython, STEM4_ROOT, STEM6_ROOT, syncWithStems, type AlignerStems } from '../audio';
 import { join, resolve } from 'node:path';
 
 export const ROOT = resolve('.');
@@ -15,7 +15,7 @@ export const STEMS4 = STEM4_ROOT;
 export const STEMS6 = STEM6_ROOT;
 export const PROBES = join(CACHE, 'pipeline');
 
-export { BIN_PATH, DEMUCS_ENV, PY, run } from '../audio';
+export { BIN_PATH, run } from '../audio';
 
 export const sha256File = fileSha256;
 
@@ -35,7 +35,7 @@ export async function probe<T>(id: string, req: Record<string, unknown>, audioSh
   const key = h.digest('hex').slice(0, 16);
   const file = join(dir, `${req.kind}-${key}.json`);
   if (existsSync(file)) return { result: JSON.parse(readFileSync(file, 'utf8')), cached: true };
-  const out = await run('uv', [...PY, 'scripts/probe.py'], JSON.stringify(req));
+  const out = await runPython('audio', ['scripts/probe.py'], JSON.stringify(req));
   writeFileSync(file, out);
   return { result: JSON.parse(out), cached: false };
 }

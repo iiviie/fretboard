@@ -15,6 +15,7 @@ import { mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, sta
 import { join, resolve } from 'node:path';
 
 export * from './jobState';
+import { scriptCommand, stopFirst, toolEnv } from '../proc';
 import { failJob, isJobId, KEEP_MS, nextToRun, type Job } from './jobState';
 
 /* ---------------- store ---------------- */
@@ -192,18 +193,20 @@ export function pump(
   );
 }
 
-/** The real worker: a detached vite-node process, argv only, its output in .cache/jobs/<id>.log. */
+/** The real worker: a detached process, argv only, no secrets in its environment, its output in .cache/jobs/<id>.log. */
 export function spawnWorker(store: JobStore) {
   return (job: Job): number | undefined => {
     mkdirSync(store.dir, { recursive: true });
     const out = openSync(store.logFile(job.id), 'a');
     try {
-      const p = spawn(process.execPath, [resolve('node_modules/vite-node/vite-node.mjs'), '-c', 'scripts/song.config.ts', 'server/songs/worker.ts', job.id], {
+      const c = scriptCommand('server/songs/worker.ts', [job.id]);
+      const p = spawn(c.cmd, c.args, {
         cwd: resolve('.'),
         detached: true,
         stdio: ['ignore', out, out],
-        env: { ...process.env, FRETBOARD_JOBS: store.dir },
+        env: toolEnv({ FRETBOARD_JOBS: store.dir }),
       });
+      stopFirst(p.pid);
       p.on('error', (e) => console.error('[jobs] worker failed to start', e));
       p.unref();
       return p.pid;
