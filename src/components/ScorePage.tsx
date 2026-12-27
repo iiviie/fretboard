@@ -475,6 +475,9 @@ function ScoreView({
    */
   const lead = useRef<{ beat: number | null; time: number | null } | null>(null);
   const last = useRef('');
+  const seeksNow = useRef(rec.seeks);
+  seeksNow.current = rec.seeks;
+  const seeksShown = useRef(0);
   const show = useCallback(
     (pos: number | null, time?: number | null) => {
       const t = time ?? (pos !== null && clock ? clock.toTime(pos) : null);
@@ -483,7 +486,10 @@ function ScoreView({
       // The words: during Play's lead-in second, the cued moment's line (the one shown paused).
       const l = lead.current;
       const lt = t !== null && live.current && l?.time != null && t < l.time && t > l.time - 1.3 ? lyricTime(t, l.time) : t;
-      tab.current?.moveCursor(pos);
+      // (A jump on the page layout brings its row back in sight, however short the jump.)
+      const n = seeksNow.current();
+      tab.current?.moveCursor(pos, n !== seeksShown.current);
+      seeksShown.current = n;
       tape.current?.moveTo(tapeT);
       const bar = pos === null ? -1 : barOf(pos);
       const beat = pos === null ? -1 : Math.floor(pos - score.measures[bar].start);
@@ -1994,7 +2000,7 @@ const Tape = memo(
 /* ------------------------------------------------------------------ */
 
 interface TabHandle {
-  moveCursor: (beat: number | null) => void;
+  moveCursor: (beat: number | null, jumped?: boolean) => void;
   highlight: (ev: number, chord: number, live: boolean) => void;
 }
 
@@ -2132,11 +2138,11 @@ const ScoreTab = memo(
           root.querySelectorAll('.ev.on').forEach((n) => n.classList.remove('on'));
           if (ev >= 0) root.querySelectorAll(`.ev[data-ev="${ev}"]`).forEach((n) => n.classList.add('on'));
         },
-        moveCursor(beat) {
+        moveCursor(beat, jumped = false) {
           // Playing it creeps along; anything else is a jump.
           const by = (beat ?? 0) - (beatAt.current ?? 0);
           beatAt.current = beat;
-          placeCursor(beat, playing.current ? by < -0.01 || by > 1.5 : by !== 0);
+          placeCursor(beat, jumped || (playing.current ? by < -0.01 || by > 1.5 : by !== 0));
         },
       }),
       [rows],

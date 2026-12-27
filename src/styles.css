@@ -4766,6 +4766,11 @@ button.step-val {
   }
 }
 
+/* (The facts lie under the open settings: none of them shows past their rounded corner.) */
+.screen.score .setup-panel ~ .facts-row {
+  visibility: hidden;
+}
+
 /* The bar you're in is always whole: with a loop, a mix or another speed in the row, how many there are gives way. */
 @media (max-width: 640px) {
   .screen.score .now .bar-no {
@@ -4855,6 +4860,11 @@ button.step-val {
 
   .screen.score .player {
     margin-bottom: 4px;
+  }
+
+  .screen.score .play {
+    width: 40px;
+    height: 40px;
   }
 
   .screen.score .player-now,
