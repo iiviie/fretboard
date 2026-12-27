@@ -1303,7 +1303,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           </div>
           {strumRow}
           <div className="label grid-label">all chords</div>
-          <div className="shape-grid" ref={grid}>
+          <div className="shape-grid" ref={grid} {...railKeys}>
             {shapeGrid}
           </div>
         </aside>

@@ -851,6 +851,7 @@ kbd {
 .is-playing .rail-left.folded:hover,
 .is-playing .rail-left:hover > .setup > *,
 .is-playing .rail-left.kbd > .setup > *,
+.is-playing .shape-grid.kbd,
 .is-playing .shape-grid:hover {
   opacity: 1;
 }
@@ -1882,8 +1883,14 @@ kbd {
   transition: opacity 0.3s;
 }
 
-.shapes.live .shape:not(.on, .next) {
+.shapes.live .shape:not(.on, .next, :focus-visible) {
   opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .shapes.live .shape:not(.on):hover {
+    opacity: 1;
+  }
 }
 
 .shape.next .shape-name {
