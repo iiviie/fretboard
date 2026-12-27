@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { caseTypos, chordSequence, decodeEntities, isChordDefinition, parseSheet } from './sheet';
+import { decodeEntities } from './entities';
+import { caseTypos, chordSequence, isChordDefinition, parseSheet } from './sheet';
 
 // Made-up sheets only: no real lyrics anywhere in these fixtures.
 const seq = (text: string) => chordSequence(parseSheet(text)).map((c) => c.chord);

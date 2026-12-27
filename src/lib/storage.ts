@@ -1,3 +1,5 @@
+import { decodeEntities } from './entities';
+
 /** localStorage helpers. Every access is wrapped: storage can be missing or full. */
 
 export function load<T>(key: string, fallback: T): T {
@@ -41,7 +43,8 @@ export function pushRecent(ref: SongRef) {
 }
 
 export function getRecent(): SongRef[] {
-  return load<SongRef[]>('recent', []);
+  // Names saved before entities were decoded ("Beyonc&eacute;") read right too.
+  return load<SongRef[]>('recent', []).map((r) => ({ ...r, title: decodeEntities(r.title ?? ''), artist: decodeEntities(r.artist ?? '') }));
 }
 
 export function getSaved(): SongRef[] {

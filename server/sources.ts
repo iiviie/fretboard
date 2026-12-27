@@ -6,6 +6,7 @@
  * Answers are kept in memory for 30 minutes by default; the Worker turns that off
  * (`useMemoryCache(false)`) and caches whole responses with the Cache API instead.
  */
+import { decodeEntities } from '../src/lib/entities';
 
 export const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -46,7 +47,8 @@ export async function fetchText(url: string): Promise<string> {
   return res.text();
 }
 
-function decodeEntities(s: string): string {
+/** An attribute's own encoding, taken off once (what it holds may carry entities of its own: names do). */
+function attribute(s: string): string {
   return s
     .replace(/&quot;/g, '"')
     .replace(/&#039;/g, "'")
@@ -60,7 +62,7 @@ function decodeEntities(s: string): string {
 export function extractStore(html: string): any {
   const m = html.match(/class="js-store"\s+data-content="([^"]*)"/);
   if (!m) throw new HttpError(502, 'there’s no tab on that page');
-  return JSON.parse(decodeEntities(m[1]));
+  return JSON.parse(attribute(m[1]));
 }
 
 export interface SearchHit {
@@ -100,8 +102,8 @@ export function searchHits(results: any[] | undefined): SearchHit[] {
     .filter((r: any) => r && PLAYABLE_TYPES.has(r.type) && typeof r.tab_url === 'string' && r.tab_url.includes('tabs.ultimate-guitar.com/tab/'))
     .map((r: any) => ({
       id: r.id,
-      song: r.song_name,
-      artist: r.artist_name,
+      song: decodeEntities(r.song_name ?? ''),
+      artist: decodeEntities(r.artist_name ?? ''),
       type: r.type,
       rating: Number(r.rating) || 0,
       votes: Number(r.votes) || 0,
@@ -151,8 +153,8 @@ export async function getTab(url: string): Promise<RawTab> {
     if (typeof content !== 'string') throw new HttpError(422, 'This tab has no readable text (it may be a Pro/Official tab)');
     return {
       url,
-      song: tab.song_name ?? '',
-      artist: tab.artist_name ?? '',
+      song: decodeEntities(tab.song_name ?? ''),
+      artist: decodeEntities(tab.artist_name ?? ''),
       type: tab.type_name ?? tab.type ?? '',
       rating: Number(tab.rating) || 0,
       votes: Number(tab.votes) || 0,

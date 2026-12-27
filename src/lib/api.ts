@@ -1,3 +1,4 @@
+import { decodeEntities } from './entities';
 import { apiFetch } from './session';
 import type { Related, SongsterrHit } from './related';
 import type { RawTab } from './song';
@@ -18,6 +19,9 @@ export interface SearchHit {
   live?: boolean;
 }
 
+/** Names as text: an answer kept from before the server decoded them still says "Beyonc&eacute;". */
+const named = <T extends { artist: string; song: string }>(x: T): T => ({ ...x, artist: decodeEntities(x.artist ?? ''), song: decodeEntities(x.song ?? '') });
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await apiFetch(path, { signal });
   const body = await res.json().catch(() => ({ error: 'Bad response from server' }));
@@ -26,9 +30,9 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export const searchTabs = (q: string, page = 1, signal?: AbortSignal) =>
-  get<{ results: SearchHit[]; pages: number }>(`/api/search?q=${encodeURIComponent(q)}&page=${page}`, signal);
+  get<{ results: SearchHit[]; pages: number }>(`/api/search?q=${encodeURIComponent(q)}&page=${page}`, signal).then((r) => ({ ...r, results: r.results.map(named) }));
 
-export const fetchTab = (url: string, signal?: AbortSignal) => get<RawTab>(`/api/tab?url=${encodeURIComponent(url)}`, signal);
+export const fetchTab = (url: string, signal?: AbortSignal) => get<RawTab>(`/api/tab?url=${encodeURIComponent(url)}`, signal).then(named);
 
 export const findVideo = (q: string, signal?: AbortSignal) =>
   get<{ videoId: string | null }>(`/api/youtube?q=${encodeURIComponent(q)}`, signal);

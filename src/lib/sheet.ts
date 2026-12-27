@@ -1,3 +1,4 @@
+import { decodeEntities } from './entities';
 import { parseChord } from './music';
 import { repeatOf } from './tabs';
 
@@ -77,22 +78,6 @@ function headerLabel(line: string): string | null {
   if (bracket && !/^\/?(ch|tab)$/i.test(bracket[1])) return bracket[1].trim();
   if (t.length <= 30 && HEADER_WORDS.test(t) && (/:$/.test(t) || t.split(/\s+/).length <= 3)) return t.replace(/:$/, '').trim();
   return null;
-}
-
-const ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“',
-  hellip: '…', ndash: '–', mdash: '—', laquo: '«', raquo: '»', deg: '°', middot: '·', bull: '•', times: '×',
-};
-
-/** HTML entities some sheets carry as text ("we&rsquo;re", "&#039;", "&amp;"), decoded. */
-export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (m, e: string) => {
-    if (e[0] === '#') {
-      const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
-      return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
-    }
-    return ENTITIES[e.toLowerCase()] ?? m;
-  });
 }
 
 /**
