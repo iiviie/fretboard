@@ -799,7 +799,7 @@ kbd {
   .is-playing .config,
   .is-playing .facts,
   .is-playing .views {
-    opacity: 0.75;
+    opacity: 0.85;
   }
 }
 
@@ -1837,8 +1837,17 @@ kbd {
   color: var(--accent-text);
 }
 
-.shape.next {
-  background: var(--bg-2);
+/* While the song plays, the chord now and the one after it stand out from the rest. */
+.shapes .shape {
+  transition: opacity 0.3s;
+}
+
+.shapes.live .shape:not(.on, .next) {
+  opacity: 0.4;
+}
+
+.shape.next .shape-name {
+  color: var(--text);
 }
 
 /* tabs on one screen: rows turn like pages, or a tape runs past a playhead */
@@ -4649,6 +4658,28 @@ button.step-val {
     padding: 10px 0;
   }
 
+  /* (The rail is narrower than a phone's panel: three choices in a row still fit it.) */
+  .rail .opts button {
+    min-width: 30px;
+    padding: 0 5px;
+  }
+
+  .rail .opts {
+    margin-right: -5px;
+  }
+
+  .rail .stepper .step {
+    width: 32px;
+  }
+
+  .rail .stepper {
+    margin-right: -10px;
+  }
+
+  .rail .level {
+    width: 64px;
+  }
+
   /* The line to scrub reaches up over the song's faded foot. */
   .timeline::before {
     content: '';
@@ -5259,6 +5290,13 @@ button.step-val {
   font-size: 13px;
 }
 
+/* Every song page starts at the same height, so the name stays put from one view to the next. */
+@media (max-width: 640px) and (min-height: 500.02px) {
+  .screen {
+    padding-top: 5px;
+  }
+}
+
 /* What follows the views keeps close to them (they carry a thumb's room of their own). */
 .song-head.phone ~ .config {
   margin-top: 2px;
@@ -5457,10 +5495,6 @@ button.step-val {
 .compact .shape {
   height: 88px;
   padding: 0;
-}
-
-.compact .shape.next {
-  background: none;
 }
 
 .compact .shape.next .shape-name {

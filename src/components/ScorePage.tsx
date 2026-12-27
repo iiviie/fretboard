@@ -39,7 +39,7 @@ import { apiFetch } from '../lib/session';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
-import { dockTop, railKeys, scrollBehavior, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
+import { dockTop, railKeys, scrollBehavior, useCompact, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
@@ -965,6 +965,13 @@ function ScoreView({
   // Esc or a click outside closes it, and focus goes back to "adjust".
   const adjustRef = useRef<HTMLButtonElement>(null);
   useDismiss(!wide && adjust, () => setAdjust(false), panelRef, adjustRef);
+  // On a phone held upright it ends the views' line, where every view of a song has it.
+  const compact = useCompact();
+  const adjustButton = (
+    <button ref={adjustRef} className={`text-btn adjust ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
+      {adjust ? 'done' : 'adjust'}
+    </button>
+  );
   const bar = now ? now.bar : cueBar;
   const sectionNow = now ? now.section : sectionAtBar(cueBar);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
@@ -1264,7 +1271,7 @@ function ScoreView({
       {wide && (setupOpen ? <aside className="rail rail-left" ref={railRef} {...railKeys}>{setup}</aside> : <aside className="rail rail-left folded"><RailToggle open={false} onToggle={toggleSetup} /></aside>)}
       <div className="center" ref={centre} style={{ '--page-gap': `${pageGap(room)}px` } as React.CSSProperties}>
       <div className="screen-top">
-        <SongHeader title={title} artist={artist} views={views} current={href} />
+        <SongHeader title={title} artist={artist} views={views} current={href} aside={compact === 'upright' && adjustButton} />
         {!wide && (
           <div className="config" role="toolbar" aria-label="Tab settings">
             {/* The part: its lead / rhythm / bass links, the lit one being this one; by name when it's none of them. */}
@@ -1280,9 +1287,7 @@ function ScoreView({
                 </span>
               </span>
             </span>
-            <button ref={adjustRef} className={`text-btn adjust ${adjust ? 'on' : ''}`} onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>
-              {adjust ? 'done' : 'adjust'}
-            </button>
+            {compact !== 'upright' && adjustButton}
           </div>
         )}
         {!wide && adjust && (

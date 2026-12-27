@@ -1133,7 +1133,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
 
         {!wide && !compact && shown.length > 0 && !isTabSong && (
-          <div className="shapes" aria-label="Chord shapes" ref={shapesRow}>
+          <div className={`shapes ${lit && ready ? 'live' : ''}`} aria-label="Chord shapes" ref={shapesRow}>
             {shown.map((c) => shapeButton(c, 0.78))}
           </div>
         )}
