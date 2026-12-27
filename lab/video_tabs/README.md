@@ -410,6 +410,15 @@ Tried and dropped: weighing the picture down in proportion to doubt, or mixing t
 an unsure part borrowing the ladder of the part beside it (it lands within .7 fret where both are known, but .698 -> .667 and .496 -> .388 on the clip and no neck won elsewhere); a hand at least one to three frets wide; filling shorter gaps between hands. **One piece instead of parts** helps this clip (.760) and hurts others (MediaPipe .847 -> .712 and
 .765 -> .564, Apple .819 -> .765); of seven reels two lose their neck and one gets a wrong one called sure. Parts stay at 25 s.
 
+### What a stronger reader looks at (2026-12-28)
+
+All 440 pictures the stronger reader made for its tabs were gone through and compared with what our program looks at. The code of what follows is in the tool's own repository (`video2tab`), on the branches named.
+
+- **Where the filmed clips lose now** (four clips, 268 notes, against a second tab that is an opinion): 20 missed, 46 too many (25 of them repeats of a pitch still ringing), 21 to 31 in the wrong place, and the wrong sign (picked, hammer-on, pull-off, slide, bend) on 113 to 117 of the 248 notes heard right. Signs and repeats are the largest losses.
+- **Worth little, measured**: more pictures a second of the fretting hand (slide against the rest AUC .65 with 10 and with 24 to 30), a second and closer look at doubtful notes (at most about 20 of 248), slowed listening, a delay for each clip.
+- **Slides that are jumps** (`glide`, 5d58f48): takes the name "slide" from 63 notes on eight clips. Two blind readings of the fretting hand agree on 60 and find it right on 51 (.85; needed .67). On four filmed clips .7725 to .7889, too few to be called a gain. Switched on in its branch.
+- **Strokes of the picking hand by hand-made rules** (`strokes`, code in c9eb4ab, taken out in 2807af1): struck or not, AUC .97 on the four clips it was set on and **.79 on the four it was not** (needed .85), and the lessons lose .007. Failed. The delay between picture and sound and knowing when to be silent are what fails: with the delay the readers saw, one clip would have .88 for .65. Two blind readings agree on 274 of 320 moments, so the motion can be seen. Those eight clips are used up as a test.
+
 ## References, never mixed up
 
 - `gtNN`: Guitar-TECHS player 3, per-string MIDI pickup. Truth.
