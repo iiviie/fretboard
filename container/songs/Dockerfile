@@ -108,6 +108,16 @@ done
 find /opt/audio /opt/ytdlp -type d \( -name tests -o -name test \) -path '*/site-packages/*' -prune -exec rm -rf {} +
 cd /opt/python/*/lib && rm -rf python3.11/test python3.11/idlelib python3.11/tkinter python3.11/ensurepip python3.11/turtledemo tcl* tk* itcl* thread* libtcl* libtk*
 find /opt/python -name '*.a' -delete
+# File times in whole seconds, as an image keeps them: numba's cache (below) is thrown away when a
+# source file's time isn't exactly the one it was compiled at.
+/opt/audio/bin/python - <<'PY'
+import os
+for d, _, files in os.walk('/opt/audio'):
+    for f in files:
+        p = os.path.join(d, f)
+        if not os.path.islink(p):
+            os.utime(p, (int(os.stat(p).st_mtime),) * 2)
+PY
 du -sh /opt/*
 SH
 
@@ -144,6 +154,10 @@ ENV HOME=/work TMPDIR=/work/tmp FRETBOARD_PRIVATE=/app/js/private.node \
     FRETBOARD_BUNDLES=/app/js FRETBOARD_NODE=/usr/local/bin/node FRETBOARD_PYTHON=/opt/audio/bin/python \
     FRETBOARD_SEPARATOR=kimmega FRETBOARD_HTDEMUCS_RS=/usr/local/bin/htdemucs-rs FRETBOARD_HTDEMUCS_WEIGHTS=/opt/weights \
     FRETBOARD_JOB_MINUTES=90 \
-    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 \
+    NUMBA_CACHE_DIR=/work/numba NUMBA_CPU_NAME=generic NUMBA_CPU_FEATURES=
 USER song
+# What the aligner compiles on first use, compiled now, for any x86-64 (NUMBA_CPU_*: the machine
+# that runs this isn't the one that builds it).
+RUN --mount=type=bind,source=container/songs/warm.py,target=/tmp/warm.py /opt/audio/bin/python /tmp/warm.py
 ENTRYPOINT ["/usr/local/bin/node", "/app/js/runner.mjs", "once"]

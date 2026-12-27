@@ -5,6 +5,7 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ranOutOfMemory } from '../audio';
 import { buildSong } from './build';
 import { validateRecipe } from './recipe';
 import { comparisonTable, reportTable, type Report } from './report';
@@ -73,6 +74,8 @@ export async function main(argv: string[]) {
     }));
     const stage = (st: string, line: string) => process.env.FRETBOARD_PROGRESS && console.error(`@@stage ${st}\t${line.replace(/\n/g, ' ')}`);
     await requestSong(artist, title, { ...o, dryRun: false }, log, stage);
+    // Measured on a machine that couldn't do all of it: not this song's result.
+    if (ranOutOfMemory) throw new Error(ranOutOfMemory);
     return;
   }
   if (cmd === 'repair') {

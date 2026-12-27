@@ -5,8 +5,9 @@
  * - The lease is renewed while it works (Mirror, ./runner.ts).
  * - SIGTERM or SIGINT: the work is stopped and the job given back to the queue, free at once and
  *   not counted as a try. A result that is already online is only reported as finished.
- * - A time limit (FRETBOARD_JOB_MINUTES) and a memory limit (FRETBOARD_JOB_MEMORY_MB): the work is
- *   stopped and the job failed in plain words, since another try would end the same way.
+ * - A time limit (FRETBOARD_JOB_MINUTES) and a memory limit (FRETBOARD_JOB_MEMORY_MB; in the
+ *   container, just under what the machine has): the work is stopped and the job failed in plain
+ *   words, since another try would end the same way.
  * - In the container (FRETBOARD_PRIVATE) it first closes its own environment and memory, where the
  *   runner's token is, to the programs it starts, makes sure of it, and doesn't start otherwise.
  *
@@ -15,6 +16,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { totalmem } from 'node:os';
 import { stopSplit } from '../audio';
 import { toolEnv } from '../proc';
 import { failJob, killWorker, STAGES, type Job } from '../songs/jobs';
@@ -45,15 +47,18 @@ export interface Limits {
   memoryMb: number | null;
 }
 
+/** The memory this machine or container has, in megabytes. */
+const machineMb = () => Math.min(process.constrainedMemory() || Infinity, totalmem()) / 1024 / 1024;
+
 /** The limits from the environment (none unless set). A value that isn't a positive number is an error, not "no limit". */
-export function limitsFrom(env: NodeJS.ProcessEnv = process.env): Limits {
+export function limitsFrom(env: NodeJS.ProcessEnv = process.env, machine = machineMb): Limits {
   const n = (k: string) => {
     const v = env[k];
     if (v === undefined || v === '') return null;
     if (!(Number(v) > 0) || !Number.isFinite(Number(v))) throw new Error(`${k} is not a number above 0: ${v}`);
     return Number(v);
   };
-  return { minutes: n('FRETBOARD_JOB_MINUTES'), memoryMb: n('FRETBOARD_JOB_MEMORY_MB') };
+  return { minutes: n('FRETBOARD_JOB_MINUTES'), memoryMb: n('FRETBOARD_JOB_MEMORY_MB') ?? (env.FRETBOARD_PRIVATE ? Math.floor(0.92 * machine()) : null) };
 }
 
 export const TOO_LONG = (minutes: number) => `it took longer than ${minutes} minutes and was stopped · a shorter recording may work`;
@@ -134,13 +139,15 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     // The work holds a client of its own: closed when the work is stopped, so nothing of it that is
     // still awake can finish the job, delete its upload or publish half of it.
     const own = client.another();
-    const work = (o.work ?? processJob)(own, job, log, now);
+    let stopped = false;
+    const work = (o.work ?? processJob)(own, job, (l) => stopped || log(l), now);
     let end: Outcome | Why = await Promise.race([work, halted]);
     // Already online: telling the queue is all that is left, and it takes a moment.
     if ((end === 'signal' || end === 'time' || end === 'memory') && now.online) end = await work;
 
     let code: number;
     if (end === 'signal' || end === 'time' || end === 'memory') {
+      stopped = true;
       own.close();
       work.catch(() => {});
       stopWork(job);

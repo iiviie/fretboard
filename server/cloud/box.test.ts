@@ -94,6 +94,8 @@ describe('one start, one job', () => {
   it('limits are read strictly: a typo is not "no limit"', () => {
     expect(B.limitsFrom({})).toEqual({ minutes: null, memoryMb: null });
     expect(B.limitsFrom({ FRETBOARD_JOB_MINUTES: '90', FRETBOARD_JOB_MEMORY_MB: '3500' })).toEqual({ minutes: 90, memoryMb: 3500 });
+    // In the container: stopped here, with words, before the system stops something without any.
+    expect(B.limitsFrom({ FRETBOARD_PRIVATE: 'x.node' }, () => 4000)).toEqual({ minutes: null, memoryMb: 3680 });
     for (const v of ['0', '-1', 'ninety']) expect(() => B.limitsFrom({ FRETBOARD_JOB_MINUTES: v })).toThrow(/above 0/);
   });
 });

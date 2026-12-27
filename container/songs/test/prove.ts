@@ -177,7 +177,8 @@ async function proveStop() {
   const r = await start({}, [], async (name) => {
     await working(name);
     // While the separator, and before it ffprobe, ffmpeg and the song's own worker, run as this user.
-    const envs = inside(name, 'for p in /proc/[0-9]*; do echo "$p $(cat $p/comm) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | wc -l) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | grep -c TOKEN)"; done');
+    // (Not the shell that looks: Docker gives an exec what the container was started with.)
+    const envs = inside(name, 'for p in /proc/[0-9]*; do [ $p = /proc/$$ ] && continue; echo "$p $(cat $p/comm) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | wc -l) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | grep -c TOKEN)"; done');
     note(envs.trim().replace(/^/gm, '     '));
     const rows = envs.trim().split('\n').map((l) => l.split(' '));
     check('no program’s environment gives the token away', rows.length > 3 && rows.every((x) => x[3] === '0'), rows.length);
@@ -186,7 +187,8 @@ async function proveStop() {
     check('nor any file in the image or its work', inside(name, `grep -rl "${TOKEN}" /work /app /etc 2>/dev/null | head`).trim() === '');
     check('its user can write only its work', inside(name, 'id -u; for d in /app /app/js /opt/weights /usr/local/bin /etc; do touch $d/x 2>/dev/null && echo "wrote $d"; done').trim() === '10001');
     const t0 = Date.now();
-    docker(['stop', '-t', '60', name]);
+    // Not waited for in this thread: the queue it has to tell runs here.
+    await new Promise((ok) => spawn('docker', ['stop', '-t', '60', name], { stdio: 'ignore' }).on('close', ok));
     took = (Date.now() - t0) / 1000;
   });
   const j = job(jobId);
@@ -198,11 +200,11 @@ async function proveStop() {
   const b = JSON.parse(job(jobId).view);
   check('over its memory limit: failed in plain words, 5', big.code === 5 && b.state === 'failed' && /memory/.test(b.error), { code: big.code, error: b.error });
 
-  // The same through the kernel's own limit: the separator goes, the runner stays to say so.
+  // The same on a machine that is simply too small, whether the runner or the kernel sees it first.
   await q.page('POST', '/api/songs', { ...song, audioUpload: await upload() });
   const oom = await start({}, ['--memory', '900m', '--memory-swap', '900m']);
   const o = JSON.parse(newest().view);
-  check('out of the machine’s memory: failed in plain words, 0', oom.code === 0 && o.state === 'failed' && /memory/.test(o.error), { code: oom.code, error: o.error });
+  check('out of the machine’s memory: failed in plain words, and no worse song put online', (oom.code === 5 || oom.code === 0) && o.state === 'failed' && /memory/.test(o.error) && !(q.db.prepare('SELECT count(*) AS n FROM songs').get() as { n: number }).n, { code: oom.code, error: o.error });
 
   await q.page('POST', '/api/songs', { ...song, audioUpload: await upload() });
   const slow = await start({ FRETBOARD_JOB_MINUTES: '0.3' });

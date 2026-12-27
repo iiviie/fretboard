@@ -63,6 +63,13 @@ export function pythonCommand(which: 'audio' | 'demucs', args: string[], env: No
   return baked ? { cmd: baked, args } : { cmd: 'uv', args: [...(which === 'audio' ? PY : DEMUCS_ENV), ...args] };
 }
 
+/**
+ * Why the system stopped a program this process ran, if it ever did. A stage that fails is worked
+ * around (chords without a split, say), which is right for a song it can't be done for, and wrong
+ * for a machine that is too small: a request asks this at its end, and isn't kept (pipeline/cli.ts).
+ */
+export let ranOutOfMemory: string | null = null;
+
 /** `run` for one of our Python scripts. */
 export function runPython(which: 'audio' | 'demucs', args: string[], input?: string, timeout?: number, opts?: RunOpts): Promise<string> {
   const c = pythonCommand(which, args);
@@ -242,7 +249,10 @@ export function run(cmd: string, args: string[], input?: string, timeout = 15 * 
       if (code === 0) ok(out);
       // Killed, so stderr's last line says nothing about why.
       else if (late) fail(new Error(runError(cmd, args, `it took longer than ${Math.round(timeout / 60_000)} minutes`, code)));
-      else if (signal === 'SIGKILL') fail(new Error(runError(cmd, args, 'stopped by the system: out of memory', code)));
+      else if (signal === 'SIGKILL') {
+        ranOutOfMemory ??= runError(cmd, args, 'stopped by the system: out of memory', code);
+        fail(new Error(ranOutOfMemory));
+      }
       else fail(new Error(runError(cmd, args, err, code)));
     });
     if (input !== undefined) p.stdin.end(input);
