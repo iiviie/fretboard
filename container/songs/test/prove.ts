@@ -45,17 +45,38 @@ interface Ran {
   out: string;
   used: (Usage & { end: string; code: number; kind: string }) | null;
 }
+/** This machine as the containers see it, and the container that stands where the sites are. */
+const gateway = docker(['network', 'inspect', NET, '-f', '{{(index .IPAM.Config 0).Gateway}}']).trim();
+let sites = '';
+const port = (x: { address(): unknown }) => (x.address() as { port: number }).port;
+
+/**
+ * The sites are asked for at port 443, which this machine may be using itself: a container of its own on
+ * the network takes the calls and passes them on, bytes as they are, to the port the stand-in got.
+ */
+function standAtTheSites() {
+  const pass = `const net = require('net');
+    net.createServer((a) => {
+      const b = net.connect(${port(s.server)}, '${gateway}');
+      a.pipe(b).pipe(a);
+      a.on('error', () => b.destroy());
+      b.on('error', () => a.destroy());
+    }).listen(443);
+    process.on('SIGTERM', () => process.exit(0));`;
+  docker(['run', '-d', '--rm', '--name', 'song-box-sites', '--network', NET, '--entrypoint', '/usr/local/bin/node', image, '-e', pass]);
+  sites = docker(['inspect', 'song-box-sites', '-f', `{{(index .NetworkSettings.Networks "${NET}").IPAddress}}`]).trim();
+}
+
 let n = 0;
 /** One start of the image: a fresh container, removed afterwards. `during` runs beside it. */
 async function start(env: Record<string, string> = {}, args: string[] = [], during?: (name: string) => Promise<void>): Promise<Ran> {
   const name = `song-box-${++n}`;
-  const gateway = docker(['network', 'inspect', NET, '-f', '{{(index .IPAM.Config 0).Gateway}}']).trim();
-  const all: Record<string, string> = { FRETBOARD_API: `http://${gateway}:8787`, NODE_EXTRA_CA_CERTS: '/tls/ca.pem',
+  const all: Record<string, string> = { FRETBOARD_API: `http://${gateway}:${port(q.server)}`, NODE_EXTRA_CA_CERTS: '/tls/ca.pem',
     // Shorter than a split here: a job that goes quiet while it splits fails the proof, on a fast machine too.
     ...(what.includes('cost') ? {} : { FRETBOARD_STALL_MINUTES: '2' }), ...env };
   const p = spawn(
     'docker',
-    ['run', '--name', name, '--rm', '--network', NET, ...HOSTS.flatMap((h) => ['--add-host', `${h}:${gateway}`]), '-v', `${resolve(tlsDir, 'ca.pem')}:/tls/ca.pem:ro`,
+    ['run', '--name', name, '--rm', '--network', NET, ...HOSTS.flatMap((h) => ['--add-host', `${h}:${sites}`]), '-v', `${resolve(tlsDir, 'ca.pem')}:/tls/ca.pem:ro`,
       '-e', 'FRETBOARD_RUNNER_TOKEN', ...Object.entries(all).flatMap(([k, v]) => ['-e', `${k}=${v}`]), ...args, image],
     { env: { ...process.env, FRETBOARD_RUNNER_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] },
   );
@@ -272,8 +293,10 @@ async function cost() {
   }
 }
 
-await new Promise<void>((ok) => q.server.listen(8787, '0.0.0.0', ok));
-await new Promise<void>((ok) => s.server.listen(443, '0.0.0.0', ok));
+await new Promise<void>((ok) => q.server.listen(0, '0.0.0.0', ok));
+await new Promise<void>((ok) => s.server.listen(0, '0.0.0.0', ok));
+standAtTheSites();
+await sleep(1000);
 try {
   if (what.includes('formats')) proveFormats();
   if (what.includes('song')) await proveSong();

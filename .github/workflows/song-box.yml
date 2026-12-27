@@ -32,8 +32,9 @@ permissions:
 env:
   DOCKER_BUILD_RECORD_UPLOAD: "false"
 
+# A push stops the proof of the one before it, but never a run that measures: those take an hour.
 concurrency:
-  group: song-box-${{ github.ref }}
+  group: ${{ contains(github.event.head_commit.message, '[cost]') && github.sha || 'song-box' }}
   cancel-in-progress: true
 
 jobs:

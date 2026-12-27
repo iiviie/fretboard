@@ -46,5 +46,4 @@ runs:
         cd ..
         # A network with no way out: what the image can't do with the stand-ins alone, it can't do here.
         docker network create --internal song-box >/dev/null
-        sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
         npx vite-node -c scripts/song.config.ts container/songs/test/prove.ts fretboard-songs song tls $WHAT
