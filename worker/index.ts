@@ -3,7 +3,7 @@
  * docs/deploy.md is the contract: routes, shapes, the human check and the runner's API.
  */
 import type { Env } from './env';
-import { refuseOrigin, isRunner } from './guard';
+import { refuseOrigin, whoRuns } from './guard';
 import { ApiError, error } from './http';
 import { audioRoute, devMedia, stemsGet, stemsPost } from './media';
 import { proxied, proxy } from './proxy';
@@ -11,6 +11,10 @@ import { runnerApi } from './runner';
 import { googleCallback, googleStart, logoutRoute, meRoute, sessionRoute, whoIs } from './session';
 import { catalogRoute, detailRoute, dismissRoute, jobRoute, playRoute, removeRoute, requestRoute, songId, uploadRoute } from './songs';
 import { sweep } from './cron';
+import { READER_CRON, wakeReaders } from './reader';
+import { removeVideoRoute, sendRoute, sweepVideos, usageRoute, videoRoute } from './videos';
+
+export { VideoReader } from './reader';
 
 const HUMAN_FIRST = { error: 'please confirm you’re human first', verify: true };
 
@@ -31,8 +35,9 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
 
   if (p.startsWith('/api/runner/')) {
-    if (!isRunner(req, env)) return error(401, 'the runner’s token is missing or wrong');
-    return runnerApi(req, env, p);
+    const by = await whoRuns(req, env);
+    if (!by) return error(401, 'the runner’s token is missing or wrong');
+    return runnerApi(req, env, p, by);
   }
 
   // Everything else: a state-changing request comes from this app only.
@@ -40,11 +45,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (bad) return error(403, bad);
   const who = await whoIs(req, env);
 
-  if (p === '/api/me' && m === 'GET') return meRoute(env, who);
+  if (p === '/api/me' && m === 'GET') return meRoute(req, env, who);
   if (p === '/api/session' && m === 'POST') return sessionRoute(req, env, who);
   if (p === '/api/auth/google' && m === 'GET') return googleStart(req, env);
   if (p === '/api/auth/google/callback' && m === 'GET') return googleCallback(req, env);
-  if (p === '/api/auth/logout' && m === 'POST') return logoutRoute(env, who);
+  if (p === '/api/auth/logout' && m === 'POST') return logoutRoute(req, env, who);
   if (p.startsWith('/api/auth/')) return error(404, 'Not found');
 
   if (!who.sid) return new Response(JSON.stringify(HUMAN_FIRST), { status: 401, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -65,6 +70,17 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (!sm[2] && m === 'GET') return detailRoute(env, id);
     if (!sm[2] && m === 'DELETE') return removeRoute(env, who, id);
     if (sm[2] && m === 'GET') return playRoute(env, id, u);
+  }
+  if (p === '/api/videos' && m === 'POST') {
+    const sent = await sendRoute(req, env, who, u);
+    if (sent.status === 202) ctx.waitUntil(wakeReaders(env));
+    return sent;
+  }
+  if (p === '/api/videos/usage' && m === 'GET') return usageRoute(env, who);
+  const vm = /^\/api\/videos\/([^/]+)$/.exec(p);
+  if (vm) {
+    if (m === 'GET') return videoRoute(env, who, vm[1]);
+    if (m === 'DELETE') return removeVideoRoute(env, who, vm[1]);
   }
   if (p.startsWith('/api/stems/')) {
     const id = p.slice('/api/stems/'.length);
@@ -95,12 +111,19 @@ export default {
     }
   },
 
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(
-      sweep(env).then(
-        (r) => console.log('[sweep]', r),
-        (e) => console.error('[sweep]', e),
-      ),
-    );
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // Every few minutes (only where there are containers): a video waiting with nobody reading starts one.
+    ctx.waitUntil(wakeReaders(env));
+    if (event.cron === READER_CRON) return;
+    for (const [name, job] of [
+      ['sweep', sweep],
+      ['sweep videos', sweepVideos],
+    ] as const)
+      ctx.waitUntil(
+        job(env).then(
+          (r) => console.log(`[${name}]`, r),
+          (e) => console.error(`[${name}]`, e),
+        ),
+      );
   },
 } satisfies ExportedHandler<Env>;
