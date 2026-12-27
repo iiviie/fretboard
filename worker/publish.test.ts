@@ -57,7 +57,7 @@ const jobs = () => (globalThis as unknown as { __fretboardStemJobs: Map<string, 
 
 let site: TestEnv;
 let calls: string[];
-/** Told of every call before it reaches the site. */
+/** Told of every call before it reaches the site; may answer in its place. */
 let meanwhile: (what: string) => unknown;
 let client: RunnerClient;
 beforeEach(() => {
@@ -71,7 +71,8 @@ beforeEach(() => {
     fetch: (async (url: string, init: RequestInit) => {
       const what = `${init.method} ${url.replace('https://app.example/api/runner', '')}`;
       calls.push(what);
-      await meanwhile(what);
+      const instead = await meanwhile(what);
+      if (instead instanceof Response) return instead;
       const headers = new Headers(init.headers);
       if (typeof init.body === 'string') headers.set('content-length', String(new TextEncoder().encode(init.body).length));
       return worker.fetch(new Request(url, { ...init, headers }), site, ctx);
@@ -209,6 +210,16 @@ describe('a song that is online already', () => {
     expect(await R.processJob(client, await mine('stems'), quiet)).toBe('done');
     jobs().delete(id);
     expect(online()).toEqual({ builtAt: '2026-12-20T10:00:00.000Z', audio: audio('the later recording'), multi: split('the later recording') });
+  });
+
+  it('refused by the site: the visitor reads plain words, and the log the site’s own', async () => {
+    here('2026-12-20T10:00:00.000Z', 'the first recording');
+    const job = await mine();
+    meanwhile = (what) => (what.startsWith('PUT /songs/') ? new Response('error code: 1027', { status: 429 }) : null);
+    const log: string[] = [];
+    expect(await R.processJob(client, job, (l) => log.push(l))).toBe('failed');
+    expect(JSON.parse((site.DB.raw.prepare('SELECT view FROM jobs').get() as { view: string }).view).error).toBe('couldn’t put the song online · the site wouldn’t take it · ask for it again');
+    expect(log.join()).toMatch(/PUT \/api\/runner\/songs\/oasis-wonderwall: 429 error code: 1027/);
   });
 
   it('hands the next job a recipe only when it is of the result that is online', async () => {

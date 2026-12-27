@@ -133,6 +133,9 @@ describe('pipeline errors in plain words', () => {
     const vpn = "YouTube is refusing downloads from this network right now (a VPN often causes this) · try again later, or drop the audio file";
     expect(plainError(new Error(vpn))).toBe(vpn);
     expect(plainError(new Error('ENOENT: /Users/someone/x/y.m4a missing'))).not.toMatch(/Users/);
+    // The songs' container keeps everything in these two.
+    expect(plainError(new Error('ENOENT:/work/cache/uploads/0a1b.m4a missing, /app/js/x.mjs'))).toBe('ENOENT:… missing, …');
+    expect(plainError(new Error('no answer from https://a.example/work/app/1'))).toMatch(/example\/work\/app\/1$/);
   });
 });
 

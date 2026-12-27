@@ -43,13 +43,13 @@ describe('stripLocalPaths', () => {
   it('takes absolute local paths out of every string, and leaves URLs alone', () => {
     const { value, stripped } = stripLocalPaths({
       a: 'failed: /Users/me/guitar-tabs/.cache/audio/x.m4a not found',
-      b: ['ENOENT /private/var/folders/x/y'],
-      c: 'https://www.songsterr.com/a/wsa/opt/var/Users/x',
+      b: ['ENOENT /private/var/folders/x/y', 'in /work/cache/uploads/0a.m4a and /app/js'],
+      c: 'https://www.songsterr.com/a/wsa/opt/var/Users/x/work/y',
       d: 3,
       e: null,
     });
-    expect(value).toEqual({ a: 'failed: … not found', b: ['ENOENT …'], c: 'https://www.songsterr.com/a/wsa/opt/var/Users/x', d: 3, e: null });
-    expect(stripped).toBe(2);
+    expect(value).toEqual({ a: 'failed: … not found', b: ['ENOENT …', 'in … and …'], c: 'https://www.songsterr.com/a/wsa/opt/var/Users/x/work/y', d: 3, e: null });
+    expect(stripped).toBe(4);
   });
 });
 

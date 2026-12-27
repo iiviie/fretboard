@@ -431,7 +431,12 @@ export async function ingestRequesterAudio(
     const file = join(dir, `requester-${srcSha.slice(0, 12)}.m4a`);
     if (!existsSync(file)) {
       // AAC in an m4a, as yt-dlp leaves SoundCloud downloads; no video, metadata dropped.
-      await run('ffmpeg', ['-v', 'error', '-y', '-i', link, ...TRANSCODE_ARGS, `${file}.part.m4a`], undefined, 300_000);
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', link, ...TRANSCODE_ARGS, `${file}.part.m4a`], undefined, 300_000).catch((e: Error) => {
+        if (!/^ffmpeg failed: /.test(e.message) || /out of memory|took longer than/.test(e.message)) throw e;
+        // Its own words are for the log.
+        console.error(e.message);
+        throw new Error('that file is damaged and can’t be read to its end · try another');
+      });
       copyFileSync(`${file}.part.m4a`, file);
       (await import('node:fs')).rmSync(`${file}.part.m4a`, { force: true });
     }

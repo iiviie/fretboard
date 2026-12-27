@@ -19,6 +19,7 @@ import { audioFile, CACHE, fileSha256, startStems, stemStatus, trackInfo, type T
 import { tabKey } from '../pipeline/recipe';
 import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, readSong, usable, type Song } from '../songs/catalog';
+import { LOCAL_ROOTS } from '../songs/common';
 import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
 import { pinnedTrackReady, gatedChords, gatedTab, partOnGrid } from '../songs/pinned';
 import { promoting } from '../songs/promote';
@@ -68,7 +69,7 @@ export function mediaKey(kind: 'audio' | 'multi', track: string, sha256: string)
 }
 
 /** An absolute local path inside a string (not a URL's path: nothing word-like right before the slash). */
-const LOCAL_PATH = /(?<![\w.:/-])\/(?:Users|private|tmp|var|opt|home|Volumes)\/[^\s"'`)\]]*/g;
+const LOCAL_PATH = new RegExp(`(?<![\\w.:/-])/(?:${LOCAL_ROOTS})/[^\\s"'\`)\\]]*`, 'g');
 
 /** The value with every absolute local path in its strings replaced by "…"; and how many there were. Pure. */
 export function stripLocalPaths<T>(value: T): { value: T; stripped: number } {
