@@ -299,6 +299,10 @@ npx wrangler deploy --dry-run -c wrangler.video.jsonc
 npm run cf:deploy:video
 ```
 
+Without Docker (or with a VPN that Docker can't get through): video2tab's `x86` run on GitHub, started with `keep`, leaves
+the built image as the artifact `video-reader`. `scripts/push-image.sh video-reader.tar.gz video-reader:1` sends it and
+prints the name with its digest. Tried with the real image against a registry on this Mac, not yet against Cloudflare's.
+
 From then on every deploy is `cf:deploy:video`: the plain one would take the container's binding and the switch
 away, or be refused because the config doesn't name a Durable Object that exists. To stop videos, set `ALLOW_VIDEOS` to `off` there and deploy: nothing is taken, no
 container is started, and what waits is told so within a day.
