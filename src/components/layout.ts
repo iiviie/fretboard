@@ -202,6 +202,12 @@ export function useWholeRows(ref: RefObject<HTMLElement>, key: unknown) {
     if (!el || !parent) return;
     const more = () => el.classList.toggle('more', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
     const fit = () => {
+      // Measured at its full height, a list scrolled near its end is pushed up: put it back after.
+      const at = el.scrollTop;
+      size();
+      if (el.scrollTop !== at) el.scrollTop = at;
+    };
+    const size = () => {
       el.style.height = '';
       const first = el.firstElementChild as HTMLElement | null;
       if (!first) return;
@@ -220,6 +226,8 @@ export function useWholeRows(ref: RefObject<HTMLElement>, key: unknown) {
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(parent);
+    // The rows' own height too: it changes when the page's fonts arrive.
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
     el.addEventListener('scroll', more, { passive: true });
     return () => {
       ro.disconnect();

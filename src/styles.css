@@ -4856,19 +4856,21 @@ button.step-val {
   /* A song's whole row opens it; what else can be tapped in the row lies over that. */
   .row {
     position: relative;
+    isolation: isolate;
   }
 
   .row-main::after {
     content: '';
     position: absolute;
     inset: 0;
+    z-index: 1;
   }
 
   .row-views a,
   .row-views .view-more,
   .row .hint-anchor {
     position: relative;
-    z-index: 1;
+    z-index: 2;
   }
 
   /* No pointer to show these with: they are simply there, "remove" quieter than the views beside it. */
