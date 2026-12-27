@@ -189,32 +189,45 @@ def stems(req):
     import soundfile as sf
     ffmpeg = shutil.which('ffmpeg') or '/opt/homebrew/bin/ffmpeg'
     names = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other']
-    present = [s for s in names if os.path.exists(os.path.join(req['dir'], f'{s}.flac'))]
-    files = {s: sf.SoundFile(os.path.join(req['dir'], f'{s}.flac')) for s in names} if len(present) == len(names) else {}
+    path = {s: os.path.join(req['dir'], f'{s}.flac') for s in names}
+    present = [s for s in names if os.path.exists(path[s])]
+    whole = len(present) == len(names)
+
+    def reader(file, *how):
+        # Not soundfile, which seeks at every read: the separator's flac files have no table for that.
+        return subprocess.Popen([ffmpeg, '-v', 'error', '-i', file, *how, '-f', 'f32le', '-'], stdout=subprocess.PIPE)
+
+    run = {'orig': reader(req['audio'], '-ac', '2', '-ar', '44100'), **({s: reader(path[s], '-ac', '2') for s in names} if whole else {})}
     M = 44100 * 60
-    heads, power, samples, more = [], {'orig': 0.0, 'rest': 0.0, **{s: 0.0 for s in names}}, 0, True
-    with subprocess.Popen([ffmpeg, '-v', 'error', '-i', req['audio'], '-ac', '2', '-ar', '44100', '-f', 'f32le', '-'], stdout=subprocess.PIPE) as p:
-        while raw := p.stdout.read(44100 * 8):
-            orig = np.frombuffer(raw, dtype=np.float32).reshape(-1, 2)
-            at, samples = samples, samples + len(orig)
-            if not files or not more:
-                continue
-            block = {s: f.read(len(orig), dtype='float32', always_2d=True) for s, f in files.items()}
-            # Compared as far as all of them go.
-            n = min(len(v) for v in block.values())
-            more = n == len(orig)
-            tot = sum(v[:n] for v in block.values())
-            for k, v in {'orig': orig[:n], 'rest': orig[:n] - tot, **{s: v[:n] for s, v in block.items()}}.items():
-                power[k] += float(np.sum(v.astype(np.float64) ** 2))
-            if at < M:
-                heads.append((orig[:n].mean(1).astype(np.float64), tot.mean(1).astype(np.float64)))
+    heads, power = [], {k: 0.0 for k in ['orig', 'rest', *names]}
+    samples = {k: 0 for k in run}
+    same = True
+    while True:
+        block = {k: np.frombuffer(p.stdout.read(44100 * 8), dtype=np.float32).reshape(-1, 2) for k, p in run.items()}
+        if not any(len(v) for v in block.values()):
+            break
+        at = samples['orig']
+        for k, v in block.items():
+            samples[k] += len(v)
+        # Compared as far as all of them go.
+        n = min(len(v) for v in block.values()) if whole and same else 0
+        same = same and n == 44100
+        if not n:
+            continue
+        orig = block.pop('orig')[:n]
+        tot = sum(v[:n] for v in block.values())
+        for k, v in {'orig': orig, 'rest': orig - tot, **block}.items():
+            power[k] += float(np.sum(v[:n].astype(np.float64) ** 2))
+        if at < M:
+            heads.append((orig.mean(1).astype(np.float64), tot.mean(1).astype(np.float64)))
+    for k, p in run.items():
         if p.wait():
-            raise RuntimeError('ffmpeg could not decode the recording')
-    out = {'present': present, 'origSamples': samples}
-    if not files:
+            raise RuntimeError(f"ffmpeg could not decode {'the recording' if k == 'orig' else k}")
+    out = {'present': present, 'origSamples': samples['orig']}
+    if not whole:
         return out
-    lens = {s: int(f.frames) for s, f in files.items()}
-    n = min(samples, *lens.values())
+    lens = {s: samples[s] for s in names}
+    n = min(samples.values())
     rms = lambda k: float(np.sqrt(power[k] / (2 * n)) + 1e-12)
     # Lag of the stems' sum against the original: cross-correlation of the first 60 s, +-50 ms.
     m = min(n, M)
@@ -225,7 +238,7 @@ def stems(req):
     cand = np.concatenate([xc[-L:], xc[:L + 1]])
     lag = int(np.argmax(cand)) - L
     out.update({
-        'stemSampleRates': sorted({f.samplerate for f in files.values()}),
+        'stemSampleRates': sorted({sf.info(path[s]).samplerate for s in names}),
         'stemSamples': lens,
         'residualDb': round(20 * np.log10(rms('rest') / rms('orig')), 2),
         'lagSamples': lag,

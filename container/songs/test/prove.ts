@@ -97,8 +97,11 @@ const around = () => ['--network', NET, ...HOSTS.flatMap((h) => ['--add-host', `
   '-v', `${resolve(tlsDir, 'ca.pem')}:/opt/ytdlp/lib/python3.11/site-packages/certifi/cacert.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/tls/ca.pem'];
 const api = () => `http://${gateway}:${port(q.server)}`;
 
+/** Whether what splits is the real separator. */
+let perfect = false;
 /** The parts the song was mixed from, given as the separator's answer (its arguments and files as htdemucs-rs has them). */
 function perfectSplit(): string[] {
+  perfect = true;
   const dir = resolve(songDir, 'parts');
   writeFileSync(join(dir, 'split'), `#!/usr/local/bin/node
 const { cpSync, mkdirSync, statSync } = require('node:fs');
@@ -172,7 +175,9 @@ async function follows(label: string, tabToo = true) {
   const { chords, tab, got, off, near, barOff } = p;
   check(`${label}: the chords follow the recording`, chords.follow === 'synced', { follow: chords.follow, why: chords.why });
   const kept = q.db.prepare('SELECT report FROM recipes WHERE song_id = ?').get(id) as { report: string } | undefined;
-  for (const [k, st] of Object.entries((JSON.parse(kept?.report ?? '{}').stages ?? {}) as Record<string, { gates: { name: string; value: unknown; threshold: string; ok: boolean | null }[] }>))
+  const stages = (JSON.parse(kept?.report ?? '{}').stages ?? {}) as Record<string, { status: string; gates: { name: string; value: unknown; threshold: string; ok: boolean | null }[] }>;
+  if (!perfect) check(`${label}: its split passes every check`, stages.stems?.status === 'pass', stages.stems?.status);
+  for (const [k, st] of Object.entries(stages))
     for (const g of st.gates) if (g.ok !== true) note(`     ${k}, ${g.ok === false ? 'not passed' : 'not measured'}: ${g.name} ${String(g.value)} (${g.threshold})`);
   check(`${label}: its ${truth.chords.length} chord changes are where they were played`, got.length === truth.chords.length && near >= 0.85, { found: got.length, median: +median(off).toFixed(3), within150ms: +near.toFixed(3) });
   // What a sheet without the recording could do at best: the same chords spread evenly over it.
