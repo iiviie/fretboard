@@ -377,36 +377,43 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
 
 A container image does what the Mac does, one song per start: it claims one job, works, publishes the
 result and ends. Its disk goes with it; what the next job needs is in R2 and D1 ("What an earlier job
-left", above). The Mac's runner keeps working beside it, on the same queue.
+left", above). A Worker of its own starts it (worker/maker.ts, wrangler.songs.jsonc). The Mac's runner can
+keep working beside it, on the same queue.
 
-```
-docker build --platform linux/amd64 -f container/songs/Dockerfile -t fretboard-songs .
-docker run --rm -e FRETBOARD_API=https://… -e FRETBOARD_RUNNER_TOKEN=… fretboard-songs
-```
+**None of this has run on Cloudflare yet.** What is proved is proved on GitHub's x86 machines against stand-ins ("Proving it", below).
 
-**What is in it:** Debian slim; Node with the server's code in three bundled files (no node_modules);
+**What is in the image:** Debian slim; Node with the server's code in three bundled files (no node_modules);
 the aligner's Python with scripts/requirements-audio.txt; yt-dlp; an ffmpeg built with only the audio
-formats an upload may have, and no network; and htdemucs-rs at a pinned commit with its `kimmega`
-weights (Kim's Mel-Band RoFormer and Mega 53, both MIT), fetched from where its README says, converted in the build and
+formats an upload may have, and no network; and htdemucs-rs at a pinned commit with the weights of its
+separator (MIT), fetched from where its README says, converted in the build and
 checked against their sha256. Everything is pinned and nothing is installed at run time. There is no PyTorch:
 the Demucs environment (scripts/requirements-demucs.txt) is needed only where Demucs does the splitting
 (`FRETBOARD_SEPARATOR=demucs`). librosa's compiled functions are in the image too (container/songs/warm.py).
-It is 1.4 GB on disk and 815 MB packed: 608 MB of weights, 537 MB of Python and its packages, 154 MB of
-Node, 79 MB of Debian, 9 MB of ffmpeg, 5 MB of separator, 1 MB of the app.
+
+**The separator** is chosen when the image is built:
+
+| | build | what it does | image, unpacked / packed | a 4-minute song |
+|---|---|---|---|---|
+| **mega** (the default) | nothing to say | Mega 53 alone, one pass (`-n mega5 --fast`) | 970 / 403 MB | $0.038 to $0.069 |
+| kimmega | `--build-arg SEPARATOR=kimmega` | Kim's model for the vocals, then Mega 53 (`-n kimmega --fast`), as on the Mac | 1,402 / 815 MB | $0.064 to $0.117 |
+
+Mega 53 alone costs about 57% as much and lines songs up the same in every test here. By htdemucs-rs' own test on songs with known
+parts its vocals are 0.19 dB below Kim's on average, and Kim's are the better ones on 21 of the 26 songs. Nobody has compared the two by ear yet; docs/song-price.md has all that is known
+about both. The Mac's setting is unchanged.
 
 **How a start ends:**
 
 | code | meaning |
 |---|---|
-| 0 | a job ended, done or failed, and the queue knows which and why |
-| 1 | something is wrong here: no token, the queue can't be reached or told |
+| 0 | a job ended, done or failed, and the queue knows which and why. That includes one whose separator or probe the system stopped for want of memory: it is failed at once, in plain words, and nothing worse is published in its place |
+| 1 | something is wrong here: no token, a site older than this runner, the queue can't be reached or told |
 | 3 | nothing was queued |
-| 4 | told to stop (SIGTERM): the job was given back to the queue, free at once |
+| 4 | told to stop (SIGTERM), or the site stayed away for 8 minutes: the job was given back to the queue |
 | 5 | over the time or memory limit: the job is failed in the queue, in plain words |
 | 6 | the job was no longer this start's (its lease ran out and another took it) |
 
 A start that is killed outright says nothing: its lease runs out within 10 minutes and the next start
-takes the job. The last line of its output is `@@usage {…}`: seconds, CPU seconds and peak memory, by
+takes the job, which has three tries. The last line of its output is `@@usage {…}`: seconds, CPU seconds and peak memory, by
 stage and by program, and the processor it ran on. When a job fails, the end of its own log comes before that.
 
 **Settings** (environment; the image sets the paths itself):
@@ -416,76 +423,123 @@ stage and by program, and the processor it ran on. When a job fails, the end of 
 | `FRETBOARD_API` | the live site | where the queue is |
 | `FRETBOARD_RUNNER_TOKEN` | – | the Worker's `RUNNER_TOKEN`; a secret, given at the start, never built in |
 | `FRETBOARD_HTDEMUCS_THREADS` | 2 | the separator's threads ("What a song costs", below) |
-| `FRETBOARD_JOB_MINUTES` | 180 | the time limit (a song of 22 minutes, the longest taken, needs about 140 on the slowest processor below) |
+| `FRETBOARD_JOB_MINUTES` | 180 | the time limit (a song of 22 minutes, the longest taken, would need about 130 on the slowest processor below with busy neighbours) |
 | `FRETBOARD_JOB_MEMORY_MB` | 92% of what the machine has | the memory limit |
-| `FRETBOARD_KIMMEGA_FAST`, `FRETBOARD_HTDEMUCS_QUANT` | on, `f32` | the separator's settings, as on the Mac |
+| `FRETBOARD_TAB_MAX_SEC` | 660 | the longest recording a tab is lined up with: that takes memory by the square of the length (3.0 GB at 10.8 minutes). A longer song gets its chords on the recording, its tab to read, and a line that says why the tab doesn't follow |
+| `FRETBOARD_SEPARATOR` | as built | the separator; only the one built in has its weights |
+| `FRETBOARD_KIMMEGA_FAST`, `FRETBOARD_HTDEMUCS_QUANT` | on, `f32` | its settings, as on the Mac |
 
 **A stranger's file** is opened here by ffmpeg, Python and the separator. They run as a normal user that
 can write only its work folder, in a container that ends with the job, and the runner's token stays out of their reach: no
 program is started with a secret in its environment (server/proc.ts), and the runner closes its own
 environment and memory to them (container/songs/private.c). It checks that at every start by trying to
 read the token the way they could, and doesn't start if that works. So `ALLOW_UPLOADS=on` is reasonable
-once no personal machine runs the queue.
+once no personal machine runs the queue. (The container can reach all of the Internet: it fetches recordings and tabs.)
+
+### What starts it
+
+`fretboard-songs` is a Worker with no address, on the site's database. Every minute it looks for a song's job nobody
+works on, new or left by a container that died (its lease ran out), and wakes a Durable Object for each, up to
+`SONG_BOXES`. The object starts one container for one job, looks at it once a minute, and when it ends puts what it cost in the table
+`usage` under `songs:<month>` and starts the next if there is one. A song asked for waits up to a minute for its container.
+
+- **One that dies at work** costs its job one of three tries; the object rests a minute. **One that can't begin** (a broken image, no
+  token) rests 1, 2, 4 … 60 minutes, so it can't run up a bill. **One that hangs** is stopped: over its time limit by 10 minutes, or
+  no word for a whole lease and 10 minutes more. Should the object itself vanish, Cloudflare stops the container after 5 minutes.
+- **Vars** (wrangler.songs.jsonc): `MAKE_SONGS` (the switch), `SONG_BUDGET_USD` (50), `SONG_BOXES` (3 at once: about
+  185 songs of 4 minutes in a day at the slow end of the prices below, 330 at the fast), `SONG_VCPU` / `SONG_MEM_MIB` / `SONG_DISK_MB` (4 / 4096 / 8000),
+  `SONG_THREADS` (2), `SONG_MAX_MIN` (180).
+- **The budget is a brake, and it fails songs.** Once the month's containers have cost it, counted with nothing taken off for what the plan
+  includes, every song that waits is failed with "that's all the songs that can be made this month"; that includes songs the Mac would have
+  taken. $50 is 730 to 1,330 songs of 4 minutes. **For 2,000 or 3,000 a month raise it** to the table below.
+- **To stop it:** `MAKE_SONGS` to `off` and deploy again. What waits stays in the queue, for the Mac or for later.
+
+### Switching it on
+
+1. `npm run cf:migrate`, then the site's deploy (`npm run cf:deploy`, or `cf:deploy:video` once videos are on). In that order:
+   the deploys stop with words when the live database lacks a migration, and a runner doesn't start on a site older than itself.
+2. Once, on the machine that has data/songs: `npm run runner -- publish --all`, so that every song's
+   recipe is online. A song that was built later online is left alone (`--force` replaces it). Until then a request to change an older song fails and says so.
+3. Workers Paid. Then the image, best on an x86 Linux machine (an Apple one would emulate it, slowly):
+   ```
+   docker build --platform linux/amd64 -f container/songs/Dockerfile -t fretboard-songs:1 .
+   npx wrangler containers push fretboard-songs:1
+   docker image inspect --format '{{join .RepoDigests "\n"}}' registry.cloudflare.com/6608a96807afc7d585dc4e86c4b84449/fretboard-songs:1
+   # put that @sha256:… into wrangler.songs.jsonc (containers → images → songs; the zeros there never deploy), and choose SONG_BUDGET_USD
+   npx wrangler deploy --dry-run -c wrangler.songs.jsonc
+   npm run cf:deploy:songs
+   npx wrangler secret put RUNNER_TOKEN -c wrangler.songs.jsonc      # the site's own; until it is there nothing starts
+   ```
+4. Ask for one song, and read the `@@usage` line in the container's log: it names the processor and settles the price. Ask for one
+   that has to be found on the web too: whether the recording's site answers a Cloudflare address is not known.
+5. Stop the Mac's runner.
 
 ### What a song costs
 
 Cloudflare bills a container's CPU as it is used ($0.00002 per vCPU-second), its memory and disk for all the
-time it runs ($0.0000025 per GiB-second, $0.00000007 per GB-second). Nearly all of a song is the split: 95 to 97% of its CPU
-seconds. **So: 4 vCPU, 4 GiB, 8 GB of disk, and 2 threads for the separator.**
+time it runs ($0.0000025 per GiB-second, $0.00000007 per GB-second). Nearly all of a song is the split: 93 to 97% of its CPU
+seconds. **So: Mega 53 alone, 4 vCPU, 4 GiB, 8 GB of disk, and 2 threads for the separator.**
 
 - **Fewer threads than vCPUs.** A vCPU is usually half a core. Two threads on the halves of one core take
-  about twice the CPU seconds for the same work, so four threads on four vCPUs cost 1.6 to 1.75 times what two do, and finish
-  no sooner. A vCPU that waits costs nothing. (8 vCPU and 4 threads should cost the same and take half the
-  time; that is not measured.)
-- **Memory:** a 4-minute song holds 1.5 GB at most, but lining a tab up takes memory by the square of the
-  length: a song of 11 min 47 s held 3.5 GB. So 4 GiB does songs up to about 12 minutes (a longer one with a tab ends
-  over the memory limit, in plain words); 3 GiB would save 5% and stop at about 10.
-- **Not one vCPU.** The CPU seconds are the same, but the memory is held twice as long: about a cent more a song.
-- **`f32`, and the fast setting.** `int8` takes 50% more CPU than `f32` on Zen 5 and about 10% less on Zen 4, in half the memory.
+  1.65 times the CPU seconds for the same work, and four threads on four vCPUs 1.8 times what two do, to finish
+  no sooner. A vCPU that waits costs nothing.
+- **Whether the other half of each core is quiet isn't ours to choose.** With 4 vCPUs and 2 threads the system can give each a core of its own, but
+  a neighbour's container may be on the other half. So a price here is a range: each thread with a core to itself, and with every core shared.
+- **Memory:** a 4-minute song holds 1.5 GB at most, one of 10.8 minutes 3.0 GB (its tab), and a 19-minute one 2.1 GB outside the separator, which itself
+  grows by about 25 MB a minute (1.1 GB at 10.8). 3 GiB would save 5% and stop at 10 minutes.
+- **Not one vCPU.** The CPU seconds are the same, but the memory is held twice as long: about 0.7 of a cent more a song.
 
-The processor matters more than any setting, and which one a container gets isn't ours to choose. A
-4-minute song, with the size above, two threads each with a core to itself:
+A 4-minute song, a whole job of that size (the split measured on 240 s, the rest on whole jobs):
 
-| processor | CPU seconds | time | cost | |
-|---|---|---|---|---|
-| AMD Zen 5 (EPYC 9V45) | 1,200 | 11 min | $0.03 | a whole job measured (89 s of music) |
-| Intel Granite Rapids (6975P-C) | 1,500 | 13 min | $0.04 | a whole job measured (89 s of music) |
-| AMD Zen 4 (EPYC 9V74) | 2,500 | 21 min | $0.064 | a whole job measured (236 s of music), twice |
-| AMD Zen 3 (EPYC 7763) | 2,900 | 25 min | $0.074 | a whole job measured (236 s of music) |
-| Zen 4, its cores shared with busy neighbours | 4,500 | 37 min | $0.11 | the split's rate measured, the rest added |
+| processor | Mega 53 alone: CPU seconds, time, price | kimmega: the same |
+|---|---|---|
+| AMD Zen 5 (EPYC 9V45) | 620 to 840, 6 to 8 min, $0.016 to $0.022 | 1,200 to 1,440, 11 to 13 min, $0.031 to $0.037 |
+| Intel Granite Rapids (6975P-C) | 810, 7 min, $0.021 | 1,430, 12 min, $0.037 |
+| **AMD Zen 4** (EPYC 9V74), a core to each thread | **1,470, 13 min, $0.038** | 2,510, 21 min, $0.064 |
+| **the same, every core shared** | **2,700, 23 min, $0.069** | 4,610, 39 min, $0.117 |
+| AMD Zen 3 (EPYC 7763), a core to each thread | 1,560, 13 min, $0.040 | 2,910, 25 min, $0.074 |
 
-All of that is from GitHub's runners; nothing has run on Cloudflare. Its own servers were last described
-(blog.cloudflare.com/gen-12-servers) as Zen 3 and Zen 4, so count on **6 to 7 cents a song**, 3 at best and 11 at worst. The
-`@@usage` line of the first real jobs names the processor and settles it.
+Cloudflare doesn't say which of these a container gets. Its latest servers are Zen 5 and Zen 4, so count on **3.8 to 6.9 cents a song**, and 2 if it is Zen 5 with quiet
+neighbours. Measured as whole jobs of 236 s: Granite Rapids both ways one after the other on one machine ($0.0204 and $0.0359), and Zen 4 with the two threads
+held to one core ($0.060).
 
-| new songs a month | at $0.064 | at $0.03 | at $0.11 |
+**A month, everything in it** (4-minute songs, Zen 4, own cores to shared cores; $5 plan included, less the $0.73 of use it includes, which videos share):
+
+| | 1,000 songs | 2,000 | 3,000 |
 |---|---|---|---|
-| 1,000 | $68 | $34 | $114 |
-| 2,000 | $132 | $64 | $224 |
-| 3,000 | $196 | $94 | $334 |
+| **Mega 53 alone:** containers and plan | $42 to $73 | $79 to $142 | $117 to $211 |
+| one song in 20 made twice | $2 to $3 | $4 to $7 | $6 to $10 |
+| the object that watches a container | $0 | $0 | $0 to $2 |
+| R2, the first month / after a year | $0.50 / $8 | $1 / $15 | $2 / $23 |
+| **together, the first month** | **$44 to $77** | **$84 to $150** | **$124 to $224** |
+| **together, after a year** | **$51 to $84** | **$98 to $164** | **$145 to $246** |
+| *kimmega: containers and plan* | *$68 to $121* | *$131 to $238* | *$195 to $355* |
+| *kimmega, together, the first month* | *$72 to $128* | *$139 to $251* | *$206 to $376* |
 
-That is $5 for the plan plus the songs, less what the plan includes (worth $0.73, and shared with the videos).
-Storage comes on top: a song leaves 25 to 45 MB in R2, so 1,000 songs add about $0.50 a month for as long as they stay.
-A change to a song that is online splits its recording again and costs as much as a new one.
+- **R2** keeps every song: 25 to 45 MB each, taken as 35, at $0.0185 per GB a month (new subscriptions from 1 January 2027; $0.015 before) after 10 GB free. It adds up month after month for
+  as long as the songs stay; the other lines don't.
+- **Length matters as much as anything:** the 11 songs in data/songs average 269 s, which is 12% more than these figures for the containers.
+- **A changed song, or one that failed late, costs a whole split again.** The stems aren't kept: the six files
+  would make what a song stores two to three times as big.
+- A song that is refused before its split (no recording, no sheet that fits) costs under a cent.
 
 A recording over about 15 minutes makes a mixer file of more than 100 MB, more than one upload may be: the
 song is published without the mixer, and asking for its split is refused before any is made.
 
-**Proving it:** .github/workflows/song-box.yml builds the image on x86 and runs container/songs/test/prove.ts: a
-made-up song, synthesised there with known chord times; this Worker's own code as the queue; stand-ins
-for the tab sites; and a Docker network that reaches nothing else. A push to `song-box` runs it, and
-`[cost]` in the commit message measures whole jobs too.
+### Proving it
 
-**To switch it on** (none of this has been done; the parts above are proved only against the stand-ins):
+.github/workflows/song-box.yml builds the image on x86 and runs container/songs/test/prove.ts in it: made-up songs, synthesised
+there with known chord times; this Worker's own code as the queue; stand-ins for the tab sites and the recordings' sites; and a Docker network
+that reaches nothing else. A push to `song-box` runs, each on a machine of its own:
 
-1. `npm run cf:migrate`, then the deploy (`npm run cf:deploy`, or `cf:deploy:video` once videos are on): the
-   Worker first, since a runner of this version asks it for things an older one doesn't have.
-2. Once, on the machine that has data/songs: `npm run runner -- publish --all`, so that every song's
-   recipe is online. Until then a request to change an older song fails and says so.
-3. Something that starts the image when a song's job is queued, and on a cron for jobs whose lease ran
-   out. Videos have exactly that (worker/reader.ts, wrangler.video.jsonc; Workers Paid): a Durable Object that
-   starts a container of a given size, watches it, keeps its cost in `usage` and rests after failures. Songs
-   need one of their own: this image, the size above, and one start per job rather than one that stays.
-   Unlike a video's reader it gets `RUNNER_TOKEN` itself, since it writes the catalog. Several at once
-   are fine: the queue hands each another song.
-4. Stop the Mac's runner.
+| | what it shows |
+|---|---|
+| song | an upload becomes a published song whose chords and tab are where they were played; a split alone; a changed tab; a refused sheet |
+| killed | worker/maker.ts starts the container by itself; `kill -9` in the middle of the split; a second start once the lease has run out, which finishes the job |
+| sources | the recording found by search and by link, through the image's own yt-dlp: Opus in WebM, m4a whole and fragmented, mp3, and HLS as MPEG-TS, fMP4 and mp3 |
+| outage | the site gone twice for 75 s while the result is sent: done all the same, on the first try |
+| stop | told to stop; over its time and its memory limit; out of the machine's memory; an older site; the token out of reach |
+| long | 19 minutes in 4 GiB (sources, outage and long use known parts in the separator's place, to stay under an hour) |
+
+`[cost]` in the commit message measures whole jobs, `[score]` six more songs under both separators, and `[listen]` leaves a page to hear them beside each other
+(the artifact `two-separators` of the run).

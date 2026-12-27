@@ -20,10 +20,11 @@
   ],
   "vars": {
     "APP_ORIGIN": "https://fretboard.iiviie.dev",
-    // The switch, what a month of containers may cost, how many run at once, the size of each, the
-    // separator's threads, and the longest one job may take.
+    // The switch, what a month of containers may cost ($50 is 730 to 1,330 songs; what still waits then
+    // is failed until the 1st), how many run at once, the size of each, the separator's threads, and the
+    // longest one job may take.
     "MAKE_SONGS": "on",
-    "SONG_BUDGET_USD": "10",
+    "SONG_BUDGET_USD": "50",
     "SONG_BOXES": "3",
     "SONG_VCPU": "4",
     "SONG_MEM_MIB": "4096",

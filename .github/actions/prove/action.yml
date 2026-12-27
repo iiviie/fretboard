@@ -69,7 +69,8 @@ runs:
           ff -i ../song.wav -c:a libmp3lame -b:a 128k song.mp3
           ff -i aac.m4a -c copy -f hls -hls_time 10 -hls_list_size 0 -hls_playlist_type vod -hls_segment_filename hls-ts/%03d.ts hls-ts/list.m3u8
           ff -i aac.m4a -c copy -f hls -hls_time 10 -hls_list_size 0 -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_filename hls-fmp4/%03d.m4s hls-fmp4/list.m3u8
-          ff -i song.mp3 -c copy -f segment -segment_time 10 -segment_list hls-mp3/list.m3u8 -segment_list_type m3u8 hls-mp3/%03d.mp3
+          # (Pieces of one mp3, as a site cuts it: no header of their own, which would play as a silent frame each.)
+          ff -i song.mp3 -c copy -f segment -segment_time 10 -segment_format mp3 -segment_format_options write_xing=0:id3v2_version=0 -segment_list hls-mp3/list.m3u8 -segment_list_type m3u8 hls-mp3/%03d.mp3
           ls -lR . | head -40; head -8 hls-fmp4/list.m3u8 hls-mp3/list.m3u8
           cd ../..
         esac
