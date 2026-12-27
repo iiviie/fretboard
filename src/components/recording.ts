@@ -14,10 +14,11 @@
  *   error: string | null        human-readable, when state is 'error'
  *   split(): void               start splitting (~30 s on Apple silicon, minutes on CPU);
  *                               also the retry after an error. Polls by itself while running.
- *   active: boolean             the player is playing the stems now (state 'ready'); until
- *                               then it plays the plain recording and the mix does nothing
- *   failed: boolean             split, but this browser can't play the stems file (or build
- *                               the mixer): the plain recording plays instead
+ *   active: boolean             the parts can be changed here: split, and this browser plays the file.
+ *                               The plain recording plays until one is (4 to 9 times smaller)
+ *   loading: boolean            one was changed and the stems file is on its way
+ *   failed: 'browser' | 'file'  split, but this browser can't play the stems file (Safari), or it
+ *                               couldn't be loaded (`retry`): the plain recording plays
  *   stems: readonly Stem[]      ['vocals','drums','bass','guitar','other'], display order
  *   mix: { levels, on }         per stem: slider position 0..1 and on/off (saved per track)
  *   gains: Levels               what each stem really plays at (0 when off; level² when on)
@@ -33,16 +34,17 @@
  *                               null until state is 'ready' (and for a
  *                               silent mix, which has no file)
  *
- * Level changes are smoothed over ~15 ms, so switching parts mid-song never clicks. When the
- * split finishes mid-song the player swaps to the stems where it is, at the same speed,
- * still playing if it was.
+ * Level changes are smoothed over ~15 ms, so switching parts mid-song never clicks. The first
+ * change brings the stems file in at the moment the song is at, at its speed, without a gap.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { audio } from '../lib/audio';
 import { Backoff, jobPoll, pause, poll } from '../lib/poll';
 import * as M from '../lib/stems';
 import { renderMixWav, saveFile } from '../lib/mixdown';
-import { STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
+import { onPartsVerdict, partsVerdict, probeParts } from '../lib/partsProbe';
+import { RecPlayer } from '../lib/recPlayer';
+import { nameGains, STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
 import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
 
@@ -210,8 +212,12 @@ export interface Stems {
   error: string | null;
   split: () => void;
   active: boolean;
-  /** The stems are split but this browser couldn't play them: the plain recording plays instead. */
-  failed: boolean;
+  /** Split, but the parts can't be changed here: this browser can't play the file, or it couldn't be loaded. */
+  failed: 'browser' | 'file' | null;
+  /** A part was changed and the stems file is on its way: the whole recording plays until it is here. */
+  loading: boolean;
+  /** Try the file again (after 'file'). */
+  retry: () => void;
   stems: readonly Stem[];
   mix: Mix;
   gains: Levels;
@@ -242,7 +248,7 @@ const initialStatus = (id: string | null): Status => {
 };
 
 /** The stem mixer for one track: split status and the mix (see the top of this file). */
-export function useStems(trackId: string | null, live?: { current: ((g: Levels) => void) | null }): Omit<Stems, 'active' | 'failed'> {
+export function useStems(trackId: string | null, live?: { current: ((g: Levels) => void) | null }): Omit<Stems, 'active' | 'failed' | 'loading' | 'retry'> {
   const loadFor = (id: string | null) => ({ id, mix: id ? M.loadMix(id) : M.fullMix() });
   let [status, setStatus] = useState<Status>(() => initialStatus(trackId));
   let [mixState, setMixState] = useState(() => loadFor(trackId));
@@ -394,8 +400,9 @@ function attachGraph(a: HTMLMediaElement, g: Levels): Graph {
   return gr;
 }
 
-function setGains(gr: Graph, g: Levels) {
+function setGains(gr: Graph, g: Levels, now = false) {
   const t = ctx?.currentTime ?? 0;
+  if (now) return gr.gains.forEach((n, ch) => n.gain.cancelScheduledValues(0).setValueAtTime(g[STEMS[ch >> 1]], t));
   // Time constant 5 ms: ~95% of the way in 15 ms. Fast enough to feel instant, slow enough not to click.
   gr.gains.forEach((n, ch) => n.gain.setTargetAtTime(g[STEMS[ch >> 1]], t, 0.005));
 }
@@ -425,340 +432,107 @@ function levelTap(c: AudioContext, merge: AudioNode): AudioNode[] {
   return [split, ...sides];
 }
 
-/** Elements playing the stems file, and the address each was made for (to compare with `multi`). */
-const multiEls = new WeakMap<HTMLMediaElement, string>();
-const isMulti = (a: HTMLMediaElement) => multiEls.has(a);
-
 // Web Audio's own latency, for comparing highlight timing with and without stems (dev only).
 if (import.meta.env.DEV)
   (window as unknown as { __rec_latency?: () => unknown }).__rec_latency = () => (ctx ? { base: ctx.baseLatency, output: ctx.outputLatency, state: ctx.state } : null);
 
+/** The visit's one player (src/lib/recPlayer.ts): both song pages drive it, so the song survives going from one to the other. */
+const player = new RecPlayer({
+  make: () => new Audio(),
+  graph: (el, g) => {
+    const gr = attachGraph(el, g);
+    return { set: (gains, now) => setGains(gr, gains, now), resume: () => void audioContext() };
+  },
+  crossOrigin: crossOriginUrl,
+  now: () => performance.now(),
+});
+// For checking playback from the browser console while developing: the element that sounds.
+if (import.meta.env.DEV) Object.defineProperty(window, '__rec', { configurable: true, get: () => player.el });
+
+/** The view a song was playing on for couldn't be opened: it stops. */
+export const stopHeld = () => player.letGo();
+
 /**
- * One <audio> element: play, pause, seek, and slow down without changing pitch. When the
- * track's stems are split it plays them (through the mixer) instead of the plain recording.
+ * The recording: play, pause, seek, and slow down without changing pitch. It plays the plain
+ * recording; the stems file (through the mixer) takes over once a part is changed. `muted`: a part
+ * the page plays itself (synth guitar), silenced in the speakers only, never in the saved mix.
+ * `stays(hash)`: is the page being gone to another view of this song (then it plays on)?
  */
-export function useRecording(src: string | null, stemsTrack: string | null = null) {
+export function useRecording(src: string | null, stemsTrack: string | null = null, o: { muted?: Stem | null; stays?: (hash: string) => boolean } = {}) {
   // `stemsTrack`: the mixer's track while the recording isn't playable yet (still lining up),
   // so the mixer can show its rows meanwhile instead of flipping to other ones and back.
   const trackId = trackIdOf(src) ?? stemsTrack;
   // Mixer changes reach the speakers through here as they're dragged (see `preview`).
-  const live = useRef<((g: Levels) => void) | null>(null);
+  const live = useRef<((g: Levels) => void) | null>(player.preview);
   const stems = useStems(trackId, live);
-  // A stems file this browser couldn't play: fall back to the plain recording for it.
-  const [failed, setFailed] = useState<string | null>(null);
+  const st = useSyncExternalStore(player.subscribe, player.getState);
+  // Whether this browser can play the stems file is tried as soon as there is one (src/lib/partsProbe.ts).
+  const verdict = useSyncExternalStore(onPartsVerdict, partsVerdict);
+  const split = stems.state === 'ready';
+  useEffect(() => {
+    if (split) probeParts();
+  }, [split]);
   // The CDN's copy when known; else the server's, versioned (see multiUrl).
   const multi = trackId ? multiUrl(trackId) : null;
-  const failedHere = stems.state === 'ready' && !!multi && failed === multi;
-  const active = !!src && !!trackId && stems.state === 'ready' && !failedHere;
-  const actual = !src ? null : active ? multi : src;
-  /** A play that couldn't start on this element (its mixer failed): the next one starts playing. */
-  const playWanted = useRef(false);
-  const [rate, setRateState] = useState(1);
-  const rateRef = useRef(1);
-  /** The element that is mounted now. Set only in the effect, never while rendering (StrictMode renders twice). */
-  const elRef = useRef<HTMLAudioElement | null>(null);
-  const [el, setEl] = useState<HTMLAudioElement | null>(null);
-  /** What the element being replaced was doing, for the next one of the same track. */
-  const handoff = useRef<{ track: string | null; time: number; play: boolean } | null>(null);
-  /** Where a swapped-in element should start, and whether it should play, until it has loaded. */
-  const carry = useRef<{ time: number; play: boolean } | null>(null);
-  /**
-   * Logical target of an in-flight or throttled seek: `now()` returns this until the element
-   * finishes seeking, so rapid swipes / drags and an immediate Play never read stale `currentTime`.
-   */
-  const seekTarget = useRef<number | null>(null);
-  const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastAudioSeek = useRef(0);
-  /** Whether playback should be running (guards against AbortError during rapid seek/swipe). */
-  const wantPlay = useRef(false);
-  /** Monotonic counter so an older aborted play() promise never clears a newer play(). */
-  const playToken = useRef(0);
-  const [playing, setPlaying] = useState(false);
-  const [duration, setDuration] = useState(0);
-  const gainsRef = useRef(stems.gains);
-  gainsRef.current = stems.gains;
-  const stateRef = useRef(stems.state);
-  stateRef.current = stems.state;
+  const failed = !split ? null : verdict === 'no' ? 'browser' : multi && st.partsFailed === multi ? 'file' : null;
+  const active = !!src && split && verdict !== 'unknown' && !failed;
+  const { muted = null } = o;
+  const gains = useMemo(() => (muted && stems.gains[muted] ? { ...stems.gains, [muted]: 0 } : stems.gains), [stems.gains, muted]);
+  const whole = nameGains(gains) === 'full';
 
-  const clearSeekTimer = useCallback(() => {
-    if (seekTimer.current !== null) {
-      clearTimeout(seekTimer.current);
-      seekTimer.current = null;
-    }
-  }, []);
-
-  /** Apply a pending target time to the <audio> element once metadata is loaded. */
-  const applyAudioSeek = useCallback((a: HTMLAudioElement, t: number) => {
-    const clamped = Math.max(0, Number.isFinite(a.duration) && a.duration > 0 ? Math.min(a.duration - 0.01, t) : t);
-    if (a.readyState < 1) {
-      carry.current = { time: clamped, play: carry.current?.play || wantPlay.current || !a.paused };
-      return;
-    }
-    carry.current = null;
-    // If the element is already at `clamped` and not seeking, browsers won't fire 'seeked': clear target now.
-    if (!a.seeking && Math.abs(a.currentTime - clamped) < 0.02) {
-      if (seekTimer.current === null) seekTarget.current = null;
-      lastAudioSeek.current = performance.now();
-      return;
-    }
-    try {
-      a.currentTime = clamped;
-    } catch {
-      carry.current = { time: clamped, play: wantPlay.current || !a.paused };
-    }
-    lastAudioSeek.current = performance.now();
-  }, []);
-
-  const play = useCallback(() => {
-    const a = elRef.current;
-    if (!a) return;
-    wantPlay.current = true;
-    const tok = ++playToken.current;
-    clearSeekTimer();
-    if (seekTarget.current !== null) applyAudioSeek(a, seekTarget.current);
-    if (isMulti(a)) {
-      try {
-        attachGraph(a, gainsRef.current);
-        const c = audioContext();
-        if (c.state === 'suspended') void c.resume().catch(() => {});
-      } catch (e) {
-        // Never play the raw 10-channel file (every part at once, in odd channels): fall back to
-        // the plain recording, as when the file itself won't play, and start that instead.
-        console.warn('Stem mixer unavailable, playing the plain recording:', e);
-        playWanted.current = true;
-        setFailed(multiEls.get(a) ?? null);
-        return;
-      }
-    } else if (stateRef.current === 'running') audioContext(); // a split is on its way: see split()
-    setPlaying(true);
-    void a.play().catch((err: unknown) => {
-      if (playToken.current !== tok || elRef.current !== a) return;
-      // A seek right before/during play() can reject with AbortError while the decoder repositions:
-      // keep wantPlay armed so 'seeked' / 'canplay' resumes cleanly instead of stranding playback.
-      const name = err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name) : '';
-      if (name === 'AbortError' && wantPlay.current) return;
-      wantPlay.current = false;
-      setPlaying(false);
-    });
-  }, [applyAudioSeek, clearSeekTimer]);
-
-  // One element per source, made and torn down here, so nothing plays or downloads unseen.
+  const stays = useRef(o.stays);
+  stays.current = o.stays;
+  // (Layout effect: when one view replaces another, this one lets go before the next takes hold.)
+  useLayoutEffect(() => {
+    if (!src || !trackId) return;
+    player.open(trackId, src);
+    return () => player.release(!!stays.current?.(location.hash));
+  }, [src, trackId]);
+  const mine = !!src && st.track === trackId;
   useEffect(() => {
-    const h = handoff.current;
-    handoff.current = null;
-    clearSeekTimer();
-    seekTarget.current = null;
-    if (!actual) {
-      elRef.current = null;
-      wantPlay.current = false;
-      playToken.current++;
-      setEl(null);
-      setPlaying(false);
-      return;
-    }
-    const a = new Audio();
-    if (actual === multi) {
-      multiEls.set(a, actual);
-      // Web Audio reads the stems: media from another origin (the CDN) must come with CORS, or it plays silence.
-      if (crossOriginUrl(actual)) a.crossOrigin = 'anonymous';
-    }
-    a.src = actual;
-    a.preload = 'auto';
-    a.preservesPitch = true;
-    a.defaultPlaybackRate = a.playbackRate = rateRef.current;
-    // Same song, new source (the split just finished): pick up where it was, and keep playing
-    // if it was, even from 0:00 (play pressed before the old source had moved).
-    carry.current = h && h.track === trackId && (h.time > 0 || h.play) ? { time: h.time, play: h.play } : null;
-    if (carry.current) {
-      seekTarget.current = carry.current.time;
-      if (carry.current.play) wantPlay.current = true;
-    }
-    elRef.current = a;
-    setEl(a);
-    // For checking playback from the browser console while developing.
-    if (import.meta.env.DEV) (window as unknown as { __rec?: HTMLAudioElement }).__rec = a;
+    if (!mine) return;
+    player.setGains(gains);
+    player.useParts(active && !whole ? multi : null);
+  }, [mine, active, whole, multi, gains]);
 
-    const resumeIfWanted = () => {
-      if (!wantPlay.current || elRef.current !== a || a.ended) return;
-      if (a.paused) {
-        const tok = ++playToken.current;
-        void a.play().catch((err: unknown) => {
-          if (playToken.current !== tok || elRef.current !== a) return;
-          const name = err && typeof err === 'object' && 'name' in err ? String((err as { name?: unknown }).name) : '';
-          if (name === 'AbortError' && wantPlay.current) return;
-          wantPlay.current = false;
-          setPlaying(false);
-        });
-      }
-    };
-    const onPlay = () => setPlaying(true);
-    const onPause = () => {
-      // Ignore transient pauses while we're actively resuming after a seek/swap.
-      if (wantPlay.current && a.seeking) return;
-      if (!wantPlay.current || a.ended) setPlaying(false);
-    };
-    const onEnded = () => {
-      wantPlay.current = false;
-      seekTarget.current = null;
-      setPlaying(false);
-    };
-    const seeking = () => seekCount.current++;
-    const seeked = () => {
-      // Clear seekTarget once the element has landed where we asked (unless a newer throttled seek is queued).
-      if (seekTimer.current === null && seekTarget.current !== null && Math.abs(a.currentTime - seekTarget.current) < 0.35) {
-        seekTarget.current = null;
-      }
-      resumeIfWanted();
-    };
-    const meta = () => {
-      setDuration(a.duration || 0);
-      const c = carry.current;
-      if (c) {
-        const target = Math.max(0, Number.isFinite(a.duration) && a.duration > 0 ? Math.min(a.duration - 0.01, c.time) : c.time);
-        if (Math.abs(a.currentTime - target) > 0.05) a.currentTime = target;
-        if (c.play) wantPlay.current = true;
-      } else if (seekTarget.current !== null && Math.abs(a.currentTime - seekTarget.current) > 0.05) {
-        applyAudioSeek(a, seekTarget.current);
-      }
-    };
-    const loaded = () => {
-      carry.current = null;
-      if (seekTimer.current === null && seekTarget.current !== null && Math.abs(a.currentTime - seekTarget.current) < 0.35) {
-        seekTarget.current = null;
-      }
-      resumeIfWanted();
-    };
-    const onTimeUpdate = () => {
-      if (seekTimer.current === null && !a.seeking && seekTarget.current !== null) seekTarget.current = null;
-    };
-    const error = () => {
-      if (!isMulti(a)) return;
-      console.error('Could not play the stems file, using the plain recording', a.error);
-      setFailed(multiEls.get(a) ?? null);
-    };
-    a.addEventListener('seeking', seeking);
-    a.addEventListener('seeked', seeked);
-    a.addEventListener('play', onPlay);
-    a.addEventListener('pause', onPause);
-    a.addEventListener('ended', onEnded);
-    a.addEventListener('loadedmetadata', meta);
-    a.addEventListener('canplay', loaded);
-    a.addEventListener('timeupdate', onTimeUpdate);
-    a.addEventListener('error', error);
-    if (carry.current?.play) play();
-    else setPlaying(!a.paused);
-    return () => {
-      clearSeekTimer();
-      const c = carry.current;
-      const curTime = seekTarget.current ?? (c ? c.time : a.currentTime);
-      // `!a.paused` is already true while a play() is still starting, so a fresh press counts too.
-      handoff.current = { track: trackId, time: curTime, play: (c ? c.play : wantPlay.current || !a.paused) || playWanted.current };
-      playWanted.current = false;
-      wantPlay.current = false;
-      playToken.current++;
-      a.removeEventListener('seeking', seeking);
-      a.removeEventListener('seeked', seeked);
-      a.removeEventListener('play', onPlay);
-      a.removeEventListener('pause', onPause);
-      a.removeEventListener('ended', onEnded);
-      a.removeEventListener('loadedmetadata', meta);
-      a.removeEventListener('canplay', loaded);
-      a.removeEventListener('timeupdate', onTimeUpdate);
-      a.removeEventListener('error', error);
-      a.pause();
-      graphs.get(a)?.nodes.forEach((n) => n.disconnect());
-      a.removeAttribute('src');
-      a.load(); // drops the download
-      if (elRef.current === a) elRef.current = null;
-    };
-  }, [actual]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Mix changes reach the speakers right away (smoothed).
-  useEffect(() => {
-    const gr = el && graphs.get(el);
-    if (gr) setGains(gr, stems.gains);
-  }, [el, stems.gains]);
-  live.current = (g: Levels) => {
-    const gr = elRef.current && graphs.get(elRef.current);
-    if (gr) setGains(gr, g);
-  };
-
-  const pause = useCallback(() => {
-    wantPlay.current = false;
-    playToken.current++;
-    clearSeekTimer();
-    const a = elRef.current;
-    if (a && seekTarget.current !== null) applyAudioSeek(a, seekTarget.current);
-    a?.pause();
-    setPlaying(false);
-  }, [applyAudioSeek, clearSeekTimer]);
-  /** How many times the position was jumped (every seek, counted when it's asked for, and the element's own 'seeking'). */
-  const seekCount = useRef(0);
-  const seeks = useCallback(() => seekCount.current, []);
-  /**
-   * Jump to `t` seconds. When `scrubbing` is true (active drag or rapid swipe), updates `now()`
-   * immediately for 60 fps UI feedback while coalescing actual <audio> currentTime writes to ~90 ms
-   * so 10-channel Opus WebM decoding never stalls or aborts playback.
-   */
-  const seek = useCallback(
-    (t: number, scrubbing = false) => {
-      const a = elRef.current;
-      const clamped = Math.max(0, a && Number.isFinite(a.duration) && a.duration > 0 ? Math.min(a.duration - 0.01, t) : t);
-      seekCount.current++;
-      seekTarget.current = clamped;
-      if (!a) return;
-      if (!scrubbing) {
-        clearSeekTimer();
-        applyAudioSeek(a, clamped);
-        return;
-      }
-      const elapsed = performance.now() - lastAudioSeek.current;
-      if (elapsed >= 90) {
-        clearSeekTimer();
-        applyAudioSeek(a, clamped);
-      } else {
-        clearSeekTimer();
-        seekTimer.current = setTimeout(() => {
-          seekTimer.current = null;
-          const cur = elRef.current;
-          if (cur && seekTarget.current !== null) applyAudioSeek(cur, seekTarget.current);
-        }, Math.max(20, 90 - elapsed));
-      }
-    },
-    [applyAudioSeek, clearSeekTimer],
-  );
-  /** Flush any coalesced drag/swipe seek to the <audio> element and ensure playback resumes if playing. */
-  const commitSeek = useCallback(() => {
-    clearSeekTimer();
-    const a = elRef.current;
-    if (!a) return;
-    if (seekTarget.current !== null) applyAudioSeek(a, seekTarget.current);
-    if (wantPlay.current && a.paused && !a.ended) play();
-  }, [applyAudioSeek, clearSeekTimer, play]);
-  const setRate = useCallback((r: number) => {
-    const a = elRef.current;
-    rateRef.current = r;
-    if (a) a.defaultPlaybackRate = a.playbackRate = r;
-    setRateState(r);
-  }, []);
-  // While a seek or swapped-in element is genuinely in flight, report the target time;
-  // once metadata is ready and the element is no longer seeking, always read live currentTime.
-  const now = useCallback(() => {
-    const a = elRef.current;
-    if (seekTarget.current !== null && seekTimer.current === null && a && a.readyState >= 1 && !a.seeking) {
-      seekTarget.current = null;
-    }
-    return seekTarget.current ?? carry.current?.time ?? a?.currentTime ?? 0;
-  }, []);
-
-  const stemsOut: Stems = useMemo(() => ({ ...stems, active, failed: failedHere }), [stems, active, failedHere]);
+  const setRate = player.setRate;
+  // (A page still looking for its recording says what is playing on from the view before it.)
+  const playing = st.playing;
+  const ready = mine;
+  const duration = mine ? st.duration : 0;
+  const rate = mine ? st.rate : 1;
+  /** Why there's no sound though Play was pressed, in a few words. */
+  const says = mine && st.failed ? 'couldn’t load the recording · play tries again' : mine && st.waiting ? 'loading the recording…' : null;
+  const loading = active && !whole && st.parts === 'loading';
+  const known = stems.known && (!split || verdict !== 'unknown');
+  const stemsOut: Stems = useMemo(() => ({ ...stems, known, active, failed, loading, retry: player.retryParts }), [stems, known, active, failed, loading]);
   // Console access while developing (e.g. __stems.preset('no guitar')).
   if (import.meta.env.DEV) (window as unknown as { __stems?: Stems }).__stems = stemsOut;
 
   // One stable object per state, so callbacks that depend on it don't change every render.
   return useMemo(
-    () => ({ ready: !!el, playing, duration, rate, play, pause, seek, commitSeek, seeks, setRate, now, stems: stemsOut }),
-    [el, playing, duration, rate, play, pause, seek, commitSeek, seeks, setRate, now, stemsOut],
+    () => ({
+      ready,
+      playing,
+      duration,
+      rate,
+      says,
+      /** Play was pressed, and the sound is on its way. */
+      waiting: st.waiting,
+      play: player.play,
+      pause: player.pause,
+      seek: player.seek,
+      commitSeek: player.commitSeek,
+      grab: player.grab,
+      arm: () => player.arm(),
+      seeks: player.seeks,
+      /** Where somebody was in this recording this visit, or null: the page opens where it likes. */
+      place: () => (player.visited ? player.now() : null),
+      setRate,
+      now: player.now,
+      stems: stemsOut,
+    }),
+    [ready, playing, duration, rate, says, st.waiting, setRate, stemsOut],
   );
 }
 

@@ -32,7 +32,7 @@ export const MIX_KEYS = ' 1–5 switch vocals, drums, bass, guitar, other; 0 pla
 export function Mixer({ stems, waiting = false }: { stems: Stems; waiting?: boolean }) {
   if (!stems.known) return <MixPending />;
   if (stems.state !== 'ready') return <SplitRow stems={stems} />;
-  if (stems.failed && !waiting) return <FailedRow />;
+  if (stems.failed && !waiting) return <FailedRow stems={stems} />;
   const name = stems.mixName;
   const presets = stems.presets;
   const at = isPresetName(name) ? presets.indexOf(name) : -1;
@@ -90,19 +90,27 @@ export function MixPending() {
   );
 }
 
-/** The parts exist but this browser can't play them: say so, quietly, instead of showing dead controls. */
-function FailedRow() {
+/** The parts exist but can't be changed here: say so, quietly, instead of showing dead controls. */
+function FailedRow({ stems }: { stems: Stems }) {
+  if (stems.failed === 'file')
+    return (
+      <Row label="parts" hint="The file with the separate parts couldn’t be loaded, so the whole recording plays. Try again asks for it once more.">
+        <button className="text-btn" onClick={stems.retry} aria-label="Parts couldn’t be loaded: try again">
+          try again
+        </button>
+      </Row>
+    );
   return (
     <Row
       label="parts"
       hint={
         <>
-          The recording is split into parts, but this browser couldn’t play the file that carries them, so the whole recording plays as it is. Switching parts
-          needs a browser that plays Opus audio with many channels (a recent Chrome, Edge or Firefox).
+          The recording is split into parts, but this browser can’t play the file that carries them (Safari, and every browser on an iPhone or iPad), so the
+          whole recording plays. Chrome, Edge and Firefox on a computer or an Android phone can switch the parts off.
         </>
       }
     >
-      <span className="srow-note">can’t play here</span>
+      <span className="srow-note">not on this browser</span>
     </Row>
   );
 }
@@ -313,8 +321,8 @@ export function MixLink({ stems }: { stems: Stems }) {
 export function MixTag({ stems }: { stems: Stems }) {
   if (!stems.active || stems.mixName === 'full') return null;
   return (
-    <Hint title={`mix: ${stems.mixName}`} text={<>Not the whole recording: the mixer (setup, under sound) has parts off or down. Click to hear everything again. Key: 0.</>} side="top">
-      <button className="text-btn mix-tag" onClick={() => stems.preset('full')} aria-label={`Mix: ${stems.mixName}. Click for the full recording`}>
+    <Hint title={`mix: ${stems.mixName}`} text={stems.loading ? <>The parts are on their way: the whole recording plays until they’re here.</> : <>Not the whole recording: the mixer (setup, under sound) has parts off or down. Click to hear everything again. Key: 0.</>} side="top">
+      <button className={`text-btn mix-tag ${stems.loading ? 'pulse-soft' : ''}`} aria-busy={stems.loading} onClick={() => stems.preset('full')} aria-label={`Mix: ${stems.mixName}. Click for the full recording`}>
         {shortMixName(stems.mix)}
       </button>
     </Hint>
