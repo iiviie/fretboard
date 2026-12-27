@@ -274,4 +274,4 @@ Each is under an hour. The numbers are in the artifact `song-price` and the run'
 [rates and songs](https://github.com/iiviie/fretboard/actions/runs/52046872742),
 [rates and pick](https://github.com/iiviie/fretboard/actions/runs/52056446371) (its last measurement ran out of time).
 Whole jobs and the made-up songs: [cost and score](https://github.com/iiviie/fretboard/actions/runs/52071705829), from `song-box.yml` (a push to `song-box` with `[cost]` or `[score]` in the commit message). Two of that run's proofs failed for
-a fault of the test's own files, put right since; its measurements are not touched by that.
+a fault of the test's own files, put right since. Its jobs also lacked one check (that the parts add up to the recording again), broken by a change of that day and mended after: a few CPU seconds a song, not in the prices measured there.
