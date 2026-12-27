@@ -1,4 +1,4 @@
-import { Clock, audio, click, hat, kick, pluck, snare, strum } from './audio';
+import { Clock, audio, chuck, click, hat, kick, pluck, snare, strum } from './audio';
 import type { Stroke } from './song';
 import type { ParsedTab } from './tabs';
 
@@ -207,6 +207,8 @@ interface TimedNote {
   t: number;
   dur: number;
   midi: number[];
+  /** Muted notes in it: a short click, no pitch. */
+  muted: boolean;
 }
 
 /**
@@ -223,8 +225,9 @@ export class ScorePlayer {
   private ended = false;
 
   constructor(
-    events: { t: number; dur: number; notes: { string: number; fret: number; tied: boolean }[]; rest: boolean }[],
-    tuning: number[],
+    events: { t: number; dur: number; notes: { string: number; fret: number; tied: boolean; dead?: boolean }[]; rest: boolean }[],
+    /** What each string sounds at open (with the capo on). */
+    open: number[],
     private total: number,
     private beatsPerBar: number,
     public opts: ScorePlayOptions,
@@ -232,8 +235,11 @@ export class ScorePlayer {
   ) {
     this.notes = events
       .filter((e) => !e.rest)
-      .map((e) => ({ t: e.t, dur: e.dur, midi: e.notes.filter((n) => !n.tied).map((n) => (tuning[n.string] ?? 40) + n.fret) }))
-      .filter((n) => n.midi.length);
+      .map((e) => {
+        const struck = e.notes.filter((n) => !n.tied);
+        return { t: e.t, dur: e.dur, midi: struck.filter((n) => !n.dead).map((n) => (open[n.string] ?? 40) + n.fret), muted: struck.some((n) => n.dead) };
+      })
+      .filter((n) => n.midi.length || n.muted);
   }
 
   get playing() {
@@ -312,6 +318,7 @@ export class ScorePlayer {
         const t = Math.max(ctx.currentTime, this.timeOf(n.t));
         const ring = Math.min(3, n.dur * this.seg.spb + 0.35);
         n.midi.forEach((m, k) => pluck(m, t + k * 0.008, 0.42, ring));
+        if (n.muted) chuck(t, 0.35);
         this.next++;
         continue;
       }

@@ -1,4 +1,4 @@
-import type { Score } from './flat';
+import { soundingMidi, type Score } from './flat';
 import { parseChord } from './music';
 import { apiFetch } from './session';
 import { chordSequence } from './sheet';
@@ -215,7 +215,7 @@ export function notesSyncRequest(score: Score, tempoScale = 1) {
     notes: sounding.map((e) => ({
       t: e.t,
       dur: e.dur,
-      midi: e.notes.map((n) => score.tuning[n.string] + n.fret),
+      midi: e.notes.map((n) => soundingMidi(score, n)),
       tied: e.notes.every((n) => n.tied),
     })),
   };

@@ -8,7 +8,7 @@
  *   offset, where the music isn't the same shifted (the tab's self-similarity says where it is).
  */
 import { scoreFromSongsterr, songsterrTracks } from '../../src/lib/songsterr';
-import type { Score } from '../../src/lib/flat';
+import { soundingMidi, type Score } from '../../src/lib/flat';
 import { songsterr } from './net';
 
 /** The time of every notated beat 0..N from the bar times an alignment gave (linear within a bar). */
@@ -63,7 +63,7 @@ export async function otherParts(songId: number, chosen: number): Promise<{ drum
         if (e.notes.some((n) => SNARES.has(n.fret))) snareBeats.push(e.t);
       }
     }
-    else for (const e of events) pitched.push([e.t, e.dur, e.notes.filter((n) => !n.dead).map((n) => s.tuning[n.string] + n.fret), kind === 'bass']);
+    else for (const e of events) pitched.push([e.t, e.dur, e.notes.filter((n) => !n.dead).map((n) => soundingMidi(s, n)), kind === 'bass']);
   }
   return { drumBeats, kickBeats: [...new Set(kickBeats)].sort((a, b) => a - b), snareBeats: [...new Set(snareBeats)].sort((a, b) => a - b), pitched, parts };
 }

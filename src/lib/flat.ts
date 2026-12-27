@@ -27,8 +27,12 @@ export interface ScoreNote {
   tied: boolean;
   /** A slide starts here and ends on the next note on this string. */
   slide: boolean;
-  /** Muted ("x") note. */
+  /** Muted ("x") note: struck with no pitch. */
   dead?: boolean;
+  /** Bent up by this many whole steps at most (1 = a full bend). */
+  bend?: number;
+  /** The bend is let down again before the note ends. */
+  bendBack?: boolean;
 }
 
 export interface ScoreEvent {
@@ -64,6 +68,8 @@ export interface Score {
   beatType: number;
   /** MIDI numbers, low string first. */
   tuning: number[];
+  /** Frets are counted from this one (a capo): everything sounds this many semitones higher. */
+  capo?: number;
   measures: ScoreMeasure[];
   totalBeats: number;
   /** Section names by measure index (Intro, Verse 1…), when the source has them. */
@@ -83,6 +89,9 @@ export interface Score {
   instrument?: string;
 }
 
+/** The pitch a note sounds at (MIDI): its string, the capo, its fret. */
+export const soundingMidi = (score: Pick<Score, 'tuning' | 'capo'>, n: Pick<ScoreNote, 'string' | 'fret'>) => (score.tuning[n.string] ?? 40) + (score.capo ?? 0) + n.fret;
+
 const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const arr = <T>(x: T | T[] | undefined): T[] => (x === undefined ? [] : Array.isArray(x) ? x : [x]);
 
@@ -92,6 +101,13 @@ function tuningOf(details: any): number[] | null {
   return [...t]
     .sort((a, b) => Number(a.$line) - Number(b.$line))
     .map((s) => 12 * (Number(s['tuning-octave']) + 1) + STEP[s['tuning-step']] + (Number(s['tuning-alter']) || 0));
+}
+
+/** MusicXML's bend: semitones, with a `release` where it's let down again. */
+function flatBend(b: any): { bend?: number; bendBack?: boolean } {
+  const all = arr<any>(b);
+  const up = Math.max(0, ...all.map((x) => Number(x['bend-alter']) || 0)) / 2;
+  return up ? { bend: up, ...(all.some((x) => x.release !== undefined) ? { bendBack: true } : {}) } : {};
 }
 
 export function scoreFromFlat(id: string, meta: any, json: any): Score {
@@ -164,6 +180,7 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
         fret: Number(tech.fret),
         tied: arr<any>(n.tie).some((x) => x.$type === 'stop'),
         slide: slides.some((x) => x.$type === 'start'),
+        ...flatBend(tech.bend),
       });
     }
     const events = [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, e]) => e);

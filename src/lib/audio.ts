@@ -109,7 +109,8 @@ export function strum(midis: number[], time: number, stroke: 'D' | 'U' | 'd' | '
   order.forEach((m, i) => pluck(m, time + i * spread, level * (1 - i * 0.04), ring));
 }
 
-function chuck(time: number, gain: number) {
+/** A muted stroke: the strings' click, no pitch. */
+export function chuck(time: number, gain: number) {
   const c = audio();
   const src = c.createBufferSource();
   src.buffer = noise;

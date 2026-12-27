@@ -157,6 +157,15 @@ export function untieOrphans(measures: ScoreMeasure[]) {
     }
 }
 
+/** Songsterr's bend: `tone` in hundredths of a whole step, its shape in `points`. */
+function bendOf(b: any): { bend?: number; bendBack?: boolean } {
+  if (!b) return {};
+  const tones: number[] = (Array.isArray(b.points) ? b.points : []).map((p: any) => Number(p.tone) || 0);
+  const up = Math.max(Number(b.tone) || 0, ...tones);
+  if (up <= 0) return {};
+  return { bend: up / 100, ...(tones.length > 1 && tones[tones.length - 1] < up - 1 ? { bendBack: true } : {}) };
+}
+
 export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Score {
   const measuresIn: any[] = part?.measures ?? [];
   if (!measuresIn.length) throw new Error('This Songsterr part is empty');
@@ -187,7 +196,7 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
       const dur = (4 * n) / d;
       const notes = (b.notes ?? [])
         .filter((x: any) => !x.rest && typeof x.fret === 'number' && typeof x.string === 'number')
-        .map((x: any) => ({ string: lowIndex(x.string), fret: x.fret, tied: !!x.tie, slide: !!x.slide, dead: !!x.dead }));
+        .map((x: any) => ({ string: lowIndex(x.string), fret: x.fret, tied: !!x.tie, slide: !!x.slide, dead: !!x.dead, ...bendOf(x.bend) }));
       events.push({ t: start + at, dur, notes, rest: !notes.length, type: TYPE[b.type] ?? 'quarter', dots: b.dots ?? 0, beam: b.beamStart ? 'begin' : b.beamStop ? 'end' : undefined });
       at += dur;
     }
@@ -226,6 +235,8 @@ export function scoreFromSongsterr(meta: any, part: any, partIndex: number): Sco
     beatsPerBar,
     beatType,
     tuning,
+    // Songsterr counts frets (and names chords) from the capo; its tuning leaves the capo out.
+    ...(Number(part.capo) > 0 ? { capo: Number(part.capo) } : {}),
     measures,
     totalBeats: start,
     sections,

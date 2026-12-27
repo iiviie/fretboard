@@ -1759,8 +1759,12 @@ kbd {
   padding-top: 14px;
 }
 
+.layout-page .score-tab {
+  margin-top: var(--page-gap);
+}
+
 .screen.score.layout-page .screen-top + .score-tab {
-  border-top: 18px solid transparent;
+  border-top: var(--page-gap) solid transparent;
 }
 
 .screen .score-tab::-webkit-scrollbar {
@@ -1781,10 +1785,11 @@ kbd {
 
 .tape-view {
   position: absolute;
-  inset: 0 0 0 36px;
+  /* The names' column, then the two fades (a phone's are narrower: ScorePage says). */
+  inset: 0 0 0 var(--col, 36px);
   overflow: hidden;
   /* Clear of the lane names on the left ("chords", "words") before anything shows. */
-  mask-image: linear-gradient(to right, transparent 12px, #000 40px, #000 calc(100% - 60px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent calc(var(--in) * 0.3), #000 var(--in), #000 calc(100% - var(--out)), transparent 100%);
 }
 
 .tape-strip {
@@ -1795,8 +1800,44 @@ kbd {
 }
 
 .tape svg {
+  position: absolute;
+  top: 0;
   display: block;
   overflow: visible;
+}
+
+/* A finger moves the tape sideways (useSwipe); up and down is still the browser's. */
+.tape {
+  touch-action: pan-y;
+}
+
+.tape-loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent-soft);
+}
+
+/* The number of a note that has gone by but still rings, kept at the tape's left edge. */
+.tape-held {
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.tape-held g[data-held=''],
+.tn .gone > .head,
+.tn .gone > .fret {
+  visibility: hidden;
+}
+
+.tape-held rect {
+  fill: var(--chip);
+}
+
+.tape-held text {
+  fill: var(--chip-ink);
+  font: 600 12.5px var(--mono);
 }
 
 .word {
@@ -1994,18 +2035,37 @@ kbd {
   fill: var(--text);
 }
 
+.t-bend path {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.2;
+}
+
+.t-bend text {
+  fill: var(--text);
+  font: 9.5px var(--mono);
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+}
+
+/* (.on on one note of an earlier chord: it's held on by a tie.) */
+.tn .on .ring,
 .tn.on .ring,
+.tn .on .head,
 .tn.on .head,
 .tn.on .dot {
   fill: var(--accent);
   stroke: var(--accent);
 }
 
+.tn .on .head,
 .tn.on .head {
   fill: var(--chip);
   stroke: var(--chip);
 }
 
+.tn .on .fret,
 .tn.on .fret {
   fill: var(--chip-ink);
 }
@@ -2090,6 +2150,8 @@ kbd {
 /* The sounding chord held at the lane's left edge (tape): above the names passing under it. */
 .t-chords .ch.pinned {
   z-index: 1;
+  /* (Moved every frame: on a layer of its own, nothing is painted for it.) */
+  will-change: transform;
   background: var(--bg);
 }
 
@@ -4455,4 +4517,105 @@ button.step-val {
 /* The playhead passes behind the chord names, as it does behind the notes and words. */
 .tape .t-chords .ch:not(.active) {
   background: var(--bg);
+}
+
+/* ---------- the tab page on a phone: the strings and the play button are the page ---------- */
+
+/* Four parts and "adjust" on one line: the layout's name goes first (adjust says it). */
+@media (max-width: 389px) {
+  .screen.score .views.parts ~ .summary-view {
+    display: none;
+  }
+}
+
+/* On its side (ScorePage FLAT): one line over the strings for the song, its views, parts and settings;
+   the facts stand in the player's row, where there's width to spare. */
+@media (max-height: 500px) {
+  .app:has(.screen.score) .top {
+    padding-top: 8px;
+  }
+
+  .screen.score {
+    padding-top: 8px;
+  }
+
+  .screen.score .screen-top {
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+  }
+
+  .screen.score .song-head {
+    container: song / inline-size;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .screen.score .song-head h1,
+  .screen.score .song-head .artist {
+    min-width: 0;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .screen.score .song-head h1 {
+    flex: 0 1 auto;
+    font-size: 17px;
+  }
+
+  .screen.score .song-head .artist {
+    flex: 0 100 auto;
+    font-size: 13px;
+  }
+
+  .screen.score .song-head .views {
+    flex: none;
+    margin: 0 0 0 auto;
+    gap: 14px;
+  }
+
+  /* Short of width, the artist goes whole before the song's name is cut. */
+  @container song (max-width: 450px) {
+    .screen.score .song-head .artist {
+      display: none;
+    }
+  }
+
+  .screen.score .config {
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    margin: 0;
+  }
+
+  .screen.score .summary-view {
+    display: none;
+  }
+
+  .screen.score .setup-panel {
+    top: 100%;
+    left: auto;
+    right: 0;
+    margin-top: 6px;
+  }
+
+  .screen.score .player {
+    margin-bottom: 4px;
+  }
+
+  .screen.score .player-now,
+  .screen.score .now .facts {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .screen.score .now .facts {
+    margin: 0;
+    font-size: 12px;
+  }
 }
