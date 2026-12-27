@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { CACHE, fileSha256, trackIdFor } from '../audio';
+import { CACHE, fileSha256, STEM_FOLDERS, trackIdFor } from '../audio';
 import type { BuildOptions } from './build';
 import type { Recipe } from './recipe';
 import type { Report } from './report';
@@ -94,9 +94,9 @@ export async function seedScratch(scratch: Scratch, live: string, songs = SONGS)
     const f = join(live, 'audio', `${id}.${ext}`);
     if (existsSync(f)) cpSync(f, join(to, 'audio', `${id}.${ext}`));
   }
-  for (const d of [['stems', 'htdemucs'], ['stems', 'htdemucs_6s']]) {
-    const f = join(live, ...d, id);
-    if (existsSync(f)) cpSync(f, join(to, ...d, id), { recursive: true });
+  for (const d of STEM_FOLDERS) {
+    const f = join(live, 'stems', d, id);
+    if (existsSync(f)) cpSync(f, join(to, 'stems', d, id), { recursive: true });
   }
   const probes = join(live, 'pipeline', id);
   if (existsSync(probes)) cpSync(probes, join(to, 'pipeline', id), { recursive: true, filter: (src) => !src.includes(`${id}/candidates`) });
@@ -140,7 +140,7 @@ export function promoteSong(scratch: Scratch, roots: { cache?: string; songs?: s
     if (existsSync(f)) renameSync(f, t);
     else rmSync(t, { force: true });
   }
-  for (const d of [['stems', 'htdemucs'], ['stems', 'htdemucs_6s']]) swapDir(join(from, ...d, id), join(live, ...d, id));
+  for (const d of STEM_FOLDERS) swapDir(join(from, 'stems', d, id), join(live, 'stems', d, id));
   rmSync(join(from, 'pipeline', id, 'candidates'), { recursive: true, force: true });
   swapDir(join(from, 'pipeline', id), join(live, 'pipeline', id));
   rmSync(join(live, 'mix', id), { recursive: true, force: true });

@@ -28,6 +28,7 @@ function setup() {
   put(join(live, 'audio', `${id}.json`), '{"old":1}');
   put(join(live, 'stems', 'htdemucs', id, 'other.mp3'), 'old other');
   put(join(live, 'stems', 'htdemucs_6s', id, 'guitar.flac'), 'old guitar');
+  put(join(live, 'stems', 'kimmega', id, 'guitar.flac'), 'old kimmega guitar');
   put(join(live, 'mix', id, 'v2-abc.m4a'), 'old mix');
   put(join(live, 'sync', `${id}-chords-1111.json`), 'old chords');
   put(join(live, 'sync', `another-song-chords-2222.json`), 'other song');
@@ -39,6 +40,7 @@ function setup() {
   put(join(sc, 'audio', `${id}.json`), '{"new":1}');
   put(join(sc, 'stems', 'htdemucs', id, 'other.mp3'), 'new other');
   put(join(sc, 'stems', 'htdemucs_6s', id, 'guitar.flac'), 'new guitar');
+  put(join(sc, 'stems', 'kimmega', id, 'guitar.flac'), 'new kimmega guitar');
   put(join(sc, 'sync', `${id}-chords-3333.json`), 'new chords');
   put(join(sc, 'pipeline', id, 'recording-2.json'), 'new probe');
   put(join(sc, 'pipeline', id, 'candidates', 'a.m4a'), 'candidate');
@@ -64,6 +66,8 @@ describe('scratch requests', () => {
     expect(readFileSync(join(live, 'audio', `${id}.m4a`), 'utf8')).toBe('new audio');
     expect(readFileSync(join(live, 'stems', 'htdemucs', id, 'other.mp3'), 'utf8')).toBe('new other');
     expect(readFileSync(join(live, 'stems', 'htdemucs_6s', id, 'guitar.flac'), 'utf8')).toBe('new guitar');
+    // The app's own separator writes here: lost once, and every new song was split twice.
+    expect(readFileSync(join(live, 'stems', 'kimmega', id, 'guitar.flac'), 'utf8')).toBe('new kimmega guitar');
     expect(existsSync(join(live, 'mix', id))).toBe(false);
     expect(readdirSync(join(live, 'sync')).sort()).toEqual(['another-song-chords-2222.json', `${id}-chords-3333.json`]);
     expect(readdirSync(join(live, 'pipeline', id))).toEqual(['recording-2.json']);
@@ -81,6 +85,7 @@ describe('scratch requests', () => {
     rmSync(join(s.dir, 'cache'), { recursive: true });
     expect(await seedScratch(s, live, songs)).toBe(true);
     expect(readFileSync(join(s.dir, 'cache', 'stems', 'htdemucs', id, 'other.mp3'), 'utf8')).toBe('old other');
+    expect(readFileSync(join(s.dir, 'cache', 'stems', 'kimmega', id, 'guitar.flac'), 'utf8')).toBe('old kimmega guitar');
     expect(readdirSync(join(s.dir, 'cache', 'sync'))).toEqual([`${id}-chords-1111.json`]);
     const after = Object.fromEntries(Object.entries(tree(live)).filter(([k]) => !k.startsWith('scratch/')));
     expect(after).toEqual(Object.fromEntries(Object.entries(before).filter(([k]) => !k.startsWith('scratch/'))));

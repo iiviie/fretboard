@@ -114,6 +114,9 @@ export const STEM4_EXT: 'mp3' | 'flac' = RUST ? 'flac' : 'mp3';
 const STEM4_TYPE = STEM4_EXT === 'flac' ? 'audio/flac' : 'audio/mpeg';
 const HTDEMUCS_THREADS = process.env.FRETBOARD_HTDEMUCS_THREADS;
 
+/** Every folder under .cache/stems that can hold a song's split, whichever separator made it: what is copied, moved or removed with a song. */
+export const STEM_FOLDERS = ['htdemucs', 'htdemucs_6s', 'htdemucs_6s.own', 'kimmega'] as const;
+
 /** Active 6-stem directory root (kimmega or htdemucs_6s). */
 export const STEM6_ROOT = KIMMEGA ? STEMS_KIMMEGA : STEMS6;
 /** Active 4-stem directory root (kimmega or htdemucs). */

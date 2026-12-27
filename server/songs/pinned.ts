@@ -12,13 +12,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ChordSync, NoteSync } from '../../src/lib/track';
-import { appAlignerStems, CACHE, fileSha256, stemStatus, syncCached, trackInfo, type TrackInfo } from '../audio';
+import { appAlignerStems, CACHE, fileSha256, stem6File, stemStatus, syncCached, trackInfo, type TrackInfo } from '../audio';
 import { chordsRequestFor, loadScore, tabRequestFor } from '../pipeline/build';
 import { placeOnGrid, type GridSync } from '../pipeline/gridPlace';
 import type { Recipe } from '../pipeline/recipe';
 
 const AUDIO = join(CACHE, 'audio');
-const STEMS6 = join(CACHE, 'stems', 'htdemucs_6s');
 
 /** The recipe's recording is the track in the cache (the same file, or the same link). */
 export async function pinnedTrackReady(recipe: Recipe): Promise<TrackInfo | null> {
@@ -37,7 +36,7 @@ export async function gatedChords(recipe: Recipe): Promise<Prepared<ChordSync>> 
   let harmonic: string | null = null;
   if (recipe.chords!.chroma === 'harmonic') {
     if (stemStatus(id).state !== 'ready') return { ok: false, missing: 'the parts split' };
-    harmonic = join(STEMS6, id, 'harmonic.flac');
+    harmonic = stem6File(id, 'harmonic');
     if (!existsSync(harmonic)) return { ok: false, missing: 'the harmonic stems' };
   }
   const s = await syncCached<ChordSync>(await chordsRequestFor(recipe, harmonic), {});

@@ -15,7 +15,8 @@ const MEDIA_MAX = 100 * 1024 * 1024;
 /** A song's stored answers, all plays included. */
 const SONG_MAX = 8 * 1024 * 1024;
 const VIEW_MAX = 256 * 1024;
-const PLAY_KEY = /^(chords|tab|tab:\d{1,3})$/;
+/** chords, the song's own tab and its parts, and each other tab it keeps with its parts (playKey in songs.ts asks for these). */
+const PLAY_KEY = /^(chords|tab(@(songsterr|flat):[A-Za-z0-9_-]{1,64})?(:\d{1,3})?)$/;
 
 export const mediaType = (key: string) => (key.endsWith('.m4a') ? 'audio/mp4' : 'audio/webm');
 
@@ -145,7 +146,7 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     if (!plays || typeof plays !== 'object' || Array.isArray(plays)) return error(400, 'plays must be an object of { key: play }');
     const rows: [string, string][] = [];
     for (const [k, v] of Object.entries(plays as Record<string, unknown>)) {
-      if (!PLAY_KEY.test(k)) return error(400, `play keys are chords, tab or tab:<part> (not ${k.slice(0, 20)})`);
+      if (!PLAY_KEY.test(k)) return error(400, `play keys are chords, tab[:<part>] or tab@<tab>[:<part>] (not ${k.slice(0, 20)})`);
       const body = storedJson(v, `plays.${k}`);
       if (/"preparing"\s*:/.test(body)) return error(400, `plays.${k} is still preparing: upload a finished answer`);
       rows.push([k, body]);

@@ -410,6 +410,8 @@ describe('the Worker’s routes', () => {
     const put = await call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: { id: 'a-b', artist: 'A', title: 'B' }, detail, trackId: 'a-b', plays: { chords: play('c'), tab: JSON.stringify(play('t')), 'tab:3': play('t3') } } });
     expect(put).toMatchObject({ status: 200, body: { plays: 3 } });
     expect((await call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: {}, detail: {}, plays: { 'chords;drop': {} } } })).status).toBe(400);
+    for (const bad of ['tab@', 'tab@evil:9', 'tab@songsterr:9:0:1', "tab@songsterr:9' OR 1"])
+      expect((await call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: {}, detail: {}, plays: { [bad]: {} } } })).status).toBe(400);
 
     const cat = await call(env, 'GET', '/api/songs', { sid: 's' });
     expect(cat.body).toEqual({ songs: [{ id: 'a-b', artist: 'A', title: 'B', job: null }], jobs: [] });
@@ -423,6 +425,15 @@ describe('the Worker’s routes', () => {
     expect((await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=2', { sid: 's' })).body.sync).toEqual({ v: 't' });
     expect(await call(env, 'GET', '/api/songs/a-b/play?view=tab&part=7', { sid: 's' })).toEqual({ status: 404, body: { error: 'this tab has no such part' } });
     expect((await call(env, 'GET', '/api/songs/zz/play?view=tab', { sid: 's' })).status).toBe(404);
+
+    // A song that keeps other tabs too: the keys the runner makes (server/cloud/publish.ts) are taken and found again.
+    await env.MEDIA.put('audio/c-d.0123456789abcdef.m4a', 'x');
+    const more = { chords: play('c'), tab: play('t'), 'tab@flat:abc': play('flat'), 'tab@songsterr:9': play('nine'), 'tab@songsterr:9:0': play('nine-0') };
+    expect(await call(env, 'PUT', '/api/runner/songs/c-d', { runner: true, body: { entry: { id: 'c-d', artist: 'C', title: 'D' }, detail: { ...detail, id: 'c-d' }, trackId: null, plays: more } })).toMatchObject({ status: 200, body: { plays: 5 } });
+    expect((await call(env, 'GET', '/api/songs/c-d/play?view=tab&tab=songsterr:9&part=0', { sid: 's' })).body.sync).toEqual({ v: 'nine-0' });
+    expect((await call(env, 'GET', '/api/songs/c-d/play?view=tab&tab=flat:abc', { sid: 's' })).body.sync).toEqual({ v: 'flat' });
+    expect((await call(env, 'DELETE', '/api/songs/c-d', { sid: 's' })).status).toBeGreaterThanOrEqual(400);
+    await env.DB.prepare('DELETE FROM songs WHERE id = ?').bind('c-d').run();
 
     // A request for it that was measured but kept out shows as a check.
     const req = await call(env, 'POST', '/api/songs', { sid: 's', body: { artist: 'A', title: 'B', chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1' } });

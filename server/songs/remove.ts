@@ -1,11 +1,11 @@
 /**
  * Taking a song out of your songs: its recipe and report from data/songs, and everything the cache
- * holds for it (recording, both splits, mixes, probes, alignments). Only when nothing is working on
+ * holds for it (recording, every split, mixes, probes, alignments). Only when nothing is working on
  * it (the route checks).
  */
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { CACHE } from '../audio';
+import { CACHE, STEM_FOLDERS } from '../audio';
 import { SONGS } from '../pipeline/song';
 
 export function removeSong(id: string, roots: { cache?: string; songs?: string } = {}) {
@@ -16,7 +16,7 @@ export function removeSong(id: string, roots: { cache?: string; songs?: string }
   rmSync(join(songs, `${id}.report.json`), { force: true });
   rmSync(join(songs, `${id}.recipe.json`), { force: true });
   for (const f of [['audio', `${id}.m4a`], ['audio', `${id}.json`]]) rmSync(join(cache, ...f), { force: true });
-  for (const d of [['stems', 'htdemucs', id], ['stems', 'htdemucs_6s', id], ['mix', id], ['pipeline', id]]) rmSync(join(cache, ...d), { recursive: true, force: true });
+  for (const d of [...STEM_FOLDERS.map((s) => ['stems', s, id]), ['mix', id], ['pipeline', id]]) rmSync(join(cache, ...d), { recursive: true, force: true });
   try {
     for (const f of readdirSync(join(cache, 'sync'))) if (f.startsWith(`${id}-chords-`) || f.startsWith(`${id}-notes-`)) rmSync(join(cache, 'sync', f), { force: true });
   } catch {
