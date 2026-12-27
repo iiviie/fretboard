@@ -121,14 +121,14 @@ for (const [to, from] of Object.entries({ drums: 'drums', bass: 'bass', guitar: 
 
 let n = 0;
 /** One start of the image: a fresh container, removed afterwards. `during` runs beside it. */
-async function start(env: Record<string, string> = {}, args: string[] = [], during?: (name: string) => Promise<void>, which = image): Promise<Ran> {
+async function start(env: Record<string, string> = {}, args: string[] = [], during?: (name: string) => Promise<void>, which = image, command: string[] = []): Promise<Ran> {
   const name = `song-box-${++n}`;
   const all: Record<string, string> = { FRETBOARD_API: api(),
     // Shorter than a split here: a job that goes quiet while it splits fails the proof, on a fast machine too.
     ...(what.some((w) => ['cost', 'score', 'long'].includes(w)) ? {} : { FRETBOARD_STALL_MINUTES: '2' }), ...env };
   const p = spawn(
     'docker',
-    ['run', '--name', name, ...around(), '-e', 'FRETBOARD_RUNNER_TOKEN', ...Object.entries(all).flatMap(([k, v]) => ['-e', `${k}=${v}`]), ...args, which],
+    ['run', '--name', name, ...around(), '-e', 'FRETBOARD_RUNNER_TOKEN', ...Object.entries(all).flatMap(([k, v]) => ['-e', `${k}=${v}`]), ...args, which, ...command],
     { env: { ...process.env, FRETBOARD_RUNNER_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let out = '';
@@ -260,7 +260,7 @@ async function proveSong() {
 /** Runs `sh -c` in a running container, as its user. */
 const inside = (name: string, sh: string) => {
   try {
-    return docker(['exec', name, 'sh', '-c', sh]);
+    return docker(['exec', '-u', '10001', name, 'sh', '-c', sh]);
   } catch (e) {
     return `${(e as { stdout?: string }).stdout ?? ''}`;
   }
@@ -274,6 +274,15 @@ const working = async (name: string) => {
   }
 };
 
+/**
+ * A command started as Cloudflare starts an image: as its user, but with every capability root has
+ * (api/durable-object-container, 22 December 2026; Docker gives a normal user none).
+ */
+function asOnCloudflare(command: string[]): { args: string[]; command: string[] } {
+  const gid = docker(['run', '--rm', '--network', 'none', '--entrypoint', 'id', image, '-g']).trim();
+  return { args: ['--user', '0', '--cap-add', 'ALL', '--entrypoint', '/usr/bin/setpriv'], command: ['--reuid=10001', `--regid=${gid}`, '--clear-groups', '--inh-caps=+all', '--ambient-caps=+all', ...command] };
+}
+
 async function proveStop() {
   const idle = await start();
   check('nothing queued: ends at once with 3', idle.code === 3, idle.code);
@@ -285,27 +294,37 @@ async function proveStop() {
 
   const asked = await q.page('POST', '/api/songs', { ...song, audioUpload: await upload() });
   const jobId = asked.body.job.id as string;
-  let took = 0;
-  const r = await start({}, [], async (name) => {
-    await working(name);
-    // While the separator, and before it ffprobe, ffmpeg and the song's own worker, run as this user.
-    // (Not the shell that looks: Docker gives an exec what the container was started with.)
-    const envs = inside(name, 'for p in /proc/[0-9]*; do [ $p = /proc/$$ ] && continue; echo "$p $(cat $p/comm) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | wc -l) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | grep -c TOKEN)"; done');
-    note(envs.trim().replace(/^/gm, '     '));
-    const rows = envs.trim().split('\n').map((l) => l.split(' '));
-    check('no program’s environment gives the token away', rows.length > 3 && rows.every((x) => x[3] === '0'), rows.length);
-    check('the runner’s own can’t be read, the separator’s can', rows.find((x) => x[0] === '/proc/1')?.[2] === '0' && Number(rows.find((x) => x[1] === 'htdemucs-rs')?.[2]) > 5);
-    check('nor its memory', !/bytes/.test(inside(name, 'head -c 16 /proc/1/mem 2>&1; ls -l /proc/1/fd >/dev/null 2>&1 && echo bytes')));
-    check('nor any file in the image or its work', inside(name, `grep -rl "${TOKEN}" /work /app /etc 2>/dev/null | head`).trim() === '');
-    check('its user can write only its work', inside(name, 'id -u; for d in /app /app/js /opt/weights /usr/local/bin /etc; do touch $d/x 2>/dev/null && echo "wrote $d"; done').trim() === '10001');
-    const t0 = Date.now();
-    // Not waited for in this thread: the queue it has to tell runs here.
-    await new Promise((ok) => spawn('docker', ['stop', '-t', '60', name], { stdio: 'ignore' }).on('close', ok));
-    took = (Date.now() - t0) / 1000;
-  });
-  const j = job(jobId);
-  check('told to stop, it gave the job back and ended with 4', r.code === 4 && j.state === 'queued' && j.released === 1, { code: r.code, state: j.state, released: j.released, seconds: took });
-  check('quickly', took < 10, took);
+  // Without the first step of its start (giving up what Cloudflare gives every process), the runner sees that its token is open to all, and refuses.
+  const own = JSON.parse(docker(['image', 'inspect', image, '-f', '{{json .Config.Entrypoint}}'])) as string[];
+  const open = asOnCloudflare(own.slice(own.indexOf('/usr/local/bin/node')));
+  const refused = await start({}, open.args, undefined, image, open.command);
+  check('with root’s capabilities kept it doesn’t start: a program could read its token', refused.code === 1 && /not starting/.test(refused.out) && job(jobId).attempts === 0, { code: refused.code, attempts: job(jobId).attempts });
+
+  for (const [i, [label, how]] of ([['as Docker starts it', { args: [], command: [] }], ['as Cloudflare starts it', asOnCloudflare(own)]] as const).entries()) {
+    let took = 0;
+    const r = await start({}, [...how.args], async (name) => {
+      await working(name);
+      // While the separator, and before it ffprobe, ffmpeg and the song's own worker, run as this user.
+      // (Not the shell that looks: Docker gives an exec what the container was started with.)
+      const envs = inside(name, 'for p in /proc/[0-9]*; do [ $p = /proc/$$ ] && continue; echo "$p $(cat $p/comm) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | wc -l) $(tr "\\0" "\\n" < $p/environ 2>/dev/null | grep -c TOKEN)"; done');
+      note(envs.trim().replace(/^/gm, '     '));
+      const rows = envs.trim().split('\n').map((l) => l.split(' '));
+      const caps = inside(name, 'cat /proc/[0-9]*/status').split('\n').filter((l) => /^Cap(Inh|Prm|Eff|Amb):/.test(l));
+      check(`${label}: no program of it has any capability`, caps.length > 12 && caps.every((l) => /:\s*0+$/.test(l)), [...new Set(caps)]);
+      check(`${label}: no program’s environment gives the token away`, rows.length > 3 && rows.every((x) => x[3] === '0'), rows.length);
+      check(`${label}: the runner’s own can’t be read, the separator’s can`, rows.find((x) => x[0] === '/proc/1')?.[2] === '0' && Number(rows.find((x) => x[1] === 'htdemucs-rs')?.[2]) > 5);
+      check(`${label}: nor its memory`, !/bytes/.test(inside(name, 'head -c 16 /proc/1/mem 2>&1; ls -l /proc/1/fd >/dev/null 2>&1 && echo bytes')));
+      check(`${label}: nor any file in the image or its work`, inside(name, `grep -rl "${TOKEN}" /work /app /etc 2>/dev/null | head`).trim() === '');
+      check(`${label}: its user can write only its work`, inside(name, 'id -u; for d in /app /app/js /opt/weights /usr/local/bin /etc; do touch $d/x 2>/dev/null && echo "wrote $d"; done').trim() === '10001');
+      const t0 = Date.now();
+      // Not waited for in this thread: the queue it has to tell runs here.
+      await new Promise((ok) => spawn('docker', ['stop', '-t', '60', name], { stdio: 'ignore' }).on('close', ok));
+      took = (Date.now() - t0) / 1000;
+    }, image, [...how.command]);
+    const j = job(jobId);
+    check(`${label}: told to stop, it gave the job back and ended with 4`, r.code === 4 && j.state === 'queued' && j.released === i + 1, { code: r.code, state: j.state, released: j.released, seconds: took });
+    check(`${label}: quickly`, took < 10, took);
+  }
   check('the upload is still there for the next start', q.uploads.objects.size === 1);
 
   const big = await start({ FRETBOARD_JOB_MEMORY_MB: '450' });

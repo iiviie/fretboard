@@ -186,4 +186,7 @@ USER song
 # What the aligner compiles on first use, compiled now, for any x86-64 (NUMBA_CPU_*: the machine
 # that runs this isn't the one that builds it).
 RUN --mount=type=bind,source=container/songs/warm.py,target=/tmp/warm.py /opt/audio/bin/python /tmp/warm.py
-ENTRYPOINT ["/usr/local/bin/node", "/app/js/runner.mjs", "once"]
+# Cloudflare gives every process root's capabilities, whichever user it runs as: with those a program
+# could read what isn't its own and write anywhere. They are given up before anything of ours runs
+# (a start without them, as Docker's, has nothing to give up), and nothing it starts can get them back.
+ENTRYPOINT ["/usr/bin/setpriv", "--no-new-privs", "--inh-caps=-all", "--ambient-caps=-all", "/usr/local/bin/node", "/app/js/runner.mjs", "once"]

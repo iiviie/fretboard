@@ -433,7 +433,9 @@ stage and by program, and the processor it ran on. When a job fails, the end of 
 can write only its work folder, in a container that ends with the job, and the runner's token stays out of their reach: no
 program is started with a secret in its environment (server/proc.ts), and the runner closes its own
 environment and memory to them (container/songs/private.c). It checks that at every start by trying to
-read the token the way they could, and doesn't start if that works. So `ALLOW_UPLOADS=on` is reasonable
+read the token the way they could, and doesn't start if that works ("not starting: …" in its log, code 1). Cloudflare gives every process in a
+container root's capabilities, whichever user it runs as, which would undo all of this; so the image's first step gives them up
+(`setpriv`, container/songs/Dockerfile), for good. That is proved with Docker made to start it the same way, not yet on Cloudflare. So `ALLOW_UPLOADS=on` is reasonable
 once no personal machine runs the queue. (The container can reach all of the Internet: it fetches recordings and tabs.)
 
 ### What starts it
