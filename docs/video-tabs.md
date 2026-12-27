@@ -90,6 +90,7 @@ video, over the last 30 that got a tab) fits; else `429` "that's all the videos 
 the 1st". Once the month has cost its budget no container is given work, and what still waits is told the same.
 The time a container spends starting, waiting or dying is charged too, by the Durable Object that ran it.
 So the budget can be passed only by what is being read at that moment: at most about 0.10 $ a container.
+(Requests, storage and traffic aren't counted: at this size they stay within what the plan includes.)
 Shown to admins: `GET /api/videos/usage` `{ month, jobs, cpuSec, gbSec, diskGbSec, usd, budgetUsd, usdPerVideo,
 secondsLeft, waiting, months }`.
 
