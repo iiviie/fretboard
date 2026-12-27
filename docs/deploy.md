@@ -433,7 +433,7 @@ The processor matters more than any setting, and which one a container gets isn'
 
 | processor | CPU seconds | time | cost | |
 |---|---|---|---|---|
-| AMD Zen 5 (EPYC 9V45) | 1,200 | 11 min | $0.03 | the split's rate measured, the rest added |
+| AMD Zen 5 (EPYC 9V45) | 1,200 | 11 min | $0.03 | a whole job measured (89 s of music) |
 | Intel Granite Rapids (6975P-C) | 1,500 | 13 min | $0.04 | a whole job measured (89 s of music) |
 | AMD Zen 4 (EPYC 9V74) | 2,500 | 21 min | $0.064 | a whole job measured (236 s of music), twice |
 | AMD Zen 3 (EPYC 7763) | 2,900 | 25 min | $0.074 | a whole job measured (236 s of music) |
