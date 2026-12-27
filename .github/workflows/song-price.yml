@@ -1,0 +1,344 @@
+# What splitting a song costs on Linux x86-64, and how far each cheaper setting is from the full
+# recipe (docs/song-price.md has the results and what they mean).
+#
+# The separator is github.com/crosmos-labs/htdemucs-rs at a fixed commit, its weights converted here
+# from the public MIT checkpoints. The music is CC0 (named with its source below), fetched when a run
+# needs it. Neither weights nor audio are ever put in git or in an artifact: they live in this
+# repository's Actions cache; the artifacts are lines of numbers.
+#
+# Run by hand with `what`, or by a push to song-price whose commit message has "[price: <what>]":
+#   scout     which parts each candidate piece of music really has (to choose the pieces)
+#   rates     CPU per chunk of each model and kernel, on as many CPU models as the runners give
+#   songs     whole tracks of 60 s and 240 s: CPU, wall time, peak memory
+#   quality   each setting's stems against the full recipe's, on every piece
+name: song-price
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "scout, rates, songs, quality (any of them, space-separated)"
+        default: "rates songs quality"
+  push:
+    branches: [song-price]
+
+permissions:
+  contents: read
+
+env:
+  HRS_REPO: https://github.com/crosmos-labs/htdemucs-rs
+  HRS_REV: 71f70c2cfbbbc2cf28fce68220738c48d4df7798
+  WHAT: ${{ inputs.what || github.event.head_commit.message }}
+
+jobs:
+  # The binary, the weights, the music and the scripts every other job uses.
+  kit:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[price:')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    outputs:
+      what: ${{ steps.what.outputs.what }}
+    steps:
+      - id: what
+        run: |
+          if [ "${{ github.event_name }}" = push ]; then w=$(printf '%s' "$WHAT" | grep -oE '\[price:[a-z ]*\]' | head -1 | sed 's/\[price://; s/\]//'); else w=$WHAT; fi
+          echo "what= $w " | tee -a "$GITHUB_OUTPUT"
+
+      - name: Scripts
+        run: |
+          mkdir -p kit
+          # ---- the settings, by name ----
+          cat > kit/variants.sh <<'EOF'
+          # split <variant> <threads> <in.wav> <out dir> [output flags]: one htdemucs-rs run.
+          split() {
+            local v=$1 t=$2 in=$3 out=$4; shift 4
+            local kim=melroformer mega=mega one=mega5 a=()
+            case $v in *-q8*) kim=melroformer-q8; mega=mega-q8; one=mega5-q8;; *-q4*) kim=melroformer-q4; mega=mega-q8; one=mega5-q8;; *-f32*) kim=melroformer-f32;; esac
+            case $v in
+              whole*)     a=(-n kimmega);;                                   # Kim 8 s chunks, Mega 20 s, both overlap 2
+              mega10*)    a=(-n kimmega --mega-chunk-size 441000);;          # Mega on 10 s chunks
+              fast*)      a=(-n kimmega --fast);;                            # Kim overlap 1/8; Mega 10 s, overlap 0.15
+              noov*)      a=(-n kimmega --num-overlap 1 --mega-chunk-size 441000 --mega-num-overlap 1);;
+              one-fast*)  a=(-n mega5 --fast);;                              # Mega alone, its vocal head too: one pass
+              one-noov*)  a=(-n mega5 --chunk-size 441000 --num-overlap 1);;
+              one-5s*)    a=(-n mega5 --chunk-size 220500 --overlap-ratio 0.15);;
+              one*)       a=(-n mega5);;
+              kim*)       a=(-n melroformer);;
+              chain*)     a=(-n chain);;                                     # reference only: htdemucs weights have no clear licence
+              ensemble*)  a=(-n ensemble --shifts 0);;                       # the same
+              *) echo "unknown variant $v" >&2; return 2;;
+            esac
+            case $v in *-w200*) a+=(--attn-window 200);; esac
+            MELROFORMER_WEIGHTS=$kim MEGA_WEIGHTS=$mega MEGA5_WEIGHTS=$one \
+              /usr/bin/time -f "%e %U %S %M" -o time.txt kit/bin/htdemucs-rs separate -q --weights weights "${a[@]}" --threads "$t" "$@" -o "$out" "$in"
+          }
+          machine() { # one line: the CPU and what it can do
+            local m f=""; m=$(lscpu | sed -n 's/^Model name: *//p' | head -1)
+            for x in avx2 avx512f avx512_vnni avx_vnni amx_int8; do grep -qw $x /proc/cpuinfo && f="$f $x"; done
+            echo "MACHINE cpu=\"$m\" nproc=$(nproc) threads_per_core=$(lscpu | sed -n 's/^Thread(s) per core: *//p') l3=\"$(lscpu | sed -n 's/^L3 cache: *//p')\" has=\"${f# }\""
+          }
+          EOF
+
+          # ---- whole tracks: songs.sh "<variant>:<threads>:<seconds> ..." ----
+          cat > kit/songs.sh <<'EOF'
+          set -u; . kit/variants.sh
+          machine | tee -a results.txt
+          for r in $1; do
+            IFS=: read -r v t s <<<"$r"
+            if [ $SECONDS -gt 2700 ]; then echo "SKIPPED $r: out of time" | tee -a results.txt; continue; fi
+            in=music/long$s.wav; [ "$v" != "${v%-synth}" ] && in=music/synth$s.wav
+            if split "${v%-synth}" "$t" "$in" out --flac --clip-mode clamp; then
+              read -r wall user sys rss < time.txt
+              awk -v v="$v" -v t="$t" -v s="$s" -v w="$wall" -v u="$user" -v y="$sys" -v m="$rss" 'BEGIN { c = u + y; printf "SONG variant=%s threads=%s secs=%s wall=%.1f cpu=%.1f cpu_per_s=%.3f rss_mb=%.0f\n", v, t, s, w, c, c / s, m / 1024 }' | tee -a results.txt
+            else echo "FAILED $r" | tee -a results.txt; fi
+            rm -rf out
+          done
+          EOF
+
+          # ---- chunk rates: CPU seconds per forward of each model ----
+          cat > kit/rates.sh <<'EOF'
+          set -u; . kit/variants.sh
+          machine | tee -a results.txt
+          B=kit/bin/mr_bench
+          rate() { # <label> <threads> <how> <cmd prefix...>: RATE line from one timed forward after a warm-up
+            local l=$1 t=$2 how=$3; shift 3
+            local name wenv; read -r name wenv <<<"${M[$l]}"
+            env $wenv RAYON_NUM_THREADS=$t "$@" $B weights 1 $name | sed -n 's/^RESULT .*wall_best=\([0-9.]*\) cpu=\([0-9.]*\).*/\1 \2/p' | awk -v l=$l -v t=$t -v h=$how '{ printf "RATE model=%s threads=%s how=%s wall=%s cpu=%s\n", l, t, h, $1, $2 }' | tee -a results.txt
+          }
+          # The same weights under other chunk lengths: a config with another chunk_size.
+          python3 - <<'PY'
+          import json
+          for src, dst, n in (('mega', 'mega10', 441000), ('mega5', 'one10', 441000), ('mega5', 'one5', 220500)):
+              c = json.load(open(f'weights/{src}.json')); c['chunk_size'] = n; c['name'] = dst
+              json.dump(c, open(f'weights/{dst}.json', 'w'))
+          PY
+          declare -A M=(
+            [kim]="melroformer X=" [kim-q8]="melroformer MELROFORMER_WEIGHTS=melroformer-q8" [kim-q4]="melroformer MELROFORMER_WEIGHTS=melroformer-q4"
+            [mega20]="mega X=" [mega20-q8]="mega MEGA_WEIGHTS=mega-q8"
+            [mega10]="mega10 MEGA10_WEIGHTS=mega" [mega10-q8]="mega10 MEGA10_WEIGHTS=mega-q8"
+            [one10]="one10 ONE10_WEIGHTS=mega5" [one10-q8]="one10 ONE10_WEIGHTS=mega5-q8"
+            [one10-q8-w200]="one10 ONE10_WEIGHTS=mega5-q8 MR_ATTN_WINDOW=200" [one5-q8]="one5 ONE5_WEIGHTS=mega5-q8")
+          for l in kim kim-q8 kim-q4 mega20 mega20-q8 mega10 mega10-q8 one10 one10-q8 one10-q8-w200 one5-q8; do rate $l 1 alone; done
+          for t in 2 4; do for l in kim kim-q8 mega10 mega10-q8; do rate $l $t free; done; done
+          # Two threads on one core's two halves, and on two cores.
+          read -r a b <<<"$(cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list | tr ',-' '  ')"
+          if [ -n "${b:-}" ]; then
+            other=$(for c in $(seq 0 $(($(nproc) - 1))); do [ $c != $a ] && [ $c != $b ] && echo $c && break; done)
+            for l in kim-q8 mega10-q8; do rate $l 2 one-core taskset -c $a,$b; [ -n "$other" ] && rate $l 2 two-cores taskset -c $a,$other; done
+          fi
+          # A full machine: one single-thread run on every vCPU at once, as beside busy neighbours.
+          for l in kim kim-q8 mega10 mega10-q8; do
+            for c in $(seq 0 $(($(nproc) - 1))); do rate $l 1 all-busy taskset -c $c & done; wait
+          done
+          EOF
+
+          # ---- quality: each variant's stems against the full recipe's ----
+          cat > kit/quality.sh <<'EOF'
+          set -u; . kit/variants.sh
+          p=$1; machine | tee -a results.txt
+          split whole-f32 4 music/$p.wav ref --float32 --clip-mode none || exit 1
+          kit/py/bin/python kit/score.py "$p" ref ref music/$p.wav whole-f32 | tee -a results.txt
+          for v in $2; do
+            if [ $SECONDS -gt 2900 ]; then echo "SKIPPED $p $v: out of time" | tee -a results.txt; continue; fi
+            if split $v 4 music/$p.wav out --float32 --clip-mode none; then
+              kit/py/bin/python kit/score.py "$p" ref out music/$p.wav $v | tee -a results.txt
+            else echo "FAILED $p $v" | tee -a results.txt; fi
+            rm -rf out
+          done
+          kit/py/bin/python kit/score.py "$p" ref mix music/$p.wav plain-recording | tee -a results.txt
+          EOF
+
+          cat > kit/score.py <<'EOF'
+          """score.py <piece> <reference dir> <variant dir> <mix.wav> <variant name>
+
+          Lines of numbers for one variant: per stem 10 log10(sum ref^2 / sum (ref - est)^2) against the
+          full recipe's stem (htdemucs-rs' README calls it "SNR vs default"), and what Fretboard's aligner
+          (scripts/sync.py of this checkout) reads from the stems: the chords' pitch content per beat, the
+          chord change times it finds with it, and the guitar's note attacks. "mix" as the variant: the
+          recording itself in the stems' place, i.e. lining up without a split."""
+          import glob, json, os, sys, tempfile
+          import numpy as np
+          import soundfile as sf
+          sys.path.insert(0, 'scripts')
+          import sync as S
+          piece, refd, vard, mixf, name = sys.argv[1:6]
+          SIX = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other']
+          ALIAS = {'vocal': 'vocals', 'keys': 'piano', 'rest': 'other'}
+          mix, sr = sf.read(mixf, dtype='float32', always_2d=True)
+          def stems(d):
+              # chain and ensemble write a 4-stem and a 6-stem folder: the 6-stem one.
+              dirs = [x for x in glob.glob(f'{d}/*/*/') if 'htdemucs/' not in x]
+              out = {}
+              for f in glob.glob(dirs[0] + '*.wav'):
+                  n = os.path.basename(f)[:-4]
+                  out[ALIAS.get(n, n)] = sf.read(f, dtype='float32', always_2d=True)[0]
+              return out
+          db = lambda a, b: 10 * np.log10(max(float(a), 1e-20) / max(float(b), 1e-20))
+          e = lambda x: float(np.sum(x.astype(np.float64) ** 2))
+          ref = stems(refd)
+          plain = vard == 'mix'
+          est = None if plain else (ref if vard == refd else stems(vard))
+          if not plain and vard != refd:
+              r = {s: round(db(e(ref[s]), e(ref[s] - est[s])), 2) for s in SIX}
+              print(f'SNR piece={piece} variant={name} ' + ' '.join(f'{s}={r[s]}' for s in SIX))
+          if vard == refd:
+              print(f'LEVEL piece={piece} secs={len(mix) / sr:.1f} ' + ' '.join(f'{s}={db(e(ref[s]), e(mix)):.1f}' for s in SIX))
+          # ---- what the aligner reads ----
+          def mono(x):
+              with tempfile.NamedTemporaryFile(suffix='.wav') as f:
+                  sf.write(f.name, x, sr, subtype='FLOAT')
+                  return S.load(f.name)
+          librosa = S.librosa
+          y = mono(mix)
+          harm = lambda st: mix - st['vocals'] - st['drums']
+          def features(h, g):
+              _, beats, _, _ = S.beat_grid(y)
+              c = S.chroma_of(h)
+              b = np.concatenate([[0], beats, [c.shape[1]]])
+              bc = np.stack([c[:, i:j].mean(1) if j > i else c[:, min(i, c.shape[1] - 1)] for i, j in zip(b[:-1], b[1:])], 1)
+              bc = bc / (np.linalg.norm(bc, axis=0, keepdims=True) + 1e-9)
+              on = librosa.onset.onset_detect(y=g, sr=S.SR, hop_length=S.HOP, units='time')
+              return bc, on
+          fr = features(mono(harm(ref)), mono(ref['guitar']))
+          fv = fr if vard == refd else features(y, y) if plain else features(mono(harm(est)), mono(est['guitar']))
+          cos = (fr[0] * fv[0]).sum(0)
+          def near(a, b, tol):
+              return float(np.mean([np.min(np.abs(b - x)) <= tol for x in a])) if len(a) and len(b) else 0.0
+          # A chord list as a sheet would give it: the best major / minor triad of every two beats of the
+          # reference, repeats merged; then the app's own aligner on each version's pitch content.
+          T = np.stack([S.chord_template([r % 12, (r + t) % 12, (r + 7) % 12], r % 12) for t in (4, 3) for r in range(12)])
+          two = np.stack([fr[0][:, i:i + 2].mean(1) for i in range(0, fr[0].shape[1], 2)], 1)
+          best = (T @ two).argmax(0)
+          seq = [int(b) for i, b in enumerate(best) if i == 0 or b != best[i - 1]]
+          chords = [{'pcs': [b % 12, (b % 12 + (4 if b < 12 else 3)) % 12, (b % 12 + 7) % 12], 'bass': b % 12} for b in seq]
+          def align(h):
+              with tempfile.TemporaryDirectory() as d:
+                  sf.write(f'{d}/h.wav', h, sr, subtype='FLOAT')
+                  return S.align_chords({'audio': mixf, 'beatsPerBar': 4, 'chords': chords, 'chroma': f'{d}/h.wav'})
+          ar = align(harm(ref))
+          av = ar if vard == refd else align(mix if plain else harm(est))
+          d = [abs(a - b) for a, b in zip(ar['changes'], av['changes']) if a is not None and b is not None]
+          q, qr = av['quality'], ar['quality']
+          half = 30.0 / ar['tempo']
+          print(f'ALIGN piece={piece} variant={name} chroma_cos={cos.mean():.4f} chroma_cos_p10={np.percentile(cos, 10):.4f} '
+                f'chords={len(chords)} moved_median={np.median(d) if d else -1:.3f} moved_p90={np.percentile(d, 90) if d else -1:.3f} '
+                f'within_half_beat={np.mean([x <= half for x in d]) if d else 0:.3f} fit_minus_even={q["fit"] - q["evenlySpread"]:.3f} '
+                f'attacks_ref={len(fr[1])} attacks={len(fv[1])} attacks_kept={near(fr[1], fv[1], 0.06):.3f} attacks_right={near(fv[1], fr[1], 0.06):.3f}')
+          EOF
+
+          # ---- which parts a piece has ----
+          cat > kit/scout.sh <<'EOF'
+          . kit/variants.sh; machine | tee -a results.txt
+          for f in scout/*.wav; do
+            p=$(basename $f .wav); split one-fast-q8 4 $f out --float32 --clip-mode none
+            kit/py/bin/python - $p $f out/mega5/$p <<'PY' | tee -a results.txt
+          import sys, glob, os, numpy as np, soundfile as sf
+          p, m, d = sys.argv[1:4]
+          e = lambda f: float((sf.read(f, always_2d=True)[0] ** 2).sum())
+          M = e(m)
+          print('SCOUT', p, ' '.join(f"{os.path.basename(f)[:-4]}={10 * np.log10(max(e(f), 1e-20) / M):.1f}" for f in sorted(glob.glob(d + '/*.wav'))))
+          PY
+            rm -rf out
+          done
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with: { name: kit-scripts, path: kit, retention-days: 3 }
+
+      - name: The binary (cached by commit)
+        id: bin
+        uses: actions/cache@v4
+        with: { path: bin, key: "song-price-bin-${{ env.HRS_REV }}" }
+      - if: steps.bin.outputs.cache-hit != 'true'
+        run: |
+          git clone -q $HRS_REPO hrs && git -C hrs checkout -q $HRS_REV
+          rustup toolchain install stable --profile minimal && rustup default stable && rustc --version
+          (cd hrs && cargo build --release --bins 2>&1 | tail -3)
+          mkdir -p bin && cp hrs/target/release/{htdemucs-rs,mr_bench} bin/ && ls -l bin
+
+      - name: The weights (cached)
+        id: weights
+        uses: actions/cache@v4
+        with: { path: weights, key: song-price-weights-v1 }
+      - if: steps.weights.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - if: steps.weights.outputs.cache-hit != 'true'
+        name: Convert the public checkpoints
+        env:
+          REL: https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21
+        run: |
+          [ -d hrs ] || { git clone -q $HRS_REPO hrs && git -C hrs checkout -q $HRS_REV; }
+          python -m venv /tmp/kpy && /tmp/kpy/bin/pip install -q -r hrs/.github/bench/mr_requirements.txt
+          python -m venv /tmp/mpy && /tmp/mpy/bin/pip install -q -r hrs/.github/bench/bsr_requirements.txt
+          git clone -q https://github.com/ZFTurbo/Music-Source-Separation-Training msst && git -C msst checkout -q 1523206
+          git clone -q https://github.com/KimberleyJensen/Mel-Band-Roformer-Vocal-Model kim && git -C kim checkout -q 25f44ff
+          mkdir -p ckpt
+          curl -sSfL --retry 3 -o ckpt/mega.ckpt $REL/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
+          curl -sSfL --retry 3 -o ckpt/mega.yaml $REL/mvsep_mega_model_bs_roformer_53_stems.yaml
+          curl -sSfL --retry 3 -o ckpt/kim.ckpt https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt
+          sha256sum -c <<SUMS
+          c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f  ckpt/mega.ckpt
+          7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103  ckpt/mega.yaml
+          87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e  ckpt/kim.ckpt
+          SUMS
+          K=$PWD/kim; M=$PWD/ckpt; cd hrs
+          /tmp/kpy/bin/python tools/melroformer.py convert $K $M/kim.ckpt
+          /tmp/kpy/bin/python tools/melroformer.py convert $K $M/kim.ckpt --float32
+          /tmp/mpy/bin/python tools/bsroformer.py convert $M/mega.ckpt $M/mega.yaml --name mega
+          /tmp/mpy/bin/python tools/bsroformer.py convert $M/mega.ckpt $M/mega.yaml --name mega5 --stems vocal,drums,bass,guitar,keys
+          /tmp/kpy/bin/python tools/convert.py htdemucs htdemucs_6s   # reference runs only (chain, ensemble)
+          for m in melroformer mega mega5; do /tmp/kpy/bin/python tools/quantize.py weights/$m.safetensors weights/$m-q8.safetensors --mode q8; done
+          /tmp/kpy/bin/python tools/quantize.py weights/melroformer.safetensors weights/melroformer-q4.safetensors --mode q4mask
+          mv weights ../weights && ls -l ../weights
+
+      - name: The candidate music (scout only)
+        if: contains(steps.what.outputs.what, ' scout ')
+        id: scoutmusic
+        uses: actions/cache@v4
+        with: { path: scout, key: song-price-scout-v1 }
+      - if: contains(steps.what.outputs.what, ' scout ') && steps.scoutmusic.outputs.cache-hit != 'true'
+        name: Fetch it (all CC0 by their artist, archive.org)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p scout
+          get() { # <name> <item> <file> <start s>: 60 s as 44.1 kHz stereo float WAV
+            local u; u="https://archive.org/download/$2/$(python3 -c 'import sys, urllib.parse as u; print(u.quote(sys.argv[1]))' "$3")"
+            curl -sSfL --retry 4 -o full "$u" && sha256sum full && ffmpeg -v error -y -ss $4 -t 60 -i full -ac 2 -ar 44100 -c:a pcm_f32le scout/$1.wav || echo "FAILED $1"
+          }
+          V=monplaisirvidemp3 S=MonplaisirSurtoutNePasSePerdre20112016
+          get vide03 $V "03 L'été sera chaud.mp3" 60
+          get vide05 $V "05 nous serons tous seuls.mp3" 60
+          get vide09 $V "09 Tout les soirs.mp3" 60
+          get vide04 $V "04 j'aurai toujours peur de me perdre.mp3" 60
+          P="Monplaisir - Surtout ne pas se perdre (2011-2016) -"
+          get surtout03 $S "$P 03 Tu peux partir si tu veux.mp3" 60
+          get surtout09 $S "$P 09 Chat dans la gorge.mp3" 60
+          get surtout22 $S "$P 22 Rock Alternatif de haute qualité.mp3" 40
+          get surtout28 $S "$P 28 Pourquoi Tu.mp3" 60
+          get surtout05 $S "$P 05 In the name of loneliness.mp3" 60
+          get heat02 Monplaisir-HeatOfTheSummer "Monplaisir - Monplaisir - Heat of the Summer - 02 Echoing your voice.flac" 60
+          get metal03 LoyaltyFreakMusicHYPERMETAL2017122060804395 LoyaltyFreakMusic-HyperMetal-03MegaMetal.flac 60
+          get bat06 Komiku-the-girl-with-the-baseball-bat Komiku-TheGirlWithTheBaseballBat-06KickingBullies.flac 40
+          get rnb05 LoyaltyFreakMusic-INSTRUMENTALRBBEATSTOSINGORRAPON "Loyalty Freak Music - INSTRUMENTAL R&B BEATS TO SING OR RAP ON - 05 The candle.flac" 60
+          get rnb04 LoyaltyFreakMusic-INSTRUMENTALRBBEATSTOSINGORRAPON "Loyalty Freak Music - INSTRUMENTAL R&B BEATS TO SING OR RAP ON - 04 Dirty shoes blues.flac" 60
+          ls -l scout
+
+  scout:
+    needs: kit
+    if: contains(needs.kit.outputs.what, ' scout ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: kit-scripts, path: kit }
+      - uses: actions/cache/restore@v4
+        with: { path: bin, key: "song-price-bin-${{ env.HRS_REV }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: weights, key: song-price-weights-v1, fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: scout, key: song-price-scout-v1, fail-on-cache-miss: true }
+      - run: |
+          mv bin kit/bin; chmod +x kit/bin/*
+          python3 -m venv kit/py && kit/py/bin/pip install -q numpy soundfile
+          bash kit/scout.sh
