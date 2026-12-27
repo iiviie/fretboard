@@ -692,19 +692,19 @@ function ScoreView({
     const left = leftAt.get(song);
     if (left && pos !== null) left.beat = pos;
   });
-  // "play: synth" chosen: the recording stops, and the bar it was on is the cue.
+  // "play: synth" chosen: the recording stops.
   const recWas = useRef(recOn);
   useEffect(() => {
-    if (recWas.current && !recOn) {
-      const pos = clock && rec.playing && inTab(rec.now()) ? clock.toBeat(rec.now()) : null;
-      rec.pause();
-      if (pos !== null) setCue(Math.max(0, score.measures[barOf(pos)].start), true);
-      chosen.current = false;
-    }
+    if (recWas.current && !recOn) rec.pause();
     recWas.current = recOn;
   }, [recOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const setSound = (k: Prefs['sound']) => {
     if (k === 'recording' && synthPlaying) toggle();
+    // The synth goes on from the bar being heard.
+    if (k === 'synth' && useRec && clock && rec.playing && inTab(rec.now())) {
+      setCue(score.measures[Math.max(0, barOf(clock.toBeat(rec.now())))].start, true);
+      chosen.current = false;
+    }
     set('sound', k);
   };
 
