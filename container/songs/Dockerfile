@@ -26,7 +26,7 @@ RUN cargo build --release --locked --bin htdemucs-rs && mkdir /out && cp target/
 
 # ---- its weights: Kim's Mel-Band RoFormer (vocals) and Mega 53 (the instruments), both MIT ----
 # From where the separator's README says, converted with its own tools in the environments it pins,
-# and checked before and after. One step, so the checkpoints and PyTorch stay in no layer.
+# and checked before and after (the files' names go into the results, so they matter). One step, so the checkpoints and PyTorch stay in no layer.
 FROM ${DEBIAN} AS weights
 COPY --from=uv /uv /usr/local/bin/uv
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
@@ -39,11 +39,11 @@ export UV_NO_CACHE=1 UV_PYTHON_INSTALL_DIR=/tmp/python
 get() { curl -sSfL --retry 5 --retry-all-errors -o "/tmp/$1" "$2"; }
 MSST=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.21
 get MelBandRoformer.ckpt https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt
-get mvsep_mega_model_bs_roformer_53_stems_v1.ckpt $MSST/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
+get mega53.ckpt $MSST/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
 get mega.yaml $MSST/mvsep_mega_model_bs_roformer_53_stems.yaml
 sha256sum -c <<'SUMS'
 87201f4d31afb5bc79993230fc49446918425574db48c01c405e44f365c7559e  /tmp/MelBandRoformer.ckpt
-c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f  /tmp/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt
+c62820893bbf86d4e734f966bd142d9157cfc8bb8e79e9d8f9ea553f3ff3519f  /tmp/mega53.ckpt
 7e198062a251587088adb91215a4f44ab59e67bd62fcc805cf54d6e7dfc51103  /tmp/mega.yaml
 SUMS
 env_of() { # <name> <the repo's requirements, without what only its reference runs use>
@@ -54,7 +54,7 @@ env_of() { # <name> <the repo's requirements, without what only its reference ru
 env_of kimpy .github/bench/mr_requirements.txt
 /tmp/kimpy/bin/python tools/melroformer.py convert /kim /tmp/MelBandRoformer.ckpt
 env_of megapy .github/bench/bsr_requirements.txt
-/tmp/megapy/bin/python tools/bsroformer.py convert /tmp/mvsep_mega_model_bs_roformer_53_stems_v1.ckpt /tmp/mega.yaml --name mega
+/tmp/megapy/bin/python tools/bsroformer.py convert /tmp/mega53.ckpt /tmp/mega.yaml --name mega
 mkdir /weights
 cp weights/melroformer.json weights/melroformer.safetensors weights/mega.json weights/mega.safetensors /weights/
 rm -rf /tmp/* weights
