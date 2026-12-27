@@ -1455,8 +1455,8 @@ kbd {
   min-width: 3px;
 }
 
-/* "loop 2 bars" in the player's row, while a loop is on. */
-.p-loop {
+/* "loop 2 bars" in the player's row, while a loop is on. Click: it stops. */
+.now .p-loop {
   color: var(--accent-text);
   font-size: 12.5px;
 }
@@ -1600,6 +1600,14 @@ kbd {
 .next,
 .now-hint {
   color: var(--sub);
+}
+
+/* (It gives way before the tempo beside it does.) */
+.now-hint {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .p-section {
@@ -1918,7 +1926,7 @@ kbd {
 
 /* Rows wait below: a soft fade over the last row's empty foot (under its rhythm), never its staff. */
 .screen .score-tab.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--foot, 8px)), transparent 100%);
 }
 
 /* The page layout's window ends on a whole row: the room left over is shared above the words
@@ -2201,6 +2209,11 @@ kbd {
 .tn .head {
   fill: var(--bg);
   stroke: var(--line-strong);
+}
+
+/* (Too near its neighbour for an edge: only the string is cleared behind the number, as on the page.) */
+.tn .head.bare {
+  stroke: none;
 }
 
 .tn .fret {
@@ -4905,8 +4918,12 @@ button.step-val {
 
 /* ---------- the tab page on a phone: the strings and the play button are the page ---------- */
 
-/* (The facts lie under the open settings: none of them shows past their rounded corner.) */
-.screen.score .setup-panel ~ .facts-row {
+/* (The facts lie under the open settings: none of them shows past their rounded corner. On a phone the
+   tab and its words do too: they step out of sight, as on the chords page.) */
+.screen.score .setup-panel ~ .facts-row,
+.screen.score.adjusting .stage,
+.screen.score.adjusting .score-tab,
+.screen.score.adjusting .lyrics-view {
   visibility: hidden;
 }
 
@@ -4933,6 +4950,16 @@ button.step-val {
 @media (max-width: 640px) {
   .screen.score .now .bar-no {
     line-height: 26px;
+  }
+
+  /* The loop's tag stops it: a thumb's height, in a row that shows one line of what it holds. */
+  .screen.score .now.busy {
+    height: 44px;
+  }
+
+  .screen.score .now.busy > * {
+    height: 44px;
+    line-height: 44px;
   }
 
   .screen.score .now.busy .bar-no small {
@@ -5028,12 +5055,36 @@ button.step-val {
   .screen.score .now .facts {
     margin: 0;
     font-size: 12px;
-    /* What doesn't fit slides, as upright. */
+  }
+}
+
+/* The tab's facts on a phone: one line of whole ones. The least of them (.facts-least) goes first, onto a
+   second line, which isn't shown; what's still too long for the line slides under a finger. */
+@media (max-width: 640px), (max-height: 500px) {
+  .screen.score .facts {
+    display: flex;
+    flex-wrap: wrap;
+    height: 1.5em;
+    overflow: hidden;
+    padding-right: 0;
+    mask-image: none;
+  }
+
+  .screen.score .facts > * {
+    max-width: 100%;
+  }
+
+  .screen.score :is(.facts-main, .drop-note) {
     overflow-x: auto;
-    text-overflow: clip;
     scrollbar-width: none;
-    padding-right: 14px;
+  }
+
+  .screen.score .facts-main.more {
     mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+
+  .screen.score .facts-least {
+    white-space: pre;
   }
 }
 

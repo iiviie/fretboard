@@ -1376,7 +1376,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             </span>
           )
         ) : isTabSong ? (
-          <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : 'plays the tab with a cursor'}</span>
+          <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : compact ? 'plays the tab' : 'plays the tab with a cursor'}</span>
         ) : (
           <span className="now">
             {/* Nothing sounds yet (the intro plays): the chord to have ready, dim. */}

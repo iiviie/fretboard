@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chordPlayFrom, cueChord, cueTime, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub, handChords } from './cue';
+import { chordPlayFrom, cueChord, cueTime, inLoopTurn, LOOP_LEAD, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub, handChords } from './cue';
 
 describe('chords page cue', () => {
   it('a chord jump clears a time cue; a time seek keeps the moment', () => {
@@ -159,6 +159,16 @@ describe('loop wrap', () => {
     expect(loopWraps({ t: 11.99, seeks: 5 }, 12.01, 5, 12)).toBe(true);
     // Paused and resumed (no seek): the first frame after has no previous one.
     expect(loopWraps(null, 12.2, 5, 12)).toBe(false);
+  });
+});
+
+describe('a loop turning back', () => {
+  it('the hair before its first note is the loop already; a second before it (Play leading in) is not', () => {
+    const from = 4.34;
+    expect(inLoopTurn(from - LOOP_LEAD, from)).toBe(true);
+    expect(inLoopTurn(from - LOOP_LEAD - 0.03, from)).toBe(true);
+    expect(inLoopTurn(from, from)).toBe(false);
+    expect(inLoopTurn(from - 0.4, from)).toBe(false);
   });
 });
 

@@ -135,12 +135,11 @@ export const TAPE_ROW = 28;
 
 /**
  * How fast the tape runs, in pixels a second. A wide window keeps TAPE_PX. A narrow one slows down
- * until the next two bars are in sight (five seconds of a slow song is enough), but not so far that
- * the numbers of a quick part run into each other: `tight` is the speed that keeps them apart.
+ * until the next two bars are in sight (five seconds of a slow song is enough); what's too quick to
+ * read at that is drawn wider where it stands (tapeScale).
  */
-export function tapeSpeed({ ahead, bar, tight }: { ahead: number; bar: number; tight: number }): number {
-  const two = ahead / Math.min(5, Math.max(1, 2 * bar));
-  return Math.round(Math.min(TAPE_PX, Math.max(54, two, Math.min(96, tight))));
+export function tapeSpeed({ ahead, bar }: { ahead: number; bar: number }): number {
+  return Math.round(Math.min(TAPE_PX, Math.max(54, ahead / Math.min(5, Math.max(1, 2 * bar)))));
 }
 
 /** The middle one (a song's usual bar length, whatever its first and last bars are). */
@@ -150,25 +149,72 @@ export function median(xs: number[]): number {
   return s[s.length >> 1];
 }
 
+/** A mono digit's width, by its size. */
+const DIGIT = 0.608;
+/** Between two numbers on a string, at least; and the smallest they get in a run. */
+const APART = 3;
+const RUN_FONT = 12;
+
+/** Where each moment stands on the tape, in pixels, and back. */
+export interface TapeScale {
+  x: (t: number) => number;
+  t: (x: number) => number;
+}
+
+/** A tape that runs `px` a second all along. */
+export const evenScale = (px: number): TapeScale => ({ x: (t) => t * px, t: (x) => x / px });
+
 /**
- * The speed at which nine in ten numbers clear the next one on their string: `char` is how wide a
- * digit is. Chords and arpeggios need little; a run up one string needs much.
+ * A phone's tape runs at `px` a second, and wider only through what couldn't be read at that: where two
+ * numbers follow each other on a string so soon that they'd touch, the stretch between them is drawn as
+ * long as they need. (A tape wide enough for a song's fastest run would show half a bar of the rest.)
  */
-export function tightSpeed(events: ScoreEvent[], times: number[], char: number): number {
-  const last = new Map<number, { t: number; w: number }>();
-  const need: number[] = [];
+export function tapeScale(events: ScoreEvent[], times: number[], px: number, font: number): TapeScale {
+  // The moments notes are struck at, and how fast the tape runs from each to the next.
+  const at: number[] = [];
+  const speed: number[] = [];
+  const last = new Map<number, { k: number; w: number }>();
+  const size = Math.min(font, RUN_FONT);
   events.forEach((e, i) => {
-    if (e.rest) return;
+    if (e.rest || e.notes.every((n) => n.tied)) return;
+    if (!at.length || times[i] > at[at.length - 1]) at.push(times[i]);
+    const k = at.length - 1;
+    speed[k] = px;
     for (const n of e.notes) {
       if (n.tied) continue;
-      const w = fretText(n).length * char;
+      const w = fretText(n).length * size * DIGIT;
       const p = last.get(n.string);
-      if (p && times[i] > p.t) need.push(((p.w + w) / 2 + 3) / (times[i] - p.t));
-      last.set(n.string, { t: times[i], w });
+      if (p && p.k < k) {
+        const need = ((p.w + w) / 2 + APART) / (at[k] - at[p.k]);
+        for (let j = p.k; j < k; j++) speed[j] = Math.max(speed[j], need);
+      }
+      last.set(n.string, { k, w });
     }
   });
-  need.sort((a, b) => a - b);
-  return need.length ? need[Math.floor((need.length - 1) * 0.9)] : 0;
+  if (!at.length) return evenScale(px);
+  const xs = [at[0] * px];
+  for (let k = 1; k < at.length; k++) xs.push(xs[k - 1] + (at[k] - at[k - 1]) * speed[k - 1]);
+  /** The last of `list` at or before `v` (-1: none is). */
+  const find = (list: number[], v: number) => {
+    let lo = -1;
+    let hi = list.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (list[mid] <= v) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  return {
+    x(t) {
+      const k = find(at, t);
+      return k < 0 ? t * px : xs[k] + (t - at[k]) * speed[k];
+    },
+    t(x) {
+      const k = find(xs, x);
+      return k < 0 ? x / px : at[k] + (x - xs[k]) / speed[k];
+    },
+  };
 }
 
 export interface TapeShape {
@@ -241,8 +287,9 @@ export interface TapeNote {
   text: string;
   /** Its number's size, smaller where the next one on the string is close. */
   font: number;
-  /** The box behind it. */
+  /** The box behind it, and whether it's only clear ground (no edge: its neighbour is too near). */
   w: number;
+  bare: boolean;
   tied: boolean;
   bend?: { text: string; back: boolean };
   /** Slides to the next note on its string: pixels to it, and which way. */
@@ -262,10 +309,10 @@ export interface TapeEvent {
 }
 
 /** Every sounding event of a part as the tape draws it: when it rings, its numbers, what is held through it. */
-export function tapeEvents(score: Pick<Score, 'tuning' | 'capo'>, events: ScoreEvent[], times: number[], px: number, font: number, phone: boolean): TapeEvent[] {
+export function tapeEvents(score: Pick<Score, 'tuning' | 'capo'>, events: ScoreEvent[], times: number[], scale: TapeScale, font: number, phone: boolean): TapeEvent[] {
   const out: TapeEvent[] = [];
-  // How far each number is from its nearest neighbour on the string, and the note that follows it there.
-  const gaps = new Map<ScoreNote, number>();
+  // The number before and after each one on its string, and how far they are.
+  const pairs: { a: ScoreNote; b: ScoreNote; dx: number }[] = [];
   const after = new Map<ScoreNote, { dx: number; fret: number }>();
   const last = new Map<number, { t: number; n: ScoreNote }>();
   events.forEach((e, i) => {
@@ -273,14 +320,27 @@ export function tapeEvents(score: Pick<Score, 'tuning' | 'capo'>, events: ScoreE
       if (n.tied) continue;
       const p = last.get(n.string);
       if (p) {
-        const dx = (times[i] - p.t) * px;
-        gaps.set(n, dx);
-        gaps.set(p.n, Math.min(gaps.get(p.n) ?? Infinity, dx));
+        const dx = scale.x(times[i]) - scale.x(p.t);
+        pairs.push({ a: p.n, b: n, dx });
         after.set(p.n, { dx, fret: n.fret });
       }
       last.set(n.string, { t: times[i], n });
     }
   });
+  // On a phone, close to its neighbour: a smaller number, then a narrower box, in the end none at all.
+  const sizes = new Map<ScoreNote, number>();
+  const sizeOf = (n: ScoreNote) => sizes.get(n) ?? font;
+  const wide = (n: ScoreNote) => fretText(n).length * (phone ? sizeOf(n) * DIGIT : 7.6);
+  /** The room beside each number to its nearest neighbour: half of what's between the two. */
+  const air = new Map<ScoreNote, number>();
+  const least = (m: Map<ScoreNote, number>, n: ScoreNote, v: number, most: number) => m.set(n, Math.min(m.get(n) ?? most, v));
+  if (phone) {
+    for (const { a, b, dx } of pairs) {
+      const fits = Math.floor(((dx - APART) / (((fretText(a).length + fretText(b).length) / 2) * DIGIT)) * 10 + 0.01) / 10;
+      for (const n of [a, b]) least(sizes, n, Math.max(9, fits), font);
+    }
+    for (const { a, b, dx } of pairs) for (const n of [a, b]) least(air, n, Math.max(0.5, (dx - (wide(a) + wide(b)) / 2) / 2), Infinity);
+  }
   // Backwards: a ring ends where the next note starts.
   let nextT: number | null = null;
   for (let i = events.length - 1; i >= 0; i--) {
@@ -289,17 +349,16 @@ export function tapeEvents(score: Pick<Score, 'tuning' | 'capo'>, events: ScoreE
     const t = times[i];
     const ring = Math.max(0.12, Math.min(nextT ?? t + 1, t + e.dur * 1.6) - t);
     const notes = e.notes.map((n): TapeNote => {
-      const text = fretText(n);
-      const gap = gaps.get(n) ?? Infinity;
       const next = after.get(n);
-      // Close to its neighbour (a phone's slower tape): a narrower box, then a smaller number.
-      const size = phone ? Math.min(font, Math.max(9.5, (gap - 1) / (text.length * 0.608))) : font;
-      const wide = text.length * (phone ? size * 0.608 : 7.6);
+      const room = air.get(n) ?? Infinity;
+      // With an edge, two boxes keep a pixel between them; without, they meet (no crumb of a ring shows).
+      const bare = room < 2.25;
       return {
         string: n.string,
-        text,
-        font: Math.round(size * 10) / 10,
-        w: phone ? Math.max(wide, Math.min(wide + 8, gap - 2)) : wide + 8,
+        text: fretText(n),
+        font: sizeOf(n),
+        w: wide(n) + 2 * Math.min(4, bare ? room : room - 0.5),
+        bare,
         tied: n.tied,
         midi: soundingMidi(score, n),
         ...(n.bend && !n.tied ? { bend: { text: bendText(n.bend), back: !!n.bendBack } } : {}),
@@ -340,7 +399,7 @@ export interface PageShape {
 const PAGE_ROWS = [
   { row: 14, head: 28, chords: 26, drop: 12, stem: 20, foot: 12 },
   { row: 13, head: 19, chords: 23, drop: 9, stem: 15, foot: 6 },
-  { row: 12, head: 17, chords: 22, drop: 7, stem: 12, foot: 4 },
+  { row: 12, head: 16, chords: 20, drop: 6, stem: 11, foot: 3 },
 ];
 
 /** Between two rows. */
@@ -382,11 +441,12 @@ const THUMB = 26;
  * The event of the number a tap was nearest to, across and between the strings: at the time `t`, at the
  * height of string `at` (0 the lowest, 1.5 halfway from the second to the third). Null when nothing was near.
  */
-export function nearestNote(notes: Pick<TapeEvent, 'i' | 't' | 'notes'>[], t: number, at: number, px: number, row: number): number | null {
+export function nearestNote(notes: Pick<TapeEvent, 'i' | 't' | 'notes'>[], t: number, at: number, scale: TapeScale, row: number): number | null {
+  const here = scale.x(t);
   let best: number | null = null;
   let least = Infinity;
   for (const e of notes) {
-    const dx = (e.t - t) * px;
+    const dx = scale.x(e.t) - here;
     if (Math.abs(dx) > THUMB) continue;
     for (const n of e.notes) {
       const d = Math.hypot(dx, (n.string - at) * row);

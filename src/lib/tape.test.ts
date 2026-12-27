@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { soundingMidi, type ScoreEvent } from './flat';
-import { bendText, fretText, median, nearestNote, pageGap, pageShape, PAGE_GAP, PAGE_WORDS, TAPE_PX, TAPE_ROW, tapeEvents, tapeShape, tapeSpeed, tightSpeed } from './scoreLayout';
+import { bendText, evenScale, fretText, median, nearestNote, pageGap, pageShape, PAGE_GAP, PAGE_WORDS, TAPE_PX, TAPE_ROW, tapeEvents, tapeScale, tapeShape, tapeSpeed } from './scoreLayout';
 import { scoreFromSongsterr } from './songsterr';
 import { notesSyncRequest } from './track';
 
@@ -39,14 +39,12 @@ describe('the tape fits the height there is', () => {
 describe('the tape’s speed', () => {
   it('shows two bars ahead on a narrow window, and is as it was on a wide one', () => {
     const bar = (4 * 60) / 112;
-    const px = tapeSpeed({ ahead: 268, bar, tight: 40 });
+    const px = tapeSpeed({ ahead: 268, bar });
     expect(268 / px).toBeGreaterThanOrEqual(2 * bar - 0.05);
-    expect(tapeSpeed({ ahead: 700, bar, tight: 40 })).toBe(TAPE_PX);
+    expect(tapeSpeed({ ahead: 700, bar })).toBe(TAPE_PX);
   });
-  it('a slow song needs no more than five seconds; a quick run up one string stays readable', () => {
-    expect(268 / tapeSpeed({ ahead: 268, bar: 6, tight: 0 })).toBeCloseTo(5, 0);
-    expect(tapeSpeed({ ahead: 268, bar: 2, tight: 90 })).toBe(90);
-    expect(tapeSpeed({ ahead: 268, bar: 2, tight: 400 })).toBe(96);
+  it('a slow song needs no more than five seconds', () => {
+    expect(268 / tapeSpeed({ ahead: 268, bar: 6 })).toBeCloseTo(5, 0);
   });
   it('the usual bar, not the pickup', () => {
     expect(median([0.5, 2, 2.1, 2, 9])).toBe(2);
@@ -68,33 +66,74 @@ const std = { tuning: [40, 45, 50, 55, 59, 64] };
 describe('what the tape draws', () => {
   it('a ring ends at the next note, a rest in between left out', () => {
     const es = [ev(0, [{ fret: 3 }], { dur: 4 }), ev(1, []), ev(2, [{ fret: 5 }])];
-    const out = tapeEvents(std, es, [0, 0.5, 1], 100, 12.5, false);
+    const out = tapeEvents(std, es, [0, 0.5, 1], evenScale(100), 12.5, false);
     expect(out.map((e) => [e.i, e.t, e.end])).toEqual([[0, 0, 1], [2, 1, 2]]);
   });
   it('a tie knows where its note was struck, string by string', () => {
     const es = [ev(0, [{ string: 1, fret: 7 }]), ev(1, [{ string: 1, fret: 7, tied: true }, { string: 2, fret: 5 }]), ev(2, [{ string: 1, fret: 7, tied: true }, { string: 2, fret: 5, tied: true }])];
-    const out = tapeEvents(std, es, [0, 1, 2], 100, 12.5, true);
+    const out = tapeEvents(std, es, [0, 1, 2], evenScale(100), 12.5, true);
     expect(out[2].holds).toEqual([{ i: 0, string: 1 }, { i: 1, string: 2 }]);
   });
-  it('numbers close together on a string get smaller and narrower, both of them; a desktop’s stay', () => {
-    const es = [ev(0, [{ fret: 12 }]), ev(0.25, [{ fret: 10 }]), ev(2, [{ fret: 9 }])];
-    const [a, b, c] = tapeEvents(std, es, [0, 0.15, 1], 100, 14.5, true).map((e) => e.notes[0]);
-    expect(a.font).toBeLessThan(14.5);
-    expect(a).toMatchObject({ font: b.font, w: b.w });
-    expect(a.w).toBeLessThanOrEqual(15);
-    expect(c.font).toBe(14.5);
-    expect(tapeEvents(std, es, [0, 0.15, 1], 118, 12.5, false)[0].notes[0]).toMatchObject({ font: 12.5, w: 2 * 7.6 + 8 });
+  it('a desktop’s numbers keep their size and their box, however close', () => {
+    const es = [ev(0, [{ fret: 12 }]), ev(0.25, [{ fret: 10 }])];
+    expect(tapeEvents(std, es, [0, 0.15], evenScale(118), 12.5, false)[0].notes[0]).toMatchObject({ font: 12.5, w: 2 * 7.6 + 8, bare: false });
   });
   it('a slide goes to the next number on its string', () => {
     const es = [ev(0, [{ string: 3, fret: 9, slide: true }]), ev(1, [{ string: 4, fret: 1 }]), ev(2, [{ string: 3, fret: 7 }])];
-    expect(tapeEvents(std, es, [0, 1, 2], 100, 12.5, false)[0].notes[0].slide).toEqual({ dx: 200, up: false });
+    expect(tapeEvents(std, es, [0, 1, 2], evenScale(100), 12.5, false)[0].notes[0].slide).toEqual({ dx: 200, up: false });
   });
-  it('how fast a part has to run for its numbers to stay apart', () => {
-    const run = Array.from({ length: 16 }, (_, i) => ev(i / 4, [{ fret: 12 }]));
-    expect(tightSpeed(run, run.map((_, i) => i * 0.15), 7)).toBeGreaterThan(100);
-    const chords = Array.from({ length: 16 }, (_, i) => ev(i, [{ string: 0, fret: 3 }, { string: 1, fret: 2 }]));
-    expect(tightSpeed(chords, chords.map((_, i) => i * 0.3), 7)).toBeLessThan(40);
-    expect(tightSpeed([], [], 7)).toBe(0);
+});
+
+describe('a phone’s tape is wider where its numbers would touch', () => {
+  const font = 14.3;
+  /** How far apart the numbers of a part stand on their strings, edge to edge. */
+  const gaps = (es: ScoreEvent[], times: number[], px: number) => {
+    const scale = tapeScale(es, times, px, font);
+    const last = new Map<number, { x: number; w: number }>();
+    const out: number[] = [];
+    for (const e of tapeEvents(std, es, times, scale, font, true))
+      for (const n of e.notes) {
+        const [x, w] = [scale.x(e.t), n.text.length * n.font * 0.608];
+        const p = last.get(n.string);
+        if (p) out.push(x - p.x - (w + p.w) / 2);
+        last.set(n.string, { x, w });
+      }
+    return out;
+  };
+  // Sixteenths at 112 on one string, then a chord struck in quarters.
+  const run = Array.from({ length: 16 }, (_, i) => ev(i / 4, [{ fret: 12 + (i % 3) }]));
+  const runT = run.map((_, i) => i * 0.134);
+  const chords = Array.from({ length: 4 }, (_, i) => ev(4 + i, [{ string: 0, fret: 3 }, { string: 1, fret: 2 }]));
+  const chordsT = chords.map((_, i) => 16 * 0.134 + i * 0.536);
+
+  it('a fast run up one string: at least 3 px from number to number, none smaller than 12', () => {
+    for (const px of [54, 63, 96]) expect(Math.min(...gaps(run, runT, px))).toBeGreaterThan(2.9);
+    const notes = tapeEvents(std, run, runT, tapeScale(run, runT, 63, font), font, true).map((e) => e.notes[0]);
+    expect(Math.min(...notes.map((n) => n.font))).toBeGreaterThanOrEqual(12);
+    expect(notes[5].bare).toBe(true);
+  });
+  it('a pair played close together, and one after a note on another string', () => {
+    const es = [ev(0, [{ fret: 19 }]), ev(0.2, [{ fret: 17 }]), ev(1, [{ string: 2, fret: 10 }]), ev(1.1, [{ string: 3, fret: 5 }]), ev(1.2, [{ string: 2, fret: 9 }])];
+    expect(Math.min(...gaps(es, [0, 0.03, 1, 1.05, 1.1], 60))).toBeGreaterThan(2.9);
+  });
+  it('the rest keeps the usual speed, so two bars stay in sight there', () => {
+    const [es, times] = [[...run, ...chords], [...runT, ...chordsT]];
+    const scale = tapeScale(es, times, 63, font);
+    expect(scale.x(chordsT[3]) - scale.x(chordsT[0])).toBeCloseTo(3 * 0.536 * 63, 5);
+    expect(scale.x(runT[8]) - scale.x(runT[0])).toBeGreaterThan(8 * 0.134 * 100);
+    const slow = tapeScale(chords, chordsT, 63, font);
+    for (const t of [0, 1, 2.5, 9]) expect(slow.x(t)).toBeCloseTo(t * 63, 5);
+    expect(tapeEvents(std, chords, chordsT, slow, font, true)[0].notes[0]).toMatchObject({ font, bare: false });
+  });
+  it('there and back: a finger on it pulls the place it holds, and time never runs backwards', () => {
+    const scale = tapeScale([...run, ...chords], [...runT, ...chordsT], 63, font);
+    let was = -1;
+    for (let t = 0; t < 6; t += 0.07) {
+      expect(scale.t(scale.x(t))).toBeCloseTo(t, 6);
+      expect(scale.x(t)).toBeGreaterThan(was);
+      was = scale.x(t);
+    }
+    expect(tapeScale([], [], 63, font).x(2)).toBe(126);
   });
 });
 
@@ -141,12 +180,13 @@ describe('the page layout keeps two rows in sight', () => {
     expect(pageShape({ ...o, room: 591 })).toMatchObject({ lines: 3, shape: { height: 168, row: 14 } });
   });
   it('on a small phone, and on its side', () => {
-    for (const room of [387, 411, 263]) {
+    for (const room of [387, 411, 263, 247]) {
       const p = pageShape({ ...o, room });
       expect(used(p, room, 2), String(room)).toBeLessThanOrEqual(room);
     }
     expect(pageShape({ ...o, room: 387 }).lines).toBe(2);
     expect(pageShape({ ...o, room: 263 }).lines).toBe(0);
+    expect(pageShape({ ...o, room: 247 }).lines).toBe(0);
   });
   it('one whole row where two can’t be', () => {
     const p = pageShape({ ...o, room: 192 });
@@ -158,8 +198,9 @@ describe('the page layout keeps two rows in sight', () => {
 describe('a thumb’s tap', () => {
   // A fast run: 8 px from note to note, each on the string above, 36 px apart.
   const run = [0, 1, 2, 3].map((k) => ev(k / 10, [{ string: k, fret: 5 }]));
-  const notes = tapeEvents(std, run, [0, 0.1, 0.2, 0.3], 80, 12.5, true);
-  const tap = (x: number, at: number) => nearestNote(notes, x / 80, at, 80, 36);
+  const scale = evenScale(80);
+  const notes = tapeEvents(std, run, [0, 0.1, 0.2, 0.3], scale, 12.5, true);
+  const tap = (x: number, at: number) => nearestNote(notes, x / 80, at, scale, 36);
 
   it('goes to the number under it, not to the one on the next string a moment later', () => {
     expect(tap(8, 1)).toBe(1);
@@ -168,7 +209,7 @@ describe('a thumb’s tap', () => {
   });
   it('goes nowhere when no number is near, and never to a tied one', () => {
     expect(tap(24 + 30, 3)).toBe(null);
-    const held = tapeEvents(std, [ev(0, [{ fret: 5 }]), ev(1, [{ fret: 5, tied: true }])], [0, 1], 80, 12.5, true);
-    expect(nearestNote(held, 1, 0, 80, 36)).toBe(null);
+    const held = tapeEvents(std, [ev(0, [{ fret: 5 }]), ev(1, [{ fret: 5, tied: true }])], [0, 1], scale, 12.5, true);
+    expect(nearestNote(held, 1, 0, scale, 36)).toBe(null);
   });
 });
