@@ -20,11 +20,13 @@ import { VisitMap } from '../lib/visit';
 import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
+import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
 import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
+import { kindInUrl } from '../lib/ugUrl';
 import { tempoHint, type Related } from '../lib/related';
 import { songViews, type ViewSet } from '../lib/songViews';
 import { useRelated } from './useRelated';
@@ -42,8 +44,13 @@ function useSong(source: Source) {
   const [song, setSong] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [asked, setAsked] = useState(0);
+  const k = source.kind === 'demo' ? source.id : source.url;
+  const last = useRef(k);
   useEffect(() => {
-    setError(null);
+    // Asking again for the same one: what's said stays until there's an answer.
+    if (last.current !== k) setError(null);
+    last.current = k;
     if (source.kind === 'demo') {
       const s = demoById(source.id);
       if (s) setSong(s);
@@ -54,14 +61,17 @@ function useSong(source: Source) {
     const ctl = new AbortController();
     setLoading(true);
     fetchTab(source.url, ctl.signal)
-      .then((raw) => setSong(songFromUG(raw)))
+      .then((raw) => {
+        setSong(songFromUG(raw));
+        setError(null);
+      })
       .catch((e) => !ctl.signal.aborted && setError(e.message))
       .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
-  }, [source.kind === 'demo' ? source.id : source.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [k, asked]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming from another view of the song, it plays on meanwhile; not if this one can't be opened.
   useEffect(() => void (error && stopHeld()), [error]);
-  return { song, error, loading };
+  return { song, error, loading, retry: () => setAsked((n) => n + 1) };
 }
 
 /** What a sideways swipe on the chords page is for: the words, and the player under them. */
@@ -96,8 +106,10 @@ export function LoadingBar({ on }: { on: boolean }) {
 }
 
 export default function SongPage({ source }: { source: Source }) {
-  const { song, error, loading } = useSong(source);
+  const { song, error, loading, retry } = useSong(source);
   const href = source.kind === 'demo' ? hrefFor.demo(source.id) : hrefFor.ug(source.url);
+  if (error && source.kind === 'ug')
+    return <Missing key={source.url} source={source} href={href} label={viewLabel(kindInUrl(source.url))} opened={(r) => r === href} why={refusal('Ultimate Guitar', error)} asking={loading} retry={retry} />;
   if (error)
     return (
       <div className="page">

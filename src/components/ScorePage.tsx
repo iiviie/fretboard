@@ -33,7 +33,7 @@ import {
   type TapeNote,
   type TapeShape,
 } from '../lib/scoreLayout';
-import { getRecent, load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, tempoPoints, type NoteSync } from '../lib/track';
 import { loadCatalog, matchPage, songDetail, type CatalogEntry, type SongDetail } from '../lib/songs';
@@ -42,8 +42,9 @@ import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState'
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
+import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
-import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
+import { useFrames, useRecording, useSongSync } from './recording';
 import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
@@ -111,77 +112,34 @@ function useScore(source: ScoreSource) {
   return { opened, error, loading, retry: () => setAsked((n) => n + 1) };
 }
 
-/** Why a score didn't come, in plain words. */
-function refusal(source: ScoreSource, error: string): string {
-  if (/isn’t answering/.test(error)) return `${siteOf(source)} isn’t answering`;
-  if (/fetch|load failed|network/i.test(error)) return 'there’s no connection';
-  return error;
-}
-
 export default function ScorePage({ source }: { source: ScoreSource }) {
   const { opened, error, loading, retry } = useScore(source);
   const sameSong = opened?.source.kind === 'songsterr' && source.kind === 'songsterr' && opened.source.id === source.id;
-  if (error && !sameSong) return <ScoreMissing key={JSON.stringify(source)} source={source} why={refusal(source, error)} asking={loading} retry={retry} />;
+  if (error && !sameSong) {
+    const id = `#/${source.kind === 'flat' ? 'score' : 'songsterr'}/${source.id}`;
+    return (
+      <Missing
+        key={JSON.stringify(source)}
+        source={source}
+        href={source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part)}
+        label="full tab"
+        opened={(r) => r === id || r.startsWith(`${id}?`)}
+        why={refusal(siteOf(source), error)}
+        asking={loading}
+        retry={retry}
+      />
+    );
+  }
   if (!opened) return <ScreenSkeleton chordRail={false} />;
   // The address of what's on screen (while another part or song is on its way, still this one's).
   const { score, source: at } = opened;
   const href = at.kind === 'flat' ? hrefFor.flat(at.id, at.key) : hrefFor.songsterr(at.id, score.part ?? at.part);
-  const refused = error && source.kind === 'songsterr' ? { part: source.part, why: refusal(source, error), asking: loading, retry } : null;
+  const refused = error && source.kind === 'songsterr' ? { part: source.part, why: refusal(siteOf(source), error), asking: loading, retry } : null;
   return (
     <>
       <LoadingBar on={loading} />
       <ScoreView key={score.id} score={score} href={href} known={opened.entry} refused={refused} />
     </>
-  );
-}
-
-/**
- * The page of a tab whose site won't hand it over: the song's name and its other views (they come from
- * elsewhere), what happened in plain words, and a way to ask again.
- */
-function ScoreMissing({ source, why, asking, retry }: { source: ScoreSource; why: string; asking: boolean; retry: () => void }) {
-  // Coming from another view of the song, it played on meanwhile: not on a page with nothing to play.
-  useEffect(stopHeld, []);
-  const [entry, setEntry] = useState<CatalogEntry | null>(null);
-  useEffect(() => {
-    let live = true;
-    loadCatalog().then((c) => live && setEntry(matchPage(c.songs, source, '', '')?.entry ?? null), () => {});
-    return () => void (live = false);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const href = source.kind === 'flat' ? hrefFor.flat(source.id, source.key) : hrefFor.songsterr(source.id, source.part);
-  // Not a catalog song: its name, if it was opened here before.
-  const before = useMemo(() => {
-    const id = `#/${source.kind === 'flat' ? 'score' : 'songsterr'}/${source.id}`;
-    return getRecent().find((r) => r.href === id || r.href.startsWith(`${id}?`)) ?? null;
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const title = entry?.title ?? before?.title ?? '';
-  const artist = entry?.artist ?? before?.artist ?? '';
-  const rel = useRelated(artist, title);
-  const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, current: { href, label: 'full tab' } }), [title, entry, rel, href]);
-  const chords = views.main.find((v) => v.label === 'chords')?.href;
-  return (
-    <div className="screen song score missing">
-      <div className="center">
-        <div className="screen-top">{title && <SongHeader title={title} artist={artist} views={views} current={href} />}</div>
-        <p className="missing-why">
-          The tab couldn’t be opened: {why}.
-        </p>
-        <p className="missing-do">
-          <button className="link text-btn" onClick={retry} disabled={asking}>
-            {asking ? 'asking again…' : 'try again'}
-          </button>
-          {chords ? (
-            <a className="link" href={chords}>
-              read the chords
-            </a>
-          ) : (
-            <a className="link" href="#/">
-              ← home
-            </a>
-          )}
-        </p>
-      </div>
-    </div>
   );
 }
 

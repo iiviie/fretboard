@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hrefFor } from './routes';
-import { otherLabel, songViews, viewWord } from './songViews';
+import { insteadOf, otherLabel, songViews, viewWord } from './songViews';
 
 const UG = (s: string) => `https://tabs.ultimate-guitar.com/tab/eagles/${s}`;
 const ug = [
@@ -59,5 +59,22 @@ describe('a song’s set of views', () => {
     expect(viewWord({ label: 'tab', href: '#/songsterr/2?part=3' })).toBe('full tab');
     expect(viewWord({ label: 'tab', href: '#/score/abc' })).toBe('full tab');
     expect(viewWord({ label: 'chords', href: '#/tab?url=x' })).toBe('chords');
+  });
+});
+
+describe('what to read when a page can’t be had', () => {
+  const page = (o: Partial<Parameters<typeof songViews>[0]>, current: { href: string; label: string }) => songViews({ title: 'Wonderwall', ug: [{ label: 'chords', url: UG('w-chords-1') }, { label: 'tab', url: UG('w-tabs-2') }], songsterr: null, current, ...o });
+  const chords = hrefFor.ug(UG('w-chords-1'));
+  const tab = hrefFor.ug(UG('w-tabs-2'));
+  const full = { songsterr: { id: 2, title: 'Wonderwall', others: [] } };
+  it('the chords for a tab that’s gone, the full tab for chords', () => {
+    expect(insteadOf(page(full, { href: tab, label: 'tab' }), tab, false)?.href).toBe(chords);
+    expect(insteadOf(page(full, { href: chords, label: 'chords' }), chords, false)?.label).toBe('full tab');
+    expect(insteadOf(page(full, { href: '#/songsterr/2', label: 'full tab' }), '#/songsterr/2', true)?.href).toBe(chords);
+  });
+  it('while its site doesn’t answer, only what another one keeps', () => {
+    expect(insteadOf(page(full, { href: tab, label: 'tab' }), tab, true)?.label).toBe('full tab');
+    expect(insteadOf(page({}, { href: chords, label: 'chords' }), chords, true)).toBeNull();
+    expect(insteadOf(page({}, { href: chords, label: 'chords' }), chords, false)?.href).toBe(tab);
   });
 });
