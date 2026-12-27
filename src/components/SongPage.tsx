@@ -370,6 +370,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
         onEnd: () => {
           stopSynth();
           setPlayIdx(null);
+          // Over: Play starts the song again, as it does the recording.
+          setStartIdx(0);
         },
       });
       engine.current = e;
