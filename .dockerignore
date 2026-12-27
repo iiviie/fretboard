@@ -1,0 +1,14 @@
+# What container/songs/Dockerfile builds from: the code a song needs, and nothing else of this folder
+# (no songs, no caches, no .env.runner).
+*
+!package.json
+!package-lock.json
+!tsconfig*.json
+!server
+!src
+!scripts
+!container
+**/*.test.ts
+**/*.test.tsx
+**/__pycache__
+container/songs/test

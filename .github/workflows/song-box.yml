@@ -1,0 +1,122 @@
+# The image that makes songs without a Mac (container/songs/Dockerfile, docs/deploy.md): built here
+# on x86, and proved with a made-up song against stand-ins for the queue and the tab sites
+# (container/songs/test/prove.ts). Nothing is pushed to a registry and nothing is deployed; there
+# are no secrets here, and no recording but the one the run synthesises.
+#
+# A push to song-box builds and proves. What a 4-minute song costs on each machine size is measured
+# when the commit message has "[cost]", or by hand.
+name: song-box
+
+on:
+  workflow_dispatch:
+    inputs:
+      cost:
+        description: measure a 4-minute song on each machine size
+        type: boolean
+        default: true
+  push:
+    branches: [song-box]
+    paths:
+      - container/**
+      - server/**
+      - scripts/**
+      - worker/**
+      - src/lib/**
+      - package-lock.json
+      - .dockerignore
+      - .github/workflows/song-box.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: song-box-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: container/songs/Dockerfile
+          tags: fretboard-songs
+          load: true
+          provenance: false
+          cache-from: type=gha,scope=song-box
+          cache-to: type=gha,scope=song-box,mode=max
+      - name: Its size
+        run: |
+          {
+            echo '### The image'
+            echo '```'
+            echo "unpacked: $(( $(docker image inspect fretboard-songs -f '{{.Size}}') / 1000000 )) MB; packed (gzip): $(( $(docker save fretboard-songs | gzip -1 | wc -c) / 1000000 )) MB"
+            docker history --format '{{.Size}}\t{{.CreatedBy}}' fretboard-songs | cut -c1-110 | grep -v '^0B'
+            docker run --rm --network none --entrypoint /bin/sh fretboard-songs -c 'du -sh /opt/* /usr/local/bin/* /app 2>/dev/null; du -sm /opt/audio/lib/python3.11/site-packages/* | sort -rn | head -12'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Every tool runs with no network at all
+        run: |
+          docker run --rm --network none --entrypoint /bin/sh fretboard-songs -ec '
+            id; node --version; yt-dlp --version; ffmpeg -version | head -1; htdemucs-rs --help >/dev/null 2>&1 || htdemucs-rs 2>&1 | head -3
+            echo "{\"kind\":\"versions\"}" | $FRETBOARD_PYTHON scripts/probe.py
+            ls -l /usr/local/bin/node
+            ! cat /usr/local/bin/node >/dev/null 2>&1'
+      - name: Every kind of file an upload may be
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p song/formats && cd song/formats && echo '{}' > ../song.json
+          ff() { ffmpeg -v error -y "$@"; }
+          ff -f lavfi -i "sine=frequency=330:duration=5:sample_rate=44100" -ac 2 src.wav
+          ff -f lavfi -i testsrc=size=320x320:duration=1:rate=1 -frames:v 1 c.png
+          ff -i src.wav a.wav; ff -i src.wav -c:a pcm_s24le a24.wav; ff -i src.wav a.flac; ff -i src.wav a.mp3; ff -i src.wav a.aiff
+          ff -i src.wav -c:a aac a.m4a; ff -i src.wav -c:a alac alac.m4a; ff -i src.wav -c:a libvorbis a.ogg; ff -i src.wav -c:a libopus opus.ogg; ff -i src.wav -c:a libopus a.webm
+          ff -i src.wav -i c.png -map 0 -map 1 -c:v mjpeg -disposition:v attached_pic cover.mp3
+          ff -i src.wav -i c.png -map 0 -map 1 -c:a aac -c:v mjpeg -disposition:v attached_pic cover.m4a
+          ff -i src.wav -i c.png -map 0 -map 1 -c:v png -disposition:v attached_pic cover.flac
+          ff -f lavfi -i testsrc=size=320x240:duration=5:rate=10 -i src.wav -c:v libx264 -pix_fmt yuv420p -c:a aac video.mov
+          ff -f lavfi -i testsrc=size=320x240:duration=5:rate=10 -i src.wav -c:v libvpx-vp9 -c:a libopus video.webm
+          ls -l
+      - uses: ./.github/actions/prove
+        with: { what: formats, bars: "0" }
+
+  prove:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [song, stop]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prove
+        with: { what: "${{ matrix.what }}", bars: "36", build: "true" }
+
+  cost:
+    needs: build
+    if: inputs.cost || contains(github.event.head_commit.message, '[cost]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        # Machine sizes by the CPUs they give. 0 and 1 are the two halves of one core on these runners.
+        include:
+          - { name: "1 vCPU", args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1 }
+          - { name: "2 vCPU", args: "--cpuset-cpus=0,1 --memory=6g --memory-swap=6g", threads: 2 }
+          - { name: "2 vCPU, two cores", args: "--cpuset-cpus=0,2 --memory=6g --memory-swap=6g", threads: 2 }
+          - { name: "4 vCPU", args: "--memory=12g --memory-swap=12g", threads: 4 }
+          - { name: "1 vCPU int8", args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1, env: FRETBOARD_HTDEMUCS_QUANT=int8 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prove
+        with:
+          what: cost
+          bars: "100"
+          build: "true"
+          cost: "${{ matrix.name }};${{ matrix.args }};FRETBOARD_HTDEMUCS_THREADS=${{ matrix.threads }} ${{ matrix.env }}"

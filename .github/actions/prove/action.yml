@@ -1,0 +1,47 @@
+name: prove
+description: Runs container/songs/test/prove.ts on this machine (song-box.yml)
+inputs:
+  what: { description: "formats, song, stop or cost", required: true }
+  bars: { description: "how long the made-up song is (36 bars are 88 s, 100 are 236 s); 0 for none", required: true }
+  build: { description: "load the image from the build's cache first", default: "false" }
+  cost: { description: "machine sizes for cost", default: "" }
+runs:
+  using: composite
+  steps:
+    - if: inputs.build == 'true'
+      uses: docker/setup-buildx-action@v3
+    - if: inputs.build == 'true'
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: container/songs/Dockerfile
+        tags: fretboard-songs
+        load: true
+        provenance: false
+        cache-from: type=gha,scope=song-box
+    - uses: actions/setup-node@v4
+      with: { node-version: 26, cache: npm }
+    - shell: bash
+      env:
+        WHAT: ${{ inputs.what }}
+        BARS: ${{ inputs.bars }}
+        COST: ${{ inputs.cost }}
+      run: |
+        npm ci --no-audit --no-fund --silent
+        npx tsc -p container/songs/test
+        lscpu | grep -E 'Model name|^CPU\(s\)|Thread|L3' | tee -a "$GITHUB_STEP_SUMMARY"
+        cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
+        mkdir -p song tls
+        if [ "$BARS" != 0 ]; then python3 -m venv /tmp/py && /tmp/py/bin/pip install -q numpy==2.4.6 && /tmp/py/bin/python container/songs/test/song.py song --bars "$BARS"; fi
+        # A certificate for the stand-ins' names, from a maker only this run knows.
+        cd tls
+        openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=song-box test' -keyout ca.key -out ca.pem 2>/dev/null
+        openssl req -newkey rsa:2048 -nodes -subj '/CN=stand-in' -keyout key.pem -out req.pem 2>/dev/null
+        names=DNS:www.ultimate-guitar.com,DNS:tabs.ultimate-guitar.com,DNS:www.songsterr.com,DNS:dqsljvtekg760.cloudfront.net,DNS:musicbrainz.org,DNS:lrclib.net
+        openssl x509 -req -in req.pem -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile <(echo "subjectAltName=$names") -out cert.pem 2>/dev/null
+        chmod 644 ca.pem
+        cd ..
+        # A network with no way out: what the image can't do with the stand-ins alone, it can't do here.
+        docker network create --internal song-box >/dev/null
+        sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+        npx vite-node -c scripts/song.config.ts container/songs/test/prove.ts fretboard-songs song tls $WHAT

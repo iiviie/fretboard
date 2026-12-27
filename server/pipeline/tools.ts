@@ -91,6 +91,6 @@ export const NONDETERMINISM = [
   'Demucs averages 2 time-shifted passes with its random generators seeded (scripts/demucs_seeded.py), so a split repeats exactly on the same device; Apple GPU (MPS) and CPU (the fallback when MPS fails) still give slightly different stems. The device of each split is recorded (separated.json, tools.demucsDevice).',
   'Recordings are downloaded again only when missing; SoundCloud may serve a re-encoded file later, so a re-download can have another sha256 (checked against the recipe; verify says so).',
   'Songsterr and flat.io serve only their latest revision, and UG sheets can be edited: the build checks the revision and the content hash against the recipe but cannot fetch an older one.',
-  `ffmpeg and yt-dlp are whatever Homebrew has installed (versions recorded); ffmpeg decodes every recording${STEM4_EXT === 'mp3' ? ' and encodes the 4-stem mp3s' : ''} and a requester file.`,
+  `ffmpeg and yt-dlp are whatever the machine has installed (versions recorded); ffmpeg decodes every recording${STEM4_EXT === 'mp3' ? ' and encodes the 4-stem mp3s' : ''} and a requester file.`,
   'The Python environments are pinned exactly (Python 3.11.17, scripts/requirements-*.txt), but compiled wheels can still differ between CPU architectures.',
 ];
