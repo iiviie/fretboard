@@ -5090,6 +5090,60 @@ button.step-val {
   .screen.score .facts-least {
     white-space: pre;
   }
+
+  /* A word to tap in it ("try again", "line it up"): the line reaches down for a thumb, over the first pixels
+     of the tab, which only the word itself takes from it. */
+  .screen.score .facts:has(.text-btn, .link) {
+    position: relative;
+    z-index: 1;
+    height: 40px;
+    margin-bottom: -22px;
+    pointer-events: none;
+  }
+
+  .screen.score .facts:has(.text-btn, .link) > * {
+    height: 40px;
+  }
+
+  .screen.score .facts :is(.text-btn, .link, .hint-anchor) {
+    pointer-events: auto;
+  }
+
+  .screen.score .facts :is(.text-btn, .link)::after {
+    inset: -13px 0 -20px;
+  }
+}
+
+/* …in the player's row, which is as tall as a thumb already; what a site answered takes two lines where one is too short. */
+@media (max-height: 500px) {
+  .screen.score .now .facts:has(.text-btn, .link) {
+    height: 44px;
+    margin: 0;
+    line-height: 44px;
+  }
+
+  .screen.score .now .facts:has(.text-btn, .link) > * {
+    height: 44px;
+  }
+
+  .screen.score .now .facts > .drop-note {
+    display: flow-root;
+    height: auto;
+    margin: auto 0;
+    line-height: 1.35;
+    white-space: normal;
+    text-wrap: balance;
+    overflow: visible;
+  }
+
+  .screen.score .now .facts .drop-note .text-btn::after {
+    inset: -13px 0;
+  }
+
+  /* (Its line is a thumb tall.) */
+  .screen.score .now .facts-main :is(.text-btn, .link)::after {
+    inset: 0;
+  }
 }
 
 /* Narrower: closer together, and the facts before the section's name, which the tape says too. */
