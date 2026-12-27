@@ -10,7 +10,7 @@ import { hrefFor, samePage } from '../lib/routes';
 import { chordSequence, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
 import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
-import { chordPlayFrom, Scrub } from '../lib/cue';
+import { chordPlayFrom, handChords, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
@@ -634,14 +634,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   const next = activeIdx >= 0 && sequence[activeIdx + 1] ? display(sequence[activeIdx + 1].chord) : null;
   // Before the first chord (the lead-in, an intro) or where none sounds: the chord to have ready, and the
   // one after it, so the hand has them and nothing jumps when it comes.
-  const comingIdx = activeSeq ? -1 : useRec && sync ? sync.changes.findIndex((c) => c !== null && c > rec.now()) : startIdx;
-  const ready = activeSeq ? current : sequence[comingIdx] ? display(sequence[comingIdx].chord) : null;
-  // The next one your hand moves to: a chord played twice in a row is one shape.
-  const soon = useMemo(() => {
-    const from = activeIdx >= 0 ? activeIdx : comingIdx;
-    const s = from < 0 ? undefined : sequence.slice(from + 1).find((c) => display(c.chord) !== ready);
-    return s ? display(s.chord) : null;
-  }, [sequence, display, activeIdx, comingIdx, ready]);
+  const names = useMemo(() => sequence.map((c) => display(c.chord)), [sequence, display]);
+  const { ready, soon } = handChords(names, activeSeq ? activeIdx : useRec && sync ? sync.changes.findIndex((c) => c !== null && c > rec.now()) : startIdx);
 
   /* ---------- keyboard ---------- */
   const mixing = useRec && rec.stems.active;

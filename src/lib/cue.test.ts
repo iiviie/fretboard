@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chordPlayFrom, cueChord, cueTime, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub } from './cue';
+import { chordPlayFrom, cueChord, cueTime, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub, handChords } from './cue';
 
 describe('chords page cue', () => {
   it('a chord jump clears a time cue; a time seek keeps the moment', () => {
@@ -156,5 +156,18 @@ describe('loop wrap', () => {
     expect(loopWraps({ t: 11.99, seeks: 5 }, 12.01, 5, 12)).toBe(true);
     // Paused and resumed (no seek): the first frame after has no previous one.
     expect(loopWraps(null, 12.2, 5, 12)).toBe(false);
+  });
+});
+
+describe('handChords: the shape to hold and the one to move to', () => {
+  const names = ['C', 'C', 'Em', 'F', 'F'];
+  it('passes over a chord struck again', () => {
+    expect(handChords(names, 0)).toEqual({ ready: 'C', soon: 'Em' });
+    expect(handChords(names, 2)).toEqual({ ready: 'Em', soon: 'F' });
+  });
+  it('has nothing to move to at the end, and nothing at all when no chord is left', () => {
+    expect(handChords(names, 3)).toEqual({ ready: 'F', soon: null });
+    expect(handChords(names, -1)).toEqual({ ready: null, soon: null });
+    expect(handChords([], 0)).toEqual({ ready: null, soon: null });
   });
 });

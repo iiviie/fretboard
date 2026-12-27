@@ -80,6 +80,15 @@ export function loopWraps(prev: { t: number; seeks: number } | null, t: number, 
 export const lyricTime = (t: number, leadUntil: number | null) => (leadUntil !== null && t < leadUntil ? leadUntil : t);
 
 /**
+ * What the hand has ready: the chord at `idx` (sounding, or the first to come: an intro, a lead-in) and the
+ * next one it moves to. A chord that is only struck again is the same shape, so it is passed over.
+ */
+export function handChords(names: string[], idx: number): { ready: string | null; soon: string | null } {
+  const ready = names[idx] ?? null;
+  return { ready, soon: ready === null ? null : (names.slice(idx + 1).find((n) => n !== ready) ?? null) };
+}
+
+/**
  * A gesture over a playing synth (dragging the timeline, a swipe): while it goes on only the cue
  * moves (the synth is silent, as a tape is while dragged), and the synth starts again once, from
  * where the gesture ended, without a count-in. `move(target, true)` settles by itself after

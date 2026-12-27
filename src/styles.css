@@ -805,15 +805,6 @@ kbd {
   opacity: 0.2;
 }
 
-/* No pointer to bring them forward with: quieter, but there to read and to tap. */
-@media (hover: none) {
-  .is-playing .config,
-  .is-playing .facts,
-  .is-playing .views {
-    opacity: 0.85;
-  }
-}
-
 /* A phone's header steps aside as a whole instead: what stays is plain to see. */
 .is-playing .song-head.phone .views,
 .is-playing.compact .facts {
@@ -832,6 +823,20 @@ kbd {
 /* The sound group is used while the song plays (mix, parts, speed): it stays readable. */
 .is-playing .rail-left:not(:hover, .kbd) > .setup > .sgroup[aria-label='sound'] {
   opacity: 0.65;
+}
+
+/* No pointer to bring them forward with: quieter, but there to read and to tap. */
+@media (hover: none) {
+  .is-playing .config,
+  .is-playing .facts,
+  .is-playing .views,
+  .is-playing .rail-left.folded,
+  .is-playing .rail-left > .setup > *,
+  .is-playing .rail-left:not(:hover, .kbd) > .setup > .sgroup[aria-label='sound'],
+  .is-playing .shape-grid,
+  .is-playing .grid-label {
+    opacity: 0.85;
+  }
 }
 
 .is-playing .config:hover,
@@ -4695,7 +4700,7 @@ button.step-val {
   .timeline::before {
     content: '';
     position: absolute;
-    inset: -16px 0 -2px;
+    inset: -18px 0 -2px;
   }
 
   .rate,
@@ -5337,6 +5342,14 @@ button.step-val {
   transform: rotate(180deg);
 }
 
+/* The app's top line reaches down over the title to touch: it is nothing to tap there. */
+@media (pointer: coarse) and (min-height: 500.02px) and (max-width: 640px) {
+  .top {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 /* On its side: one line. */
 .song-head.phone.side {
   height: 40px;
@@ -5392,24 +5405,37 @@ button.step-val {
   padding: 0 20px;
 }
 
+.app:has(.screen.compact.side:not(.folded)) .top {
+  padding-bottom: 3px;
+}
+
 .facts-line {
   min-width: 0;
 }
 
 .compact .facts-line {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
+/* (To touch, the line reaches down over the song's first few pixels.) */
 .compact .facts-line .facts {
   flex: 1;
-  margin: 0;
+  margin: 0 0 -8px;
+  padding-bottom: 8px;
   line-height: 30px;
+}
+
+.compact .easier::after {
+  inset: -9px 0 -12px;
 }
 
 /* Tapped: all of it, on as many lines as it takes. */
 .screen.compact .facts-line .facts.open {
+  margin: 0;
   padding: 5px 0;
   line-height: 20px;
   white-space: normal;
@@ -5435,7 +5461,6 @@ button.step-val {
   font-size: 13px;
 }
 
-/* (To touch, it reaches down over the song's first few pixels.) */
 .compact .strum-word::before {
   content: '';
   position: absolute;
