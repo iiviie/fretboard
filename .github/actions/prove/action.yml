@@ -56,8 +56,8 @@ runs:
         ff() { "$full" -nostdin -v error -y "$@"; }
         if [ "$BARS" != 0 ]; then /tmp/py/bin/python container/songs/test/song.py song --bars "$BARS" --parts $SONG; fi
         case "$WHAT" in *sources*|*outage*|*long*)
-          for p in guitar bass drums voice; do ff -i song/parts/$p.wav song/parts/$p.flac; done
-          ff -i song/parts/voice.wav -af volume=0 song/parts/none.flac
+          ff -i song/parts/voice.wav -af volume=0 song/parts/none.wav
+          for p in guitar bass drums voice none; do ff -i song/parts/$p.wav song/parts/$p.flac; ff -i song/parts/$p.wav -af adelay=1024S:all=1 song/parts/late-$p.flac; done
         esac
         rm -f song/parts/*.wav
         case "$WHAT" in *sources*)

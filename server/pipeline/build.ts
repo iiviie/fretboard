@@ -459,7 +459,7 @@ async function tabStage(ctx: Ctx): Promise<StageReport> {
   // The aligner's tables grow with the square of the recording's length: where memory is counted (a
   // container), a long one keeps its tab unsynced rather than losing the chords with it.
   if (ctx.durationSec && ctx.durationSec > TAB_MAX_SEC)
-    return { ...skipped(`The tab isn't lined up: this recording is ${Math.round(ctx.durationSec / 60)} minutes long, and here that is done for up to ${Math.floor(TAB_MAX_SEC / 60)}.`, true), measurements: { ...base, available: true } };
+    return { ...skipped(`This recording is ${Math.round(ctx.durationSec / 60)} minutes long; a tab is lined up with one of up to ${Math.floor(TAB_MAX_SEC / 60)}.`, true), measurements: { ...base, available: true } };
   let s: Awaited<ReturnType<typeof runSync<NoteSync>>>;
   try {
     s = await runSync<NoteSync>(ctx.id, body, t.alignerStems, ctx.opts.audio);

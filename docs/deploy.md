@@ -37,7 +37,7 @@ Why this shape:
   a Turnstile check sets once per browser session. Requests and uploads are also limited per
   session per day, and the whole queue has a cap.
 - **Videos are the exception to all of this**: they are read on Cloudflare itself, in a container, which needs
-  Workers Paid. (Songs can be made that way too: "Songs without a Mac".) That is a second config, `wrangler.video.jsonc`; without it nothing here changes. See "Tabs
+  Workers Paid. (Songs can be made that way too, by a Worker of their own: "Songs without a Mac".) That is a second config, `wrangler.video.jsonc`; without it nothing here changes. See "Tabs
   from videos" below.
 
 ## Cloudflare resources
@@ -82,7 +82,8 @@ videos  (id TEXT PK, token TEXT UNIQUE, job TEXT UNIQUE, sid, uid, addr, name, s
          -- a video's file is never in `uploads`, so its token is no audio upload, nor the other way round;
          -- addr: a keyed hash of the address and the day, never the address, and gone after two days;
          -- id: the first half of the SHA-256 of the key the page made (docs/video-tabs.md), else random
-usage   (month TEXT PK, cpu_sec, gb_sec, disk_gb_sec, jobs)   -- what containers used, by calendar month (UTC)
+usage   (month TEXT PK, cpu_sec, gb_sec, disk_gb_sec, jobs)   -- what containers used, by calendar month (UTC):
+         -- 2026-12 for videos, songs:2026-12 for songs
 recipes (song_id TEXT PK, recipe TEXT, report TEXT, updated_at INTEGER)
          -- the song's data/songs files, for the next job; read only by a runner
 ```
@@ -202,6 +203,10 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
 videos has a pass instead, signed with `RUNNER_TOKEN` and good for 12 hours: it opens `claim`, `progress`, `finish`
 and `uploads` for the videos it claimed, and nothing of the catalog (worker/guard.ts).
 
+- `GET /api/runner/version` → `{ api: 2 }`: what this API can do. A runner asks before its first claim
+  and doesn't start on an older site (which answers 404), nor on one whose database lacks a migration
+  (503, in words). Raise `RUNNER_API` in worker/runner.ts and server/cloud/client.ts together when a
+  runner needs something new.
 - `POST /api/runner/claim[?kinds=request,stems,video]` (without `kinds`: songs only, `request` and `stems`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
   One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
   lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
@@ -216,9 +221,10 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   `AND attempts = ?`; 400 without `attempts`, 409 when the job isn't running or was claimed again. The Worker writes the row's id, kind, songId, state,
   createdAt, startedAt (and endedAt on finish) over the view and drops `request` / `pid`.
   A stems job's view carries `progress` and, on failure, `error`.
-- `POST /api/runner/jobs/:id/release` `{ attempts }`: the claim gives its job back (its runner was
-  told to stop) → queued again, in its old place, free at once. The first 3 give-backs of a job
-  don't count as tries (`jobs.released`). 409 as above.
+- `POST /api/runner/jobs/:id/release` `{ attempts, tried? }`: the claim gives its job back → queued
+  again, in its old place, free at once. Its runner was told to stop: the first 3 give-backs of a job
+  don't count as tries (`jobs.released`). With `tried: true` (the result was made, and couldn't be
+  sent here for minutes) it counts as one. 409 as above.
 - `GET /api/runner/uploads/:token` → the file (`x-upload-name` header, URI-encoded); `DELETE` removes
   the object and sets the row's `gone_at` (the row stays: it still counts toward the session's day).
 - `PUT /api/runner/media/<key>` (raw body, Content-Length required, ≤ 100 MB) → R2 with
@@ -265,6 +271,8 @@ npm run build && npx wrangler d1 migrations apply fretboard --local && npx wrang
 npm run cf:migrate        # apply D1 migrations (remote); before the deploy that needs them
 npm run cf:deploy         # build the app and deploy the Worker + assets
 npm run cf:deploy:video   # the same with the container that reads videos (Workers Paid; see below)
+npm run cf:deploy:songs   # the Worker that starts a container for each song (Workers Paid; "Songs without a Mac")
+npm run cf:migrated       # does the live database have every migration? The three deploys ask first, and stop if not
 npm run runner            # process the queue on this machine (Ctrl-C to stop)
 npm run runner -- publish --all   # upload every catalog song in data/songs
 ```
@@ -316,7 +324,9 @@ container is started, and what waits is told so within a day.
 ```
 npm run runner                        # claim → process → repeat; idle polls every 5 s
 npm run runner -- once                # at most one job, then exit with a code ("Songs without a Mac")
-npm run runner -- publish <id>… | --all [--dry]   # --dry: .cache/publish-dry/<id>/{song,track,media}.json, no API calls
+npm run runner -- publish <id>… | --all [--dry] [--force]
+                                      # a song that was built later online is skipped, and said so; --force replaces it
+                                      # --dry: .cache/publish-dry/<id>/{song,track,media}.json, no API calls
 npm run runner -- unpublish <id>
 npm run runner -- status              # the cloud's songs and tracks vs the local catalog and media keys
 ```
@@ -324,6 +334,10 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
 - **Config:** `FRETBOARD_API` (default `https://fretboard.iiviie.dev`) and `FRETBOARD_RUNNER_TOKEN`, from the
   environment or from `.env.runner` at the repo root (KEY=value lines, gitignored); the environment wins.
   Network errors and 5xx are retried with backoff (1, 2, 4, 8 s); a 4xx never is.
+- **While it holds a job** it goes on trying for 8 minutes (a wait of 30 s at most between tries), less than
+  the lease: what it has made was paid for. If the site still can't be reached the job goes back to the queue, or its lease
+  runs out; it is never failed for that. Once the result is online, only `done` is ever said of it.
+- **It checks the site first** (`GET /api/runner/version`) and stops with words on one older than itself.
 - **One supervisor:** the runner imports `server/songs/routes.ts`, which starts the local job supervisor in
   its process (once per process, `globalThis.__fretboardJobPump`). A dev server running in the same checkout
   has its own; both take `.cache/jobs/pump.lock` for each pass and start a job only when none is running, so
@@ -336,11 +350,12 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   at every 2 s, and at least once a minute to renew the lease. When the local job ends: done → publish, then
   `finish(done)` (a request whose notes say "the song keeps what it had" is not published again, unless the
   cloud lacks the song); failed → `finish(failed)`. While it publishes, the view says `running`, "putting the
-  song online". The cloud upload is deleted once the job has ended.
+  song online". The cloud upload is deleted once the queue knows that the job has ended.
 - **What an earlier job left:** before a request is worked on, the song's recipe and report are taken
   from the cloud when they aren't in data/songs, or are older there (by the report's `builtAt`), and
   its recording from R2 when it isn't in .cache/audio with the sha256 the recipe pins (checked against
-  the hash in the media key). A stems job gets its recording the same way. So any machine can do any
+  the hash in the media key). A stems job gets its recording the same way, unless this machine has the song
+  with another recording that its own recipe pins: then the job is refused, in words, and nothing here is replaced. So any machine can do any
   job. A song that is online without its recipe, and isn't here either, isn't changed: the request
   fails and says so (`npm run runner -- publish --all`, once, on the machine that has data/songs,
   puts every recipe online).

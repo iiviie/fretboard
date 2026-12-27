@@ -101,14 +101,16 @@ const api = () => `http://${gateway}:${port(q.server)}`;
 function perfectSplit(): string[] {
   const dir = resolve(songDir, 'parts');
   writeFileSync(join(dir, 'split'), `#!/usr/local/bin/node
-const { cpSync, mkdirSync } = require('node:fs');
+const { cpSync, mkdirSync, statSync } = require('node:fs');
 const { basename, join } = require('node:path');
 const a = process.argv.slice(2);
 const model = a[a.indexOf('-n') + 1];
 const out = join(a[a.indexOf('-o') + 1], model, basename(a.at(-1), '.wav'));
 const names = { mega5: { vocal: 'voice', keys: 'none', rest: 'none' }, kimmega: { vocals: 'voice', piano: 'none', other: 'none' } }[model];
 mkdirSync(out, { recursive: true });
-for (const [to, from] of Object.entries({ drums: 'drums', bass: 'bass', guitar: 'guitar', ...names })) cpSync('/parts/' + from + '.flac', join(out, to + '.flac'));
+// AAC that comes in pieces keeps the 1024 samples its encoder starts with (the input is 32-bit stereo): so must the parts.
+const late = statSync(a.at(-1)).size / 8 - ${Math.round(truth.seconds * 44100)} > 900 ? 'late-' : '';
+for (const [to, from] of Object.entries({ drums: 'drums', bass: 'bass', guitar: 'guitar', ...names })) cpSync('/parts/' + late + from + '.flac', join(out, to + '.flac'));
 `);
   chmodSync(join(dir, 'split'), 0o755);
   return ['-v', `${dir}:/parts:ro`, '-e', 'FRETBOARD_HTDEMUCS_RS=/parts/split'];
