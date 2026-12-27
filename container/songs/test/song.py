@@ -6,6 +6,9 @@ voice-like tone, every sound computed here, with the truth about it beside the f
 
 <out dir>/song.wav    44.1 kHz stereo, 16 bit
 <out dir>/song.json   its chords and bars with their real times, its sheet, and each part's notes
+<out dir>/parts/      with --parts: what was mixed, each part by itself (what a perfect split would give)
+
+--seed, --bpm and --capo make another song of it: other sections, another tempo, another key.
 
 It isn't a metronome: the tempo wanders by about 1.5% and each beat by a few milliseconds, the music
 starts after a gap, and the chords last from half a bar to two bars. So chords spread evenly over
@@ -99,14 +102,30 @@ def voice(midi, dur):
     return y * env
 
 
+def write(path, y):
+    with wave.open(str(path), 'wb') as w:
+        w.setnchannels(2), w.setsampwidth(2), w.setframerate(SR)
+        w.writeframes((np.clip(y, -1, 1) * 32767).astype('<i2').tobytes())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out')
     ap.add_argument('--bars', type=int, default=36)
+    ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--bpm', type=float, default=104.0)
+    ap.add_argument('--capo', type=int, default=2)
+    ap.add_argument('--parts', action='store_true')
     a = ap.parse_args()
-    rng = np.random.default_rng(7)
+    global BPM, CAPO
+    BPM, CAPO = a.bpm, a.capo
+    rng = np.random.default_rng(a.seed)
+    plan = PLAN * 6
+    if a.seed != 7:  # another order of the same sections
+        order = np.random.default_rng(a.seed + 1000)
+        plan = ['Intro'] + [str(x) for x in order.choice(['Verse', 'Chorus', 'Bridge'], 60, p=[0.4, 0.4, 0.2])]
     sections, bars = [], 0
-    for name in PLAN * 4:
+    for name in plan:
         n = sum(b for _, b in SECTIONS[name][0]) // 4
         if bars + n > a.bars:
             break
@@ -192,12 +211,15 @@ def main():
         mix[d1:, c] += 0.10 * mix[:-d1, c]
         mix[d2:, c] += 0.06 * mix[:-d2, c]
     mix += rng.normal(0, 0.0004, mix.shape)
-    mix *= 0.82 / np.abs(mix).max()
+    gain = 0.82 / np.abs(mix).max()
+    mix *= gain
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(out / 'song.wav'), 'wb') as w:
-        w.setnchannels(2), w.setsampwidth(2), w.setframerate(SR)
-        w.writeframes((np.clip(mix, -1, 1) * 32767).astype('<i2').tobytes())
+    write(out / 'song.wav', mix)
+    if a.parts:
+        (out / 'parts').mkdir(exist_ok=True)
+        for k in tracks:
+            write(out / 'parts' / f'{k}.wav', gain * np.stack([tracks[k] * pan[k][c] for c in (0, 1)], 1))
     truth = {
         'artist': ARTIST, 'title': TITLE, 'capo': CAPO, 'seconds': round(L / SR, 3), 'bpm': BPM,
         'chords': chords, 'sheet': sheet, 'bars': [round(beat(k * 4), 4) for k in range(bars)],

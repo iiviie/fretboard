@@ -3,8 +3,8 @@
 # (container/songs/test/prove.ts). Nothing is pushed to a registry and nothing is deployed; there
 # are no secrets here, and no recording but the one the run synthesises.
 #
-# A push to song-box builds and proves. What whole jobs cost on several machine sizes is measured
-# when the commit message has "[cost]", or by hand.
+# A push to song-box builds and proves. What whole jobs cost, with either separator, is measured when
+# the commit message has "[cost]", or by hand; "[score]" runs six other made-up songs through both.
 name: song-box
 
 on:
@@ -25,6 +25,7 @@ on:
       - package-lock.json
       - .dockerignore
       - .github/workflows/song-box.yml
+      - .github/actions/prove/**
 
 permissions:
   contents: read
@@ -34,7 +35,7 @@ env:
 
 # A push stops the proof of the one before it, but never a run that measures: those take an hour.
 concurrency:
-  group: ${{ contains(github.event.head_commit.message, '[cost]') && github.sha || 'song-box' }}
+  group: ${{ (contains(github.event.head_commit.message, '[cost]') || contains(github.event.head_commit.message, '[score]')) && github.sha || 'song-box' }}
   cancel-in-progress: true
 
 jobs:
@@ -96,31 +97,93 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [song, stop]
+        # What, and the song's length in bars: 36 are 88 s, 60 are 143 s, 500 are 19 minutes.
+        include:
+          - { what: song, bars: "36" }
+          - { what: stop, bars: "36" }
+          - { what: killed, bars: "36" }
+          - { what: sources, bars: "60" }
+          - { what: outage, bars: "60" }
+          - { what: long, bars: "500" }
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/prove
-        with: { what: "${{ matrix.what }}", bars: "36", build: "true" }
+        with: { what: "${{ matrix.what }}", bars: "${{ matrix.bars }}", build: "true" }
 
-  cost:
+  # The image with the other separator, for the jobs that compare the two.
+  kimmega:
     needs: build
+    if: inputs.cost || contains(github.event.head_commit.message, '[cost]') || contains(github.event.head_commit.message, '[score]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: container/songs/Dockerfile
+          build-args: SEPARATOR=kimmega
+          tags: fretboard-songs-kimmega
+          load: true
+          provenance: false
+          cache-from: |
+            type=gha,scope=song-box
+            type=gha,scope=song-box-kimmega
+          cache-to: type=gha,scope=song-box-kimmega,mode=max
+      - run: echo "with kimmega, unpacked $(( $(docker image inspect fretboard-songs-kimmega -f '{{.Size}}') / 1000000 )) MB; packed (gzip) $(( $(docker save fretboard-songs-kimmega | gzip -1 | wc -c) / 1000000 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # What whole jobs cost. These runners have two cores of two halves each: two threads get a core
+  # each ("own cores"), or, pinned to the halves of one, share it: the two ends of what a vCPU may be.
+  cost:
+    needs: kimmega
     if: inputs.cost || contains(github.event.head_commit.message, '[cost]')
     runs-on: ubuntu-24.04
     timeout-minutes: 58
     strategy:
       fail-fast: false
       matrix:
-        # The song's length in bars (100 are 236 s), the machine, and the separator's threads. These
-        # runners have two cores of two halves each: two threads get a core each, four share them.
         include:
-          - { name: "4 vCPU 2 threads", bars: 100, args: "--memory=4g --memory-swap=4g", threads: 2 }
-          - { name: "1 vCPU 1 thread", bars: 100, args: "--cpuset-cpus=0 --memory=4g --memory-swap=4g", threads: 1 }
-          - { name: "12 minutes, 4 vCPU 4 threads", bars: 304, args: "--memory=4g --memory-swap=4g", threads: 4 }
+          - name: both, own cores
+            bars: "100"
+            cost: |
+              mega, 2 threads, own cores;--memory=4g --memory-swap=4g
+              kimmega, 2 threads, own cores;--memory=4g --memory-swap=4g;;fretboard-songs-kimmega
+          - name: mega, one core shared
+            bars: "100"
+            cost: mega, 2 threads, one core shared;--cpuset-cpus=0,1 --memory=4g --memory-swap=4g
+          - name: kimmega, one core shared
+            bars: "72"
+            cost: kimmega, 2 threads, one core shared;--cpuset-cpus=0,1 --memory=4g --memory-swap=4g;;fretboard-songs-kimmega
+          # The longest a tab is lined up for (FRETBOARD_TAB_MAX_SEC): the most memory a job needs.
+          - name: 10.8 minutes, 4 threads
+            bars: "278"
+            cost: 10.8 minutes, mega, 4 threads;--memory=4g --memory-swap=4g;FRETBOARD_HTDEMUCS_THREADS=4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prove
+        with: { what: cost, bars: "${{ matrix.bars }}", build: "true", kimmega: "true", cost: "${{ matrix.cost }}" }
+
+  # The same made-up songs through the whole pipeline under both separators, against where their
+  # chords and bars really are.
+  score:
+    needs: kimmega
+    if: contains(github.event.head_commit.message, '[score]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        song: ["--seed 21 --bpm 76 --capo 0", "--seed 22 --bpm 92 --capo 3", "--seed 23 --bpm 118 --capo 1", "--seed 24 --bpm 132 --capo 5", "--seed 25 --bpm 146 --capo 2", "--seed 26 --bpm 84 --capo 4"]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/prove
         with:
-          what: cost
-          bars: "${{ matrix.bars }}"
+          what: score
+          bars: "44"
+          song: "${{ matrix.song }}"
           build: "true"
-          cost: "${{ matrix.name }};${{ matrix.args }};FRETBOARD_HTDEMUCS_THREADS=${{ matrix.threads }}"
+          kimmega: "true"
+          cost: |
+            mega
+            kimmega;;;fretboard-songs-kimmega

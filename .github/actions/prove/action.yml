@@ -1,10 +1,13 @@
 name: prove
 description: Runs container/songs/test/prove.ts on this machine (song-box.yml)
 inputs:
-  what: { description: "formats, song, stop or cost", required: true }
+  what: { description: "what to prove (container/songs/test/prove.ts)", required: true }
   bars: { description: "how long the made-up song is (36 bars are 88 s, 100 are 236 s); 0 for none", required: true }
   build: { description: "load the image from the build's cache first", default: "false" }
-  cost: { description: "machine sizes for cost", default: "" }
+  kimmega: { description: "load the image with the other separator too (fretboard-songs-kimmega)", default: "false" }
+  cost: { description: "machine sizes or settings for cost and score", default: "" }
+  song: { description: "another song (song.py's --seed, --bpm, --capo)", default: "" }
+  small: { description: "megabytes too few for a song", default: "" }
 runs:
   using: composite
   steps:
@@ -19,6 +22,19 @@ runs:
         load: true
         provenance: false
         cache-from: type=gha,scope=song-box
+    # The other separator's image, to run beside it on the same machine.
+    - if: inputs.kimmega == 'true'
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: container/songs/Dockerfile
+        build-args: SEPARATOR=kimmega
+        tags: fretboard-songs-kimmega
+        load: true
+        provenance: false
+        cache-from: |
+          type=gha,scope=song-box
+          type=gha,scope=song-box-kimmega
     - uses: actions/setup-node@v4
       with: { node-version: 26, cache: npm }
     - shell: bash
@@ -26,21 +42,43 @@ runs:
         WHAT: ${{ inputs.what }}
         BARS: ${{ inputs.bars }}
         COST: ${{ inputs.cost }}
+        SONG: ${{ inputs.song }}
+        SMALL_MB: ${{ inputs.small }}
       run: |
         npm ci --no-audit --no-fund --silent
         npx tsc -p container/songs/test
         lscpu | grep -E 'Model name|^CPU\(s\)|Thread|L3' | tee -a "$GITHUB_STEP_SUMMARY"
         cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list /proc/sys/fs/suid_dumpable
         mkdir -p song tls
-        if [ "$BARS" != 0 ]; then python3 -m venv /tmp/py && /tmp/py/bin/pip install -q numpy==2.4.6 && /tmp/py/bin/python container/songs/test/song.py song --bars "$BARS"; fi
-        if [ "$BARS" -gt 130 ]; then
-          chmod 777 song && docker run --rm -v "$PWD/song:/s" --entrypoint ffmpeg fretboard-songs -v error -i /s/song.wav -c:a aac -b:a 256k /s/song.m4a && rm song/song.wav && ls -l song
-        fi
+        # A full ffmpeg to make files with (the image's own is what is being proved).
+        python3 -m venv /tmp/py && /tmp/py/bin/pip install -q numpy==2.4.6 imageio-ffmpeg==0.6.0
+        full=$(/tmp/py/bin/python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')
+        ff() { "$full" -nostdin -v error -y "$@"; }
+        if [ "$BARS" != 0 ]; then /tmp/py/bin/python container/songs/test/song.py song --bars "$BARS" --parts $SONG; fi
+        case "$WHAT" in *sources*|*outage*|*long*)
+          for p in guitar bass drums voice; do ff -i song/parts/$p.wav song/parts/$p.flac; done
+          ff -i song/parts/voice.wav -af volume=0 song/parts/none.flac
+        esac
+        rm -f song/parts/*.wav
+        case "$WHAT" in *sources*)
+          # As sites stream it: YouTube's Opus in WebM and its fragmented m4a, SoundCloud's fMP4 and mp3 lists, a plain list of MPEG-TS.
+          mkdir -p song/stream/hls-ts song/stream/hls-fmp4 song/stream/hls-mp3 && cd song/stream
+          ff -i ../song.wav -c:a libopus -b:a 160k opus.webm
+          ff -i ../song.wav -c:a aac -b:a 160k aac.m4a
+          ff -i aac.m4a -c copy -movflags +frag_keyframe+empty_moov+default_base_moof -frag_duration 5000000 dash.m4a
+          ff -i ../song.wav -c:a libmp3lame -b:a 128k song.mp3
+          ff -i aac.m4a -c copy -f hls -hls_time 10 -hls_list_size 0 -hls_playlist_type vod -hls_segment_filename hls-ts/%03d.ts hls-ts/list.m3u8
+          ff -i aac.m4a -c copy -f hls -hls_time 10 -hls_list_size 0 -hls_playlist_type vod -hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_filename hls-fmp4/%03d.m4s hls-fmp4/list.m3u8
+          ff -i song.mp3 -c copy -f segment -segment_time 10 -segment_list hls-mp3/list.m3u8 -segment_list_type m3u8 hls-mp3/%03d.mp3
+          ls -lR . | head -40; head -8 hls-fmp4/list.m3u8 hls-mp3/list.m3u8
+          cd ../..
+        esac
+        if [ "$BARS" -gt 130 ]; then ff -i song/song.wav -c:a aac -b:a 256k song/song.m4a && rm song/song.wav && ls -l song; fi
         # A certificate for the stand-ins' names, from a maker only this run knows.
         cd tls
         openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=song-box test' -keyout ca.key -out ca.pem 2>/dev/null
         openssl req -newkey rsa:2048 -nodes -subj '/CN=stand-in' -keyout key.pem -out req.pem 2>/dev/null
-        names=DNS:www.ultimate-guitar.com,DNS:tabs.ultimate-guitar.com,DNS:www.songsterr.com,DNS:dqsljvtekg760.cloudfront.net,DNS:musicbrainz.org,DNS:lrclib.net
+        names=DNS:soundcloud.com,DNS:*.soundcloud.com,DNS:*.sndcdn.com,DNS:recordings.example,DNS:www.ultimate-guitar.com,DNS:tabs.ultimate-guitar.com,DNS:www.songsterr.com,DNS:dqsljvtekg760.cloudfront.net,DNS:musicbrainz.org,DNS:lrclib.net
         openssl x509 -req -in req.pem -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile <(echo "subjectAltName=$names") -out cert.pem 2>/dev/null
         chmod 644 ca.pem
         cd ..

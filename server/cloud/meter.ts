@@ -59,7 +59,7 @@ export interface Usage {
   wallSec: number;
   cpuSec: number;
   peakMemoryMb: number;
-  stages: Record<string, { wallSec: number; cpuSec: number }>;
+  stages: Record<string, { wallSec: number; cpuSec: number; peakMemoryMb: number }>;
   /** CPU seconds by program (what ran between two looks and was gone is in `other`). */
   programs: Record<string, number>;
 }
@@ -74,7 +74,7 @@ export class Meter {
   private last = { at: Date.now(), cpu: 0 };
   private cpu0: number | null = null;
   private peak = 0;
-  private stages = new Map<string, { ms: number; ticks: number }>();
+  private stages = new Map<string, { ms: number; ticks: number; mb: number }>();
   private seen = new Map<number, { name: string; ticks: number }>();
 
   /** `stage`: what the job is at now. `onMemory`: told the megabytes held, at every look. */
@@ -104,9 +104,10 @@ export class Meter {
     for (const p of tree) this.seen.set(p.pid, { name: p.name, ticks: p.own });
     // Never backwards: a process's time leaves the sum for a moment between its end and its parent's wait.
     const used = Math.max(this.last.cpu, cpu - this.cpu0);
-    const s = this.stages.get(this.stage()) ?? { ms: 0, ticks: 0 };
+    const s = this.stages.get(this.stage()) ?? { ms: 0, ticks: 0, mb: 0 };
     s.ms += now - this.last.at;
     s.ticks += used - this.last.cpu;
+    s.mb = Math.max(s.mb, mb);
     this.stages.set(this.stage(), s);
     this.last = { at: now, cpu: used };
     this.onMemory(mb);
@@ -125,7 +126,7 @@ export class Meter {
       wallSec: r1((now - this.t0) / 1000),
       cpuSec: r1(total / TICKS),
       peakMemoryMb: Math.round(this.peak),
-      stages: Object.fromEntries([...this.stages].map(([k, v]) => [k, { wallSec: r1(v.ms / 1000), cpuSec: r1(v.ticks / TICKS) }])),
+      stages: Object.fromEntries([...this.stages].map(([k, v]) => [k, { wallSec: r1(v.ms / 1000), cpuSec: r1(v.ticks / TICKS), peakMemoryMb: Math.round(v.mb) }])),
       programs: { ...programs, other: r1(Math.max(0, total - known) / TICKS) },
     };
   }
