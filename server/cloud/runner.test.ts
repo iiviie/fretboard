@@ -159,6 +159,18 @@ describe('a new request with an upload', () => {
   });
 });
 
+describe('a recording too long for the mixer', () => {
+  it('is told so before its split is paid for: the file would be more than one upload takes', async () => {
+    const { client, calls } = fakeClient({ track: async () => ({ id: 'a-b', info: { duration: 18 * 60 }, audioKey: 'audio/a-b.0123456789abcdef.m4a', multiKey: null }) } as unknown as Partial<RunnerClient>);
+    expect(await R.processJob(client, claimed({ kind: 'stems', target: 'a-b', request: null }), quiet)).toBe('failed');
+    expect(calls.map((c) => c.fn)).toEqual(['finish']);
+    expect(calls[0].args[2]).toMatchObject({ state: 'error', error: 'this recording is 18 minutes long · the mixer takes up to 14' });
+    // The split's own weight, as measured: 79.8 MB for 707 s.
+    expect(P.uploadable({ bytes: (79.8 / 707) * P.MIXER_MAX_SEC * 1024 * 1024 })).toBe(true);
+    expect(P.uploadable({ bytes: (79.8 / 707) * 15 * 60 * 1024 * 1024 })).toBe(false);
+  });
+});
+
 describe('a play that asks for a build first', () => {
   it('waits for that local build job, then computes again; never keeps a `preparing` answer', async () => {
     const id = 'chris-isaak-wicked-game';

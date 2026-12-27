@@ -422,7 +422,9 @@ seconds. **So: 4 vCPU, 4 GiB, 8 GB of disk, and 2 threads for the separator.**
   about twice the CPU seconds for the same work, so four threads on four vCPUs cost 1.6 to 1.75 times what two do, and finish
   no sooner. A vCPU that waits costs nothing. (8 vCPU and 4 threads should cost the same and take half the
   time; that is not measured.)
-- **Memory:** a job held 1.5 GB at most with a 4-minute song. 3 GiB would do and saves about 5%.
+- **Memory:** a 4-minute song holds 1.5 GB at most, but lining a tab up takes memory by the square of the
+  length: a song of 11 min 47 s held 3.5 GB. So 4 GiB does songs up to about 12 minutes (a longer one with a tab ends
+  over the memory limit, in plain words); 3 GiB would save 5% and stop at about 10.
 - **Not one vCPU.** The CPU seconds are the same, but the memory is held twice as long: about a cent more a song.
 - **`f32`, and the fast setting.** `int8` takes 50% more CPU than `f32` on Zen 5 and about 10% less on Zen 4, in half the memory.
 
@@ -432,8 +434,8 @@ The processor matters more than any setting, and which one a container gets isn'
 | processor | CPU seconds | time | cost | |
 |---|---|---|---|---|
 | AMD Zen 5 (EPYC 9V45) | 1,200 | 11 min | $0.03 | the split's rate measured, the rest added |
-| Intel Granite Rapids (6975P-C) | 1,400 | 12 min | $0.04 | the same |
-| AMD Zen 4 (EPYC 9V74) | 2,500 | 21 min | $0.064 | a whole job measured (236 s of music) |
+| Intel Granite Rapids (6975P-C) | 1,500 | 13 min | $0.04 | a whole job measured (89 s of music) |
+| AMD Zen 4 (EPYC 9V74) | 2,500 | 21 min | $0.064 | a whole job measured (236 s of music), twice |
 | AMD Zen 3 (EPYC 7763) | 2,900 | 25 min | $0.074 | a whole job measured (236 s of music) |
 | Zen 4, its cores shared with busy neighbours | 4,500 | 37 min | $0.11 | the split's rate measured, the rest added |
 
@@ -450,6 +452,9 @@ All of that is from GitHub's runners; nothing has run on Cloudflare. Its own ser
 That is $5 for the plan plus the songs, less what the plan includes (worth $0.73, and shared with the videos).
 Storage comes on top: a song leaves 25 to 45 MB in R2, so 1,000 songs add about $0.50 a month for as long as they stay.
 A change to a song that is online splits its recording again and costs as much as a new one.
+
+A recording over about 15 minutes makes a mixer file of more than 100 MB, more than one upload may be: the
+song is published without the mixer, and asking for its split is refused before any is made.
 
 **Proving it:** .github/workflows/song-box.yml builds the image on x86 and runs container/songs/test/prove.ts: a
 made-up song, synthesised there with known chord times; this Worker's own code as the queue; stand-ins

@@ -246,9 +246,11 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
   if (trackId) {
     const info: TrackInfo | null = trackInfo(trackId);
     const m = await mediaOf(trackId);
+    const multi = m.multi && uploadable(m.multi) ? m.multi : null;
+    if (m.multi && !multi) notes.push(`the mixer’s split is ${Math.round(m.multi.bytes / 1024 / 1024)} MB, more than the cloud takes; published without it`);
     if (m.audio) media.push(m.audio);
-    if (m.multi) media.push(m.multi);
-    track = { info, audioKey: m.audio?.key ?? null, multiKey: m.multi?.key ?? null };
+    if (multi) media.push(multi);
+    track = { info, audioKey: m.audio?.key ?? null, multiKey: multi?.key ?? null };
   }
   const out: SongPut = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, recipe: song.report ? song.recipe : null, report: song.report };
   const s = stripLocalPaths(out);
@@ -258,6 +260,11 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
   if (/\/Users\/|\/private\/var\//.test(text)) throw new Error(`${id}: a local path is still in what would be uploaded`);
   return { song: s.value, track: t.value, media, notes };
 }
+
+/** What one upload may weigh (worker/runner.ts MEDIA_MAX: Cloudflare's own limit). */
+export const uploadable = (m: { bytes: number }) => m.bytes <= 100 * 1024 * 1024;
+/** A split of a recording longer than this weighs more than that (0.11 MB a second): known before it is made. */
+export const MIXER_MAX_SEC = 14.5 * 60;
 
 /* ---------------- publishing ---------------- */
 

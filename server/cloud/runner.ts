@@ -22,7 +22,7 @@ import { failJob, newJob, type Job } from '../songs/jobs';
 import { judgeProbe, UPLOAD } from '../songs/upload';
 import { RunnerApiError, type ClaimedJob, type JobClaim, type RunnerClient } from './client';
 import { decide, keptOld, localJobId, shouldSend } from './decide';
-import { ensureMixer, kick, localJobs, mediaOf, publish, stripLocalPaths, viewOf, type Log } from './publish';
+import { ensureMixer, kick, localJobs, mediaOf, MIXER_MAX_SEC, publish, stripLocalPaths, viewOf, type Log } from './publish';
 import { bringRecording, bringSong, NO_RECIPE } from './restore';
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
@@ -264,6 +264,8 @@ async function processStems(client: RunnerClient, job: ClaimedJob, log: Log, now
   // The recording the pages play is the one online: that is what gets split, wherever this runs.
   const online = await client.track(id);
   if (!online) return fail('that song has no recording online');
+  const seconds = Number((online.info as { duration?: number } | null)?.duration);
+  if (seconds > MIXER_MAX_SEC) return fail(`this recording is ${Math.round(seconds / 60)} minutes long · the mixer takes up to ${Math.floor(MIXER_MAX_SEC / 60)}`);
   await bringRecording(client, online, log);
   if (!trackInfo(id)) return fail('that recording isn’t on the machine that splits songs');
   now.stage = 'stems';
