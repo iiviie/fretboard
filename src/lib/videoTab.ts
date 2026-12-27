@@ -103,6 +103,12 @@ export function trustWords(tab: Pick<VideoTab, 'expect' | 'fretsWords' | 'frets'
   return ['a draft', tens ? `about ${tens} notes in 10 right` : null, tab.fretsWords.trim().replace(/\.$/, '') || plain[tab.frets]].filter(Boolean).join(' · ');
 }
 
+/** The tuning, when it isn't the usual one: whoever plays along has to know. Null: standard. */
+export function tuningWords(tab: Pick<VideoTab, 'tuning' | 'tuningName'>): string | null {
+  if (tab.tuning.length === STANDARD.length && tab.tuning.every((m, i) => m === STANDARD[i])) return null;
+  return `tuning: ${tab.tuningName === 'standard' ? stringNames(tab.tuning).join(' ') : tab.tuningName}`;
+}
+
 /** The strings' names, low to high, the highest in lower case ("E A D G B e"), as elsewhere in the app. */
 export const stringNames = (tuning: readonly number[]) => tuning.map((m, i) => (i === tuning.length - 1 ? pcName(m, true).toLowerCase() : pcName(m, true)));
 

@@ -4,10 +4,9 @@
  * browser has sent before.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
 import { useMe } from '../lib/session';
-import { choose, clockWords, forgetVideo, jobWords, lengthOf, myVideos, noteEnded, plainName, problemWith, removeVideo, send, setAlone, sizeWords, unchoose, useSending, videoJob, videoType, type MyVideo, type Sending, type VideoJob } from '../lib/videos';
+import { choose, clockWords, jobWords, lengthOf, plainName, problemWith, removeVideo, send, setAlone, sizeWords, unchoose, useJobs, useMyVideos, useSending, videoType, type MyVideo, type Sending, type VideoJob } from '../lib/videos';
 import { Hint, Seg } from './Controls';
 import { useFileDrop } from './fileDrop';
 
@@ -80,7 +79,8 @@ export default function VideoPage() {
           <p className="vid-line">
             {none ? videos.why || 'that’s all for today · more tomorrow' : `up to ${clockWords(videos.maxSec)} long and ${videos.maxMb} MB${videos.left !== null ? ` · ${videos.left} left today` : ''}`}
           </p>
-          <p className="vid-line">you get its tab, moving along under it · our copy is deleted once it’s read</p>
+          <p className="vid-line">you get its tab, moving along under it · our copy of the video is deleted once it’s read</p>
+          <p className="vid-line">the tab stays at its link for six months, for anyone who has it, or till you remove it</p>
         </section>
       )}
       <Mine />
@@ -145,59 +145,49 @@ function Chosen({ it, left, onSend }: { it: Sending; left: number | null; onSend
   );
 }
 
-/** The videos this browser has sent: the ones still being read are asked about, the others just open. */
+/** The videos this browser has sent. (The app bar asks about the ones still being read: VideoNav.) */
 function Mine() {
-  const [list, setList] = useState<MyVideo[]>(myVideos);
-  const [jobs, setJobs] = useState<Record<string, VideoJob>>({});
+  const jobs = useJobs();
   const sending = useSending();
-  // One more once an upload has arrived.
-  useEffect(() => setList(myVideos()), [sending]);
-  const waiting = list.filter((v) => !v.ended).map((v) => v.id);
-  const key = waiting.join();
-  useEffect(() => {
-    if (!key) return;
-    const ask = async (id: string) => {
-      try {
-        const j = await videoJob(id);
-        setJobs((all) => ({ ...all, [id]: j }));
-        if (j.state === 'done' || j.state === 'failed') noteEnded(id, j.state);
-        return `${j.state}${j.position}${j.progress}`;
-      } catch (e) {
-        // Taken off the server: off the list too.
-        if ((e as { status?: number }).status === 404) forgetVideo(id);
-        return 'error';
-      }
-    };
-    return poll(async () => {
-      const answers = await Promise.all(key.split(',').map(ask));
-      setList((old) => {
-        const now = myVideos();
-        return JSON.stringify(now) === JSON.stringify(old) ? old : now;
-      });
-      return { answer: answers.join() };
-    }, 4000);
-  }, [key]);
+  // The one on its way up is above the list, not yet in it.
+  const going = sending?.progress != null ? sending.key : undefined;
+  const list = useMyVideos().filter((v) => !going || v.key !== going);
   if (!list.length) return null;
   return (
     <section className="list vid-mine">
       <h2 className="label">yours</h2>
       {list.map((v) => (
-        <div key={v.id} className="row">
-          <a className="row-main" href={hrefFor.video(v.id)}>
-            <span className="row-title">{plainName(v.name)}</span>
-            <span className="row-sub">{clockWords(v.seconds)}</span>
-          </a>
-          <State v={v} job={jobs[v.id]} />
-          <Remove v={v} onDone={() => setList(myVideos())} />
-        </div>
+        <Row key={v.id} v={v} job={jobs[v.id]} />
       ))}
     </section>
   );
 }
 
+function Row({ v, job }: { v: MyVideo; job?: VideoJob }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="row">
+      <a className="row-main" href={hrefFor.video(v.id)}>
+        <span className="row-title">{plainName(v.name)}</span>
+        <span className="row-sub">{clockWords(v.seconds)}</span>
+      </a>
+      {error ? (
+        <span className="row-note stay" role="alert">
+          {error}
+        </span>
+      ) : (
+        <State v={v} job={job} />
+      )}
+      <Remove v={v} onError={setError} />
+    </div>
+  );
+}
+
+/** Where it is; "ready" lit until its tab has been opened. */
 function State({ v, job }: { v: MyVideo; job?: VideoJob }) {
-  if (v.ended === 'failed') return <span className="row-note">couldn’t be read</span>;
-  if (v.ended || !job) return <span className="row-note" />;
+  if (v.ended === 'done') return <span className={`row-note ${v.seen ? '' : 'new'}`}>ready</span>;
+  if (v.ended) return <span className="row-note">couldn’t be read</span>;
+  if (!job) return <span className="row-note" />;
   return (
     <span className={`row-note ${job.state === 'running' ? 'pulse-soft' : ''}`}>
       {jobWords(job)}
@@ -207,21 +197,22 @@ function State({ v, job }: { v: MyVideo; job?: VideoJob }) {
 }
 
 /** "remove", asking once in place: the tab goes from the server, the video from this browser. */
-function Remove({ v, onDone }: { v: MyVideo; onDone: () => void }) {
+function Remove({ v, onError }: { v: MyVideo; onError: (words: string | null) => void }) {
   const [asking, setAsking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!asking) return;
     const t = setTimeout(() => setAsking(false), 8000);
     return () => clearTimeout(t);
   }, [asking]);
   const go = () => {
+    onError(null);
     if (!asking) return setAsking(true);
-    removeVideo(v.id).then(onDone, (e: Error) => (setError(e.message), setAsking(false)));
+    setAsking(false);
+    removeVideo(v.id).catch((e: Error) => onError(e.message));
   };
   return (
-    <button className={`text-btn vid-remove ${asking ? 'asking' : ''}`} onClick={go} onBlur={() => setAsking(false)} title={error ?? undefined} aria-label={asking ? `Sure: remove ${v.name}` : `Remove ${v.name}`}>
-      {asking ? 'sure?' : error ? 'try again' : 'remove'}
+    <button className={`text-btn vid-remove ${asking ? 'asking' : ''}`} onClick={go} onBlur={() => setAsking(false)} aria-label={asking ? `Sure: remove ${v.name}` : `Remove ${v.name}`}>
+      {asking ? 'sure?' : 'remove'}
     </button>
   );
 }

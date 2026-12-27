@@ -7,6 +7,7 @@ import RequestPage from './components/RequestPage';
 import RetunePage from './components/RetunePage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
+import VideoNav from './components/VideoNav';
 import VideoPage from './components/VideoPage';
 import VideoTabPage from './components/VideoTabPage';
 import { LEARNING } from './data/library';
@@ -103,11 +104,7 @@ export default function App() {
           fretboard
         </a>
         <nav className="top-nav">
-          {me?.videos.on && (
-            <a className={`link nav-video ${route.name === 'video' ? 'on' : ''}`} href={hrefFor.video()} aria-current={route.name === 'video' ? 'page' : undefined}>
-              video
-            </a>
-          )}
+          {me?.videos.on && <VideoNav route={route} />}
           <a className={`link ${route.name === 'retune' ? 'on' : ''}`} href={hrefFor.retune()} aria-current={route.name === 'retune' ? 'page' : undefined}>
             retune
           </a>

@@ -77,6 +77,23 @@ export interface Deck {
   dispose(): void;
 }
 
+/**
+ * When a loop turns back: as play runs over its end. A jump past the end (the timeline, the tape, a
+ * step) plays on from there, as on the songs' pages, until it comes round to the loop again.
+ */
+export class LoopTurn {
+  private past = false;
+  /** Went to `t` by hand. */
+  jumped(t: number, end: number) {
+    this.past = t >= end;
+  }
+  /** Every frame while it plays: is it time to go back? */
+  over(t: number, end: number): boolean {
+    if (t < end) this.past = false;
+    return t >= end && !this.past;
+  }
+}
+
 /** Chrome and Safari tell when each picture is shown, and which one it is. */
 type FrameMeta = { mediaTime: number; expectedDisplayTime: number };
 type Film = HTMLVideoElement & {

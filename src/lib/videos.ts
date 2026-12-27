@@ -4,6 +4,7 @@
  * and the list of the videos this browser has sent.
  */
 import { useSyncExternalStore } from 'react';
+import { poll, QUEUED_WAIT } from './poll';
 import { apiFetch, needHuman, refreshMe, wantsHuman, type VideosHere } from './session';
 import { load, save } from './storage';
 import { dropFile, keepFile } from './videoFiles';
@@ -52,7 +53,9 @@ export const clockWords = (s: number) => `${Math.floor(Math.round(s) / 60)}:${St
 /** "my riff.final.MOV" → "my riff.final". */
 export const plainName = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, '') || name;
 
-const mb = (bytes: number) => Math.max(1, Math.round(bytes / 1e6));
+/** As the server counts them (1024 x 1024). */
+const MB = 1024 * 1024;
+const mb = (bytes: number) => Math.max(1, Math.round(bytes / MB));
 
 /** Where a video is, in a few words. */
 export function jobWords(j: Pick<VideoJob, 'state' | 'position' | 'text' | 'error'>): string {
@@ -66,7 +69,8 @@ export function jobWords(j: Pick<VideoJob, 'state' | 'position' | 'text' | 'erro
 export function problemWith(file: Pick<File, 'size'>, seconds: number, here: Pick<VideosHere, 'maxMb' | 'maxSec'>): string | null {
   if (seconds < 3) return 'it’s under 3 seconds long';
   if (seconds > here.maxSec + 0.5) return `it’s ${clockWords(seconds)} long · up to ${clockWords(here.maxSec)} for now, so trim it first`;
-  if (file.size > here.maxMb * 1e6) return `it’s ${mb(file.size)} MB · up to ${here.maxMb} MB, so a smaller copy (720p is plenty)`;
+  // Rounded up: "95 MB · up to 95 MB" would make no sense.
+  if (file.size > here.maxMb * MB) return `it’s ${Math.ceil(file.size / MB)} MB · up to ${here.maxMb} MB, so a smaller copy (720p is plenty)`;
   return null;
 }
 
@@ -82,6 +86,8 @@ export function videoType(file: Pick<File, 'name' | 'type'>): string | null {
 
 /* ---------------- the file, before it's sent ---------------- */
 
+const UNPLAYABLE = 'this browser can’t play it · it may be damaged, or in a format only some browsers know (HEVC) · an H.264 mp4 works everywhere';
+
 /** A video's length, read by this browser (nothing is sent). */
 export function lengthOf(file: Blob): Promise<number> {
   return new Promise<number>((ok, fail) => {
@@ -95,7 +101,7 @@ export function lengthOf(file: Blob): Promise<number> {
       URL.revokeObjectURL(url);
       f();
     };
-    const no = () => end(() => fail(new Error('this browser can’t play it · an mp4 or mov works')));
+    const no = () => end(() => fail(new Error(UNPLAYABLE)));
     const timer = setTimeout(no, 20_000);
     const known = () => {
       const seconds = v.duration;
@@ -117,6 +123,15 @@ export function lengthOf(file: Blob): Promise<number> {
   });
 }
 
+/* ---------------- what the pages follow ---------------- */
+
+const subs = new Set<() => void>();
+const changed = () => subs.forEach((f) => f());
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+
 /* ---------------- my videos ---------------- */
 
 export interface MyVideo {
@@ -124,25 +139,55 @@ export interface MyVideo {
   name: string;
   seconds: number;
   at: number;
+  /** What it was sent with: whoever has it may remove the tab, for as long as the tab is there. */
+  key?: string;
   /** How it ended, once it has: no need to ask again. */
   ended?: 'done' | 'failed';
+  /** Its tab has been opened. */
+  seen?: true;
 }
 const KEEP_MINE = 30;
 
 export const myVideos = (): MyVideo[] => load<MyVideo[]>('videos', []).filter((v) => typeof v?.id === 'string' && JOB_ID.test(v.id));
 
-export function rememberVideo(v: MyVideo) {
-  save('videos', [v, ...myVideos().filter((x) => x.id !== v.id)].slice(0, KEEP_MINE));
+function saveMine(list: MyVideo[]) {
+  save('videos', list.slice(0, KEEP_MINE));
+  changed();
 }
 
+export const rememberVideo = (v: MyVideo) => saveMine([v, ...myVideos().filter((x) => x.id !== v.id)]);
+
+const note = (id: string, more: Partial<MyVideo>) => saveMine(myVideos().map((v) => (v.id === id ? { ...v, ...more } : v)));
 /** How one of mine ended (nothing for someone else's). */
-export function noteEnded(id: string, ended: 'done' | 'failed') {
-  save('videos', myVideos().map((v) => (v.id === id ? { ...v, ended } : v)));
-}
+export const noteEnded = (id: string, ended: 'done' | 'failed') => note(id, { ended });
+/** One of mine is on screen, with its tab. */
+export const noteSeen = (id: string) => note(id, { ended: 'done', seen: true });
 
 export function forgetVideo(id: string) {
-  save('videos', myVideos().filter((v) => v.id !== id));
+  saveMine(myVideos().filter((v) => v.id !== id));
   void dropFile(id);
+}
+
+/** The list as it stands, the same array until something in it changes. */
+const mine = (() => {
+  let list: MyVideo[] = [];
+  return () => {
+    const now = myVideos();
+    return JSON.stringify(now) === JSON.stringify(list) ? list : (list = now);
+  };
+})();
+export const useMyVideos = () => useSyncExternalStore(subscribe, mine, mine);
+
+/* ---------------- a video's key ---------------- */
+
+const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+export const newKey = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+
+/** The id a video sent with this key has (docs/video-tabs.md); null on a page without https, which can't work it out. */
+export async function idOfKey(key: string): Promise<string | null> {
+  if (!globalThis.crypto?.subtle) return null;
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))).slice(0, 32);
 }
 
 /* ---------------- the server ---------------- */
@@ -157,21 +202,56 @@ export async function videoJob(id: string): Promise<VideoJob> {
   return readJob(body);
 }
 
-/** Take the tab off the server, and off this browser's list. */
-export async function removeVideo(id: string): Promise<void> {
-  const r = await apiFetch(`/api/videos/${id}`, { method: 'DELETE' });
-  // Gone already, or asked for from another browser: then it only leaves the list here.
-  if (!r.ok && r.status !== 404 && r.status !== 403) throw new Error((await r.json().catch(() => null))?.error || `the server answered ${r.status}`);
+/** Take the tab off the server, and off this browser's list; it stays in the list while the server still has it. */
+export async function removeVideo(id: string, key = myVideos().find((v) => v.id === id)?.key): Promise<void> {
+  const r = await apiFetch(`/api/videos/${id}`, { method: 'DELETE', ...(key ? { headers: { 'X-Video-Key': key } } : {}) });
+  if (!r.ok && r.status !== 404) throw failure((await r.json().catch(() => null))?.error || `the server answered ${r.status}`, r.status);
   forgetVideo(id);
 }
 
-/** The file on its way: XMLHttpRequest, for its upload progress. */
-function post(file: File, seconds: number, alone: boolean, progress: (f: number) => void, x: XMLHttpRequest): Promise<VideoJob> {
+let jobs: Readonly<Record<string, VideoJob>> = {};
+const known = () => jobs;
+/** How far each of my videos was when last asked about. */
+export const useJobs = () => useSyncExternalStore(subscribe, known, known);
+
+/** Asks how far these videos of mine are, until each has ended. Returns how to stop. */
+export function watchVideos(ids: readonly string[], every: number): () => void {
+  const ask = async (id: string) => {
+    try {
+      const j = await videoJob(id);
+      jobs = { ...jobs, [id]: j };
+      if (j.state === 'done' || j.state === 'failed') noteEnded(id, j.state);
+      else changed();
+      return j;
+    } catch (e) {
+      // Taken off the server: off the list too.
+      if ((e as Failed).status === 404) forgetVideo(id);
+      return null;
+    }
+  };
+  return poll(async () => {
+    const all = await Promise.all(ids.map(ask));
+    const inLine = all.every((j) => j?.state === 'queued' && j.position > 0);
+    return { answer: all.map((j) => (j ? `${j.state}${j.position}${j.progress}` : 'error')).join(), atLeast: inLine ? QUEUED_WAIT : 0 };
+  }, every);
+}
+
+interface Going {
+  file: File;
+  seconds: number;
+  alone: boolean;
+  key: string;
+}
+
+/** The file on its way: XMLHttpRequest, for its upload progress. `gone`: its last byte has left; the answer is still to come. */
+function post(it: Going, x: XMLHttpRequest, progress: (f: number) => void, gone: () => void): Promise<VideoJob> {
   return new Promise<{ status: number; body: any }>((ok, fail) => {
-    const q = new URLSearchParams({ name: file.name.slice(0, 200), seconds: seconds.toFixed(2), alone: alone ? '1' : '0' });
+    const q = new URLSearchParams({ name: it.file.name.slice(0, 200), seconds: it.seconds.toFixed(2), alone: it.alone ? '1' : '0' });
     x.open('POST', `/api/videos?${q}`);
-    x.setRequestHeader('Content-Type', videoType(file) ?? 'video/mp4');
+    x.setRequestHeader('Content-Type', videoType(it.file) ?? 'video/mp4');
+    x.setRequestHeader('X-Video-Key', it.key);
     x.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total);
+    x.upload.onload = gone;
     x.onload = () => {
       let body: any = null;
       try {
@@ -183,14 +263,14 @@ function post(file: File, seconds: number, alone: boolean, progress: (f: number)
     };
     x.onerror = () => fail(failure('the upload was cut off'));
     x.onabort = () => fail(failure('stopped'));
-    x.send(file);
+    x.send(it.file);
   }).then(async ({ status, body }) => {
     if (status >= 200 && status < 300) return readJob(body);
     // The human check lapsed: pass it again, then send the file again.
     if (await wantsHuman(new Response(JSON.stringify(body), { status }))) {
       progress(0);
       await needHuman();
-      return post(file, seconds, alone, progress, x);
+      return post(it, x, progress, gone);
     }
     throw failure(body?.error || (status === 413 ? 'the video is too big' : `the server answered ${status}`), status);
   });
@@ -205,18 +285,15 @@ export interface Sending {
   /** 0..1; null before it's sent, or once it has stopped. */
   progress: number | null;
   error?: string;
+  /** Its key, while it's on its way or after the line broke (it may have arrived all the same). */
+  key?: string;
 }
 
 let now: Sending | null = null;
 let request: XMLHttpRequest | null = null;
-const subs = new Set<() => void>();
 const set = (s: Sending | null) => {
   now = s;
-  subs.forEach((f) => f());
-};
-const subscribe = (f: () => void) => {
-  subs.add(f);
-  return () => void subs.delete(f);
+  changed();
 };
 const current = () => now;
 
@@ -233,36 +310,96 @@ export function setAlone(alone: boolean) {
   save('videoAlone', alone);
   if (now) set({ ...now, alone });
 }
+
+/** In the list and in this browser's store, under its id. */
+function keep(id: string, it: Going, key?: string): Promise<void> {
+  rememberVideo({ id, name: it.file.name, seconds: it.seconds, at: Date.now(), ...(key ? { key } : {}) });
+  return keepFile(id, it.file);
+}
+
+/** Another one, or none: one on its way is stopped. */
 export function unchoose() {
-  request?.abort();
+  const it = now;
+  const x = request;
   request = null;
   set(null);
+  x?.abort();
+  if (it?.key) void takeBack({ ...it, key: it.key });
+}
+
+/** Stopped, but its last byte may have arrived: the server is told too, or it would be read with nobody knowing its link. */
+async function takeBack(it: Going) {
+  const id = await idOfKey(it.key);
+  if (id) {
+    forgetVideo(id);
+    // Couldn't be told: then it's in the list, where it can be removed.
+    await removeVideo(id, it.key).catch(() => keep(id, it, it.key));
+  }
+  void refreshMe();
 }
 
 const stay = (e: BeforeUnloadEvent) => e.preventDefault();
 
 /** Sends the chosen video. Answers its job, or null when it couldn't be sent (`error` says why) or was stopped. */
 export async function send(): Promise<VideoJob | null> {
-  const it = now;
-  if (!it || it.progress !== null) return null;
+  const chosen = now;
+  if (!chosen || chosen.progress !== null) return null;
   const x = (request = new XMLHttpRequest());
-  set({ ...it, progress: 0, error: undefined });
+  const going = () => request === x && !!now;
+  const it: Going = { ...chosen, key: chosen.key ?? newKey() };
+  set({ ...chosen, key: it.key, progress: 0, error: undefined });
   // Closing the tab would lose the upload: the browser asks first.
   addEventListener('beforeunload', stay);
+  let id: string | null = null;
   try {
-    const job = await post(it.file, it.seconds, it.alone, (f) => request === x && now && set({ ...now, progress: f }), x);
-    rememberVideo({ id: job.id, name: it.file.name, seconds: it.seconds, at: Date.now() });
-    await keepFile(job.id, it.file);
-    if (request === x) set(null);
+    id = await idOfKey(it.key);
+    const there = () => (id ? videoJob(id).catch(() => null) : null);
+    // The line broke last time: what was sent then may have arrived.
+    let job = chosen.key ? await there() : null;
+    let kept: Promise<void> | null = null;
+    if (!job) {
+      if (!going()) return null;
+      const progress = (f: number) => going() && set({ ...now!, progress: f });
+      // From its last byte on it's in the list: the page may close before the answer comes.
+      const gone = () => void (id && going() && (kept = keep(id, it, it.key)));
+      job = await post(it, x, progress, gone).catch(async (e: Failed) => {
+        const landed = e.status === undefined && kept && going() ? await there() : null;
+        if (landed) return landed;
+        throw e;
+      });
+    }
+    if (!going()) return null;
+    if (job.id !== id) {
+      // A server that gives ids of its own; or this browser couldn't work the id out, and learns it now.
+      if (id) forgetVideo(id);
+      kept = keep(job.id, it, id ? undefined : it.key);
+    }
+    await (kept ?? keep(job.id, it, it.key));
+    if (!going()) return null;
+    set(null);
     // One fewer left today.
     void refreshMe();
     return job;
   } catch (e) {
-    if (request === x && now) set({ ...now, progress: null, error: (e as Error).message });
-    if ((e as Failed).status === 429) void refreshMe();
+    const { message, status } = e as Failed;
+    // The server said no: there's nothing of it there, and the next try is a new one.
+    if (status !== undefined && id) forgetVideo(id);
+    if (going()) set({ ...now!, progress: null, error: message, key: status === undefined ? it.key : undefined });
+    if (status === 429) void refreshMe();
     return null;
   } finally {
     if (request === x) request = null;
     removeEventListener('beforeunload', stay);
   }
+}
+
+/* ---------------- in the app bar ---------------- */
+
+/** What stands beside "video" on the app's other pages: how far one has gone up, that it stopped, or that a tab is ready and not yet opened (`id`: which). */
+export function videoNews(s: Pick<Sending, 'progress' | 'error'> | null, list: readonly MyVideo[]): { word: string; id?: string } | null {
+  if (s && s.progress !== null) return { word: `${Math.floor(s.progress * 100)}%` };
+  if (s?.error) return { word: 'stopped' };
+  const ready = list.filter((v) => v.ended === 'done' && !v.seen);
+  if (!ready.length) return null;
+  return ready.length > 1 ? { word: `${ready.length} ready` } : { word: 'ready', id: ready[0].id };
 }

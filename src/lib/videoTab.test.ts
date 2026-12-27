@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { madeUpVideoTab } from './fixtures/madeUpVideoTab';
-import { bendWord, links, paceOf, readTab, strikeAt, strikes, stringNames, tabJson, tabMidi, tabText, trustWords, type VideoNote, type VideoTab } from './videoTab';
+import { bendWord, links, paceOf, readTab, strikeAt, strikes, stringNames, tabJson, tabMidi, tabText, trustWords, tuningWords, type VideoNote, type VideoTab } from './videoTab';
 
 const note = (t: number, string: number, fret: number, more: Partial<VideoNote> = {}): VideoNote => ({ t, off: t + 0.2, string, fret, midi: [40, 45, 50, 55, 59, 64][string] + fret, how: 'pick', g: 0, ...more });
 const tabOf = (notes: VideoNote[], more: Partial<VideoTab> = {}): VideoTab => ({ ...madeUpVideoTab(4), notes, ...more });
@@ -30,6 +30,13 @@ describe('the quiet line', () => {
     expect(trustWords({ expect: 0.86, fretsWords: 'the frets are a guess.', frets: 'sound' })).toBe('a draft · about 9 notes in 10 right · the frets are a guess');
     expect(trustWords({ expect: null, fretsWords: '', frets: 'unsure' })).toBe('a draft · the hand may be a few frets off');
     expect(trustWords({ expect: 0.99, fretsWords: 'x', frets: 'sure' })).toContain('9 notes in 10');
+  });
+  it('names a tuning that isn’t the usual one, by its notes when it has no name', () => {
+    const standard = [40, 45, 50, 55, 59, 64];
+    const dropD = [38, 45, 50, 55, 59, 64];
+    expect(tuningWords({ tuning: standard, tuningName: 'standard' })).toBeNull();
+    expect(tuningWords({ tuning: dropD, tuningName: 'drop D' })).toBe('tuning: drop D');
+    expect(tuningWords({ tuning: dropD, tuningName: 'standard' })).toBe('tuning: D A D G B e');
   });
 });
 

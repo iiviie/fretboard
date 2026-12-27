@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hrefFor, parseRoute } from './routes';
 import { parseMe } from './session';
-import { SteadyClock } from './videoDeck';
+import { LoopTurn, SteadyClock } from './videoDeck';
 import { toDrop } from './videoFiles';
-import { clockWords, forgetVideo, jobWords, myVideos, noteEnded, plainName, problemWith, rememberVideo, removeVideo, sizeWords, videoJob, videoType } from './videos';
+import { clockWords, forgetVideo, idOfKey, jobWords, myVideos, newKey, noteEnded, noteSeen, plainName, problemWith, rememberVideo, removeVideo, sizeWords, videoJob, videoNews, videoType, type MyVideo } from './videos';
 
 const ID = 'ab12'.repeat(8);
 const here = { maxMb: 95, maxSec: 180 };
@@ -28,7 +28,11 @@ describe('what may be sent', () => {
     expect(problemWith({ size: 12e6 }, 180.3, here)).toBeNull();
     expect(problemWith({ size: 12e6 }, 1, here)).toMatch(/under 3 seconds/);
     expect(problemWith({ size: 12e6 }, 252, here)).toMatch(/4:12 long · up to 3:00/);
-    expect(problemWith({ size: 210e6 }, 60, here)).toMatch(/210 MB · up to 95 MB/);
+    expect(problemWith({ size: 210e6 }, 60, here)).toMatch(/201 MB · up to 95 MB/);
+  });
+  it('takes what the server takes (95 x 1024 x 1024), and never says “95 MB · up to 95 MB”', () => {
+    expect(problemWith({ size: 95 * 1024 * 1024 }, 60, here)).toBeNull();
+    expect(problemWith({ size: 95 * 1024 * 1024 + 1 }, 60, here)).toMatch(/^it’s 96 MB · up to 95 MB/);
   });
   it('knows a video by its type, or by its name when the browser gives none', () => {
     expect(videoType({ name: 'a.mov', type: 'video/quicktime' })).toBe('video/quicktime');
@@ -68,15 +72,17 @@ describe('which kept files go', () => {
 describe('the videos of this browser, and the server', () => {
   const answers: [status: number, body: unknown][] = [];
   const asked: string[] = [];
+  const keys: (string | null)[] = [];
   beforeEach(() => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       asked.push(`${init?.method ?? 'GET'} ${url}`);
+      keys.push(new Headers(init?.headers).get('x-video-key'));
       const [status, body] = answers.shift()!;
       return new Response(JSON.stringify(body), { status });
     });
-    asked.length = answers.length = 0;
+    asked.length = answers.length = keys.length = 0;
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -106,6 +112,66 @@ describe('the videos of this browser, and the server', () => {
     await removeVideo(ID);
     expect(myVideos()).toEqual([]);
     expect(asked).toEqual([`DELETE /api/videos/${ID}`, `DELETE /api/videos/${ID}`]);
+  });
+  it('a no from the server is said, and the video stays in the list: its tab is still there', async () => {
+    rememberVideo({ id: ID, name: 'a.mp4', seconds: 10, at: 1 });
+    answers.push([403, { error: 'only the one who sent it can remove it' }]);
+    await expect(removeVideo(ID)).rejects.toMatchObject({ message: 'only the one who sent it can remove it', status: 403 });
+    expect(myVideos().map((v) => v.id)).toEqual([ID]);
+  });
+  it('shows the key it was sent with, however long ago', async () => {
+    const key = newKey();
+    rememberVideo({ id: ID, name: 'a.mp4', seconds: 10, at: 1, key });
+    noteSeen(ID);
+    answers.push([200, { ok: true }]);
+    await removeVideo(ID);
+    expect(keys).toEqual([key]);
+    expect(myVideos()).toEqual([]);
+  });
+});
+
+describe('a video’s key', () => {
+  it('is new for every video, and gives its id as the Worker works it out', async () => {
+    expect(newKey()).toMatch(/^[0-9a-f]{64}$/);
+    expect(newKey()).not.toBe(newKey());
+    // printf '%064d' 0 | shasum -a 256
+    expect(await idOfKey('0'.repeat(64))).toBe('60e05bd1b195af2f94112fa7197a5c88');
+  });
+});
+
+describe('the app bar', () => {
+  const v = (over: Partial<MyVideo> = {}): MyVideo => ({ id: ID, name: 'a.mp4', seconds: 10, at: 1, ...over });
+  it('says how far one has gone up, that it stopped, or that a tab is ready until it has been opened', () => {
+    expect(videoNews(null, [])).toBeNull();
+    expect(videoNews({ progress: 0.429 }, [v({ ended: 'done' })])).toEqual({ word: '42%' });
+    expect(videoNews({ progress: null, error: 'the upload was cut off' }, [])).toEqual({ word: 'stopped' });
+    expect(videoNews({ progress: null }, [])).toBeNull();
+    expect(videoNews(null, [v(), v({ ended: 'failed' })])).toBeNull();
+    expect(videoNews(null, [v({ ended: 'done' })])).toEqual({ word: 'ready', id: ID });
+    expect(videoNews(null, [v({ ended: 'done' }), v({ ended: 'done' }), v({ ended: 'done', seen: true })])).toEqual({ word: '2 ready' });
+    expect(videoNews(null, [v({ ended: 'done', seen: true })])).toBeNull();
+  });
+});
+
+describe('a loop', () => {
+  const end = 13.6;
+  it('turns back when play runs over its end, however late the frame', () => {
+    const turn = new LoopTurn();
+    expect([12, 13.59, 13.61].map((t) => turn.over(t, end))).toEqual([false, false, true]);
+    turn.jumped(11.4, end);
+    expect([11.5, 15].map((t) => turn.over(t, end))).toEqual([false, true]);
+  });
+  it('lets a jump past it play on, until it comes round again', () => {
+    const turn = new LoopTurn();
+    turn.jumped(33.6, end);
+    expect([33.6, 34, 40].map((t) => turn.over(t, end))).toEqual([false, false, false]);
+    turn.jumped(13, end);
+    expect([13.1, 13.7].map((t) => turn.over(t, end))).toEqual([false, true]);
+  });
+  it('turns back when its end is pulled to before the playhead', () => {
+    const turn = new LoopTurn();
+    expect(turn.over(13, end)).toBe(false);
+    expect(turn.over(13.02, 12.5)).toBe(true);
   });
 });
 

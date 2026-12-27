@@ -9,10 +9,10 @@ import { saveFile } from '../lib/mixdown';
 import { poll, QUEUED_WAIT } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
 import { saveSongPrefs, songPrefs } from '../lib/storage';
-import { FilmDeck, SynthDeck, TabSynth, type Deck } from '../lib/videoDeck';
+import { FilmDeck, LoopTurn, SynthDeck, TabSynth, type Deck } from '../lib/videoDeck';
 import { keepFile, keptFile } from '../lib/videoFiles';
-import { strikeAt, strikes, tabJson, tabMidi, tabText, trustWords, type Strike, type VideoTab } from '../lib/videoTab';
-import { choose, clockWords, jobWords, lengthOf, noteEnded, plainName, videoJob, videoType, type VideoJob } from '../lib/videos';
+import { strikeAt, strikes, tabJson, tabMidi, tabText, trustWords, tuningWords, type Strike, type VideoTab } from '../lib/videoTab';
+import { choose, clockWords, forgetVideo, jobWords, lengthOf, noteEnded, noteSeen, plainName, videoJob, videoType, type VideoJob } from '../lib/videos';
 import { Hint, Seg } from './Controls';
 import { useFileDrop } from './fileDrop';
 import { typing } from './layout';
@@ -39,12 +39,14 @@ function useVideoJob(id: string) {
             if (stop) return null;
             setJob(j);
             setError(null);
-            if (j.state === 'done' || j.state === 'failed') return noteEnded(id, j.state), null;
+            if (j.state === 'done') return noteSeen(id), null;
+            if (j.state === 'failed') return noteEnded(id, 'failed'), null;
             return { answer: JSON.stringify(j), atLeast: j.state === 'queued' && j.position > 0 ? QUEUED_WAIT : 0 };
           },
           (e: Error & { status?: number }) => {
             if (stop) return null;
             const gone = e.status === 404;
+            if (gone) forgetVideo(id);
             setError({ text: e.message, gone });
             // A lost connection comes back; a tab that's gone doesn't.
             return gone ? null : { answer: 'error', atLeast: 6000 };
@@ -88,7 +90,8 @@ interface Prefs {
 export default function VideoTabPage({ id }: { id: string }) {
   const { job, error } = useVideoJob(id);
   const { file, url, setFile } = useKeptVideo(id);
-  const tab = job?.tab ?? null;
+  // A tab without a note is no tab: the page says so in its place.
+  const tab = job?.tab?.notes.length ? job.tab : null;
   const title = plainName(job?.name ?? '');
   const [prefs, setPrefs] = useState<Prefs>(() => songPrefs<Prefs>(`video-${id}`, { rate: 1, loop: null, ratio: 16 / 9 }));
   const prefer = (p: Partial<Prefs>) =>
@@ -146,18 +149,23 @@ export default function VideoTabPage({ id }: { id: string }) {
     const n = String(strikeAt(list, t) + 1);
     if (count.current && count.current.textContent !== n) count.current.textContent = n;
   };
+  const turn = useRef(new LoopTurn());
+  // Paused, nothing is drawn frame by frame: the clock and the timeline move with a render.
+  const [, setStill] = useState(0);
   const go = (t: number) => {
     const to = Math.min(seconds, Math.max(0, t));
     deck.current?.seek(to);
     synth.current?.start(to);
+    turn.current.jumped(to, loop?.to ?? Infinity);
     show(to);
+    if (!deck.current?.playing) setStill(to);
   };
   const frame = useRef<(now: number) => void>(() => {});
   frame.current = (now) => {
     const d = deck.current;
     if (!d) return;
     const t = d.time(now);
-    if (loop && loop.to !== null && d.playing && t >= loop.to) return go(loop.from);
+    if (loop && loop.to !== null && d.playing && turn.current.over(t, loop.to)) return go(loop.from);
     if (!film && d.playing && t >= seconds - 0.01) return stop();
     if (d.playing) synth.current?.pump(t - d.lead * rate, rate);
     show(t);
@@ -195,7 +203,7 @@ export default function VideoTabPage({ id }: { id: string }) {
   };
   const ended = () => {
     // A loop up to the very end goes round too.
-    if (loop && loop.to !== null) {
+    if (loop && loop.to !== null && turn.current.over(Infinity, loop.to)) {
       go(loop.from);
       deck.current?.play();
     } else paused();
@@ -300,7 +308,7 @@ export default function VideoTabPage({ id }: { id: string }) {
   if (error?.gone)
     return (
       <div className="page vid">
-        <p className="note">this tab isn’t here any more</p>
+        <p className="note">{error.text}</p>
         <p>
           <a className="link" href={hrefFor.video()}>
             ← videos
@@ -309,9 +317,10 @@ export default function VideoTabPage({ id }: { id: string }) {
       </div>
     );
 
-  const loopWords = !loop ? 'loop' : `loop ${tenths(loop.from)}${loop.to === null ? ' – here' : `–${tenths(loop.to)}`}`;
+  const loopWords = loop && `${tenths(loop.from)}${loop.to === null ? ' – here' : `–${tenths(loop.to)}`}`;
+  const look = [!tab && 'waiting', !film && 'no-film', film && prefs.ratio < 1.2 && 'tall', loop && 'looping'].filter(Boolean).join(' ');
   return (
-    <div className={`page vid playing ${tab ? '' : 'waiting'} ${film ? '' : 'no-film'}`} ref={root} style={{ '--ratio': prefs.ratio } as React.CSSProperties}>
+    <div className={`page vid playing ${look}`} ref={root} style={{ '--ratio': prefs.ratio } as React.CSSProperties}>
       <div className="vt-top">
         <a className="link vt-back" href={hrefFor.video()} aria-label="Your videos">
           ←
@@ -347,7 +356,7 @@ export default function VideoTabPage({ id }: { id: string }) {
       ) : (
         needsFile &&
         job &&
-        job.state !== 'failed' && (
+        (tab || (job.state !== 'failed' && job.state !== 'done')) && (
           <div className="vt-ask">
             <input
               ref={input}
@@ -379,7 +388,7 @@ export default function VideoTabPage({ id }: { id: string }) {
       {tab ? (
         <>
           <div className="vt-say">
-            <Trust text={trustWords(tab)} />
+            <Trust tuning={tuningWords(tab)} text={trustWords(tab)} />
             {tab.guitars.length > 1 && <Seg label="Guitar" options={tab.guitars.map((_, i) => i)} value={guitar} onChange={setGuitar} render={(i) => tab.guitars[i] || `guitar ${i + 1}`} />}
           </div>
           <VideoTape ref={tape} list={list} tuning={tab.tuning} beats={tab.beats} seconds={seconds} loop={loop} onLoop={(l) => prefer({ loop: l })} onSeek={(t) => go(t)} onGrab={grab} onDrop={drop} />
@@ -413,7 +422,7 @@ export default function VideoTabPage({ id }: { id: string }) {
                   <Seg label="Hear" options={['video', 'synth'] as const} value={hear} onChange={setHear} />
                 </span>
               )}
-              <span className="vt-pick">
+              <span className="vt-pick vt-speed">
                 <span className="vt-word">speed</span>
                 <Seg label="Speed" options={RATES} value={rate as (typeof RATES)[number]} onChange={setRate} />
               </span>
@@ -422,7 +431,8 @@ export default function VideoTabPage({ id }: { id: string }) {
                 text={<>Press where the loop begins, and again where it ends (or L). Its two ends can be dragged on the tab. Once more takes it off.</>}
                 side="top"
               >
-                <button className={`text-btn vt-loop-btn ${loop ? 'on' : ''}`} onClick={markLoop} aria-pressed={!!loop}>
+                <button className={`text-btn vt-loop-btn ${loop ? 'on' : ''}`} onClick={markLoop} aria-pressed={!!loop} aria-label={loopWords ? `loop ${loopWords}` : 'loop'}>
+                  <span className="vt-loop-word">loop</span>
                   {loopWords}
                 </button>
               </Hint>
@@ -430,7 +440,7 @@ export default function VideoTabPage({ id }: { id: string }) {
           }
         >
           {tab && (
-            <span className="vt-count">
+            <span className="vt-count" style={{ '--digits': String(list.length).length } as React.CSSProperties}>
               note <span ref={count}>0</span>
               <span className="vt-of"> / {list.length}</span>
             </span>
@@ -441,12 +451,22 @@ export default function VideoTabPage({ id }: { id: string }) {
   );
 }
 
-/** "a draft · …": three lines at most until it’s pressed. */
-function Trust({ text }: { text: string }) {
+/** "tuning: drop D · a draft · …": two or three lines, and all of it over the tab once it’s pressed. */
+function Trust({ tuning, text }: { tuning: string | null; text: string }) {
   const [open, setOpen] = useState(false);
-  return (
-    <p className={`vt-trust ${open ? 'open' : ''}`} onClick={() => setOpen(!open)}>
+  const words = (
+    <>
+      {tuning && <b>{tuning}</b>}
+      {tuning && ' · '}
       {text}
+    </>
+  );
+  return (
+    <p className="vt-trust" onClick={() => setOpen(!open)}>
+      <span className="vt-trust-lines" aria-hidden={open || undefined}>
+        {words}
+      </span>
+      {open && <span className="vt-trust-all">{words}</span>}
     </p>
   );
 }
@@ -496,7 +516,18 @@ function Progress({ job, error, file }: { job: VideoJob | null; error: string | 
         </p>
       </div>
     );
-  if (job.state === 'done') return <div className="vt-wait"><p className="note">it was read, but its tab couldn’t be opened</p></div>;
+  if (job.state === 'done')
+    return (
+      <div className="vt-wait">
+        <p className="vt-now">{job.tab ? 'no notes were found in it' : 'it was read, but its tab couldn’t be opened'}</p>
+        {job.tab && <p className="note">it works best when one guitar can be heard clearly and the neck is in the picture</p>}
+        <p>
+          <a className="text-btn vt-choose" href={hrefFor.video()}>
+            send another
+          </a>
+        </p>
+      </div>
+    );
   return (
     <div className="vt-wait" aria-live="polite">
       <p className="vt-now">
