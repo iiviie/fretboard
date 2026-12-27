@@ -244,7 +244,9 @@ export async function usageRoute(env: Env, who: Who, now = Date.now()): Promise<
   if (!(await isAdmin(env, who))) return error(403, 'only an admin can see that');
   const rules = videoRules(env);
   const room = await roomNow(env, null, null, now);
-  const months = (await env.DB.prepare('SELECT month, jobs, cpu_sec AS cpuSec, gb_sec AS gbSec, disk_gb_sec AS diskGbSec FROM usage ORDER BY month DESC LIMIT 12').all<Use & { month: string; jobs: number }>()).results;
+  const months = (await env.DB.prepare(`SELECT month, jobs, cpu_sec AS cpuSec, gb_sec AS gbSec, disk_gb_sec AS diskGbSec FROM usage WHERE month NOT LIKE 'songs:%' ORDER BY month DESC LIMIT 12`).all<Use & { month: string; jobs: number }>()).results;
+  // What making songs cost (worker/maker.ts), as far as containers made them.
+  const songs = (await env.DB.prepare(`SELECT substr(month, 7) AS month, jobs, cpu_sec AS cpuSec, gb_sec AS gbSec, disk_gb_sec AS diskGbSec FROM usage WHERE month LIKE 'songs:%' ORDER BY month DESC LIMIT 12`).all<Use & { month: string; jobs: number }>()).results;
   const cents = (usd: number) => Math.round(usd * 1e4) / 1e4;
   return json({
     on: rules.on,
@@ -257,6 +259,7 @@ export async function usageRoute(env: Env, who: Who, now = Date.now()): Promise<
     secondsLeft: Math.max(0, Math.floor(room.monthSec - room.waitingSec)),
     waiting: room.waiting,
     months: months.map((m) => ({ ...m, usd: cents(usdBeyond(m)) })),
+    songs: songs.map((m) => ({ ...m, usd: cents(usdFull(m)) })),
   });
 }
 

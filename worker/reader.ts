@@ -35,7 +35,7 @@ const REST_MAX_MS = 60 * 60_000;
 const DIED_REST_MS = 60_000;
 
 /** The part of ctx.container used here (the installed types are older than the scheduling policy). */
-interface Box {
+export interface Box {
   readonly running: boolean;
   readonly images?: Record<string, string>;
   start(o: { image: string; instance: { vcpu: number; memoryMib: number; diskMb: number }; enableInternet: boolean; env: Record<string, string> }): void;

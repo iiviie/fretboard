@@ -13,8 +13,10 @@
     "runner": "vite-node -c scripts/song.config.ts scripts/runner.ts",
     "typecheck:worker": "tsc -p worker",
     "cf:dev": "npm run build && wrangler dev",
-    "cf:deploy": "npm run build && wrangler deploy",
-    "cf:deploy:video": "npm run build && wrangler deploy -c wrangler.video.jsonc",
+    "cf:deploy": "npm run cf:migrated && npm run build && wrangler deploy",
+    "cf:deploy:video": "npm run cf:migrated && npm run build && wrangler deploy -c wrangler.video.jsonc",
+    "cf:deploy:songs": "npm run cf:migrated && wrangler deploy -c wrangler.songs.jsonc",
+    "cf:migrated": "vite-node -c scripts/song.config.ts scripts/migrated.ts",
     "cf:migrate": "wrangler d1 migrations apply fretboard --remote",
     "retune:eval": "uv run --project lab/retune python -m retune_lab.run",
     "retune:listen": "uv run --project lab/retune python -m retune_lab.listen serve --open"

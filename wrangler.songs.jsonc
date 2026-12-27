@@ -1,0 +1,50 @@
+// Songs without a Mac: the Worker that starts a container for each song's job (worker/maker.ts), beside
+// the site's own (wrangler.jsonc or wrangler.video.jsonc), on its database. Needs Workers Paid:
+// `npm run cf:deploy:songs`. docs/deploy.md, "Songs without a Mac", has the steps and the prices.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fretboard-songs",
+  "main": "worker/maker.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Nobody calls it: no route, no address of its own.
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fretboard",
+      "database_id": "755aa891-2a8c-4fd9-bbad-c8452f57ef66",
+      "migrations_dir": "worker/migrations"
+    }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://fretboard.iiviie.dev",
+    // The switch, what a month of containers may cost, how many run at once, the size of each, the
+    // separator's threads, and the longest one job may take.
+    "MAKE_SONGS": "on",
+    "SONG_BUDGET_USD": "10",
+    "SONG_BOXES": "3",
+    "SONG_VCPU": "4",
+    "SONG_MEM_MIB": "4096",
+    "SONG_DISK_MB": "8000",
+    "SONG_THREADS": "2",
+    "SONG_MAX_MIN": "180"
+  },
+  "containers": [
+    {
+      "class_name": "SongMaker",
+      "scheduling_policy": "durable_object",
+      "images": {
+        // The pushed image, by digest (docs/deploy.md says how to get it).
+        "songs": { "image": "registry.cloudflare.com/6608a96807afc7d585dc4e86c4b84449/fretboard-songs@sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+      },
+      "observability": { "enabled": true }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "MAKER", "class_name": "SongMaker" }] },
+  "exports": { "SongMaker": { "type": "durable-object", "storage": "sqlite" } },
+  // Every minute: a song's job nobody works on (new, or left by a container that died) starts a container.
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}

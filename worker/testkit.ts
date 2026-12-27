@@ -76,3 +76,57 @@ export async function call(env: Env, method: string, path: string, opts: As = {}
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
+
+/* ---------------- a Durable Object with a container ---------------- */
+
+/** Lets every promise already on its way finish. */
+export const settle = async () => {
+  for (let i = 0; i < 30; i++) await new Promise((ok) => setImmediate(ok));
+};
+
+/** A Durable Object's ctx: storage, one alarm, and a container that runs until told otherwise. */
+export function fakeObject(running = false, images: Record<string, string> = { reader: 'registry/video-reader@sha256:1' }) {
+  const kept = new Map<string, unknown>();
+  let over: { resolve: () => void; reject: (e: unknown) => void } | null = null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const starts: any[] = [];
+  const at = { alarm: null as number | null, timeout: 0 };
+  const box = {
+    running,
+    images,
+    start(o: unknown) {
+      if (box.running) throw new Error('already running');
+      box.running = true;
+      starts.push(o);
+    },
+    monitor: () => new Promise<void>((resolve, reject) => (over = { resolve, reject })),
+    async destroy(e?: unknown) {
+      box.running = false;
+      if (e) over?.reject(e);
+      else over?.resolve();
+    },
+    async setInactivityTimeout(ms: number) {
+      at.timeout = ms;
+    },
+  };
+  const storage = {
+    get: async (k: string) => structuredClone(kept.get(k)),
+    put: async (k: string | Record<string, unknown>, v?: unknown) => void (typeof k === 'string' ? kept.set(k, v) : Object.entries(k).forEach(([a, b]) => kept.set(a, b))),
+    delete: async (k: string) => kept.delete(k),
+    getAlarm: async () => at.alarm,
+    setAlarm: async (t: number) => void (at.alarm = t),
+  };
+  return {
+    ctx: { container: box, storage, waitUntil() {} } as unknown as DurableObjectState,
+    box,
+    starts,
+    kept,
+    at,
+    async exit(e?: unknown) {
+      box.running = false;
+      if (e) over?.reject(e);
+      else over?.resolve();
+      await settle();
+    },
+  };
+}
