@@ -1570,6 +1570,8 @@ kbd {
 }
 
 .player .now b {
+  /* (Whole, however little room there is: the beats give way, never the next chord drawn over it.) */
+  flex: none;
   font: 650 18px var(--sans);
   letter-spacing: -0.01em;
   min-width: 2.2ch;
@@ -1600,7 +1602,7 @@ kbd {
 }
 
 .p-section {
-  flex: 0 1 auto;
+  flex: 0 8 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1692,6 +1694,11 @@ kbd {
 /* The mix, when it isn't the whole recording: amber, it's a state worth noticing. Click: full. */
 .mix-tag {
   color: var(--accent-text);
+}
+
+/* ("synth guitar" is the longest of them: the speed's own word makes room.) */
+.p-right:has(.stand-in) .rate small {
+  display: none;
 }
 
 /* ---------- original recording ---------- */
@@ -5388,6 +5395,43 @@ button.step-val {
 
 .missing-do .link:disabled {
   color: var(--sub);
+}
+
+/* "synth · line it up" in a sideways phone's player, before the tempo. */
+.p-right:has(.synth-note, .status-note) {
+  min-width: 0;
+}
+
+.p-right > :is(.synth-note, .status-note, .hint-anchor:has(.status-note)) {
+  min-width: 0;
+  margin-right: 8px;
+  color: var(--sub);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.p-right .status-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.synth-note :is(.text-btn, .link) {
+  position: relative;
+  font: inherit;
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .synth-note :is(.text-btn, .link)::after {
+    content: '';
+    position: absolute;
+    inset: -13px -10px;
+  }
 }
 
 /* "try again" in the facts line: a thumb's height, the words as they are. */

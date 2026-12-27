@@ -36,9 +36,9 @@ import {
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, tempoPoints, type NoteSync } from '../lib/track';
-import { loadCatalog, matchPage, songDetail, type CatalogEntry, type SongDetail } from '../lib/songs';
+import { loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type SongDetail } from '../lib/songs';
 import { apiFetch } from '../lib/session';
-import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
+import { DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile } from './SongState';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useRails, useSetupRail, useWholeRail } from './layout';
@@ -1110,7 +1110,13 @@ function ScoreView({
             </Hint>
           )
         : null;
+  const recordLinks = { tabUrl: route.name === 'songsterr' ? `https://www.songsterr.com/a/wsa/song-tab-s${route.id}t${score.part ?? 0}` : route.name === 'flat' ? `https://flat.io/score/${route.id}` : undefined };
+  // One column: the setup, which says that it's the synth and offers the real recording, is folded away. Its words are here then.
+  const synthNote = !wide && !recOn && synced.state.kind !== 'loading' && wantsRecording(shownState, prefs.sound) && (
+    <SynthNote key="synth" shown={shownState} artist={score.artist} title={ownTitle} links={recordLinks} onLineUp={synced.lineUp} />
+  );
   const facts = [
+    synthNote,
     partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     // The frets are counted from it: without it they sound in another key.
@@ -1316,7 +1322,7 @@ function ScoreView({
           artist={score.artist}
           title={ownTitle}
           view="tab"
-          links={{ tabUrl: route.name === 'songsterr' ? `https://www.songsterr.com/a/wsa/song-tab-s${route.id}t${score.part ?? 0}` : route.name === 'flat' ? `https://flat.io/score/${route.id}` : undefined }}
+          links={recordLinks}
           onLineUp={synced.lineUp}
         />
       </div>
@@ -1354,8 +1360,8 @@ function ScoreView({
           </Fragment>
         ))
       )}
-      {!dragging && !refused && statusShown && <StatusNote shown={statusShown} />}
-      {!dragging && !refused && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
+      {!dragging && !refused && !synthNote && statusShown && <StatusNote shown={statusShown} />}
+      {!dragging && !refused && !synthNote && !recOn && !recordLoading && !statusShown && <span> · synth plays the tab in time</span>}
     </>
   );
 
@@ -1449,7 +1455,7 @@ function ScoreView({
         right={
           recOn ? (
             <>
-              <MixTag stems={rec.stems} />
+              <MixTag stems={rec.stems} onReal={() => set('synthGuitar', false)} />
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
@@ -1460,7 +1466,7 @@ function ScoreView({
         section={sectionNow}
         keys={`Space plays or pauses. ← → move a bar. Esc goes back to the start of the tab. Click or drag the line above to move through the song, or click a word or a line of the lyrics to go there.${swipe !== 'off' ? ` Swipe sideways over the tab or here to move ${swipe === 'notes' ? 'a note at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`}
       >
-        <span className={`now ${loopBars > 0 || (recOn && (rec.rate !== 1 || rec.stems.mixName !== 'full')) ? 'busy' : ''}`}>
+        <span className={`now ${loopBars > 0 || (recOn && (rec.rate !== 1 || rec.stems.mixName !== 'full' || !!rec.stems.standIn)) ? 'busy' : ''}`}>
           <b className="bar-no">
             bar {bar >= 0 ? barName(score, bar) : '–'}
             <small> / {barTotal(score)}</small>

@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CatalogEntry } from '../lib/songs';
+import { wantsRecording, type CatalogEntry } from '../lib/songs';
 import { demoById } from '../data/demos';
 import { fetchTab } from '../lib/api';
 import { audio, hushStrings, strum } from '../lib/audio';
@@ -24,7 +24,7 @@ import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
-import { DROP_WORDS, RecordingLine, StatusNote, useDropFile } from './SongState';
+import { DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
 import { kindInUrl } from '../lib/ugUrl';
 import { tempoHint, type Related } from '../lib/related';
@@ -827,6 +827,16 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // With the setup folded away, its key and capo are said here instead (as the one column says them).
   const railFolded = wide && !setupOpen;
   const difficulty = song.difficulty && song.difficulty.toLowerCase();
+  const recordLinks = song.source.kind === 'ug' && viewLabel(song.type) === 'chords' ? { chordsUrl: song.source.url } : {};
+  // One column: the setup, which says that it's the synth and offers the real recording, is folded away. Its words are here then.
+  const synthNote = !wide && !isTabSong && !useRec && synced.state.kind !== 'loading' && wantsRecording(shownState, prefs.sound) && (
+    <SynthNote key="synth" shown={shownState} artist={artist} title={title} links={recordLinks} onLineUp={synced.lineUp} />
+  );
+  const easier = tip && (
+    <button key="easier" className="text-btn easier" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}: ${tip.shapes.join(' ')}`}>
+      easier with {synthNote ? 'capo ' : ''}{tip.capo}
+    </button>
+  );
   const facts = [
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     railFolded && `capo ${capo || 'none'}`,
@@ -840,16 +850,12 @@ function SongView({ song, href }: { song: Song; href: string }) {
     compact && !isTabSong && (
       <Fragment key="capo">
         capo <b>{capo || 'none'}</b>
-        {tip && (
-          <>
-            {' '}
-            <button className="text-btn easier" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}: ${tip.shapes.join(' ')}`}>
-              easier with {tip.capo}
-            </button>
-          </>
-        )}
+        {easier && !synthNote && <> {easier}</>}
       </Fragment>
     ),
+    // (On its side the line is folded away too: the player says it.)
+    compact !== 'side' && synthNote,
+    compact && synthNote && easier,
     compact && !isTabSong && prefs.simplify && 'simplified',
     // Otherwise the key lives in the setup; mention it here only when it's a guess.
     wide && !railFolded && soundingKey && !song.keyFromSource && `key ${keyName(soundingKey)} (est.)`,
@@ -947,7 +953,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           };
 
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = isTabSong ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
+  const statusShown = isTabSong || synthNote ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
 
   // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
@@ -1085,7 +1091,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           artist={artist}
           title={title}
           view="chords"
-          links={song.source.kind === 'ug' && viewLabel(song.type) === 'chords' ? { chordsUrl: song.source.url } : {}}
+          links={recordLinks}
           onLineUp={synced.lineUp}
         />
       </div>
@@ -1181,7 +1187,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         {/* A phone: what doesn't fit on the line slides, or a tap opens it all. */}
         <p
           className={`facts sorted ${compact && factsOpen ? 'open' : ''}`}
-          onClick={compact ? (e) => !(e.target as Element).closest('button, a') && (factsOpen || e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 1) && setFactsOpen(!factsOpen) : undefined}
+          onClick={compact ? (e) => !(e.target as Element).closest('button, a, .synth-note') && (factsOpen || e.currentTarget.scrollWidth > e.currentTarget.clientWidth + 1) && setFactsOpen(!factsOpen) : undefined}
         >
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
           {dragging ? (
@@ -1271,11 +1277,14 @@ function SongView({ song, href }: { song: Song; href: string }) {
         right={
           useRec ? (
             <>
-              <MixTag stems={rec.stems} />
+              <MixTag stems={rec.stems} onReal={() => set('synthGuitar', false)} />
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
-            <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+            <>
+              {compact === 'side' && synthNote}
+              <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
+            </>
           )
         }
         timeline={timeline}

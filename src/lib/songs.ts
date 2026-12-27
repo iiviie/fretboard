@@ -342,6 +342,9 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
   }
 }
 
+/** The song has no recording to play here, and something can be done about it, or is being done, or is to be said (not to who chose the synth). */
+export const wantsRecording = (shown: Shown, sound: 'recording' | 'synth') => !shown.plays && (shown.pending || shown.offer === 'line-up' || shown.offer === 'add-recording' || (!!shown.status && sound === 'recording'));
+
 /** The recording line's words for a play: whose upload, which cut, how in tune (each a word group of its own). */
 export function recordingWords(p: Play): Pick<Shown, 'recordingNote' | 'recordingNotes' | 'provenance' | 'recordingWhy'> {
   const notes = [provenanceWords(p.provenance), p.recording === 'ok-unlisted-cut' || p.recording === 'ok-other-cut' ? 'another cut' : p.recording === 'unverified' ? 'unverified' : null, p.offPitch ? 'a little off pitch' : null].filter((x): x is string => !!x);

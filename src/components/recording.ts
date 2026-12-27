@@ -30,6 +30,8 @@
  *   preset(name), presets       'full' | 'no guitar' | 'no vocals' | 'drums only' | 'backing'
  *   mixName: string             "full", "no guitar", "drums only", "no vocals, no guitar",
  *                               "custom"… for labels
+ *   standIn: Stem | null        the page's synth plays this part: the recording's own is silent,
+ *                               whatever the mix says, and can't be switched meanwhile
  *   saveMix()                   renders the current mix in the browser and saves it as a WAV;
  *                               null until state is 'ready' (and for a
  *                               silent mix, which has no file)
@@ -252,6 +254,8 @@ export interface Stems {
   preset: (name: PresetName) => void;
   presets: readonly PresetName[];
   mixName: string;
+  /** The part the page's synth guitar plays in place of the recording's: silent in the speakers, as it was in the mix. */
+  standIn: Stem | null;
   /** Render the mix you hear in the browser and save it as a WAV; null when there's nothing to save. */
   saveMix: (() => Promise<void>) | null;
 }
@@ -269,8 +273,11 @@ const initialStatus = (id: string | null): Status => {
   return { id, state: ready ? 'ready' : 'none', progress: ready ? 1 : 0, error: null, known: ready };
 };
 
+/** The parts at these levels, put together in the browser, as a file. */
+const saveMixAs = (trackId: string, g: Levels) => renderMixWav(multiUrl(trackId), g, trackTitle(trackId)).then((f) => saveFile(f.blob, f.name));
+
 /** The stem mixer for one track: split status and the mix (see the top of this file). */
-export function useStems(trackId: string | null, live?: { current: ((g: Levels) => void) | null }): Omit<Stems, 'active' | 'failed' | 'loading' | 'retry'> {
+export function useStems(trackId: string | null, live?: { current: ((g: Levels) => void) | null }): Omit<Stems, 'active' | 'failed' | 'loading' | 'retry' | 'standIn'> {
   const loadFor = (id: string | null) => ({ id, mix: id ? M.loadMix(id) : M.fullMix() });
   let [status, setStatus] = useState<Status>(() => initialStatus(trackId));
   let [mixState, setMixState] = useState(() => loadFor(trackId));
@@ -368,7 +375,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
       presets: M.PRESET_NAMES,
       mixName: M.mixName(mix),
       // A silent mix has no file.
-      saveMix: ready && trackId && !M.isSilent(mix) ? () => renderMixWav(multiUrl(trackId), M.gains(mix), trackTitle(trackId)).then((f) => saveFile(f.blob, f.name)) : null,
+      saveMix: ready && trackId && !M.isSilent(mix) ? () => saveMixAs(trackId, M.gains(mix)) : null,
     }),
     [status.state, status.known, status.progress, status.error, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
   );
@@ -534,7 +541,22 @@ export function useRecording(src: string | null, stemsTrack: string | null = nul
   const says = mine && st.failed ? 'recording didn’t load · press play' : mine && st.waiting ? 'loading the recording…' : null;
   const loading = active && !whole && st.parts === 'loading';
   const known = stems.known && (!split || verdict !== 'unknown');
-  const stemsOut: Stems = useMemo(() => ({ ...stems, known, active, failed, loading, retry: player.retryParts }), [stems, known, active, failed, loading]);
+  const stemsOut: Stems = useMemo(
+    () => ({
+      ...stems,
+      known,
+      active,
+      failed,
+      loading,
+      retry: player.retryParts,
+      standIn: active ? muted : null,
+      // (Its key does nothing while the synth plays the part: a switch nobody could hear.)
+      toggle: (s: Stem) => (active && s === muted ? undefined : stems.toggle(s)),
+      // (The file is what is heard of the recording; the synth isn't in it.)
+      saveMix: !stems.saveMix || !trackId || nameGains(gains) === 'silent' ? null : () => saveMixAs(trackId, gains),
+    }),
+    [stems, known, active, failed, loading, muted, gains, trackId],
+  );
   // Console access while developing (e.g. __stems.preset('no guitar')).
   if (import.meta.env.DEV) (window as unknown as { __stems?: Stems }).__stems = stemsOut;
 
