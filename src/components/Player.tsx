@@ -286,7 +286,7 @@ export function Player({
         <div className="player-now">{children}</div>
         {section && <span className="p-section">{section}</span>}
         {timeline && timeline.duration > 0 && (
-          <span className="p-time" aria-label="Time">
+          <span className="p-time" aria-label="Time" style={{ '--digits': clock(timeline.duration).length } as React.CSSProperties}>
             <span ref={elapsed}>{clock(clamp01(timeline.at()) * timeline.duration)}</span>
             <span className="p-total"> / {clock(timeline.duration)}</span>
           </span>

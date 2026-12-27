@@ -5,7 +5,7 @@
  * row, and the part's name solos it.
  */
 import { useEffect, useRef, useState } from 'react';
-import { isPresetName, mixKey, nudgeLevel, shortMixName, type PresetName, type Stem } from '../lib/stems';
+import { dragLevel, isPresetName, levelDrag, mixKey, nudgeLevel, shortMixName, type PresetName, type Stem } from '../lib/stems';
 import { forget } from '../lib/storage';
 import { Hint, Row, Stepper, Switch } from './Controls';
 import { typing } from './layout';
@@ -180,10 +180,15 @@ function StemRow({ stems, stem, n }: { stems: Stems; stem: Stem; n: number }) {
  * Dragging moves only this slider and the sound (`onPreview`); the mix is saved once, on
  * release (`onChange`). A pointer never leaves it focused, so ← → go back to moving through the
  * song; the arrows move the level only after it was reached with Tab.
+ *
+ * A finger on it may only be scrolling the setup: the level moves once the finger has clearly gone
+ * sideways, and from where it was (it never jumps to the finger). Up and down is the panel's.
  */
 function Level({ label, value, on, onPreview, onChange }: { label: string; value: number; on: boolean; onPreview: (v: number) => void; onChange: (v: number) => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  /** A finger is down but hasn't gone sideways (yet): where it landed. Then where the drag began. */
+  const finger = useRef<{ x: number; y: number; from: number; live: boolean } | null>(null);
   const at = (x: number) => {
     const r = box.current!.getBoundingClientRect();
     return Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * 100) / 100;
@@ -191,9 +196,11 @@ function Level({ label, value, on, onPreview, onChange }: { label: string; value
   const shown = drag ?? value;
   const pct = Math.round(shown * 100);
   const end = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const touched = finger.current;
+    finger.current = null;
     if (drag === null) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    const v = e.type === 'pointercancel' ? drag : at(e.clientX);
+    const v = e.type === 'pointercancel' || touched ? drag : at(e.clientX);
     setDrag(null);
     onChange(v);
   };
@@ -213,12 +220,29 @@ function Level({ label, value, on, onPreview, onChange }: { label: string; value
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         if (document.activeElement === e.currentTarget) e.currentTarget.blur();
+        if (e.pointerType === 'touch') {
+          finger.current = { x: e.clientX, y: e.clientY, from: value, live: false };
+          return;
+        }
         e.currentTarget.setPointerCapture(e.pointerId);
         const v = at(e.clientX);
         setDrag(v);
         onPreview(v);
       }}
       onPointerMove={(e) => {
+        const f = finger.current;
+        if (f) {
+          if (!f.live) {
+            const does = levelDrag(e.clientX - f.x, e.clientY - f.y);
+            if (does === 'scroll') finger.current = null;
+            if (does !== 'level') return;
+            Object.assign(f, { live: true, x: e.clientX });
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+          const v = dragLevel(f.from, e.clientX - f.x, box.current!.getBoundingClientRect().width);
+          setDrag(v);
+          return onPreview(v);
+        }
         if (drag === null || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
         const v = at(e.clientX);
         if (v === drag) return;

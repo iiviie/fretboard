@@ -1,4 +1,5 @@
-import { memo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { governing, type Spot } from '../lib/lyricSeek';
 import { layoutPair, type ChordAt, type Line, type Section } from '../lib/sheet';
 import type { Shape } from '../lib/voicings';
@@ -46,7 +47,7 @@ function letters(text: string) {
 /** The song itself: sections, chords sitting on the right syllables, and tabs. */
 function Sheet(props: Props) {
   const { sections, display, activeId, onChord } = props;
-  const [hover, setHover] = useState<{ name: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ name: string; at: DOMRect } | null>(null);
   const click = useClickNotDrag();
   const { onLyric, onSection, spots } = props;
   let tabIndex = 0;
@@ -59,11 +60,9 @@ function Sheet(props: Props) {
         className={`ch ${extra} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
         data-chord-id={c.id}
         onClick={() => onChord(c, name)}
-        onMouseEnter={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setHover({ name, x: r.left + r.width / 2, y: r.top });
-        }}
-        onMouseLeave={() => setHover(null)}
+        // A mouse resting on it, not a finger: a tap goes to the chord, and nothing would take the card away again.
+        onPointerEnter={(e) => e.pointerType !== 'touch' && setHover({ name, at: e.currentTarget.getBoundingClientRect() })}
+        onPointerLeave={() => setHover(null)}
       >
         {name}
       </button>
@@ -149,12 +148,30 @@ function Sheet(props: Props) {
           })}
         </section>
       ))}
-      {hover && (
-        <div className="hover-card" style={{ left: hover.x, top: hover.y }} role="tooltip">
-          <div className="hover-name">{hover.name}</div>
-          <ChordDiagram name={hover.name} shape={props.shapeFor(hover.name)} lefty={props.lefty} />
-        </div>
-      )}
+      {hover && createPortal(<HoverCard at={hover.at} name={hover.name} shape={props.shapeFor(hover.name)} lefty={props.lefty} />, document.body)}
+    </div>
+  );
+}
+
+/**
+ * The diagram over a chord the mouse rests on. Drawn on the page itself, so the sheet's window never
+ * cuts it, and kept whole inside the screen: above the chord, or under it when there's no room above.
+ */
+function HoverCard({ at, name, shape, lefty }: { at: DOMRect; name: string; shape: Shape | undefined; lefty: boolean }) {
+  const card = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const { offsetWidth: w, offsetHeight: h } = card.current!;
+    const above = at.top - h - 10;
+    setPos({
+      left: Math.max(8, Math.min(at.left + at.width / 2 - w / 2, innerWidth - w - 8)),
+      top: above >= 8 ? above : Math.min(at.bottom + 10, innerHeight - h - 8),
+    });
+  }, [at, name]);
+  return (
+    <div ref={card} className="hover-card" style={pos ?? { left: 0, top: 0, visibility: 'hidden' }} role="tooltip">
+      <div className="hover-name">{name}</div>
+      <ChordDiagram name={name} shape={shape} lefty={lefty} />
     </div>
   );
 }

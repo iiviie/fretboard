@@ -12,6 +12,8 @@ import {
   isTrackId,
   levelToGain,
   mixKey,
+  dragLevel,
+  levelDrag,
   nudgeLevel,
   shortMixName,
   mixFileName,
@@ -185,6 +187,17 @@ describe('mixer controls', () => {
     expect(nudgeLevel(0.4, 'End')).toBe(1);
     expect(nudgeLevel(0.4, 'Enter')).toBe(null);
     expect(nudgeLevel(0.4, ' ')).toBe(null);
+  });
+  it('a finger on a slider moves the level only once it has gone sideways, and from where the level was', () => {
+    expect(levelDrag(0, 0)).toBe(null);
+    expect(levelDrag(4, -3)).toBe(null);
+    expect(levelDrag(2, -14)).toBe('scroll');
+    expect(levelDrag(-7, 7)).toBe('scroll');
+    expect(levelDrag(-9, 3)).toBe('level');
+    expect(dragLevel(1, 0, 84)).toBe(1);
+    expect(dragLevel(1, -42, 84)).toBe(0.5);
+    expect(dragLevel(0.5, 400, 84)).toBe(1);
+    expect(dragLevel(0.5, -400, 84)).toBe(0);
   });
   it('the short name is the name when it fits, else how many parts are off (the same in the setup and the player)', () => {
     expect(shortMixName(presetMix('no guitar'))).toBe('no guitar');

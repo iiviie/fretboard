@@ -141,6 +141,15 @@ export function nudgeLevel(level: number, key: string): number | null {
   return key === 'Home' ? 0 : key === 'End' ? 1 : null;
 }
 
+/** What a finger that landed on a level slider is doing: moving the level, scrolling the panel, or not clear yet. */
+export function levelDrag(dx: number, dy: number): 'level' | 'scroll' | null {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return null;
+  return Math.abs(dx) > Math.abs(dy) ? 'level' : 'scroll';
+}
+
+/** The level after a finger moved `dx` px along a slider `width` px wide, from the level it had. */
+export const dragLevel = (from: number, dx: number, width: number) => clamp(Math.round((from + dx / Math.max(1, width)) * 100) / 100, 0, 1);
+
 /** Gains as the API writes them: every stem, in channel order, 3 decimals. */
 export const formatLevels = (g: Levels) => STEMS.map((s) => `${s}:${+g[s].toFixed(3)}`).join(',');
 

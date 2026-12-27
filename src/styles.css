@@ -159,8 +159,10 @@ kbd {
   transition: color 0.15s;
 }
 
-.link:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .link:hover {
+    color: var(--text);
+  }
 }
 
 .link kbd {
@@ -588,8 +590,10 @@ kbd {
   transition: color 0.15s;
 }
 
-.views a:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .views a:hover {
+    color: var(--text);
+  }
 }
 
 .views a.on {
@@ -648,9 +652,11 @@ kbd {
   opacity: 1;
 }
 
-.view-more:hover .select {
-  color: var(--text);
-  opacity: 1;
+@media (hover: hover) {
+  .view-more:hover .select {
+    color: var(--text);
+    opacity: 1;
+  }
 }
 
 .views.parts {
@@ -738,8 +744,10 @@ kbd {
   transition: background 0.15s;
 }
 
-.shape:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .shape:hover {
+    background: var(--hover);
+  }
 }
 
 .shape-name {
@@ -871,8 +879,10 @@ kbd {
   transition: color 0.12s;
 }
 
-.sec-go:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .sec-go:hover {
+    color: var(--text);
+  }
 }
 
 /* The words go there too: under the pointer the whole line comes up a shade and the word under
@@ -890,14 +900,16 @@ kbd {
   text-underline-offset: 4px;
 }
 
-.sheet.goes .line.pair:hover .t,
-.sheet.goes .line.lyric:hover {
-  color: var(--text-hi);
-}
+@media (hover: hover) {
+  .sheet.goes .line.pair:hover .t,
+  .sheet.goes .line.lyric:hover {
+    color: var(--text-hi);
+  }
 
-.sheet.goes .w:hover .tl,
-.sheet.goes .line.lyric:hover {
-  text-decoration-color: var(--sub);
+  .sheet.goes .w:hover .tl,
+  .sheet.goes .line.lyric:hover {
+    text-decoration-color: var(--sub);
+  }
 }
 
 .line {
@@ -921,14 +933,18 @@ kbd {
   margin-bottom: 0.35em;
 }
 
+/* A word longer than the line breaks between its pieces, then inside one; every other word is as it was. */
 .w {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: flex-end;
+  max-width: 100%;
 }
 
 .p {
   display: inline-flex;
   flex-direction: column;
+  max-width: 100%;
 }
 
 .p .c {
@@ -943,7 +959,8 @@ kbd {
 }
 
 .p .t {
-  white-space: pre;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
 
 /* A chord in the sheet. Idle: amber text. Hover: a little brighter, with a faint underline.
@@ -989,12 +1006,14 @@ kbd {
   background: var(--accent);
 }
 
-.ch:hover {
-  color: var(--accent-hover);
-}
+@media (hover: hover) {
+  .ch:hover {
+    color: var(--accent-hover);
+  }
 
-.ch:hover::after {
-  opacity: 0.4;
+  .ch:hover::after {
+    opacity: 0.4;
+  }
 }
 
 .ch.cued::after {
@@ -1038,7 +1057,6 @@ kbd {
 .hover-card {
   position: fixed;
   z-index: 30;
-  transform: translate(-50%, calc(-100% - 10px));
   background: var(--bg-2);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1375,6 +1393,11 @@ kbd {
   white-space: nowrap;
 }
 
+/* The play button keeps its shape and its place, whatever else is in the row. */
+.transport > .hint-anchor {
+  flex: none;
+}
+
 .play {
   width: 32px;
   height: 32px;
@@ -1389,8 +1412,10 @@ kbd {
     filter 0.12s;
 }
 
-.play:hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .play:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .play:active {
@@ -1671,6 +1696,8 @@ kbd {
 .sheet-window {
   flex: 1;
   min-height: 0;
+  /* The words only ever move up and down. */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -2178,8 +2205,10 @@ kbd {
   transition: color 0.12s;
 }
 
-.text-btn:hover {
-  color: var(--text-hi);
+@media (hover: hover) {
+  .text-btn:hover {
+    color: var(--text-hi);
+  }
 }
 
 .text-btn:disabled {
@@ -2203,8 +2232,10 @@ kbd {
   transition: color 0.12s;
 }
 
-.opts button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .opts button:hover {
+    color: var(--text);
+  }
 }
 
 .opts button.on {
@@ -2229,8 +2260,10 @@ kbd {
   transition: color 0.12s;
 }
 
-.stepper .step:hover {
-  color: var(--text-hi);
+@media (hover: hover) {
+  .stepper .step:hover {
+    color: var(--text-hi);
+  }
 }
 
 .stepper .step:disabled {
@@ -2256,8 +2289,10 @@ button.step-val {
   transition: color 0.12s;
 }
 
-button.step-val:hover {
-  color: var(--text-hi);
+@media (hover: hover) {
+  button.step-val:hover {
+    color: var(--text-hi);
+  }
 }
 
 /* A bare select: its value as text and a small chevron; the list itself is the browser's. */
@@ -2299,10 +2334,12 @@ button.step-val:hover {
   transition: color 0.12s;
 }
 
-.select-wrap:hover .chev,
-.select-wrap:hover .select,
-.select-wrap:hover .select-face {
-  color: var(--text-hi);
+@media (hover: hover) {
+  .select-wrap:hover .chev,
+  .select-wrap:hover .select,
+  .select-wrap:hover .select-face {
+    color: var(--text-hi);
+  }
 }
 
 /* A select whose closed text is a face laid over it (the part picker): the list keeps full names. */
@@ -2378,8 +2415,10 @@ button.step-val:hover {
     background 0.18s;
 }
 
-.switch:hover i {
-  background: var(--text-hi);
+@media (hover: hover) {
+  .switch:hover i {
+    background: var(--text-hi);
+  }
 }
 
 .switch.on::before {
@@ -2442,8 +2481,10 @@ button.step-val:hover {
   font-weight: 600;
 }
 
-.split .text-btn:hover:not(:disabled) {
-  color: var(--text-hi);
+@media (hover: hover) {
+  .split .text-btn:hover:not(:disabled) {
+    color: var(--text-hi);
+  }
 }
 
 .split .track {
@@ -2609,8 +2650,10 @@ button.step-val:hover {
 }
 
 /* The row you point at: its name comes up to full strength. */
-.srow:hover .srow-label {
-  color: var(--text-hi);
+@media (hover: hover) {
+  .srow:hover .srow-label {
+    color: var(--text-hi);
+  }
 }
 
 .srow-control {
@@ -3113,10 +3156,66 @@ button.step-val:hover {
   }
 
   .transport {
-    gap: 12px;
+    gap: 10px;
+    height: 48px;
+  }
+
+  .play {
+    width: 44px;
+    height: 44px;
+  }
+
+  .play svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  /* The row holds what fits, whole: the chord (or the bar) first, then the one after it, then the beat.
+     What has no room wraps onto a second line, which isn't shown. */
+  .player-now {
+    flex: 1 1 auto;
+  }
+
+  .now {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    height: 26px;
+  }
+
+  .now > b,
+  .now > span {
+    flex: none;
+    height: 26px;
+    line-height: 26px;
+  }
+
+  .now .beats {
+    order: 1;
+    align-items: center;
   }
 
   .p-section {
+    display: none;
+  }
+
+  /* The song's length: while it's paused, where there's room for it. */
+  .p-time {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 0 9999 auto;
+    /* Never less than the time itself. */
+    min-width: calc(var(--digits, 4) * 1ch);
+    height: 26px;
+    line-height: 26px;
+    overflow: hidden;
+  }
+
+  .p-total {
+    white-space: pre;
+  }
+
+  .is-playing .p-total,
+  .rate small {
     display: none;
   }
 
@@ -3147,10 +3246,6 @@ button.step-val:hover {
 
   .focus-lines .sheet {
     font-size: calc(19px * var(--fs));
-  }
-
-  .now .next {
-    display: none;
   }
 
   .tempo small {
@@ -4198,6 +4293,113 @@ button.step-val:hover {
 @media (hover: none) {
   .rt-forget {
     opacity: 1;
+  }
+
+  /* A part's level too, with the thumb to drag. */
+  .level,
+  .level .thumb {
+    opacity: 1;
+  }
+}
+
+/* A finger: the words and marks stay the size they are, with about 40px to touch around each. */
+@media (pointer: coarse) {
+  .srow,
+  .suggest {
+    min-height: 40px;
+  }
+
+  .stepper .step {
+    width: 40px;
+    height: 40px;
+  }
+
+  .step-val {
+    height: 40px;
+    line-height: 40px;
+  }
+
+  .opts button {
+    height: 40px;
+    min-width: 36px;
+    padding: 0 8px;
+  }
+
+  .opts {
+    margin-right: -8px;
+  }
+
+  .stepper {
+    margin-right: -14px;
+  }
+
+  .setup .select,
+  .select-face {
+    height: 40px;
+    line-height: 40px;
+  }
+
+  .switch {
+    width: 44px;
+    height: 40px;
+    margin-right: -10px;
+  }
+
+  .switch::before {
+    left: 10px;
+    top: 14px;
+  }
+
+  .switch i {
+    left: 12px;
+    top: 16px;
+  }
+
+  .srow .stem-name,
+  .split .text-btn,
+  .suggest .suggest-go,
+  .reset {
+    height: 40px;
+  }
+
+  .reset,
+  .suggest .suggest-go {
+    min-width: 36px;
+  }
+
+  /* Up and down scrolls the setup; sideways moves the level. */
+  .level {
+    width: 84px;
+    height: 40px;
+    margin-right: 10px;
+    touch-action: pan-y;
+  }
+
+  .setup-links .link,
+  .sgroup-head .link {
+    padding: 10px 0;
+  }
+
+  /* The line to scrub reaches up over the song's faded foot. */
+  .timeline::before {
+    content: '';
+    position: absolute;
+    inset: -16px 0 -2px;
+  }
+
+  .rate,
+  .mix-tag {
+    height: 44px;
+    padding: 0 6px;
+  }
+
+  .rate {
+    min-width: 40px;
+  }
+
+  .tempo .text-btn {
+    width: 40px;
+    height: 44px;
   }
 }
 

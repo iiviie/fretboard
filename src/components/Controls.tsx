@@ -58,7 +58,7 @@ export function Hint({ title, children, text, side = 'right', block = false, off
       onFocus={show}
       onBlur={hide}
       onPointerDownCapture={(e) => {
-        if (!(e.target as Element).closest('button, a, select, input')) return;
+        if (!(e.target as Element).closest('button, a, select, input, [role="slider"]')) return;
         used.current = true;
         hide();
       }}
