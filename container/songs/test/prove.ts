@@ -6,9 +6,9 @@
  *   vite-node container/songs/test/prove.ts <image> <song dir> <tls dir> <what…>
  *
  *   formats   every kind of file an upload may be, read and converted by the image's own ffmpeg
- *   song      a request with an uploaded recording, published with chords that follow it; then, each
- *             in a fresh container: the split made again, a tab added to the song, and another sheet
- *             for it, which must not take the place of the checked one
+ *   song      a request with an uploaded recording, published with chords and tab that follow it;
+ *             then, each in a fresh container: the split made again, its tab taken anew after a
+ *             correction, and another sheet for it, which must not take the place of the checked one
  *   stop      told to stop: the job is given back; the limits; an empty queue; and the runner's
  *             token out of reach of the programs that open the file
  *   cost      one song, its CPU and memory by stage; COST names the machine sizes to measure
@@ -17,7 +17,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Usage } from '../../../server/cloud/meter';
-import { HOSTS, queue, SHEET, sources, TAB, type Truth } from './standin';
+import { HOSTS, queue, SHEET, sources, type Truth } from './standin';
 
 const [image, songDir, tlsDir, ...what] = process.argv.slice(2);
 const NET = 'song-box';
@@ -105,7 +105,7 @@ const used = (label: string, r: Ran) => {
 };
 
 /** The published answers a page gets, against where the chords and bars really are. */
-async function follows(label: string, views: ('chords' | 'tab')[] = ['chords', 'tab']) {
+async function follows(label: string) {
   const chords = (await q.page('GET', `/api/songs/${id}/play?view=chords`)).body;
   check(`${label}: the chords follow the recording`, chords.follow === 'synced', { follow: chords.follow, why: chords.why });
   const got: (number | null)[] = chords.sync?.changes ?? [];
@@ -115,7 +115,6 @@ async function follows(label: string, views: ('chords' | 'tab')[] = ['chords', '
   // What a sheet without the recording could do at best: the same chords spread evenly over it.
   const even = truth.chords.map((c, i) => Math.abs((truth.seconds * (i + 0.5)) / truth.chords.length - c.t));
   note(`     (spread evenly they would be off by ${median(even).toFixed(2)} s)`);
-  if (!views.includes('tab')) return { chords };
   const tab = (await q.page('GET', `/api/songs/${id}/play?view=tab`)).body;
   const bars: number[] = tab.sync?.bars ?? [];
   const barOff = truth.bars.map((t, i) => Math.abs((bars[i] ?? Infinity) - t));
@@ -124,8 +123,6 @@ async function follows(label: string, views: ('chords' | 'tab')[] = ['chords', '
 }
 
 async function proveSong() {
-  // Nobody has written a tab of it yet.
-  s.has.tab = false;
   const token = await upload();
   const asked = await q.page('POST', '/api/songs', { ...song, audioUpload: token });
   check('a visitor asks for a song with a file of their own', asked.status === 202, asked.status);
@@ -147,7 +144,7 @@ async function proveSong() {
   check('the page saw it move', seen.size >= 3 && leases > 3, { stages: [...seen], renewals: leases });
   check('the upload is gone once used', q.uploads.objects.size === 0);
   used('a new song', r);
-  const first = await follows('the published song', ['chords']);
+  const first = await follows('the published song');
   const d = (await q.page('GET', `/api/songs/${id}`)).body;
   note(`     verdicts: ${JSON.stringify(d.verdicts ?? (await q.page('GET', '/api/songs')).body.songs[0]?.verdicts)}`);
   check('its split is there for the mixer', !!first.chords.track.multiSrc, first.chords.track.multiSrc);
@@ -167,19 +164,19 @@ async function proveSong() {
   check('a fresh container fetched the recording and split it', r2.code === 0 && after.body.state === 'ready' && q.calls.includes(`GET /api/runner/media/${audio}`), { code: r2.code, state: after.body });
   used('a split', r2);
 
-  // An empty disk again: now there is a tab, and a visitor brings it.
-  const recipe = () => JSON.parse((q.db.prepare('SELECT recipe FROM recipes WHERE song_id = ?').get(id) as { recipe: string }).recipe) as { chords?: { url: string }; tab?: { id: unknown } };
-  check('the song has no tab yet', !recipe().tab && !!recipe().chords);
-  s.has.tab = true;
-  const more = await q.page('POST', '/api/songs', { ...song, tabUrl: TAB });
-  check('a visitor brings a tab for it', more.status === 202, more.status);
+  // An empty disk again: the tab was corrected at its site, and a visitor asks for it anew.
+  const recipe = () => JSON.parse((q.db.prepare('SELECT recipe FROM recipes WHERE song_id = ?').get(id) as { recipe: string }).recipe) as { chords: { url: string }; tab: { id: string; revision: string } };
+  const had = recipe();
+  s.tab.revision = 2;
+  const more = await q.page('POST', '/api/songs', { ...song, refresh: ['tab'] });
+  check('a visitor asks for its tab again', more.status === 202, more.status);
   const r3 = await start();
   const j3 = JSON.parse(job(more.body.job.id).view);
   check('a fresh container did the follow-up job', r3.code === 0 && j3.state === 'done' && !(j3.notes ?? []).length, { code: r3.code, state: j3.state, error: j3.error, notes: j3.notes });
-  used('a tab added to it', r3);
+  used('its tab taken anew', r3);
   await follows('the changed song');
   check('from the same recording', sha() === audio, sha());
-  check('its sheet is the one it had, and it has a tab now', recipe().chords?.url === SHEET(1) && !!recipe().tab, recipe().chords?.url);
+  check('with the corrected tab, and the sheet it had', had.tab.revision === '1' && recipe().tab.revision === '2' && recipe().chords.url === had.chords.url, { tab: [had.tab.revision, recipe().tab.revision], sheet: recipe().chords.url });
 
   // And again: another sheet. Which one a song is learned from isn't a visitor's choice (keepsOld in
   // server/songs/catalog.ts), and only the recipe from the queue can tell this container there was one.

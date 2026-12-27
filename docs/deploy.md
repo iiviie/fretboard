@@ -423,7 +423,8 @@ seconds. **So: 4 vCPU, 4 GiB, 8 GB of disk, and 2 threads for the separator.**
   no sooner. A vCPU that waits costs nothing. (8 vCPU and 4 threads should cost the same and take half the
   time; that is not measured.)
 - **Memory:** a job held 1.5 GB at most with a 4-minute song. 3 GiB would do and saves about 5%.
-- **`f32`, and the fast setting.** `int8` takes more CPU than `f32` on the newest processors and 7% less on an older one.
+- **Not one vCPU.** The CPU seconds are the same, but the memory is held twice as long: about a cent more a song.
+- **`f32`, and the fast setting.** `int8` takes 50% more CPU than `f32` on Zen 5 and about 10% less on Zen 4, in half the memory.
 
 The processor matters more than any setting, and which one a container gets isn't ours to choose. A
 4-minute song, with the size above, two threads each with a core to itself:
@@ -432,7 +433,7 @@ The processor matters more than any setting, and which one a container gets isn'
 |---|---|---|---|---|
 | AMD Zen 5 (EPYC 9V45) | 1,200 | 11 min | $0.03 | the split's rate measured, the rest added |
 | Intel Granite Rapids (6975P-C) | 1,400 | 12 min | $0.04 | the same |
-| AMD Zen 4 (EPYC 9V74) | 2,500 | 22 min | $0.065 | a whole job measured (89 s of music) |
+| AMD Zen 4 (EPYC 9V74) | 2,500 | 21 min | $0.064 | a whole job measured (236 s of music) |
 | AMD Zen 3 (EPYC 7763) | 2,900 | 25 min | $0.074 | a whole job measured (236 s of music) |
 | Zen 4, its cores shared with busy neighbours | 4,500 | 37 min | $0.11 | the split's rate measured, the rest added |
 
@@ -440,11 +441,11 @@ All of that is from GitHub's runners; nothing has run on Cloudflare. Its own ser
 (blog.cloudflare.com/gen-12-servers) as Zen 3 and Zen 4, so count on **6 to 7 cents a song**, 3 at best and 11 at worst. The
 `@@usage` line of the first real jobs names the processor and settles it.
 
-| new songs a month | at $0.065 | at $0.03 | at $0.11 |
+| new songs a month | at $0.064 | at $0.03 | at $0.11 |
 |---|---|---|---|
-| 1,000 | $69 | $34 | $114 |
-| 2,000 | $134 | $64 | $224 |
-| 3,000 | $199 | $94 | $334 |
+| 1,000 | $68 | $34 | $114 |
+| 2,000 | $132 | $64 | $224 |
+| 3,000 | $196 | $94 | $334 |
 
 That is $5 for the plan plus the songs, less what the plan includes (worth $0.73, and shared with the videos).
 Storage comes on top: a song leaves 25 to 45 MB in R2, so 1,000 songs add about $0.50 a month for as long as they stay.
