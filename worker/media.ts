@@ -10,6 +10,12 @@ import { error, json } from './http';
 import { queueJob, SONGS_ACTIVE, type JobRow, type StemsView } from './jobs';
 import { mediaUrl } from './songs';
 
+/** Splits one session may ask for in a day: each keeps a machine at work for half an hour, and is paid for. */
+export const SPLITS_PER_DAY = 5;
+/** Splits of one track that may fail in a day: asked for again, it would most likely fail again. */
+export const SPLIT_FAILURES = 2;
+const DAY = 24 * 3600_000;
+
 /** GET /api/audio/:track[/multi] → the media URL (for links made before media moved to R2). */
 export async function audioRoute(env: Env, rest: string): Promise<Response> {
   const [id, stem, more] = rest.split('/');
@@ -51,7 +57,7 @@ export async function stemsGet(env: Env, id: string): Promise<Response> {
   return json(s.status);
 }
 
-/** POST /api/stems/:track: queues a split (once; a failed one is queued again). */
+/** POST /api/stems/:track: queues a split (once; one that failed is queued again, SPLIT_FAILURES times a day). */
 export async function stemsPost(env: Env, id: string, sid: string | null, uid: string | null, now = Date.now()): Promise<Response> {
   if (!isTrackId(id)) return error(400, 'Bad track');
   const s = await status(env, id);
@@ -59,16 +65,22 @@ export async function stemsPost(env: Env, id: string, sid: string | null, uid: s
   if (s.status.state === 'ready' || s.status.state === 'running') return json(s.status);
   const active = (await env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE}`).all<JobRow>()).results;
   if (waiting(active.map(queueJob)) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
+  const today = await env.DB.prepare(`SELECT count(CASE WHEN sid = ?1 THEN 1 END) AS mine, count(CASE WHEN target = ?2 AND state = 'failed' THEN 1 END) AS failed FROM jobs WHERE kind = 'stems' AND created_at > ?3`)
+    .bind(sid, id, now - DAY)
+    .first<{ mine: number; failed: number }>();
+  if ((today?.failed ?? 0) >= SPLIT_FAILURES) return error(429, 'splitting this recording failed twice today · try again tomorrow');
+  if ((today?.mine ?? 0) >= SPLITS_PER_DAY) return error(429, `that’s ${SPLITS_PER_DAY} recordings split from here today · ask again tomorrow`);
   const info = JSON.parse(s.track.info) as { artist?: string; title?: string; source?: { title?: string } };
   const jobId = newJobId();
   const view: StemsView = { id: jobId, kind: 'stems', songId: id, artist: info.artist ?? '', title: info.title ?? info.source?.title ?? id, state: 'queued', createdAt: now, progress: 0 };
-  // Inserted only when no split for this track is waiting or running (two clicks queue one).
+  // Inserted only when no split for this track is waiting or running (two clicks queue one), and within the session's day (many at once).
   await env.DB.prepare(
     `INSERT INTO jobs (id, kind, target, state, sid, uid, view, created_at, attempts)
      SELECT ?1, 'stems', ?2, 'queued', ?3, ?4, ?5, ?6, 0
-     WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE kind = 'stems' AND target = ?2 AND state IN ('queued', 'running'))`,
+     WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE kind = 'stems' AND target = ?2 AND state IN ('queued', 'running'))
+       AND (SELECT count(*) FROM jobs WHERE kind = 'stems' AND sid = ?3 AND created_at > ?7) < ?8`,
   )
-    .bind(jobId, id, sid, uid, JSON.stringify(view), now)
+    .bind(jobId, id, sid, uid, JSON.stringify(view), now, now - DAY, SPLITS_PER_DAY)
     .run();
   return json((await status(env, id)).status);
 }

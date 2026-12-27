@@ -323,11 +323,13 @@ describe('the Worker’s routes', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('tells a runner what it can do, and that its database lacks the last migration', async () => {
-    const env = testEnv();
-    expect((await call(env, 'GET', '/api/runner/version')).status).toBe(401);
-    expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API } });
-    (env.DB as unknown as { raw: { exec(q: string): void } }).raw.exec('DROP TABLE recipes');
-    expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toMatchObject({ status: 503, body: { error: expect.stringMatching(/cf:migrate/) } });
+    for (const lack of ['DROP TABLE recipes', 'ALTER TABLE jobs DROP COLUMN run']) {
+      const env = testEnv();
+      expect((await call(env, 'GET', '/api/runner/version')).status).toBe(401);
+      expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API } });
+      env.DB.raw.exec(lack);
+      expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toMatchObject({ status: 503, body: { error: expect.stringMatching(/cf:migrate/) } });
+    }
   });
 
   it('takes song requests by the local rules, five a day per session', async () => {
@@ -369,6 +371,42 @@ describe('the Worker’s routes', () => {
     for (const r of env.DB.raw.prepare('SELECT id FROM jobs').all()) expect((await call(env, 'DELETE', `/api/songs/jobs/${r.id}`, { sid: 'd' })).status).toBe(200);
     expect((await call(env, 'GET', '/api/songs', { sid: 'd' })).body.jobs).toEqual([]);
     expect((await call(env, 'POST', '/api/songs', { sid: 'd', body: { artist: 'A', title: 'S6' } })).status).toBe(429);
+  });
+
+  it('limits splits for the mixer: five a day per session, and one that failed twice waits for the next day', async () => {
+    const env = testEnv();
+    const tracks = Array.from({ length: 7 }, (_, i) => `song-${i}`);
+    for (const id of tracks) env.DB.raw.prepare(`INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES (?, '{"duration":240}', ?, NULL, 1)`).run(id, `audio/${id}.0123456789abcdef.m4a`);
+    const split = (id: string, sid: string) => call(env, 'POST', `/api/stems/${id}`, { sid });
+    const fail = async () => {
+      const j = (await call(env, 'POST', '/api/runner/claim', { runner: true })).body.job;
+      await call(env, 'POST', `/api/runner/jobs/${j.id}/finish`, { runner: true, body: { state: 'failed', view: { error: 'no' }, attempts: j.attempts } });
+    };
+    // Whoever asks: the same split failing again and again is paid for every time.
+    for (const sid of ['a', 'b']) {
+      expect(await split('song-0', sid)).toMatchObject({ status: 200, body: { state: 'running' } });
+      await fail();
+    }
+    expect(await split('song-0', 'c')).toEqual({ status: 429, body: { error: 'splitting this recording failed twice today · try again tomorrow' } });
+    // One session, also all at once.
+    await Promise.all(tracks.slice(1).map((id) => split(id, 'a')));
+    expect(env.DB.raw.prepare(`SELECT count(*) AS n FROM jobs WHERE sid = 'a'`).get()).toEqual({ n: 5 });
+    expect(await split('song-6', 'a')).toMatchObject({ status: 429, body: { error: expect.stringMatching(/^that’s 5 recordings split from here today/) } });
+    env.DB.raw.prepare('UPDATE jobs SET created_at = created_at - 86400001').run();
+    expect((await split('song-0', 'a')).status).toBe(200);
+  });
+
+  it('remembers which container took a job, until another takes it', async () => {
+    const env = testEnv();
+    insert(env.DB, row('0000000000000001', 'a', 'queued', 1));
+    const claims = (q: string) => call(env, 'POST', `/api/runner/claim${q}`, { runner: true });
+    const run = () => (env.DB.raw.prepare('SELECT run FROM jobs').get() as { run: string | null }).run;
+    expect((await claims('?run=a%20b')).status).toBe(400);
+    expect((await claims('?run=the-first')).status).toBe(200);
+    expect(run()).toBe('the-first');
+    env.DB.raw.prepare('UPDATE jobs SET lease_until = 0').run();
+    expect((await claims('')).status).toBe(200);
+    expect(run()).toBeNull();
   });
 
   it('says why when the INSERT finds the queue changed since it was read', async () => {
