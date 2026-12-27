@@ -754,3 +754,17 @@
     display: none;
   }
 }
+
+/* Short of height, the tab comes before the whole of the quiet line (pressing it opens it). */
+@media (max-height: 700px) and (orientation: portrait) {
+  .vt-trust {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* The narrowest phones: the choices say enough without their names. */
+@media (max-width: 350px) {
+  .vt-pick .vt-word {
+    display: none;
+  }
+}

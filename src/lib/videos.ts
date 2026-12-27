@@ -181,7 +181,7 @@ function post(file: File, seconds: number, alone: boolean, progress: (f: number)
       }
       ok({ status: x.status, body });
     };
-    x.onerror = () => fail(failure('the upload was cut off · try again'));
+    x.onerror = () => fail(failure('the upload was cut off'));
     x.onabort = () => fail(failure('stopped'));
     x.send(file);
   }).then(async ({ status, body }) => {

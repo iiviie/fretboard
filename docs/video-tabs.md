@@ -94,6 +94,27 @@ So the budget can be passed only by what is being read at that moment: at most a
 Shown to admins: `GET /api/videos/usage` `{ month, jobs, cpuSec, gbSec, diskGbSec, usd, budgetUsd, usdPerVideo,
 secondsLeft, waiting, months }`.
 
+## The page
+
+`#/video` sends one and lists the ones this browser has sent; `#/video/<id>` plays one. Code:
+`src/components/VideoPage.tsx`, `VideoTabPage.tsx`, `VideoTape.tsx`; `src/lib/videos.ts` (the routes above, the
+upload, the list), `videoFiles.ts`, `videoDeck.ts`, `videoTab.ts`; looks in `src/video.css`.
+
+- **The length is read in the browser** before anything is sent, and a file that is too long, too big or can't be
+  played there is refused with the reason. "Is it only a guitar?" starts at no: that works for any video.
+- **The upload goes on while other pages of the app are open**; closing the tab stops it (the browser asks first).
+- **Kept in the browser**: the ids (localStorage, 30), and the files (IndexedDB, 8 and 500 MB at most, the oldest go
+  first). A file chosen again must be as long as the tab's video, within a second.
+- **The tape follows the picture**, not the other way round: the time of the picture on screen
+  (`requestVideoFrameCallback`, else `currentTime`), smoothed, and drawn 1.5 screen frames ahead, because that is how
+  much later than the video a page's own drawing shows (measured off screenshots in Chrome and Safari). Only one
+  layer's transform changes per frame, a second one when there are beats.
+- A strike is every note within 0.05 s of its first, each on its own string: they stand in one column.
+- Without the file the app's plucked synth plays; with it, "hear: synth" plays the notes in place of the video's
+  sound, to check the tab by ear.
+- Saved as text (six lines a system, spaced by time), as MIDI (a track a guitar, a channel a string, times as in the
+  video) and as the JSON above with a `name`.
+
 ## Without Containers
 
 The Durable Object and the container binding exist only when the account has Workers Paid. Without them the
