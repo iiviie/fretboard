@@ -415,16 +415,18 @@ export async function withDemucsLock<T>(fn: (child: (pid: number) => void) => Pr
 
 /**
  * Stop the split this process started, or one whose owner is gone (a worker just killed): the
- * separator runs in a process group of its own. Another process's split is left alone.
+ * separator runs in a process group of its own. Another process's split is left alone: false then.
  */
-export function stopSplit(lockFile = DEMUCS_LOCK) {
+export function stopSplit(lockFile = DEMUCS_LOCK): boolean {
   const held = readLock(lockFile);
-  if (!held?.child || (held.pid !== undefined && held.pid !== process.pid && alive(held.pid))) return;
+  if (!held?.child) return true;
+  if (held.pid !== undefined && held.pid !== process.pid && alive(held.pid)) return false;
   try {
     process.kill(-held.child, 'SIGKILL');
   } catch {
     /* gone */
   }
+  return true;
 }
 
 const inflight = new Map<string, Promise<unknown>>();

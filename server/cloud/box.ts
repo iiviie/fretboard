@@ -4,7 +4,8 @@
  *
  * - The lease is renewed while it works (Mirror, ./runner.ts).
  * - SIGTERM or SIGINT: the work is stopped and the job given back to the queue, free at once and
- *   not counted as a try. A result that is already online is only reported as finished.
+ *   not counted as a try. A result that is on its way online was paid for: it gets some minutes to
+ *   arrive (FINISH_MS), over the time limit too. One that is online is only reported as finished.
  * - A time limit (FRETBOARD_JOB_MINUTES) and a memory limit (FRETBOARD_JOB_MEMORY_MB; in the
  *   container, just under what the machine has): the work is stopped and the job failed in plain
  *   words, since another try would end the same way.
@@ -66,10 +67,14 @@ export const TOO_LONG = (minutes: number) => `it took longer than ${minutes} min
 
 type Why = 'signal' | 'time' | 'memory';
 
+/** How long a finished result may still take to get online once the job was told to stop, or is over its time. */
+const FINISH_MS = 5 * 60_000;
+
 /** The job's work on this machine, stopped: its worker, everything that started, and a split under way. */
-function stopWork(job: ClaimedJob) {
+export async function stopWork(job: ClaimedJob) {
   if (job.kind === 'request') killWorker(localJobs().read(localJobId(job.id))?.pid);
-  stopSplit();
+  // What was just killed takes a moment to be gone, and a split whose owner is still there is left alone.
+  for (let i = 0; i < 20 && !stopSplit(); i++) await new Promise((ok) => setTimeout(ok, 100));
 }
 
 /** The local record of a job that was given back: gone, so that a later claim of it here starts afresh. */
@@ -103,6 +108,7 @@ export interface BoxOptions {
   work?: (client: RunnerClient, job: ClaimedJob, log: Log, now: JobNow) => Promise<Outcome>;
   /** Where the signals come from (process; tests hand in their own). */
   signals?: Pick<NodeJS.Process, 'on' | 'off'>;
+  finishMs?: number;
 }
 
 export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {}): Promise<number> {
@@ -119,6 +125,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
   signals.on('SIGTERM', onSignal);
   signals.on('SIGINT', onSignal);
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let last: ReturnType<typeof setTimeout> | null = null;
   try {
     let job: ClaimedJob | null;
     try {
@@ -143,6 +150,11 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     let stopped = false;
     const work = (o.work ?? processJob)(own, job, (l) => stopped || log(l), now);
     let end: Outcome | Why = await Promise.race([work, halted]);
+    if ((end === 'signal' || end === 'time') && now.stage === 'publish') {
+      const why = end;
+      log('  its result is on its way online: that is finished first');
+      end = await Promise.race([work, new Promise<Why>((ok) => (last = setTimeout(() => ok(why), o.finishMs ?? FINISH_MS)))]);
+    }
     // Already online: telling the queue is all that is left, and it takes a moment.
     if ((end === 'signal' || end === 'time' || end === 'memory') && now.online) end = await work;
 
@@ -151,7 +163,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
       stopped = true;
       own.close();
       work.catch(() => {});
-      stopWork(job);
+      await stopWork(job);
       code = end === 'signal' ? await giveBack(client, job, log) : await stopFor(client, job, end, limits, log);
     } else code = end === 'lost' ? EXIT.lost : end === 'outage' ? EXIT.error : EXIT.finished;
     if (end !== 'done' && end !== 'signal') sayLog(job, log);
@@ -161,6 +173,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     return code;
   } finally {
     if (timer) clearTimeout(timer);
+    if (last) clearTimeout(last);
     signals.off('SIGTERM', onSignal);
     signals.off('SIGINT', onSignal);
   }
