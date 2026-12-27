@@ -7,7 +7,6 @@
 # repository's Actions cache; the artifacts are lines of numbers.
 #
 # Run by hand with `what`, or by a push to song-price whose commit message has "[price: <what>]":
-#   scout     which parts each candidate piece of music really has (to choose the pieces)
 #   rates     CPU per chunk of each model and kernel, on as many CPU models as the runners give
 #   songs     whole tracks of 60 s and 240 s: CPU, wall time, peak memory
 #   quality   each setting's stems against the full recipe's, on every piece
@@ -17,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "scout, rates, songs, quality (any of them, space-separated)"
+        description: "rates, songs, quality (any of them, space-separated)"
         default: "rates songs quality"
   push:
     branches: [song-price]
@@ -82,11 +81,26 @@ jobs:
           # ---- whole tracks: songs.sh "<variant>:<threads>:<seconds> ..." ----
           cat > kit/songs.sh <<'EOF'
           set -u; . kit/variants.sh
+          # What else the split step does with ffmpeg (server/audio.ts): the recording to WAV, the mixer's
+          # 10-channel Opus file, the harmonic stems.
+          ff() { /usr/bin/time -f "%e %U %S %M" -o time.txt ffmpeg -v error -y "${@:2}"; awk -v l=$1 '{ printf "FFMPEG what=%s wall=%.1f cpu=%.1f rss_mb=%.0f\n", l, $1, $2 + $3, $4 / 1024 }' time.txt | tee -a results.txt; }
+          mixer() {
+            local d=out/kimmega/long$1 i=() o="c8-c0-c2-c4-c6" q="c9-c1-c3-c5-c7"
+            ffmpeg -v error -y -i music/long$1.wav -c:a aac -b:a 256k song.m4a
+            ff decode -i song.m4a -c:a pcm_f32le song.wav
+            split fast-q8 $(nproc) music/long$1.wav out --flac --clip-mode clamp
+            for x in vocals drums bass guitar; do i+=(-i $d/$x.flac); done
+            ff mixer-file "${i[@]}" -i song.m4a -filter_complex "amerge=inputs=5,pan=10c|c0=c0|c1=c1|c2=c2|c3=c3|c4=c4|c5=c5|c6=c6|c7=c7|c8=$o|c9=$q,aresample=48000:filter_size=64:phase_shift=10:cutoff=0.97" -c:a libopus -mapping_family 255 -b:a 960k -application audio -f webm multi.webm
+            ff harmonic "${i[@]}" -i song.m4a -filter_complex "amerge=inputs=5,pan=stereo|c0=c8-c0-c2|c1=c9-c1-c3" -c:a flac -sample_fmt s32 harmonic.flac
+            echo "SIZES multi_mb=$(($(stat -c %s multi.webm) / 1000000)) stems_mb=$(($(du -bc $d/*.flac | tail -1 | cut -f1) / 1000000)) harmonic_mb=$(($(stat -c %s harmonic.flac) / 1000000))" | tee -a results.txt
+            rm -rf out
+          }
           machine | tee -a results.txt
           for r in $1; do
             IFS=: read -r v t s <<<"$r"
             if [ $SECONDS -gt 2700 ]; then echo "SKIPPED $r: out of time" | tee -a results.txt; continue; fi
             in=music/long$s.wav; [ "$v" != "${v%-synth}" ] && in=music/synth$s.wav
+            if [ "$v" = mixer ]; then mixer $s; continue; fi
             if split "${v%-synth}" "$t" "$in" out --flac --clip-mode clamp; then
               read -r wall user sys rss < time.txt
               awk -v v="$v" -v t="$t" -v s="$s" -v w="$wall" -v u="$user" -v y="$sys" -v m="$rss" 'BEGIN { c = u + y; printf "SONG variant=%s threads=%s secs=%s wall=%.1f cpu=%.1f cpu_per_s=%.3f rss_mb=%.0f\n", v, t, s, w, c, c / s, m / 1024 }' | tee -a results.txt
@@ -226,22 +240,6 @@ jobs:
                 f'attacks_ref={len(fr[1])} attacks={len(fv[1])} attacks_kept={near(fr[1], fv[1], 0.06):.3f} attacks_right={near(fv[1], fr[1], 0.06):.3f}')
           EOF
 
-          # ---- which parts a piece has ----
-          cat > kit/scout.sh <<'EOF'
-          . kit/variants.sh; machine | tee -a results.txt
-          for f in scout/*.wav; do
-            p=$(basename $f .wav); split one-fast-q8 4 $f out --float32 --clip-mode none
-            kit/py/bin/python - $p $f out/mega5/$p <<'PY' | tee -a results.txt
-          import sys, glob, os, numpy as np, soundfile as sf
-          p, m, d = sys.argv[1:4]
-          e = lambda f: float((sf.read(f, always_2d=True)[0] ** 2).sum())
-          M = e(m)
-          print('SCOUT', p, ' '.join(f"{os.path.basename(f)[:-4]}={10 * np.log10(max(e(f), 1e-20) / M):.1f}" for f in sorted(glob.glob(d + '/*.wav'))))
-          PY
-            rm -rf out
-          done
-          EOF
-
       - uses: actions/upload-artifact@v4
         with: { name: kit-scripts, path: kit, retention-days: 3 }
 
@@ -292,53 +290,142 @@ jobs:
           /tmp/kpy/bin/python tools/quantize.py weights/melroformer.safetensors weights/melroformer-q4.safetensors --mode q4mask
           mv weights ../weights && ls -l ../weights
 
-      - name: The candidate music (scout only)
-        if: contains(steps.what.outputs.what, ' scout ')
-        id: scoutmusic
+      - name: The music (cached)
+        id: music
         uses: actions/cache@v4
-        with: { path: scout, key: song-price-scout-v1 }
-      - if: contains(steps.what.outputs.what, ' scout ') && steps.scoutmusic.outputs.cache-hit != 'true'
-        name: Fetch it (all CC0 by their artist, archive.org)
+        with: { path: music, key: song-price-music-v1 }
+      - if: steps.music.outputs.cache-hit != 'true'
+        name: Fetch the music (every piece CC0 by its own artist, from archive.org)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-          mkdir -p scout
-          get() { # <name> <item> <file> <start s>: 60 s as 44.1 kHz stereo float WAV
-            local u; u="https://archive.org/download/$2/$(python3 -c 'import sys, urllib.parse as u; print(u.quote(sys.argv[1]))' "$3")"
-            curl -sSfL --retry 4 -o full "$u" && sha256sum full && ffmpeg -v error -y -ss $4 -t 60 -i full -ac 2 -ar 44100 -c:a pcm_f32le scout/$1.wav || echo "FAILED $1"
+          pip install -q --break-system-packages numpy
+          [ -d hrs ] || { git clone -q $HRS_REPO hrs && git -C hrs checkout -q $HRS_REV; }
+          mkdir -p music
+          get() { # <sha256> <item> <file>
+            curl -sSfL --retry 5 -o full "https://archive.org/download/$2/$(python3 -c 'import sys, urllib.parse as u; print(u.quote(sys.argv[1]))' "$3")"
+            echo "$1  full" | sha256sum -c -
           }
-          V=monplaisirvidemp3 S=MonplaisirSurtoutNePasSePerdre20112016
-          get vide03 $V "03 L'été sera chaud.mp3" 60
-          get vide05 $V "05 nous serons tous seuls.mp3" 60
-          get vide09 $V "09 Tout les soirs.mp3" 60
-          get vide04 $V "04 j'aurai toujours peur de me perdre.mp3" 60
-          P="Monplaisir - Surtout ne pas se perdre (2011-2016) -"
-          get surtout03 $S "$P 03 Tu peux partir si tu veux.mp3" 60
-          get surtout09 $S "$P 09 Chat dans la gorge.mp3" 60
-          get surtout22 $S "$P 22 Rock Alternatif de haute qualité.mp3" 40
-          get surtout28 $S "$P 28 Pourquoi Tu.mp3" 60
-          get surtout05 $S "$P 05 In the name of loneliness.mp3" 60
-          get heat02 Monplaisir-HeatOfTheSummer "Monplaisir - Monplaisir - Heat of the Summer - 02 Echoing your voice.flac" 60
-          get metal03 LoyaltyFreakMusicHYPERMETAL2017122060804395 LoyaltyFreakMusic-HyperMetal-03MegaMetal.flac 60
-          get bat06 Komiku-the-girl-with-the-baseball-bat Komiku-TheGirlWithTheBaseballBat-06KickingBullies.flac 40
-          get rnb05 LoyaltyFreakMusic-INSTRUMENTALRBBEATSTOSINGORRAPON "Loyalty Freak Music - INSTRUMENTAL R&B BEATS TO SING OR RAP ON - 05 The candle.flac" 60
-          get rnb04 LoyaltyFreakMusic-INSTRUMENTALRBBEATSTOSINGORRAPON "Loyalty Freak Music - INSTRUMENTAL R&B BEATS TO SING OR RAP ON - 04 Dirty shoes blues.flac" 60
-          ls -l scout
+          cut() { ffmpeg -v error -y -ss $2 -t $3 -i full -ac 2 -ar 44100 -c:a pcm_f32le music/$1.wav; } # <name> <start s> <length s>
+          VIDE=monplaisirvidemp3 S=MonplaisirSurtoutNePasSePerdre20112016 P="Monplaisir - Surtout ne pas se perdre (2011-2016) -"
+          # Monplaisir, "Vide" (CC0): two sung songs, one with drums and bass
+          get 3ac39fb4ba042c7b78421da382800b909afab0b4624587e2f9a99af6d2bb5f8c $VIDE "05 nous serons tous seuls.mp3"; cut sung-guitar 60 60
+          get 7198bcd22820233a77afea498fda39a70af256bafcd3b222e60393bd714d004b $VIDE "09 Tout les soirs.mp3"; cut sung-band 60 60; cut long60 60 60; cut long240 0 240
+          # Monplaisir, "Surtout ne pas se perdre (2011-2016)" (CC0): a sung folk song, a sung rock song
+          get 64b16029c710dc5432295f0e84d8119e4c4bf88f3ac0168a08c4df575f262dc9 $S "$P 03 Tu peux partir si tu veux.mp3"; cut sung-folk 60 60
+          get 409809025848ef2991416d1ba82070286068b2d91e1db5c553011ecccdd0e988 $S "$P 22 Rock Alternatif de haute qualité.mp3"; cut sung-rock 40 60
+          # Monplaisir, "Heat of the Summer" (CC0): guitar rock without a voice
+          get c6bbb1682d72eb2b252ddcfbb47913c4123f3e4fd740689b0e86bcc641f0c7f4 Monplaisir-HeatOfTheSummer "Monplaisir - Monplaisir - Heat of the Summer - 02 Echoing your voice.flac"; cut guitar-rock 60 60
+          # Loyalty Freak Music, "INSTRUMENTAL R&B BEATS TO SING OR RAP ON" (CC0): guitar, bass, drums and keys
+          get 4c09d2e37c6e46d3fd652a1f2f57689959e63168a4b01be75bde85340f0852b1 LoyaltyFreakMusic-INSTRUMENTALRBBEATSTOSINGORRAPON "Loyalty Freak Music - INSTRUMENTAL R&B BEATS TO SING OR RAP ON - 05 The candle.flac"; cut guitar-keys 60 60
+          python3 hrs/.github/bench/synth.py music/synth60.wav 60   # made here: does the cost depend on the sound?
+          ls -l music
 
-  scout:
+  # CPU per chunk, on whatever CPU models the runners give: ten machines.
+  rates:
     needs: kit
-    if: contains(needs.kit.outputs.what, ' scout ')
+    if: contains(needs.kit.outputs.what, ' rates ')
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    steps:
+      - &scripts
+        uses: actions/download-artifact@v4
+        with: { name: kit-scripts, path: kit }
+      - &binary
+        uses: actions/cache/restore@v4
+        with: { path: bin, key: "song-price-bin-${{ env.HRS_REV }}", fail-on-cache-miss: true }
+      - &weights
+        uses: actions/cache/restore@v4
+        with: { path: weights, key: song-price-weights-v1, fail-on-cache-miss: true }
+      - &music
+        uses: actions/cache/restore@v4
+        with: { path: music, key: song-price-music-v1, fail-on-cache-miss: true }
+      - &place
+        run: mv bin kit/bin && chmod +x kit/bin/*
+      - run: bash kit/rates.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-rates-${{ matrix.n }}", path: results.txt }
+
+  # Whole tracks: 60 s and 240 s of a sung song with guitar, bass and drums.
+  songs:
+    needs: kit
+    if: contains(needs.kit.outputs.what, ' songs ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: 1, runs: "whole:1:60 whole:2:60" }
+          - { n: 2, runs: "whole:4:240" }
+          - { n: 3, runs: "whole:4:60 whole-q8:1:60 whole-q8:2:60 whole-q8:4:60" }
+          - { n: 4, runs: "fast:1:240" }
+          - { n: 5, runs: "fast:1:60 fast:2:60 fast:4:60 fast:4:240" }
+          - { n: 6, runs: "fast-q8:1:240 fast-q8:4:240" }
+          - { n: 7, runs: "fast-q8:1:60 fast-q8:2:60 fast-q8:4:60 fast-q8:2:240 fast-q8-synth:1:60" }
+          - { n: 8, runs: "one:1:60 one-fast:1:60 one-fast:1:240 one-fast:4:240" }
+          - { n: 9, runs: "one-fast-q8:1:240 one-fast-q8:2:240 one-fast-q8:4:240 one-fast-q8:1:60 one-fast-q8:2:60 one-fast-q8:4:60 one-noov-q8:1:240" }
+          - { n: 10, runs: "noov:1:60 noov-q8:1:60 noov-q8:1:240" }
+          - { n: 11, runs: "fast-q4:1:60 fast-q4:1:240 whole-q4:1:60" }
+          - { n: 12, runs: "chain:1:60 ensemble:1:60 ensemble:1:240 chain:4:240 mixer:1:240" }
+    steps:
+      - *scripts
+      - *binary
+      - *weights
+      - *music
+      - *place
+      - if: contains(matrix.runs, 'mixer')
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: bash kit/songs.sh "${{ matrix.runs }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-songs-${{ matrix.n }}", path: results.txt }
+
+  # Every setting against the full recipe, on six pieces.
+  quality:
+    needs: kit
+    if: contains(needs.kit.outputs.what, ' quality ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        piece: [sung-guitar, sung-band, sung-folk, sung-rock, guitar-rock, guitar-keys]
+        group:
+          - { n: a, variants: "whole-q8 fast fast-q8 one noov-q8" }
+          - { n: b, variants: "one-fast-q8 one-fast fast-q4 noov whole-q4 mega10" }
+          - { n: c, variants: "one-noov-q8 one-5s-q8 one-fast-q8-w200 fast-q8-w200 ensemble chain whole" }
+    steps:
+      - uses: actions/checkout@v4   # scripts/sync.py, the aligner the stems are for
+      - *scripts
+      - *binary
+      - *weights
+      - *music
+      - *place
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python -m venv kit/py && kit/py/bin/pip install -q -r scripts/requirements-audio.txt
+      - run: bash kit/quality.sh "${{ matrix.piece }}" "${{ matrix.group.variants }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-quality-${{ matrix.piece }}-${{ matrix.group.n }}", path: results.txt }
+
+  # All the lines of the run in one file.
+  results:
+    needs: [rates, songs, quality]
+    if: always() && (needs.rates.result != 'skipped' || needs.songs.result != 'skipped' || needs.quality.result != 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: kit-scripts, path: kit }
-      - uses: actions/cache/restore@v4
-        with: { path: bin, key: "song-price-bin-${{ env.HRS_REV }}", fail-on-cache-miss: true }
-      - uses: actions/cache/restore@v4
-        with: { path: weights, key: song-price-weights-v1, fail-on-cache-miss: true }
-      - uses: actions/cache/restore@v4
-        with: { path: scout, key: song-price-scout-v1, fail-on-cache-miss: true }
+        with: { pattern: results-*, path: r }
       - run: |
-          mv bin kit/bin; chmod +x kit/bin/*
-          python3 -m venv kit/py && kit/py/bin/pip install -q numpy soundfile
-          bash kit/scout.sh
+          for d in r/*/; do n=$(basename $d); sed "s/^/${n#results-} /" $d/results.txt; done > all.txt
+          { echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; cat all.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: song-price, path: all.txt }
