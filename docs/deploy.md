@@ -541,5 +541,5 @@ that reaches nothing else. A push to `song-box` runs, each on a machine of its o
 | stop | told to stop; over its time and its memory limit; out of the machine's memory; an older site; the token out of reach |
 | long | 19 minutes in 4 GiB (sources, outage and long use known parts in the separator's place, to stay under an hour) |
 
-`[cost]` in the commit message measures whole jobs, `[score]` six more songs under both separators, and `[listen]` leaves a page to hear them beside each other
+The run behind this page: [all six passed](https://github.com/iiviie/fretboard/actions/runs/52075652570). `[cost]` in the commit message measures whole jobs, `[score]` six more songs under both separators, and `[listen]` leaves a page to hear them beside each other
 (the artifact `two-separators` of the run).

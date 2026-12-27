@@ -32,8 +32,9 @@ that isn't known.
 Both are some 2 dB above the Demucs stems that the pipeline's checks were set on, and in every whole job run here the chords and the tab came out the same under both.
 
 **What speaks against it.** Kim's vocals were the better ones on 21 of the 26 songs, so the loss is small but it is usual, and htdemucs-rs' own advice where cost doesn't matter is to keep Kim. `mega5 --fast` as it runs here has not
-been scored on known parts, and nobody has listened to it. The page of six CC0 pieces under both that `song-box.yml` leaves (`[listen]` in a commit message, artifact `two-separators`) is there for that;
-one build argument switches back.
+been scored on known parts, and nobody has listened to it. The page of six CC0 pieces under both that `song-box.yml` leaves (`[listen]` in a commit message) is there for that:
+[artifact `two-separators`](https://github.com/iiviie/fretboard/actions/runs/52073239318/artifacts/17963494405), 110 MB, kept until 25 February 2027; unpack it and open `index.html`.
+One build argument switches back.
 
 An earlier version of docs/deploy.md turned it down for "losing 9 to 11 dB on the vocals". That number is how far its vocals are from Kim's, not how much worse
 they are: two models can be about equally right and differ that much. Only a test with known parts can say which is better.
@@ -272,3 +273,5 @@ Each is under an hour. The numbers are in the artifact `song-price` and the run'
 [quality](https://github.com/iiviie/fretboard/actions/runs/52051977516),
 [rates and songs](https://github.com/iiviie/fretboard/actions/runs/52046872742),
 [rates and pick](https://github.com/iiviie/fretboard/actions/runs/52056446371) (its last measurement ran out of time).
+Whole jobs and the made-up songs: [cost and score](https://github.com/iiviie/fretboard/actions/runs/52071705829), from `song-box.yml` (a push to `song-box` with `[cost]` or `[score]` in the commit message). Two of that run's proofs failed for
+a fault of the test's own files, put right since; its measurements are not touched by that.
