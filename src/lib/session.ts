@@ -126,6 +126,16 @@ export function loadMe(fresh = false): Promise<Me | null> {
   return meP;
 }
 
+/** Ask again in passing (how many videos are left, say): when it can't be asked, nothing changes. */
+export async function refreshMe(): Promise<void> {
+  const r = await fetch('/api/me', { headers: { accept: 'application/json' }, cache: 'no-store' }).catch(() => null);
+  const body = r?.ok ? await r.json().catch(() => null) : null;
+  const me = body && parseMe(body);
+  if (!me?.human) return;
+  meP = Promise.resolve(me);
+  set({ me });
+}
+
 /** Trade a Turnstile token for the session cookie. True when the server now takes us for a person. */
 export async function verifyHuman(token: string): Promise<boolean> {
   const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });

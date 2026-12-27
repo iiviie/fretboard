@@ -4,7 +4,7 @@
  * and the list of the videos this browser has sent.
  */
 import { useSyncExternalStore } from 'react';
-import { apiFetch, loadMe, needHuman, wantsHuman, type VideosHere } from './session';
+import { apiFetch, needHuman, refreshMe, wantsHuman, type VideosHere } from './session';
 import { load, save } from './storage';
 import { dropFile, keepFile } from './videoFiles';
 import { readTab, type VideoTab } from './videoTab';
@@ -255,11 +255,11 @@ export async function send(): Promise<VideoJob | null> {
     await keepFile(job.id, it.file);
     if (request === x) set(null);
     // One fewer left today.
-    void loadMe(true);
+    void refreshMe();
     return job;
   } catch (e) {
     if (request === x && now) set({ ...now, progress: null, error: (e as Error).message });
-    if ((e as Failed).status === 429) void loadMe(true);
+    if ((e as Failed).status === 429) void refreshMe();
     return null;
   } finally {
     if (request === x) request = null;
