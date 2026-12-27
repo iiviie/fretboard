@@ -252,6 +252,7 @@ export function Player({
   right,
   timeline,
   section,
+  says = null,
   waiting = false,
   keys,
   children,
@@ -261,7 +262,9 @@ export function Player({
   right: React.ReactNode;
   timeline?: Timeline;
   section?: string | null;
-  /** Play was pressed and nothing is heard yet: the time breathes (the page says why, in its facts line). */
+  /** Why nothing is heard, in a few words beside the button that was pressed (in place of the beat and the section). */
+  says?: string | null;
+  /** …and it's on its way: the words breathe. */
   waiting?: boolean;
   /** The keyboard shortcuts, shown on the play button's hint. */
   keys: string;
@@ -269,7 +272,7 @@ export function Player({
 }) {
   const elapsed = useRef<HTMLSpanElement>(null);
   return (
-    <div className="player" role="region" aria-label="Player">
+    <div className={`player ${says ? 'saying' : ''}`} role="region" aria-label="Player">
       {timeline ? <TimelineBar t={timeline} playing={playing} elapsed={elapsed} /> : <div className="timeline idle" aria-hidden="true"><div className="tl-line" /></div>}
       <div className="transport">
         <Hint title={playing ? 'pause' : 'play'} text={keys} side="top">
@@ -287,11 +290,16 @@ export function Player({
           </button>
         </Hint>
         <div className="player-now">{children}</div>
-        {section && <span className="p-section">{section}</span>}
+        {section && !says && <span className="p-section">{section}</span>}
         {timeline && timeline.duration > 0 && (
-          <span className={`p-time ${waiting ? 'pulse' : ''}`} aria-label="Time" style={{ '--digits': clock(timeline.duration).length } as React.CSSProperties}>
+          <span className="p-time" aria-label="Time" style={{ '--digits': clock(timeline.duration).length } as React.CSSProperties}>
             <span ref={elapsed}>{clock(clamp01(timeline.at()) * timeline.duration)}</span>
             <span className="p-total"> / {clock(timeline.duration)}</span>
+          </span>
+        )}
+        {says && (
+          <span className={`p-says ${waiting ? 'pulse-soft' : ''}`} role="status">
+            {says}
           </span>
         )}
         <div className="p-right">{right}</div>

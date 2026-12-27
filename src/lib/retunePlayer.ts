@@ -3,6 +3,8 @@
  * sample, each through its own gain, and switching between them only moves the gains (a few
  * milliseconds' crossfade). Nothing restarts, so the playhead never jumps.
  */
+import { leaveFloor, synthSilenced, takeFloor } from './floor';
+
 export type Side = 'original' | 'retuned';
 
 export class ABPlayer {
@@ -14,7 +16,7 @@ export class ABPlayer {
   private run = 0;
   private want: Side = 'retuned';
   playing = false;
-  /** Played to the end. */
+  /** Played to the end, or stopped from outside (a call, Siri). */
   onEnded: (() => void) | null = null;
 
   constructor(private ctx: AudioContext) {
@@ -25,7 +27,15 @@ export class ABPlayer {
     };
     this.gains = { original: g(), retuned: g() };
     this.applyGains(false);
+    // (An iPhone's own state, for a call or Siri: the context stays silent until it is resumed.)
+    ctx.addEventListener('statechange', () => (ctx.state as string) === 'interrupted' && synthSilenced());
   }
+
+  /** One thing sounds at a time (and the screen stays awake for it). */
+  private yield = () => {
+    this.pause();
+    this.onEnded?.();
+  };
 
   get duration(): number {
     return this.buffers.original?.duration ?? 0;
@@ -54,6 +64,7 @@ export class ABPlayer {
     this.pausedAt = Math.min(pos, this.duration);
     this.applyGains(false);
     if (was) this.start(this.pausedAt);
+    else leaveFloor(this.yield);
   }
 
   /** The retuned copy arrived (or went): carries on from where it is. */
@@ -69,7 +80,8 @@ export class ABPlayer {
 
   play() {
     if (!this.buffers.original) return;
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    takeFloor(this.yield, true);
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
     if (this.pausedAt >= this.duration - 0.01) this.pausedAt = 0;
     this.start(this.pausedAt);
   }
@@ -77,6 +89,7 @@ export class ABPlayer {
   pause() {
     this.pausedAt = this.position();
     this.halt();
+    leaveFloor(this.yield);
   }
 
   seek(t: number) {
@@ -87,6 +100,7 @@ export class ABPlayer {
   stop() {
     this.halt();
     this.pausedAt = 0;
+    leaveFloor(this.yield);
   }
 
   private start(at: number) {
@@ -106,6 +120,7 @@ export class ABPlayer {
           this.playing = false;
           this.pausedAt = this.duration;
           this.sources = [];
+          leaveFloor(this.yield);
           this.onEnded?.();
         };
       this.sources.push(s);
@@ -142,6 +157,7 @@ export class ABPlayer {
 
   dispose() {
     this.halt();
+    leaveFloor(this.yield);
     this.gains.original.disconnect();
     this.gains.retuned.disconnect();
   }

@@ -1099,8 +1099,7 @@ function ScoreView({
   const bar = now ? now.bar : cueBar;
   const sectionNow = now ? now.section : sectionAtBar(cueBar);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  // Before that, why there's no sound though Play was pressed.
-  const statusShown = rec.says ? { ...shownState, status: rec.says, statusShort: null, statusHint: null, pending: rec.waiting } : prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
+  const statusShown = prefs.sound === 'synth' && !shownState.pending ? null : shownState.status ? shownState : null;
 
   const parts = useMemo(() => partNames(score.tracks?.map((t) => t.name) ?? []), [score.tracks]);
   const partNow = score.part !== undefined && score.tracks ? parts[score.tracks.findIndex((t) => t.index === score.part)] ?? '' : '';
@@ -1477,7 +1476,8 @@ function ScoreView({
 
       <Player
         playing={playing}
-        waiting={!!rec.says}
+        says={pendingPlay ? 'finding the recording…' : rec.says}
+        waiting={pendingPlay || rec.waiting}
         onToggle={toggle}
         right={
           recOn ? (

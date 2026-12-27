@@ -917,8 +917,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
           };
 
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  // Before that, why there's no sound though Play was pressed.
-  const statusShown = isTabSong ? null : rec.says ? { ...shownState, status: rec.says, statusShort: null, statusHint: null, pending: rec.waiting } : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
+  const statusShown = isTabSong ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
 
   // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
@@ -1250,7 +1249,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
           )
         }
         timeline={timeline}
-        waiting={!!rec.says}
+        says={pendingPlay ? 'finding the recording…' : rec.says}
+        waiting={pendingPlay || rec.waiting}
         section={isTabSong || counting || (intro && playing) ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
         keys={
           isTabSong

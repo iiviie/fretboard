@@ -37,17 +37,27 @@ interface AudioSession {
 }
 const session = () => (typeof navigator === 'undefined' ? undefined : (navigator as unknown as { audioSession?: AudioSession }).audioSession);
 
+/** The microphone is open (Retune's take): asking for "playback" then would mute it. */
+let mic = false;
+
 /**
  * Sound made here is the point of the page, like a music app's: with the session left on "auto",
  * an iPhone mutes the synth when its ring switch is off. Recording (Retune) needs the microphone too.
  */
-export function playbackSession(type: 'playback' | 'play-and-record' = 'playback') {
+export function playbackSession() {
   const s = session();
+  const type = mic ? 'play-and-record' : 'playback';
   try {
     if (s && s.type !== type) s.type = type;
   } catch {
     /* not settable here: as before */
   }
+}
+
+/** Say so before the microphone is asked for, and once it is let go. */
+export function microphone(open: boolean) {
+  mic = open;
+  playbackSession();
 }
 
 /* ---------- the screen ---------- */
