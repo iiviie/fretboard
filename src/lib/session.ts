@@ -35,6 +35,8 @@ export interface VideosHere {
   maxSec: number;
   /** How many this session may still send today (null: the server doesn't say). */
   left: number | null;
+  /** Why none can be sent now, when `left` is 0. */
+  why?: string;
 }
 
 export interface Session {
@@ -54,7 +56,7 @@ const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, 
 function parseVideos(v: unknown): VideosHere {
   const b = (v ?? {}) as Partial<VideosHere>;
   const size = (n: unknown, otherwise: number) => (typeof n === 'number' && n > 0 ? n : otherwise);
-  return { on: b.on === true, maxMb: size(b.maxMb, NO_VIDEOS.maxMb), maxSec: size(b.maxSec, NO_VIDEOS.maxSec), left: typeof b.left === 'number' ? Math.max(0, b.left) : null };
+  return { on: b.on === true, maxMb: size(b.maxMb, NO_VIDEOS.maxMb), maxSec: size(b.maxSec, NO_VIDEOS.maxSec), left: typeof b.left === 'number' ? Math.max(0, b.left) : null, ...(typeof b.why === 'string' && b.why ? { why: b.why } : {}) };
 }
 
 export function parseMe(body: unknown): Me {

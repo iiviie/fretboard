@@ -78,7 +78,7 @@ export default function VideoPage() {
           )}
           <p className="vid-line">someone playing guitar, best with the neck and both hands in the picture</p>
           <p className="vid-line">
-            {none ? 'that’s all for today · more tomorrow' : `up to ${clockWords(videos.maxSec)} long and ${videos.maxMb} MB${videos.left !== null ? ` · ${videos.left} left today` : ''}`}
+            {none ? videos.why || 'that’s all for today · more tomorrow' : `up to ${clockWords(videos.maxSec)} long and ${videos.maxMb} MB${videos.left !== null ? ` · ${videos.left} left today` : ''}`}
           </p>
           <p className="vid-line">you get its tab, moving along under it · our copy is deleted once it’s read</p>
         </section>
