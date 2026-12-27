@@ -9,6 +9,7 @@
 # Run by hand with `what`, or by a push to song-price whose commit message has "[price: <what>]":
 #   rates     CPU per chunk of each model and kernel, on as many CPU models as the runners give
 #   songs     whole tracks of 60 s and 240 s: CPU, wall time, peak memory
+#   pick      the two settings worth choosing between, on more machines
 #   quality   each setting's stems against the full recipe's, on every piece
 name: song-price
 
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "rates, songs, quality (any of them, space-separated)"
+        description: "rates, songs, pick, quality (any of them, space-separated)"
         default: "rates songs quality"
   push:
     branches: [song-price]
@@ -385,6 +386,28 @@ jobs:
         if: always()
         with: { name: "results-songs-${{ matrix.n }}", path: results.txt }
 
+  # The two settings worth choosing between, four machines each, 4 minutes of music.
+  pick:
+    needs: kit
+    if: contains(needs.kit.outputs.what, ' pick ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+        runs: ["one-fast:1:240 one-fast:2:240 one-fast:4:240", "fast:2:240 one-5s:1:240 one-noov:1:240"]
+    steps:
+      - *scripts
+      - *binary
+      - *weights
+      - *music
+      - *place
+      - run: bash kit/songs.sh "${{ matrix.runs }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-pick-${{ matrix.n }}-${{ strategy.job-index }}", path: results.txt }
+
   # Every setting against the full recipe, on six pieces.
   quality:
     needs: kit
@@ -418,8 +441,8 @@ jobs:
 
   # All the lines of the run in one file.
   results:
-    needs: [rates, songs, quality]
-    if: always() && (needs.rates.result != 'skipped' || needs.songs.result != 'skipped' || needs.quality.result != 'skipped')
+    needs: [rates, songs, pick, quality]
+    if: always() && (needs.rates.result != 'skipped' || needs.songs.result != 'skipped' || needs.pick.result != 'skipped' || needs.quality.result != 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
