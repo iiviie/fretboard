@@ -219,7 +219,7 @@ export async function removeRoute(env: Env, who: Who, id: string): Promise<Respo
   if (!(await env.DB.prepare('SELECT 1 FROM songs WHERE id = ?').bind(id).first())) return error(404, 'that song isn’t in your songs');
   if (await env.DB.prepare(`SELECT 1 FROM jobs WHERE target = ? AND state IN ('queued', 'running')`).bind(id).first())
     return error(409, 'it’s being worked on · remove it when that ends');
-  await env.DB.batch([env.DB.prepare('DELETE FROM plays WHERE song_id = ?').bind(id), env.DB.prepare('DELETE FROM songs WHERE id = ?').bind(id)]);
+  await env.DB.batch(['DELETE FROM plays WHERE song_id = ?', 'DELETE FROM recipes WHERE song_id = ?', 'DELETE FROM songs WHERE id = ?'].map((q) => env.DB.prepare(q).bind(id)));
   return json({ ok: true });
 }
 

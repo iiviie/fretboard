@@ -6,7 +6,7 @@ import { fakeD1 } from './d1fake';
 import type { Env } from './env';
 import { isRunner, refuseOrigin, sameSecret } from './guard';
 import { readJson, withFields } from './http';
-import { catalogJobs, claim, GAVE_UP, LEASE_MS, type JobRow } from './jobs';
+import { catalogJobs, claim, GAVE_UP, LEASE_MS, MAX_ATTEMPTS, MAX_RELEASES, releaseJob, type JobRow } from './jobs';
 import { stemStatusOf } from './media';
 import { proxied } from './proxy';
 import { keyTrack, MEDIA_KEY } from './runner';
@@ -247,6 +247,44 @@ describe('the job queue', () => {
     expect(again).toMatchObject({ id: '0000000000000001', attempts: 2 });
   });
 
+  it('leaves a job for a song another runner is working on until that ends or its lease runs out', async () => {
+    const db = fakeD1();
+    insert(db, row('0000000000000001', 'a', 'queued', 10));
+    insert(db, row('0000000000000002', 'a', 'queued', 20));
+    insert(db, row('0000000000000003', 'b', 'queued', 30));
+    const now = 1_000_000;
+    expect((await claim(db, now))?.id).toBe('0000000000000001');
+    // The second job for the song waits; another song's goes ahead.
+    expect((await claim(db, now))?.id).toBe('0000000000000003');
+    expect(await claim(db, now)).toBeNull();
+    // Its runner is gone: the song's oldest job first, and only that one.
+    expect((await claim(db, now + LEASE_MS + 1))?.id).toBe('0000000000000001');
+    db.raw.prepare(`UPDATE jobs SET state = 'done' WHERE target = 'a' AND state = 'running'`).run();
+    expect((await claim(db, now + LEASE_MS + 2))?.id).toBe('0000000000000002');
+  });
+
+  it('takes a job back from a runner told to stop: free at once, first in line, not counted as a try', async () => {
+    const db = fakeD1();
+    insert(db, row('0000000000000001', 'a', 'queued', 10));
+    insert(db, row('0000000000000002', 'b', 'queued', 20));
+    const now = 1_000_000;
+    for (let i = 1; i <= MAX_RELEASES + MAX_ATTEMPTS; i++) {
+      const j = await claim(db, now + i);
+      expect(j).toMatchObject({ id: '0000000000000001', attempts: i });
+      // Only the claim that has it can give it back.
+      expect(await releaseJob(db, j!, i - 1)).toBe(false);
+      expect(await releaseJob(db, j!, i)).toBe(true);
+      expect(await releaseJob(db, j!, i)).toBe(false);
+      const back = (await db.prepare('SELECT * FROM jobs WHERE id = ?').bind(j!.id).first()) as unknown as JobRow;
+      expect(back).toMatchObject({ state: 'queued', started_at: null, lease_until: null, released: i });
+      expect(JSON.parse(back.view)).toMatchObject({ state: 'queued', text: 'waiting to start', stages: { reference: { state: 'waiting' } } });
+      expect(JSON.parse(back.view)).not.toHaveProperty('startedAt');
+    }
+    // Not for ever, though: past the free give-backs each one counts.
+    expect((await claim(db, now + 100))?.id).toBe('0000000000000002');
+    expect(((await db.prepare('SELECT * FROM jobs WHERE id = ?').bind('0000000000000001').first()) as unknown as JobRow).state).toBe('failed');
+  });
+
   it('fails a job tried three times with plain words, and claims the next', async () => {
     const db = fakeD1();
     insert(db, { ...row('0000000000000001', 'a', 'running', 10), attempts: 3, lease_until: 5 });
@@ -398,6 +436,37 @@ describe('the Worker’s routes', () => {
     // A new audio file, and no split any more: the old audio and the old split go.
     expect((await put(k('audio', '2', 'm4a'), null)).status).toBe(200);
     expect([...env.MEDIA.objects.keys()]).toEqual([k('audio', '2', 'm4a')]);
+  });
+
+  it('keeps a song’s recipe and report for the next runner, with its track and its files, and shows them to nobody else', async () => {
+    const env = testEnv();
+    const key = 'audio/a-b.0123456789abcdef.m4a';
+    await env.MEDIA.put(key, 'the recording');
+    await call(env, 'PUT', '/api/runner/tracks/a-b', { runner: true, body: { info: { id: 'a-b', duration: 9 }, audioKey: key, multiKey: null } });
+    const put = (more: object) => call(env, 'PUT', '/api/runner/songs/a-b', { runner: true, body: { entry: { id: 'a-b' }, detail: { id: 'a-b' }, trackId: 'a-b', plays: {}, ...more } });
+    expect((await put({ recipe: { canonical: { id: 'a-b' } }, report: JSON.stringify({ builtAt: 'x' }) })).status).toBe(200);
+    const track = { id: 'a-b', info: { id: 'a-b', duration: 9 }, audioKey: key, multiKey: null };
+    expect(await call(env, 'GET', '/api/runner/songs/a-b', { runner: true })).toEqual({ status: 200, body: { id: 'a-b', updatedAt: expect.any(Number), recipe: { canonical: { id: 'a-b' } }, report: { builtAt: 'x' }, track } });
+    expect(await call(env, 'GET', '/api/runner/tracks/a-b', { runner: true })).toEqual({ status: 200, body: { track } });
+    expect((await call(env, 'GET', '/api/runner/tracks/zz', { runner: true })).status).toBe(404);
+    expect((await call(env, 'GET', '/api/runner/songs/zz', { runner: true })).status).toBe(404);
+    const media = (path: string, auth = 'Bearer runner-token-for-tests') => worker.fetch(new Request(`https://app.example/api/runner/media/${path}`, { headers: { authorization: auth } }), env, ctx);
+    const got = await media(key);
+    expect([got.status, got.headers.get('content-type'), await got.text()]).toEqual([200, 'audio/mp4', 'the recording']);
+    expect((await media('audio/a-b.ffffffffffffffff.m4a')).status).toBe(404);
+    expect((await media('uploads/0123')).status).toBe(400);
+    expect((await media(key, 'Bearer nope')).status).toBe(401);
+    // Never in what a page reads.
+    expect(JSON.stringify((await call(env, 'GET', '/api/songs/a-b', { sid: 's' })).body)).not.toMatch(/recipe|builtAt/);
+    expect((await call(env, 'GET', '/api/runner/songs/a-b', { sid: 's' })).status).toBe(401);
+    // One without the other is refused; a runner that sends neither leaves none that describe another result.
+    expect((await put({ recipe: {} })).status).toBe(400);
+    expect((await put({})).status).toBe(200);
+    expect((await call(env, 'GET', '/api/runner/songs/a-b', { runner: true })).body).toMatchObject({ recipe: null, report: null });
+    // Gone with the song.
+    await put({ recipe: {}, report: {} });
+    await call(env, 'DELETE', '/api/runner/songs/a-b', { runner: true });
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM recipes').get()).toEqual({ n: 0 });
   });
 
   it('serves a song the runner uploaded, with the track overlaid and the request’s job and checks', async () => {

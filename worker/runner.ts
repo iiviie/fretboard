@@ -1,11 +1,13 @@
 /**
- * /api/runner/*: the runner on your own machine claims jobs, reports progress, and uploads what the
- * pipeline made (media to R2, the catalog's stored answers to D1). `Authorization: Bearer RUNNER_TOKEN`.
+ * /api/runner/*: a runner (a container started for one job, or your own machine) claims jobs,
+ * reports progress, uploads what the pipeline made (media to R2, the catalog's stored answers and
+ * the song's recipe and report to D1), and reads back what an earlier job for the song left.
+ * `Authorization: Bearer RUNNER_TOKEN`.
  */
 import { isTrackId } from '../server/trackId';
 import type { Env } from './env';
-import { ApiError, error, json, readJson } from './http';
-import { claim, endJob, jobRow, LEASE_MS, runnerView, type JobRow } from './jobs';
+import { ApiError, error, json, jsonText, readJson } from './http';
+import { claim, endJob, jobRow, LEASE_MS, releaseJob, runnerView, type JobRow } from './jobs';
 
 /** Media keys: content-hashed, so a key's bytes never change (served immutable). */
 export const MEDIA_KEY = /^(audio\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.m4a|multi\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.webm)$/;
@@ -38,6 +40,16 @@ function claimed(r: JobRow) {
   };
 }
 
+interface TrackKeys {
+  id: string;
+  info: string;
+  audio_key: string;
+  multi_key: string | null;
+}
+/** A track as JSON text (its info is stored text and stays it). */
+const trackText = (t: TrackKeys | null | undefined) =>
+  t ? `{"id":${JSON.stringify(t.id)},"info":${t.info},"audioKey":${JSON.stringify(t.audio_key)},"multiKey":${JSON.stringify(t.multi_key)}}` : 'null';
+
 /** A stored answer: JSON text as it is (validated as an object), or an object written as text. */
 function storedJson(v: unknown, what: string): string {
   if (typeof v === 'string') {
@@ -57,7 +69,7 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     return row ? json({ job: claimed(row) }) : new Response(null, { status: 204 });
   }
 
-  const jm = /^\/api\/runner\/jobs\/([0-9a-f]{16})\/(progress|finish)$/.exec(path);
+  const jm = /^\/api\/runner\/jobs\/([0-9a-f]{16})\/(progress|finish|release)$/.exec(path);
   if (jm && m === 'POST') {
     const row = await jobRow(env.DB, jm[1]);
     if (!row) return error(404, 'no such job');
@@ -74,6 +86,7 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
         .first();
       return ok ? json({ ok: true, leaseUntil: now + LEASE_MS }) : error(409, 'that job is no longer this claim’s');
     }
+    if (jm[2] === 'release') return (await releaseJob(env.DB, row, attempts)) ? json({ ok: true }) : error(409, 'that job is no longer this claim’s');
     const state = body?.state;
     if (state !== 'done' && state !== 'failed') return error(400, 'state is done or failed');
     const ok = await endJob(env.DB, row.id, state, runnerView(row, body?.view, state, now), now, attempts);
@@ -106,7 +119,19 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
     return json({ ok: true, key });
   }
 
+  if (path.startsWith('/api/runner/media/') && m === 'GET') {
+    const key = path.slice('/api/runner/media/'.length);
+    if (!MEDIA_KEY.test(key)) return error(400, 'media keys are audio/<track>.<sha256-16>.m4a or multi/<track>.<sha256-16>.webm');
+    const obj = await env.MEDIA.get(key);
+    if (!obj) return error(404, 'no such media');
+    return new Response(obj.body, { headers: { 'Content-Type': mediaType(key), 'Content-Length': String(obj.size) } });
+  }
+
   const tm = /^\/api\/runner\/tracks\/([^/]+)$/.exec(path);
+  if (tm && m === 'GET') {
+    const t = await env.DB.prepare('SELECT id, info, audio_key, multi_key FROM tracks WHERE id = ?').bind(tm[1]).first<TrackKeys>();
+    return t ? jsonText(`{"track":${trackText(t)}}`) : error(404, 'no such track');
+  }
   if (tm && m === 'PUT') {
     const id = tm[1];
     if (!isTrackId(id)) return error(400, 'bad track id');
@@ -134,10 +159,21 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
   }
 
   const sm = /^\/api\/runner\/songs\/([^/]+)$/.exec(path);
+  if (sm && m === 'GET') {
+    const [song, kept, track] = await env.DB.batch([
+      env.DB.prepare('SELECT id, updated_at FROM songs WHERE id = ?').bind(sm[1]),
+      env.DB.prepare('SELECT recipe, report FROM recipes WHERE song_id = ?').bind(sm[1]),
+      env.DB.prepare('SELECT t.id, t.info, t.audio_key, t.multi_key FROM tracks t JOIN songs s ON s.track_id = t.id WHERE s.id = ?').bind(sm[1]),
+    ]);
+    const s = song.results[0] as { id: string; updated_at: number } | undefined;
+    if (!s) return error(404, 'no such song');
+    const k = kept.results[0] as { recipe: string; report: string } | undefined;
+    return jsonText(`{"id":${JSON.stringify(s.id)},"updatedAt":${s.updated_at},"recipe":${k?.recipe ?? 'null'},"report":${k?.report ?? 'null'},"track":${trackText(track.results[0] as TrackKeys | undefined)}}`);
+  }
   if (sm && m === 'PUT') {
     const id = sm[1];
     if (!isTrackId(id)) return error(400, 'bad song id');
-    const b = (await readJson(req, SONG_MAX)) as { entry?: unknown; detail?: unknown; trackId?: unknown; plays?: unknown } | null;
+    const b = (await readJson(req, SONG_MAX)) as { entry?: unknown; detail?: unknown; trackId?: unknown; plays?: unknown; recipe?: unknown; report?: unknown } | null;
     const entry = storedJson(b?.entry, 'entry');
     const detail = storedJson(b?.detail, 'detail');
     const trackId = b?.trackId ?? null;
@@ -151,6 +187,8 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
       if (/"preparing"\s*:/.test(body)) return error(400, `plays.${k} is still preparing: upload a finished answer`);
       rows.push([k, body]);
     }
+    if ((b?.recipe == null) !== (b?.report == null)) return error(400, 'recipe and report go together');
+    const kept = b?.recipe == null ? null : { recipe: storedJson(b.recipe, 'recipe'), report: storedJson(b.report, 'report') };
     await env.DB.batch([
       env.DB.prepare('DELETE FROM plays WHERE song_id = ?').bind(id),
       ...rows.map(([k, body]) => env.DB.prepare('INSERT INTO plays (song_id, key, body) VALUES (?, ?, ?)').bind(id, k, body)),
@@ -158,11 +196,15 @@ export async function runnerApi(req: Request, env: Env, path: string, now = Date
         `INSERT INTO songs (id, entry, detail, track_id, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT (id) DO UPDATE SET entry = excluded.entry, detail = excluded.detail, track_id = excluded.track_id, updated_at = excluded.updated_at`,
       ).bind(id, entry, detail, trackId, now),
+      // What the next job for the song starts from. A runner that doesn't send them leaves none:
+      // older ones would describe another result than the plays just stored.
+      env.DB.prepare('DELETE FROM recipes WHERE song_id = ?').bind(id),
+      ...(kept ? [env.DB.prepare('INSERT INTO recipes (song_id, recipe, report, updated_at) VALUES (?, ?, ?, ?)').bind(id, kept.recipe, kept.report, now)] : []),
     ]);
     return json({ ok: true, plays: rows.length });
   }
   if (sm && m === 'DELETE') {
-    await env.DB.batch([env.DB.prepare('DELETE FROM plays WHERE song_id = ?').bind(sm[1]), env.DB.prepare('DELETE FROM songs WHERE id = ?').bind(sm[1])]);
+    await env.DB.batch(['DELETE FROM plays WHERE song_id = ?', 'DELETE FROM recipes WHERE song_id = ?', 'DELETE FROM songs WHERE id = ?'].map((q) => env.DB.prepare(q).bind(sm[1])));
     return json({ ok: true });
   }
 

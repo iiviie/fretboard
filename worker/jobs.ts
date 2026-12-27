@@ -4,11 +4,13 @@
  * claimed job holds a lease the runner renews; one whose lease ran out is claimed again, at most
  * three times.
  */
-import { failJob, latestBySong, pendingFor, position, type Job } from '../server/songs/jobState';
+import { failJob, latestBySong, newJob, pendingFor, position, type Job } from '../server/songs/jobState';
 import type { SongRequest } from '../server/songs/validate';
 
 export const LEASE_MS = 10 * 60_000;
 export const MAX_ATTEMPTS = 3;
+/** Give-backs (a runner told to stop) that don't count as tries: a job can't go round for ever. */
+export const MAX_RELEASES = 3;
 export const GAVE_UP = 'it was tried three times and couldn’t finish · ask for it again';
 
 export type Kind = 'request' | 'stems';
@@ -29,6 +31,8 @@ export interface JobRow {
   ended_at: number | null;
   lease_until: number | null;
   attempts: number;
+  /** How many of those attempts a runner gave back (it was told to stop). */
+  released?: number;
   /** Set when the person who asked took the finished request off their list (hidden from then on). */
   dismissed_at?: number | null;
 }
@@ -74,7 +78,7 @@ export function jobView(j: Job, active: Job[], inCatalog: boolean) {
 
 export type JobView = ReturnType<typeof jobView>;
 
-const COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts, dismissed_at';
+const COLS = 'id, kind, target, state, sid, uid, request, request_key, view, created_at, started_at, ended_at, lease_until, attempts, released, dismissed_at';
 
 /** Jobs still to finish (queued or running), oldest first: all queue order needs. */
 export async function activeJobs(db: D1Database): Promise<JobRow[]> {
@@ -120,7 +124,8 @@ export function checksOf(all: Job[], songId: string) {
 
 /**
  * Claims the oldest job that is queued, or running with its lease run out, in one statement (two
- * runners can't both get it): running, lease now + 10 min, one more attempt.
+ * runners can't both get it): running, lease now + 10 min, one more attempt. A job whose song
+ * another runner is working on waits: two at once would put one's recording under the other's times.
  */
 export async function claimOne(db: D1Database, now: number): Promise<JobRow | null> {
   const free = `(state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
@@ -130,7 +135,9 @@ export async function claimOne(db: D1Database, now: number): Promise<JobRow | nu
          view = CASE WHEN kind = 'request'
            THEN json_set(view, '$.state', 'running', '$.startedAt', ?1, '$.text', 'starting')
            ELSE json_set(view, '$.state', 'running', '$.startedAt', ?1) END
-       WHERE id = (SELECT id FROM jobs WHERE ${free} ORDER BY created_at, id LIMIT 1) AND ${free}
+       WHERE id = (SELECT id FROM jobs WHERE ${free}
+                     AND target NOT IN (SELECT target FROM jobs WHERE state = 'running' AND lease_until >= ?1)
+                   ORDER BY created_at, id LIMIT 1) AND ${free}
        RETURNING ${COLS}`,
     )
     .bind(now, now + LEASE_MS)
@@ -148,6 +155,29 @@ export function failedView(r: JobRow, now: number, error: string): string {
   return JSON.stringify({ ...v, state: 'failed', endedAt: now, error });
 }
 
+/** A job's view as it was before anyone claimed it. */
+export function waitingView(r: JobRow): string {
+  const { startedAt: _s, endedAt: _e, error: _x, ...v } = JSON.parse(r.view);
+  if (r.kind !== 'request') return JSON.stringify({ ...v, state: 'queued', progress: 0 });
+  const { request: _r, stages, text, state } = newJob('request', { id: r.target, artist: v.artist, title: v.title }, undefined, r.created_at, r.id);
+  return JSON.stringify({ ...v, stages, text, state });
+}
+
+/**
+ * The claim that made `attempts` gives its job back (its runner was told to stop): queued again, in
+ * its old place, free at once. False when it wasn't running under that claim.
+ */
+export async function releaseJob(db: D1Database, r: JobRow, attempts: number): Promise<boolean> {
+  const ok = await db
+    .prepare(
+      `UPDATE jobs SET state = 'queued', started_at = NULL, lease_until = NULL, released = released + 1, view = ?2
+       WHERE id = ?1 AND state = 'running' AND attempts = ?3 RETURNING id`,
+    )
+    .bind(r.id, waitingView(r), attempts)
+    .first();
+  return !!ok;
+}
+
 /** Ends a job (done or failed) with this view, for the claim that made `attempts`. False when it wasn't running under that claim. */
 export async function endJob(db: D1Database, id: string, state: 'done' | 'failed', view: string, now: number, attempts: number): Promise<boolean> {
   const r = await db
@@ -159,13 +189,13 @@ export async function endJob(db: D1Database, id: string, state: 'done' | 'failed
 
 /**
  * The claim the runner gets: the oldest free job; one that has been tried MAX_ATTEMPTS times
- * already is failed with plain words instead, and the next is claimed.
+ * already (not counting give-backs) is failed with plain words instead, and the next is claimed.
  */
 export async function claim(db: D1Database, now = Date.now()): Promise<JobRow | null> {
   for (let i = 0; i < 20; i++) {
     const row = await claimOne(db, now);
     if (!row) return null;
-    if (row.attempts <= MAX_ATTEMPTS) return row;
+    if (row.attempts - Math.min(row.released ?? 0, MAX_RELEASES) <= MAX_ATTEMPTS) return row;
     await endJob(db, row.id, 'failed', failedView(row, now, GAVE_UP), now, row.attempts);
   }
   return null;
