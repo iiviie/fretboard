@@ -129,11 +129,29 @@ def place(d, i, x, back=False):
     q = A @ np.stack([x, y, np.ones(len(x))]); return (q[:2] / q[2]).T
 
 
+def rim(d, x, last, k=5):
+    """Where these places along the strip are in the picture at the moment a part ends (last) or starts: a line through its k frames there that does not mind an odd one (Theil-Sen).
+    One frame alone will not do, the track may have slipped just there (1.9 frets on one reel); nor will the middle of several, for guitars move"""
+    n = min(len(d["cut"]["M"]), len(d["likeness"])); I = np.arange(max(0, n - k), n) if last else np.arange(min(k, n)); P = np.stack([place(d, i, x) for i in I]); t = I - (n - .5 if last else -.5)
+    i, j = np.triu_indices(len(I), 1); v = np.median((P[j] - P[i]) / (t[j] - t[i])[:, None, None], 0) if len(i) else 0 * P[0]; return np.median(P - v * t[:, None, None], 0)
+
+
+def across(a, b, x, end=True):
+    """places along a's strip -> along b's, nan beyond it, where a ends and b begins (end) or the other way round; None where the two strips do not lie on each other in the picture"""
+    g = np.linspace(0, b["cut"]["L"], 41); p, q = rim(a, np.asarray(x, float), end), rim(b, g, not end); u = q[-1] - q[0]; u = u / np.hypot(*u); s, z = q @ u, p @ u; off = np.abs((p - q[0]) @ np.array([-u[1], u[0]]) - np.interp(z, s, (q - q[0]) @ np.array([-u[1], u[0]])))
+    y = np.interp(z, s, g, left=np.nan, right=np.nan); on = np.isfinite(y); C, W, L = b["cut"], b["W"], b["cut"]["L"]
+    if on.sum() < 6: return None
+    A = np.diag([C["fx"], C["fx"], 1]) @ C["M"][0 if end else min(len(C["M"]), len(b["likeness"])) - 1] @ C["A"]; e = A @ np.array([[L / 2, L / 2], [W * .2, W * .8], [1, 1]]); tall = np.hypot(*(e[:2, 0] / e[2, 0] - e[:2, 1] / e[2, 1]))      # how wide the neck is in the picture
+    return y if np.median(off[on]) < .5 * tall else None
+
+
 def bridge(a, b, la, lb):
     """How many frets apart two numberings are for the same neck, where one part of a shot ends and the next begins; None when the wires do not fall on each other (a cut, or one of the two followed something else)."""
     n = np.arange(1, 22); x = count.law(la, n); ok = np.isfinite(x) & (x > 5) & (x < 995) & (np.abs(np.gradient(x)) > 8)
     if ok.sum() < 6: return None
-    m = min(len(a["cut"]["M"]), len(a["likeness"])) - 1; z = place(b, 0, place(a, m, x[ok]), True); N = np.arange(-14, 40); X = count.law(lb, N); g = np.isfinite(X); o = np.argsort(X[g]); f = np.interp(z, X[g][o], N[g][o]) - n[ok]; f = f[(z > 5) & (z < 995)]
+    z = across(a, b, x[ok])
+    if z is None: return None
+    N = np.arange(-14, 40); X = count.law(lb, N); g = np.isfinite(X); o = np.argsort(X[g]); f = np.interp(z, X[g][o], N[g][o]) - n[ok]; f = f[(z > 5) & (z < 995)]
     if len(f) < 6 or np.percentile(np.abs(f - np.median(f)), 75) > .35 or abs(np.median(f) - round(float(np.median(f)))) > .35: return None
     return int(round(float(np.median(f))))
 

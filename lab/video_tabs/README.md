@@ -369,6 +369,47 @@ Tried and dropped: **the same phrase placed the same way** (`exp_twice.py`). The
 and true strings, passages that share their evidence gain .01 (player 3 .802 -> .816, EGDB .930 -> .936). On real pictures nothing is left of it: 1 better, 0 worse of 357 notes with a twin on the 97 clips, 3 and 3 on film and the two reels. Also dropped: letting a covered place cancel the price for being far from the hand (film
 .819 -> .813, val .855 -> .853).
 
+### The neck counted twice (2026-12-27)
+
+One of the four filmed clips scored .760 from a study kept earlier and .434 from the raw video with today's code (.310 with MediaPipe's hands, the finder a hosted version would use), where the sound alone gives .636: the picture made it worse. **The cause: its frets were counted twice as dense as they are.**
+Blurred, washed-out wires show two edges each, a ladder that takes every edge for a wire has more rungs, and more rungs score higher. In all three parts that went wrong the ladder's frets lie half as far apart as our own neck net (`eye`) sees them (1.0 to 1.4 octaves off; the other eleven filmed parts within .2).
+The net did object, but its objection is capped at one fret a frame and lost.
+
+One thing changed at a time, Apple's hands, right string and fret on that clip:
+
+| | in parts of 25 s (as it runs) | in one piece |
+|---|---|---|
+| the code from before the speed-up | .434 | .062 |
+| today's code | .434 | .093 |
+| today's code, double ladders turned down | **.698** | **.760** |
+
+So the faster code is not to blame. Cutting into parts is a second, smaller cause: each part has less to go by. The study kept earlier had escaped because its strip shows frets 8 to 22 only.
+
+What changed (`exp_neck.py` switches each off):
+
+- **`number.astray`**: a ladder is turned down when the net sees the frets more than half an octave closer or further apart. The net may misread which fret it sees, hardly how many lie between two places: on 180 necks with known frets the two agree within a seventh on nine of ten. At least three frames must speak and three of four agree.
+  If no believable ladder is left, the part says "no neck" and the sound decides alone; that is what happens to the first part of this clip with Apple's hands, by a narrow margin (its next ladder fits .69, a neck begins at .72).
+- **`eye.picking`**: MediaPipe often shows only the picking hand, and it was taken for the fretting one. Where the two were never seen together, a hand that reaches past the end of any fingerboard is the picking hand, and so is all within a hand's breadth of where it rests.
+- **`views.rim`**: two parts of a shot are laid on each other by a line through five frames, not by one, which may have slipped.
+
+| right string and fret | before | now | notes better / worse | no hands | no picture |
+|---|---|---|---|---|---|
+| film, studies kept earlier | .816 | .816 | 0 / 0 | .601 | .615 |
+| film, Apple's hands | .731 | **.797** | 21 / 4 | .719 | .615 |
+| film, MediaPipe's hands | .668 | **.715** | 22 / 10 | .666 | .615 |
+| val, 26 lessons, kept / Apple / MediaPipe | .855 / .855 / .853 | the same | 0 / 0 | .805 / .836 / .821 | .669 |
+| 97 lessons of the training part | .652 | .652 | 0 / 0 | .635 | .493 |
+
+Clip by clip, before -> now (no picture): Apple .434 -> .698 (.636), .834 -> .834 (.503), .819 -> .819 (.483), .839 -> .839 (.839). MediaPipe .310 -> .496 (.636), .847 -> .847, .765 -> .765, .750 -> .750.
+
+- **This is a repair of one clip, not a gain in general.** All that moves on film is that clip, so the interval over clips reaches down to zero. On 96 reel necks with known frets 88 -> 89 are right (the one through `rim`), 5 -> 4 wrong, the 75 called sure all right as before; 45 of 13,406 notes move, all on that reel.
+- **With MediaPipe two of four clips are still worse than no picture.** On the one above the first part is still numbered wrong (chance .42). On the other it sees a hand in 21 % of the frames, and a place filled in between pulls three or four notes. A lower threshold for finding hands (.3 for .5) gives .698, .834, .617, .839 for .496, .847, .765, .750: up on two, down on two, not taken.
+- **Unsure is not wrong.** Of 25 necks called with a chance from .4 to .8, 21 were numbered right. Going by the sound alone wherever the neck is unsure costs val .855 -> .776 (0 better, 34 worse) and the 97 lessons .652 -> .611 (6 / 77). Only below a chance of .5 is it a draw on the lessons (0 / 2 with MediaPipe) and a help on that one clip (.496 -> .605); 6 of 7 such necks were right, so it is not in.
+
+Tried and dropped: weighing the picture down in proportion to doubt, or mixing the hand's place over all numberings by their chance (lessons 0 better, 6 worse; nothing on the clip); letting the sound of the strings vote on the numbering (88 of 94 reel necks right with it and without), or forbid one (the misfit of right and wrong necks overlaps);
+an unsure part borrowing the ladder of the part beside it (it lands within .7 fret where both are known, but .698 -> .667 and .496 -> .388 on the clip and no neck won elsewhere); a hand at least one to three frets wide; filling shorter gaps between hands. **One piece instead of parts** helps this clip (.760) and hurts others (MediaPipe .847 -> .712 and
+.765 -> .564, Apple .819 -> .765); of seven reels two lose their neck and one gets a wrong one called sure. Parts stay at 25 s.
+
 ## References, never mixed up
 
 - `gtNN`: Guitar-TECHS player 3, per-string MIDI pickup. Truth.

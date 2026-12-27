@@ -2,7 +2,7 @@
 import sys, warnings; warnings.simplefilter("ignore"); import numpy as np
 from pathlib import Path
 from video_tabs.notes import DATA, private
-from video_tabs import watch, views, number, bare, frets
+from video_tabs import watch, views, number, bare, frets, eye
 
 
 def main(k=None, many=45):
@@ -27,4 +27,21 @@ def test_bare(n=30):
     print("ok: covered under the finger, bare elsewhere, silent outside the picture")
 
 
-if __name__ == "__main__": test_bare(); main(*sys.argv[1:])
+def strips(law, zoom=1.3, shift=40., slip=0.):
+    """two studies of one neck, one right after the other, the second strip cut otherwise: (first, second, the ladder on the second strip). slip: how far the second's track is off in its very first frame, in pixels"""
+    def d(A, first=0.): M = [np.eye(3) for _ in range(12)]; M[0] = np.array([[1, 0, first], [0, 1, 0], [0, 0, 1.]]); return dict(cut=dict(M=np.stack(M), A=A, fx=1., L=1000, bent=[], frame=(200, 1000)), W=96, likeness=np.ones(12))
+    f = lambda x: (x * .5 - shift) * zoom / .5; return d(np.diag([.5, .5, 1.])), d(np.array([[.5 / zoom, 0, shift], [0, .5 / zoom, 24 - 24 / zoom], [0, 0, 1]]), slip), (f(law[0]), f(law[1]), *law[2:])
+
+
+def test_necks():
+    """a ladder that takes every wire for two is turned down, but not on the word of two frames or of a few that see it otherwise; two parts of a shot are laid on each other, also when the track slips where they meet; the picking hand is told when it is seen alone"""
+    law = (60., 640., .3, 2.); x = np.linspace(100, 900, 30); see = lambda k: (0, .9, x, frets.inverse(law, x) * k + 1)
+    assert not number.astray(law, [see(1.)] * 6) and number.astray(law, [see(.5)] * 6) and number.astray(law, [see(2.)] * 6)
+    assert not number.astray(law, [see(.5)] * 2) and not number.astray(law, [see(.5)] * 4 + [see(1.)] * 4) and not number.astray(law, None)
+    for slip in (0., 25.): a, b, there = strips(law, slip=slip); assert views.bridge(a, b, law, there) == 0 and views.bridge(a, b, law, (*there[:3], there[3] + 2)) == 2
+    a, b, there = strips(law); b["cut"]["A"][1, 2] += 400; assert views.bridge(a, b, law, there) is None          # the second follows something else
+    h = lambda m: np.array(m * 10, float); y = np.full(40, .5); at = np.arange(0, 41, 4)
+    assert eye.picking(h([19, 20, 22, 26]), y, at) < 17 and np.isinf(eye.picking(h([9, 10, 11, 12]), y, at)) and np.isinf(eye.picking(h([17, 18, 19, 21]), y, at)); print("ok: spacing, parts laid on each other, the picking hand alone")
+
+
+if __name__ == "__main__": test_bare(); test_necks(); main(*sys.argv[1:])

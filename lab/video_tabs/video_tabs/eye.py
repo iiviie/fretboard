@@ -157,6 +157,16 @@ def hands(d):
     J = [(i, h) for i, row in enumerate(d["joints"]) for h in row]; return np.concatenate([h for _, h in J]) if J else np.zeros((0, 2)), np.cumsum([0] + [len(h) for _, h in J]), np.array([i for i, _ in J], int)
 
 
+BODY, BREADTH = 24.5, 85.                                                # past this fret there is no fingerboard on any guitar; mm
+
+
+def picking(x, y, at):
+    """The fret from which on a hand is the picking one, where the two were never seen together (one finder shows little but the picking hand on some clips): a finger past the end of the board does not fret, and what comes nearer than
+    a hand's breadth to where that hand rests is that hand too, for two do not fit there. x, y: every joint in frets and across the neck, at: where each hand begins"""
+    m = [np.median(x[a:b]) for a, b in zip(at, at[1:]) if b - a >= 3 and np.nanmax(x[a:b]) > BODY and -.6 < np.median(y[a:b]) < 1.6]
+    return np.inf if len(m) < 8 else float(-12 * np.log2(1 - (SCALE * (1 - 2 ** (-float(np.clip(np.median(m), 20, 24)) / 12)) - BREADTH) / SCALE))
+
+
 def hand_at(d, law, fps=watch.FPS):
     """[frames, 2] low and high fret under the fretting hand; nan where unknown."""
     n = len(d["joints"]); out = np.full((n, 2), np.nan); W = d["W"]
@@ -165,10 +175,12 @@ def hand_at(d, law, fps=watch.FPS):
     fr = frets.inverse(law, np.arange(d["cover"].shape[1])); on = (fr > .3) & (fr < 20.5)
     v = pairs(d); wall = np.inf                                            # the picking hand's side, in frets
     if v is not None: wall = float(np.max(frets.inverse(law, np.array([v[0] * .35 + v[1] * .65, v[0] * .65 + v[1] * .35])))) 
+    xy, at, frame = hands(d); y = xy[:, 1] / d["W"]; x = frets.inverse(law, slide(xy[:, 0], xy[:, 1]))
     on &= fr < wall
+    if v is None: wall = picking(x, y, at)                                 # of the hands seen only: what lies over the neck still counts beyond it
     q = np.asarray(d.get("likeness", np.zeros(n)))[:n]; lost = np.zeros(n, bool); lost[:len(q)] = q < np.median(q) - .15             # the neck itself is uncertain there: the strip may show something else
     some = on.any(); near = np.compress(on, d["cover"][:n], 1); noise = np.median(near[~lost]) if some else 1
-    xy, at, frame = hands(d); y = xy[:, 1] / d["W"]; x = frets.inverse(law, slide(xy[:, 0], xy[:, 1])); ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21) & np.repeat(quick.medians(x, at) < wall, np.diff(at))
+    ok = (y > -.35) & (y < 1.35) & (x > -.5) & (x < 21) & np.repeat(quick.medians(x, at) < wall, np.diff(at))
     C = quick.spans(x, ok, at); there = np.isfinite(C[:, 0]); C = C[there]; best = quick.steadiest(C, frame[there], n, LASTS, STEADY); out[best >= 0] = C[best[best >= 0]]      # every hand seen on this neck, and per frame the one to believe
     if some:
         step = np.abs(np.gradient(fr))[on]; hot = near.dtype.type(max(14, 2.5 * noise))
