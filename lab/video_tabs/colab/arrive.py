@@ -31,10 +31,17 @@ while True:
     if found and now >= least:
         break
     time.sleep(45)
+there = tried('import os;print("SET UP" if "READY" in (open("/content/many.log").read() if os.path.exists("/content/many.log") else "") else "NEW")')
+names = json.load(open(listed))["files"]
+sizes = tried("import os;" + ";".join(f'print("{f}",os.path.getsize("/content/weights/{f}") if os.path.exists("/content/weights/{f}") else 0)' for f in names))
+if "SET UP" in there and all(f"{f} {v['bytes']}" in sizes for f, v in names.items()):  # the same machine after a lost connection
+    os.replace(draft + ".ready", how) if os.path.exists(draft + ".ready") else open(how, "w").write(open(draft).read())
+    tell("the same machine again, nothing to set up: ALL READY")
+    sys.exit(0)
 for f in ("many.sh", "seal.py"):
     cjob.send(open(f, "rb").read(), "/content/" + f)
 cjob.cell(f'import subprocess;subprocess.Popen("bash many.sh {known} > many.log 2>&1",shell=True,cwd="/content",start_new_session=True);print("ok")')
-for f, v in json.load(open(listed))["files"].items():
+for f, v in names.items():
     body = open(os.path.join(weights, f), "rb").read()
     if hashlib.sha256(body).hexdigest() != v["sha256"]:
         sys.exit(f"{f} is not the network the program expects")
