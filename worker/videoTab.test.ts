@@ -24,6 +24,15 @@ describe('a reader’s tab', () => {
     expect(stored(tab())).toEqual(tab());
     expect(stored(tab({ notes: [note({ how: 'bend', peak: 49.5 })], bpm: 92.5, beats: [0, 0.65] }))).toMatchObject({ bpm: 92.5, beats: [0, 0.65], notes: [{ how: 'bend', peak: 49.5 }] });
   });
+  it('keeps the capo somebody said, and none when there is none', () => {
+    expect(stored(tab({ capo: 2 }))).toEqual(tab({ capo: 2 }));
+    for (const none of [0, null, undefined]) expect(stored(tab({ capo: none }))).not.toHaveProperty('capo');
+  });
+  it('takes all the reader may have to say of the frets at once', () => {
+    // The longest of each of its four sentences or two: the neck, what can't be played, what else sounds, what is missing.
+    const words = [166, 117, 114, 200].map((n) => 'x'.repeat(n)).join(' ');
+    expect(stored(tab({ fretsWords: words })).fretsWords).toBe(words);
+  });
   it('says how long the video is and how many notes it has', () => {
     expect(storedTab(tab())).toMatchObject({ seconds: 37.2, notes: 1 });
     expect(storedTab(tab({ notes: [] })).notes).toBe(0);
@@ -51,7 +60,10 @@ describe('a reader’s tab', () => {
       [{ tuning: [40, 45, 50, 'x', 59, 64] }, /tuning\[3\]/],
       [{ tuningName: 7 }, /tuningName/],
       [{ frets: 'maybe' }, /frets is one of/],
-      [{ fretsWords: 'x'.repeat(301) }, /fretsWords/],
+      [{ fretsWords: 'x'.repeat(1001) }, /fretsWords/],
+      [{ capo: 12 }, /capo/],
+      [{ capo: 2.5 }, /capo must be a whole number/],
+      [{ capo: 'two' }, /capo/],
       [{ expect: 1.2 }, /expect/],
       [{ bpm: 0 }, /bpm/],
       [{ beats: 'no' }, /beats/],

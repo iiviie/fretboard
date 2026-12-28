@@ -187,6 +187,78 @@ describe('sending a video', () => {
   });
 });
 
+describe('the tuning and the capo', () => {
+  const Q = '?name=lesson.mp4&seconds=40&alone=1';
+  const said = (o: { tuning?: string; capo?: string }) => ({ q: `${Q}&${new URLSearchParams(o as Record<string, string>)}` });
+
+  it('go to the reader and stand in the job view, before and after it is read', async () => {
+    const env = on();
+    const r = await send(env, {}, said({ tuning: ' dadgbe ', capo: '2' }));
+    expect(r).toMatchObject({ status: 202, body: { tuning: 'drop D', capo: 2 } });
+    const job = await claim(env);
+    expect(job.request).toEqual({ upload: expect.stringMatching(/^[0-9a-f]{64}$/), alone: true, seconds: 40, maxSec: 180, tuning: 'drop D', capo: 2 });
+    const look = async () => (await call(env, 'GET', `/api/videos/${r.body.id}`, { sid: 'friend' })).body;
+    expect(await look()).toMatchObject({ state: 'running', tuning: 'drop D', capo: 2 });
+    await finish(env, job, { tab: { ...TAB, tuning: [38, 45, 50, 55, 59, 64], tuningName: 'drop D', capo: 2 } });
+    now += 100 * DAY;
+    await sweepVideos(env, now);
+    await sweep(env, now);
+    expect(await look()).toMatchObject({ state: 'done', tuning: 'drop D', capo: 2, tab: { tuningName: 'drop D', capo: 2 } });
+  });
+
+  it('nobody spoke of are in neither: the reader looks for itself', async () => {
+    const env = on();
+    for (const how of [{ q: Q }, said({ tuning: '', capo: '' }), said({ tuning: '  ' })]) {
+      const r = await send(env, { sid: Math.random().toString(36) }, how);
+      expect(r.status).toBe(202);
+      expect(r.body).not.toHaveProperty('tuning');
+      expect(r.body).not.toHaveProperty('capo');
+      expect(Object.keys((await claim(env)).request).sort()).toEqual(['alone', 'maxSec', 'seconds', 'upload']);
+      const view = (await call(env, 'GET', `/api/videos/${r.body.id}`, { sid: 's1' })).body;
+      expect(view).not.toHaveProperty('tuning');
+      expect(view).not.toHaveProperty('capo');
+    }
+  });
+
+  it('may be said one without the other; standard and no capo are something said too', async () => {
+    const env = on();
+    await send(env, {}, said({ capo: '0' }));
+    const capo = (await claim(env)).request;
+    expect(capo).toMatchObject({ capo: 0 });
+    expect(capo).not.toHaveProperty('tuning');
+    await send(env, {}, said({ tuning: 'E A D G B E' }));
+    const tuning = (await claim(env)).request;
+    expect(tuning).toMatchObject({ tuning: 'standard' });
+    expect(tuning).not.toHaveProperty('capo');
+  });
+
+  it('that make no sense are refused in plain words, and nothing is stored nor counted', async () => {
+    const env = on();
+    const cases: [{ tuning?: string; capo?: string }, RegExp][] = [
+      [{ tuning: 'very low' }, /isn’t clear · say its six strings/],
+      [{ tuning: 'E B G D A E' }, /another order/],
+      [{ tuning: 'E '.repeat(40) }, /too long/],
+      [{ tuning: '<script>' }, /isn’t clear/],
+      [{ capo: '12' }, /from 1 to 11/],
+      [{ capo: '-1' }, /from 1 to 11/],
+      [{ capo: '2.5' }, /from 1 to 11/],
+    ];
+    for (const [o, words] of cases) expect(await send(env, {}, said(o)), JSON.stringify(o)).toEqual({ status: 400, body: { error: expect.stringMatching(words) } });
+    expect(env.UPLOADS.objects.size).toBe(0);
+    expect((await mine(env)).left).toBe(5);
+    expect(env.DB.raw.prepare('SELECT count(*) AS n FROM videos').get()).toEqual({ n: 0 });
+  });
+
+  it('a reader from before them leaves them alone: its tab is taken as ever', async () => {
+    const env = on();
+    const r = await send(env, {}, said({ tuning: 'open G', capo: '3' }));
+    expect((await finish(env, await claim(env))).status).toBe(200);
+    const view = (await call(env, 'GET', `/api/videos/${r.body.id}`, { sid: 's1' })).body;
+    expect(view).toMatchObject({ state: 'done', tuning: 'open G', capo: 3, tab: { tuningName: 'standard' } });
+    expect(view.tab).not.toHaveProperty('capo');
+  });
+});
+
 describe('a video’s key', () => {
   const KEY = 'c0'.repeat(32);
   /** The first half of the key's SHA-256, as the page works it out. */

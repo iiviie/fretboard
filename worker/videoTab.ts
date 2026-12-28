@@ -3,6 +3,7 @@
  * field of the right kind and within what a guitar can be, anything else left out. The reader opens
  * strangers' files, so what it sends is read like a stranger's too. Pure.
  */
+import { CAPO_MAX } from '../src/lib/strung';
 import { ApiError } from './http';
 
 /** The most a stored tab may take, as text. */
@@ -78,13 +79,17 @@ export function storedTab(raw: unknown): StoredTab {
   const tuning = list(b.tuning, 'tuning', 4, 12).map((m, i) => num(m, `tuning[${i}]`, 0, 127, true));
   const guitars = list(b.guitars, 'guitars', 1, MAX_GUITARS).map((g, i) => text(g, `guitars[${i}]`, 60));
   const expect = maybe(b.expect, 'expect', 0, 1);
+  // Only when somebody said that one sits there.
+  const capo = maybe(b.capo, 'capo', 0, CAPO_MAX);
   const out = {
     version: 1,
     seconds,
     tuning,
     tuningName: text(b.tuningName, 'tuningName', 60),
+    ...(capo ? { capo: num(capo, 'capo', 1, CAPO_MAX, true) } : {}),
     frets: one(b.frets, 'frets', FRETS),
-    fretsWords: text(b.fretsWords ?? '', 'fretsWords', 300),
+    // Up to four sentences: how far the neck was read, what can't be played in the tuning that was said, what else sounds, what is missing.
+    fretsWords: text(b.fretsWords ?? '', 'fretsWords', 1000),
     ...(expect === null ? {} : { expect }),
     bpm: maybe(b.bpm, 'bpm', 20, 400),
     beats: list(b.beats ?? [], 'beats', 0, MAX_BEATS).map((s, i) => num(s, `beats[${i}]`, 0, seconds + 1)),

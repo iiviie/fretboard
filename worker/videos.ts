@@ -11,6 +11,7 @@
  * In R2 (fretboard-uploads, private): videos/<token> the file, tabs/<id>.json the tab.
  */
 import { KEEP_MS, newJobId } from '../server/songs/jobState';
+import { capoSaid, tuningSaid, Unclear, type Said } from '../src/lib/strung';
 import { idleUse, jobUse, leastCpu, monthOf, usdBeyond, usdFull, type Use } from './budget';
 import type { Env } from './env';
 import { refuseType, type Runner } from './guard';
@@ -73,8 +74,18 @@ export function startsLikeVideo(b: Uint8Array): boolean {
   return at(0, 0x1a, 0x45, 0xdf, 0xa3) || at(0, 0x30, 0x26, 0xb2, 0x75) || at(0, 0, 0, 1, 0xba) || at(0, 0, 0, 1, 0xb3) || packets(0, 188) || packets(4, 192);
 }
 
+/** `tuning` and `capo` of the address, as they are stored and handed to the reader. What isn't there, or is empty, wasn't said. */
+function saidOf(q: URLSearchParams): Said {
+  const [tuning, capo] = [q.get('tuning')?.trim(), q.get('capo')?.trim()];
+  try {
+    return { ...(tuning ? { tuning: tuningSaid(tuning) } : {}), ...(capo ? { capo: capoSaid(capo) } : {}) };
+  } catch (e) {
+    throw e instanceof Unclear ? new ApiError(400, e.message) : e;
+  }
+}
+
 /** What a video must be before anything is asked of the database: 4xx in plain words. */
-function checkFile(req: Request, env: Env, u: URL): { bytes: number; seconds: number } {
+function checkFile(req: Request, env: Env, u: URL): { bytes: number; seconds: number; said: Said } {
   const rules = videoRules(env);
   if (!rules.on) throw new ApiError(403, VIDEOS_OFF);
   const no = refuseType(req, 'video');
@@ -89,15 +100,15 @@ function checkFile(req: Request, env: Env, u: URL): { bytes: number; seconds: nu
   if (seconds < VIDEO_MIN_SEC) throw new ApiError(400, `that’s under ${VIDEO_MIN_SEC} seconds · send a longer part`);
   // A video cut at exactly the limit measures a few hundredths over it.
   if (seconds > rules.maxSec + 0.5) throw new ApiError(400, `that’s over ${minutes(rules.maxSec)} · cut it to the part you want the tab of`);
-  return { bytes, seconds };
+  return { bytes, seconds, said: saidOf(u.searchParams) };
 }
 
 /**
- * POST /api/videos?name=&seconds=[&alone=1]: the file itself, streamed to the private bucket, then queued.
+ * POST /api/videos?name=&seconds=[&alone=1][&tuning=][&capo=]: the file itself, streamed to the private bucket, then queued.
  * The caller keeps this alive when whoever sends it disconnects (ctx.waitUntil), so what happens then happens here.
  */
 export async function sendRoute(req: Request, env: Env, who: Who, u: URL, now = Date.now()): Promise<Response> {
-  const { bytes, seconds } = checkFile(req, env, u);
+  const { bytes, seconds, said } = checkFile(req, env, u);
   const rules = videoRules(env);
   const keyed = await keyedId(req);
   if (keyed) {
@@ -109,7 +120,7 @@ export async function sendRoute(req: Request, env: Env, who: Who, u: URL, now = 
   const room = await roomNow(env, who.sid, addr, now);
   const full = refusal(room, rules, seconds);
   if (full) return error(429, full);
-  const v = { id: keyed ?? randomHex(16), token: randomHex(32), sid: who.sid, uid: who.uid, addr, name: displayName(u.searchParams.get('name') ?? 'a video'), seconds, alone: u.searchParams.get('alone') === '1', bytes };
+  const v = { id: keyed ?? randomHex(16), token: randomHex(32), sid: who.sid, uid: who.uid, addr, name: displayName(u.searchParams.get('name') ?? 'a video'), seconds, alone: u.searchParams.get('alone') === '1', said, bytes };
   if (!(await takePlace(env, v, room, now))) {
     if (await videoRow(env, v.id)) return error(409, 'that video is already on its way');
     // Another video got in first: say why as the check above would have.
@@ -150,12 +161,13 @@ async function freeId(env: Env, id: string, now: number): Promise<void> {
 }
 
 /** The file is there: its job goes in the line. Returns the job view, or null when the video was given up while it arrived. */
-async function queueVideo(env: Env, v: { id: string; token: string; seconds: number; alone: boolean; sid: string | null; uid: string | null; name: string }, sentAt: number) {
+async function queueVideo(env: Env, v: { id: string; token: string; seconds: number; alone: boolean; said: Said; sid: string | null; uid: string | null; name: string }, sentAt: number) {
   const job = newJobId();
   // Its place in the line is from when it arrived, not from when it started to.
   const at = Math.max(sentAt, Date.now());
   const work: VideoWork = { progress: 0, text: 'waiting for its turn' };
-  const request = { upload: v.token, alone: v.alone, seconds: v.seconds, maxSec: videoRules(env).maxSec };
+  // What was said of the strings is kept here and nowhere else: the row stays as long as the tab does.
+  const request = { upload: v.token, alone: v.alone, seconds: v.seconds, maxSec: videoRules(env).maxSec, ...v.said };
   // A stop at the last moment and this can't both win: each asks for the row as it must still be.
   const [, mine] = await env.DB.batch([
     env.DB.prepare(
@@ -165,7 +177,7 @@ async function queueVideo(env: Env, v: { id: string; token: string; seconds: num
     env.DB.prepare('UPDATE videos SET job = ?2 WHERE token = ?1 AND gone_at IS NULL RETURNING id').bind(v.token, job),
   ]);
   if (!mine.results.length) return null;
-  return { id: v.id, state: 'queued', name: v.name, seconds: v.seconds, alone: v.alone, position: await position(env, 'queued', at), ...work, createdAt: at, mine: true };
+  return { id: v.id, state: 'queued', name: v.name, seconds: v.seconds, alone: v.alone, ...v.said, position: await position(env, 'queued', at), ...work, createdAt: at, mine: true };
 }
 
 /* ---------------- looking at one ---------------- */
@@ -177,13 +189,14 @@ async function position(env: Env, state: JobRow['state'], at: number): Promise<n
   return r?.n ?? 0;
 }
 
-type Shown = VideoRow & Pick<JobRow, 'state' | 'view' | 'started_at' | 'ended_at' | 'attempts'> & { queued_at: number };
+type Shown = VideoRow & Pick<JobRow, 'state' | 'view' | 'started_at' | 'ended_at' | 'attempts'> & { queued_at: number; tuning: string | null; capo: number | null };
 
 /** A video by its id. One without a `job` never got in the line (yet): it has no state, no view and no times. */
 async function videoRow(env: Env, id: string): Promise<Shown | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null;
   return await env.DB.prepare(
-    `SELECT v.id, v.token, v.job, v.sid, v.uid, v.name, v.seconds, v.alone, v.reader, j.state, j.view, j.started_at, j.ended_at, j.attempts, j.created_at AS queued_at
+    `SELECT v.id, v.token, v.job, v.sid, v.uid, v.name, v.seconds, v.alone, v.reader, j.state, j.view, j.started_at, j.ended_at, j.attempts, j.created_at AS queued_at,
+       json_extract(j.request, '$.tuning') AS tuning, json_extract(j.request, '$.capo') AS capo
      FROM videos v LEFT JOIN jobs j ON j.id = v.job WHERE v.id = ? AND v.deleted_at IS NULL`,
   )
     .bind(id)
@@ -206,6 +219,8 @@ export async function videoRoute(env: Env, who: Who, id: string, keyed: string |
     name: v.name,
     seconds: v.seconds,
     alone: !!v.alone,
+    ...(v.tuning === null ? {} : { tuning: v.tuning }),
+    ...(v.capo === null ? {} : { capo: v.capo }),
     position: await position(env, v.state, v.queued_at),
     ...work,
     createdAt: v.queued_at,
