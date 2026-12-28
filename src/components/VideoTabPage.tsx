@@ -13,8 +13,8 @@ import { saveSongPrefs, songPrefs } from '../lib/storage';
 import { setTitle } from '../lib/title';
 import { FilmDeck, LoopTurn, SynthDeck, TabSynth, type Deck } from '../lib/videoDeck';
 import { keepFile, keptFile } from '../lib/videoFiles';
-import { strikeAt, strikes, tabJson, tabMidi, tabText, trustWords, tuningWords, type Strike, type VideoTab } from '../lib/videoTab';
-import { choose, clockWords, forgetVideo, jobWords, lengthOf, noteEnded, noteSeen, plainName, videoJob, videoType, type VideoJob } from '../lib/videos';
+import { notHeeded, strikeAt, strikes, tabJson, tabMidi, tabText, trustWords, tuningDoubt, tuningWords, type Strike, type VideoTab } from '../lib/videoTab';
+import { chooseAgain, clockWords, forgetVideo, jobWords, lengthOf, noteEnded, noteSeen, plainName, useSending, videoJob, videoType, type VideoJob } from '../lib/videos';
 import { Hint, Seg } from './Controls';
 import { useFileDrop } from './fileDrop';
 import { typing } from './layout';
@@ -329,6 +329,8 @@ export default function VideoTabPage({ id }: { id: string }) {
       </div>
     );
 
+  const doubted = tab && tuningDoubt(tab);
+  const unheard = tab && notHeeded(job!, tab);
   const loopWords = loop && `${tenths(loop.from)}${loop.to === null ? ' – here' : `–${tenths(loop.to)}`}`;
   const look = [!tab && 'waiting', !film && 'no-film', film && prefs.ratio < 1.2 && 'tall', loop && 'looping'].filter(Boolean).join(' ');
   return (
@@ -399,8 +401,9 @@ export default function VideoTabPage({ id }: { id: string }) {
 
       {tab ? (
         <>
-          <div className="vt-say">
-            <Trust tuning={tuningWords(tab)} text={trustWords(tab)} />
+          <div className={`vt-say ${doubted ? 'doubted' : ''}`}>
+            <Trust tuning={tuningWords(tab)} capo={!!tab.capo} doubt={[unheard, doubted?.doubt].filter(Boolean).join('. ')} text={doubted?.trust ?? trustWords(tab)} />
+            {doubted && !unheard && <ReadAgain job={job!} file={file} />}
             {tab.guitars.length > 1 && <Seg label="Guitar" options={tab.guitars.map((_, i) => i)} value={guitar} onChange={setGuitar} render={(i) => tab.guitars[i] || `guitar ${i + 1}`} />}
           </div>
           <VideoTape ref={tape} list={list} tuning={tab.tuning} beats={tab.beats} seconds={seconds} loop={loop} onLoop={(l) => prefer({ loop: l })} onSeek={(t) => go(t)} onGrab={grab} onDrop={drop} />
@@ -463,13 +466,37 @@ export default function VideoTabPage({ id }: { id: string }) {
   );
 }
 
-/** "tuning: drop D · a draft · …": two or three lines, and all of it over the tab once it’s pressed. */
-function Trust({ tuning, text }: { tuning: string | null; text: string }) {
+/** With another tuning every fret may change: the same video goes back to the page that sends, to have its tuning said. Without the file, it has to be put in once more. */
+function ReadAgain({ job, file }: { job: VideoJob; file: Blob | null | undefined }) {
+  const busy = useSending()?.progress != null;
+  if (file === undefined) return null;
+  if (!file)
+    return (
+      <a className="text-btn vt-choose" href={hrefFor.video()}>
+        put the video in once more to say its tuning
+      </a>
+    );
+  const again = () => {
+    chooseAgain(file, job, true);
+    location.hash = hrefFor.video();
+  };
+  return (
+    <button className="text-btn vt-choose" onClick={again} disabled={busy}>
+      {busy ? 'to read it again, wait for the video going up' : 'say the tuning and read it again'}
+    </button>
+  );
+}
+
+/** "tuning: drop D · a draft · …": two or three lines, and all of it over the tab once it’s pressed. A doubt about the tuning comes first. */
+function Trust({ tuning, capo, doubt, text }: { tuning: string | null; capo: boolean; doubt: string; text: string }) {
   const [open, setOpen] = useState(false);
   const words = (
     <>
       {tuning && <b>{tuning}</b>}
       {tuning && ' · '}
+      {doubt && <span className="vt-doubt">{doubt}</span>}
+      {doubt && ' · '}
+      {capo && 'frets counted from the nut · '}
       {text}
     </>
   );
@@ -506,7 +533,7 @@ function Save({ tab, title }: { tab: VideoTab; title: string }) {
 /** Before there's a tab: where it is, or why there won't be one. */
 function Progress({ job, error, file }: { job: VideoJob | null; error: string | null; file: Blob | null }) {
   const sendAgain = () => {
-    choose(file instanceof File ? file : new File([file!], job!.name, { type: file!.type }), job!.seconds);
+    chooseAgain(file!, job!);
     location.hash = hrefFor.video();
   };
   if (!job) return <div className="vt-wait">{error && <p className="note">{error}</p>}</div>;

@@ -4,6 +4,7 @@
  * on the tape, and the tab as text, JSON and MIDI. Times are seconds in the video, never bars.
  */
 import { pcName } from './music';
+import { saidWords, stringsOf, type Said } from './strung';
 
 export type How = 'pick' | 'hammer' | 'pull' | 'slide' | 'bend' | 'tap';
 const HOWS: readonly How[] = ['pick', 'hammer', 'pull', 'slide', 'bend', 'tap'];
@@ -34,6 +35,8 @@ export interface VideoTab {
   /** MIDI, low string first. */
   tuning: number[];
   tuningName: string;
+  /** Where a capo sits, when whoever sent it said so; the frets are counted from the nut all the same. */
+  capo?: number;
   frets: Trust;
   fretsWords: string;
   /** How good the reader expects its notes to be, 0..1; null when it doesn't say. */
@@ -81,6 +84,7 @@ export function readTab(body: unknown): VideoTab | null {
     seconds: num(b.seconds) && b.seconds > 0 ? b.seconds : end,
     tuning,
     tuningName: typeof b.tuningName === 'string' && b.tuningName ? b.tuningName : 'standard',
+    ...(num(b.capo) && b.capo > 0 ? { capo: b.capo } : {}),
     frets: (['sure', 'partly', 'unsure', 'sound'] as const).find((f) => f === b.frets) ?? 'unsure',
     fretsWords: typeof b.fretsWords === 'string' ? b.fretsWords : '',
     expect: num(b.expect) && b.expect > 0 && b.expect <= 1 ? b.expect : null,
@@ -91,6 +95,8 @@ export function readTab(body: unknown): VideoTab | null {
   };
 }
 
+const ends = (s: string) => s.trim().replace(/\.$/, '');
+
 /** The quiet line over the tab: it's a draft, how many notes to expect right, and how sure the frets are. */
 export function trustWords(tab: Pick<VideoTab, 'expect' | 'fretsWords' | 'frets'>): string {
   const plain: Record<Trust, string> = {
@@ -99,15 +105,41 @@ export function trustWords(tab: Pick<VideoTab, 'expect' | 'fretsWords' | 'frets'
     unsure: 'the hand may be a few frets off',
     sound: 'the neck couldn’t be read: the frets are a guess from the sound',
   };
-  // Rounded down: a draft promises no more than it can keep.
-  const tens = tab.expect === null ? null : Math.min(9, Math.floor(tab.expect * 10 + 1e-9));
-  return ['a draft', tens ? `about ${tens} notes in 10 right` : null, tab.fretsWords.trim().replace(/\.$/, '') || plain[tab.frets]].filter(Boolean).join(' · ');
+  return [...draftWords(tab), ends(tab.fretsWords) || plain[tab.frets]].join(' · ');
 }
 
-/** The tuning, when it isn't the usual one: whoever plays along has to know. Null: standard. */
-export function tuningWords(tab: Pick<VideoTab, 'tuning' | 'tuningName'>): string | null {
-  if (tab.tuning.length === STANDARD.length && tab.tuning.every((m, i) => m === STANDARD[i])) return null;
-  return `tuning: ${tab.tuningName === 'standard' ? stringNames(tab.tuning).join(' ') : tab.tuningName}`;
+function draftWords(tab: Pick<VideoTab, 'expect'>): string[] {
+  // Rounded down: a draft promises no more than it can keep.
+  const tens = tab.expect === null ? null : Math.min(9, Math.floor(tab.expect * 10 + 1e-9));
+  return ['a draft', ...(tens ? [`about ${tens} notes in 10 right`] : [])];
+}
+
+/**
+ * The reader's doubt about the tuning, in its own words: the sentences of `fretsWords` that speak of
+ * it (docs/video-tabs.md, "The result"). With the wrong tuning every fret is wrong, so it is said
+ * before the rest (`trust`). Null: it has none.
+ */
+export function tuningDoubt(tab: Pick<VideoTab, 'expect' | 'fretsWords'>): { doubt: string; trust: string } | null {
+  const sentences = tab.fretsWords.match(/\S.*?(?:[.!?](?=\s|$)|$)/g) ?? [];
+  const about = (s: string) => /\b(tuned|tuning|capo)\b/i.test(s);
+  if (!sentences.some(about)) return null;
+  return { doubt: ends(sentences.filter(about).join(' ')), trust: [...draftWords(tab), ends(sentences.filter((s) => !about(s)).join(' '))].filter(Boolean).join(' · ') };
+}
+
+/** What was said of the strings, when the tab doesn't go by it: a reader from before it could be told. Null: it does, or nobody said. */
+export function notHeeded(said: Said, tab: Pick<VideoTab, 'tuning' | 'capo'>): string | null {
+  const tuned = !said.tuning || stringsOf(said.tuning).join() === tab.tuning.join();
+  return tuned && (said.capo ?? tab.capo ?? 0) === (tab.capo ?? 0) ? null : `you said ${saidWords(said)}, but it was read without knowing that`;
+}
+
+/** A tuning's name, or its strings when it has none ("otherwise" is what the reader calls such a one). */
+const tuningCalled = (tab: Pick<VideoTab, 'tuning' | 'tuningName'>) => (['standard', 'otherwise'].includes(tab.tuningName) ? stringNames(tab.tuning).join(' ') : tab.tuningName);
+
+/** The tuning when it isn't the usual one, and a capo: whoever plays along has to know. Null: neither. */
+export function tuningWords(tab: Pick<VideoTab, 'tuning' | 'tuningName' | 'capo'>): string | null {
+  const usual = tab.tuning.length === STANDARD.length && tab.tuning.every((m, i) => m === STANDARD[i]);
+  const words = saidWords({ tuning: usual ? undefined : tuningCalled(tab), capo: tab.capo });
+  return usual ? words || null : `tuning: ${words}`;
 }
 
 /** The strings' names, low to high, the highest in lower case ("E A D G B e"), as elsewhere in the app. */
@@ -267,7 +299,9 @@ function guitarText(notes: readonly VideoNote[], tuning: readonly number[], widt
 
 /** The tab as a text file. */
 export function tabText(tab: VideoTab, title: string, width = 88): string {
-  const head = [title, `tuning: ${tab.tuningName} (${stringNames(tab.tuning).join(' ')}) · ${mmss(tab.seconds)}`, trustWords(tab)];
+  const names = stringNames(tab.tuning).join(' ');
+  const tuning = tab.tuningName === 'otherwise' ? names : `${tab.tuningName} (${names})`;
+  const head = [title, `tuning: ${tuning}${tab.capo ? ` · capo ${tab.capo}, frets counted from the nut` : ''} · ${mmss(tab.seconds)}`, trustWords(tab)];
   const parts = tab.guitars.map((name, g) => {
     const text = guitarText(tab.notes.filter((n) => n.g === g), tab.tuning, width);
     return tab.guitars.length > 1 ? `${name || `guitar ${g + 1}`}\n\n${text}` : text;

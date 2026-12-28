@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { madeUpVideoTab } from './fixtures/madeUpVideoTab';
-import { bendWord, links, paceOf, readTab, strikeAt, strikes, stringNames, tabJson, tabMidi, tabText, trustWords, tuningWords, type VideoNote, type VideoTab } from './videoTab';
+import { bendWord, links, notHeeded, paceOf, readTab, strikeAt, strikes, stringNames, tabJson, tabMidi, tabText, trustWords, tuningDoubt, tuningWords, type VideoNote, type VideoTab } from './videoTab';
 
 const note = (t: number, string: number, fret: number, more: Partial<VideoNote> = {}): VideoNote => ({ t, off: t + 0.2, string, fret, midi: [40, 45, 50, 55, 59, 64][string] + fret, how: 'pick', g: 0, ...more });
 const tabOf = (notes: VideoNote[], more: Partial<VideoTab> = {}): VideoTab => ({ ...madeUpVideoTab(4), notes, ...more });
@@ -37,6 +37,59 @@ describe('the quiet line', () => {
     expect(tuningWords({ tuning: standard, tuningName: 'standard' })).toBeNull();
     expect(tuningWords({ tuning: dropD, tuningName: 'drop D' })).toBe('tuning: drop D');
     expect(tuningWords({ tuning: dropD, tuningName: 'standard' })).toBe('tuning: D A D G B e');
+    expect(tuningWords({ tuning: [36, 43, 50, 55, 57, 62], tuningName: 'otherwise' })).toBe('tuning: C G D G A d');
+  });
+  it('names a capo beside it, or alone', () => {
+    const standard = [40, 45, 50, 55, 59, 64];
+    expect(tuningWords({ tuning: [38, 45, 50, 55, 59, 64], tuningName: 'drop D', capo: 2 })).toBe('tuning: drop D, capo 2');
+    expect(tuningWords({ tuning: standard, tuningName: 'standard', capo: 5 })).toBe('capo 5');
+    const { capo, ...rest } = readTab({ ...madeUpVideoTab(4), capo: 2 })!;
+    expect(capo).toBe(2);
+    expect(rest).toEqual(madeUpVideoTab(4));
+    expect(readTab({ ...madeUpVideoTab(4), capo: 0 })).not.toHaveProperty('capo');
+  });
+});
+
+/** The sentences of the reader (video2tab's join.py and engine.py, branch tunings), word for word. */
+const OTHER = 'The neck was read, but the notes would lie better under the hand if all strings were tuned half a step down. Check the tuning first: if it is another one, every fret here is wrong.';
+const FOUND = 'Nobody said how the guitar is tuned. The notes fit the hand in the picture only if it is tuned drop D: check that first, and say it if it is another one.';
+const UNPLAYABLE = '12 of the notes heard cannot be played on a guitar tuned as you said and are left out: check the tuning and the capo.';
+const NO_DOUBT = [
+  'The neck was read, its numbering is as good as certain, and the hand was seen well for nearly all notes.',
+  'The numbering of the frets is as good as certain, but for over a tenth of the notes the hand was out of sight or hard to make out: those frets are a guess.',
+  'The neck was read, but the hand may be written too low or too high on it.',
+  'No neck could be read: strings and frets are the ones the sound suggests.',
+  'The numbering of the frets is as good as certain, but two guitars sound and one neck was looked at: for the other guitar the frets are a guess.',
+  'Something else than one guitar seems to sound too, and there is no splitter to take it out: some notes may be its.',
+  'Only the first 0:12 of 0:40 could be read: the file is damaged, or it was not copied whole.',
+];
+
+describe('a doubt about the tuning', () => {
+  const said = (fretsWords: string) => tuningDoubt({ expect: 0.55, fretsWords });
+  it('is found in the reader’s words, whole, and nowhere else', () => {
+    for (const s of [OTHER, FOUND, UNPLAYABLE]) expect(said(s)).toEqual({ doubt: s.slice(0, -1), trust: 'a draft · about 5 notes in 10 right' });
+    for (const s of [...NO_DOUBT, '']) expect(said(s), s).toBeNull();
+  });
+  it('is said apart from what else there is to say', () => {
+    expect(said([NO_DOUBT[1], UNPLAYABLE, NO_DOUBT[6]].join(' '))).toEqual({
+      doubt: UNPLAYABLE.slice(0, -1),
+      trust: `a draft · about 5 notes in 10 right · ${NO_DOUBT[1]} ${NO_DOUBT[6].slice(0, -1)}`,
+    });
+  });
+});
+
+describe('what was said, and what the tab goes by', () => {
+  const standard = { tuning: [40, 45, 50, 55, 59, 64] };
+  const dropD = { tuning: [38, 45, 50, 55, 59, 64] };
+  it('agree: nothing to say', () => {
+    expect(notHeeded({}, dropD)).toBeNull();
+    expect(notHeeded({ tuning: 'drop D', capo: 2 }, { ...dropD, capo: 2 })).toBeNull();
+    expect(notHeeded({ tuning: 'standard', capo: 0 }, standard)).toBeNull();
+    expect(notHeeded({ tuning: 'E A D G B E' }, standard)).toBeNull();
+  });
+  it('don’t, with a reader from before it could be told: that is said', () => {
+    expect(notHeeded({ tuning: 'drop D', capo: 2 }, standard)).toBe('you said drop D, capo 2, but it was read without knowing that');
+    expect(notHeeded({ capo: 3 }, standard)).toBe('you said capo 3, but it was read without knowing that');
   });
 });
 
@@ -106,6 +159,10 @@ describe('as text', () => {
     expect(t).toMatch(/\n\nleft\n\n0:00\.0\n[\s\S]*\n\nright\n\n0:00\.0\n/);
     expect(t).toMatch(/\nD\|3/);
     expect(stringNames([39, 44, 49, 54, 58, 63]).join(' ')).toBe('Eb Ab Db Gb Bb eb');
+  });
+  it('says where the capo sits and how the frets are counted; a tuning without a name by its strings', () => {
+    const t = tabText(tabOf([note(1, 0, 3)], { tuning: [36, 43, 50, 55, 57, 62], tuningName: 'otherwise', capo: 2 }), 'x');
+    expect(t).toContain('\ntuning: C G D G A d · capo 2, frets counted from the nut · 0:04.0\n');
   });
   it('says so when nothing was heard', () => expect(tabText(tabOf([]), 'x')).toContain('(no notes)'));
 });

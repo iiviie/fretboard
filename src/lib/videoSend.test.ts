@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { choose, idOfKey, myVideos, send, unchoose } from './videos';
+import { choose, chooseAgain, idOfKey, myVideos, say, send, unchoose, type VideoJob } from './videos';
 
 /** An upload the test drives by hand. */
 class FakeUpload {
@@ -96,6 +96,32 @@ describe('sending a video', () => {
     x.answer(202, { id, state: 'queued' });
     expect((await sending)?.id).toBe(id);
     expect(myVideos()).toMatchObject([{ id, name: 'riff.mp4', seconds: 12, key: x.key }]);
+  });
+
+  it('goes with what was said of its strings, and only with that', async () => {
+    choose(file, 12);
+    say({ tuning: 'drop D' });
+    say({ capo: 0 });
+    expect((await start()).x.url).toBe('/api/videos?name=riff.mp4&seconds=12.00&alone=0&tuning=drop+D&capo=0');
+    unchoose();
+    // Taken back, or a field left empty: nothing was said.
+    choose(file, 12);
+    say({ tuning: ' ', capo: 3 });
+    say({ capo: undefined });
+    expect((await start(2)).x.url).toBe('/api/videos?name=riff.mp4&seconds=12.00&alone=0');
+    unchoose();
+    choose(file, 12);
+    expect((await start(3)).x.url).toBe('/api/videos?name=riff.mp4&seconds=12.00&alone=0');
+  });
+
+  it('goes once more as it went the first time, from the copy kept here, under a new key', async () => {
+    const job: VideoJob = { id: 'ab12'.repeat(8), state: 'done', name: 'riff.mp4', seconds: 12, alone: true, tuning: 'drop D', capo: 2, position: 0, progress: 1, text: '', tab: null };
+    chooseAgain(new Blob(['x'], { type: 'video/mp4' }), job, true);
+    say({ tuning: 'open D' });
+    const { x } = await start();
+    expect(x.url).toBe('/api/videos?name=riff.mp4&seconds=12.00&alone=1&tuning=open+D&capo=2');
+    expect(x.headers['Content-Type']).toBe('video/mp4');
+    expect(await idOfKey(x.key)).not.toBe(job.id);
   });
 
   it('stopped at its very end, it is taken back from the server, and isn’t in the list', async () => {

@@ -100,6 +100,16 @@ describe('the videos of this browser, and the server', () => {
     expect((await videoJob(ID)).tab).toMatchObject({ notes: [], tuningName: 'standard' });
     expect(asked[0]).toBe(`GET /api/videos/${ID}`);
   });
+  it('reads what was said of the strings, and nothing that was not', async () => {
+    const job = { id: ID, state: 'queued', name: 'a.mp4', seconds: 10 };
+    answers.push([200, { ...job, tuning: 'drop D', capo: 2 }], [200, job], [200, { ...job, tuning: 'rubber', capo: 99 }]);
+    expect(await videoJob(ID)).toMatchObject({ tuning: 'drop D', capo: 2 });
+    for (let i = 0; i < 2; i++) {
+      const j = await videoJob(ID);
+      expect(j).not.toHaveProperty('tuning');
+      expect(j).not.toHaveProperty('capo');
+    }
+  });
   it('passes on the server’s plain words when there is none', async () => {
     answers.push([404, { error: 'no such video' }]);
     await expect(videoJob(ID)).rejects.toMatchObject({ message: 'no such video', status: 404 });

@@ -92,6 +92,102 @@
   font-size: 14px;
 }
 
+/* How the guitar is tuned: a quiet line, its two words underlined because they can be changed; lit once they were said. */
+.vid-strung {
+  margin-top: 6px;
+  color: var(--sub);
+  font-size: 14px;
+}
+
+.vid-strung > .hint-anchor {
+  display: inline-block;
+}
+
+.vid-word {
+  position: relative;
+  display: inline-block;
+  line-height: 44px;
+  border-radius: 4px;
+}
+
+.vid-word > span {
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--line-strong);
+  transition:
+    color 0.12s,
+    border-color 0.12s;
+}
+
+.vid-word.said {
+  color: var(--text-hi);
+}
+
+@media (hover: hover) {
+  .vid-word:hover {
+    color: var(--text-hi);
+  }
+
+  .vid-word:hover > span {
+    border-bottom-color: var(--accent);
+  }
+}
+
+/* The browser's own list, over the word. (Under 16px an iPhone zooms in on it.) */
+.vid-word select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  font: 16px var(--mono);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.vid-word option {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.vid-word:has(select:focus-visible) {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vid-strings {
+  display: block;
+  padding-top: 6px;
+  font-size: 13px;
+}
+
+.vid-strings input {
+  display: block;
+  width: 100%;
+  max-width: 24ch;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-hi);
+  font: 16px var(--mono);
+}
+
+.vid-strings input::placeholder {
+  color: var(--sub);
+  opacity: 1;
+}
+
+.vid-strings input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
 .vid .vid-chosen .vid-problem {
   margin: 12px 0 0;
 }
@@ -375,6 +471,20 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
+}
+
+/* With a doubt about the tuning every fret may be wrong: it is read whole, and the way out stands under it. */
+.vt-say.doubted {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.vt-say.doubted .vt-trust-lines {
+  -webkit-line-clamp: 5;
+}
+
+.vt-doubt {
+  color: var(--text);
 }
 
 /* All of it, over the tab: its first lines stay where they were, and nothing under it moves or loses its room. */

@@ -7,10 +7,12 @@ import { useSyncExternalStore } from 'react';
 import { poll, QUEUED_WAIT } from './poll';
 import { apiFetch, needHuman, refreshMe, wantsHuman, type VideosHere } from './session';
 import { load, save } from './storage';
+import { CAPO_MAX, tuningProblem, tuningSaid, type Said } from './strung';
 import { dropFile, keepFile } from './videoFiles';
 import { readTab, type VideoTab } from './videoTab';
 
-export interface VideoJob {
+/** `tuning` and `capo`: only when whoever sent it said them. */
+export interface VideoJob extends Said {
   id: string;
   state: 'queued' | 'running' | 'done' | 'failed';
   name: string;
@@ -37,6 +39,8 @@ function readJob(body: unknown): VideoJob {
     name: typeof b.name === 'string' && b.name ? b.name : 'video',
     seconds: n(b.seconds),
     alone: b.alone === true,
+    ...(typeof b.tuning === 'string' && b.tuning && !tuningProblem(b.tuning) ? { tuning: tuningSaid(b.tuning) } : {}),
+    ...(Number.isInteger(b.capo) && b.capo! >= 0 && b.capo! <= CAPO_MAX ? { capo: b.capo } : {}),
     position: n(b.position),
     progress: Math.min(1, Math.max(0, n(b.progress))),
     text: typeof b.text === 'string' ? b.text : '',
@@ -236,7 +240,7 @@ export function watchVideos(ids: readonly string[], every: number): () => void {
   }, every);
 }
 
-interface Going {
+interface Going extends Said {
   file: File;
   seconds: number;
   alone: boolean;
@@ -247,6 +251,9 @@ interface Going {
 function post(it: Going, x: XMLHttpRequest, progress: (f: number) => void, gone: () => void): Promise<VideoJob> {
   return new Promise<{ status: number; body: any }>((ok, fail) => {
     const q = new URLSearchParams({ name: it.file.name.slice(0, 200), seconds: it.seconds.toFixed(2), alone: it.alone ? '1' : '0' });
+    // Only what was said: left alone, the address is what it always was, and the reader looks for itself.
+    if (it.tuning?.trim()) q.set('tuning', it.tuning.trim());
+    if (it.capo !== undefined) q.set('capo', String(it.capo));
     x.open('POST', `/api/videos?${q}`);
     x.setRequestHeader('Content-Type', videoType(it.file) ?? 'video/mp4');
     x.setRequestHeader('X-Video-Key', it.key);
@@ -278,13 +285,16 @@ function post(it: Going, x: XMLHttpRequest, progress: (f: number) => void, gone:
 
 /* ---------------- one video on its way up, whatever page you're on ---------------- */
 
-export interface Sending {
+/** `tuning`: a name, or as it was typed (nothing yet: the same as not said). Never kept for the next video, which may be another guitar. */
+export interface Sending extends Said {
   file: File;
   seconds: number;
   alone: boolean;
   /** 0..1; null before it's sent, or once it has stopped. */
   progress: number | null;
   error?: string;
+  /** Here once more to have its tuning said. */
+  ask?: true;
   /** Its key, while it's on its way or after the line broke (it may have arrived all the same). */
   key?: string;
 }
@@ -303,12 +313,21 @@ export const useSending = () => useSyncExternalStore(subscribe, current, current
 /** "Is it only a guitar?": as answered last time. No works for any video, so it's the start. */
 export const lastAlone = () => load<boolean>('videoAlone', false) === true;
 
-export function choose(file: File, seconds: number) {
-  set({ file, seconds, alone: lastAlone(), progress: null });
+export function choose(file: File, seconds: number, as: Partial<Pick<Sending, 'alone' | 'tuning' | 'capo' | 'ask'>> = {}) {
+  set({ file, seconds, alone: lastAlone(), progress: null, ...as });
+}
+/** The same video once more, as it was sent the first time: whatever went wrong is changed before it goes. */
+export function chooseAgain(file: Blob, { name, seconds, alone, tuning, capo }: VideoJob, ask?: true) {
+  choose(file instanceof File ? file : new File([file], name, { type: file.type }), seconds, { alone, tuning, capo, ask });
 }
 export function setAlone(alone: boolean) {
   save('videoAlone', alone);
   if (now) set({ ...now, alone });
+}
+
+/** What is known of its strings; undefined takes back what was said. */
+export function say(said: Said) {
+  if (now) set({ ...now, ...said });
 }
 
 /** In the list and in this browser's store, under its id. */

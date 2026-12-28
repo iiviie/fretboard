@@ -3,10 +3,11 @@
  * it. Its page opens once it's there, and says how far the tab is. Under it, the videos this
  * browser has sent before.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
 import { hrefFor } from '../lib/routes';
 import { useMe } from '../lib/session';
-import { choose, clockWords, jobWords, lengthOf, plainName, problemWith, removeVideo, send, setAlone, sizeWords, unchoose, useJobs, useMyVideos, useSending, videoType, type MyVideo, type Sending, type VideoJob } from '../lib/videos';
+import { CAPO_MAX, TUNING_NAMES, tuningProblem, tuningSaid } from '../lib/strung';
+import { choose, clockWords, jobWords, lengthOf, plainName, problemWith, removeVideo, say, send, setAlone, sizeWords, unchoose, useJobs, useMyVideos, useSending, videoType, type MyVideo, type Sending, type VideoJob } from '../lib/videos';
 import { Hint, Seg } from './Controls';
 import { useFileDrop } from './fileDrop';
 
@@ -16,6 +17,7 @@ export default function VideoPage() {
   const [reading, setReading] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const none = videos.left === 0;
+  const full = none ? videos.why || 'that’s all for today · more tomorrow' : null;
 
   const take = useCallback(
     async (file: File) => {
@@ -53,7 +55,7 @@ export default function VideoPage() {
       {!videos.on ? (
         <p className="note">this site can’t read videos yet</p>
       ) : sending ? (
-        <Chosen it={sending} left={videos.left} onSend={go} />
+        <Chosen it={sending} full={full} onSend={go} />
       ) : (
         <section className="vid-pick">
           <input
@@ -77,7 +79,7 @@ export default function VideoPage() {
           )}
           <p className="vid-line">someone playing guitar, best with the neck and both hands in the picture</p>
           <p className="vid-line">
-            {none ? videos.why || 'that’s all for today · more tomorrow' : `up to ${clockWords(videos.maxSec)} long and ${videos.maxMb} MB${videos.left !== null ? ` · ${videos.left} left today` : ''}`}
+            {full ?? `up to ${clockWords(videos.maxSec)} long and ${videos.maxMb} MB${videos.left !== null ? ` · ${videos.left} left today` : ''}`}
           </p>
           <p className="vid-line">you get its tab, moving along under it · our copy of the video is deleted once it’s read</p>
           <p className="vid-line">the tab stays at its link for six months, for anyone who has it, or till you remove it</p>
@@ -88,8 +90,8 @@ export default function VideoPage() {
   );
 }
 
-/** The video chosen: a look at it, the one question, and off it goes. */
-function Chosen({ it, left, onSend }: { it: Sending; left: number | null; onSend: () => void }) {
+/** The video chosen: a look at it, the one question, how the guitar is tuned if you know, and off it goes. `full`: why none can be sent now. */
+function Chosen({ it, full, onSend }: { it: Sending; full: string | null; onSend: () => void }) {
   const going = it.progress !== null;
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -98,6 +100,9 @@ function Chosen({ it, left, onSend }: { it: Sending; left: number | null; onSend
     return () => URL.revokeObjectURL(u);
   }, [it.file]);
   const pct = Math.round((it.progress ?? 0) * 100);
+  // A tuning that can't be read is said before the file goes up, not after it.
+  const field = useRef<HTMLInputElement>(null);
+  const go = () => (tuningProblem(it.tuning ?? '') ? field.current?.focus() : onSend());
   return (
     <section className="vid-chosen">
       {url && <video className="vid-look" src={`${url}#t=0.001`} muted playsInline preload="metadata" />}
@@ -126,24 +131,114 @@ function Chosen({ it, left, onSend }: { it: Sending; left: number | null; onSend
             <Seg label="Is it only a guitar?" options={['yes', 'no'] as const} value={it.alone ? 'yes' : 'no'} onChange={(v) => setAlone(v === 'yes')} />
           </div>
           <p className="vid-line">{it.alone ? 'nobody talks, sings or plays along in it' : 'talking, singing or a band in it is fine · works for any video, a little slower'}</p>
+          <Strung it={it} field={field} />
           {it.error && (
             <p className="vid-problem" role="alert">
               {it.error}
             </p>
           )}
           <p className="vid-do">
-            <button className="text-btn vid-go" onClick={onSend} disabled={left === 0}>
+            <button className="text-btn vid-go" onClick={go} disabled={!!full}>
               {it.error ? 'try again' : 'get the tab'}
             </button>
             <button className="text-btn" onClick={unchoose}>
               another video
             </button>
           </p>
+          {full && <p className="vid-line">{full}</p>}
         </>
       )}
     </section>
   );
 }
+
+/** Chosen in the list to type a tuning it doesn't have. */
+const OTHER = 'other';
+
+/**
+ * "standard tuning, no capo": what the reader is told of the strings. Both words can be changed; left
+ * alone, nothing is said, and it looks for itself. What was said is lit.
+ */
+function Strung({ it, field }: { it: Sending; field: React.RefObject<HTMLInputElement> }) {
+  const { tuning, capo } = it;
+  const [typed, setTyped] = useState(tuning !== undefined && !TUNING_NAMES.includes(tuning));
+  // What's wrong with it is said once you're done typing, not at the first letter.
+  const [done, setDone] = useState(false);
+  const wrong = tuningProblem(tuning ?? '');
+  const first = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (it.ask) first.current?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (v: string) => {
+    setTyped(v === OTHER);
+    setDone(false);
+    say({ tuning: v === '' ? undefined : v === OTHER ? '' : v });
+  };
+  const called = tuning === undefined ? 'standard' : wrong || !tuning.trim() ? 'another tuning' : tuningSaid(tuning);
+  return (
+    <div className="vid-strung">
+      <Hint text="Say it if you know: far more frets come out right. Left as it is, another tuning is looked for in the video, and often not found." side="bottom">
+        <Word ref={first} label="Tuning" shown={called === 'standard' ? 'standard tuning' : called} said={!!tuning?.trim() && !wrong} value={typed ? OTHER : (tuning ?? '')} onChange={pick}>
+          <option value="">standard, probably</option>
+          {TUNING_NAMES.map((n) => (
+            <option key={n} value={n}>
+              {n === 'standard' ? 'standard, for certain' : n}
+            </option>
+          ))}
+          <option value={OTHER}>another…</option>
+        </Word>
+        {', '}
+        <Word label="Capo" shown={capo ? `capo ${capo}` : 'no capo'} said={capo !== undefined} value={capo === undefined ? '' : String(capo)} onChange={(v) => say({ capo: v === '' ? undefined : Number(v) })}>
+          <option value="">no capo, probably</option>
+          <option value="0">no capo, for certain</option>
+          {Array.from({ length: CAPO_MAX }, (_, i) => (
+            <option key={i} value={i + 1}>
+              capo {i + 1}
+            </option>
+          ))}
+        </Word>
+      </Hint>
+      {typed && (
+        <label className="vid-strings">
+          its six strings, the lowest first
+          <input
+            ref={field}
+            value={tuning ?? ''}
+            maxLength={60}
+            placeholder="D A D G B E"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            enterKeyHint="done"
+            aria-invalid={done && !!wrong}
+            aria-describedby={done && wrong ? 'vid-strings-wrong' : undefined}
+            onChange={(e) => say({ tuning: e.target.value })}
+            onBlur={() => setDone(true)}
+            onKeyDown={(e) => e.key === 'Enter' && setDone(true)}
+          />
+        </label>
+      )}
+      {typed && done && wrong && (
+        <p className="vid-problem" id="vid-strings-wrong" role="alert">
+          {wrong}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A word of a line that can be changed: the browser's own list lies over it, unseen, so it opens as lists do on this device. */
+const Word = forwardRef<HTMLSelectElement, { label: string; shown: string; said: boolean; value: string; onChange: (v: string) => void; children: React.ReactNode }>(function Word({ label, shown, said, value, onChange, children }, ref) {
+  return (
+    <span className={`vid-word ${said ? 'said' : ''}`}>
+      <span aria-hidden="true">{shown}</span>
+      <select ref={ref} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
+    </span>
+  );
+});
 
 /** The videos this browser has sent. (The app bar asks about the ones still being read: VideoNav.) */
 function Mine() {

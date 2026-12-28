@@ -37,7 +37,8 @@ export const CAPO_MAX = 11;
 const LOWEST = -7;
 const HIGHEST = 4;
 
-const HOW = 'say its six strings, the lowest first, like D A D G B E';
+// (Its spaces don't break: the six stay on one line.)
+const HOW = 'say its six strings, the lowest first, like D\u00a0A\u00a0D\u00a0G\u00a0B\u00a0E';
 
 /** What was said is no tuning, or no place for a capo; the message says so to the person. */
 export class Unclear extends Error {}
@@ -62,7 +63,7 @@ function notes(said: string): string[] {
 const nameOf = (off: readonly number[]) => TUNING_NAMES.find((n) => KNOWN[n].every((by, i) => by === off[i]));
 
 function read(said: string): { off: readonly number[]; words: string } {
-  if (said.length > SAID_MAX) throw new Unclear(`that tuning is too long · ${HOW}`);
+  if (said.length > SAID_MAX) throw new Unclear('that tuning is too long · six strings are enough');
   const name = said.toLowerCase().replaceAll('#', ' sharp').trim().split(/\s+/).join(' ');
   const known = TUNING_NAMES.find((n) => n.toLowerCase() === name);
   if (known) return { off: KNOWN[known], words: known };
@@ -70,12 +71,23 @@ function read(said: string): { off: readonly number[]; words: string } {
   // Each string is turned the shortest way to its note; six semitones go down.
   const off = six.map((n, i) => mod(LETTERS[n[0]] + (n[1] === '#' ? 1 : n[1] === 'b' ? -1 : 0) - OPEN[i] + 6, 12) - 6);
   const midi = off.map((by, i) => OPEN[i] + by);
-  if (!off.every((by) => by >= LOWEST && by <= HIGHEST) || midi.some((m, i) => i > 0 && m < midi[i - 1])) throw new Unclear(`no guitar is tuned like that, or its strings are in another order · ${HOW}`);
+  if (!off.every((by) => by >= LOWEST && by <= HIGHEST) || midi.some((m, i) => i > 0 && m < midi[i - 1])) throw new Unclear('no guitar is tuned like that, or its strings are in another order · the lowest comes first');
   return { off, words: nameOf(off) ?? six.join(' ') };
 }
 
 /** A tuning as it is sent and stored: by its name when it has one, else its six notes. Unclear when it is none. */
 export const tuningSaid = (said: string): string => read(said).words;
+
+/** Why this is no tuning, in plain words; null when it is one, or nothing was said. */
+export function tuningProblem(said: string): string | null {
+  if (!said.trim()) return null;
+  try {
+    return read(said) && null;
+  } catch (e) {
+    if (e instanceof Unclear) return e.message;
+    throw e;
+  }
+}
 
 /** The strings of a tuning (MIDI), the lowest first. Unclear when it is none. */
 export const stringsOf = (said: string): number[] => read(said).off.map((by, i) => OPEN[i] + by);
