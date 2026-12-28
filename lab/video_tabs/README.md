@@ -419,6 +419,18 @@ All 440 pictures the stronger reader made for its tabs were gone through and com
 - **Slides that are jumps** (`glide`, 5d58f48): takes the name "slide" from 63 notes on eight clips. Two blind readings of the fretting hand agree on 60 and find it right on 51 (.85; needed .67). On four filmed clips .7725 to .7889, too few to be called a gain. Switched on in its branch.
 - **Strokes of the picking hand by hand-made rules** (`strokes`, code in c9eb4ab, taken out in 2807af1): struck or not, AUC .97 on the four clips it was set on and **.79 on the four it was not** (needed .85), and the lessons lose .007. Failed. The delay between picture and sound and knowing when to be silent are what fails: with the delay the readers saw, one clip would have .88 for .65. Two blind readings agree on 274 of 320 moments, so the motion can be seen. Those eight clips are used up as a test.
 
+### Four ideas against the largest losses (2026-12-28)
+
+Each had its rule written down before the first score. The code is in `video2tab`, on the branches named; every branch holds its own report.
+
+- **One network that judges every note start** (`starts`, 84c2c0c): dead. With exact labels and players left out it is good (struck again or still ringing: AUC .970, today's rule .841; picked, slurred or slid: .851 balanced, today .581). On filmed clips it is not: .612, then .649 with amps and a band in the training sound, today's listener .660, asked .75 (171 moments read blind, six clips). Why it does not carry over is not known; no training sound went through the splitter. No GPU time was spent.
+- **An eye for the picking hand, taught by the sound** (`strokeeye`, fc479df): dead. On unseen lesson channels .892 against .828 for the hand-made rule, on the four hard filmed clips .699 against .891. All its teachers pluck with the fingers. What it showed about the hand-made rule matters more: of the .22 missing to a perfect score on unseen clips about .12 is a wrong delay between picture and sound, .06 the rule and .03 the eye.
+- **The tuning, from sound and picture together** (`tunings`, c530bb4): saying it is worth far more than finding it. Lessons moved to eight other tunings: right string and fret .25 taken for standard, .59 with the finder, .95 when the tuning is said. So there is `--tuning` and `--capo` (c02db34). The finder calls no standard clip otherwise (128 unseen clips) but finds only .38 of those in its five tunings; asked was half.
+- **A tab printed in the video** (`screentab`, 1081c42): read .95 right, the capo right on 101 of 101, no false alarm on 88 reels. 9 of 40 public lessons show one. The gain is small where the neck is in view (.791 to .797, then .659 to .678 on 170 other clips) and large where it is not (.688 to .823 and .549 to .663, with the neck taken away in the calculation only).
+- **Signs are worth nothing as they are**: on eight filmed clips 389 of 634 are right against the second tab, and "picked" everywhere gives 392.
+- **Two witnesses for the sign**, the picking hand and the written context, decided after the places: .85 right on 131 blind-read notes where "picked" everywhere has .63. All of these notes had been seen; a fair test on 200 new moments is under way.
+- **The steadier reading does not carry over yet** (`steady`, 1ed6993): two readings of one clip agree more on the clips it was made with (+.09 film, +.07 development), not on 28 new videos (-.011, between -.053 and +.028). Two causes were found, a rule thrown out too early and necks numbered backwards.
+
 ## References, never mixed up
 
 - `gtNN`: Guitar-TECHS player 3, per-string MIDI pickup. Truth.
