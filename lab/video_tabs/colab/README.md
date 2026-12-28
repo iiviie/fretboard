@@ -14,3 +14,7 @@ recurrent layers. Loss fell while the held-out score dropped .833 -> .768. Check
 
 On 2026-12-24 Colab switched the machine off "due to inactivity" with a training running in the background, although a short cell had asked for the log every few minutes; two hours of prepared lessons went with it.
 What exactly counts as activity is not known here. So: fetch every finished checkpoint at once, and next time try one cell that stays running (`tail -f` on the log) before trusting it with a long job.
+
+`cjob.py` lets several worktrees work on one machine at the same time (`python cjob.py` explains itself); `many.sh` sets it up with the public GuiFiR
+clips, without the sealed test part (`seal.py`). `cjob.py` refuses to send videos, sound, pictures, networks taught on private videos and every text
+that names one; the list of private names is given by `PRIVATE_IDS` and is not in git.
