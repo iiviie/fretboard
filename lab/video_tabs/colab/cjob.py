@@ -73,14 +73,24 @@ def cell(code: str, wait: int = 120) -> str:
 
 
 def send(body: bytes, there: str) -> None:
+    """In pieces, each checked and sent again when it came damaged: one lost piece in thirty once spoiled a network."""
     text = base64.b64encode(body).decode()
-    part = f"/content/up_{os.getpid()}.b64"
-    for i in range(0, len(text), PIECE):
-        cell(f'open("{part}","{"a" if i else "w"}").write("{text[i:i + PIECE]}");')
-        print(f"{min(100, 100 * (i + PIECE) // len(text))} %", end=" ", flush=True, file=sys.stderr)
+    part = f"/content/up_{os.getpid()}"
+    pieces = [text[i:i + PIECE] for i in range(0, len(text), PIECE)] or [""]
+    for k, piece in enumerate(pieces):
+        right = hashlib.sha256(piece.encode()).hexdigest()
+        for tries in range(5):
+            said = cell(f'import hashlib;t="{piece}";open("{part}.{k}","w").write(t);print("GOT",hashlib.sha256(t.encode()).hexdigest())')
+            if right in said:
+                break
+            print(f"(piece {k + 1} again: {said[:80]!r})", end=" ", flush=True, file=sys.stderr)
+            time.sleep(2 * tries)
+        else:
+            sys.exit(f"piece {k + 1} of {len(pieces)} does not arrive: {said[:300]}")
+        print(f"{100 * (k + 1) // len(pieces)} %", end=" ", flush=True, file=sys.stderr)
     said = cell(
-        f'import base64,hashlib,os\nb=base64.b64decode(open("{part}").read());os.makedirs(os.path.dirname("{there}"),exist_ok=True)\n'
-        f'open("{there}","wb").write(b);os.unlink("{part}");print(hashlib.sha256(b).hexdigest())'
+        f'import base64,hashlib,os\nn=[f"{part}.{{k}}" for k in range({len(pieces)})];b=base64.b64decode("".join(open(f).read() for f in n))\n'
+        f'os.makedirs(os.path.dirname("{there}"),exist_ok=True);open("{there}","wb").write(b);[os.unlink(f) for f in n];print(hashlib.sha256(b).hexdigest())'
     )
     if hashlib.sha256(body).hexdigest() not in said:
         sys.exit(f"it did not arrive whole: {said[:300]}")
