@@ -37,7 +37,7 @@ export interface VideoTab {
   /** MIDI, low string first. */
   tuning: number[];
   tuningName: string;
-  /** Where a capo sits, when whoever sent it said so; the frets are counted from the nut all the same. */
+  /** Where a capo sits, when whoever sent it said so or a tab in the picture shows it; the frets are counted from the nut all the same. */
   capo?: number;
   frets: Trust;
   fretsWords: string;
@@ -124,7 +124,8 @@ function draftWords(tab: Pick<VideoTab, 'expect'>): string[] {
  */
 export function tuningDoubt(tab: Pick<VideoTab, 'expect' | 'fretsWords'>): { doubt: string; trust: string } | null {
   const sentences = tab.fretsWords.match(/\S.*?(?:[.!?](?=\s|$)|$)/g) ?? [];
-  const about = (s: string) => /\b(tuned|tuning|capo)\b/i.test(s);
+  // A tab printed in the picture shows its capo: that is read, not doubted.
+  const about = (s: string) => /\b(tuned|tuning|capo)\b/i.test(s) && !/^It is written for a capo\b/.test(s);
   if (!sentences.some(about)) return null;
   return { doubt: ends(sentences.filter(about).join(' ')), trust: [...draftWords(tab), ends(sentences.filter((s) => !about(s)).join(' '))].filter(Boolean).join(' · ') };
 }

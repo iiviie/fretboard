@@ -55,7 +55,7 @@ describe('the quiet line', () => {
   });
 });
 
-/** The sentences of the reader (video2tab's join.py, engine.py and strung.py), word for word. */
+/** The sentences of the reader (video2tab's join.py, engine.py, screentab.py and strung.py), word for word. */
 const OTHER = 'The neck was read, but the notes would lie better under the hand if all strings were tuned half a step down. Check the tuning first: if it is another one, every fret here is wrong.';
 const FOUND = 'Nobody said how the guitar is tuned. The notes fit the hand in the picture only if it is tuned drop D: check that first, and say it if it is another one.';
 const UNPLAYABLE = '12 of the notes heard cannot be played with this tuning and capo and are left out: check both.';
@@ -67,6 +67,11 @@ const NO_DOUBT = [
   'The numbering of the frets is as good as certain, but two guitars sound and one neck was looked at: for the other guitar the frets are a guess.',
   'Something else than one guitar seems to sound too, and there is no splitter to take it out: some notes may be its.',
   'Only the first 0:12 of 0:40 could be read: the file is damaged, or it was not copied whole.',
+  'A tab is printed in the picture. Where it fits what is heard, strings and frets are taken from it.',
+  'It is written for a capo at fret 2; here the frets are counted from the nut.',
+  'A tab that is printed in the picture says the same, or named the string where the hand left a choice.',
+  'The hand seems to be elsewhere on the neck, but it is not certain which fret is which.',
+  'A tab that is printed in the picture puts many of these notes elsewhere on the neck; here they are where the hand was seen.',
 ];
 
 describe('a doubt about the tuning', () => {

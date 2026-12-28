@@ -80,7 +80,7 @@ export function storedTab(raw: unknown): StoredTab {
   const tuning = list(b.tuning, 'tuning', 4, 12).map((m, i) => num(m, `tuning[${i}]`, 0, 127, true));
   const guitars = list(b.guitars, 'guitars', 1, MAX_GUITARS).map((g, i) => text(g, `guitars[${i}]`, 60));
   const expect = maybe(b.expect, 'expect', 0, 1);
-  // Only when somebody said that one sits there.
+  // Only when somebody said that one sits there, or a tab printed in the picture shows it.
   const capo = maybe(b.capo, 'capo', 0, CAPO_MAX);
   const out = {
     version: 1,

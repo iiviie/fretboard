@@ -103,7 +103,7 @@ The reader sends a `User-Agent` of its own: Cloudflare's browser check turns awa
   "seconds": 37.2,
   "tuning": [40, 45, 50, 55, 59, 64],       // MIDI, low string first
   "tuningName": "standard",                 // or "drop D", "half a step down", …; "otherwise" for one without a name
-  "capo": 2,                                // only when a person said that one sits there; frets are counted from the nut
+  "capo": 2,                                // only when a person said that one sits there, or a tab in the picture shows it; frets are counted from the nut
   "frets": "sure",                          // sure | partly | unsure | sound: how far the strings and frets can be trusted
   "fretsWords": "…",                        // the same in plain words, at most 1,000 characters
   "expect": 0.86,                           // 0..1, how good the reader expects its notes to be; may be missing
@@ -118,8 +118,12 @@ The reader sends a `User-Agent` of its own: Cloudflare's browser check turns awa
 `vibrato`: `true` when the pitch swings while the note sounds, beside any `how`; the key is left out otherwise, which doesn't mean
 there is none: a small one isn't found. The tape draws the note's line in waves, the text writes `7~`.
 
-**A doubt about the tuning** is a sentence of `fretsWords` with the word "tuned", "tuning" or "capo" in it, and no other sentence
-has one: that is how the page knows it (`tuningDoubt` in `src/lib/videoTab.ts`; the reader's sentences, word for word, are in its test).
+**A doubt about the tuning** is a sentence of `fretsWords` with the word "tuned", "tuning" or "capo" in it: that is how the page knows
+it (`tuningDoubt` in `src/lib/videoTab.ts`; the reader's sentences, word for word, are in its test). One such sentence is no doubt: "It
+is written for a capo at fret 2 …", which says what a tab printed in the picture shows.
+
+**A tab printed in the picture** is read too, when it fits the notes that are heard: tuning and capo come from it unless a person said
+them, and strings and frets where the neck can't be read. `fretsWords` says so.
 
 ## Money
 
