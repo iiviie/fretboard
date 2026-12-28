@@ -177,7 +177,7 @@ function Strung({ it, field }: { it: Sending; field: React.RefObject<HTMLInputEl
   const called = tuning === undefined ? 'standard' : wrong || !tuning.trim() ? 'another tuning' : tuningSaid(tuning);
   return (
     <div className="vid-strung">
-      <Hint text="Say it if you know: far more frets come out right. Left as it is, another tuning is looked for in the video, and often not found." side="bottom">
+      <Hint text="Say it if you know: far more frets come out right. Left as it is, another tuning is looked for in the video, and often not found.">
         <Word ref={first} label="Tuning" shown={called === 'standard' ? 'standard tuning' : called} said={!!tuning?.trim() && !wrong} value={typed ? OTHER : (tuning ?? '')} onChange={pick}>
           <option value="">standard, probably</option>
           {TUNING_NAMES.map((n) => (

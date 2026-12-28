@@ -473,7 +473,7 @@ function ReadAgain({ job, file }: { job: VideoJob; file: Blob | null | undefined
   if (!file)
     return (
       <a className="text-btn vt-choose" href={hrefFor.video()}>
-        put the video in once more to say its tuning
+        put the video in again to say its tuning
       </a>
     );
   const again = () => {
@@ -482,7 +482,7 @@ function ReadAgain({ job, file }: { job: VideoJob; file: Blob | null | undefined
   };
   return (
     <button className="text-btn vt-choose" onClick={again} disabled={busy}>
-      {busy ? 'to read it again, wait for the video going up' : 'say the tuning and read it again'}
+      {busy ? 'the other video has to be up first' : 'say the tuning and read it again'}
     </button>
   );
 }

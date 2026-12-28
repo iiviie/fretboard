@@ -31,7 +31,7 @@ browser ── PUT the file ──► Worker ──► R2 fretboard-uploads (pri
 
 | route | |
 | --- | --- |
-| `POST /api/videos?name=<file name>&seconds=<length>&alone=1` | body = the file (`video/*`, Content-Length required, at most `VIDEO_MAX_MB`, 95). `alone=1`: one guitar and nothing else (a lesson): the splitter is skipped. Checks, in this order: videos on (`ALLOW_VIDEOS=on`), type, size, length (3 s to `VIDEO_MAX_SEC`, 180), the session's day (`VIDEOS_PER_DAY`, 5), the address's day (`VIDEOS_PER_DAY_ADDRESS`, 15), everyone's day (`VIDEOS_PER_DAY_ALL`, 300), the month's budget, the uploads on their way (2 at once from a session, 4 from an address, 40 from everyone), the queue (40 waiting or being read). Once stored, its first bytes must be a video's (400 otherwise). `202 { id, state: 'queued', … }` = the job view. With a key (the page always sends one; without, the id is random): one already queued or read under it is answered with its own job view, not taken twice (whatever today's limits say), and one still arriving under it is given up for this one: the one given up, or stopped, is answered 409 |
+| `POST /api/videos?name=<file name>&seconds=<length>&alone=1[&tuning=<text>][&capo=<fret>]` | body = the file (`video/*`, Content-Length required, at most `VIDEO_MAX_MB`, 95). `alone=1`: one guitar and nothing else (a lesson): the splitter is skipped. `tuning` and `capo`: only when the person said them ("The tuning and the capo" below). Checks, in this order: videos on (`ALLOW_VIDEOS=on`), type, size, length (3 s to `VIDEO_MAX_SEC`, 180), what was said of the strings, the session's day (`VIDEOS_PER_DAY`, 5), the address's day (`VIDEOS_PER_DAY_ADDRESS`, 15), everyone's day (`VIDEOS_PER_DAY_ALL`, 300), the month's budget, the uploads on their way (2 at once from a session, 4 from an address, 40 from everyone), the queue (40 waiting or being read). Once stored, its first bytes must be a video's (400 otherwise). `202 { id, state: 'queued', … }` = the job view. With a key (the page always sends one; without, the id is random): one already queued or read under it is answered with its own job view, not taken twice (whatever today's limits say), and one still arriving under it is given up for this one: the one given up, or stopped, is answered 409 |
 | `GET /api/videos/:id` | the job view; when done, with `tab` (below). 404 in plain words when unknown, or not all here yet. With the key, `mine` is true |
 | `DELETE /api/videos/:id` | whoever sends its key, the asking session or the signed-in owner of it (or an admin): removes the tab and the upload, also while it waits, is being read, or is still arriving (then it's never queued); once queued it still counts toward the day. 403 in plain words for anyone else |
 | `GET /api/me` | gains `videos: { on, maxMb, maxSec, left, why? }` (`left`: how many this session may still send today; 0 also when nobody's can be taken now: `why` says it in plain words, the same a POST would answer) |
@@ -45,14 +45,33 @@ Addresses are kept as a keyed hash of the address and the day, and removed after
 `:id` is 32 hex characters (128 bits) nobody can guess: the link is the permission to look. It is a new column of its own,
 not the job's id.
 
-Job view: `{ id, state: 'queued'|'running'|'done'|'failed', name, seconds, alone, position, progress (0..1),
-text, createdAt, startedAt?, endedAt?, error?, mine, tab? }`. `mine`: whoever looks may remove it. `text` and `error` are plain words for the page.
+Job view: `{ id, state: 'queued'|'running'|'done'|'failed', name, seconds, alone, tuning?, capo?, position, progress (0..1),
+text, createdAt, startedAt?, endedAt?, error?, mine, tab? }`. `tuning`, `capo`: as they were said, not as the tab has them. `mine`: whoever looks may remove it. `text` and `error` are plain words for the page.
+
+## The tuning and the capo
+
+Knowing the tuning is worth far more than guessing it: on the same clips in other tunings .95 of the notes came out on the right
+string and fret when it was said, .25 when it wasn't (video2tab, branch `tunings`). So the page asks, and nobody has to answer.
+
+- **Nobody said: neither is there**, in the address, in the job or in the reader's request. The reader then looks for itself.
+  "Standard" and a capo of 0 ("there is none") are something said too. One may be said without the other.
+- **`tuning`** is a name (`standard`, `half a step down`, `a whole step down`, `drop D`, `drop C sharp`, `drop C`, `open G`,
+  `open D`, `DADGAD`) or six notes, the lowest string first, at most 60 characters: "C G D G A D", "cgdgad", "Eb Ab Db Gb Bb Eb".
+  Each string is taken the shortest way to its note, from 7 semitones under standard to 4 over it, none lower than the one before it.
+  **`capo`** is a whole number from 0 to 11. Anything else is a 400 in plain words, before a byte is stored or counted.
+- **What is kept is the name, or the six notes spelled plainly, never the text as it was typed**: `src/lib/strung.ts`, asked by the
+  page and again by the Worker. It follows the reader's own check (video2tab, `strung.py`) rule by rule;
+  `src/lib/fixtures/tuningsSaid.json` is what that one makes of 98 texts. Whoever changes the one changes the other.
+- **Where: in the job's `request`**, which stays as long as the tab does. No column of its own, so no migration.
+- **A reader from before this leaves both alone** and hands in a tab in standard tuning. The page sees that the tab isn't in
+  the tuning that was said, and says so: "you said drop D, capo 2, but it was read without knowing that".
+- **To try another tuning the video is sent again**, as a new one with its own link: our copy is gone once it's read. It counts toward the day.
 
 ## The runner's API, added
 
 - `POST /api/runner/claim?kinds=video` claims only those kinds. Without `kinds` it claims `request` and
   `stems` only, so a runner from before never gets a video.
-- The claim's `request` for a video: `{ upload: <token>, alone: boolean, seconds: number, maxSec: number }`.
+- The claim's `request` for a video: `{ upload: <token>, alone: boolean, seconds: number, maxSec: number, tuning?: string, capo?: number }`.
   `seconds` is what the page said: the reader measures the file itself and refuses one over `maxSec`.
 - `GET` and `DELETE /api/runner/uploads/<token>` as for audio. (There is no need to delete: finishing does.)
 - `progress`: only `progress` and `text` of the view are kept. A video read for more than 15 minutes is
@@ -79,9 +98,10 @@ The reader sends a `User-Agent` of its own: Cloudflare's browser check turns awa
 { "version": 1,
   "seconds": 37.2,
   "tuning": [40, 45, 50, 55, 59, 64],       // MIDI, low string first
-  "tuningName": "standard",                 // or "drop D", "a semitone down", …
+  "tuningName": "standard",                 // or "drop D", "half a step down", …; "otherwise" for one without a name
+  "capo": 2,                                // only when a person said that one sits there; frets are counted from the nut
   "frets": "sure",                          // sure | partly | unsure | sound: how far the strings and frets can be trusted
-  "fretsWords": "…",                        // the same in plain words
+  "fretsWords": "…",                        // the same in plain words, at most 1,000 characters
   "expect": 0.86,                           // 0..1, how good the reader expects its notes to be; may be missing
   "bpm": null,                              // a steady tempo when one was found, else null
   "beats": [],                              // seconds of the beats, when found; bar lines are drawn only from these
@@ -91,6 +111,9 @@ The reader sends a `User-Agent` of its own: Cloudflare's browser check turns awa
 
 `string`: 0 = low E, as in `ScoreNote`. `how`: pick | hammer | pull | slide | bend | tap; a bend has `peak`
 (MIDI). Notes are sorted by `t`. Times are seconds in the video.
+
+**A doubt about the tuning** is a sentence of `fretsWords` with the word "tuned", "tuning" or "capo" in it, and no other sentence
+has one: that is how the page knows it (`tuningDoubt` in `src/lib/videoTab.ts`; the reader's sentences, word for word, are in its test).
 
 ## Money
 
@@ -116,6 +139,11 @@ secondsLeft, waiting, months }`.
 
 - **The length is read in the browser** before anything is sent, and a file that is too long, too big or can't be
   played there is refused with the reason. "Is it only a guitar?" starts at no: that works for any video.
+- **"standard tuning, no capo"** is one quiet line under it. Its two words are lists (the browser's own, laid over the word unseen,
+  so a phone opens them its way), grey until something was said, lit from then on. "another…" opens a field for the six strings;
+  what is wrong with it is said when it is left, and before anything goes up. Nothing of it is remembered for the next video.
+- **A doubt about the tuning** comes first over the tab, whole. Under it "say the tuning and read it again" takes the same file back
+  to the page that sends, with what was said the first time; without the file on this device: "put the video in again to say its tuning".
 - **The upload goes on while other pages of the app are open**; closing the tab stops it (the browser asks first).
   The app bar says how it goes on every other page and at every width ("video 42%", "video stopped", "video ready" till
   that tab has been opened), and asks about the videos still being read while it's there.
@@ -133,7 +161,7 @@ secondsLeft, waiting, months }`.
 - A loop turns back only when play runs over its end; a jump past it plays on from there, as on the songs' pages.
 - **One screen, whatever the window**: two rows of controls on a phone, the tape never under the 146 px its strings
   need. Windows under about 300 px on their side, or 460 px upright, scroll.
-- A tuning that isn't the usual one is named first in the quiet line. A tab without notes is said to have none.
+- A tuning that isn't the usual one, and a capo, are named first in the quiet line ("tuning: drop D, capo 2 · frets counted from the nut"). A tab without notes is said to have none.
 - A strike is every note within 0.05 s of its first, each on its own string: they stand in one column.
 - Without the file the app's plucked synth plays; with it, "hear: synth" plays the notes in place of the video's
   sound, to check the tab by ear.

@@ -479,6 +479,20 @@
   row-gap: 0;
 }
 
+/* (On the narrowest phones its words take two lines.) */
+.vt-say .vt-choose {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  min-height: 44px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.vt-say .vt-choose:disabled {
+  color: var(--sub);
+}
+
 .vt-say.doubted .vt-trust-lines {
   -webkit-line-clamp: 5;
 }
@@ -985,6 +999,16 @@
 
   .tall .vt-trust-lines {
     -webkit-line-clamp: 1;
+  }
+
+  .tall .vt-say.doubted .vt-trust-lines {
+    -webkit-line-clamp: 4;
+  }
+
+  /* Beside the doubt, in two lines. */
+  .tall .vt-say .vt-choose {
+    flex: none;
+    max-width: 21ch;
   }
 
   /* Every row counts here: these are drawn lower than the finger's width they answer to. */
