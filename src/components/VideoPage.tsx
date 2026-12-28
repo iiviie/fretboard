@@ -161,7 +161,9 @@ const OTHER = 'other';
  */
 function Strung({ it, field }: { it: Sending; field: React.RefObject<HTMLInputElement> }) {
   const { tuning, capo } = it;
-  const [typed, setTyped] = useState(tuning !== undefined && !TUNING_NAMES.includes(tuning));
+  // Its field is there once "another…" was chosen. (Another file dropped here has nothing said yet: no field either.)
+  const [other, setOther] = useState(false);
+  const typed = tuning !== undefined && (other || !TUNING_NAMES.includes(tuning));
   // What's wrong with it is said once you're done typing, not at the first letter.
   const [done, setDone] = useState(false);
   const wrong = tuningProblem(tuning ?? '');
@@ -170,7 +172,7 @@ function Strung({ it, field }: { it: Sending; field: React.RefObject<HTMLInputEl
     if (it.ask) first.current?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (v: string) => {
-    setTyped(v === OTHER);
+    setOther(v === OTHER);
     setDone(false);
     say({ tuning: v === '' ? undefined : v === OTHER ? '' : v });
   };
