@@ -65,6 +65,9 @@ string and fret when it was said, .25 when it wasn't (video2tab, branch `tunings
 - **Where: in the job's `request`**, which stays as long as the tab does. No column of its own, so no migration.
 - **A reader from before this leaves both alone** and hands in a tab in standard tuning. The page sees that the tab isn't in
   the tuning that was said, and says so: "you said drop D, capo 2, but it was read without knowing that".
+  So the image that goes live is built from a reader that knows both: else the page asks for nothing.
+- **Changed after the line broke**, it goes under a new key: the video may have arrived as it was said before, and under its old key
+  that one would be the answer. That one is taken back.
 - **To try another tuning the video is sent again**, as a new one with its own link: our copy is gone once it's read. It counts toward the day.
 
 ## The runner's API, added
