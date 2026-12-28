@@ -115,6 +115,8 @@ The reader sends a `User-Agent` of its own: Cloudflare's browser check turns awa
 
 `string`: 0 = low E, as in `ScoreNote`. `how`: pick | hammer | pull | slide | bend | tap; a bend has `peak`
 (MIDI). Notes are sorted by `t`. Times are seconds in the video.
+`vibrato`: `true` when the pitch swings while the note sounds, beside any `how`; the key is left out otherwise, which doesn't mean
+there is none: a small one isn't found. The tape draws the note's line in waves, the text writes `7~`.
 
 **A doubt about the tuning** is a sentence of `fretsWords` with the word "tuned", "tuning" or "capo" in it, and no other sentence
 has one: that is how the page knows it (`tuningDoubt` in `src/lib/videoTab.ts`; the reader's sentences, word for word, are in its test).

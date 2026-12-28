@@ -59,6 +59,7 @@ function note(v: unknown, at: string, seconds: number, strings: number, guitars:
     how: one(n.how, `${at}.how`, HOWS),
     ...(peak === null ? {} : { peak }),
     ...(conf === null ? {} : { conf }),
+    ...(n.vibrato === true ? { vibrato: true } : {}),
     g: num(n.g ?? 0, `${at}.g`, 0, guitars - 1, true),
   };
 }

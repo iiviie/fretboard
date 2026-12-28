@@ -24,6 +24,11 @@ describe('a reader’s tab', () => {
     expect(stored(tab())).toEqual(tab());
     expect(stored(tab({ notes: [note({ how: 'bend', peak: 49.5 })], bpm: 92.5, beats: [0, 0.65] }))).toMatchObject({ bpm: 92.5, beats: [0, 0.65], notes: [{ how: 'bend', peak: 49.5 }] });
   });
+  it('keeps vibrato beside however the note began, and leaves out anything but a plain yes', () => {
+    const t = stored(tab({ notes: [note({ how: 'bend', peak: 49.5, vibrato: true })] }));
+    expect(t.notes[0]).toEqual(note({ how: 'bend', peak: 49.5, vibrato: true }));
+    for (const v of [false, 1, 'true', null, undefined]) expect(stored(tab({ notes: [note({ vibrato: v })] })).notes[0]).not.toHaveProperty('vibrato');
+  });
   it('keeps the capo somebody said, and none when there is none', () => {
     expect(stored(tab({ capo: 2 }))).toEqual(tab({ capo: 2 }));
     for (const none of [0, null, undefined]) expect(stored(tab({ capo: none }))).not.toHaveProperty('capo');

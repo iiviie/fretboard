@@ -20,6 +20,8 @@ export interface VideoNote {
   how: How;
   /** A bend's highest pitch (MIDI). */
   peak?: number;
+  /** The pitch swings up and down while it sounds, however it began. Never false: a small one isn't found. */
+  vibrato?: true;
   /** How sure the reader is of it, 0..1. */
   conf?: number;
   /** Which guitar (index in `guitars`). */
@@ -63,6 +65,7 @@ function readNote(v: unknown, strings: number, guitars: number): VideoNote | nul
     midi: n.midi,
     how: HOWS.includes(n.how as How) ? (n.how as How) : 'pick',
     ...(num(n.peak) ? { peak: n.peak } : {}),
+    ...(n.vibrato === true ? { vibrato: true as const } : {}),
     ...(num(n.conf) ? { conf: n.conf } : {}),
     g: num(n.g) && n.g >= 0 && n.g < guitars ? n.g : 0,
   };
@@ -252,7 +255,7 @@ export function links(list: readonly Strike[]): Link[] {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
-/** Every note as it's written: 7, h7, p5, /9, \5, 7b9, t12. */
+/** Every note as it's written: 7, h7, p5, /9, \5, 7b9, t12, and with vibrato 7~, 7b9~. */
 function signs(list: readonly Strike[]): Map<VideoNote, string> {
   const before = new Map<number, number>();
   const out = new Map<VideoNote, string>();
@@ -262,7 +265,7 @@ function signs(list: readonly Strike[]): Map<VideoNote, string> {
       before.set(n.string, n.fret);
       const mark = { hammer: 'h', pull: 'p', slide: down ? '\\' : '/', tap: 't', pick: '', bend: '' }[n.how];
       const semis = Math.round((n.peak ?? n.midi) - n.midi);
-      out.set(n, `${mark}${n.fret}${n.how === 'bend' ? `b${semis > 0 ? n.fret + semis : ''}` : ''}`);
+      out.set(n, `${mark}${n.fret}${n.how === 'bend' ? `b${semis > 0 ? n.fret + semis : ''}` : ''}${n.vibrato ? '~' : ''}`);
     }
   return out;
 }
@@ -306,7 +309,7 @@ export function tabText(tab: VideoTab, title: string, width = 88): string {
     const text = guitarText(tab.notes.filter((n) => n.g === g), tab.tuning, width);
     return tab.guitars.length > 1 ? `${name || `guitar ${g + 1}`}\n\n${text}` : text;
   });
-  const key = 'h hammer-on   p pull-off   / \\ slide   7b9 bend up to the 9th fret’s note   t tap\ntimes are minutes:seconds in the video';
+  const key = 'h hammer-on   p pull-off   / \\ slide   7b9 bend up to the 9th fret’s note   t tap   ~ vibrato\ntimes are minutes:seconds in the video';
   return `${[head.join('\n'), ...parts, key].join('\n\n')}\n`;
 }
 
@@ -382,6 +385,8 @@ export function tabMidi(tab: VideoTab, title: string): Uint8Array {
         const off = Math.max(on + 1, tick(Math.min(n.off, own[i + 1]?.t ?? Infinity)));
         ev.push({ tick: on, order: 5, data: [0x90 | c, n.midi, n.how === 'hammer' || n.how === 'pull' ? 72 : 92] });
         ev.push({ tick: off, order: 3, data: [0x80 | c, n.midi, 0] });
+        // How far it swings isn't known: the modulation wheel says vibrato and leaves that to the instrument.
+        if (n.vibrato) ev.push({ tick: on, order: 4, data: [0xb0 | c, 1, 64] }, { tick: off, order: 3, data: [0xb0 | c, 1, 0] });
         const semis = n.how === 'bend' ? Math.max(0, (n.peak ?? n.midi) - n.midi) : 0;
         if (!semis) return;
         // Up over the first quarter of a second (or half the note), then held till it ends.

@@ -57,7 +57,14 @@ function LinkMark({ l, k }: { l: Link; k: Look }) {
   );
 }
 
-/** A fret number, and a line for as long as it rings: level, or slanting into the note it slides to. */
+/** From one point to another in waves some 9 px long: a string that swings. */
+function wavy(x0: number, y0: number, x1: number, y1: number): string {
+  const n = Math.max(2, Math.round((x1 - x0) / 4.5));
+  const [dx, dy] = [(x1 - x0) / n, (y1 - y0) / n].map((d) => Math.round(d * 100) / 100);
+  return `M${x0} ${y0}q${dx / 2} ${dy / 2 - 5} ${dx} ${dy}${`t${dx} ${dy}`.repeat(n - 1)}`;
+}
+
+/** A fret number, and a line for as long as it rings: level, slanting into the note it slides to, or in waves with vibrato. */
 function Note({ n, t, end, slide, k }: { n: VideoNote; t: number; end: number; slide?: Link; k: Look }) {
   const x = k.x(t);
   const y = k.y(n.string);
@@ -70,7 +77,7 @@ function Note({ n, t, end, slide, k }: { n: VideoNote; t: number; end: number; s
   const stop = slide ? Math.max(k.x(slide.to) - slide.w1 / 2 - 3, ring + 4) : k.x(end);
   return (
     <g className={`vt-note ${n.conf !== undefined && n.conf < 0.5 ? 'faint' : ''}`}>
-      {stop > ring + (slide ? 2 : 7) && <path className="vt-ring" d={`M${ring} ${y + lean}L${stop} ${y - lean}`} />}
+      {stop > ring + (slide ? 2 : 7) && <path className="vt-ring" d={n.vibrato ? wavy(ring, y + lean, stop, y - lean) : `M${ring} ${y + lean}L${stop} ${y - lean}`} />}
       <text className="vt-fret" x={x} y={y + 5.4}>
         {n.fret}
       </text>

@@ -14,6 +14,11 @@ describe('reading the result', () => {
     expect(tab).toMatchObject({ tuning: [40, 45, 50, 55, 59, 64], tuningName: 'standard', frets: 'unsure', guitars: [''], beats: [], bpm: null, expect: null });
     expect(tab.seconds).toBeCloseTo(2.12);
   });
+  it('takes vibrato only when it is said plainly', () => {
+    const of = (vibrato?: unknown) => readTab({ notes: [{ t: 1, string: 0, fret: 3, midi: 43, vibrato }] })!.notes[0];
+    expect(of(true)).toMatchObject({ how: 'pick', vibrato: true });
+    for (const v of [false, 1, 'yes', null, undefined]) expect(of(v)).not.toHaveProperty('vibrato');
+  });
   it('leaves out notes that can’t be drawn, and says no to something else', () => {
     expect(readTab({ notes: [{ t: 1, string: 6, fret: 1, midi: 50 }, { t: null, string: 1, fret: 1, midi: 50 }, null] })!.notes).toEqual([]);
     expect(readTab({ error: 'no' })).toBeNull();
@@ -146,6 +151,12 @@ describe('as text', () => {
     const g = t.split('\n').find((l) => l.startsWith('G|'))!;
     expect(g.replace(/-+/g, ' ')).toBe('G|5 /7 \\5 7b9 t12 ');
   });
+  it('writes vibrato after the note, whatever else it has, and never over the next one', () => {
+    const t = tabText(tabOf([note(0, 3, 7, { vibrato: true }), note(0.05, 3, 12), note(1, 3, 7, { how: 'bend', peak: 64, vibrato: true }), note(2, 3, 9, { how: 'hammer', vibrato: true })]), 'x');
+    const g = t.split('\n').find((l) => l.startsWith('G|'))!;
+    expect(g.replace(/-+/g, ' ')).toBe('G|7~ 12 7b9~ h9~ ');
+    expect(t).toContain('~ vibrato');
+  });
   it('starts a new system with its time, and loses no note', () => {
     const tab = madeUpVideoTab();
     const t = tabText(tab, 'x');
@@ -252,6 +263,13 @@ describe('as MIDI', () => {
     const value = (e: { data: number[] }) => (((e.data[1] << 7) | e.data[0]) - 8192) / 8192;
     expect(Math.max(...wheel.map(value)) * 12).toBeCloseTo(2, 1);
     expect(value(wheel[wheel.length - 1])).toBe(0);
+  });
+  it('says vibrato with the modulation wheel, on its own string and only while the note sounds', () => {
+    const { tracks } = readMidi(tabMidi(tabOf([note(0, 3, 7, { off: 1, vibrato: true }), note(1, 3, 5, { off: 2 }), note(1, 2, 5, { off: 2 })]), 'x'));
+    const wheel = tracks[1].filter((e) => e.status >> 4 === 11 && e.data[0] === 1);
+    expect(wheel.map((e) => [e.status & 15, e.data[1]])).toEqual([[3, 64], [3, 0]]);
+    const next = tracks[1].findIndex((e) => e.status === 0x93 && e.data[0] === 60);
+    expect(tracks[1].indexOf(wheel[1])).toBeLessThan(next);
   });
   it('gives two guitars a track each, and never the drums’ channel', () => {
     const { tracks } = readMidi(tabMidi(tabOf([note(0, 0, 3), note(0, 5, 5, { g: 1 })], { guitars: ['left', 'right'] }), 'x'));

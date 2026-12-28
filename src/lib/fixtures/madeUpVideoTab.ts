@@ -1,6 +1,6 @@
 /**
  * A made-up result of the video reader: some 300 notes in 42 s with everything a tab can hold (chords,
- * runs of sixteenths, hammer-ons, pull-offs, slides, bends, a tap), one strike on every whole
+ * runs of sixteenths, hammer-ons, pull-offs, slides, bends, a tap, vibrato), one strike on every whole
  * second. No recording behind it.
  */
 import type { How, VideoNote, VideoTab } from '../videoTab';
@@ -31,13 +31,13 @@ export function madeUpVideoTab(seconds = 42): VideoTab {
       RUN.forEach(([st, f, how], i) => add(s + (i + 1) / 8, s + (i + 2) / 8, st, f, how, i === 3 ? { conf: 0.3 } : {}));
     } else if (kind === 2) {
       // Slides over a held bass note.
-      add(s, s + 0.95, 1, 3);
+      add(s, s + 0.95, 1, 3, 'pick', { vibrato: true });
       add(s, s + 0.3, 3, 5);
       add(s + 0.3, s + 0.62, 3, 7, 'slide');
       add(s + 0.62, s + 0.8, 3, 5, 'slide');
       [0.15, 0.45, 0.75].forEach((at) => add(s + at, s + at + 0.14, 4, 5));
     } else {
-      add(s, s + 0.45, 3, 7, 'bend', { peak: TUNING[3] + 9 });
+      add(s, s + 0.45, 3, 7, 'bend', { peak: TUNING[3] + 9, vibrato: true });
       add(s + 0.5, s + 0.75, 4, 8, 'bend', { peak: TUNING[4] + 9 });
       add(s + 0.75, s + 1, 5, 12, 'tap');
     }
