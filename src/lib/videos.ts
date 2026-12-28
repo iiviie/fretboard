@@ -320,15 +320,23 @@ export function choose(file: File, seconds: number, as: Partial<Pick<Sending, 'a
 export function chooseAgain(file: Blob, { name, seconds, alone, tuning, capo }: VideoJob, ask?: true) {
   choose(file instanceof File ? file : new File([file], name, { type: file.type }), seconds, { alone, tuning, capo, ask });
 }
+/**
+ * What is said of it is changed. After the line broke it may have arrived as it was said before, and
+ * under its key the server would answer with that one: it's taken back, and this goes as a new video.
+ */
+function change(said: Said & { alone?: boolean }) {
+  const it = now;
+  if (!it || it.progress !== null || (Object.keys(said) as (keyof typeof said)[]).every((k) => said[k] === it[k])) return;
+  set({ ...it, ...said, key: undefined });
+  if (it.key) void takeBack({ ...it, key: it.key });
+}
 export function setAlone(alone: boolean) {
   save('videoAlone', alone);
-  if (now) set({ ...now, alone });
+  change({ alone });
 }
 
 /** What is known of its strings; undefined takes back what was said. */
-export function say(said: Said) {
-  if (now) set({ ...now, ...said });
-}
+export const say = (said: Said) => change(said);
 
 /** In the list and in this browser's store, under its id. */
 function keep(id: string, it: Going, key?: string): Promise<void> {

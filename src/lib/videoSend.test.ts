@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { choose, chooseAgain, idOfKey, myVideos, say, send, unchoose, type VideoJob } from './videos';
+import { choose, chooseAgain, idOfKey, myVideos, say, send, setAlone, unchoose, type VideoJob } from './videos';
 
 /** An upload the test drives by hand. */
 class FakeUpload {
@@ -160,6 +160,8 @@ describe('sending a video', () => {
     const first = await start();
     first.x.onerror!();
     expect(await first.sending).toBeNull();
+    // (Said once more as it was, nothing has changed.)
+    setAlone(false);
     const second = await start(2);
     expect(second.x.key).toBe(first.x.key);
     expect(asked).toEqual([`GET ${first.id}`]);
@@ -169,6 +171,28 @@ describe('sending a video', () => {
     there.add(first.id);
     expect((await send())?.id).toBe(first.id);
     expect(FakeUpload.all[2].sent).toBe(false);
+  });
+
+  it('cut off, then said otherwise: the one that may have arrived is taken back, and it goes as a new video with what is said now', async () => {
+    choose(file, 12);
+    const first = await start();
+    first.x.gone();
+    online = false;
+    first.x.onerror!();
+    expect(await first.sending).toBeNull();
+    online = true;
+    there.add(first.id);
+    say({ tuning: 'drop D' });
+    say({ capo: 2 });
+    await vi.waitFor(() => expect(there.size).toBe(0));
+    const second = await start(2);
+    expect(second.x.url).toBe('/api/videos?name=riff.mp4&seconds=12.00&alone=0&tuning=drop+D&capo=2');
+    expect(second.x.key).not.toBe(first.x.key);
+    expect(asked).toEqual([`GET ${first.id}`, `DELETE ${first.id}`]);
+    second.x.gone();
+    second.x.answer(202, { id: second.id, state: 'queued', tuning: 'drop D', capo: 2 });
+    expect((await second.sending)?.id).toBe(second.id);
+    expect(myVideos().map((v) => v.id)).toEqual([second.id]);
   });
 
   it('refused, it is nowhere, and the next try is a new video', async () => {
