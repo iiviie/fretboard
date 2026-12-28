@@ -50,13 +50,13 @@ describe('the quiet line', () => {
   });
 });
 
-/** The sentences of the reader (video2tab's join.py and engine.py, branch tunings), word for word. */
+/** The sentences of the reader (video2tab's join.py, engine.py and strung.py), word for word. */
 const OTHER = 'The neck was read, but the notes would lie better under the hand if all strings were tuned half a step down. Check the tuning first: if it is another one, every fret here is wrong.';
 const FOUND = 'Nobody said how the guitar is tuned. The notes fit the hand in the picture only if it is tuned drop D: check that first, and say it if it is another one.';
-const UNPLAYABLE = '12 of the notes heard cannot be played on a guitar tuned as you said and are left out: check the tuning and the capo.';
+const UNPLAYABLE = '12 of the notes heard cannot be played with this tuning and capo and are left out: check both.';
 const NO_DOUBT = [
   'The neck was read, its numbering is as good as certain, and the hand was seen well for nearly all notes.',
-  'The numbering of the frets is as good as certain, but for over a tenth of the notes the hand was out of sight or hard to make out: those frets are a guess.',
+  'The numbering of the frets is as good as certain, but for about 2 in 10 notes the hand was out of sight or hard to make out: those frets are a guess.',
   'The neck was read, but the hand may be written too low or too high on it.',
   'No neck could be read: strings and frets are the ones the sound suggests.',
   'The numbering of the frets is as good as certain, but two guitars sound and one neck was looked at: for the other guitar the frets are a guess.',

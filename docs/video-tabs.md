@@ -50,8 +50,9 @@ text, createdAt, startedAt?, endedAt?, error?, mine, tab? }`. `tuning`, `capo`: 
 
 ## The tuning and the capo
 
-Knowing the tuning is worth far more than guessing it: on the same clips in other tunings .95 of the notes came out on the right
-string and fret when it was said, .25 when it wasn't (video2tab, branch `tunings`). So the page asks, and nobody has to answer.
+Knowing the tuning is worth far more than guessing it: on lessons in standard tuning whose notes were moved to eight other tunings, .95
+of the notes came out on the right string and fret when it was said, .25 when it was taken for standard (video2tab, branch `tunings`;
+no clip of a guitar really tuned so was measured). So the page asks, and nobody has to answer.
 
 - **Nobody said: neither is there**, in the address, in the job or in the reader's request. The reader then looks for itself.
   "Standard" and a capo of 0 ("there is none") are something said too. One may be said without the other.
