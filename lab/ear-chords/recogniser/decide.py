@@ -17,8 +17,9 @@ MINOR_KEY = {MAJ: [2, .5, .5, 9, .3, 3, .3, 6, 13, .3, 14, .3], MIN: [32, .3, .7
 
 # Settings (tried on songs that are not the held-out ones, each told by networks that never met it):
 # `slot` about how long the pieces a beat is cut into last, s; `cost` of a change, `bar` how much less on a bar's first beat, `turn` how much less where the reader
-# hears one; `own` how much the other places that go alike weigh; `lean` how much the key counts.
-PARAMS = {'slot': 0.12, 'cost': 4.0, 'bar': 0.35, 'turn': 0.6, 'own': 0.5, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'lean': 0.15, 'trust': 0.5, 'half': 0.6, 'seven': 0.6, 'low': 0.7}
+# hears one; `own` how much the other places that go alike weigh; `lean` how much the key counts;
+# `old` how much the recognisers' own word counts beside the reader's; `bare` what a chord without a third has to be likelier by.
+PARAMS = {'slot': 0.12, 'cost': 4.0, 'bar': 0.35, 'turn': 0.6, 'own': 0.5, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'lean': 0.15, 'trust': 0.5, 'half': 0.6, 'old': 0.4, 'bare': 0.6, 'seven': 0.6, 'low': 0.7}
 
 
 def grid(beats, seconds, first=(), size=None):
@@ -188,6 +189,28 @@ def keys_through(p, long, change=30.0, least=32):
     return out
 
 
+VOICES = ('btc_h_n', 'two_h_n', 'btc_w_n', 'two_w_n')
+OF_170 = {MIN: (0, 4, 6, 7), MAJ: (1, 3, 5, 8, 9), DIM: (2, 10, 11), SUS2: (12,), SUS: (13,)}  # the recognisers' fourteen kinds: min maj dim aug min6 maj6 min7 minmaj7 maj7 7 dim7 hdim7 sus2 sus4
+
+
+def with_the_recognisers(d, said, P):
+    """
+    What the reader says, with the recognisers' own word added, weighed: they learnt from thousands of real records, the reader from fewer songs and mostly made-up
+    sound. They always name a third, so of a power chord they only say that it is one of the two.
+    """
+    say = said['say'].astype(float)
+    x = np.mean([d[v].astype(float) for v in VOICES if v in d], 0)
+    n = min(len(x), len(say))
+    y, x = np.zeros((n, ROW)), x[:n]
+    for kind, of in OF_170.items():
+        y[:, kind:kind + 12] = np.logaddexp.reduce(x[:, :168].reshape(n, 12, 14)[:, :, list(of)], 2)
+    y[:, BARE:BARE + 12] = np.logaddexp(y[:, MIN:MIN + 12], y[:, MAJ:MAJ + 12]) - 0.7
+    y[:, NONE] = np.logaddexp.reduce(x[:, 168:], 1)
+    say = say[:n] + P['old'] * np.maximum(y - y.max(1, keepdims=True), -8)
+    say[:, BARE:BARE + 12] -= P['bare']
+    return {**said, 'say': say - np.logaddexp.reduce(say, 1, keepdims=True)}
+
+
 def once(d, said, P, beats, first, size, seconds):
     """Heard through on one set of beats."""
     whole, place = grid(beats, seconds, first, size)
@@ -216,6 +239,7 @@ def once(d, said, P, beats, first, size, seconds):
 
 def listen(d, said, P=PARAMS):
     """`d`: what was heard (listen.hear); `said`: what the reader says of it. → a dict the other steps read."""
+    said = with_the_recognisers(d, said, P)
     seconds = float(d['seconds'])
     pulse = d.get('pulse')
     beats, first, size = (pulse['beats'], pulse['first'] if pulse['sure'] >= P['trust'] else (), pulse['size']) if pulse else (np.asarray(d['beats'], float), (), None)
