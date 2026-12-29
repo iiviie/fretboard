@@ -1,0 +1,19 @@
+The second exam's opened songs (branch ear-exam, lab/ear-chords/exam2), divided for the next mending. 2026-12-29, before any work.
+Rule and program: divide.py. The names themselves stay on the machine that made them.
+
+all            work  297   held out  147
+made pick      work   18   held out    8
+made power     work   37   held out   11
+made riff      work   22   held out   14
+made strum     work   21   held out    5
+midi plain     work   30   held out   18
+midi power     work   39   held out   17
+midi riff      work   35   held out   17
+player plain   work   79   held out   42
+player power   work    6   held out    5
+player riff    work    4   held out    4
+slakh plain    work    6   held out    6
+sha256 of the held-out names, sorted, a line each: 80cb85d530809fcab7e7c2bf37e761706b9063a5a485fcd8fad44df41531a272
+
+The wrong inputs (80, speech, drums, noise, tunes) are all in the work part: they hold no chords to learn.
+40 of the open songs taught the weights of ac8324f; some of them are held out here. New weights are taught on the work part alone.
