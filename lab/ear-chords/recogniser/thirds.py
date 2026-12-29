@@ -181,3 +181,49 @@ def tell(w, x, spans, keys, long):
             continue
         out[n], guess[n] = k, True
     return o, out.tolist(), guess.tolist()
+
+
+def higher(wide, line, edges, grid, S, spans, q):
+    """
+    What speaks for a 7th in each of `spans`: how loud every step above the root is there, and where the song goes the same way; and what the recognisers
+    say (`q`: [beats, 168], decide.details). [n, 81]; and the bass's share of time on the twelve notes, here and there.
+    """
+    wide = np.asarray(wide, np.float32)
+    loud = level(wide)
+    at = lambda t: int(round(t * FPS2))
+    cut = lambda e: [(at(a + .03), at(b - .02)) for a, b in e]
+    m, low = spans_of(wide, loud, line, cut(zip(grid[:-1], grid[1:])))
+    M, Low = spans_of(wide, loud, line, cut([(edges[i], edges[j]) for i, j, _ in spans]))
+    root = np.full(len(S), -1)
+    for i, j, c in spans:
+        root[i:j] = c % 12
+    out, bass = [], []
+    for n, (i, j, c) in enumerate(spans):
+        r = c % 12
+        near = S[i:j] * (root == r)
+        near = (near / near.sum(1, keepdims=True)).mean(0)
+        s = np.exp(q[i:j, 14 * r:14 * r + 14].mean(0))  # min maj dim aug min6 maj6 min7 minmaj7 maj7 7 ...
+        minor = c // 12 == 1
+        seven, major7, plain = (s[6], s[7], s[0] + s[4]) if minor else (s[9], s[8], s[1] + s[5])
+        share = np.array([seven, major7]) / (seven + major7 + plain + 1e-12)
+        out.append(np.concatenate([over(M[n:n + 1], Low[n:n + 1], r)[0], near @ over(m, low, r), np.log((share + .02) / (1.02 - share)), [minor]]))
+        bass.append((Low[n], near @ low))
+    return np.array(out), bass
+
+
+def seventh(w, x, most=0.65):
+    """0 none, 1 a minor seventh (7, m7), 2 a major one (maj7): told only where it is likely."""
+    o = (x - w['higher']) / w['higher_by'] @ w['seven'].T + w['seven0']
+    o = np.exp(o - o.max(1, keepdims=True))
+    o /= o.sum(1, keepdims=True)
+    return np.where(o[:, 1:].max(1) > most, 1 + o[:, 1:].argmax(1), 0)
+
+
+def lowest(bass, root, minor):
+    """The chord's lowest note: another than its root where the bass part plays its third or fifth nearly all the while, here and where the song goes the same way."""
+    here, there = bass
+    for step in (3 if minor else 4, 7):
+        n = (root + step) % 12
+        if here[n] > 0.6 and there[n] > 0.48 and here[root] < 0.25:
+            return n
+    return root

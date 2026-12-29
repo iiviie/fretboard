@@ -582,8 +582,16 @@ def words(d, r, P=PARAMS):
     if w is not None and plain:
         keys = [int(r['local'][i:j][(j - i) // 2]) for i, j, _ in plain]
         said = dict(zip(plain, zip(*thirds.tell(w, thirds.gathered(w, d['wide'], d.get('line'), r['edges'], e, S, r['told'], plain, keys), plain, keys, [r['edges'][j] - r['edges'][i] for i, j, _ in plain]))))
+    named = {}
+    if w is not None and 'seven' in w:
+        real = [(i, j, c if (i, j, c) not in said else c % 12 + (MIN if said[(i, j, c)][1] == 1 else MAJ)) for i, j, c in plain]
+        if real:
+            h, bass = thirds.higher(d['wide'], d.get('line'), r['edges'], e, S, real, q)
+            for z, k, y, (_, _, c) in zip(plain, thirds.seventh(w, h), bass, real):
+                named[z] = (('m7' if k == 1 else 'm') if c >= MIN else ('', '7', 'maj7')[k], thirds.lowest(y, c % 12, c >= MIN) if 'line' in d else c % 12)
     for i, j, c in whole:
         third, power, guess = None, False, False
+        told = named.get((i, j, c))
         if (i, j, c) in said:
             third, k, guess = said[(i, j, c)]
             power, c = k == 0, c % 12 + (c // 12 * 12 if k == 0 else MIN if k == 1 else MAJ)
@@ -594,6 +602,6 @@ def words(d, r, P=PARAMS):
             if b is not None:
                 low = b[i:j].sum(0)
                 low = low / (low.sum() + 1e-9) if low.sum() > 0 else None
-            one['chord'] = (root, '5', root) if power else (root, *name_one(root, family, q[i:j, :168].mean(0), None if x is None else x[i:j].mean(0), low, P['marks']))
+            one['chord'] = (root, '5', root) if power else (root, *told) if told else (root, *name_one(root, family, q[i:j, :168].mean(0), None if x is None else x[i:j].mean(0), low, P['marks']))
         out.append(one)
     return out
