@@ -1,0 +1,4 @@
+The sealed part of the second exam, closed 2026-12-29 18:49. 302 songs (76 power chords, 70 riffs, 156 plain; 306 minutes, 11,367 chords) and 56 wrong inputs.
+d5d7a20a709f05a33a0cf9bff190d279e64ef8f8fac61bb2fb5b180fb0f95820  the list of the sha256 of every recording and truth file (sealed/MANIFEST.sha256 on the machine that holds them)
+4af7a5dcab76ba940831b12127aa819e06105fffff4be808d005bd21aadf1fa2  the secret the made-up ones were drawn with
+No listener had heard any of it, and nobody read a truth file of it, when this was written.
