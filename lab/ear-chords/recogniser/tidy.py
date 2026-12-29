@@ -18,11 +18,30 @@ def key_name(tonic, minor):
     return (FLATS if flats_in(tonic, minor) else SHARPS)[tonic] + ('m' if minor else '')
 
 
-def spell(chord, flats):
+SHARPS_OF = {7: 1, 2: 2, 9: 3, 4: 4, 11: 5}  # G D A E B, and how many sharps each has
+
+
+def names_in(tonic=None, minor=False):
+    """
+    Twelve names for the notes of a key: flats where the app writes flats; in the sharp keys sharps, but for the notes outside the key
+    that guitarists know as Bb, Eb and Ab (the app's normalizeSymbol).
+    """
+    if tonic is None:
+        return SHARPS
+    if flats_in(tonic, minor):
+        return FLATS
+    n = SHARPS_OF.get((tonic + 3) % 12 if minor else tonic, 0)
+    out = list(SHARPS)
+    for pc, order in ((8, 3), (3, 4), (10, 5)):  # G#, D#, A# belong to a key with that many sharps
+        if n < order:
+            out[pc] = FLATS[pc]
+    return out
+
+
+def spell(chord, names):
     """(root, quality, bass) as words: "F#m7", "G/B"."""
     if chord is None:
         return 'N'
-    names = FLATS if flats else SHARPS
     root, q, bass = chord
     return names[root] + q + ('' if bass == root else '/' + names[bass])
 
@@ -37,7 +56,7 @@ def capo(chords):
     for at in range(8):
         shapes = []
         for root, q, bass in seen:
-            s = spell(((root - at) % 12, q, (bass - at) % 12), False)
+            s = spell(((root - at) % 12, q, (bass - at) % 12), SHARPS)
             for a, b in (('A#', 'Bb'), ('D#', 'Eb'), ('G#', 'Ab')):  # normalizeSymbol
                 if s.startswith(a):
                     s = b + s[2:]
@@ -50,28 +69,6 @@ def capo(chords):
     return best
 
 
-# ---------------------------------------------------------------- bars
-
-def bars(changes, accents, bass_moves):
-    """
-    Beats a bar and which beat is the first, from where chords change (most), where the bass moves and where it is loud. Each input: one
-    number a beat. → {'beats': 4, 'first': 2, 'sure': 0..1}; `sure` is how far the best answer is ahead of the next.
-    """
-    n = len(changes)
-    if n < 12:
-        return None
-    z = lambda x: (np.asarray(x, float) - np.mean(x)) / (np.std(x) + 1e-9)
-    s = 1.0 * z(changes) + 0.5 * z(bass_moves) + 0.35 * z(accents)
-    found = []
-    for size, bonus in ((4, 0.04), (3, 0.0)):  # most songs go in four
-        for first in range(size):
-            on = s[first::size]
-            found.append((on.mean() * np.sqrt(len(on) / n) + bonus, size, first))
-    found.sort(reverse=True)
-    top, size, first = found[0]
-    return {'beats': size, 'first': first, 'sure': round(float(np.clip((top - found[1][0]) / (abs(top) + 1e-9), 0, 1)), 2)}
-
-
 # ---------------------------------------------------------------- sections
 
 def same(a, b):
@@ -79,45 +76,84 @@ def same(a, b):
     return sum(min(a.get(k, 0), b.get(k, 0)) for k in a)
 
 
+def pairs(of):
+    """Two kinds that never come apart are one, twice as long: verse lines of eight bars. → [[kinds of each section]]"""
+    units = [(k,) for k in of]
+    while True:
+        found = None
+        for x, y in dict.fromkeys(zip(units, units[1:])):
+            if x == y:
+                continue
+            n = sum(p == (x, y) for p in zip(units, units[1:]))
+            if n >= 2 and units.count(x) == n and units.count(y) == n and len(x + y) <= 4:
+                found = (x, y)
+                break
+        if not found:
+            return units
+        out, i = [], 0
+        while i < len(units):
+            if i + 1 < len(units) and (units[i], units[i + 1]) == found:
+                out.append(units[i] + units[i + 1])
+                i += 2
+            else:
+                out.append(units[i])
+                i += 1
+        units = out
+
+
 def sections(fill, phrase=4, near=0.8):
     """
-    `fill`: for each bar {(root, family): share of it}. The song as phrases of four bars, each a kind (A, B, …) heard before or new;
-    a phrase or two that go round make one section. The first bar of a phrase is the one that makes most phrases alike.
-    → [{'kind': 'A', 'bar': 0, 'bars': 16, 'times': 4}], and for each kind the bar where it is first heard and its length.
+    `fill`: for each bar {(root, family): share of it}, None for no chord. The song as phrases of four bars, each of a kind heard before or
+    new; kinds that always come together are one; the same kind again at once is one section, so many times round. The first bar of a
+    phrase is the one that makes most phrases alike. A bar or three before the first phrase and after the last go with them.
+    → [{'kind': 'A', 'from': bar, 'to': bar after the last, 'bar': where its first round begins, 'size': bars a round, 'times': 4}]
     """
     n = len(fill)
-    if n < 2 * phrase:
-        return [{'kind': 'A', 'bar': 0, 'bars': n, 'times': 1}] if n else []
+    if not n:
+        return []
     S = np.array([[same(a, b) for b in fill] for a in fill])
-    alike = lambda i, j, m: m > 0 and float(np.mean([S[i + k, j + k] for k in range(m)])) >= near
+    alike = lambda i, j: float(np.mean([S[i + k, j + k] for k in range(phrase)])) >= near
     best = None
-    for start in range(phrase):
-        at = ([0] if start else []) + list(range(start, n, phrase))
-        ends = at[1:] + [n]
+    for start in range(min(phrase, n)):
+        at = list(range(start, n - phrase + 1, phrase)) or [start]
+        if len(at) == 1 and at[0] + phrase > n:
+            return [{'kind': 'A', 'from': 0, 'to': n, 'bar': 0, 'size': n, 'times': 1}]
         kinds, of = [], []
-        for a, b in zip(at, ends):
-            m = b - a
-            k = next((i for i, (x, y) in enumerate(kinds) if y - x >= m and m >= phrase and alike(x, a, m)), None)
-            if k is None and m < phrase:  # a stray end: it goes with what it begins like
-                k = next((i for i, (x, y) in enumerate(kinds) if y - x >= m and alike(x, a, m)), None)
+        for a in at:
+            k = next((i for i, x in enumerate(kinds) if alike(x, a)), None)
             if k is None:
                 k = len(kinds)
-                kinds.append((a, b))
+                kinds.append(a)
             of.append(k)
-        cost = len(kinds) + 0.25 * sum(x != y for x, y in zip(of, of[1:])) + 0.1 * bool(start)
-        if best is None or cost < best[0]:
-            best = (cost, at, ends, of)
-    _, at, ends, of = best
-    # The same phrase again and again is one section, so many times round.
-    out = []
-    for a, b, k in zip(at, ends, of):
-        if out and out[-1]['k'] == k:
-            out[-1]['bars'] += b - a
+        # A song with few kinds, that change seldom; a silent bar before the music is no part of a phrase.
+        cost = len(kinds) / len(at) + 0.25 * sum(x != y for x, y in zip(of, of[1:])) / len(at) + 0.01 * start - 0.05 * all(set(f) <= {None} for f in fill[:start])
+        if best is None or cost < best[0] - 1e-9:
+            best = (cost, at, of)
+    _, at, of = best
+    out, i, letters = [], 0, {}
+    for u in pairs(of):
+        size = phrase * len(u)
+        if out and out[-1]['u'] == u:
             out[-1]['times'] += 1
+            out[-1]['to'] += size
         else:
-            out.append({'k': k, 'bar': a, 'bars': b - a, 'times': 1})
-    letters = {}
+            letters.setdefault(u, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[min(len(letters), 25)])
+            out.append({'u': u, 'kind': letters[u], 'from': at[i], 'to': at[i] + size, 'bar': at[i], 'size': size, 'times': 1})
+        i += len(u)
+    out[0]['from'], out[-1]['to'] = 0, n
     for s in out:
-        letters.setdefault(s['k'], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[len(letters) % 26])
-        s['kind'] = letters[s.pop('k')]
+        del s['u']
     return out
+
+
+def shown(found, names):
+    """Each kind of section once: its bars' chords, in each bar what is said there most often. `names`: every bar's chords."""
+    out = {}
+    for s in found:
+        of = out.setdefault(s['kind'], [[] for _ in range(s['size'])])
+        for t in range(s['times']):
+            for k in range(s['size']):
+                b = s['bar'] + t * s['size'] + k
+                if b < len(names):
+                    of[k].append(tuple(names[b]))
+    return {k: [list(max(dict.fromkeys(v), key=v.count)) if v else [] for v in of] for k, of in out.items()}

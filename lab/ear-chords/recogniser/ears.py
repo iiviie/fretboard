@@ -47,7 +47,7 @@ class Ears:
         import onnxruntime as ort
         o = ort.SessionOptions()
         o.intra_op_num_threads, o.inter_op_num_threads = threads, 1
-        self.net = {n: ort.InferenceSession(f'{folder}/{n}.onnx', o, providers=['CPUExecutionProvider']) for n in ('btc', 'two', 'lvc', 'lvc1') if os.path.exists(f'{folder}/{n}.onnx')}
+        self.net = {n: ort.InferenceSession(f'{folder}/{n}.onnx', o, providers=['CPUExecutionProvider']) for n in ('btc', 'two', 'lvc', 'beats_small0') if os.path.exists(f'{folder}/{n}.onnx')}
 
     def spectrum(self, y, tune, low=3):
         """log |CQT|, 24 bins an octave from `low` semitones under C1; frames first."""

@@ -140,7 +140,38 @@ def tries(truths, heard, *say):
         print(s.ljust(28), brief(truths, full(truths, heard, change(D.PARAMS, **new))), flush=True)
 
 
+def names(truths, heard, *say):
+    """What is added to a triad: of the time it is said, how often it is so; of the time it is so, how often said. Only where the root is right."""
+    from tidy import spell, SHARPS
+    kinds = {'b7': lambda r, iv, b: 10 in iv, 'maj7': lambda r, iv, b: 11 in iv, '9 or 6': lambda r, iv, b: len(iv) > 3 and not {10, 11} & set(iv), 'sus': lambda r, iv, b: R.C.third(iv) == '' and len(iv) > 2,
+             'slash': lambda r, iv, b: b != r, 'dim': lambda r, iv, b: 6 in iv and 3 in iv}
+    for s in ('', *say):
+        P = change(D.PARAMS)
+        for k, v in (x.split('=') for x in s.split(',') if x):
+            P['marks'] = {**P['marks'], k: float(v)}
+        for part in ('made', 'guitarset'):
+            n = {k: np.zeros(3) for k in kinds}
+            for name, d in heard.items():
+                t = truths[name]
+                if t['set'] != part:
+                    continue
+                w = D.words(d, D.listen(d, P), P)
+                mine = [(o['t'], o['end'], R.freeze(R.C.parse(spell(o['chord'], SHARPS)))) for o in w]
+                i = j = 0
+                k = [(c['t'], c['end'], R.told(c)) for c in t['played']] if 'played' in t else known(t)  # GuitarSet: what the player's notes make, not what was asked
+                for x in np.arange(k[0][0], k[-1][1], 0.1):
+                    while i < len(k) - 1 and k[i][1] <= x: i += 1
+                    while j < len(mine) - 1 and mine[j][1] <= x: j += 1
+                    a, b = k[i][2], mine[j][2]
+                    if a is None or b is None or a[0] != b[0]:
+                        continue
+                    for m, f in kinds.items():
+                        u, v = f(*a), f(*b)
+                        n[m] += (u and v, v, u)
+            print((s or 'as it is').ljust(18), part.ljust(10), '  '.join(f'{m}: right {100 * a / max(b, 1):.0f}% of {b / 600:.1f} min said, found {100 * a / max(c, 1):.0f}% of {c / 600:.1f}' for m, (a, b, c) in n.items()), flush=True)
+
+
 if __name__ == '__main__':
     truths, heard = load(*sys.argv[1:3])
     print(len(heard), 'of', len(truths), 'heard')
-    {'ears': ears, 'tries': tries}[sys.argv[3]](truths, heard, *sys.argv[4:])
+    {'ears': ears, 'tries': tries, 'names': names}[sys.argv[3]](truths, heard, *sys.argv[4:])

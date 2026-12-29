@@ -224,42 +224,45 @@ def details(d, voices=('btc_h_n', 'btc_w_n', 'two_h_n', 'two_w_n'), lvc=('lvc_h_
     """Frame by frame: the 168 chords of ChordMini, and the ISMIR network's 7ths, 9ths and bass, each the mean of what was heard."""
     get = lambda names: [d[k].astype(float) for k in names if k in d]
     a, b = get(voices), get(lvc)
-    return np.mean(a, 0), np.mean(b, 0)
+    return np.mean(a, 0), np.mean(b, 0) if b else None
 
 
-def name_one(root, family, q, x, bass, p, marks):
+def name_one(root, family, q, x, bass, marks):
     """
-    The words for one stretch: (quality, bass). `q`: its 168 log-likelihoods, `x`: its hundred of the ISMIR network, `bass`: its bass
-    notes (adding up to 1) or None. Something is added to the plain name only when both makers' networks go for it.
+    The words for one stretch: (quality, bass). `q`: its 168 log-likelihoods, `x`: its hundred of the ISMIR network or None, `bass`: its
+    bass notes (adding up to 1) or None. Something is added to the plain name only when every maker's networks go for it.
     """
     s = np.exp(q - q.max()).reshape(12, 14)[root]
     of = dict(zip(QUALS, s))
-    seventh = np.exp(x[86:90] - np.logaddexp.reduce(x[86:90]))   # none, major 7th, minor 7th, dim 7th
-    ninth = np.exp(x[90:94] - np.logaddexp.reduce(x[90:94]))
+    if x is not None:
+        seventh = np.exp(x[86:90] - np.logaddexp.reduce(x[86:90]))  # none, major 7th, minor 7th, dim 7th
+        ninth = np.exp(x[90:94] - np.logaddexp.reduce(x[90:94]))
+    both = lambda a, b: np.sqrt(a * b) if x is not None else a
     quality = {MAJ: '', MIN: 'm', SUS: 'sus4', DIM: 'dim'}[family]
     if family == MAJ:
         whole = of['maj'] + of['7'] + of['maj7'] + of['maj6'] + 1e-12
-        minor7, major7 = np.sqrt(of['7'] / whole * seventh[2]), np.sqrt(of['maj7'] / whole * seventh[1])
+        minor7, major7 = both(of['7'] / whole, x is not None and seventh[2]), both(of['maj7'] / whole, x is not None and seventh[1])
         if minor7 > marks['7'] and minor7 > major7:
             quality = '7'
         elif major7 > marks['maj7']:
             quality = 'maj7'
-        elif ninth[1] > marks['add9'] and seventh[0] > 0.6:
+        elif x is not None and ninth[1] > marks['add9'] and seventh[0] > 0.6:
             quality = 'add9'
     elif family == MIN:
         whole = of['min'] + of['min7'] + of['minmaj7'] + of['min6'] + 1e-12
-        if np.sqrt(of['min7'] / whole * seventh[2]) > marks['m7']:
+        if both(of['min7'] / whole, x is not None and seventh[2]) > marks['m7']:
             quality = 'm7'
     elif family == SUS:
-        t = x[1:73].reshape(6, 12)[:, root]
-        two = np.sqrt(of['sus2'] / (of['sus2'] + of['sus4'] + 1e-12) * np.exp(t[3] - np.logaddexp(t[2], t[3])))
+        t = x[1:73].reshape(6, 12)[:, root] if x is not None else np.zeros(6)
+        two = both(of['sus2'] / (of['sus2'] + of['sus4'] + 1e-12), np.exp(t[3] - np.logaddexp(t[2], t[3])))
         quality = 'sus2' if two > 0.5 else 'sus4'
     elif family == DIM:
         whole = of['dim'] + of['dim7'] + of['hdim7'] + 1e-12
-        quality = 'm7b5' if np.sqrt(of['hdim7'] / whole * seventh[2]) > marks['m7b5'] else 'dim7' if np.sqrt(of['dim7'] / whole * seventh[3]) > marks['m7b5'] else 'dim'
+        half, full = both(of['hdim7'] / whole, x is not None and seventh[2]), both(of['dim7'] / whole, x is not None and seventh[3])
+        quality = 'm7b5' if half > marks['m7b5'] else 'dim7' if full > marks['m7b5'] else 'dim'
     low = root
-    said = np.exp(x[73:86] - np.logaddexp.reduce(x[73:86]))[1:]
-    if family in (MAJ, MIN):
+    said = np.exp(x[73:86] - np.logaddexp.reduce(x[73:86]))[1:] if x is not None else bass
+    if family in (MAJ, MIN) and said is not None:
         for i in TONES[family][1:]:
             n = (root + i) % 12
             stem = bass[n] if bass is not None else said[n]
@@ -268,9 +271,10 @@ def name_one(root, family, q, x, bass, p, marks):
     return quality, low
 
 
+SURE = (0.0, 1.0)
 MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.45}
 WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 0.1, 'bass': 0.3}
-PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.0, 'trust': 0.5, 'key': 1.0, 'lean': 0.4, 'fit': 6.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 1.0, 'push': 0.2, 'marks': MARKS}
+PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.0, 'trust': 0.5, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 1.0, 'push': 0.2, 'marks': MARKS}
 
 
 def refine(joined, edges, p, cost):
@@ -282,15 +286,19 @@ def refine(joined, edges, p, cost):
     c = np.concatenate([np.zeros((1, joined.shape[1])), np.cumsum(joined, 0)])
     at = lambda t: int(np.clip(round(t * FPS + 0.5), 0, len(joined)))
     old = edges.copy()
+    beat = np.median(np.diff(old)) * FPS
+    last = -1.0
     for i in np.where(p[1:] != p[:-1])[0] + 1:
         a, b = p[i - 1], p[i]
+        if NONE in (a, b):
+            continue
         lo, hi = old[i - 1], old[i + 1]
         gain = lambda t: (c[at(t), a] - c[at(lo), a]) + (c[at(hi), b] - c[at(t), b])
-        half = [(old[i - 1] + old[i]) / 2, (old[i] + old[i + 1]) / 2]
+        half = [t for t in ((old[i - 1] + old[i]) / 2, (old[i] + old[i + 1]) / 2) if t > last + 0.05]
         best = max(half, key=gain)
-        beat = np.median(np.diff(old)) * FPS
-        if gain(best) - gain(old[i]) > cost * beat:
+        if gain(best) - gain(old[i]) > cost * beat or old[i] < last + 0.05:
             edges[i] = best
+        last = edges[i]
     return edges
 
 
@@ -327,6 +335,48 @@ def listen(d, P=PARAMS):
     # The key once known only leans on the chords: a borrowed chord that is plainly heard stays.
     k = best[1]
     best = (best[0], k, path(E, P['lean'] * (KEYS[k] - KEYS[k].max()), P['cost'] * (1 + P['bar'] * (1 - 2 * place)), long)[0])
+    beats = edges
     if P['push'] > 0:
         edges = refine(joined, edges, best[2], P['push'])
-    return {'edges': edges, 'place': place, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
+    return {'edges': edges, 'grid': beats, 'place': place, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
+
+
+def sure(raw):
+    """How likely a stretch is to be right, 0 to 1, from how clearly it was heard (tune.py `sure` fits these two numbers on open songs)."""
+    x = SURE[0] + SURE[1] * np.log((raw + 1e-3) / (1 - raw + 1e-3))
+    return float(1 / (1 + np.exp(-x)))
+
+
+def stretches(p):
+    """[(first beat, beat after the last, class)]"""
+    cut = np.concatenate([[0], np.where(p[1:] != p[:-1])[0] + 1, [len(p)]])
+    return [(int(a), int(b), int(p[a])) for a, b in zip(cut[:-1], cut[1:])]
+
+
+def words(d, r, P=PARAMS):
+    """
+    Each stretch with its full name: [{'t', 'end', 'from', 'to' (beats), 'class', 'chord': (root, quality, bass) or None, 'sure'}]. What is added to
+    a triad is judged on everything the song plays in the same place (r['S']), so the same bar has the same name each time it comes round.
+    """
+    q, x = details(d)
+    e = r['grid']
+    S = r['S']
+    q, x = S @ per_beat(q, e), None if x is None else S @ per_beat(x, e)
+    b = None
+    if 'bass' in d:
+        b = d['bass'].astype(float) * np.clip(d['bassloud'] / (0.25 * np.percentile(d['bassloud'], 90) + 1e-9), 0, 1)[:, None]
+        b = S @ per_beat(b, e)
+    prob = np.exp(r['E'] - r['E'].max(1, keepdims=True))
+    prob /= prob.sum(1, keepdims=True)
+    out = []
+    for i, j, c in stretches(r['path']):
+        one = {'t': float(r['edges'][i]), 'end': float(r['edges'][j]), 'from': i, 'to': j, 'class': c, 'chord': None, 'raw': float(prob[i:j, c].mean())}
+        if c < 48:
+            root, family = c % 12, c // 12 * 12
+            low = None
+            if b is not None:
+                low = b[i:j].sum(0)
+                low = low / (low.sum() + 1e-9) if low.sum() > 0 else None
+            one['chord'] = (root, *name_one(root, family, q[i:j, :168].mean(0), None if x is None else x[i:j].mean(0), low, P['marks']))
+        out.append(one)
+    return out
