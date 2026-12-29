@@ -10,6 +10,9 @@ import { kid, kidsOf, parseXml } from './xml';
 
 export const MAX_FILE = 10 * 1024 * 1024;
 export const MAX_UNZIPPED = 30 * 1024 * 1024;
+/** A long song's whole tab as text is some 80,000 characters. A page of many times that takes seconds to draw. */
+export const MAX_TEXT = 120_000;
+export const MAX_LINE = 4000;
 /** What the file picker offers. */
 export const ACCEPT = '.txt,.text,.tab,.crd,.cho,.chopro,.chordpro,.pro,.xml,.musicxml,.mxl,text/plain';
 export const FILES = '.txt, .musicxml or .mxl';
@@ -84,7 +87,10 @@ export type Opened = { song: Song } | { score: Score };
 export async function openOwn(own: OwnTab, data: OwnData, part?: number): Promise<Opened> {
   const { id, title, artist } = own;
   if (own.kind === 'text') {
-    const song = songFromText({ id, title, artist, text: typeof data === 'string' ? data : decodeText(data) });
+    const text = typeof data === 'string' ? data : decodeText(data);
+    if (text.length > MAX_TEXT) throw new Error(`That is over ${MAX_TEXT.toLocaleString('en')} characters, too long for one song.`);
+    if (text.split(/\r\n?|\n/).some((l) => l.length > MAX_LINE)) throw new Error('That is one line with no end. Paste it with its line breaks.');
+    const song = songFromText({ id, title, artist, text });
     if (!sheetView(song.sections)) throw new Error(NO_MUSIC);
     return { song };
   }
@@ -111,7 +117,10 @@ export async function readOwn(input: string | { name: string; bytes: Uint8Array 
   const kind = text ? kindOf(new TextEncoder().encode(input)) : kindOf(input.bytes);
   const data: OwnData = kind === 'text' ? (text ? input : decodeText(input.bytes)) : text ? new TextEncoder().encode(input) : input.bytes;
   const named = text ? '' : input.name.replace(/\.[^.]{1,9}$/, '').replace(/_/g, ' ').trim().slice(0, 120);
-  const open = await openOwn({ id: '0', title: '', artist: '', kind }, data);
+  const open = await openOwn({ id: '0', title: '', artist: '', kind }, data).catch((e: unknown) => {
+    // Something in it that nobody thought of: said plainly, not in the browser's words.
+    throw e instanceof RangeError || e instanceof TypeError ? new Error(`That ${text ? 'text' : 'file'} couldn’t be read.`) : e;
+  });
   const [it, view] = 'song' in open ? [open.song, sheetView(open.song.sections)!] : [open.score, 'tab' as const];
   return { kind, view, title: it.title && it.title !== 'Untitled' ? it.title : named, artist: it.artist, data };
 }

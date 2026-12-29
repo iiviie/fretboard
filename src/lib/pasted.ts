@@ -8,7 +8,7 @@ import { sheetView, songFromText } from './song';
 /** Is this a tab, not something to search for? Music in it, or simply many lines (that page says what is wrong with them). */
 export function isPastedTab(text: string): boolean {
   const lines = text.split(/\r\n?|\n/).filter((l) => l.trim()).length;
-  return lines >= 4 || (lines >= 2 && sheetView(songFromText({ id: '0', title: '', artist: '', text }).sections) !== null);
+  return lines >= 4 || (lines >= 2 && text.length < 10_000 && sheetView(songFromText({ id: '0', title: '', artist: '', text }).sections) !== null);
 }
 
 let handed: string | File | null = null;

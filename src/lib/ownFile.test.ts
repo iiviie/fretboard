@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { note, musicXml, PAPER_BOATS, PAPER_TAB, TIN_BOATS, tuningXml, zip } from './madeUp';
 import { scoreFromMusicXml } from './musicxml';
-import { decodeText, kindOf, MAX_FILE, openOwn, readOwn } from './ownFile';
+import { decodeText, kindOf, MAX_FILE, MAX_TEXT, openOwn, readOwn } from './ownFile';
 import { chordSequence } from './sheet';
 import { blockTuning, parseTab } from './tabs';
 import type { Song } from './song';
@@ -251,5 +251,39 @@ describe('a text tab’s strings', () => {
     const text = `[Verse]\nEm       C\nPaper boats\n\n[Riff]\n${block('G D A E')}\n`;
     expect(await strings(text)).toEqual([28, 33, 38, 43]);
     expect(await sheet(text)).toMatchObject({ instrument: 'guitar', tuning: [40, 45, 50, 55, 59, 64] });
+  });
+});
+
+describe('a file no program would write', () => {
+  const file = (inside: string) => ({ name: 'odd.musicxml', bytes: bytes(musicXml([{ name: 'Guitar', measures: [`<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${inside}`] }])) });
+  const time = (beats: string, type: string) => ({ name: 'odd.musicxml', bytes: bytes(musicXml([{ name: 'Guitar', measures: [`<attributes><divisions>1</divisions><time><beats>${beats}</beats><beat-type>${type}</beat-type></time></attributes>${note({ s: 1, f: 0, d: 4 })}`] }])) });
+
+  it('with a note or a bar of no possible length is refused, not kept: drawn, it would hang the page', async () => {
+    for (const d of ['1e999', '1000000000', '-4']) await expect(readOwn(file(note({ s: 1, f: 0, d: d as unknown as number }))), d).rejects.toThrow('That file is damaged: bar 1 has a note of no possible length.');
+    for (const [b, t] of [['100000000', '4'], ['4', '1e999'], ['1e999', '4']]) await expect(readOwn(time(b, t)), `${b}/${t}`).rejects.toThrow('That file is damaged: bar 1 has a time signature that can’t be.');
+    await expect(readOwn(file(note({ s: 1, f: 0, d: 200 }) + note({ s: 1, f: 0, d: 200 })))).rejects.toThrow('That file is damaged: bar 1 has no possible length.');
+    await expect(readOwn(file(`<attributes><divisions>1e999</divisions></attributes>${note({ s: 1, f: 0, d: 4 })}`))).rejects.toThrow('That file is damaged');
+    await expect(readOwn({ name: 'long.musicxml', bytes: bytes(musicXml([{ name: 'Guitar', measures: Array(4001).fill(note({ s: 1, f: 0, d: 1 })) }])) })).rejects.toThrow('over 4,000 bars');
+  });
+  it('a long bar without a beat, and an odd signature, are still music', async () => {
+    expect((await score(file(note({ s: 1, f: 0, d: 64 })).bytes)).totalBeats).toBe(64);
+    expect((await score(time('3+2', '8').bytes)).measures[0].beats).toBe(4);
+  });
+  it('with strings that can’t be gets a guitar’s', async () => {
+    const odd = tuningXml([['H', 2], ['A', 2], ['D', 3], ['G', 3], ['B', 3], ['E', 4]]);
+    expect((await score(file(`<attributes>${odd}</attributes>${note({ s: 1, f: 0, d: 4 })}`).bytes)).tuning).toEqual([40, 45, 50, 55, 59, 64]);
+  });
+});
+
+describe('a text too long to be one song', () => {
+  it('is refused in a plain sentence, before anything is read or drawn', async () => {
+    const verse = 'Em           C\nPaper boats go down the drain\n\n';
+    await expect(readOwn(verse.repeat(Math.ceil(MAX_TEXT / verse.length) + 1))).rejects.toThrow('That is over 120,000 characters, too long for one song.');
+    await expect(readOwn({ name: 'dashes.txt', bytes: bytes('-'.repeat(9.9 * 1024 * 1024)) })).rejects.toThrow('too long for one song');
+    // One line of it takes as long as the square of its length to look through.
+    const before = performance.now();
+    await expect(readOwn(`G${' '.repeat(110_000)}x`)).rejects.toThrow('That is one line with no end. Paste it with its line breaks.');
+    expect(performance.now() - before).toBeLessThan(1000);
+    expect((await readOwn(verse.repeat(1200))).view).toBe('chords');
   });
 });

@@ -6,6 +6,11 @@
 import { scoreFromFlat, type Score } from './flat';
 import { kid, kidsOf, parseXml, textOf, type XmlNode } from './xml';
 
+/** As long as a bar may be (quarter notes) and as many as a score may have: more is a slip or a trick in the file, and would never be drawn. */
+const MAX_BAR = 256;
+const MAX_BARS = 4000;
+const damaged = (m: XmlNode, what: string) => new Error(`That file is damaged: bar ${(m.attrs.number ?? '?').slice(0, 8)} has ${what}.`);
+
 export const NO_FRETS = 'This file has notes but no strings and frets, so there is no tab in it.';
 
 const STANDARD: Record<'guitar' | 'bass' | 'ukulele', number[]> = { guitar: [40, 45, 50, 55, 59, 64], bass: [28, 33, 38, 43], ukulele: [67, 60, 64, 69] };
@@ -18,6 +23,11 @@ function fretOf(note: XmlNode): { string: number; fret: number } | null {
   const [string, fret] = ['string', 'fret'].map((x) => num(all(note, 'notations', 'technical', x)[0]?.text.trim() ?? ''));
   return Number.isInteger(string) && Number.isInteger(fret) && string >= 1 && string <= 12 && fret >= 0 && fret <= 36 ? { string, fret } : null;
 }
+/** A staff's open strings, where the file says them and they can be: a note's name and its octave, each. */
+const saysTuning = (details: XmlNode) => {
+  const strings = kidsOf(details, 'staff-tuning');
+  return strings.length > 0 && strings.every((t) => /^[A-G]$/.test(textOf(t, 'tuning-step')) && /^\d$/.test(textOf(t, 'tuning-octave')) && Math.abs(Number(textOf(t, 'tuning-alter'))) <= 2);
+};
 const staffOf = (n: XmlNode) => textOf(n, 'staff') || '1';
 
 /** The staff that is the tab: the one with a TAB clef, else the one with the most frets. A part written twice (notes above, tab below) is one tab. */
@@ -60,13 +70,16 @@ function bar(m: XmlNode, staff: string, divisions: { now: number }, tuning: numb
   const tempo = (bpm: number) => bpm >= 20 && bpm <= 400 && more.tempos.push({ at: at / divisions.now, bpm: Math.round(bpm * 100) / 100 });
   for (const e of m.kids) {
     const dur = Number(textOf(e, 'duration')) || 0;
+    if (dur < 0 || dur / divisions.now > MAX_BAR) throw damaged(m, 'a note of no possible length');
     if (e.name === 'attributes') {
       const div = Number(textOf(e, 'divisions'));
       if (div > 0) divisions.now = div;
+      if (!Number.isFinite(divisions.now)) throw damaged(m, 'no possible length');
       const time = kid(e, 'time');
       const beats = textOf(time, 'beats').split('+').reduce((a, b) => a + Number(b), 0);
       const type = Number(textOf(time, 'beat-type'));
-      const own = kidsOf(e, 'staff-details').find((s) => (s.attrs.number ?? '1') === staff && kid(s, 'staff-tuning'));
+      if (beats > 0 && type > 0 && (type > MAX_BAR || (beats * 4) / type > MAX_BAR)) throw damaged(m, 'a time signature that can’t be');
+      const own = kidsOf(e, 'staff-details').find((s) => (s.attrs.number ?? '1') === staff && saysTuning(s));
       attributes.push({
         ...(div > 0 ? { divisions: div } : {}),
         ...(beats > 0 && type > 0 ? { time: { beats, 'beat-type': type } } : {}),
@@ -88,6 +101,7 @@ function bar(m: XmlNode, staff: string, divisions: { now: number }, tuning: numb
       const grace = !!kid(e, 'grace');
       if (!chord && !grace) at += dur;
       more.reach = Math.max(more.reach, at / divisions.now);
+      if (more.reach > MAX_BAR) throw damaged(m, 'no possible length');
       if (grace || staffOf(e) !== staff) continue;
       const f = fretOf(e);
       const beams = kidsOf(e, 'beam');
@@ -104,7 +118,7 @@ function bar(m: XmlNode, staff: string, divisions: { now: number }, tuning: numb
         ...(beams.length ? { beam: beams.map((b) => ({ content: b.text.trim() })) } : {}),
         ...(kid(e, 'tie') ? { tie: kidsOf(e, 'tie').map((t) => ({ $type: t.attrs.type })) } : {}),
         notations: {
-          ...(f ? { technical: { string: f.string, fret: f.fret, ...(bends.length ? { bend: bends.map((b) => ({ 'bend-alter': textOf(b, 'bend-alter'), ...(kid(b, 'release') ? { release: '' } : {}) })) } : {}) } } : {}),
+          ...(f ? { technical: { string: f.string, fret: f.fret, ...(bends.length ? { bend: bends.map((b) => ({ 'bend-alter': String(Math.min(24, Number(textOf(b, 'bend-alter')) || 0)), ...(kid(b, 'release') ? { release: '' } : {}) })) } : {}) } } : {}),
           ...(slides.length ? { slide: slides.map((s) => ({ $type: s.attrs.type })) } : {}),
         },
       });
@@ -135,11 +149,12 @@ export function scoreFromMusicXml(id: string, src: string, part = 0): Score {
   const index = parts[part] ? part : 0;
   const { measures, name, instrument } = parts[index];
 
+  if (measures.length > MAX_BARS) throw new Error(`That file has over ${MAX_BARS.toLocaleString('en')} bars, too many for one song.`);
   const staff = tabStaff(measures);
   let strings = 0;
   for (const m of measures) for (const n of kidsOf(m, 'note')) if (staffOf(n) === staff) strings = Math.max(strings, fretOf(n)?.string ?? 0);
   const details = measures.flatMap((m) => all(m, 'attributes', 'staff-details')).filter((s) => (s.attrs.number ?? '1') === staff);
-  const own = details.find((s) => kid(s, 'staff-tuning'));
+  const own = details.find(saysTuning);
   // A tuning with fewer strings than the notes use can't be read by it.
   const tuning = own && kidsOf(own, 'staff-tuning').length >= strings ? null : standard(`${name} ${instrument}`, strings);
   if (tuning) for (const m of measures) for (const a of kidsOf(m, 'attributes')) a.kids = a.kids.filter((k) => k.name !== 'staff-details');
