@@ -51,7 +51,7 @@ again without hearing it. `--with lvc` adds the ISMIR 2019 networks, which are l
 5. The key is the one whose usual chords, first and last chord fit best. It leans on the chords only a little: a borrowed chord stays. It may change
    once a stretch of 32 beats goes far better in another.
 6. One path of least cost through the song: changing costs, less so on the first beat of a bar, and less where the bass plainly moves on to another note.
-   Songs (under 133 a minute) are laid on half beats.
+   Songs under 133 beats a minute are laid on half beats.
 7. A part that comes three times or more goes the same way each time, unless one round is plainly different.
 8. A chord in which no third is heard is told as "C5". In a song that is not made of such chords it is told with the third heard over the same root
    elsewhere, or the key's own, and that is less sure; never with a third from outside the key.
@@ -75,40 +75,41 @@ test of it. No person's chord sheet taught or set anything here: real songs were
 
 ## How good it is
 
-None of this is an exam: every song here has been worked with. But the taught weights never met the song they are scored on (six parts by turns: `teach.py --left-out`), and real songs taught and set nothing: they were only scored. In brackets where 95 of 100 draws of the songs fall; "before" is this
-folder at commit deb608a.
+None of this is an exam: every song here has been worked with. But the taught weights never met the song they are scored on (six parts by turns: `teach.py --left-out`),
+and real songs taught and set nothing: they were only scored. In brackets where 95 of 100 draws of the songs fall; "before" is this folder at commit deb608a.
 
 | | root and major/minor right, share of the time | before | changes found within half a second | before |
 |---|---|---|---|---|
-| made-up songs (28, 1132 chords) | 95 (93–97) | 95 | 98 (96–99) | 97 |
-| made-up rock and riff songs (48, 3729 chords) | 97 (96–97) | 94 | 96 (93–99) | 90 |
-| GuitarSet (30 pieces, 180 recordings, 2160 chords) | 82 (77–87) | 78 | 89 (85–92) | 89 |
-| real songs against a person's sheet, by time (19) | 88 (84–92) | 84 | 88 (83–94) | 87 |
-| real songs against a person's sheet, by its order (21) | 92 (89–95) | 88 | | |
+| made-up songs (28, 1132 chords) | 95 (93–97) | 95 | 97 (95–99) | 97 |
+| made-up rock and riff songs (48, 3729 chords) | 97 (96–98) | 94 | 97 (94–99) | 90 |
+| GuitarSet (30 pieces, 180 recordings, 2160 chords) | 83 (78–87) | 78 | 89 (85–92) | 89 |
+| real songs against a person's sheet, by time (19) | 88 (84–92) | 84 | 88 (82–93) | 87 |
+| real songs against a person's sheet, by its order (21) | 92 (89–94) | 88 | | |
 
 That forgives what a sheet leaves out: "C5" counts as right over C and Cm. The open part of the second exam (`exam2`, branch ear-exam) doesn't: a third told over a
 power chord is wrong unless the song plays it near by, and so is "C5" where a third is played. Its first 59 songs, 2107 chords:
 
 | | right, share of the time | chords found | of those under a second | shown | right, of what is shown |
 |---|---|---|---|---|---|
-| songs with power chords (14) | 86 (79–93) | 87 | 72 | 9 | 91 (87–96) |
-| riffs (10) | 81 (75–87) | 71 | 61 | 5 | 87 (81–92) |
-| the rest (35, of them 19 a guitar alone) | 76 (68–82) | 74 | 40 | 23 | 85 (80–89) |
-| all | 79 (74–84) | 77 | 54 | 37 | 87 (84–90) |
+| songs with power chords (14) | 85 (78–92) | 85 | 78 | 9 | 91 (86–96) |
+| riffs (10) | 79 (70–86) | 68 | 57 | 3 | 87 (78–92) |
+| the rest (35, of them 19 a guitar alone) | 78 (70–84) | 75 | 38 | 23 | 85 (81–89) |
+| all | 79 (74–84) | 76 | 53 | 35 | 87 (83–90) |
 
-Before it had been taught on any of them, the same songs came to 76 (70–81) and 81 (77–85) of what was shown; 9 of the 49 shown were under 70 % right, now 1 of 37.
+Before it had been taught on any of them, the same songs came to 76 (70–81) and 81 (77–85) of what was shown; 9 of the 49 shown were under 70 % right, now 1 of 35.
+The 19 of a guitar alone (EGDB, which has no licence written) were scored and never taught from: 78 (67–85).
 
-- **Power chords.** Over 1928 s of them in the made-up rock songs 91 % are told as such, a third from outside the key 0.2 % of the time (before 25 %). In the second
-  exam's songs 67 % are told as such, 21 % with a third the song plays near by, under 1 % with another. Where a third is played none is told 1 to 5 % of the time.
-- On the real songs 24 % of the time a sheet writes a third none is told, nearly all of it in songs played with power chords, whose sheets write "C" for "C5"; the other
-  third is told 0.8 % of the time (before 5.6).
-- **7ths** told are there 83 to 88 % of the time (1540 s); **slash basses** 99 % on made-up songs (54 s), half of the time in the second exam's (53 s). They are told seldom.
+- **Power chords.** Over 1931 s of them in the made-up rock songs 91 % are told as such, a third from outside the key 0.2 % of the time (before 25 %). In the second
+  exam's songs 63 % are told as such, 22 % with a third the song plays near by, 3 % with another. Where a third is played none is told 2 to 4 % of the time.
+- On the real songs 25 % of the time a sheet writes a third none is told, nearly all of it in songs played with power chords, whose sheets write "C" for "C5"; the other
+  third is told 0.6 % of the time (before 5.6).
+- **7ths** told are there 80 to 85 % of the time (1650 s); **slash basses** 99 % on made-up songs (54 s), half of the time in the second exam's (53 s). They are told seldom.
 - **The key** is right, or its relative, for 22 of 24 real songs, 96 % of made-up ones, 85 % of the rock songs. Moved up by one or two semitones half-way 150 of 164 songs were
   noticed; of 100 left as they are 3 got a change of key, one of them perhaps rightly.
-- **How sure.** Told 0.9 and up: right 94 to 98 % of the time, on the real songs 94; 0.8 to 0.9: 88 to 95; 0.7 to 0.8: 74 to 92; under 0.7 about half.
-- **What is shown.** Of 22 GuitarSet recordings heard mostly wrong 20 are kept back, and 18 of 131 heard well. Of 65 recordings that have no chords (speech, drums, noise, silence, a
-  voice or a tune alone) none is shown. Of the 24 real songs 20 are; of those that could be scored one has less than 70 % right by its sheet's times (67; 71 by the sheet's
-  order), and its chords seem to be what is played: the sheet names the harmony over a riff.
+- **How sure.** Told 0.9 and up: right 92 to 98 % of the time, on the real songs 94; 0.8 to 0.9: 88 to 95; 0.7 to 0.8: 81 to 95; under 0.7 some six in ten.
+- **What is shown.** Of 21 GuitarSet recordings heard mostly wrong 19 are kept back, and 17 of 132 heard well. Of 65 recordings that have no chords (speech, drums, noise, silence, a
+  voice or a tune alone) none is shown. Of the 24 real songs 18 are; those of them that could be scored
+  are 80 % right and more by their sheet. Of the six kept back four could be scored: 68 to 78 %. It is close: three of the six stand at 0.73 and 0.74 where 0.75 is asked.
 
 A song of four minutes takes 28 s of processor, 18 s of waiting (M1 Pro, two threads, no graphics card) and 1.0 to 1.1 GB of memory.
 
@@ -126,9 +127,9 @@ A song of four minutes takes 28 s of processor, 18 s of waiting (M1 Pro, two thr
 ## What it still does wrong
 
 - Riffs: four chords in ten under a second are missed. A riff that is a tune is told by its notes' roots, as short power chords: there is no "riff" in what it says.
-- It hides half of the riff songs, some of them heard well.
+- It hides most riff songs, some of them heard well.
 - A minor chord from outside the key played through an amplifier (the C minor of a song in G) is told as "C5" about every second time.
 - A bass that walks can split one chord in two (E and C#m for an E over a moving bass).
-- A guitar alone with jazz chords, and quick funk: 6 to 60 % right. Mostly it knows.
+- A guitar alone with jazz chords, and quick funk: often under 60 % right. Mostly it knows.
 - Now and then twice or half the tempo (4 of 180 GuitarSet recordings, 1 of 48 rock songs, 6 of the 59).
 - A song of hardly any thirds: major or minor is a guess.
