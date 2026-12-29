@@ -371,7 +371,7 @@ def hand(kind):
                 continue
             n = c['name']
             if n != 'N' and not C.third(c['intervals']) and len(c['intervals']) == 2 and kind != 'truth':
-                key = next(k for k in reversed(t['keys']) if k['t'] <= c['t'] + 1e-6) if t.get('keys') else None
+                key = next(k for k in reversed(t['keys']) if k['t'] <= c['t'] + 1e-6) if t.get('keys') else {'tonic': t['scale'], 'minor': False} if t.get('scale') is not None else None
                 r = C.NAMES[c['root']]
                 if kind == 'major':
                     n = r
