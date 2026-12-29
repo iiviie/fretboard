@@ -3,10 +3,13 @@
  * the facts line, and the setup's recording line with what can be done about it.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { dropDoes } from '../lib/pasted';
+import { useMe } from '../lib/session';
 import { loadCatalog, requestHref, type Shown } from '../lib/songs';
 import { isPageUrl, type Track } from '../lib/track';
 import { hrefFor } from '../lib/routes';
 import { Hint } from './Controls';
+import { ADD_WORDS, addDropped, useFileDrop } from './fileDrop';
 
 /** "not lined up with this recording · try another version", one line; the reason on a delayed hover. `first`: nothing stands before it. `brief`: in its short words, however long the line. */
 export function StatusNote({ shown, first = false, brief = false }: { shown: Shown; first?: boolean; brief?: boolean }) {
@@ -222,55 +225,17 @@ export function useWait(): string {
 }
 
 /**
- * An audio file dragged over a song's page: `dragging` while one is over it (the page says, in its
- * status slot, what dropping does); dropped, `onFile` gets it. Only files: dragged text or links
- * are left to the browser. Off when `enabled` is false.
+ * A file dragged over a song's page: what dropping it does, in words, while one is held there (the page
+ * says it in its status slot); null when none is. Sound becomes a catalog song's recording (`onRecording`);
+ * anything else is a tab, and goes to the page that reads it in this browser. On a tab the visitor added
+ * (`mine`) nothing is ever sent.
  */
-export function useDropFile(enabled: boolean, onFile: (f: File) => void): boolean {
-  const [dragging, setDragging] = useState(false);
-  const cb = useRef(onFile);
-  cb.current = onFile;
-  useEffect(() => {
-    if (!enabled) return setDragging(false);
-    let depth = 0;
-    const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-    const enter = (e: DragEvent) => {
-      if (!files(e)) return;
-      e.preventDefault();
-      depth++;
-      setDragging(true);
-    };
-    const over = (e: DragEvent) => {
-      if (!files(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-    };
-    const leave = (e: DragEvent) => {
-      if (!files(e)) return;
-      depth = Math.max(0, depth - 1);
-      if (!depth) setDragging(false);
-    };
-    const drop = (e: DragEvent) => {
-      if (!files(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setDragging(false);
-      const f = e.dataTransfer?.files?.[0];
-      if (f) cb.current(f);
-    };
-    addEventListener('dragenter', enter);
-    addEventListener('dragover', over);
-    addEventListener('dragleave', leave);
-    addEventListener('drop', drop);
-    return () => {
-      removeEventListener('dragenter', enter);
-      removeEventListener('dragover', over);
-      removeEventListener('dragleave', leave);
-      removeEventListener('drop', drop);
-    };
-  }, [enabled]);
-  return dragging;
+export function useSongDrop(mine: { song: string | null } | undefined, entry: { id: string } | null, onRecording: (f: File) => void): string | null {
+  const { uploads } = useMe();
+  const page = { own: !!mine, catalog: !!entry };
+  const over = useFileDrop(true, (f) => (dropDoes(f, page) === 'recording' ? onRecording(f) : addDropped(f, entry ? { song: entry.id } : {})));
+  return !over ? null : page.catalog && !page.own && uploads ? DROP_WORDS : ADD_WORDS;
 }
 
-/** What the status slot says while an audio file is dragged over a song's page. */
-export const DROP_WORDS = 'drop to use this as the song’s recording';
+/** What the status slot says while a file is dragged over a catalog song's page. */
+const DROP_WORDS = 'drop to use this as the song’s recording';

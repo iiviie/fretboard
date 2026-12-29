@@ -1,6 +1,7 @@
 /**
- * A tab pasted where a song's name goes: several lines are no search. They are handed to the page that
- * adds a tab (#/add), in memory only.
+ * A tab pasted where a song's name goes, or a file dropped on a page that isn't the one that adds tabs:
+ * several lines are no search, and a file is no page to open. They are handed to that page (#/add), in
+ * memory only.
  */
 import { sheetView, songFromText } from './song';
 
@@ -10,14 +11,14 @@ export function isPastedTab(text: string): boolean {
   return lines >= 4 || (lines >= 2 && sheetView(songFromText({ id: '0', title: '', artist: '', text }).sections) !== null);
 }
 
-let handed: string | null = null;
+let handed: string | File | null = null;
 const subs = new Set<() => void>();
-export function handText(text: string) {
-  handed = text;
+export function hand(tab: string | File) {
+  handed = tab;
   subs.forEach((f) => f());
 }
 /** What was handed over, once. */
-export function takeText(): string | null {
+export function takeHanded(): string | File | null {
   const t = handed;
   handed = null;
   return t;
@@ -32,6 +33,17 @@ export function pasteTab(e: { clipboardData: DataTransfer; preventDefault(): voi
   const text = e.clipboardData.getData('text/plain');
   if (!isPastedTab(text)) return false;
   e.preventDefault();
-  handText(text);
+  hand(text);
   return true;
 }
+
+const AUDIO = /\.(mp3|m4a|m4b|aac|wav|flac|ogg|oga|opus|webm|mp4|m4v|mov|mkv|mka|aiff?|caf|wma|amr|3gp)$/i;
+/** Sound, by its type or by its name (a browser has no type for some). */
+export const isAudio = (f: { name: string; type: string }) => /^(audio|video)\//.test(f.type) || AUDIO.test(f.name);
+
+/**
+ * What dropping a file on a song's page does. Only sound, on the page of a song in the catalog, is sent to
+ * the server (its recording); anything else is read as a tab in this browser, and so is every file dropped
+ * on the page of a tab the visitor added.
+ */
+export const dropDoes = (f: { name: string; type: string }, page: { own: boolean; catalog: boolean }): 'recording' | 'tab' => (!page.own && page.catalog && isAudio(f) ? 'recording' : 'tab');

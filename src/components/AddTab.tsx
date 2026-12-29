@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ACCEPT, FILES, readOwn, type Read } from '../lib/ownFile';
-import { onHanded, takeText } from '../lib/pasted';
+import { onHanded, takeHanded } from '../lib/pasted';
 import { own, ownPlace, ownWord, useOwn, type Own } from '../lib/ownTabs';
 import { nameOf } from '../lib/recent';
 import { useRefused } from '../lib/session';
@@ -61,11 +61,12 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
   );
   const over = useFileDrop(true, take);
 
-  // Pasted into a search field (src/lib/pasted.ts): it is here already.
+  // Pasted into a search field, or dropped on another page (src/lib/pasted.ts): it is here already.
   useEffect(() => {
     const get = () => {
-      const t = takeText();
+      const t = takeHanded();
       if (t === null) return;
+      if (typeof t !== 'string') return void take(t);
       setFile(null);
       setProblem(null);
       setText(t);
@@ -73,7 +74,7 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
     };
     get();
     return onHanded(get);
-  }, [named]);
+  }, [named, take]);
   useEffect(() => {
     if (!onTouch() && !params.own) field.current?.focus({ preventScroll: true });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -40,7 +40,7 @@ import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, tempoPoints, type NoteSync, type Track } from '../lib/track';
 import { loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type Shown, type SongDetail } from '../lib/songs';
 import { apiFetch, noteRefused, useRefused } from '../lib/session';
-import { DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile, YoursLink } from './SongState';
+import { RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
 import { ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
@@ -256,8 +256,8 @@ export function ScoreView({
   const title = entry?.title ?? ownTitle;
   const artist = entry?.artist ?? score.artist;
   const shownState = held?.shown ?? synced.shown;
-  // An audio file dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes).
-  const dragging = useDropFile(!!synced.entry, synced.addRecording);
+  // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
+  const dragging = useSongDrop(mine, synced.entry, synced.addRecording);
   const [detail, setDetail] = useState<SongDetail | null>(null);
   useEffect(() => {
     if (!entry) return setDetail(null);
@@ -1414,7 +1414,7 @@ export function ScoreView({
     <>
       {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
       {dragging ? (
-        <span className="drop-note">{DROP_WORDS}</span>
+        <span className="drop-note">{dragging}</span>
       ) : refused ? (
         <span className="drop-note">
           {missing}: {refused.why} ·{' '}
@@ -1446,7 +1446,7 @@ export function ScoreView({
     </>
   );
   // (What a phone's line can't hold even so slides, fading where more waits.)
-  useMoreAhead(factsMain, `${flat}|${dragging}|${!!refused}`);
+  useMoreAhead(factsMain, `${flat}|${!!dragging}|${!!refused}`);
 
   return (
     <div className={`screen song score layout-${layout} ${screenClass(rails, setupOpen, false)} ${phone && !wide && adjust ? 'adjusting' : ''} ${playing ? 'is-playing' : ''}`}>

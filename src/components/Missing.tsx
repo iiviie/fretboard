@@ -9,6 +9,7 @@ import { getRecent } from '../lib/storage';
 import { audioUrl } from '../lib/track';
 import { nameInUrl } from '../lib/ugUrl';
 import { Group } from './Controls';
+import { ADD_WORDS, useTabDrop } from './fileDrop';
 import { pageKey, useCompact } from './layout';
 import { MIX_KEYS, Mixer, MixLink, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, type Timeline } from './Player';
@@ -103,6 +104,8 @@ export function Closed({ site, href, label, entry, named }: { site: Site; href: 
   const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(all, entry, refused), current: { href, label } }), [title, entry, rel, href, label, all, refused]);
   const other = insteadOf(views, href, false, refused, (h) => !!entry && !!ownAt(all, [entry], h, refused));
   const there = sourceHref(href);
+  const names = { ...(entry ? { song: entry.id } : {}), ...(title ? { title } : {}), ...(artist ? { artist } : {}) };
+  const over = useTabDrop(names);
 
   /* ---------- the song's recording, with nothing to follow it ---------- */
   const synced = useSongSync({ kind: 'own', song: entry?.id ?? null }, label === 'chords' ? 'chords' : 'tab', artist, title, undefined, !!entry);
@@ -148,8 +151,8 @@ export function Closed({ site, href, label, entry, named }: { site: Site; href: 
                 open it on {SITE_NAME[site]} ↗
               </a>
             )}
-            <a className="link" href={hrefFor.add({ ...(entry ? { song: entry.id } : {}), ...(title ? { title } : {}), ...(artist ? { artist } : {}) })}>
-              add your own
+            <a className="link" href={hrefFor.add(names)}>
+              {over ? ADD_WORDS : 'add your own'}
             </a>
             {other && instead(other)}
           </p>

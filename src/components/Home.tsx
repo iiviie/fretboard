@@ -13,6 +13,7 @@ import { getRecent, type SongRef } from '../lib/storage';
 import { onTouch } from '../lib/touch';
 import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
+import { ADD_WORDS, useTabDrop } from './fileDrop';
 
 /** The catalog, asked again every few seconds while a request is being worked on. */
 function useCatalog() {
@@ -250,6 +251,8 @@ export default function Home() {
     return () => cancelAnimationFrame(shown);
   }, []);
 
+  const over = useTabDrop();
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const to = destinationFor(q);
@@ -353,7 +356,7 @@ export default function Home() {
         </p>
         <p className="list-foot">
           <a className="link" href={hrefFor.add()}>
-            add your own tab
+            {over ? ADD_WORDS : 'add your own tab'}
           </a>
         </p>
         {videos.on && (

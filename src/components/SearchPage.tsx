@@ -11,6 +11,7 @@ import { useRefused } from '../lib/session';
 import { viewWord } from '../lib/songViews';
 import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
+import { ADD_WORDS, useTabDrop } from './fileDrop';
 import { ViewLinks } from './SongHeader';
 import { useSongs } from './useSongs';
 
@@ -113,6 +114,7 @@ function SearchHere({ q }: { q: string }) {
   const named = splitQuery(q);
   const known = { ...(named.artist ? { artist: named.artist } : {}), title: named.title };
   const words = encodeURIComponent(q.trim());
+  const over = useTabDrop(known);
   const go = (e: FormEvent) => {
     e.preventDefault();
     const to = destinationFor(typed);
@@ -169,7 +171,7 @@ function SearchHere({ q }: { q: string }) {
           </p>
           <p className="links">
             <a className="link" href={hrefFor.add(known)}>
-              add your own
+              {over ? ADD_WORDS : 'add your own'}
             </a>
             <a className="link" href={hrefFor.request(known)}>
               request this song

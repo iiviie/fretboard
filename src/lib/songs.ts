@@ -3,7 +3,8 @@
  * claim about following the recording, and song requests. `shownFor` is the one place a verdict
  * becomes behaviour and words on a page.
  */
-import { apiFetch, needHuman, wantsHuman } from './session';
+import { isAudio } from './pasted';
+import { apiFetch, needHuman, session, wantsHuman } from './session';
 import { load, save } from './storage';
 import type { Track } from './track';
 
@@ -190,10 +191,13 @@ export const requestSong = (b: RequestBody) =>
   );
 
 /**
- * Send a dropped file; `progress` 0..1 as it goes up. `durationSec` is null when the server
+ * Send a dropped file (sound only, and only where files are taken); `progress` 0..1 as it goes up. `durationSec` is null when the server
  * can't measure the file itself (the public site: it is measured when the request runs).
  */
 export function uploadAudio(file: File, progress: (f: number) => void): Promise<{ upload: string; name: string; durationSec: number | null }> {
+  // Said here, not by the server: it would have the file by then.
+  if (session().me?.uploads === false) return Promise.reject(new Error('files can’t be sent here · give a link instead'));
+  if (!isAudio(file)) return Promise.reject(new Error('that isn’t an audio file'));
   return new Promise<{ status: number; body: any; text: string }>((ok, fail) => {
     const x = new XMLHttpRequest();
     x.open('POST', `/api/songs/uploads?name=${encodeURIComponent(file.name.slice(0, 200))}`);

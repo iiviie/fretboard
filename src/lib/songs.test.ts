@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hrefFor, splitQuery } from './routes';
-import { filterSongs, handWords, matchPage, orderSongs, requestHref, shownFor, tabKeyOf, wantsRecording, type CatalogEntry, type JobView, type Play } from './songs';
+import { loadMe } from './session';
+import { filterSongs, handWords, matchPage, orderSongs, requestHref, shownFor, tabKeyOf, uploadAudio, wantsRecording, type CatalogEntry, type JobView, type Play } from './songs';
 
 const entry = (o: Partial<CatalogEntry> = {}): CatalogEntry => ({
   id: 'some-band-a-song',
@@ -230,5 +231,35 @@ describe('a recording from a link the requester gave', () => {
     const s = shownFor('chords', { kind: 'checked', play: play({ provenance: { kind: 'requester', uploader: 'Some Channel', file: false } }) });
     expect(s.recordingNotes).toEqual(['your link · Some Channel']);
     expect(shownFor('chords', { kind: 'checked', play: play({ provenance: { kind: 'artist', uploader: 'The Band', file: false } }) }).recordingNotes).toEqual([]);
+  });
+});
+
+describe('a file for a song’s recording', () => {
+  const sent = vi.fn();
+  beforeEach(() => {
+    sent.mockClear();
+    vi.stubGlobal('XMLHttpRequest', class {
+      upload = {};
+      open = sent;
+      setRequestHeader() {}
+      send() {}
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is not sent unless it is sound', async () => {
+    await expect(uploadAudio(new File(['G D'], 'my-private-tab.txt', { type: 'text/plain' }), () => {})).rejects.toThrow('that isn’t an audio file');
+    expect(sent).not.toHaveBeenCalled();
+    void uploadAudio(new File(['x'], 'take.m4a', { type: 'audio/mp4' }), () => {});
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not sent where files aren’t taken: the server would have it before it said no', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ human: true, uploads: false }));
+    await loadMe(true);
+    await expect(uploadAudio(new File(['x'], 'take.m4a', { type: 'audio/mp4' }), () => {})).rejects.toThrow('files can’t be sent here · give a link instead');
+    expect(sent).not.toHaveBeenCalled();
+    vi.stubGlobal('fetch', async () => Response.json({ human: true, uploads: true }));
+    await loadMe(true);
   });
 });

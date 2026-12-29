@@ -27,7 +27,7 @@ import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
-import { anotherSheetHref, DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile, YoursLink } from './SongState';
+import { anotherSheetHref, RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
 import { kindInUrl } from '../lib/ugUrl';
 import { tempoHint, type Related } from '../lib/related';
@@ -260,8 +260,8 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
     mine ? mine.song !== null : !isTabSong && sequence.length > 0 && song.source.kind === 'ug',
   );
   const shownState = synced.shown;
-  // An audio file dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes).
-  const dragging = useDropFile(!!synced.entry, synced.addRecording);
+  // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
+  const dragging = useSongDrop(mine, synced.entry, synced.addRecording);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   const [kept, refused] = [useOwn(), useRefused()];
@@ -1287,7 +1287,7 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
         <p className={`facts sorted ${compact ? 'whole' : ''}`}>
           {/* A file over the page: the line says what dropping it does, in place of the facts (same line, nothing moves). */}
           {dragging ? (
-            <span className="drop-note">{DROP_WORDS}</span>
+            <span className="drop-note">{dragging}</span>
           ) : compact ? (
             phoneFacts.map((f, i) => (
               <span key={i} className="fact">
