@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOUNDS = ('.wav', '.flac', '.m4a', '.mp3', '.ogg', '.opus', '.webm', '.aac')
 
 # Every number here was chosen on open material only (README.md says how).
-SET = dict(net=1.0, template=0.5, change=4.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.3, turned=0.08, dwell=0.0)
+SET = dict(net=1.0, template=0.5, change=4.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.3, turned=0.08, dwell=0.0, rest=1.5, cool=0.2)
 
 MAJ, MIN, DIM, AUG, SUS = range(5)
 NOTES_OF = [(0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 5, 7)]
@@ -112,7 +112,8 @@ def fits(h, edge, weights, set_):
     # No chord: where next to nothing sounds.
     loud, tune = slot_mean(h['loud'], edge), slot_mean(h['harm_loud'], edge)
     quiet = (loud < .05 * np.percentile(loud, 95)) | (tune < set_['hush'] * np.percentile(tune, 95))
-    E[quiet, -1] += 8 + set_['none']
+    E[quiet, :-1] *= .2
+    E[quiet, -1] = set_['rest']
     return x, E, over, soft(low)
 
 
@@ -201,7 +202,7 @@ def listen(song, weights=None, set_=None, heard=None):
         beats, (chord, place, key, _) = way(E, parts, first, {**set_, 'only': beats})
         bars = form.bars_of(place)
         blocks = form.kinds(*form.likeness(bars, chord, sound, parts * beats))
-    sure = D.sureness(E, chord, place, key, beats, parts, set_['change'], set_['key_weight'], set_['dwell'])
+    sure = D.sureness(E * set_['cool'], chord, place, key, beats, parts, set_['change'], set_['key_weight'], set_['dwell'])
     t = edge / S.FPS
     t[-1] = max(t[-2], h['seconds'])
     runs = [(int(chord[i]) % 12, int(chord[i]) // 12, float(t[j] - t[i])) for i, j in spans(chord) if chord[i] != D.NONE and t[j] > t[i]]
