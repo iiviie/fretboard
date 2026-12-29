@@ -52,7 +52,7 @@ class Ears:
         import onnxruntime as ort
         o = ort.SessionOptions()
         o.intra_op_num_threads, o.inter_op_num_threads = threads, 1
-        o.enable_cpu_mem_arena = o.enable_mem_pattern = False  # slower by nothing that shows, lighter by a third
+        o.enable_mem_pattern = False  # as fast, and lighter by a fifth
         self.net = {n: ort.InferenceSession(f'{folder}/{n}.onnx', o, providers=['CPUExecutionProvider']) for n in ('btc', 'two', 'lvc', 'beats_small0') if n not in without and (n != 'lvc' or os.path.exists(f'{folder}/lvc.onnx'))}
 
     def spectrum(self, y, tune, low=3):
@@ -68,7 +68,7 @@ class Ears:
         for s in shifts:
             x = spec[:, 2 * (low - s):][:, :144]  # everything sounds s semitones higher
             w = np.stack([np.pad(x[a:a + 108], ((0, 108 - len(x[a:a + 108])), (0, 0)), constant_values=np.log(1e-6)) for a in starts])
-            y = np.concatenate([self.net[name].run(None, {'x': w[i:i + 4]})[0] for i in range(0, len(w), 4)])
+            y = np.concatenate([self.net[name].run(None, {'x': w[i:i + 4]}, light() if i + 4 >= len(w) else None)[0] for i in range(0, len(w), 4)])
             y = y - np.logaddexp.reduce(y, axis=2, keepdims=True)
             got, times = np.zeros((T, 170), np.float32), np.zeros((T, 1), np.float32)
             # A window knows its middle best.
@@ -139,6 +139,14 @@ def folded(wide, by=2):
     return np.stack([pad[i:i + by * m:by][:m] for i in range(by)]).mean(0)
 
 
+def light():
+    """For a network's last run: it gives its working room back."""
+    import onnxruntime as ort
+    r = ort.RunOptions()
+    r.add_run_config_entry('memory.enable_memory_arena_shrinkage', 'cpu:0')
+    return r
+
+
 def bassline(y, tune, low=26, high=62, stay=1.2):
     """
     (frames of 46 ms, 2): the note the bass part plays at each moment (its MIDI number, 0 where it rests) and how plainly it is heard, 0 to 1.
@@ -146,8 +154,13 @@ def bassline(y, tune, low=26, high=62, stay=1.2):
     """
     x = librosa.resample(y, orig_sr=SR, target_sr=SR // 4)
     n = len(y) // (HOP // 2) + 1
-    s = np.abs(librosa.stft(x, n_fft=8192, win_length=1024, hop_length=HOP // 8, center=True)).T[:n]
-    loud = np.sqrt((s ** 2).sum(1))
+    x = np.pad(x, (512, 1024))
+    hat, hop = np.hanning(1025)[:-1].astype(np.float32), HOP // 8
+    n = min(n, (len(x) - 1024) // hop + 1)
+    s, loud = np.zeros((n, 2700), np.float32), np.zeros(n)
+    for i in range(0, n, 256):  # a piece at a time: the whole at once takes ten times the room
+        a = np.abs(np.fft.rfft(np.stack([x[k * hop:k * hop + 1024] for k in range(i, min(n, i + 256))]) * hat, 8192))
+        s[i:i + len(a)], loud[i:i + len(a)] = a[:, :2700], np.sqrt((a ** 2).sum(1))
     s = np.sqrt(s / (np.percentile(loud, 95) + 1e-9))
     notes = np.arange(low, high + 1)
     fine = np.array([-0.2, 0.0, 0.2])
@@ -197,7 +210,7 @@ def beat_logits(net, y, chunk=1500, border=6):
         x = np.zeros((1, chunk, 128), np.float32)
         lo, hi = max(a, 0), min(a + chunk, T)
         x[0, lo - a:hi - a] = s[lo:hi]
-        p = net.run(None, {'x': x})[0][0]
+        p = net.run(None, {'x': x}, light())[0][0]
         lo, hi = max(a + border, 0), min(a + chunk - border, T)
         out[lo:hi] = p[lo - a:hi - a]
     return out
