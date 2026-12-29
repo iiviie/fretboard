@@ -38,10 +38,12 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
   const [words, setWords] = useState<LyricLine[] | null>();
   useEffect(() => {
     if (!got) return;
+    // None that surely go with this recording: nothing to ask for.
+    if (!got.ear.words) return setWords(null);
     const ctl = new AbortController();
     const late = setTimeout(() => setWords((w) => w ?? null), PATIENCE);
     songWords(got.track, artist, title, ctl.signal)
-      .then((r) => wordsOf(r?.lines ?? null, got.play.lyricSync), () => null)
+      .then((r) => wordsOf(r?.lines ?? null, got.ear), () => null)
       .then((w) => {
         if (ctl.signal.aborted) return;
         clearTimeout(late);

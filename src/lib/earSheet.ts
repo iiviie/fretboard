@@ -106,7 +106,9 @@ function partsOf(ear: Ear, bars: Bars): Part[] {
     if (share >= 0.5 && again(s.kind) && !names.has(s.kind)) names.set(s.kind, `part ${names.size + 1}`);
     return { label: names.get(s.kind) ?? null, from: nearest(s.t), size: s.size > 16 ? 4 : s.size };
   });
-  return out.length && out[0].from === 0 ? out : [{ label: null, from: 0, size: 4 }, ...out];
+  // What comes before the first part, from the bar the first chord is in: silence isn't counted.
+  const begins = Math.max(0, Array.from({ length: bars.count }, (_, i) => i).findIndex((i) => bars.in(i).length));
+  return out.length && out[0].from <= begins ? out : [{ label: null, from: begins, size: 4 }, ...out];
 }
 
 /** Writes the lines down, and the time of every chord in the order it is played. */
@@ -202,13 +204,11 @@ function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
   return real.map((l) => ((l.end - l.start) / letters(l) > 1.6 * usual ? { ...l, end: l.start + 1.3 * usual * letters(l) } : l));
 }
 
-/** How the words' times go with this recording (Play.lyricSync), as far as it matters here. */
-type Goes = { status: string; offsetSec: number; scale: number } | undefined;
-
-/** The song's words on this recording's clock; null when there are none, or they aren't this recording's. */
-export function wordsOf(lines: RawSyncedLine[] | null, goes: Goes): LyricLine[] | null {
-  if (!lines || goes?.status === 'instrumental' || goes?.status === 'mismatched') return null;
-  const out = lrcToLyricLines(sung(lines), goes ? { offsetSec: goes.offsetSec, scale: goes.scale } : {});
+/** The song's words on this recording's clock; null when there are none, or they aren't the ones that were found to go with it. */
+export function wordsOf(lines: RawSyncedLine[] | null, ear: Pick<Ear, 'words' | 'seconds'>): LyricLine[] | null {
+  const w = ear.words;
+  if (!lines || !w || lines.length !== w.lines || Math.abs(lines[0].start - w.first) > 0.05) return null;
+  const out = lrcToLyricLines(sung(lines), { offsetSec: w.shift, scale: 1 }).filter((l) => l.start < ear.seconds);
   return out.length > 1 ? out : null;
 }
 

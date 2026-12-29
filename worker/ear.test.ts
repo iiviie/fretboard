@@ -1,0 +1,217 @@
+/**
+ * Chords by ear on their way online, through the site's own code: the command (server/cloud/ear.ts), the runner's
+ * route, and what a page then gets. The song is made up, its recording a tone.
+ */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { RunnerClient } from '../server/cloud/client';
+import { earFrom, type Ear } from '../src/lib/ear';
+import { heardSong } from '../src/lib/earMade';
+import worker from './index';
+import { call, ctx, RUNNER, testEnv, type TestEnv } from './testkit';
+
+const id = 'the-hollow-pines-paper-lanterns';
+const key = (sha16: string) => `audio/${id}.${sha16}.m4a`;
+const [ONE, TWO] = [key('0123456789abcdef'), key('fedcba9876543210')];
+const earOf = (audio = ONE) => earFrom(heardSong(), audio, 'made up 1');
+
+let site: TestEnv;
+const runner = (method: string, path: string, body?: unknown) => call(site, method, `/api/runner/${path}`, { runner: true, body });
+const page = (view = 'chords') => call(site, 'GET', `/api/songs/${id}/play?view=${view}`, { sid: 's' });
+/** The song as a runner puts it online, on that recording. */
+async function online(audioKey = ONE, plays: object = { chords: { recording: 'ok', sync: { v: 'c' }, follow: 'synced' }, tab: { sync: { v: 't' } } }) {
+  await site.MEDIA.put(audioKey, 'x');
+  const put = await runner('PUT', `songs/${id}`, { entry: { id, artist: 'The Hollow Pines', title: 'Paper Lanterns' }, detail: { id }, trackId: id, track: { info: { id, duration: 30 }, audioKey, multiKey: null }, plays });
+  expect(put.status).toBe(200);
+}
+const all = () => JSON.stringify(['songs', 'tracks', 'recipes', 'plays'].map((t) => site.DB.raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()));
+beforeEach(async () => {
+  site = testEnv();
+  await online();
+});
+
+describe('the site', () => {
+  it('gives a song’s chords by ear with its chords, says so in the list, and nothing else of the song changes', async () => {
+    const [before, list, tab] = [all(), (await call(site, 'GET', '/api/songs', { sid: 's' })).body, (await page('tab')).body];
+    const chords = (await page()).body;
+    expect((await runner('PUT', `songs/${id}/ear`, earOf())).status).toBe(200);
+    expect((await page()).body).toEqual({ ...chords, ear: earOf() });
+    expect((await page('tab')).body).toEqual(tab);
+    expect((await call(site, 'GET', '/api/songs', { sid: 's' })).body).toEqual({ ...list, songs: [{ ...list.songs[0], ear: true }] });
+    expect((await runner('GET', `songs/${id}/ear`)).body).toEqual({ audio: ONE, chords: true, ear: earOf() });
+    // Taken back: all of it is as it was, to the letter.
+    expect((await runner('DELETE', `songs/${id}/ear`)).body).toEqual({ ok: true, had: true });
+    expect(all()).toBe(before);
+    expect((await page()).body).toEqual(chords);
+    expect((await runner('DELETE', `songs/${id}/ear`)).body).toEqual({ ok: true, had: false });
+  });
+
+  it('keeps only what is known of them', async () => {
+    await runner('PUT', `songs/${id}/ear`, { ...earOf(), lyrics: 'la la la', chords: earOf().chords.map((c) => ({ ...c, from: 'a sheet' })) });
+    expect((await page()).body.ear).toEqual(earOf());
+  });
+
+  it('takes them only from the runner, for a song that is there with chords, on the recording they were heard on', async () => {
+    const before = all();
+    const put = (body: unknown, of = id) => runner('PUT', `songs/${of}/ear`, body);
+    expect((await call(site, 'PUT', `/api/runner/songs/${id}/ear`, { sid: 's', body: earOf() })).status).toBe(401);
+    expect(await put(earOf(), 'no-such-song')).toEqual({ status: 404, body: { error: 'no such song' } });
+    expect(await put(earOf(TWO))).toMatchObject({ status: 412, body: { error: expect.stringMatching(/another recording/) } });
+    expect(await put({ chords: [] })).toMatchObject({ status: 400, body: { error: expect.stringMatching(/^these aren’t chords by ear/) } });
+    // Not by the way of a whole song either.
+    expect((await runner('PUT', `songs/${id}`, { entry: { id }, detail: { id }, trackId: id, plays: { ear: earOf() } })).status).toBe(400);
+    expect(all()).toBe(before);
+    await online(ONE, { tab: {} });
+    expect((await put(earOf())).status).toBe(409);
+  });
+
+  it('keeps them when the song is made again on the same recording, and drops them with another', async () => {
+    await runner('PUT', `songs/${id}/ear`, earOf());
+    await online(ONE, { chords: { sync: { v: 'later' } } });
+    expect((await page()).body).toMatchObject({ sync: { v: 'later' }, ear: { listener: 'made up 1' } });
+    await online(TWO);
+    expect((await page()).body.ear).toBeUndefined();
+    expect((await runner('GET', `songs/${id}/ear`)).body).toEqual({ audio: TWO, chords: true, ear: null });
+    // Back on the first: they were gone for good.
+    await online(ONE);
+    expect((await page()).body.ear).toBeUndefined();
+  });
+
+  it('doesn’t show them beside another recording that came by itself', async () => {
+    await runner('PUT', `songs/${id}/ear`, earOf());
+    await site.MEDIA.put(TWO, 'x');
+    await runner('PUT', `tracks/${id}`, { info: { id, duration: 30 }, audioKey: TWO, multiKey: null });
+    expect((await page()).body.ear).toBeUndefined();
+    expect((await call(site, 'GET', '/api/songs', { sid: 's' })).body.songs[0].ear).toBeUndefined();
+  });
+
+  it('takes them away with the song', async () => {
+    await runner('PUT', `songs/${id}/ear`, earOf());
+    await runner('DELETE', `songs/${id}`);
+    expect(site.DB.raw.prepare('SELECT count(*) AS n FROM plays').get()).toEqual({ n: 0 });
+  });
+});
+
+let hasFfmpeg = true;
+try {
+  execFileSync('ffprobe', ['-version'], { stdio: 'ignore', env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` } });
+} catch {
+  hasFfmpeg = false;
+}
+
+describe.skipIf(!hasFfmpeg)('the command', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ear-'));
+  const files = join(dir, 'chosen');
+  let E: typeof import('../server/cloud/ear');
+  let C: typeof import('../server/cloud/client');
+  let client: RunnerClient;
+  let sent: string[];
+  let said: string[];
+  let sha: string;
+  const how = { may: (x: string) => x.startsWith('the-hollow-pines'), words: async () => null };
+  const ear = (...args: string[]) => E.earCmd(args, (l) => void said.push(l), () => client, how);
+  const stored = (): Ear | undefined => {
+    const r = site.DB.raw.prepare(`SELECT body FROM plays WHERE key = 'ear'`).get() as { body: string } | undefined;
+    return r && JSON.parse(r.body);
+  };
+  beforeAll(async () => {
+    process.env.FRETBOARD_CACHE = join(dir, 'cache');
+    mkdirSync(join(dir, 'cache/audio'), { recursive: true });
+    mkdirSync(files);
+    const audio = join(dir, 'cache/audio', `${id}.m4a`);
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `sine=220:duration=${heardSong().seconds}`, audio], { env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` } });
+    sha = createHash('sha256').update(readFileSync(audio)).digest('hex').slice(0, 16);
+    [E, C] = await Promise.all([import('../server/cloud/ear'), import('../server/cloud/client')]);
+  });
+  afterAll(() => {
+    delete process.env.FRETBOARD_CACHE;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  beforeEach(async () => {
+    rmSync(join(files, 'SHA256.txt'), { force: true });
+    writeFileSync(join(files, `${id}.json`), JSON.stringify(heardSong()));
+    await online(key(sha));
+    [sent, said] = [[], []];
+    client = new C.RunnerClient({
+      base: 'https://app.example',
+      token: RUNNER,
+      sleep: async () => {},
+      fetch: (async (url: string, init: RequestInit) => {
+        sent.push(`${init.method} ${url.replace('https://app.example/api/runner/', '')}`);
+        const headers = new Headers(init.headers);
+        if (typeof init.body === 'string') headers.set('content-length', String(new TextEncoder().encode(init.body).length));
+        return worker.fetch(new Request(url, { ...init, headers }), site, ctx);
+      }) as unknown as typeof fetch,
+    });
+  });
+
+  it('a dry run says what would change, writes it down, and sends nothing', async () => {
+    const [before, out] = [all(), join(dir, 'out')];
+    expect(await ear(files, '--dry', '--out', out)).toBe(true);
+    expect(sent).toEqual([`GET songs/${id}/ear`]);
+    expect(all()).toBe(before);
+    expect(said[0]).toBe(`${id}: 11 chords · 2 gaps · key A · capo 2 · 120 bpm · 14 bars · 1 sections`);
+    expect(said.at(-2)).toBe(`${id}: would be added; nothing else of the song changes`);
+    expect(JSON.parse(readFileSync(join(out, `${id}.json`), 'utf8'))).toEqual(earFrom(heardSong(), key(sha), E.LISTENER));
+  });
+
+  it('puts them there, once; a later listener’s in their place; and takes them back', async () => {
+    const before = all();
+    expect(await ear(files)).toBe(true);
+    expect(stored()).toEqual(earFrom(heardSong(), key(sha), E.LISTENER));
+    sent = [];
+    expect(await ear(files)).toBe(true);
+    expect([sent, said.at(-1)]).toEqual([[`GET songs/${id}/ear`], `${id}: online already, the very same`]);
+    writeFileSync(join(files, `${id}.json`), JSON.stringify({ ...heardSong(), bpm: 121 }));
+    await ear(files);
+    expect(said.at(-1)).toMatch(/put in place of \d+ by ear-chords-b/);
+    expect(stored()!.bpm).toBe(121);
+    expect(await ear('--off', id, '--dry')).toBe(true);
+    expect(stored()).toBeDefined();
+    expect(await ear('--off', id)).toBe(true);
+    expect(all()).toBe(before);
+    await ear('--off', '--all');
+    expect(said.at(-1)).toBe(`${id}: has no chords by ear`);
+  });
+
+  it('leaves alone, and says so: a song that isn’t checked, another recording, another length, another file than the list’s', async () => {
+    const before = all();
+    const why = async (cmd: () => Promise<boolean>) => {
+      said = [];
+      expect(await cmd()).toBe(false);
+      expect(all()).toBe(before);
+      return said.at(-1);
+    };
+    expect(await why(() => E.earCmd([files], (l) => void said.push(l), () => client, { words: how.words }))).toMatch(/left alone: its chords weren’t checked one by one, and new songs get none yet/);
+    writeFileSync(join(files, 'SHA256.txt'), `${'0'.repeat(64)}  ${id}.json\n`);
+    expect(await why(() => ear(files))).toMatch(/isn’t the file that SHA256.txt lists/);
+    rmSync(join(files, 'SHA256.txt'));
+    writeFileSync(join(files, `${id}.json`), JSON.stringify({ ...heardSong(), seconds: heardSong().seconds + 3 }));
+    expect(await why(() => ear(files))).toMatch(/it was heard on 33 s of sound, and the recording here has 30/);
+    writeFileSync(join(files, `${id}.json`), JSON.stringify(heardSong()));
+    await online(TWO);
+    said = [];
+    expect(await ear(files)).toBe(false);
+    expect(said.at(-1)).toMatch(/the song online plays another recording/);
+    expect(stored()).toBeUndefined();
+  });
+
+  it('new songs get none: the switch is off', () => {
+    expect(E.NEW_SONGS_BY_EAR).toBe(false);
+    expect(E.CHECKED).toHaveLength(7);
+  });
+
+  it('words go with a recording only where the voice says so clearly, the same all through', () => {
+    const m = { shift: -0.4, lift: 14, next: 6, halves: [-0.4, -0.3] };
+    expect(E.wordsGo(m)).toBe(-0.4);
+    expect(E.wordsGo({ ...m, lift: 5, next: 1 })).toBeNull();
+    expect(E.wordsGo({ ...m, next: 12 })).toBeNull();
+    expect(E.wordsGo({ ...m, halves: [-0.4, 6.1] })).toBeNull();
+    expect(E.wordsGo({ ...m, halves: [-0.4, null] })).toBeNull();
+    expect(E.wordsGo({ shift: null, lift: null, next: null, halves: [] })).toBeNull();
+  });
+});

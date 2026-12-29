@@ -35,6 +35,12 @@ export interface Ear {
   chords: EarChord[];
   /** The parts of the song, those of one kind alike: `size` bars, played `times` times from `t` on. */
   sections: { kind: string; t: number; end: number; size: number; times: number }[];
+  /**
+   * Which words with times go with this recording (LRCLIB's: not kept here, only how many lines they have and when
+   * the first begins), and the seconds they have to be moved by, measured on its voice part
+   * (scripts/words_shift.py). Null when none do for certain: the chords then stand in bars.
+   */
+  words: { lines: number; first: number; shift: number } | null;
 }
 
 /** A chord the listener is less sure of than this is a gap on the page, not a guess. */
@@ -97,15 +103,17 @@ export function readEar(v: unknown): Ear {
       times: num(s.times, 'a section’s rounds', 1, 2000),
     };
   });
-  return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections };
+  const w = o.words === null ? null : obj(o.words, 'which words go with them');
+  const words = w && { lines: num(w.lines, 'lines of words', 2, 2000), first: num(w.first, 'the first line’s time', 0, 7200), shift: num(w.shift, 'the words’ shift', -15, 15) };
+  return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words };
 }
 
-/** What the listener wrote (lab/ear-chords' JSON for one song), as it is kept: `audio`, the recording it heard, and `listener`, who it is. */
-export function earFrom(heard: unknown, audio: string, listener: string): Ear {
+/** What the listener wrote (lab/ear-chords' JSON for one song), as it is kept: `audio`, the recording it heard, `listener`, who it is, and the words that go with it. */
+export function earFrom(heard: unknown, audio: string, listener: string, words: Ear['words'] = null): Ear {
   const h = obj(heard, 'the song');
   if (h.version !== 1) bad(`version ${JSON.stringify(h.version)}`);
   const bars = h.bar ? list(h.bars, 'bars', 20_000).map((b) => obj(b, 'a bar').t) : [];
   // (A part's rounds begin at its `bar`; a bar left over before the song's first one is no part of it.)
   const sections = h.bar ? list(h.sections, 'sections', 500).map((x) => obj(x, 'a section')).map((s) => ({ ...s, t: bars[s.bar as number] ?? s.t })) : [];
-  return readEar({ ...h, v: 1, by: 'ear', listener, audio, capo: h.capo ?? null, bars, sections });
+  return readEar({ ...h, v: 1, by: 'ear', listener, audio, capo: h.capo ?? null, bars, sections, words });
 }

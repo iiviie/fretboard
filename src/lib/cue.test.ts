@@ -181,6 +181,14 @@ describe('handChords: the shape to hold and the one to move to', () => {
   it('has nothing to move to at the end, and nothing at all when no chord is left', () => {
     expect(handChords(names, 3)).toEqual({ ready: 'F', soon: null });
     expect(handChords(names, -1)).toEqual({ ready: null, soon: null });
+  });
+  it('where no chord is told, the next one that is', () => {
+    const gaps = ['C', null, 'C', 'Em', null];
+    expect(handChords(gaps, 1)).toEqual({ ready: 'C', soon: 'Em' });
+    expect(handChords(gaps, 0)).toEqual({ ready: 'C', soon: 'Em' });
+    expect(handChords(gaps, 4)).toEqual({ ready: null, soon: null });
+  });
+  it('and nothing for a page without chords', () => {
     expect(handChords([], 0)).toEqual({ ready: null, soon: null });
   });
 });

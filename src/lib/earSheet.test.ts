@@ -1,0 +1,128 @@
+/** A page made of chords by ear: in bars, and over words. The song and its words are made up. */
+import { describe, expect, it } from 'vitest';
+import { earFrom, type Ear } from './ear';
+import { heardOf, heardSong, type Heard } from './earMade';
+import { earSheet, earSong, wordsOf } from './earSheet';
+import { chordSequence, type Section } from './sheet';
+import { indexAt } from './track';
+
+const earOf = (h: Heard) => earFrom(h, 'audio/a-b.0123456789abcdef.m4a', 'made up 1');
+/** "| G C | D | ×2", a line of words under its chords, "" for a pause. */
+function drawn(sections: Section[]): string[] {
+  return sections.flatMap((s) => [
+    ...(s.label ? [`[${s.label}]`] : []),
+    ...s.lines.flatMap((l) => {
+      if (l.kind === 'blank') return [''];
+      if (l.kind === 'lyric') return [l.text];
+      if (l.kind === 'pair') return [l.chords.reduce((row, c) => row.padEnd(c.col) + c.chord, ''), l.lyric.trimEnd()];
+      if (l.kind !== 'chords') throw new Error(l.kind);
+      return [`${l.chords.map((c, i) => (l.bars?.includes(i) ? '| ' : '') + c.chord).join(' ')} |${l.repeat > 1 ? ` ×${l.repeat}` : ''}`];
+    }),
+  ]);
+}
+const goes = (lines: { start: number }[], shift = 0): Ear['words'] => ({ lines: lines.length, first: lines[0].start, shift });
+const words = (...all: [number, number, string][]) => {
+  const lines = all.map(([start, end, text]) => ({ start, end, text }));
+  return wordsOf(lines, { words: goes(lines), seconds: 100 });
+};
+/** Every chord that is shown, with its time: one for each, in order, never back. */
+function follows({ sections, changes }: ReturnType<typeof earSheet>) {
+  const names = chordSequence(sections).map((c) => c.chord);
+  expect(changes).toHaveLength(names.length);
+  expect(changes.every((t, i) => !i || t > changes[i - 1])).toBe(true);
+  return names.map((n, i) => [changes[i], n]);
+}
+
+describe('without words', () => {
+  it('stand in bars as played with the capo, a round that comes back at once written once', () => {
+    const page = earSheet(earOf(heardSong()), null);
+    expect(drawn(page.sections)).toEqual(['| G | C |', '| G | C | D | G | ×2', '| Em | Em C | – |']);
+    // Each bar's chord is timed, also where it is only held; the round played twice has both its times.
+    expect(follows(page)).toEqual([[1, 'G'], [3, 'C'], [5, 'G'], [7, 'C'], [9, 'D'], [11, 'G'], [13, 'G'], [15, 'C'], [17, 'D'], [19, 'G'], [21, 'Em'], [23, 'Em'], [24, 'C'], [25, '–']]);
+  });
+
+  it('one the listener is less than half sure of is a gap, not a guess', () => {
+    const page = earSheet(earOf(heardOf('A | D? | E | A')), null);
+    expect(drawn(page.sections)).toEqual(['| G | – | D | G |']);
+    expect(JSON.stringify(page)).not.toContain('"C"');
+  });
+
+  it('name the parts that come back, where they make up half of the song', () => {
+    const verse = 'A | D | A | D';
+    const rest = 'E | E | F#m | D';
+    const h = heardOf([verse, rest, verse, rest].join(' | '), [{ kind: 'A', bar: 0, size: 4, times: 1 }, { kind: 'B', bar: 4, size: 4, times: 1 }, { kind: 'A', bar: 8, size: 4, times: 1 }, { kind: 'B', bar: 12, size: 4, times: 1 }]);
+    expect(drawn(earSheet(earOf(h), null).sections)).toEqual(['[part 1]', '| G | C | G | C |', '[part 2]', '| D | D | Em | C |', '[part 1]', '| G | C | G | C |', '[part 2]', '| D | D | Em | C |']);
+    // One that comes back once in a long song: no names.
+    const long = heardOf([verse, rest, rest, rest, rest, rest, rest, verse].join(' | '), [{ kind: 'A', bar: 0, size: 4, times: 1 }, { kind: 'A', bar: 28, size: 4, times: 1 }]);
+    expect(earSheet(earOf(long), null).sections.map((s) => s.label)).toEqual([null]);
+  });
+
+  it('a chord half a beat before the bar is that bar’s', () => {
+    const h = heardOf('A | D | E | A');
+    h.chords[0].end = h.chords[1].t = 2.75;
+    const page = earSheet(earOf(h), null);
+    expect(drawn(page.sections)).toEqual(['| G | C | D | G |']);
+    expect(page.changes[1]).toBe(2.75);
+  });
+
+  it('draw no bars where they can’t be told', () => {
+    const page = earSheet(earOf({ ...heardOf('A | D | A | D | E | E'), bar: null }), null);
+    expect(page.sections.flatMap((s) => s.lines).every((l) => l.kind === 'chords' && !l.bars)).toBe(true);
+    expect(follows(page).map(([, n]) => n)).toEqual(['G', 'C', 'G', 'C', 'D']);
+  });
+});
+
+describe('with words', () => {
+  const sung = words([5.1, 9, 'Paper lanterns over the river'], [9, 12.6, 'carry me home again'], [21, 25, 'Carry me home']);
+
+  it('each chord stands over the word sung then; what is played before and between stands in bars', () => {
+    const page = earSheet(earOf(heardSong()), sung);
+    expect(drawn(page.sections)).toEqual([
+      '| G | C |',
+      '',
+      'G              C',
+      'Paper lanterns over the river',
+      'D        G',
+      'carry me home again',
+      '',
+      '| G | C | D | G |',
+      '',
+      'Em          C  –',
+      'Carry me home',
+    ]);
+    expect(follows(page).map(([t]) => t)).toEqual([1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 24, 25]);
+  });
+
+  it('a line with no chord of its own keeps its time', () => {
+    const page = earSheet(earOf(heardOf('A | A | A | A | D | D')), words([1, 3, 'one of them'], [3, 5, 'and another'], [9, 12, 'the last one']));
+    expect(page.sections.flatMap((s) => s.lines).find((l) => l.kind === 'lyric')).toMatchObject({ text: 'and another', t: 3 });
+  });
+
+  it('chords before the first word stand before it', () => {
+    const page = earSheet(earOf(heardOf('A D | E | A | D')), words([2.6, 5, 'late to begin'], [5, 8, 'and on it goes']));
+    expect(drawn(page.sections).slice(0, 2)).toEqual(['G   C   D', '        late to begin']);
+  });
+
+  it('are moved to where the voice was found to sing them, and none when they aren’t the ones that were checked', () => {
+    const lines = [{ start: 1, end: 3, text: 'one line' }, { start: 3, end: 5, text: 'two lines' }, { start: 60, end: 63, text: 'after the end' }];
+    const [w, seconds] = [goes(lines, 2), 50];
+    expect(wordsOf(lines, { words: w, seconds })!.map((l) => l.start)).toEqual([3, 5]);
+    expect(wordsOf(lines, { words: null, seconds })).toBeNull();
+    expect(wordsOf(null, { words: w, seconds })).toBeNull();
+    expect(wordsOf(lines.slice(0, 2), { words: w, seconds })).toBeNull();
+    expect(wordsOf(lines.map((l) => ({ ...l, start: l.start + 6 })), { words: w, seconds })).toBeNull();
+  });
+});
+
+describe('the song of them', () => {
+  const { song, sync } = earSong(earOf(heardSong()), { id: 'a-b', title: 'Paper Lanterns', artist: 'The Hollow Pines', sheet: '#/tab?url=x' }, null);
+  it('says it is by ear, with the capo and the key of its shapes', () => {
+    expect(song).toMatchObject({ id: 'ear-a-b', capo: 2, bpm: 120, beatsPerBar: 4, keyFromSource: false, source: { kind: 'ear', sheet: '#/tab?url=x' } });
+    expect(song.key).toMatchObject({ tonic: 7, minor: false });
+  });
+  it('follows the recording: the chord that sounds at a moment is the one shown', () => {
+    const names = chordSequence(song.sections).map((c) => c.chord);
+    expect([0.5, 4, 10, 24.5].map((t) => names[indexAt(sync.changes as number[], t)] ?? null)).toEqual([null, 'C', 'D', 'C']);
+    expect(sync.bars).toEqual([1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27]);
+  });
+});
