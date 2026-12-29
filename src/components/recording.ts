@@ -120,10 +120,11 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       if (!alive()) return;
       const m = matchPage(cat.songs, source, artist, title);
       setMatch(m);
-      // The visitor's own: beside the song's recording when it was added to one, whichever view that was made for.
+      // The visitor's own: beside the song's recording when it was added to one, whichever of its views that was made for.
       if (source.kind === 'own') {
         if (!m) return setState({ kind: 'off' });
-        const play = await playFor(m.entry.id, view, undefined, ctl.signal).catch(() => playFor(m.entry.id, view === 'tab' ? 'chords' : 'tab', undefined, ctl.signal).catch(() => null));
+        const theirs = m.entry.views.find((v) => v.label === view) ?? m.entry.views[0];
+        const play = theirs ? await playFor(m.entry.id, theirs.label, undefined, ctl.signal).catch(() => null) : null;
         return void (alive() && setState({ kind: 'own', entry: m.entry, play }));
       }
       // A request for this song running (from this page, the request form, or another tab).

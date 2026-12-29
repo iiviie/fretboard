@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadCatalog, requestHref, type Shown } from '../lib/songs';
 import { isPageUrl, type Track } from '../lib/track';
+import { hrefFor } from '../lib/routes';
 import { Hint } from './Controls';
 
 /** "not lined up with this recording · try another version", one line; the reason on a delayed hover. `first`: nothing stands before it. `brief`: in its short words, however long the line. */
@@ -184,6 +185,17 @@ export function RecordingLine({
       </Hint>
     );
   return null;
+}
+
+/** Where a page's source link stands, on a tab the visitor added: the way to its name and its end. */
+export function YoursLink({ id }: { id: string }) {
+  return (
+    <Hint text="You added this one. It is kept in this browser and nowhere else." side="right">
+      <a className="link" href={hrefFor.add({ own: id })}>
+        yours · rename or remove
+      </a>
+    </Hint>
+  );
 }
 
 /** The "another version?" offer after "not lined up": a request with another sheet. */

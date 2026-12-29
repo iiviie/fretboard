@@ -4,9 +4,11 @@ import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
 import { catalogPoll, poll } from '../lib/poll';
-import { nameOf, openedIds, recentSongs } from '../lib/recent';
+import { nameOf, openedIds, ownRows, recentSongs, withOwn } from '../lib/recent';
+import { useOwn } from '../lib/ownTabs';
+import { pasteTab } from '../lib/pasted';
 import { dismissJob, filterSongs, lastCatalog, loadCatalog, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
-import { useMe } from '../lib/session';
+import { useMe, useRefused } from '../lib/session';
 import { getRecent, type SongRef } from '../lib/storage';
 import { onTouch } from '../lib/touch';
 import { trail, type Place } from '../lib/trail';
@@ -95,6 +97,7 @@ const NOTE_HINTS: Record<string, string> = {
   'tab not lined up': 'The chords follow the recording; the tab is read by hand or played by the synth in time.',
   'chords not lined up': 'The tab follows the recording; the chords are read by hand.',
   recent: 'You opened it lately. It isn’t lined up with a recording yet; its page can ask for that.',
+  yours: 'You added it. It is kept in this browser and nowhere else.',
   'recording looks wrong': 'The recording found doesn’t match the song, so nothing follows it. Its page says how to add another.',
 };
 
@@ -187,7 +190,13 @@ export default function Home() {
   const { admin, videos } = useMe();
   // To touch there is no pointing at a row: "edit" at the list's heading brings the "remove"s out, "done" puts them away.
   const [editing, setEditing] = useState(false);
-  const all: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
+  // The visitor's own tabs: on their song's row, or on one of their own.
+  const mine = useOwn();
+  const refused = useRefused();
+  /** Whether a search looks further than what is here: on Ultimate Guitar. */
+  const web = !refused.includes('ug');
+  const listed: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
+  const all = withOwn(listed, mine, refused);
   // Requests: only the one being worked on gets a row above the songs; the waiting ones are one line;
   // the ones that couldn't be finished come after the songs, two at most. Songs always come first.
   const requests = (cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId) && !hiddenJobs.has(j.id));
@@ -204,11 +213,17 @@ export default function Home() {
   // list of their own; without, a phone has them among the songs, in the same order: most recently opened
   // first. A desktop's list stays the catalog's (search and typing find the others).
   // Until the catalog is known, which recents are catalog songs isn't: show none rather than flash them.
-  const others = cat || offline ? recentSongs(all, recents).filter((s) => !requests.some((j) => nameOf(j) === nameOf(s))) : [];
-  const among = !tight ? [] : q.trim() ? others : onTouch() ? others.slice(0, 5) : [];
-  // Typing filters the list (Enter still searches the web).
-  const songs = filterSongs(orderSongs([...all, ...among], openedIds(all, recents)), q);
-  const recent = tight ? [] : filterSongs(others, q).slice(0, 5);
+  const opened = openedIds(all, recents);
+  const others = cat || offline ? orderSongs(recentSongs(all, recents, ownRows(mine, all)), opened).filter((s) => s.note === 'yours' || !requests.some((j) => nameOf(j) === nameOf(s))) : [];
+  /** Every one the visitor added, and five of the rest. */
+  const few = (list: typeof others) => {
+    const rest = list.filter((s) => s.note !== 'yours').slice(0, 5);
+    return list.filter((s) => s.note === 'yours' || rest.includes(s));
+  };
+  const among = !tight ? [] : q.trim() ? others : onTouch() ? few(others) : others.filter((s) => s.note === 'yours');
+  // Typing filters the list (Enter still searches further).
+  const songs = filterSongs(orderSongs([...all, ...among], opened), q);
+  const recent = tight ? [] : few(filterSongs(others, q));
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
   const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
@@ -249,6 +264,9 @@ export default function Home() {
           autoFocus={!onTouch()}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onPaste={(e) => {
+            if (pasteTab(e)) location.hash = hrefFor.add();
+          }}
           placeholder="search a song…"
           aria-label="Search a song"
           enterKeyHint="search"
@@ -295,7 +313,7 @@ export default function Home() {
                   </a>
                 ))}
               </span>
-              {!s.job && cat && admin && s.note !== 'recent' ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
+              {!s.job && cat && admin && !s.id.startsWith('recent:') ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (
@@ -311,10 +329,10 @@ export default function Home() {
           {q.trim() && !songs.length && !jobs.length && (
             <div className="row empty">
               <span className="row-sub">
-                nothing in your songs matches<span className="by-key"> · enter searches the web</span>
+                nothing in your songs matches<span className="by-key"> · {web ? 'enter searches the web' : 'enter says where to look'}</span>
               </span>
               <a className="link accent by-touch search-web" href={destinationFor(q) ?? '#/'}>
-                search the web for “{q.trim()}”
+                {web ? 'search the web for' : 'look elsewhere for'} “{q.trim()}”
               </a>
             </div>
           )}
@@ -332,6 +350,11 @@ export default function Home() {
               {hidden} more ↓
             </button>
           )}
+        </p>
+        <p className="list-foot">
+          <a className="link" href={hrefFor.add()}>
+            add your own tab
+          </a>
         </p>
         {videos.on && (
           <p className="list-foot">
@@ -373,7 +396,7 @@ export default function Home() {
           <kbd>⌘K</kbd> or <kbd>/</kbd> search anywhere
         </span>
         <span>
-          <kbd>↵</kbd> search the web
+          <kbd>↵</kbd> {web ? 'search the web' : 'search'}
         </span>
       </footer>
     </div>

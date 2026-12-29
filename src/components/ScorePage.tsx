@@ -39,8 +39,9 @@ import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, tempoPoints, type NoteSync, type Track } from '../lib/track';
 import { loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type Shown, type SongDetail } from '../lib/songs';
-import { apiFetch } from '../lib/session';
-import { DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile } from './SongState';
+import { apiFetch, noteRefused, useRefused } from '../lib/session';
+import { DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile, YoursLink } from './SongState';
+import { ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useMoreAhead, useRails, useSetupRail, useWholeRail } from './layout';
@@ -102,7 +103,10 @@ function useScore(source: ScoreSource) {
     const catalog = Promise.race([loadCatalog().catch(() => null), new Promise<null>((r) => setTimeout(r, 1500, null))]);
     Promise.all([apiFetch(url, { signal: ctl.signal }).then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json() })), catalog])
       .then(([{ ok, status, body }, cat]) => {
-        if (!ok) throw new Error(body.error || `request failed (${status})`);
+        if (!ok) {
+          noteRefused(body.refused);
+          throw new Error(body.error || `request failed (${status})`);
+        }
         const score = source.kind === 'flat' ? scoreFromFlat(source.id, body.meta, body.score) : scoreFromSongsterr(body.meta, body.part, body.partIndex);
         setOpened({ score, source, entry: cat ? matchPage(cat.songs, source, score.artist, score.title)?.entry ?? null : null });
         setError(null);
@@ -211,11 +215,12 @@ const linedUp = new Map<string, LinedUp>();
 /** A recording's synced words, kept for the visit: another part of the song has them from the start. */
 const lrcKnown = new Map<string, SyncedLyricsResponse | null>();
 
-function ScoreView({
+export function ScoreView({
   score,
   href,
   known,
   refused,
+  mine,
 }: {
   score: Score;
   href: string;
@@ -223,12 +228,14 @@ function ScoreView({
   known: CatalogEntry | null;
   /** Another part was asked for and didn't come: this one stays. */
   refused: { part: number | undefined; why: string; asking: boolean; retry: () => void } | null;
+  /** The visitor's own (nothing is asked of a server by its name). */
+  mine?: Own;
 }) {
   /* ---------- the recording: only the catalog's checked part follows it, as its build measured ---------- */
   const route = parseRoute(href);
-  const pageSource = route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
+  const pageSource = mine ? ({ kind: 'own', song: mine.song } as const) : route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
   const ownTitle = score.title.replace(/\s+tabs?$/i, '');
-  const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, route.name === 'songsterr' ? score.part : undefined);
+  const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, !mine && route.name === 'songsterr' ? score.part : undefined, !mine || mine.song !== null);
   const song = score.id.replace(/-\d+$/, '');
   if (synced.sync && synced.track) {
     const l: LinedUp = { track: synced.track, sync: synced.sync, shown: synced.shown, lyricSync: synced.lyricSync };
@@ -1077,14 +1084,15 @@ function ScoreView({
 
   // The song's set of views, as on its chords and tab pages: this transcription is its "full tab"
   // (or, for one of its other transcriptions, what that adds: "acoustic").
-  const rel = useRelated(artist, title);
+  const rel = useRelated(mine ? null : artist, title);
+  const [kept, off] = [useOwn(), useRefused()];
   const ssId = route.name === 'songsterr' ? route.id : null;
   const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
   const views = useMemo(
-    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
-    [title, entry, rel, href, otherOne],
+    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
+    [title, entry, rel, href, otherOne, kept, off],
   );
-  viewHrefs.current = [href, ...[...views.main, ...views.more, ...(entry?.views ?? []), ...(entry?.alsoTabs ?? [])].map((v) => v.href)];
+  viewHrefs.current = [href, ...[...views.main, ...views.more, ...(entry?.views ?? []), ...(entry?.alsoTabs ?? [])].map((v) => v.href), ...(mine ? [hrefFor.own(mine.id)] : [])];
   const flat = useMedia(FLAT);
   // On its side a big phone is as wide as a small desktop window, but the strings need its whole width.
   const roomy = useRails();
@@ -1168,7 +1176,7 @@ function ScoreView({
             </Hint>
           )
         : null;
-  const recordLinks = { tabUrl: route.name === 'songsterr' ? `https://www.songsterr.com/a/wsa/song-tab-s${route.id}t${score.part ?? 0}` : route.name === 'flat' ? `https://flat.io/score/${route.id}` : undefined };
+  const recordLinks = mine ? {} : { tabUrl: route.name === 'songsterr' ? `https://www.songsterr.com/a/wsa/song-tab-s${route.id}t${score.part ?? 0}` : route.name === 'flat' ? `https://flat.io/score/${route.id}` : undefined };
   // One column: the setup, which says that it's the synth and offers the real recording, is folded away. Its words are here then.
   const synthNote = !wide && !recOn && !asking && wantsRecording(shownState, prefs.sound) && (
     <SynthNote key="synth" shown={shownState} artist={score.artist} title={ownTitle} links={recordLinks} onLineUp={synced.lineUp} />
@@ -1283,7 +1291,7 @@ function ScoreView({
   };
   const toPart = (v: number) => {
     handOver();
-    location.hash = hrefFor.songsterr(Number(songId), v);
+    location.hash = mine ? hrefFor.own(mine.id, v) : hrefFor.songsterr(Number(songId), v);
   };
   // A guitarist's way in: the lead, rhythm, acoustic and bass parts by name (this transcription's, from /api/related).
   const partPicks = rel?.songsterr && rel.songsterr.id === ssId && rel.songsterr.picks.length > 1 ? rel.songsterr : null;
@@ -1374,12 +1382,16 @@ function ScoreView({
         )}
       </Group>
       <div className="setup-links">
-        <Hint text={<>This tab on {score.source?.name}{score.arranger && <>, transcribed by {score.arranger}</>}.</>} side="right">
-          {/* Named for where it lives ("songsterr ↗", "flat.io ↗"): short enough to keep the links on one line. */}
-          <a className="link" href={score.source?.url} target="_blank" rel="noreferrer">
-            {score.source?.name.toLowerCase() ?? 'tab source'} ↗
-          </a>
-        </Hint>
+        {mine ? (
+          <YoursLink id={mine.id} />
+        ) : (
+          <Hint text={<>This tab on {score.source?.name}{score.arranger && <>, transcribed by {score.arranger}</>}.</>} side="right">
+            {/* Named for where it lives ("songsterr ↗", "flat.io ↗"): short enough to keep the links on one line. */}
+            <a className="link" href={score.source?.url} target="_blank" rel="noreferrer">
+              {score.source?.name.toLowerCase() ?? 'tab source'} ↗
+            </a>
+          </Hint>
+        )}
         <RecordingLine
           track={track}
           shown={shownState}

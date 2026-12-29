@@ -6118,3 +6118,162 @@ button.step-val {
   gap: 0;
   width: 140px;
 }
+
+/* ---------- a tab of one's own ---------- */
+
+/* Where it's pasted: lines as they are, never wrapped (a chord stands over its word). */
+.add-text textarea {
+  display: block;
+  width: 100%;
+  height: min(300px, 34vh);
+  resize: vertical;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 8px 0;
+  font: 13px/1.5 var(--mono);
+  color: var(--text);
+  caret-color: var(--accent);
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.add-text textarea:focus {
+  border-bottom-color: var(--sub);
+}
+
+.add-text textarea::placeholder {
+  color: var(--sub);
+  opacity: 0.8;
+}
+
+.add-text:is(.drop, .bad) :is(textarea, .req-file) {
+  border-bottom-color: var(--accent);
+}
+
+.add-text .req-err {
+  display: block;
+  min-height: 26px;
+  white-space: normal;
+}
+
+.page.add .req-row {
+  grid-template-rows: auto 6px;
+}
+
+.page.add .list {
+  margin-top: 44px;
+}
+
+.own-row .row-views .own-remove {
+  width: 7ch;
+  text-align: left;
+}
+
+.own-row .own-remove.asking,
+.own-row.chosen .row-title {
+  color: var(--accent-text);
+}
+
+.own-row.editing input {
+  min-width: 0;
+  flex: 1 1 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 2px 0;
+  font: inherit;
+  color: var(--text);
+  outline: none;
+}
+
+.add-foot {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+/* Why a field needs filling: as many lines as it takes. */
+.req-err:has(.req-why) {
+  white-space: normal;
+  padding-bottom: 8px;
+}
+
+.req-row:has(.req-why) {
+  grid-template-rows: auto minmax(18px, auto);
+}
+
+/* A search that stays here: the field, what was found, then where else to look. */
+.results-field input {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 8px 0;
+  margin-bottom: 24px;
+  font: 16px var(--mono);
+  color: var(--text);
+  caret-color: var(--accent);
+  outline: none;
+}
+
+.results-field input:focus {
+  border-bottom-color: var(--sub);
+}
+
+.elsewhere {
+  margin-top: 36px;
+}
+
+.elsewhere .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 0;
+}
+
+.elsewhere .link {
+  padding: 8px 0;
+  color: var(--text-hi);
+}
+
+/* The page of a sheet its site doesn't let Fretboard read: the song's recording stays, with its parts. */
+.closed .center {
+  display: flex;
+  flex-direction: column;
+}
+
+.closed .missing-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.closed .missing-do {
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.closed .setup {
+  height: auto;
+  min-height: 0;
+  max-width: 300px;
+  margin-top: 28px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  /* 16px: an iPhone zooms into a field with smaller text, and stays there. */
+  .add-text textarea,
+  .own-row.editing input {
+    font-size: 16px;
+  }
+
+  .own-row .text-btn {
+    padding: 12px 8px;
+    margin: -12px -8px;
+  }
+}

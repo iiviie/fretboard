@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Account from './components/Account';
+import AddTab from './components/AddTab';
 import Home from './components/Home';
 import HumanCheck from './components/HumanCheck';
+import OwnPage, { ClosedPage } from './components/OwnPage';
 import ScorePage from './components/ScorePage';
 import RequestPage from './components/RequestPage';
 import RetunePage from './components/RetunePage';
@@ -11,10 +13,12 @@ import VideoNav from './components/VideoNav';
 import VideoPage from './components/VideoPage';
 import VideoTabPage from './components/VideoTabPage';
 import { LEARNING } from './data/library';
+import { useOwn } from './lib/ownTabs';
+import { pasteTab } from './lib/pasted';
 import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
 import { lastCatalog, loadCatalog, loose, type CatalogEntry } from './lib/songs';
-import { knownPages, type Known } from './lib/recent';
-import { loadMe, useMe, useSession } from './lib/session';
+import { knownPages, ownRows, withOwn, type Known } from './lib/recent';
+import { loadMe, useMe, useRefused, useSession } from './lib/session';
 import { getRecent, load, save } from './lib/storage';
 import { onTouch } from './lib/touch';
 import { setTitle } from './lib/title';
@@ -42,6 +46,7 @@ function titleOf(route: Route): string[] {
   if (route.name === 'request') return [[route.params.title, route.params.artist].filter(Boolean).join(' · '), route.params.queue ? 'requests' : 'request a song'];
   if (route.name === 'retune') return ['retune'];
   if (route.name === 'video') return ['video to tab'];
+  if (route.name === 'add') return ['add your own tab'];
   return [];
 }
 
@@ -75,7 +80,7 @@ export default function App() {
   // html:has(…): that would have every change in a playing song looked over.)
   useLayoutEffect(() => {
     const { classList } = document.documentElement;
-    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr'].includes(route.name) || (route.name === 'video' && !!route.id));
+    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr', 'own'].includes(route.name) || (route.name === 'video' && !!route.id));
     classList.toggle('covered', !!over);
   }, [route, over]);
 
@@ -134,8 +139,15 @@ export default function App() {
     };
   }, []);
 
+  // A sheet or tab on a site that doesn't let itself be read isn't asked for: its page says so, or shows the visitor's own.
+  const refused = useRefused();
+  const closed = (route.name === 'ug' || route.name === 'flat' || route.name === 'songsterr') && refused.includes(route.name) ? route : null;
+  // A transcription's page is wide; the visitor's own is one when it was a file.
+  const own = useOwn();
+  const wide = route.name === 'flat' || route.name === 'songsterr' || (route.name === 'own' && own?.find((o) => o.id === route.id)?.kind !== 'text');
+
   return (
-    <div className={`app ${route.name === 'flat' || route.name === 'songsterr' ? 'wide' : ''}`}>
+    <div className={`app ${wide ? 'wide' : ''}`}>
       <header className="top">
         <a className="brand" href="#/" aria-label="Fretboard home">
           <span className="brand-dot" aria-hidden="true" />
@@ -168,14 +180,17 @@ export default function App() {
             {route.name === 'retune' && <RetunePage />}
             {route.name === 'video' && (route.id ? <VideoTabPage key={route.id} id={route.id} /> : <VideoPage />)}
             {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
-            {route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
-            {route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
-            {route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
+            {closed && <ClosedPage route={closed} />}
+            {!closed && route.name === 'ug' && <SongPage source={{ kind: 'ug', url: route.url }} />}
+            {!closed && route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
+            {!closed && route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
+            {route.name === 'own' && <OwnPage id={route.id} part={route.part} />}
+            {route.name === 'add' && <AddTab key={trail.id()} params={route.params} />}
           </div>
         )}
       </main>
       {palette && !checking && <Palette onClose={trail.close} />}
-      {help && !checking && <Shortcuts route={route.name} onClose={trail.close} />}
+      {help && !checking && <Shortcuts route={route.name} tab={wide} web={!refused.includes('ug')} onClose={trail.close} />}
     </div>
   );
 }
@@ -187,8 +202,8 @@ const ANYWHERE: Shortcut[] = [
   [['?'], 'this list'],
 ];
 
-/** The keys that work on the page you're on. */
-function shortcutsFor(route: Route['name']): Shortcut[] {
+/** The keys that work on the page you're on. `tab`: it is a transcription's; `web`: searching looks further than your own songs. */
+function shortcutsFor(route: Route['name'], tab: boolean, web: boolean): Shortcut[] {
   if (route === 'retune')
     return [
       [['space', 'R'], 'record, stop'],
@@ -207,8 +222,8 @@ function shortcutsFor(route: Route['name']): Shortcut[] {
       [['esc'], 'back to the start'],
       ...ANYWHERE,
     ];
-  if (route === 'home' || route === 'search' || route === 'request') return [[['↵'], 'search the web for what you typed'], ...ANYWHERE];
-  const tab = route === 'flat' || route === 'songsterr';
+  if (route === 'add') return ANYWHERE;
+  if (route === 'home' || route === 'search' || route === 'request') return [[['↵'], web ? 'search the web for what you typed' : 'search for what you typed'], ...ANYWHERE];
   return [
     [['space'], 'play, pause'],
     [['←', '→'], tab ? 'a bar back, on' : 'a chord back, on'],
@@ -222,13 +237,13 @@ function shortcutsFor(route: Route['name']): Shortcut[] {
 }
 
 /** "?": the page's keys, in the search palette's own frame. */
-function Shortcuts({ route, onClose }: { route: Route['name']; onClose: () => void }) {
+function Shortcuts({ route, tab, web, onClose }: { route: Route['name']; tab: boolean; web: boolean; onClose: () => void }) {
   return (
     <div className="palette-bg" onMouseDown={onClose}>
       <div className="palette shortcuts" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="label">keys</h2>
         <dl>
-          {shortcutsFor(route).map(([keys, does]) => (
+          {shortcutsFor(route, tab, web).map(([keys, does]) => (
             <div key={does}>
               <dt>{keys.map((k) => (k === '–' ? '–' : <kbd key={k}>{k}</kbd>))}</dt>
               <dd>{does}</dd>
@@ -253,8 +268,13 @@ function Palette({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
   }, []);
-  // What you opened last, then the catalog's songs (the learning list only when the server can't be reached).
-  const known = useMemo(() => knownPages(songs ?? LEARNING.map((s) => ({ title: s.title, artist: s.artist, views: s.views })), getRecent()), [songs]);
+  const own = useOwn();
+  const refused = useRefused();
+  // What you opened last, then the ones you added, then the catalog's songs (the learning list only when the server can't be reached).
+  const known = useMemo(() => {
+    const all = songs ?? LEARNING.map((s) => ({ id: s.title, title: s.title, artist: s.artist, views: s.views }));
+    return knownPages([...ownRows(own, all), ...withOwn(all, own, refused)], getRecent());
+  }, [songs, own, refused]);
 
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -273,6 +293,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     // The app's other pages, found by their names (or with nothing typed yet).
     const pages: Known[] = [
       ...(videos.on && (!t || 'video to tab, tab from a video'.includes(t)) ? [{ title: 'video', sub: 'a guitar video’s tab', href: hrefFor.video() }] : []),
+      ...(!t || 'add your own tab'.includes(t) ? [{ title: 'add your own tab', sub: 'paste it, or give a file', href: hrefFor.add() }] : []),
       ...(!t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : []),
     ];
     // On a phone the keys cover the list's end: the search for what's typed sits right under the field.
@@ -341,6 +362,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             spellCheck={false}
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            onPaste={(e) => pasteTab(e) && trail.go(hrefFor.add())}
             placeholder={touch ? 'search, or paste a link' : 'search a song, or paste a link'}
             aria-label="Search a song"
             role="combobox"

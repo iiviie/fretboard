@@ -1,0 +1,98 @@
+/**
+ * The pages that show a tab the visitor added (src/lib/ownTabs.ts): its own address, and the address of a
+ * song's view whose site doesn't let itself be read, where the visitor's tab stands in for it. Either
+ * way it is the same chords page or tab page as any other (SongPage, ScorePage).
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { openOwn, type Opened } from '../lib/ownFile';
+import { own, ownAt, ownWord, useOwn, type Own } from '../lib/ownTabs';
+import { nameOf } from '../lib/recent';
+import { hrefFor, samePage, siteOf, type Route } from '../lib/routes';
+import { useRefused } from '../lib/session';
+import { matchPage, type CatalogEntry } from '../lib/songs';
+import { viewWord } from '../lib/songViews';
+import { viewLabel } from '../lib/ugSearch';
+import { kindInUrl } from '../lib/ugUrl';
+import { Closed, nameOfPage } from './Missing';
+import { ScoreView } from './ScorePage';
+import { LoadingBar, ScreenSkeleton, SongView } from './SongPage';
+import { useSongs } from './useSongs';
+
+function Gone({ why, id }: { why: string; id?: string }) {
+  return (
+    <div className="page">
+      <p className="note">{why}</p>
+      <a className="link" href={hrefFor.add(id ? { own: id } : {})}>
+        {id ? 'rename or remove it' : 'add your own'}
+      </a>
+    </div>
+  );
+}
+
+/** What was kept, read and shown. While another part of it is read, the one before stays. */
+function Show({ mine, part, href, entry, label }: { mine: Own; part?: number; href: string; entry: CatalogEntry | null; label: string }) {
+  const [got, setGot] = useState<{ of: string; it: Opened } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { id, title, artist, kind } = mine;
+  const of = `${id}|${part ?? 0}|${title}|${artist}`;
+  useEffect(() => {
+    let live = true;
+    own
+      .data(id)
+      .then((d) => {
+        if (!d) throw new Error('It isn’t in this browser any more.');
+        return openOwn({ id, title, artist, kind }, d.data, part);
+      })
+      .then(
+        (it) => live && (setGot({ of, it }), setError(null)),
+        (e: Error) => live && setError(e.message),
+      );
+    return () => void (live = false);
+  }, [of]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <Gone why={`“${title}” couldn’t be opened: ${error}`} id={id} />;
+  if (!got || !got.of.startsWith(`${id}|`)) return <ScreenSkeleton chordRail={mine.view === 'chords'} />;
+  return (
+    <>
+      <LoadingBar on={got.of !== of} />
+      {'song' in got.it ? (
+        <SongView key={got.it.song.id} song={got.it.song} href={href} mine={mine} label={label} />
+      ) : (
+        <ScoreView key={got.it.score.id} score={got.it.score} href={href} known={entry} refused={null} mine={mine} />
+      )}
+    </>
+  );
+}
+
+/** #/own/<id> */
+export default function OwnPage({ id, part }: { id: string; part?: number }) {
+  const all = useOwn();
+  const songs = useSongs();
+  const refused = useRefused();
+  const mine = all?.find((o) => o.id === id) ?? null;
+  if (!all || (mine?.song && !songs)) return <ScreenSkeleton chordRail />;
+  if (!mine) return <Gone why="That tab isn’t in this browser. One you add is kept only where you added it." />;
+  const entry = songs?.find((s) => s.id === mine.song) ?? null;
+  // Among its song's views it stands for the one that can't be read, or for itself.
+  const theirs = entry?.views.find((v) => v.label === mine.view);
+  const site = theirs ? siteOf(theirs.href) : null;
+  return <Show mine={mine} part={part} href={hrefFor.own(id, part)} entry={entry} label={theirs && site && refused.includes(site) ? viewWord(theirs) : ownWord(mine)} />;
+}
+
+/** The address of a sheet or tab on a site that doesn't let itself be read. */
+export function ClosedPage({ route }: { route: Extract<Route, { name: 'ug' | 'songsterr' | 'flat' }> }) {
+  const all = useOwn();
+  const songs = useSongs();
+  const refused = useRefused();
+  const href = route.name === 'ug' ? hrefFor.ug(route.url) : route.name === 'flat' ? hrefFor.flat(route.id, route.key) : hrefFor.songsterr(route.id, route.part);
+  const label = route.name === 'ug' ? viewLabel(kindInUrl(route.url)) : 'full tab';
+  const named = useMemo(() => nameOfPage(href), [href]);
+  if (!all || !songs) return <ScreenSkeleton chordRail={label === 'chords'} />;
+  const source = route.name === 'ug' ? ({ kind: 'ug', url: route.url } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'songsterr', id: route.id } as const);
+  const entry = matchPage(songs, source, named?.artist ?? '', named?.title ?? '')?.entry ?? null;
+  const view = label === 'chords' ? 'chords' : 'tab';
+  // Added to this song; or, for a song that isn't in the catalog, one of the same name.
+  const mine = ownAt(all, songs, href, refused) ?? (!entry && named ? all.find((o) => o.view === view && nameOf(o) === nameOf(named)) : null) ?? null;
+  const theirs = entry?.views.find((v) => samePage(v.href, href));
+  if (mine) return <Show key={mine.id} mine={mine} href={href} entry={entry} label={theirs ? viewWord(theirs) : label} />;
+  return <Closed key={href} site={route.name} href={href} label={label} entry={entry} named={named} />;
+}

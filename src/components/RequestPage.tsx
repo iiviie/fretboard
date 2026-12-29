@@ -11,7 +11,9 @@ import { hrefFor } from '../lib/routes';
 import { jobStatus, lastJobs, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
 import { useWait } from './SongState';
-import { useMe } from '../lib/session';
+import { useMe, useRefused } from '../lib/session';
+import { refusedWords } from '../lib/sites';
+import { siteOf } from '../lib/routes';
 import { onTouch } from '../lib/touch';
 
 type Field = 'artist' | 'title' | 'chordsUrl' | 'tabUrl' | 'audioUrl';
@@ -121,6 +123,11 @@ export default function RequestPage({ params }: { params: Record<string, string>
   const fileInput = useRef<HTMLInputElement>(null);
   // The server may have file uploads switched off: then only links are offered.
   const { uploads } = useMe();
+  // A field for a site that doesn't let itself be read could only be refused; and with nowhere to look for
+  // a song's chords or tab, a new song needs the link to one.
+  const refused = useRefused();
+  const shows = (f: Field) => f !== 'chordsUrl' || !refused.includes('ug');
+  const placeholder = (f: Field) => (f !== 'tabUrl' || !refused.includes('songsterr') ? PLACEHOLDERS[f] : refused.includes('ug') ? 'flat.io link' : 'flat.io link · optional');
   const waitWords = useWait();
   const [sending, setSending] = useState(false);
   const [existing, setExisting] = useState<CatalogEntry | null>(null);
@@ -202,7 +209,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
     const body = {
       artist: values.artist,
       title: values.title,
-      ...(values.chordsUrl.trim() ? { chordsUrl: values.chordsUrl.trim() } : {}),
+      ...(shows('chordsUrl') && values.chordsUrl.trim() ? { chordsUrl: values.chordsUrl.trim() } : {}),
       ...(values.tabUrl.trim() ? { tabUrl: values.tabUrl.trim() } : {}),
       ...(values.audioUrl.trim() ? { audioUrl: values.audioUrl.trim() } : {}),
       ...(upload?.token ? { audioUpload: upload.token } : {}),
@@ -226,8 +233,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
       .catch((err: Error & { field?: string; errors?: { field: string; error: string }[]; status?: number }) => {
         const list = err.errors?.length ? err.errors : [{ field: err.field, error: err.message }];
         // A field the form doesn't show (the body, an unknown one) is said under the submit line.
-        setProblems(list.map((p) => (p.field && p.field in LABELS ? p : { error: p.error })));
-        const first = list.find((p) => p.field && p.field in LABELS);
+        const here = (f?: string) => !!f && f in LABELS && shows(f as Field);
+        setProblems(list.map((p) => (here(p.field) ? p : { error: p.error })));
+        const first = list.find((p) => here(p.field));
         if (first) inputs.current[first.field as Field]?.focus();
       })
       .finally(() => setSending(false));
@@ -250,6 +258,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
   }, [values.artist, values.title, job]);
   const working = !!job && (job.state === 'queued' || job.state === 'running');
   // Measured, but kept out of the song: it keeps what it had (server: keepsOld).
+  /** The site that keeps a song in the list from being lined up again: its sheet or tab is there. */
+  const shut = known?.views.map((v) => siteOf(v.href)).find((s) => s && refused.includes(s)) ?? null;
+  const needsLink = refused.includes('ug') && refused.includes('songsterr') && !known && !job;
   const kept = (job?.notes ?? []).find((n) => /the song keeps/.test(n)) ?? null;
   // After a finished request, "try with these" waits for something to try.
   const anything = !!(values.chordsUrl.trim() || values.tabUrl.trim() || values.audioUrl.trim() || upload?.token);
@@ -283,7 +294,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <input
             ref={(el) => (inputs.current[f] = el)}
             value={isAudio && dragging ? '' : values[f]}
-            placeholder={isAudio && dragging ? 'drop it here' : PLACEHOLDERS[f]}
+            placeholder={isAudio && dragging ? 'drop it here' : placeholder(f)}
             onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
             disabled={!!job && (f === 'artist' || f === 'title')}
             spellCheck={false}
@@ -303,6 +314,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
               </button>
               <span className="by-key">, or drop one here</span> · 20 s – 20 min, up to 60 MB
             </span>
+          ) : f === 'tabUrl' && needsLink ? (
+            <span className="req-help req-why">Ultimate Guitar and Songsterr don’t let Fretboard read their tabs, so a new song needs a flat.io one</span>
           ) : '')}
         </span>
       </label>
@@ -399,11 +412,11 @@ export default function RequestPage({ params }: { params: Record<string, string>
           />
           {!job && field('artist')}
           {!job && field('title')}
-          {field('chordsUrl')}
+          {shows('chordsUrl') && field('chordsUrl')}
           {field('tabUrl')}
           {field('audioUrl')}
           <div className="req-actions">
-            <button className="text-btn req-go" type="submit" disabled={sending || working || !values.artist.trim() || !values.title.trim() || (!!job && !failed && !anything)}>
+            <button className="text-btn req-go" type="submit" disabled={sending || working || !values.artist.trim() || !values.title.trim() || (needsLink && !values.tabUrl.trim()) || (!!job && !failed && !anything)}>
               {failed ? 'try again' : job ? 'try with these' : 'request'}
             </button>
             {job?.state === 'done' && needs.has('audio') && (
@@ -417,7 +430,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
           </div>
           {known && !existing && (
             <p className="req-note req-known">
-              {knownLine(known.note)}
+              {shut ? `already in your songs · ${refusedWords(shut)} So it can’t be lined up again` : knownLine(known.note)}
             </p>
           )}
           {existing && (

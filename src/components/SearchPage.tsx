@@ -1,12 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { searchTabs, songsterrHits, type SearchHit } from '../lib/api';
 import { relatedSongsterr, type SongsterrHit } from '../lib/related';
 import { songViews } from '../lib/songViews';
-import { hrefFor, splitQuery } from '../lib/routes';
-import { lastCatalog, loadCatalog, loose, type CatalogEntry } from '../lib/songs';
+import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
+import { filterSongs, loose } from '../lib/songs';
+import { ownRows, withOwn } from '../lib/recent';
+import { useOwn } from '../lib/ownTabs';
+import { pasteTab } from '../lib/pasted';
+import { useRefused } from '../lib/session';
+import { viewWord } from '../lib/songViews';
 import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
 import { ViewLinks } from './SongHeader';
+import { useSongs } from './useSongs';
 
 export function compact(n: number) {
   return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
@@ -71,7 +77,7 @@ function useSearch(q: string): { found: Found; error: string | null; again: () =
         })
         // Ultimate Guitar answers 404 when a search finds nothing: that's "nothing found", not an error.
         .catch((e) => {
-          const nothing = /404/.test(e.message);
+          const nothing = /^nothing is there/.test(e.message);
           if (nothing) add({ pages: [[]], more: false });
           settle(nothing ? null : e.message);
         });
@@ -86,16 +92,102 @@ function useSearch(q: string): { found: Found; error: string | null; again: () =
   return { found, error, again, asking };
 }
 
+/** Search results, from as far as this site may look. */
 export default function SearchPage({ q }: { q: string }) {
+  return useRefused().includes('ug') ? <SearchHere q={q} /> : <SearchWeb q={q} />;
+}
+
+/**
+ * Ultimate Guitar can't be searched from here: what matches among the catalog's songs and the visitor's own,
+ * then where to look for the rest, and how to bring it here.
+ */
+function SearchHere({ q }: { q: string }) {
+  const refused = useRefused();
+  const songs = useSongs();
+  const all = useOwn();
+  const [typed, setTyped] = useState(q);
+  const found = useMemo(() => {
+    const list = withOwn(songs ?? [], all, refused);
+    return filterSongs([...ownRows(all, list), ...list], q);
+  }, [songs, all, refused, q]);
+  const named = splitQuery(q);
+  const known = { ...(named.artist ? { artist: named.artist } : {}), title: named.title };
+  const words = encodeURIComponent(q.trim());
+  const go = (e: FormEvent) => {
+    e.preventDefault();
+    const to = destinationFor(typed);
+    if (to) location.hash = to;
+  };
+  return (
+    <div className="page results">
+      <form className="results-field" onSubmit={go} role="search">
+        <input
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          onPaste={(e) => {
+            if (pasteTab(e)) location.hash = hrefFor.add();
+          }}
+          aria-label="Search a song, or paste a flat.io link"
+          placeholder="a song, or a flat.io link"
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+      </form>
+      {!songs && <p className="note pulse">searching…</p>}
+      {songs && !found.length && <p className="note">nothing in your songs matches “{q}”</p>}
+      {found.length > 0 && (
+        <section className="list">
+          {found.map((s) => (
+            <div key={s.id} className="row">
+              <a className="row-main" href={s.views[0]?.href ?? '#/'}>
+                <span className="row-title">{s.title}</span>
+                <span className="row-sub">{s.artist}</span>
+              </a>
+              <span className="row-views">
+                {s.views.map((v) => (
+                  <a key={v.label + v.href} href={v.href}>
+                    {viewWord(v)}
+                  </a>
+                ))}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+      {songs && (
+        <section className="elsewhere">
+          <p className="note">{refused.includes('songsterr') ? 'Fretboard can’t search Ultimate Guitar or Songsterr.' : 'Fretboard can’t search Ultimate Guitar.'}</p>
+          <p className="links">
+            <a className="link" href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${words}`} target="_blank" rel="noreferrer">
+              look on Ultimate Guitar ↗
+            </a>
+            <a className="link" href={`https://www.songsterr.com/?pattern=${words}`} target="_blank" rel="noreferrer">
+              look on Songsterr ↗
+            </a>
+          </p>
+          <p className="links">
+            <a className="link" href={hrefFor.add(known)}>
+              add your own
+            </a>
+            <a className="link" href={hrefFor.request(known)}>
+              request this song
+            </a>
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function SearchWeb({ q }: { q: string }) {
   const { found, error, again, asking } = useSearch(q);
   const ss = found.songsterr ?? [];
   const groups = useMemo(() => groupPages(found.pages), [found.pages]);
   // Results already in the catalog say so, and open its checked views. The rows wait for it: a row that
   // learned it a moment later would grow a line, and move the ones below from under a finger.
-  const [songs, setSongs] = useState<CatalogEntry[] | null>(() => lastCatalog()?.songs ?? null);
-  useEffect(() => {
-    loadCatalog().then((c) => setSongs(c.songs), () => setSongs((s) => s ?? []));
-  }, []);
+  const songs = useSongs();
   const ready = found.pages.length > 0 && songs !== null;
   const inCatalog = (artist: string, song: string) => songs?.find((s) => loose(s.artist) === loose(artist) && loose(s.title) === loose(song)) ?? null;
   const named = splitQuery(q);

@@ -13,7 +13,9 @@ import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek'
 import { chordPlayFrom, END_SLACK, handChords, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
+import { ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
+import { useRefused } from '../lib/session';
 import { audioUrl, downbeatPhase, indexAt, pulseAt, strumSlot, type ChordSync } from '../lib/track';
 import { tuningSaid } from '../lib/tunings';
 import { shapeNotes, voicingsFor, type Shape } from '../lib/voicings';
@@ -25,7 +27,7 @@ import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync } from './recording';
-import { anotherSheetHref, DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile } from './SongState';
+import { anotherSheetHref, DROP_WORDS, RecordingLine, StatusNote, SynthNote, useDropFile, YoursLink } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
 import { kindInUrl } from '../lib/ugUrl';
 import { tempoHint, type Related } from '../lib/related';
@@ -135,7 +137,7 @@ export default function SongPage({ source }: { source: Source }) {
  * own versions only until that answers, or when it couldn't), and the Songsterr transcription.
  * This page's kind points here.
  */
-function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Related | null): ViewSet {
+function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Related | null, own: { label: string; href: string }[], label: string): ViewSet {
   const ug = new Map((rel?.views ?? []).map((v) => [v.label as string, v.url]));
   if (song.source.kind === 'ug' && !rel?.views.length) {
     const byKind = new Map<string, typeof song.source.versions>();
@@ -147,7 +149,8 @@ function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Rel
     entry,
     ug: [...ug].map(([label, url]) => ({ label, url })),
     songsterr: rel?.songsterr ?? null,
-    current: { href, label: viewLabel(song.type) },
+    own,
+    current: { href, label },
   });
 }
 
@@ -171,7 +174,11 @@ export function useLayout(): [Layout, (l: Layout) => void] {
   ];
 }
 
-function SongView({ song, href }: { song: Song; href: string }) {
+/**
+ * A chord sheet or a text tab. `mine`: the visitor's own (its words go nowhere: nothing is asked of a server
+ * by its name); `label`: what it stands for among the song's views, when that isn't its kind.
+ */
+export function SongView({ song, href, mine, label }: { song: Song; href: string; mine?: Own; label?: string }) {
   const [prefs, setPrefs] = useState<Prefs>(() => songPrefs(song.id, DEFAULT_PREFS));
   const set = useCallback(<K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v })), []);
   useEffect(() => saveSongPrefs(song.id, prefs), [song.id, prefs]);
@@ -243,13 +250,22 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
   /* ---------- the real recording, lined up with the chords ---------- */
   // Only the catalog's checked sheet follows the recording, with the alignment its build measured.
-  const synced = useSongSync<ChordSync>(song.source.kind === 'ug' ? { kind: 'ug', url: song.source.url } : { kind: 'other' }, 'chords', song.artist, song.title, undefined, !isTabSong && sequence.length > 0 && song.source.kind === 'ug');
+  // The visitor's own plays beside the recording of the song it was added to, and is read along by hand.
+  const synced = useSongSync<ChordSync>(
+    mine ? { kind: 'own', song: mine.song } : song.source.kind === 'ug' ? { kind: 'ug', url: song.source.url } : { kind: 'other' },
+    mine?.view ?? 'chords',
+    song.artist,
+    song.title,
+    undefined,
+    mine ? mine.song !== null : !isTabSong && sequence.length > 0 && song.source.kind === 'ug',
+  );
   const shownState = synced.shown;
   // An audio file dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes).
   const dragging = useDropFile(!!synced.entry, synced.addRecording);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
-  const views = useMemo(() => viewsFor(song, href, synced.entry, rel), [song, href, synced.entry, rel]);
+  const [kept, refused] = [useOwn(), useRefused()];
+  const views = useMemo(() => viewsFor(song, href, synced.entry, rel, ownViews(kept, synced.entry, refused), label ?? viewLabel(song.type)), [song, href, synced.entry, rel, kept, refused, label]);
   // A catalog song keeps its name there, on every view (a film song's sheet names "Misc Soundtrack").
   const title = synced.entry?.title ?? song.title;
   const artist = synced.entry?.artist ?? song.artist;
@@ -278,6 +294,8 @@ function SongView({ song, href }: { song: Song; href: string }) {
   });
   /** The recording plays but nothing follows it (not lined up): the sheet is read by hand. */
   const free = useRec && !sync;
+  /** A text tab with a recording beside it: Play plays the recording, and each tab has its own play. */
+  const tabFree = isTabSong && free;
   const phase = useMemo(() => (sync ? downbeatPhase(sync.beats, sync.changes, song.beatsPerBar) : 0), [sync, song.beatsPerBar]);
 
   /* ---------- what is playing now (from the recording or the synth) ---------- */
@@ -512,7 +530,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
     stepAt.current = null;
     // Whatever sounds, this stops it: a tab inside the sheet, the synth, the recording.
     if (playingTab !== null) return setPlayingTab(null);
-    if (isTabSong) return setPlayingTab(0);
+    if (isTabSong && !useRec && !recordLoading) return setPlayingTab(0);
     if (synthPlaying) return stopSynth();
     if (recordLoading) {
       if (rec.playing) return rec.pause();
@@ -900,9 +918,9 @@ function SongView({ song, href }: { song: Song; href: string }) {
     strings !== 'E A D G B E' && `tuning ${song.tuningName}`,
   ].filter(Boolean);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
-  const statusShown = isTabSong || synthNote ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
+  const statusShown = (isTabSong && !tabFree) || synthNote ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
   // A phone, and nothing follows the recording: its player says so, where Play is pressed.
-  const byHand = !!compact && free && !isTabSong;
+  const byHand = !!compact && free;
   const says = pendingPlay ? 'finding the recording…' : rec.says;
   const phoneStatus = !byHand && statusShown?.status && <StatusNote key="status" shown={statusShown} first brief />;
   const looking = synced.state.kind === 'loading';
@@ -974,19 +992,19 @@ function SongView({ song, href }: { song: Song; href: string }) {
     return [c && sectionOf.get(c.id), c && display(c.chord)];
   };
   const timeline: Timeline | undefined =
-    isTabSong || !sequence.length
-      ? undefined
-      : free
-        ? {
-            // The record on its own: the line is its time; the sheet's cursor is moved by hand.
-            duration: rec.duration,
-            ready: rec.duration > 0,
-            at: () => (rec.duration ? rec.now() / rec.duration : 0),
-            seek: (f, scrubbing) => rec.seek(f * rec.duration, !!scrubbing),
-            settle: () => rec.commitSeek(),
-            describe: (f) => clock(f * rec.duration),
-            marks: [],
-          }
+    free
+      ? {
+          // The record on its own: the line is its time; the sheet's cursor is moved by hand.
+          duration: rec.duration,
+          ready: rec.duration > 0,
+          at: () => (rec.duration ? rec.now() / rec.duration : 0),
+          seek: (f, scrubbing) => rec.seek(f * rec.duration, !!scrubbing),
+          settle: () => rec.commitSeek(),
+          describe: (f) => clock(f * rec.duration),
+          marks: [],
+        }
+      : isTabSong || !sequence.length
+        ? undefined
         : useRec && sync
         ? {
             duration: rec.duration,
@@ -1023,7 +1041,38 @@ function SongView({ song, href }: { song: Song; href: string }) {
   // What the recording sounds in: the sheet's key with its capo, moved to the recording when it sits elsewhere.
   const originalKey = song.key ? keyName(transposeKey(song.key, song.capo + baseShift)) : null;
   const toggle = rails !== 'none' ? <RailToggle open={setupOpen} onToggle={toggleSetup} /> : undefined;
-  const setup = useMemo(() => isTabSong ? null : (
+  const links = (
+    <div className="setup-links">
+      {song.source.kind === 'ug' && (
+        <Hint text="This chord sheet on Ultimate Guitar, where it was transcribed." side="right">
+          <a className="link" href={song.source.url} target="_blank" rel="noreferrer">
+            tab source ↗
+          </a>
+        </Hint>
+      )}
+      {mine && <YoursLink id={mine.id} />}
+      <RecordingLine
+        track={synced.track}
+        shown={shownState}
+        artist={artist}
+        title={title}
+        view="chords"
+        links={recordLinks}
+        onLineUp={synced.lineUp}
+      />
+    </div>
+  );
+  // A text tab has nothing to set; the visitor's own has the recording's parts, when it has a recording, and its links.
+  const setup = useMemo(() => isTabSong ? mine ? (
+    <div className="setup">
+      {recRows && (
+        <Group label="sound" aside={useRec && <MixLink stems={rec.stems} />}>
+          <Mixer stems={rec.stems} waiting={!useRec} />
+        </Group>
+      )}
+      {links}
+    </div>
+  ) : null : (
     <div className="setup">
       <Group label="song" aside={toggle}>
         <Row
@@ -1136,28 +1185,11 @@ function SongView({ song, href }: { song: Song; href: string }) {
         )}
       </Group>
 
-      <div className="setup-links">
-        {song.source.kind === 'ug' && (
-          <Hint text="This chord sheet on Ultimate Guitar, where it was transcribed." side="right">
-            <a className="link" href={song.source.url} target="_blank" rel="noreferrer">
-              tab source ↗
-            </a>
-          </Hint>
-        )}
-        <RecordingLine
-          track={synced.track}
-          shown={shownState}
-          artist={artist}
-          title={title}
-          view="chords"
-          links={recordLinks}
-          onLineUp={synced.lineUp}
-        />
-      </div>
+      {links}
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, synthPlaying, beatsPerChord, rails, setupOpen, rec.stems, swipe],
+    [isTabSong, mine, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, synthPlaying, beatsPerChord, rails, setupOpen, rec.stems, swipe],
   );
 
   const adjustRef = useRef<HTMLButtonElement>(null);
@@ -1228,11 +1260,13 @@ function SongView({ song, href }: { song: Song; href: string }) {
 
         {!wide && !compact && setup && (
           <div className="config" role="toolbar" aria-label="Song settings" {...railKeys}>
-            <span className="summary">
-              key <b>{keyLabel}</b>
-              {soundingKey && !song.keyFromSource && ' (est.)'} · capo <b>{capo || 'none'}</b>
-              {prefs.simplify && ' · simplified'}
-            </span>
+            {!isTabSong && (
+              <span className="summary">
+                key <b>{keyLabel}</b>
+                {soundingKey && !song.keyFromSource && ' (est.)'} · capo <b>{capo || 'none'}</b>
+                {prefs.simplify && ' · simplified'}
+              </span>
+            )}
             {adjust}
           </div>
         )}
@@ -1362,7 +1396,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
         section={isTabSong || byHand || counting || (intro && playing) ? null : activeSeq ? sectionOf.get(activeSeq.id) : null}
         keys={
           isTabSong
-            ? 'Space plays or pauses the tab.'
+            ? `Space plays or pauses ${tabFree ? 'the recording' : 'the tab'}.`
             : `Space plays or pauses. ← → move a chord. Esc goes back to the start. Click or drag the line above to move through the song, or click the words or a heading to go there.${swipe !== 'off' ? ` Swipe sideways over the song or here to move ${swipe === 'notes' ? 'a chord at a time' : 'through it in seconds'}.` : ''}${mixing ? MIX_KEYS : ''} ? lists every key.`
         }
       >
@@ -1376,7 +1410,7 @@ function SongView({ song, href }: { song: Song; href: string }) {
             </span>
           )
         ) : isTabSong ? (
-          <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : compact ? 'plays the tab' : 'plays the tab with a cursor'}</span>
+          <span className="now-hint">{playingTab !== null ? `tab ${playingTab + 1} of ${tabCount}` : tabFree ? 'scroll along by hand' : compact ? 'plays the tab' : 'plays the tab with a cursor'}</span>
         ) : (
           <span className="now">
             {/* Nothing sounds yet (the intro plays): the chord to have ready, dim. */}
