@@ -119,6 +119,7 @@ def classes_of_ear(x):
 def join(d, w):
     """The ears' answers, frame by frame, weighed and added. `w`: {name of an ear: weight}; ears a song lacks are left out."""
     total, sum_ = None, 0.0
+    frames = next(len(v) for k, v in d.items() if k.split('_')[0] in ('btc', 'two', 'lvc', 'chroma'))
     for name, x in w.items():
         if not x:
             continue
@@ -127,7 +128,7 @@ def join(d, w):
         if kind == 'line':
             if 'line' not in d:
                 continue
-            e = classes_of_line(d['line'], len(d['bass_w']))
+            e = classes_of_line(d['line'], frames)
         elif kind == 'bass':
             e = classes_of_bass(d['bass'].astype(float), d['bassloud']) if 'bass' in d else 0.5 * classes_of_bass(d['bass_w'].astype(float))
         elif kind == 'ear':
