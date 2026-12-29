@@ -40,6 +40,8 @@ export interface ViewsInput {
   songsterr: SongsterrView | null;
   /** The visitor's own tabs of the song that have no other address (src/lib/ownTabs.ts ownViews). */
   own?: { label: string; href: string }[];
+  /** Its chords are by ear (src/lib/ear.ts), not its sheet's. */
+  byEar?: boolean;
   /** The page this set is shown on: the link of its kind points here (and is lit), and shows even when it'd be folded. */
   current?: { href: string; label: string } | null;
 }
@@ -78,7 +80,7 @@ export function songViews(o: ViewsInput): ViewSet {
   const more: ViewLink[] = [];
 
   const chords = entry.get('chords')?.href ?? (ug.has('chords') ? hrefFor.ug(ug.get('chords')!) : null);
-  if (chords) main.push({ label: 'chords', href: chords, hint: entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
+  if (chords) main.push({ label: 'chords', href: chords, hint: o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
   // A catalog song's own "tab" is the UG text tab only when it isn't a transcription.
   const tab = entry.get('tab')?.href ?? (ug.has('tab') ? hrefFor.ug(ug.get('tab')!) : null);
   if (tab) main.push({ label: 'tab', href: tab, hint: UG_HINT.tab });

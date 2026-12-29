@@ -38,7 +38,7 @@ import {
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, tempoPoints, type NoteSync, type Track } from '../lib/track';
-import { loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type Shown, type SongDetail } from '../lib/songs';
+import { earPage, loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type Shown, type SongDetail } from '../lib/songs';
 import { apiFetch, noteRefused, useRefused } from '../lib/session';
 import { RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
 import { ownViews, useOwn, type Own } from '../lib/ownTabs';
@@ -48,7 +48,8 @@ import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, use
 import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSongSync } from './recording';
-import { fetchLyrics, type SyncedLyricsResponse } from '../lib/api';
+import type { SyncedLyricsResponse } from '../lib/api';
+import { lrcKeyOf, lrcKnown, songWords } from '../lib/words';
 import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
 import { VisitMap } from '../lib/visit';
@@ -212,8 +213,6 @@ interface LinedUp {
  * as it was then, or on the bar times of the part before (parts share their bars), so the place is never lost.
  */
 const linedUp = new Map<string, LinedUp>();
-/** A recording's synced words, kept for the visit: another part of the song has them from the start. */
-const lrcKnown = new Map<string, SyncedLyricsResponse | null>();
 
 export function ScoreView({
   score,
@@ -365,7 +364,7 @@ export function ScoreView({
 
   // Live synced lyrics from LRCLIB (reconciled with the chord sheet + recording duration so lyrics
   // lock to actual vocals and still appear on Songsterr tabs with no linked chord sheet).
-  const lrcKey = track && `${track.id}|${artist}|${title}`;
+  const lrcKey = track && lrcKeyOf(track, artist, title);
   const [lrc, setLrc] = useState<SyncedLyricsResponse | null>(() => (lrcKey && lrcKnown.get(lrcKey)) || null);
   const [lrcAsked, setLrcAsked] = useState(() => !!lrcKey && lrcKnown.has(lrcKey));
   useEffect(() => {
@@ -379,12 +378,8 @@ export function ScoreView({
       return;
     }
     const ctl = new AbortController();
-    fetchLyrics(artist, title, track.duration, ctl.signal)
-      .then((res) => {
-        const words = res.source === 'lrclib' && res.lines.length >= 2 ? res : null;
-        lrcKnown.set(lrcKey!, words);
-        if (!ctl.signal.aborted) setLrc(words);
-      })
+    songWords(track, artist, title, ctl.signal)
+      .then((words) => !ctl.signal.aborted && setLrc(words))
       .catch(() => !ctl.signal.aborted && setLrc(null))
       .finally(() => !ctl.signal.aborted && setLrcAsked(true));
     return () => ctl.abort();
@@ -1089,7 +1084,7 @@ export function ScoreView({
   const ssId = route.name === 'songsterr' ? route.id : null;
   const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
   const views = useMemo(
-    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
+    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), byEar: !!earPage(entry, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
     [title, entry, rel, href, otherOne, kept, off],
   );
   viewHrefs.current = [href, ...[...views.main, ...views.more, ...(entry?.views ?? []), ...(entry?.alsoTabs ?? [])].map((v) => v.href), ...(mine ? [hrefFor.own(mine.id)] : [])];

@@ -91,11 +91,13 @@ export const lyricTime = (t: number, leadUntil: number | null) => (leadUntil !==
 
 /**
  * What the hand has ready: the chord at `idx` (sounding, or the first to come: an intro, a lead-in) and the
- * next one it moves to. A chord that is only struck again is the same shape, so it is passed over.
+ * next one it moves to. A chord that is only struck again is the same shape, so it is passed over; and where
+ * none is told (null), the next one that is.
  */
-export function handChords(names: string[], idx: number): { ready: string | null; soon: string | null } {
-  const ready = names[idx] ?? null;
-  return { ready, soon: ready === null ? null : (names.slice(idx + 1).find((n) => n !== ready) ?? null) };
+export function handChords(names: (string | null)[], idx: number): { ready: string | null; soon: string | null } {
+  const left = idx < 0 ? [] : names.slice(idx).filter((n) => n !== null);
+  const ready = left[0] ?? null;
+  return { ready, soon: left.find((n) => n !== ready) ?? null };
 }
 
 /**

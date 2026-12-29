@@ -1,7 +1,7 @@
 /**
  * The pages that show a tab the visitor added (src/lib/ownTabs.ts): its own address, and the address of a
- * song's view whose site doesn't let itself be read, where the visitor's tab stands in for it. Either
- * way it is the same chords page or tab page as any other (SongPage, ScorePage).
+ * song's view whose site doesn't let itself be read, where the visitor's tab stands in for it, or else the
+ * song's chords by ear (EarPage). Either way it is the same chords page or tab page as any other (SongPage, ScorePage).
  */
 import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { openOwn, type Opened } from '../lib/ownFile';
@@ -9,10 +9,11 @@ import { own, ownAt, ownWord, useOwn, type Own } from '../lib/ownTabs';
 import { nameOf } from '../lib/recent';
 import { hrefFor, samePage, siteOf, type Route } from '../lib/routes';
 import { useRefused } from '../lib/session';
-import { matchPage, type CatalogEntry } from '../lib/songs';
+import { earPage, matchPage, type CatalogEntry } from '../lib/songs';
 import { viewWord } from '../lib/songViews';
 import { viewLabel } from '../lib/ugSearch';
 import { kindInUrl } from '../lib/ugUrl';
+import EarPage from './EarPage';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
 import { Closed, nameOfPage } from './Missing';
 import { ScoreView } from './ScorePage';
@@ -112,5 +113,8 @@ export function ClosedPage({ route }: { route: Extract<Route, { name: 'ug' | 'so
   const closed = (broken?: { why: string; id: string }) => <Closed key={href} site={route.name} href={href} label={label} entry={entry} named={named} broken={broken} />;
   // One that can't be opened doesn't take the song's page with it: the recording and the ways on stay.
   if (mine) return <Show key={mine.id} mine={mine} href={href} entry={entry} label={theirs ? viewWord(theirs) : label} instead={(why) => closed({ why, id: mine.id })} />;
+  // Its own chords by ear, where it has them.
+  const ear = entry && earPage(entry, refused);
+  if (ear && samePage(ear, href)) return <EarPage key={entry.id} entry={entry} href={href} instead={closed} />;
   return closed();
 }

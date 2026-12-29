@@ -8,7 +8,7 @@ import { asksForChange, requestKey, siteTrouble, validateRequest, type Pinned } 
 import { trackIdFor } from '../server/trackId';
 import { uploadsOn, type Env } from './env';
 import { refuseType } from './guard';
-import { ApiError, error, json, jsonText, randomHex, readJson, withFields } from './http';
+import { ApiError, error, json, jsonText, randomHex, readJson, withFields, withText } from './http';
 import { catalogJobs, checksOf, jobRow, jobView, pendingRequest, queueJob, SONGS_ACTIVE, toJob, type JobRow } from './jobs';
 import { isAdmin, type Who } from './session';
 
@@ -27,7 +27,9 @@ const ACTIVE_COLS = 'id, kind, target, state, sid, uid, request, request_key, vi
 /** GET /api/songs */
 export async function catalogRoute(env: Env, who: Who): Promise<Response> {
   const [songs, requests, active] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title FROM songs`),
+    env.DB.prepare(
+      `SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title, EXISTS (SELECT 1 FROM plays WHERE song_id = songs.id AND key = 'ear') AS ear FROM songs`,
+    ),
     // Only what the catalog can show: requests still queued or running, and this session's failed
     // ones that are their song's latest (not every request of the last 14 days).
     env.DB.prepare(
@@ -40,12 +42,12 @@ export async function catalogRoute(env: Env, who: Who): Promise<Response> {
     ).bind(who.sid),
     env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE} ORDER BY created_at, id`),
   ]);
-  const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null }[];
+  const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null; ear: number }[];
   const activeRows = active.results as JobRow[];
   // The local order: by artist, then title.
   rows.sort((a, b) => String(a.artist ?? '').localeCompare(String(b.artist ?? '')) || String(a.title ?? '').localeCompare(String(b.title ?? '')));
   const ids = new Set(rows.map((r) => r.id));
-  const list = rows.map((r) => withFields(r.entry, { job: pendingRequest(activeRows, r.id)?.id ?? null }));
+  const list = rows.map((r) => withFields(r.entry, { job: pendingRequest(activeRows, r.id)?.id ?? null, ...(r.ear ? { ear: true } : {}) }));
   const jobs = catalogJobs(requests.results as JobRow[], activeRows, ids, who.sid);
   return jsonText(`{"songs":[${list.join(',')}],"jobs":${JSON.stringify(jobs)}}`);
 }
@@ -102,7 +104,8 @@ export async function playRoute(env: Env, id: string, u: URL): Promise<Response>
   const alt = k.key.startsWith('tab@');
   const [song, play, track] = await env.DB.batch([
     env.DB.prepare(`SELECT json_extract(detail, '$.chosen.tab.partIndex') AS pinned, json_type(detail, '$.chosen.tab') = 'object' AS hasTab FROM songs WHERE id = ?`).bind(id),
-    env.DB.prepare('SELECT key, body FROM plays WHERE song_id = ?1 AND key IN (?2, ?3)').bind(id, k.key, k.part === null ? k.key : 'tab'),
+    // (With the chords, the song's chords by ear, if it has them.)
+    env.DB.prepare('SELECT key, body FROM plays WHERE song_id = ?1 AND key IN (?2, ?3)').bind(id, k.key, k.key === 'chords' ? 'ear' : k.part === null ? k.key : 'tab'),
     env.DB.prepare('SELECT t.info, t.audio_key, t.multi_key FROM tracks t JOIN songs s ON s.track_id = t.id WHERE s.id = ?').bind(id),
   ]);
   const s = song.results[0] as { pinned: number | null; hasTab: number | null } | undefined;
@@ -117,7 +120,11 @@ export async function playRoute(env: Env, id: string, u: URL): Promise<Response>
     return error(404, `this song has no ${k.key === 'chords' ? 'chord sheet' : 'tab'}`);
   }
   const t = track.results[0] as TrackRow | undefined;
-  return jsonText(t ? withFields(body, { track: trackOverlay(env, t) }) : body);
+  if (!t) return jsonText(body);
+  const text = withFields(body, { track: trackOverlay(env, t) });
+  const ear = k.key === 'chords' ? plays.find((p) => p.key === 'ear')?.body : undefined;
+  // Only beside the recording they were heard on (src/lib/ear.ts: they name it).
+  return jsonText(ear && ear.includes(`"audio":${JSON.stringify(t.audio_key)}`) ? withText(text, 'ear', ear) : text);
 }
 
 /**

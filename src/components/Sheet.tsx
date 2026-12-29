@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { governing, type Spot } from '../lib/lyricSeek';
-import { layoutPair, type ChordAt, type Line, type Section } from '../lib/sheet';
+import { layoutPair, REST, type ChordAt, type Line, type Section } from '../lib/sheet';
 import type { Shape } from '../lib/voicings';
 import ChordDiagram from './ChordDiagram';
 import TabView from './TabView';
@@ -61,12 +61,13 @@ function Sheet(props: Props) {
     return (
       <button
         type="button"
-        className={`ch ${extra} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
+        className={`ch ${extra} ${c.chord === REST ? 'rest' : ''} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
+        aria-label={c.chord === REST ? 'no chord' : undefined}
         data-chord-id={c.id}
         tabIndex={stop ? 0 : -1}
         onClick={() => onChord(c, name)}
         // A mouse resting on it, not a finger: a tap goes to the chord, and nothing would take the card away again.
-        onPointerEnter={(e) => e.pointerType !== 'touch' && setHover({ name, at: e.currentTarget.getBoundingClientRect() })}
+        onPointerEnter={(e) => e.pointerType !== 'touch' && c.chord !== REST && setHover({ name, at: e.currentTarget.getBoundingClientRect() })}
         onPointerLeave={() => setHover(null)}
       >
         {name}
@@ -106,6 +107,23 @@ function Sheet(props: Props) {
                   onToggle={(on) => props.onTabPlay(on ? idx : null)}
                   onEnd={() => props.onTabEnd(idx)}
                 />
+              );
+            }
+            if (l.kind === 'chords' && l.bars) {
+              // In bars, four to a line (two where a phone hasn't the room for four with changes inside them).
+              const ends = [...l.bars.slice(1), l.chords.length];
+              const full = l.bars.some((from, b) => ends[b] - from > 1);
+              return (
+                <div key={li} className={`line bars ${full ? 'full' : ''}`}>
+                  {l.bars.map((from, b) => (
+                    <span key={from} className="bar">
+                      {l.chords.slice(from, ends[b]).map((c) => (
+                        <Fragment key={c.id}>{chordBtn(c, 'solo')}</Fragment>
+                      ))}
+                    </span>
+                  ))}
+                  {l.repeat > 1 && <span className="repeat">×{l.repeat}</span>}
+                </div>
               );
             }
             if (l.kind === 'chords') {

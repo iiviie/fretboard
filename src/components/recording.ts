@@ -48,7 +48,7 @@ import { onPartsVerdict, partsVerdict, probeParts } from '../lib/partsProbe';
 import { RecPlayer } from '../lib/recPlayer';
 import { knownFit, listenFor, type OwnSheet } from '../lib/ownFit';
 import { nameGains, STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
-import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
+import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState, type Play } from '../lib/songs';
 import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
 import { VisitMap } from '../lib/visit';
 
@@ -64,12 +64,19 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
  *   s.state / s.shown                the page state and what it may claim (shownFor)
  *   s.entry / s.pinned               the catalog song, and whether this is its checked view
  *   (…, sheet)                       a visitor's own chord sheet: it follows when it goes with the recording
+ *   (…, ear)                         chords by ear (src/lib/ear.ts): what the song plays, with their times
  *   s.lineUp(links, refresh?)        request it (the exact sheet / tab looked at); progress in s.shown
  */
+/** A page of chords by ear: what the song plays, with the times of these chords in it, and how to look it up again. */
+export interface EarView {
+  play: Play;
+  again: () => void;
+}
+
 /** What a check of an unchecked part or sheet found, this session, by page. */
 const checkedNote = new Map<string, string>();
 
-export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true, sheet?: OwnSheet) {
+export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true, sheet?: OwnSheet, ear?: EarView) {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const [match, setMatch] = useState<{ entry: CatalogEntry; pinned: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -150,7 +157,9 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         const base: PageState = { kind: 'unchecked', entry: m.entry, track: p?.track ?? null, play: p, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) ?? check?.note };
         return job ? follow(job, (j) => ({ ...base, request: j })) : setState(base);
       }
-      const play = await playFor(m.entry.id, view, part, ctl.signal, tabKeyOf(source));
+      // Chords by ear came with what the song plays. Looked up again (a request ended), it may be another recording: the page is made anew.
+      if (source.kind === 'ear' && nonce) return void ear?.again();
+      const play = source.kind === 'ear' && ear ? ear.play : await playFor(m.entry.id, view, part, ctl.signal, tabKeyOf(source));
       if (!alive()) return;
       if (play.preparing) return follow(play.preparing, (j) => ({ kind: 'checked', play: { ...play, preparing: j } }));
       // A request for this song: the page goes on following what was checked; the request is a quiet word.

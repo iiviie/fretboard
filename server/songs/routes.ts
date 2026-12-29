@@ -9,6 +9,7 @@ import { detailOf, entryOf, isStaleUpgradeDiff, readCatalog, readSong, usable, v
 import { UPLOADS } from './common';
 import { jobsDir, JobStore, latestBySong, newJob, pendingFor, position, pump, QUEUE_CAP, spawnWorker, supervises, sweepOld, sweepScratch, waiting, type Job } from './jobs';
 import { join } from 'node:path';
+import { earHere } from './ear';
 import { promoting } from './promote';
 import { removeSong } from './remove';
 import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
@@ -70,7 +71,7 @@ function catalog() {
     .filter((j) => j.state === 'queued' || j.state === 'running' || (j.state === 'failed' && !ids.has(j.songId)))
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((j) => jobView(j, all));
-  return { songs: songs.map((s) => ({ ...entryOf(s.recipe, s.report), job: pendingFor(all, s.recipe.canonical.id)?.id ?? null })), jobs };
+  return { songs: songs.map((s) => ({ ...entryOf(s.recipe, s.report), job: pendingFor(all, s.recipe.canonical.id)?.id ?? null, ...(earHere(s.recipe) ? { ear: true } : {}) })), jobs };
 }
 
 /* ---------------- what a page plays ---------------- */
@@ -380,7 +381,8 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const partQ = u.searchParams.get('part');
       const pv = partCheck(shown, view, partQ);
       if (!pv.ok) return send(res, pv.status, { error: pv.error }), true;
-      return send(res, 200, await playHere(song, view, pv.part, realDeps, tabQ)), true;
+      const ear = view === 'chords' ? earHere(song.recipe) : null;
+      return send(res, 200, { ...(await playHere(song, view, pv.part, realDeps, tabQ)), ...(ear ? { ear } : {}) }), true;
     }
     return send(res, 404, { error: 'Not found' }), true;
   } catch (e) {

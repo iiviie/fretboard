@@ -1185,6 +1185,45 @@ kbd {
   color: var(--sub);
 }
 
+/* Chords by ear, where no words go with them: a thin line before each bar, four bars to a line. */
+.line.bars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35em 0;
+  max-width: 34em;
+  margin-bottom: 0.75em;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1em;
+  min-width: 0;
+  padding: 0 0.4em 0 0.6em;
+  border-left: 1px solid var(--line-strong);
+}
+
+/* ("×3" stands after the last bar's chords, inside it, so the bars keep their width.) */
+.line.bars .repeat {
+  position: absolute;
+  right: 0;
+  bottom: 0.2em;
+  font: calc(13px * var(--fs)) var(--mono);
+  color: var(--sub);
+}
+
+/* Where no chord is told. */
+.ch.rest:not(.active) {
+  color: var(--sub);
+}
+
+@media (max-width: 600px) {
+  .line.bars.full {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .hover-card {
   position: fixed;
   z-index: 30;
