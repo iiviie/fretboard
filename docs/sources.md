@@ -41,11 +41,28 @@ Fretboard's server or anywhere else, so it isn't on the visitor's other devices 
 | Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3) | not read: the page asks for MusicXML, which Guitar Pro exports |
 | PDF, MIDI, pictures | not read, and the page says why |
 
-At most 10 MB, and 30 MB unpacked. .mxl needs a browser with `DecompressionStream('deflate-raw')` (Safari 16.4 and later).
+At most 10 MB, and 30 MB unpacked; 120,000 characters of text, and 256 quarter notes a bar and 4,000 bars of MusicXML (more would
+hang the page that draws it). .mxl needs a browser with `DecompressionStream('deflate-raw')` (Safari 16.4 and later).
 
-Added on a song of the catalog, it stands at the song's own address in place of the refused one, beside the recording. It **doesn't
-follow the recording**: the lined-up times belong to the sheet or tab they were measured with, and nothing shows that this one has the same bars
-and lines. The page says "yours · scroll along by hand"; the synth plays it in time.
+A text tab's strings are the ones its lines name: a bass's (G D A E), a ukulele's (A E C G), a seventh string's; "Tuning: …" above it wins.
+
+A file dropped on a page goes to `#/add` and is read there. Only sound dropped on the page of a catalog song (its site's own sheet or
+tab, never a visitor's) is sent to the server, and only while uploads are on.
+
+Added on a song of the catalog, it stands at the song's own address in place of the refused one, beside the recording.
+
+**When it follows the recording.** The song's play answer holds the times its sheet was lined up at, one for each of that sheet's chords,
+and not which chords. So a visitor's chord sheet follows only when both hold (`src/lib/fits.ts`, `src/lib/ownFit.ts`):
+
+1. It has exactly as many chords as there are times.
+2. Its chords are heard in the recording at those times, all through the song: the browser takes the recording it plays, reads which
+   notes sound at each time, and asks whether the sheet's chords go with them far better than in any other order, in every stretch of
+   twelve, and better than the same chords one to three places on. In shapes for a capo the text doesn't mention it still fits, and the page says which capo matches.
+
+The answer is kept with the tab, and nothing is sent or published. Until it is known the page says "yours · listening for its chords".
+Anything else, and every tab and MusicXML file, is read by hand: "yours · scroll along by hand". The limits were set on made-up recordings
+(`src/lib/fits.test.ts` has one), from clean to much louder drums and singing than guitar, and are on the strict side: a sheet that is right
+may be left to the hand, one that is wrong shouldn't follow. They haven't been measured on real recordings with real sheets.
 
 # The research of 2026-11-23
 
