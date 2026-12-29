@@ -70,7 +70,9 @@ def look(w, x):
     return o / o.sum(1, keepdims=True)
 
 
-COST = np.array([[0, 1, 1], [1, 0, 2.5], [1, 2.5, 0]], float)  # what it costs to tell none, minor, major (across) where there is none, a minor, a major one (down)
+# What it costs to tell none, a minor third, a major one (across) where there is none, a minor, a major one (down). One of the key's over a power chord is half as
+# bad as leaving one out: mostly something in the song plays it.
+COST = np.array([[0, 0.5, 0.5], [1, 0, 2.5], [1, 2.5, 0]], float)
 OUT = 6.0                                                      # ... and a third from outside the key where there is none
 SCALE = ({0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 8, 10, 11})
 
@@ -226,6 +228,6 @@ def lowest(bass, root, minor):
     here, there = bass
     for step in (3 if minor else 4, 7):
         n = (root + step) % 12
-        if here[n] > 0.6 and there[n] > 0.48 and here[root] < 0.25:
+        if here[n] > 0.9 and there[n] > 0.7 and here[root] < 0.1:
             return n
     return root

@@ -180,8 +180,13 @@ def test_a_guessed_third_is_never_from_outside_the_key():
 
 
 def test_sevenths_and_slash_basses_by_the_notes():
+    """The recognisers can't say whether any of its major chords has a 7th."""
     song = [(0, D.MAJ), (7, D.MAJ, 10), (0, D.MAJ), (5, D.MAJ)] * 6
-    o = L.tell(sounded(heard([s[:2] for s in song]), song, drive=0, low={k: 4 for k in range(2, 24, 4)}))
+    d = heard([s[:2] for s in song])
+    for k in ('btc_w_n', 'two_w_n', 'btc_h_n', 'two_h_n'):
+        for r in range(12):
+            d[k][:, 14 * r + D.QUALS.index('7')] = d[k][:, 14 * r + D.QUALS.index('maj')]
+    o = L.tell(sounded(d, song, drive=0, low={k: 4 for k in range(2, 24, 4)}))
     assert words(o)[1:5] == ['C', 'G7', 'C/E', 'F'], words(o)[:6]
 
 
