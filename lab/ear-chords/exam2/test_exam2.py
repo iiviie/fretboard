@@ -1,0 +1,159 @@
+"""python test_exam2.py: the second exam's truth and score against cases worked out by hand. Every chord and tune here is made up."""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), HERE]
+import notes as T  # noqa: E402
+import score2 as S  # noqa: E402
+
+E2, A2 = 40, 45
+
+
+def block(a, b, *pitches, role='harm'):
+    return [(a, b, m, role) for m in pitches]
+
+
+def names(notes, end, start=0.0):
+    return [(round(c['t'], 2), round(c['end'], 2), c['name']) for c in T.chords_of(sorted(notes), start, end)]
+
+
+# ---------------------------------------------------------------- the truth from notes
+
+def test_power_chords_stay_bare():
+    n = block(0, 2, E2, E2 + 7, E2 + 12) + block(2, 4, E2 + 3, E2 + 10, E2 + 15) + block(0, 2, 28, role='bass') + block(2, 4, 31, role='bass')
+    assert names(n, 4) == [(0, 2, 'E5'), (2, 4, 'G5')]
+    # A voice singing the third over it makes no chord of it.
+    assert names(n + block(0, 2, 67, role='lead'), 4) == [(0, 2, 'E5'), (2, 4, 'G5')]
+    # A second guitar playing the third does.
+    assert names(n + block(0, 2, 55), 4)[0] == (0, 2, 'Em')
+
+
+def test_a_riff_of_a_third_of_a_second():
+    n, t = [], 0.0
+    for k, d in ((0, .33), (3, .33), (5, .66), (0, .33), (3, .33), (6, .16), (5, .5)):
+        n += block(t, t + d, E2 + k, E2 + k + 7)
+        t += d
+    assert [x[2] for x in names(n, t)] == ['E5', 'G5', 'A5', 'E5', 'G5', 'Bb5', 'A5']
+
+
+def test_a_picked_chord_is_one_chord():
+    n = [(i * .25, i * .25 + .3, m, 'harm') for i, m in enumerate([45, 57, 60, 64, 45, 64, 60, 57, 41, 57, 60, 65, 41, 65, 60, 57])]
+    assert names(n, 4) == [(0, 2, 'Am'), (2, 4, 'F')]
+    # The same with a passing note for a quarter of a second.
+    n[5] = (1.25, 1.5, 62, 'harm')
+    assert [x[2] for x in names(n, 4)] == ['Am', 'F']
+
+
+def test_names_that_hang_on_the_bass():
+    up = lambda bass: block(0, 2, 57, 60, 64, 67) + block(0, 2, bass, role='bass')
+    assert names(up(33), 2)[0][2] == 'Am7' and names(up(36), 2)[0][2] == 'C6'
+    assert names(block(0, 2, 55, 60, 64) + block(0, 2, 28, role='bass'), 2)[0][2] == 'C/E'
+    assert names(block(0, 2, 50, 57, 62, 67), 2)[0][2] == 'Dsus4'
+
+
+def test_no_chord_and_not_settled():
+    n = block(0, 2, 48, 52, 55) + block(6, 8, 48, 52, 55)
+    assert names(n, 8) == [(0, 2, 'C'), (2, 2.5, '?'), (2.5, 6, 'N'), (6, 8, 'C')]
+    # A rest of a second belongs to the chord before it.
+    assert names(block(0, 1, 48, 52, 55) + block(2, 3, 53, 57, 60), 3) == [(0, 2, 'C'), (2, 3, 'F')]
+    # A tune in single notes, guitar and bass together: nobody's chord. One note held is its root.
+    tune = [(i * .4, i * .4 + .4, m, 'harm') for i, m in enumerate([40, 43, 45, 46, 45, 43])] + [(i * .4, i * .4 + .4, m - 12, 'bass') for i, m in enumerate([40, 43, 45, 46, 45, 43])]
+    assert {x[2] for x in names(tune, 2.4)} == {'?'}
+    assert names(block(0, 3, 40) + block(0, 3, 28, role='bass'), 3)[0][2] == 'E5'
+    assert names([], 3) == [(0, 3, 'N')]
+
+
+# ---------------------------------------------------------------- what is played around
+
+def song(chords, notes, **more):
+    end = chords[-1][1]
+    t = {'id': 'x', 'set': 'made', 'kind': 'power', 'group': 'x', 'duration': end, 'beatsPerBar': 4, 'notes': notes, 'chords': [], **more}
+    for a, b, n in chords:
+        p = S.C.parse(n) if n != '?' else None
+        t['chords'].append({'t': a, 'end': b, 'name': n, **({'root': p[0], 'intervals': p[1], 'bass': p[2]} if p else {})})
+    t['_around'], t['_played'] = T.Around(notes), S.Played([x for x in notes if x[3] != 'lead'])
+    return t
+
+
+def said(*chords, **more):
+    return S.packed({'chords': [{'t': a, 'end': b, 'chord': n, 'sure': 1.0} for a, b, n in chords], **more})
+
+
+def test_the_third_over_a_power_chord():
+    # E5 for two seconds, then G5: B is played with G, G itself too, so Em fits and E does not. A (its C or C#) is nowhere.
+    notes = block(0, 2, 40, 47) + block(2, 4, 43, 50) + block(4, 6, 45, 52)
+    t = song([(0, 2, 'E5'), (2, 4, 'G5'), (4, 6, 'A5')], notes)
+    how = lambda *c: S.one(t, said(*c))
+    r = how((0, 2, 'E5'), (2, 4, 'G5'), (4, 6, 'A5'))
+    assert r['right'] == 1 and r['how'] == {'bare': 1.0} and r['found'] == 1
+    r = how((0, 2, 'Em'), (2, 4, 'G'), (4, 6, 'A5'))
+    assert abs(r['right'] - 1) < 1e-9 and abs(r['how']['fits'] - 2 / 3) < 1e-9
+    r = how((0, 2, 'E'), (2, 4, 'Gm'), (4, 6, 'Am'))
+    assert r['right'] == 0 and abs(r['how']['outside'] - 1) < 1e-9 and r['first'] == 1  # the first exam gave this full marks
+    # A 7th nobody plays is as wrong as a third nobody plays; one that is played fits.
+    assert S.place(t['chords'][0], S.R.freeze(S.C.parse('E7')), t['_around']) == (False, 'outside')
+    assert S.place(t['chords'][0], S.R.freeze(S.C.parse('Em7')), t['_around']) == (True, 'fits')
+    assert S.place(t['chords'][0], S.R.freeze(S.C.parse('Edim')), t['_around']) == (False, 'outside')
+    assert S.place(t['chords'][0], S.R.freeze(S.C.parse('B5')), t['_around']) == (False, 'other')
+
+
+def test_both_thirds_around():
+    # G for a moment against G# for long: E minor doesn't pass on a slip.
+    a = T.Around([(0, 10, 56, 'lead'), (10, 10.4, 55, 'lead'), (0, 10, 40, 'harm')])
+    assert a.plays(8, 0, 10, 7) and not a.plays(7, 0, 10, 8)
+    a = T.Around([(0, 5, 56, 'lead'), (5, 9, 55, 'lead'), (0, 10, 40, 'harm')])
+    assert a.plays(8, 0, 10, 7) and a.plays(7, 0, 10, 8)
+    # Neither near, one of them a minute away: the whole song is asked.
+    a = T.Around([(0, 5, 40, 'harm'), (5, 65, 47, 'harm'), (65, 75, 55, 'harm')])
+    assert a.plays(7, 0, 5, 8) and not a.plays(8, 0, 5, 7)
+
+
+def test_a_third_left_out():
+    t = song([(0, 2, 'E'), (2, 4, 'Am7'), (4, 6, 'N'), (6, 8, '?')], block(0, 2, 40, 47, 56) + block(2, 4, 45, 52, 55, 60))
+    r = S.one(t, said((0, 2, 'E5'), (2, 4, 'C'), (4, 6, 'N'), (6, 8, 'F#')))
+    assert abs(r['right'] - 2 / 3) < 1e-9 and abs(r['how']['thin'] - 1 / 3) < 1e-9 and r['first'] == 1
+    assert abs(S.one(t, said((0, 2, 'E'), (2, 4, 'Am'), (4, 8, 'C')))['right'] - 2 / 3) < 1e-9
+    assert S.one(t, None)['right'] == 1 / 3  # silence is right where nothing is played, nowhere else
+
+
+def test_steps():
+    at = [(0, .4, 'E5'), (.4, .8, 'G5'), (.8, 1.2, 'A5'), (1.2, 1.6, 'E5'), (1.6, 2.0, 'G5'), (2, 4, 'A5')]
+    t = song(at, [n for a, b, c in at for n in block(a, b, *((40, 47) if c == 'E5' else (43, 50) if c == 'G5' else (45, 52)))])
+    r = S.one(t, said(*at))
+    assert r['steps'] == 1 and r['short'] == 5 and r['hit'] == 1 and r['tight'] == 1 and r['extra'] == 0
+    r = S.one(t, said((0, 2, 'E5'), (2, 4, 'A5')))
+    assert abs(r['steps'] - 2 / 5) < 1e-9 and abs(r['found'] - 3 / 6) < 1e-9 and abs(r['hit'] - 1 / 5) < 1e-9
+    # All of it a little over half a step late: the first exam finds a change near nearly every one, only to the wrong chord.
+    late = [(a + .21, b + .21, n) for a, b, n in at]
+    r = S.one(t, said(*late))
+    assert r['hit'] >= .8 and r['tight'] == 0 and r['steps'] == 0
+
+
+def test_changes_keep_off_what_is_not_settled():
+    t = song([(0, 2, 'C'), (2, 4, '?'), (4, 6, 'F'), (6, 8, 'G')], block(0, 8, 48, 52, 55))
+    r = S.one(t, said((0, 2, 'C'), (2, 3, 'D'), (3, 4, 'E'), (4, 6, 'F'), (6, 8, 'G')))
+    assert r['hit'] == 1 and r['extra'] == 0 and r['n'] == 2
+
+
+def test_keys_and_tempo():
+    t = song([(0, 6, 'E5'), (6, 10, 'F5')], block(0, 6, 40, 47) + block(6, 10, 41, 48), key={'tonic': 4, 'minor': True}, keys=[{'t': 0, 'tonic': 4, 'minor': True}, {'t': 6, 'tonic': 5, 'minor': True}], bpm=100, cents=-20)
+    r = S.one(t, said((0, 6, 'E5'), (6, 10, 'F5'), key='Em', bpm=200, centsOff=-24))
+    assert abs(r['key'] - .6) < 1e-9 and r['late'] == 0 and r['tempo'] == 'double' and r['tune'] == 4
+    r = S.one(t, said((0, 10, 'E5'), key='Em', keys=[{'t': 0, 'key': 'Em'}, {'t': 6, 'key': 'Ab'}], bpm=101))
+    assert abs(r['key~'] - 1) < 1e-9 and abs(r['key'] - .6) < 1e-9 and r['late'] == 1 and r['tempo'] == 'right'
+
+
+def test_the_truth_handed_over_gets_everything():
+    notes = block(0, 2, 40, 47) + block(2, 4, 45, 52, 57, 60) + block(4, 4.5, 43, 50) + block(4.5, 6, 38, 45, 54)
+    t = song([(0, 2, 'E5'), (2, 4, 'Am'), (4, 4.5, 'G5'), (4.5, 6, 'D')], notes, key={'tonic': 4, 'minor': True}, keys=[{'t': 0, 'tonic': 4, 'minor': True}])
+    r = S.one(t, S.hand('truth')(t))
+    assert r['right'] == r['found'] == r['hit'] == r['tight'] == r['key'] == 1 and r['extra'] == 0
+    assert S.one(t, S.hand('dodge')(t))['right'] < .5  # telling only power chords doesn't pay
+
+
+if __name__ == '__main__':
+    for name, f in list(globals().items()):
+        if name.startswith('test_'):
+            f()
+            print('ok', name)
