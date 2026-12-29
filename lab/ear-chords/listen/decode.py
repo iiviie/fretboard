@@ -31,38 +31,40 @@ def shares(floor=0.0009):
 SHARE = shares()
 
 
-def costs(beats, change, off=(0.0, 1.0, 1.6, 2.6)):
-    """What a change costs at every half beat of a bar of so many beats: on one, on the bar's middle, on another beat, between beats."""
-    out = np.full(2 * beats, change + off[3])
-    out[::2] = change + off[2]
+def costs(beats, parts, change, off=(0.0, 1.0, 1.6, 2.6, 3.6)):
+    """What a change costs at every slot of a bar: on one, on the bar's middle, on another beat, half-way between beats, elsewhere. parts: slots a beat, 2 or 4."""
+    out = np.full(parts * beats, change + off[4])
+    out[::parts // 2] = change + off[3]
+    out[::parts] = change + off[2]
     if beats == 4:
-        out[4] = change + off[1]
+        out[2 * parts] = change + off[1]
     out[0] = change + off[0]
     return out
 
 
-def path(E, beats=4, change=3.0, key_weight=1.0, key_change=14.0, slip=9.0, half=None, off=(0.0, 1.0, 1.6, 2.6)):
+def path(E, beats=4, parts=2, first=0, change=3.0, key_weight=1.0, key_change=14.0, slip=9.0, dwell=0.0):
     """
-    E: [half beats, chords] log fits. half: 0 or 1, whether slot 0 is on a beat.
+    E: [slots, chords] log fits. parts: slots a beat; first: which slot is the first that begins on a beat.
     -> (chord, place, key) for every slot, and the path's worth.
     """
-    S = 2 * beats
+    S = parts * beats
     N = len(E)
-    cost = costs(beats, change, off)
+    cost = costs(beats, parts, change)
     prior = key_weight * SHARE
+    # A chord strange to the key has to be heard a little more plainly all the while it lasts.
+    lean = dwell * (SHARE - SHARE.max(1, keepdims=True))
+    lean[:, NONE] = 0
     # best[key, place, chord]
-    on = np.array([(p % 2) == (half or 0) for p in range(S)])
-    best = np.where(on[None, :, None], 0.0, -1e9) + prior[:, None, :] + E[0][None, None, :]
+    on = np.array([(p + first) % parts == 0 for p in range(S)])
+    best = np.where(on[None, :, None], 0.0, -1e9) + (prior + lean)[:, None, :] + E[0][None, None, :]
     came = np.zeros((N, 24, S, C), np.int32)
     idx = np.arange(24 * S * C).reshape(24, S, C)
     for t in range(1, N):
         # The place moves on by one; or, seldom, a bar begins early or late (only from a beat to a beat).
         prev = np.roll(best, 1, axis=1)
         from_ = np.roll(idx, 1, axis=1)
-        q = best.max(axis=(0, 2))
-        jump = None
-        if (t % 2) == (0 if on[0] else 1):
-            odd = [p for p in range(1, S, 2) if p != S - 1]
+        if (t - first) % parts == 0:
+            odd = list(range(parts - 1, S - 1, parts))
             src = best[:, odd, :]
             b = src.argmax(1)
             v = np.take_along_axis(src, b[:, None, :], 1)[:, 0] - slip
@@ -80,7 +82,7 @@ def path(E, beats=4, change=3.0, key_weight=1.0, key_change=14.0, slip=9.0, half
         v = np.take_along_axis(prev, b[..., None], 2) - cost[None, :, None] + prior[:, None, :]
         better = v > prev
         came[t] = np.where(better, np.take_along_axis(from_, b[..., None], 2), from_)
-        best = np.where(better, v, prev) + E[t]
+        best = np.where(better, v, prev) + E[t] + lean[:, None, :]
     k = int(best.argmax())
     worth = float(best.max())
     out = []
@@ -91,15 +93,18 @@ def path(E, beats=4, change=3.0, key_weight=1.0, key_change=14.0, slip=9.0, half
     return chord, place, key, worth
 
 
-def sureness(E, chord, place, key, beats=4, change=3.0, key_weight=1.0, off=(0.0, 1.0, 1.6, 2.6)):
+def sureness(E, chord, place, key, beats=4, parts=2, change=3.0, key_weight=1.0, dwell=0.0):
     """
     How likely every chord is at every slot given the whole song, [slots, chords], with the key and the bars as the path found them:
     all the ways through, not the best one alone.
     """
     N = len(E)
     prior = key_weight * SHARE[key]                      # [N, C]
-    cost = costs(beats, change, off)[place]              # [N]
-    e = E - E.max(1, keepdims=True)
+    cost = costs(beats, parts, change)[place]              # [N]
+    lean = dwell * (SHARE - SHARE.max(1, keepdims=True))[key]
+    lean[:, NONE] = 0
+    e = E + lean
+    e = e - e.max(1, keepdims=True)
     # p(another chord) = share x what the change costs; staying is free: the path's own prices, made to add up.
     enter = np.exp(prior - cost[:, None])
     e = np.exp(e)

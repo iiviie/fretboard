@@ -23,6 +23,7 @@ ap.add_argument('data')
 ap.add_argument('out')
 ap.add_argument('--leave', default='', help='GuitarSet pieces kept out')
 ap.add_argument('--rounds', type=float, default=20)
+ap.add_argument('--steps', type=int, default=0)
 ap.add_argument('--width', type=int, default=24)
 ap.add_argument('--second', type=int, default=32)
 ap.add_argument('--guitarset', type=float, default=1.0, help='how often its pieces come, against a made-up song')
@@ -137,7 +138,7 @@ opt = torch.optim.AdamW([{'params': groups}, {'params': [change], 'weight_decay'
 use = np.nonzero(~held & (often > 0))[0]
 chance = often[use] * size[use]; chance /= chance.sum()
 B = 32
-steps = int(a.rounds * size[use].sum() / (B * LONG))
+steps = a.steps or int(a.rounds * size[use].sum() / (B * LONG))
 sched = torch.optim.lr_scheduler.OneCycleLR(opt, 6e-3, total_steps=steps + 1, pct_start=.15)
 t0 = time.time()
 

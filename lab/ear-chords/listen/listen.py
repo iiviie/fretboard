@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOUNDS = ('.wav', '.flac', '.m4a', '.mp3', '.ogg', '.opus', '.webm', '.aac')
 
 # Every number here was chosen on open material only (README.md says how).
-SET = dict(net=1.0, template=0.5, change=4.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0)
+SET = dict(net=1.0, template=0.5, change=4.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.3, turned=0.08, dwell=0.0)
 
 MAJ, MIN, DIM, AUG, SUS = range(5)
 NOTES_OF = [(0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 5, 7)]
@@ -105,6 +105,10 @@ def fits(h, edge, weights, set_):
     chords, over, low = ear.look(weights, ear.shape_in(x))
     E = np.column_stack([set_['net'] * np.maximum(soft(chords), -12), np.full(len(x), -set_['none'])])
     E = E + set_['template'] * by_template(x)
+    if set_['bass']:
+        # The bass plays the chord's lowest note, and that is mostly its root.
+        b = np.exp(soft(low))
+        E[:, :-1] += set_['bass'] * np.log(np.concatenate([sum((1 if i == 0 else set_['turned']) * np.roll(b, -n, 1) for i, n in enumerate(NOTES_OF[q])) for q in range(5)], 1) + .02)
     # No chord: where next to nothing sounds.
     loud, tune = slot_mean(h['loud'], edge), slot_mean(h['harm_loud'], edge)
     quiet = (loud < .05 * np.percentile(loud, 95)) | (tune < set_['hush'] * np.percentile(tune, 95))
@@ -112,14 +116,20 @@ def fits(h, edge, weights, set_):
     return x, E, over, soft(low)
 
 
-def way(E, half, set_):
+def way(E, parts, first, set_):
     best = None
     for beats in ([set_['only']] if set_.get('only') else (4, 3)):
-        got = D.path(E, beats, half=half, **{k: set_[k] for k in ('change', 'key_weight', 'key_change', 'slip')})
+        got = D.path(E, beats, parts, first, **{k: set_[k] for k in ('change', 'key_weight', 'key_change', 'slip', 'dwell')})
         worth = got[3] - (set_['waltz'] if beats == 3 else 0)
         if best is None or worth > best[0]:
             best = (worth, beats, got)
     return best[1], best[2]
+
+
+def spans(chord):
+    """[(from, to)] of the runs of one chord."""
+    cut = np.flatnonzero(np.diff(chord)) + 1
+    return list(zip([0, *cut.tolist()], [*cut.tolist(), len(chord)]))
 
 
 def named(root, q, over, low):
@@ -152,6 +162,22 @@ def named(root, q, over, low):
     return n, bass
 
 
+def key_of(runs):
+    """
+    The song's key from its chords, [(root, type, how long)]: the one whose usual chords these are; the first chord is a hint, so are steps from a fifth above,
+    and how long its own chord is held. 0 to 11 major, 12 to 23 minor.
+    """
+    total = sum(d for *_, d in runs)
+    worth = np.zeros(24)
+    for root, q, d in runs:
+        worth += D.SHARE[:, q * 12 + root] * d / total
+    home = lambda k, root, q: root == k % 12 and (q == SUS or q == (k >= 12))
+    for k in range(24):
+        steps = sum(home(k, *b[:2]) and (a[0] - b[0]) % 12 == 7 for a, b in zip(runs, runs[1:]))
+        worth[k] += .3 * home(k, *runs[0][:2]) + steps / len(runs) + .5 * sum(d for root, q, d in runs if home(k, root, q)) / total
+    return int(worth.argmax())
+
+
 SURE = {'7': 1.0, 'maj7': 1.0, 'm7': 1.0, 'add9': 1.5, '5': 2.0, 'm7b5': 0.5, 'dim7': 0.5, 'slash': 2.0}
 
 
@@ -160,34 +186,29 @@ def listen(song, weights=None, set_=None, heard=None):
     weights = weights if weights is not None else dict(np.load(f'{HERE}/ear.npz'))
     h = heard if heard is not None else S.hear(song)
     b = B.track(h)
-    edge = B.half_beats(b['beats'], h['full'].shape[1])
-    # Is the first border a beat, or the half-way point before one?
-    step = np.median(np.diff(b['beats'])) * S.FPS
-    turn = (edge[1] - b['beats'][0] * S.FPS) / step
-    half = 1 if abs(turn - round(turn)) < .25 else 0
+    # Half beats; quarters where the beat is slow, so that no chord is too short to be told.
+    parts = 4 if b['bpm'] < set_['slow'] else 2
+    edge, first = B.slots(b['beats'], h['full'].shape[1], parts)
     x, heard_, over, low = fits(h, edge, weights, set_)
     E = told_together(heard_, alike(x), gain=set_['share_gain'])
-    beats, (chord, place, key, _) = way(E, half, set_)
-    bars = form.bars_of(place, half)
+    beats, (chord, place, key, _) = way(E, parts, first, set_)
+    bars = form.bars_of(place)
     sound = unit(np.concatenate([unit(folded(x[:, 0], 40, 95)), .6 * unit(folded(x[:, 1], 28, 60))], 1))
-    blocks = form.kinds(*form.likeness(bars, chord, sound, 2 * beats))
+    blocks = form.kinds(*form.likeness(bars, chord, sound, parts * beats))
     if set_['again']:
         # Once more, with every stretch that comes back heard together with its other rounds, bar by bar.
         E = form.together(E, bars, blocks, set_['again'])
-        beats, (chord, place, key, _) = way(E, half, {**set_, 'only': beats})
-        bars = form.bars_of(place, half)
-        blocks = form.kinds(*form.likeness(bars, chord, sound, 2 * beats))
-    sure = D.sureness(E, chord, place, key, beats, set_['change'], set_['key_weight'])
+        beats, (chord, place, key, _) = way(E, parts, first, {**set_, 'only': beats})
+        bars = form.bars_of(place)
+        blocks = form.kinds(*form.likeness(bars, chord, sound, parts * beats))
+    sure = D.sureness(E, chord, place, key, beats, parts, set_['change'], set_['key_weight'], set_['dwell'])
     t = edge / S.FPS
     t[-1] = max(t[-2], h['seconds'])
-    k = int(np.bincount(key, minlength=24).argmax())
+    runs = [(int(chord[i]) % 12, int(chord[i]) // 12, float(t[j] - t[i])) for i, j in spans(chord) if chord[i] != D.NONE and t[j] > t[i]]
+    k = key_of(runs) if runs else 0
     # Runs of one chord.
     out = []
-    i = 0
-    while i < len(chord):
-        j = i
-        while j < len(chord) and chord[j] == chord[i]:
-            j += 1
+    for i, j in spans(chord):
         c = int(chord[i])
         if t[j] > t[i]:
             one = {'t': round(float(t[i]), 3), 'end': round(float(t[j]), 3)}
@@ -199,7 +220,6 @@ def listen(song, weights=None, set_=None, heard=None):
                 one['chord'] = shapes.write(root, k % 12, k >= 12, q == DIM) + n + ('/' + shapes.write(bass, k % 12, k >= 12, True) if bass is not None else '')
             one['sure'] = round(float(sure[i:j, c].mean()), 3)
             out.append(one)
-        i = j
     # What is heard only in passing doesn't choose the capo.
     names = [c['chord'] for c in out if c['chord'] != 'N']
     held = {n: sum(c['end'] - c['t'] for c in out if c['chord'] == n) for n in names}

@@ -5,7 +5,7 @@ What comes back is judged by its chords and by its sound together.
 import numpy as np
 
 
-def bars_of(place, half):
+def bars_of(place):
     """[(slot from, slot to)] of every bar: from one place 0 to the next; what comes before the first and after the last is a bar too."""
     ones = [i for i, p in enumerate(place) if p == 0 and (i == 0 or place[i - 1] != 0)]
     if not ones:
@@ -44,14 +44,21 @@ def kinds(same, near, sizes=(4, 8, 2, 6, 12, 3, 5, 7), good=0.8):
     like = 0.75 * same + 0.25 * np.clip((near - 0.3) / 0.6, 0, 1)
     free = np.ones(n, bool)
     blocks, kind = [], 0
+    # How like p bars from i and p bars from j are: means along the slants, all at once.
+    slant = np.zeros((n + 1, n + 1))
+    for i in range(n):
+        slant[i + 1, 1:] = slant[i, :-1] + like[i]
+    mean = {p: np.pad((slant[p:, p:] - slant[:n + 1 - p, :n + 1 - p]) / p, ((0, p - 1), (0, p - 1))) for p in sizes if p <= n}
+    shift = {(p, q): (slant[p - q:n + 1 - q, p:] - slant[:n + 1 - p, q:n + 1 - p + q]).diagonal() / (p - q) for p in mean for q in (1, 2, 4, 8) if q < p and p % q == 0}
     while free.any():
         best = None
-        for p in sizes:
-            for i in range(n - p + 1):
-                if not free[i:i + p].all():
-                    continue
+        for p in mean:
+            open_ = np.array([free[j:j + p].all() for j in range(n - p + 1)] + [False] * (p - 1))
+            for i in np.flatnonzero(open_):
                 # Wherever these p bars come back, in order, from the song's start.
-                run = np.array([np.mean([like[i + k, j + k] for k in range(p)]) if j + p <= n and free[j:j + p].all() else 0 for j in range(n)]) if p > 1 else np.where(free, like[i], 0)
+                run = mean[p][i] * open_
+                if (run >= good).sum() < 2:
+                    continue
                 hits, j = [], 0
                 while j < n:
                     if j == i or run[j] >= good:
@@ -61,7 +68,7 @@ def kinds(same, near, sizes=(4, 8, 2, 6, 12, 3, 5, 7), good=0.8):
                         hits.append(j); j += p
                     else:
                         j += 1
-                inside = max((np.mean([like[i + k, i + k + q] for k in range(p - q)]) for q in (1, 2, 4, 8) if q < p and p % q == 0), default=0)
+                inside = max((shift[p, q][i] for q in (1, 2, 4, 8) if (p, q) in shift), default=0)
                 save = (len(hits) - 1) * p - 1.0 - (2.0 * p if inside >= good + .05 else 0) + 0.02 * p - 0.001 * i
                 if len(hits) > 1 and (best is None or save > best[0] + 1e-9):
                     best = (save, p, i, hits)

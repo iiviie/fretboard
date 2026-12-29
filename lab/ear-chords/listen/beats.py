@@ -100,13 +100,24 @@ def track(h):
     return {'beats': times, 'bpm': 60 / step, 'steady': float(np.clip(np.interp(60 / step, bpm, s) / 2.75, 0, 1)), 'env': env}
 
 
-def half_beats(beats, frames):
-    """The song cut at every beat and half-way between: borders in frames, from its first to its last; steps go on where no beat was found."""
+def slots(beats, frames, parts=2):
+    """
+    The song cut at every beat and `parts` - 1 times between: borders in frames, from its first to its last; steps go on where no beat was found.
+    -> (borders, which slot is the first that begins on a beat)
+    """
     b = beats * FPS
     step = np.median(np.diff(b))
     before = np.arange(b[0] - step, 0, -step)[::-1]
     after = np.arange(b[-1] + step, frames, step)
     b = np.concatenate([before, b, after])
-    e = np.empty(2 * len(b) - 1)
-    e[::2], e[1::2] = b, (b[:-1] + b[1:]) / 2
-    return np.concatenate([[0], e[(e > 1) & (e < frames - 1)], [frames]])
+    e = np.concatenate([b[:-1] + (b[1:] - b[:-1]) * k / parts for k in range(parts)] + [b[-1:]])
+    # The piece before the first beat, cut the same way.
+    lead = np.arange(b[0] - step / parts, 1, -step / parts)
+    e = np.sort(np.concatenate([lead, e]))
+    e = e[(e > 1) & (e < frames - 1)]
+    first = 1 + int(np.argmin(np.abs(e - b[b > 1][0])))
+    return np.concatenate([[0], e, [frames]]), first % parts
+
+
+def half_beats(beats, frames):
+    return slots(beats, frames)[0]
