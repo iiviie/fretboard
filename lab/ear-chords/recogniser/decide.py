@@ -103,19 +103,24 @@ def join(d, w):
     return total / max(sum_, 1e-9)
 
 
-def grid(beats, seconds, half=False):
-    """The beats, on to both ends of the recording, as edges."""
+def grid(beats, seconds, first=(), size=None):
+    """
+    The beats, on to both ends of the recording, as edges; and for each beat its place in the bar: 1 the first, 0.5 the middle of four, 0 another.
+    """
     b = np.asarray(beats, float)
     if len(b) < 4:
-        b = np.arange(0.25, seconds, 0.5)
+        b, first = np.arange(0.25, seconds, 0.5), ()
     step = float(np.median(np.diff(b)))
     front = np.arange(b[0] - step, 0, -step)[::-1]
     back = np.arange(b[-1] + step, seconds, step)
     e = np.concatenate([front, b, back])
-    if half:
-        e = np.sort(np.concatenate([e, (e[1:] + e[:-1]) / 2]))
-    e = e[(e > 0.4 * step) & (e < seconds - 0.4 * step)]
-    return np.concatenate([[0.0], e, [seconds]])
+    place = np.full(len(e), 0.0 if len(first) else 0.5)
+    for f in first:
+        place[len(front) + f] = 1.0
+        if size == 4 and len(front) + f + 2 < len(e):
+            place[len(front) + f + 2] = max(0.5, place[len(front) + f + 2])
+    keep = (e > 0.4 * step) & (e < seconds - 0.4 * step)
+    return np.concatenate([[0.0], e[keep], [seconds]]), np.concatenate([[1.0], place[keep]])
 
 
 def per_beat(x, edges):
@@ -265,13 +270,35 @@ def name_one(root, family, q, x, bass, p, marks):
 
 MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.45}
 WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 0.1, 'bass': 0.3}
-PARAMS = {'weights': WEIGHTS, 'cost': 1.5, 'key': 0.25, 'fit': 6.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 1.0, 'marks': MARKS}
+PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.0, 'trust': 0.5, 'key': 1.0, 'lean': 0.4, 'fit': 6.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 1.0, 'push': 0.2, 'marks': MARKS}
+
+
+def refine(joined, edges, p, cost):
+    """
+    A change that comes half a beat before or after the beat is put there, when what is heard says so by more than `cost`.
+    (Players push a chord ahead of the bar; and a beat tracker may count the off-beats.)
+    """
+    edges = edges.copy()
+    c = np.concatenate([np.zeros((1, joined.shape[1])), np.cumsum(joined, 0)])
+    at = lambda t: int(np.clip(round(t * FPS + 0.5), 0, len(joined)))
+    old = edges.copy()
+    for i in np.where(p[1:] != p[:-1])[0] + 1:
+        a, b = p[i - 1], p[i]
+        lo, hi = old[i - 1], old[i + 1]
+        gain = lambda t: (c[at(t), a] - c[at(lo), a]) + (c[at(hi), b] - c[at(t), b])
+        half = [(old[i - 1] + old[i]) / 2, (old[i] + old[i + 1]) / 2]
+        best = max(half, key=gain)
+        beat = np.median(np.diff(old)) * FPS
+        if gain(best) - gain(old[i]) > cost * beat:
+            edges[i] = best
+    return edges
 
 
 def listen(d, P=PARAMS):
     """Beats × classes, joined and made to agree; the key; the path. → a dict other steps read."""
     seconds = float(d['seconds'])
-    edges = grid(d['beats'], seconds)
+    pulse = d.get('pulse')
+    edges, place = grid(pulse['beats'], seconds, pulse['first'] if pulse['sure'] >= P['trust'] else (), pulse['size']) if pulse else grid(d['beats'], seconds)
     long = np.diff(edges) / np.median(np.diff(edges))
     joined = join(d, P['weights'])
     E = per_beat(joined, edges)
@@ -286,14 +313,20 @@ def listen(d, P=PARAMS):
         E = S @ E
     else:
         S, how = np.eye(len(E)), np.eye(len(E))
+    E[~silent, NONE] -= P['none']  # music sounds: a chord is there, if a poor one
     E[silent] -= 6.0
     E[silent, NONE] += 6.0
     fit = find_key(E, edges, loud)
     best = None
     for k in np.argsort(-fit)[:4]:
         enter = P['key'] * (KEYS[k] - KEYS[k].max())
-        p, total = path(E, enter, np.full(len(E), P['cost']), long)
+        p, total = path(E, enter, P['cost'] * (1 + P['bar'] * (1 - 2 * place)), long)
         total += P['fit'] * len(E) ** 0.5 * fit[k]
         if best is None or total > best[0]:
             best = (total, int(k), p)
-    return {'edges': edges, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
+    # The key once known only leans on the chords: a borrowed chord that is plainly heard stays.
+    k = best[1]
+    best = (best[0], k, path(E, P['lean'] * (KEYS[k] - KEYS[k].max()), P['cost'] * (1 + P['bar'] * (1 - 2 * place)), long)[0])
+    if P['push'] > 0:
+        edges = refine(joined, edges, best[2], P['push'])
+    return {'edges': edges, 'place': place, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}

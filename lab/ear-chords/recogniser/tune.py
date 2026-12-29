@@ -26,7 +26,14 @@ def chord(c):
 
 def load(E, heard):
     truths = R.load(E, 'open')
-    return truths, {n: dict(np.load(f'{heard}/{n}.npz')) for n in truths if os.path.exists(f'{heard}/{n}.npz')}
+    out = {n: dict(np.load(f'{heard}/{n}.npz')) for n in truths if os.path.exists(f'{heard}/{n}.npz')}
+    beats = os.environ.get('BEATS')  # a folder of beat logits; without it librosa's beats
+    if beats:
+        from pulse import pulse
+        for n, d in out.items():
+            if os.path.exists(f'{beats}/{n}.npy'):
+                d['pulse'] = pulse(np.load(f'{beats}/{n}.npy'), float(d['seconds']))
+    return truths, out
 
 
 def known(t):
@@ -63,11 +70,11 @@ def line(truths, rows):
     return '  '.join(f'{s} {means(truths, rows)[s]:5.1f} (root {means(truths, rows, "root")[s]:.0f} hit {means(truths, rows, "hit")[s]:.0f} extra {means(truths, rows, "extra")[s]:.0f})' for s in means(truths, rows))
 
 
-def simple(d, w, cost, half=False):
-    edges = D.grid(d['beats'], float(d['seconds']), half)
+def simple(d, w, cost):
+    edges, _ = D.grid(d['beats'], float(d['seconds']))
     E = D.per_beat(D.join(d, w), edges)
     long = np.diff(edges) / np.median(np.diff(edges))
-    p, _ = D.path(E, np.zeros(49), np.full(len(E), cost), long * (0.5 if half else 1))
+    p, _ = D.path(E, np.zeros(49), np.full(len(E), cost), long)
     return said(p, edges)
 
 
@@ -125,15 +132,15 @@ def change(P, **new):
     return P
 
 
-def sweep(truths, heard):
-    """One setting at a time, the others as they are."""
-    print('as it is'.ljust(20), brief(truths, full(truths, heard, D.PARAMS)), flush=True)
-    for name, values in (('own', (0, 0.5, 2)), ('span', (4, 16)), ('keep', (0.5, 0.75)), ('sharp', (6, 24)), ('cost', (0.7, 1, 2.2, 3)), ('key', (0, 0.12, 0.5, 1)), ('bass', (0, 0.15, 0.6, 1.2)), ('chroma_h', (0, 0.3))):
-        for v in values:
-            print(f'{name} {v}'.ljust(20), brief(truths, full(truths, heard, change(D.PARAMS, **{name: v}))), flush=True)
+def tries(truths, heard, *say):
+    """tries 'none=1,key=1' 'bass=3' …: each beside the settings as they are."""
+    print('as it is'.ljust(28), brief(truths, full(truths, heard, D.PARAMS)), flush=True)
+    for s in say:
+        new = {k: float(v) for k, v in (x.split('=') for x in s.split(','))}
+        print(s.ljust(28), brief(truths, full(truths, heard, change(D.PARAMS, **new))), flush=True)
 
 
 if __name__ == '__main__':
     truths, heard = load(*sys.argv[1:3])
     print(len(heard), 'of', len(truths), 'heard')
-    {'ears': ears, 'sweep': sweep}[sys.argv[3]](truths, heard, *sys.argv[4:])
+    {'ears': ears, 'tries': tries}[sys.argv[3]](truths, heard, *sys.argv[4:])
