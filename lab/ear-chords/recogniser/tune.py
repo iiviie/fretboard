@@ -173,6 +173,34 @@ def names(truths, heard, *say):
             print((s or 'as it is').ljust(18), part.ljust(10), '  '.join(f'{m}: right {100 * a / max(b, 1):.0f}% of {b / 600:.1f} min said, found {100 * a / max(c, 1):.0f}% of {c / 600:.1f}' for m, (a, b, c) in n.items()), flush=True)
 
 
+def turns(truths, heard):
+    """
+    A song left out in turn (a GuitarSet piece with all its players): the settings are chosen on the others, and it is scored with those. What
+    is chosen is what gives the best mean of the three sets; the real songs count by the mean of time and order.
+    """
+    import itertools
+    grid = [dict(zip(('own', 'chroma_h', 'push', 'cost'), v)) for v in itertools.product((1, 2), (0.1, 1), (0.4, 0.8), (1, 1.5, 2.2))]
+    rows = [full(truths, heard, change(D.PARAMS, **g)) for g in grid]
+    group = lambda n: (truths[n]['set'], truths[n]['group'])
+    value = lambda r: np.mean([r[m] for m in ('~root+mm', 'lay') if r.get(m) is not None]) if any(r.get(m) is not None for m in ('~root+mm', 'lay')) else None
+    groups = sorted({group(n) for n in heard})
+    V = np.full((len(grid), len(groups)), np.nan)
+    for a, r in enumerate(rows):
+        for b, g in enumerate(groups):
+            v = [value(r[n]) for n in r if group(n) == g and value(r[n]) is not None]
+            V[a, b] = np.mean(v) if v else np.nan
+    sets = np.array([g[0] for g in groups])
+    out, chosen = {}, {}
+    for b, g in enumerate(groups):
+        left = np.arange(len(groups)) != b
+        best = int(np.argmax([np.mean([np.nanmean(v[left & (sets == s)]) for s in ('made', 'guitarset', 'real')]) for v in V]))
+        chosen[best] = chosen.get(best, 0) + 1
+        out.update({n: rows[best][n] for n in heard if group(n) == g})
+    print('left out in turn'.ljust(28), brief(truths, out))
+    print('chosen:', [(grid[k], n) for k, n in sorted(chosen.items(), key=lambda x: -x[1])])
+    print('as they are now'.ljust(28), brief(truths, full(truths, heard, D.PARAMS)))
+
+
 def sure(truths, heard):
     """How often a stretch said with so much sureness is right: the two numbers of decide.SURE, fitted on made-up songs and GuitarSet; the real songs only looked at."""
     got = {}
@@ -215,4 +243,4 @@ def sure(truths, heard):
 if __name__ == '__main__':
     truths, heard = load(*sys.argv[1:3])
     print(len(heard), 'of', len(truths), 'heard')
-    {'ears': ears, 'tries': tries, 'names': names, 'sure': sure}[sys.argv[3]](truths, heard, *sys.argv[4:])
+    {'ears': ears, 'tries': tries, 'names': names, 'sure': sure, 'turns': turns}[sys.argv[3]](truths, heard, *sys.argv[4:])
