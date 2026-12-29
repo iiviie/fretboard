@@ -133,34 +133,28 @@ def spans(chord):
     return list(zip([0, *cut.tolist()], [*cut.tolist(), len(chord)]))
 
 
-def named(root, q, over, low):
+def named(told, weights):
     """
-    The chord's full name from what was heard over it all the while: over [12] how surely each note above the root is meant (log odds), low [12] the bass.
-    Plain unless something more is plainly there.
+    told: [(root, type, what was heard over it (ear.over_it), the bass [12], how long)] of every chord of the song.
+    -> [(what the name adds, bass or None)]. Plain unless something more is plainly there, and what the song does with this chord
+    elsewhere counts as much as what is heard just now: a chord goes by one name unless it is plainly another.
     """
-    o = lambda i: over[i]
-    n = ''
-    if q == MAJ:
-        n = '7' if o(10) > SURE['7'] and o(10) > o(11) else 'maj7' if o(11) > SURE['maj7'] else 'add9' if o(2) > SURE['add9'] else ''
-        if o(4) < -SURE['5'] and o(3) < -SURE['5'] and not n:
-            n = '5'
-    elif q == MIN:
-        n = 'm7' if o(10) > SURE['m7'] else 'm'
-        if o(3) < -SURE['5'] and o(4) < -SURE['5']:
-            n = '5'
-    elif q == DIM:
-        n = 'm7b5' if o(10) > SURE['m7b5'] and o(10) > o(9) else 'dim7' if o(9) > SURE['dim7'] else 'dim'
-    elif q == AUG:
-        n = 'aug'
-    else:
-        n = 'sus2' if o(2) > o(5) else 'sus4'
-    bass = None
-    own = {4: MAJ, 3: MIN}
-    b = int(np.argmax(low))
-    step = (b - root) % 12
-    if step in (3, 4, 7, 10, 11, 2) and low[b] - low[root] > SURE['slash'] and step in ((3, 7, 10) if q == MIN else (4, 7, 10, 11, 2) if q == MAJ else ()):
-        bass = b
-    return n, bass
+    PICK = {MAJ: ('7', 'maj7', 'add9', '5'), MIN: ('m7', '5'), DIM: ('m7b5', 'dim7'), AUG: (), SUS: ('sus2',)}
+    TURNS = {MAJ: (4, 7, 10, 11, 2), MIN: (3, 7, 10)}
+    sure = [{n: float(v @ weights[f'name_{n}'][:-1] + weights[f'name_{n}'][-1]) for n in PICK[q]} for _, q, v, _, _ in told]
+    out = []
+    for i, (root, q, _, low, _) in enumerate(told):
+        same = [j for j, o in enumerate(told) if o[:2] == (root, q)]
+        long = sum(told[j][4] for j in same)
+        s = {n: .5 * sure[i][n] + .5 * sum(sure[j][n] * told[j][4] for j in same) / long - PLAINLY[n] for n in PICK[q]}
+        best = max(s, key=s.get, default=None)
+        b = int(np.argmax(low))
+        turned = (b - root) % 12 in TURNS.get(q, ()) and low[b] - low[root] > PLAINLY['bass']
+        out.append((best if best and s[best] > 0 else ('', 'm', 'dim', 'aug', 'sus4')[q], b if turned else None))
+    return out
+
+
+PLAINLY = {'7': -0.7, 'maj7': -1.5, 'add9': 0.3, 'm7': -1.7, 'm7b5': 0.0, 'dim7': 0.0, 'sus2': 0.0, '5': 2.0, 'bass': 1.5}
 
 
 def key_of(runs):
@@ -177,9 +171,6 @@ def key_of(runs):
         steps = sum(home(k, *b[:2]) and (a[0] - b[0]) % 12 == 7 for a, b in zip(runs, runs[1:]))
         worth[k] += .3 * home(k, *runs[0][:2]) + steps / len(runs) + .5 * sum(d for root, q, d in runs if home(k, root, q)) / total
     return int(worth.argmax())
-
-
-SURE = {'7': 1.0, 'maj7': 1.0, 'm7': 1.0, 'add9': 1.5, '5': 2.0, 'm7b5': 0.5, 'dim7': 0.5, 'slash': 2.0}
 
 
 def listen(song, weights=None, set_=None, heard=None):
@@ -207,20 +198,18 @@ def listen(song, weights=None, set_=None, heard=None):
     t[-1] = max(t[-2], h['seconds'])
     runs = [(int(chord[i]) % 12, int(chord[i]) // 12, float(t[j] - t[i])) for i, j in spans(chord) if chord[i] != D.NONE and t[j] > t[i]]
     k = key_of(runs) if runs else 0
-    # Runs of one chord.
+    # Runs of one chord, each with its name.
+    held = [(i, j) for i, j in spans(chord) if t[j] > t[i]]
+    told = [(int(chord[i]) % 12, int(chord[i]) // 12, ear.over_it(x[i:j], over[i:j, chord[i] % 12], int(chord[i]) % 12), low[i:j].mean(0), float(t[j] - t[i])) for i, j in held if chord[i] != D.NONE]
+    adds = iter(named(told, weights))
     out = []
-    for i, j in spans(chord):
+    for i, j in held:
         c = int(chord[i])
-        if t[j] > t[i]:
-            one = {'t': round(float(t[i]), 3), 'end': round(float(t[j]), 3)}
-            if c == D.NONE:
-                one['chord'] = 'N'
-            else:
-                root, q = c % 12, c // 12
-                n, bass = named(root, q, over[i:j, root].mean(0), low[i:j].mean(0))
-                one['chord'] = shapes.write(root, k % 12, k >= 12, q == DIM) + n + ('/' + shapes.write(bass, k % 12, k >= 12, True) if bass is not None else '')
-            one['sure'] = round(float(sure[i:j, c].mean()), 3)
-            out.append(one)
+        name = 'N'
+        if c != D.NONE:
+            n, bass = next(adds)
+            name = shapes.write(c % 12, k % 12, k >= 12, c // 12 == DIM) + n + ('/' + shapes.write(bass, k % 12, k >= 12, True) if bass is not None else '')
+        out.append({'t': round(float(t[i]), 3), 'end': round(float(t[j]), 3), 'chord': name, 'sure': round(float(sure[i:j, c].mean()), 3)})
     # What is heard only in passing doesn't choose the capo.
     names = [c['chord'] for c in out if c['chord'] != 'N']
     held = {n: sum(c['end'] - c['t'] for c in out if c['chord'] == n) for n in names}

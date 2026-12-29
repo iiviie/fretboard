@@ -76,3 +76,13 @@ def rest(w, z):
     o = np.roll(o, 4, 2)
     Q = len(TYPES)
     return o[:, :Q].reshape(n, 12 * Q), o[:, Q:Q + 12].transpose(0, 2, 1), o[:, Q + 12]
+
+
+def over_it(x, over, root):
+    """What was heard all the while a chord lasted, from its root up: the notes high and low, each against the loudest, and what the ear says of each. [36]"""
+    v = np.log1p(12 * x).mean(0)
+    up = np.zeros((2, 12))
+    for i in range(NOTES):
+        up[0, (28 + i - root) % 12] += v[0, i] * (i >= 14)
+        up[1, (28 + i - root) % 12] += v[1, i]
+    return np.concatenate([up[0] / (up[0].max() + 1e-6), up[1] / (up[1].max() + 1e-6), np.clip(over.mean(0), -6, 6) / 3]).astype(np.float32)
