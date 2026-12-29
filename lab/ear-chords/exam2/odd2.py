@@ -102,7 +102,7 @@ def stem(musdb, r, part, side):
         n = sf.info(f'{musdb}/{t}/{part}.wav').frames
         a = int(r.integers(0, max(1, n - LONG * SR)))
         x = sf.read(f'{musdb}/{t}/{part}.wav', start=a, frames=LONG * SR)[0].mean(1)
-        e = np.sqrt(np.convolve(x ** 2, np.ones(SR) / SR, 'same')[::SR])
+        e = np.sqrt((x[:len(x) // SR * SR].reshape(-1, SR) ** 2).mean(1))  # second by second
         if (e > .1 * (np.quantile(np.abs(x), .999) + 1e-9)).mean() > .6 and np.abs(x).max() > .02:
             return x, f'{part} of {t}'
     raise RuntimeError('no such stem')
@@ -158,7 +158,7 @@ def tune(r, i, musdb, solos, side):
     beat = 60 / song['bpm']
     for s in song['sections']:
         s['part'] = 'verse'
-    line = W.sing(r, song, lambda b: b * beat)
+    line = [(t, d, m) for t, d, m in W.sing(r, song, lambda b: b * beat) if t + d < LONG]
     if way == 4:
         return W.sung(r, line, LONG + 1, song['cents'])[:LONG * SR], 'a made voice'
     B = band.bank(f'{W.SOUNDS}/{W.BANKS[int(r.integers(2))]}')
@@ -173,6 +173,7 @@ def tune(r, i, musdb, solos, side):
 def main(folder, side, musdb, solos):
     out, many = {}, {'open': 6, 'sealed': 14}[side]
     salt = W.salt_of(folder, side)
+    kept = json.load(open(f'{folder}/{side}/odd.json')) if os.path.exists(f'{folder}/{side}/odd.json') else {}
     for kind, f in (('speech', lambda r, i: speech(r, i, None)), ('drums', lambda r, i: drums(r, i, musdb, side)), ('noise', lambda r, i: noise(r, i, None)), ('tune', lambda r, i: tune(r, i, musdb, solos, side))):
         names, j = [], 0
         while len(names) < many:
@@ -182,14 +183,17 @@ def main(folder, side, musdb, solos):
                 names.append(n)
         for i, n in enumerate(names):
             path = f'{folder}/{side}/odd/{n}.m4a'
+            if os.path.exists(path) and n in kept:
+                out[n] = kept[n]
+                continue
             r = np.random.default_rng(int(hashlib.sha256((salt + n).encode()).hexdigest()[:16], 16))
             x, what = f(r, i)
             out[n] = {'kind': kind, 'what': what, 'audio': path}
             if not os.path.exists(path):
                 x = x[:LONG * SR]
                 band.write(path, x / (np.quantile(np.abs(x), .9995) + 1e-9) * float(r.uniform(.3, .85)))
+            json.dump({**kept, **out}, open(f'{folder}/{side}/odd.json', 'w'), indent=1)
         print(kind, len(names), flush=True)
-    json.dump(out, open(f'{folder}/{side}/odd.json', 'w'), indent=1)
 
 
 if __name__ == '__main__':
