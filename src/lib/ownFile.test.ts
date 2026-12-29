@@ -1,0 +1,206 @@
+import { describe, expect, it } from 'vitest';
+import { note, musicXml, PAPER_BOATS, PAPER_TAB, TIN_BOATS, tuningXml, zip } from './madeUp';
+import { scoreFromMusicXml } from './musicxml';
+import { decodeText, kindOf, MAX_FILE, openOwn, readOwn } from './ownFile';
+import { chordSequence } from './sheet';
+import type { Song } from './song';
+import type { Score } from './flat';
+import { kid, parseXml } from './xml';
+import { unzip, zipNames } from './zip';
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const sheet = async (text: string): Promise<Song> => {
+  const r = await openOwn({ id: 'a1', title: '', artist: '', kind: 'text' }, text);
+  if (!('song' in r)) throw new Error('not a sheet');
+  return r.song;
+};
+const score = async (data: string | Uint8Array, part?: number): Promise<Score> => {
+  const r = await openOwn({ id: 'a1', title: '', artist: '', kind: 'musicxml' }, typeof data === 'string' ? bytes(data) : data, part);
+  if (!('score' in r)) throw new Error('not a score');
+  return r.score;
+};
+const played = (s: Song) => chordSequence(s.sections).map((c) => c.chord).join(' ');
+const words = (s: Song) => s.sections.flatMap((x) => x.lines).flatMap((l) => (l.kind === 'pair' ? [l.lyric] : l.kind === 'lyric' ? [l.text] : []));
+
+describe('a pasted sheet', () => {
+  it('chords over words, with what its first lines say taken out of the words', async () => {
+    const s = await sheet(PAPER_BOATS);
+    expect(s).toMatchObject({ id: 'own-a1', title: 'Paper Boats', artist: 'The Made Up Band', type: 'Chords', capo: 2, tuningName: 'Eb Ab Db Gb Bb Eb', bpm: 104, bpmGuess: false, source: { kind: 'own', id: 'a1' } });
+    expect(s.tuning[0]).toBe(39);
+    expect(played(s)).toBe('Em C G D C D Em');
+    expect(s.sections.map((x) => x.label)).toEqual(['Verse 1', 'Chorus']);
+    expect(words(s)).toEqual(['Paper boats go down the drain', 'Nobody taught them rain']);
+  });
+
+  it('chords inside the words, and the lines ChordPro has for the rest', async () => {
+    const s = await sheet('{title: Paper Boats}\n{artist: The Made Up Band}\n{capo: 3}\n{tempo: 88}\n# made up\n{start_of_chorus}\n[G]Paper [C]boats go [D/F#]down\n{end_of_chorus}\n{comment: Bridge}\n[Em]Nobody [D]taught them\n');
+    expect(s).toMatchObject({ title: 'Paper Boats', artist: 'The Made Up Band', capo: 3, bpm: 88 });
+    expect(played(s)).toBe('G C D/F# Em D');
+    expect(s.sections.filter((x) => x.label).map((x) => x.label)).toEqual(['Chorus', 'Bridge']);
+    expect(words(s)).toEqual(['Paper boats go down', 'Nobody taught them']);
+  });
+
+  it('a heading that is one letter stays a heading in a sheet with its chords over the words', async () => {
+    const s = await sheet('[A]\nG      D\nPaper boats\n\n[B]\nC      G\nIn the rain\n');
+    expect(s.sections.map((x) => x.label)).toEqual(['A', 'B']);
+    expect(played(s)).toBe('G D C G');
+  });
+
+  it('Ultimate Guitar’s own marks, Windows line ends and tabs in it', async () => {
+    const s = await sheet('[Verse]\r\n[tab][ch]G[/ch]      [ch]D[/ch]\r\nPaper boats[/tab]\r\n');
+    expect(played(s)).toBe('G D');
+    expect(words(s)).toEqual(['Paper boats']);
+  });
+
+  it('a text tab, in the tuning it names', async () => {
+    const s = await sheet(PAPER_TAB);
+    expect(s).toMatchObject({ type: 'Tab', tuningName: 'D A D G B E' });
+    expect(s.tuning[0]).toBe(38);
+    expect(s.sections.map((x) => x.label)).toEqual(['Riff']);
+    expect(s.sections[0].lines[0]).toMatchObject({ kind: 'tab' });
+    expect((await readOwn(PAPER_TAB)).view).toBe('tab');
+    expect((await readOwn(PAPER_BOATS)).view).toBe('chords');
+  });
+
+  it('says so when there is no music in it, or nothing at all', async () => {
+    await expect(readOwn('Dear diary,\ntoday I made a paper boat.\n')).rejects.toThrow('There are no chords or tab lines in that text.');
+    await expect(readOwn('   \n ')).rejects.toThrow('Paste a tab or choose a file.');
+    await expect(readOwn('G '.repeat(MAX_FILE / 2 + 1))).rejects.toThrow('over 10 MB');
+  });
+});
+
+describe('a MusicXML file', () => {
+  it('is read as a timed tab: strings, frets, where each note is, the tuning and the tempo', async () => {
+    const s = await score(TIN_BOATS);
+    expect(s).toMatchObject({ id: 'own-a1-0', title: 'Tin Boats & Kettles', artist: 'The Made Up Band', bpm: 96, beatsPerBar: 4, tuning: [38, 45, 50, 55, 59, 64], melody: 'instrument', part: 0, tracks: [{ index: 0, name: 'Guitar', vocal: false }] });
+    expect(s.source).toBeUndefined();
+    expect(s.measures.map((m) => [m.start, m.beats, m.events.map((e) => [e.t, e.dur, e.notes.map((n) => `${n.string}:${n.fret}`).join('+')])])).toEqual([
+      [0, 4, [[0, 1, '5:3+4:1'], [1, 3, '5:5'], [2, 2, '0:0']]],
+      [4, 4, [[4, 4, '3:2']]],
+    ]);
+  });
+
+  it('written twice, notes above and tab below: the tab staff, once', async () => {
+    const both = `<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign></clef><clef number="2"><sign>TAB</sign></clef>${tuningXml(undefined, ' number="2"')}</attributes>`;
+    const s = await score(musicXml([{ name: 'Guitar', measures: [`${both}${note({ s: 6, f: 0, d: 1, staff: 1 })}${note({ s: 6, f: 2, d: 1, staff: 1 })}<backup><duration>2</duration></backup>${note({ s: 6, f: 0, d: 1, staff: 2 })}${note({ s: 6, f: 2, d: 1, staff: 2 })}`] }]));
+    expect(s.tuning[0]).toBe(38);
+    expect(s.measures[0].events.map((e) => e.notes.map((n) => `${n.string}:${n.fret}`))).toEqual([['0:0'], ['0:2']]);
+  });
+
+  it('a pickup is as long as its notes; the bars after it start where it ends', async () => {
+    const s = await score(musicXml([{ name: 'Guitar', measures: [{ attrs: 'implicit="yes"', xml: `<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>${note({ s: 1, f: 0, d: 2 })}` }, `${note({ s: 1, f: 1, d: 8 })}`, `${note({ s: 1, f: 3, d: 8 })}`] }]));
+    expect(s.measures.map((m) => [m.start, m.beats, m.events[0].t])).toEqual([[0, 1, 0], [1, 4, 1], [5, 4, 5]]);
+    expect(s.totalBeats).toBe(9);
+  });
+
+  it('every tempo, wherever it is written, headings, a capo, dead notes, slides, bends and ties', async () => {
+    const s = await score(
+      musicXml([
+        {
+          name: 'Lead',
+          measures: [
+            `<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staff-details><capo>2</capo></staff-details></attributes><direction><direction-type><rehearsal>Verse</rehearsal></direction-type></direction><direction><direction-type><metronome><beat-unit>half</beat-unit><per-minute>50</per-minute></metronome></direction-type></direction>${note({ s: 5, f: 3, d: 2, extra: '<notehead>x</notehead>' })}${note({ s: 5, f: 5, d: 2, tech: '<bend><bend-alter>2</bend-alter></bend>', notations: '<slide type="start"/>' })}`,
+            `<direction><direction-type><words>slower</words></direction-type><sound tempo="80"/></direction>${note({ s: 5, f: 5, d: 4, extra: '<tie type="stop"/>', type: '' })}`,
+          ],
+        },
+      ]),
+    );
+    expect(s).toMatchObject({ bpm: 100, capo: 2, sections: [{ measure: 0, label: 'Verse' }], tempoMap: [{ beat: 0, bpm: 100 }, { beat: 4, bpm: 80 }] });
+    const [a, b, c] = s.measures.flatMap((m) => m.events);
+    expect(a.notes[0]).toMatchObject({ dead: true, string: 1, fret: 3 });
+    expect(b.notes[0]).toMatchObject({ slide: true, bend: 1 });
+    expect(c).toMatchObject({ type: 'whole', notes: [{ tied: true }] });
+  });
+
+  it('several parts: only those with frets, each on its own strings', async () => {
+    const plain = (x: string) => x.replace(/<notations>.*?<\/notations>/g, '');
+    const head = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
+    const file = musicXml([
+      { name: 'Voice', measures: [plain(`${head}${note({ s: 1, f: 0, d: 4 })}`)] },
+      { name: 'Seven string guitar', measures: [`${head}${note({ s: 7, f: 0, d: 4 })}`] },
+      { name: 'Bass', measures: [`${head}${note({ s: 4, f: 3, d: 4 })}`] },
+    ]);
+    const first = await score(file);
+    expect(first.tracks?.map((t) => t.name)).toEqual(['Seven string guitar', 'Bass']);
+    expect(first.tuning).toEqual([35, 40, 45, 50, 55, 59, 64]);
+    expect(first.measures[0].events[0].notes[0].string).toBe(0);
+    const bass = await score(file, 1);
+    expect(bass).toMatchObject({ id: 'own-a1-1', part: 1, tuning: [28, 33, 38, 43] });
+    // A part that isn't there: the first.
+    expect((await score(file, 9)).part).toBe(0);
+  });
+
+  it('without strings and frets there is no tab in it, and it says so', async () => {
+    const notes = TIN_BOATS.replace(/<notations>.*?<\/notations>/g, '');
+    await expect(readOwn({ name: 'a.musicxml', bytes: bytes(notes) })).rejects.toThrow('This file has notes but no strings and frets, so there is no tab in it.');
+  });
+
+  it('cut off, or another kind of XML', () => {
+    expect(() => scoreFromMusicXml('x', TIN_BOATS.slice(0, 900))).toThrow('That file is damaged, or isn’t MusicXML.');
+    expect(() => scoreFromMusicXml('x', '<html><p>no</p></html>')).toThrow('That file isn’t MusicXML.');
+    expect(() => scoreFromMusicXml('x', '<score-timewise/>')).toThrow('by time');
+  });
+
+  it('packed as .mxl, and in UTF-16', async () => {
+    const container = '<?xml version="1.0"?><container><rootfiles><rootfile full-path="music/score.xml"/></rootfiles></container>';
+    const mxl = zip({ mimetype: 'application/vnd.recordare.musicxml', 'META-INF/container.xml': container, 'other.xml': '<nothing/>', 'music/score.xml': TIN_BOATS }, ['mimetype']);
+    const read = await readOwn({ name: 'tin_boats.mxl', bytes: mxl });
+    expect(read).toMatchObject({ kind: 'musicxml', view: 'tab', title: 'Tin Boats & Kettles', artist: 'The Made Up Band', data: mxl });
+    expect((await score(mxl)).bpm).toBe(96);
+    const wide = new Uint8Array(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(TIN_BOATS, 'utf16le')]));
+    expect((await score(wide)).bpm).toBe(96);
+  });
+
+  it('is called by its file’s name when it has none in it, and by the visitor’s when they give one', async () => {
+    const bare = TIN_BOATS.replace(/<work>.*?<\/work>/, '');
+    expect((await readOwn({ name: 'my_boats.musicxml', bytes: bytes(bare) })).title).toBe('my boats');
+    const r = await openOwn({ id: 'a1', title: 'Kettles', artist: 'Me', kind: 'musicxml' }, bytes(bare));
+    expect('score' in r && [r.score.title, r.score.artist]).toEqual(['Kettles', 'Me']);
+  });
+});
+
+describe('what a file is', () => {
+  it('goes by what is in it, and one that can’t be read says what to do', () => {
+    expect(kindOf(bytes(PAPER_BOATS))).toBe('text');
+    expect(kindOf(bytes(TIN_BOATS))).toBe('musicxml');
+    expect(kindOf(bytes('\uFEFF' + TIN_BOATS))).toBe('musicxml');
+    for (const old of ['BCFZ....', 'BCFS....', '\u0018FICHIER GUITAR PRO v5.10']) expect(() => kindOf(bytes(old))).toThrow('Save it as .gp or MusicXML first.');
+    expect(() => kindOf(bytes('%PDF-1.7'))).toThrow('A PDF is a picture of a tab.');
+    expect(() => kindOf(bytes('MThd\u0000\u0000'))).toThrow('no strings and frets');
+    expect(() => kindOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]))).toThrow('isn’t a tab');
+    expect(() => kindOf(zip({ 'photo.jpg': 'x' }))).toThrow('isn’t a tab');
+    expect(() => kindOf(new Uint8Array())).toThrow('empty');
+  });
+  it('an old Windows text file reads right', () => {
+    expect(decodeText(new Uint8Array([0x43, 0x61, 0x66, 0xe9]))).toBe('Café');
+    expect(decodeText(bytes('Café'))).toBe('Café');
+  });
+});
+
+describe('a zip', () => {
+  it('gives its files back, packed or not', async () => {
+    const z = zip({ a: 'plain', 'b/c.txt': 'packed '.repeat(500) }, ['a']);
+    expect(zipNames(z)).toEqual(['a', 'b/c.txt']);
+    expect(decodeText(await unzip(z, 'a', 100))).toBe('plain');
+    expect(decodeText(await unzip(z, 'b/c.txt', 5000))).toBe('packed '.repeat(500));
+  });
+  it('stops at the limit whatever its list says, and says when it is damaged', async () => {
+    const z = zip({ big: 'x'.repeat(3 * 1024 * 1024) });
+    await expect(unzip(z, 'big', 1024 * 1024)).rejects.toThrow('more than 1 MB');
+    expect(() => zipNames(z.slice(0, z.length - 30))).toThrow('damaged');
+    const bad = z.slice();
+    bad.fill(0xff, 40, 60);
+    await expect(unzip(bad, 'big', 9e9)).rejects.toThrow('damaged');
+  });
+});
+
+describe('XML', () => {
+  it('reads elements, attributes, text, entities and CDATA', () => {
+    const x = parseXml(`<?xml version="1.0"?><!-- c --><!DOCTYPE a [<!ENTITY e "x">]><a b='1 &amp; 2' c="&#x41;"><d/><e>1 &lt; 2 &#233; &unknown;<![CDATA[<raw>]]></e></a>`);
+    expect(x).toMatchObject({ name: 'a', attrs: { b: '1 & 2', c: 'A' } });
+    expect(kid(x, 'e')?.text).toBe('1 < 2 é &unknown;<raw>');
+  });
+  it('refuses what isn’t well-formed', () => {
+    for (const bad of ['', 'text', '<a>', '<a></b>', '<a/><b/>', '<a b=1/>', '<a>&lt;</a']) expect(() => parseXml(bad), bad).toThrow('not XML');
+  });
+});

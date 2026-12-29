@@ -1,5 +1,5 @@
 import { decodeEntities } from './entities';
-import { apiFetch } from './session';
+import { apiFetch, noteRefused } from './session';
 import type { Related, SongsterrHit } from './related';
 import type { RawTab } from './song';
 
@@ -25,7 +25,10 @@ const named = <T extends { artist: string; song: string }>(x: T): T => ({ ...x, 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await apiFetch(path, { signal });
   const body = await res.json().catch(() => ({ error: 'Bad response from server' }));
-  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    noteRefused(body.refused);
+    throw new Error(body.error || `Request failed (${res.status})`);
+  }
   return body as T;
 }
 

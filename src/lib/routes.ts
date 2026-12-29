@@ -1,5 +1,6 @@
 import { isUgUrl, normalizeUgUrl } from './ugUrl';
 import { parseFlatUrl } from './flat';
+import type { Site } from './sites';
 
 export type Route =
   | { name: 'home' }
@@ -13,7 +14,11 @@ export type Route =
   | { name: 'demo'; id: string }
   | { name: 'ug'; url: string }
   | { name: 'flat'; id: string; key?: string }
-  | { name: 'songsterr'; id: number; part?: number };
+  | { name: 'songsterr'; id: number; part?: number }
+  /** A tab the visitor added, kept in this browser. */
+  | { name: 'own'; id: string; part?: number }
+  /** Add one, and the ones added: `params` prefill it ("song", "title", "artist"), or name the one to change (`own`). */
+  | { name: 'add'; params: Record<string, string> };
 
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?');
@@ -31,6 +36,11 @@ export function parseRoute(hash: string): Route {
     const part = params.get('part');
     return { name: 'songsterr', id: Number(path.slice(11)), part: part === null ? undefined : Number(part) };
   }
+  if (path === '/add') return { name: 'add', params: Object.fromEntries(params) };
+  if (/^\/own\/[0-9a-f]{16}$/.test(path)) {
+    const part = params.get('part');
+    return { name: 'own', id: path.slice(5), part: part !== null && /^\d{1,3}$/.test(part) ? Number(part) : undefined };
+  }
   return { name: 'home' };
 }
 
@@ -43,6 +53,8 @@ export const hrefFor = {
   ug: (url: string) => `#/tab?url=${encodeURIComponent(url)}`,
   flat: (id: string, key?: string) => `#/score/${id}${key ? `?key=${key}` : ''}`,
   songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
+  own: (id: string, part?: number) => `#/own/${id}${part !== undefined ? `?part=${part}` : ''}`,
+  add: (p: Record<string, string> = {}) => `#/add${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
 };
 
 /** Do these two addresses open the same song page (a transcription's parts are one song)? */
@@ -51,7 +63,22 @@ export function samePage(a: string, b: string): boolean {
   if (x.name === 'ug' && y.name === 'ug') return x.url === y.url;
   if (x.name === 'flat' && y.name === 'flat') return x.id === y.id;
   if (x.name === 'songsterr' && y.name === 'songsterr') return x.id === y.id;
+  if (x.name === 'own' && y.name === 'own') return x.id === y.id;
   return x.name === 'demo' && y.name === 'demo' && x.id === y.id;
+}
+
+/** The site a page's sheet or tab is read from; null for one that is read from none. */
+export function siteOf(href: string): Site | null {
+  const r = parseRoute(href);
+  return r.name === 'ug' || r.name === 'songsterr' || r.name === 'flat' ? r.name : null;
+}
+
+/** A page's sheet or tab where it is kept, to open there. */
+export function sourceHref(href: string): string | null {
+  const r = parseRoute(href);
+  if (r.name === 'ug') return isUgUrl(r.url) ? r.url : null;
+  if (r.name === 'songsterr') return r.id > 0 ? `https://www.songsterr.com/a/wsa/song-tab-s${r.id}${r.part !== undefined ? `t${r.part}` : ''}` : null;
+  return r.name === 'flat' ? `https://flat.io/score/${r.id}` : null;
 }
 
 /** Search box input → where to go. A pasted UG or flat.io link opens directly. */

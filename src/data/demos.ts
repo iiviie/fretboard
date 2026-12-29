@@ -2,13 +2,8 @@
  * Public-domain songs bundled with the app, so it works offline and the repo
  * holds no copyrighted lyrics. Real songs are loaded live from Ultimate Guitar.
  */
-import { parseChord } from '../lib/music';
+import { chordPro } from '../lib/chordPro';
 import { patternFromString, songFromDemo, type DemoInput, type Song } from '../lib/song';
-
-/** Turn ChordPro-style "[G]word" into UG's "[ch]G[/ch]word" (headers stay as they are). */
-function chordPro(text: string): string {
-  return text.replace(/\[([^\]\n]+)\]/g, (all, inner: string) => (parseChord(inner) ? `[ch]${inner}[/ch]` : all));
-}
 
 const STRINGS = ['E', 'A', 'D', 'G', 'B', 'e'];
 

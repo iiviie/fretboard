@@ -1,5 +1,7 @@
+import { chordPro } from './chordPro';
 import { detectKey, instrumentOf, parseTuning, sheetKey, type Instrument, type Key } from './music';
 import { parseSheet, uniqueChords, type Section } from './sheet';
+import { sheetFacts } from './sheetHeader';
 import { shapeFromUG, type Shape } from './voicings';
 
 /** One strum slot: Down, Up, muted down/up ("chuck"), or a rest. */
@@ -36,7 +38,7 @@ export interface Song {
   sections: Section[];
   shapes: Record<string, Shape>;
   strumming: StrumPattern[];
-  source: { kind: 'demo' } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[] };
+  source: { kind: 'demo' } | { kind: 'own'; id: string } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[] };
   /** For demo songs we can't play a recording of; true for public-domain tunes. */
   demo?: boolean;
 }
@@ -137,6 +139,52 @@ function uniqueChordsInOrder(sections: Section[]): string[] {
   for (const s of sections)
     for (const l of s.lines) if (l.kind === 'pair' || l.kind === 'chords') l.chords.forEach((c) => out.push(c.chord));
   return out.length ? out : uniqueChords(sections);
+}
+
+/** Chords written inside the words ("[G]Hello [C]world"), not "[A]" alone as a section's name. */
+const inlineChords = (text: string) =>
+  text.split('\n').some((l) => {
+    const marked = chordPro(l);
+    return marked !== l && (marked.match(/\[ch\]/g)!.length > 1 || marked.replace(/\[ch\].*?\[\/ch\]/g, '').trim() !== '');
+  });
+
+/** What a sheet is, as a page's address and the catalog name it. */
+export const sheetView = (sections: Section[]): 'chords' | 'tab' | null => {
+  if (sections.some((s) => s.lines.some((l) => l.kind === 'pair' || l.kind === 'chords'))) return 'chords';
+  return sections.some((s) => s.lines.some((l) => l.kind === 'tab')) ? 'tab' : null;
+};
+
+/**
+ * A chord sheet or text tab somebody pasted or dropped (src/lib/ownTabs.ts): chords over the words,
+ * "[G]" inside them, or ASCII tab. What its first lines say (capo, tuning, key, tempo) is taken from
+ * them, and they are left out of the words.
+ */
+export function songFromText(o: { id: string; title: string; artist: string; text: string }): Song {
+  const { title, artist, capo, tuning: tuningName, key: said, tempo, body } = sheetFacts(o.text);
+  const sections = parseSheet(inlineChords(body) ? chordPro(body) : body);
+  const { key, fromSource } = sheetKey(said, capo, detectKey(uniqueChordsInOrder(sections)));
+  return {
+    id: `own-${o.id}`,
+    title: o.title || title || 'Untitled',
+    artist: o.artist || artist,
+    type: sheetView(sections) === 'tab' ? 'Tab' : 'Chords',
+    key,
+    keyFromSource: fromSource,
+    capo,
+    instrument: 'guitar',
+    tuningName: tuningName || STANDARD_NAME.guitar,
+    tuning: parseTuning(tuningName || undefined),
+    bpm: tempo ?? 90,
+    bpmGuess: tempo === null,
+    beatsPerBar: 4,
+    difficulty: '',
+    rating: 0,
+    votes: 0,
+    sections,
+    shapes: {},
+    strumming: [],
+    source: { kind: 'own', id: o.id },
+  };
 }
 
 export interface DemoInput {

@@ -5,7 +5,8 @@
  * it from what they know (a catalog entry's checked views, UG's best version of each kind, the
  * Songsterr transcription from src/lib/related.ts).
  */
-import { hrefFor } from './routes';
+import { hrefFor, siteOf } from './routes';
+import type { Site } from './sites';
 
 export interface ViewLink {
   /** What it says: chords, tab, full tab, bass, ukulele, or what another transcription adds ("acoustic"). */
@@ -37,6 +38,8 @@ export interface ViewsInput {
   /** UG's best version of each kind: chords, tab, bass, ukulele. */
   ug: { label: string; url: string }[];
   songsterr: SongsterrView | null;
+  /** The visitor's own tabs of the song that have no other address (src/lib/ownTabs.ts ownViews). */
+  own?: { label: string; href: string }[];
   /** The page this set is shown on: the link of its kind points here (and is lit), and shows even when it'd be folded. */
   current?: { href: string; label: string } | null;
 }
@@ -49,6 +52,7 @@ const UG_HINT: Record<string, string> = {
 };
 
 const FULL_HINT = 'Songsterr’s full transcription: every instrument in real rhythm. Choose lead, rhythm, acoustic or bass there.';
+const OWN_HINT = 'The one you added, kept in this browser.';
 const MACHINE_HINT = 'Songsterr’s machine transcription: every instrument in real rhythm, but made by a program, so it may be rough.';
 
 /** Words only, for naming what a transcription's title adds. */
@@ -85,13 +89,17 @@ export function songViews(o: ViewsInput): ViewSet {
   for (const label of ['bass', 'ukulele']) if (ug.has(label)) more.push({ label, href: hrefFor.ug(ug.get(label)!), hint: UG_HINT[label] });
   for (const t of o.songsterr?.others ?? []) more.push({ label: otherLabel(t.title, o.title), menu: `full tab · ${otherLabel(t.title, o.title)}`, href: hrefFor.songsterr(t.id), hint: `Another full transcription on Songsterr: “${t.title}”.` });
 
+  for (const v of o.own ?? []) main.push({ ...v, hint: OWN_HINT });
+
   // Nothing guitar-first (a ukulele-only song): what there is shows in the row, not behind "more".
   if (!main.length) main.push(...more.splice(0));
 
   // This page: its kind points here, lit; a folded kind (or a page the set doesn't know) shows at the end of the row.
   const c = o.current;
   if (c) {
-    const at = main.findIndex((v) => v.label === c.label);
+    // (The visitor's own at its own address is found by that: "yours".)
+    const here = main.findIndex((v) => v.href === c.href);
+    const at = here >= 0 ? here : main.findIndex((v) => v.label === c.label);
     const folded = more.findIndex((v) => v.label === c.label || v.href === c.href);
     if (at >= 0) main[at] = { ...main[at], href: c.href };
     else if (folded >= 0) main.push({ ...more.splice(folded, 1)[0], href: c.href });
@@ -100,14 +108,16 @@ export function songViews(o: ViewsInput): ViewSet {
   return { main, more };
 }
 
-/** Where a page's words come from: "tab" (Ultimate Guitar), "score" (flat.io), "songsterr". */
-const siteIn = (href: string) => /^#\/(\w+)/.exec(href)?.[1];
-
 /**
  * What to read when this page can't be had: the chords, else the full tab, else what there is. While its
- * site doesn't answer at all, only what comes from another one.
+ * site doesn't answer at all, only what comes from another one; never what is on a site that refuses
+ * (`refused`), unless the visitor's own stands there (`own`, by address).
  */
-export function insteadOf(views: ViewSet, current: string, siteDown: boolean): ViewLink | null {
-  const others = views.main.filter((v) => v.href !== current && !(siteDown && siteIn(v.href) === siteIn(current)));
+export function insteadOf(views: ViewSet, current: string, siteDown: boolean, refused: readonly Site[] = [], own: (href: string) => boolean = () => false): ViewLink | null {
+  const open = (v: ViewLink) => {
+    const site = siteOf(v.href);
+    return !site || own(v.href) || !(refused.includes(site) || (siteDown && site === siteOf(current)));
+  };
+  const others = views.main.filter((v) => v.href !== current && open(v));
   return others.find((v) => v.label === 'chords') ?? others.find((v) => v.label === 'full tab') ?? others[0] ?? null;
 }

@@ -120,6 +120,12 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       if (!alive()) return;
       const m = matchPage(cat.songs, source, artist, title);
       setMatch(m);
+      // The visitor's own: beside the song's recording when it was added to one, whichever view that was made for.
+      if (source.kind === 'own') {
+        if (!m) return setState({ kind: 'off' });
+        const play = await playFor(m.entry.id, view, undefined, ctl.signal).catch(() => playFor(m.entry.id, view === 'tab' ? 'chords' : 'tab', undefined, ctl.signal).catch(() => null));
+        return void (alive() && setState({ kind: 'own', entry: m.entry, play }));
+      }
       // A request for this song running (from this page, the request form, or another tab).
       const running = cat.jobs.find((j) => (j.state === 'queued' || j.state === 'running') && loose(j.artist) === loose(artist) && loose(j.title) === loose(title));
       const mine = jobFor(artist, title);
@@ -202,7 +208,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
 
   const shown = shownFor(view, state);
   const play = state.kind === 'checked' ? state.play : null;
-  const track = play?.track ?? (state.kind === 'unchecked' ? state.track ?? null : null);
+  const track = play?.track ?? (state.kind === 'unchecked' ? state.track ?? null : state.kind === 'own' ? state.play?.track ?? null : null);
   if (track) {
     stemsKnownReady.set(track.id, !!track.stemsReady);
     // Where its media is (the CDN on the public site), before the player asks.

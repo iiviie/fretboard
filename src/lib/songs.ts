@@ -227,10 +227,15 @@ export function uploadAudio(file: File, progress: (f: number) => void): Promise<
 /** Names compared loosely, any script (so "Iss Tarah" and "iss  tarah!" match, and Devanagari too). */
 export const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string } | { kind: 'other' };
+export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string } | { kind: 'own'; song: string | null } | { kind: 'other' };
 
 /** The catalog song a page shows, and whether it shows its checked sheet or tab (any part of it: they share one grid). */
 export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string, title: string): { entry: CatalogEntry; pinned: boolean } | null {
+  // The visitor's own tab is a song's only where it was added to it: never by what they called it.
+  if (src.kind === 'own') {
+    const e = songs.find((s) => s.id === src.song);
+    return e ? { entry: e, pinned: false } : null;
+  }
   for (const e of songs) {
     for (const v of [...e.views, ...(e.alsoTabs ?? [])]) {
       const r = v.href;
@@ -259,6 +264,8 @@ export type PageState =
   | { kind: 'checked'; play: Play; request?: JobView }
   /** A catalog song, but another sheet version or tab part than the one checked. */
   | { kind: 'unchecked'; entry: CatalogEntry; checked?: string; track?: Track | null; request?: JobView; play?: Play | null }
+  /** The visitor's own sheet or tab, added to a catalog song: beside its recording, never following it. */
+  | { kind: 'own'; entry: CatalogEntry; play: Play | null }
   /** Not in the catalog: the sheet and the synth, and an offer to line it up. */
   | { kind: 'new' }
   /** A request to line this song up is running. */
@@ -317,6 +324,9 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
         ? { ...NOTHING, ...rw, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The song's own sheet is the one checked against the recording; this version isn't.", offer: 'check' }
         : { ...NOTHING, ...rw, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own tab is lined up with the recording.", offer: null };
     }
+    case 'own':
+      // Never lined up: nothing says where its chords and bars are in this recording.
+      return s.play?.track ? { ...NOTHING, ...recordingWords(s.play), plays: true, status: 'yours · scroll along by hand', statusShort: 'yours', statusHint: 'You added this one. It isn’t lined up with the recording, so the page doesn’t follow it.' } : NOTHING;
     case 'requesting':
       return { ...NOTHING, status: requestWords(s.job), pending: true };
     case 'checked': {
@@ -356,6 +366,7 @@ export const wantsRecording = (shown: Shown, sound: 'recording' | 'synth') => !s
  */
 export function handWords(shown: Shown, playing: boolean): string {
   if (shown.pending) return playing || !shown.status ? 'not lined up yet' : shown.status;
+  if (/^yours/.test(shown.status ?? '')) return 'yours';
   return /^not checked/.test(shown.status ?? '') ? 'not checked' : 'not lined up';
 }
 

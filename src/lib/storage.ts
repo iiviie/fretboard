@@ -47,6 +47,22 @@ export function getRecent(): SongRef[] {
   return load<SongRef[]>('recent', []).map((r) => ({ ...r, title: decodeEntities(r.title ?? ''), artist: decodeEntities(r.artist ?? '') }));
 }
 
+/** A page that is gone, or under another name: the same where it is remembered. */
+export function forgetPage(href: string) {
+  const is = (r: SongRef) => r.href === href || r.href.startsWith(`${href}?`);
+  for (const key of ['recent', 'saved']) {
+    const list = load<SongRef[]>(key, []);
+    if (list.some(is)) save(key, list.filter((r) => !is(r)));
+  }
+}
+export function renamePage(href: string, to: { title: string; artist: string }) {
+  const is = (r: SongRef) => r.href === href || r.href.startsWith(`${href}?`);
+  for (const key of ['recent', 'saved']) {
+    const list = load<SongRef[]>(key, []);
+    if (list.some(is)) save(key, list.map((r) => (is(r) ? { ...r, title: to.title, artist: to.artist } : r)));
+  }
+}
+
 export function getSaved(): SongRef[] {
   return load<SongRef[]>('saved', []);
 }
@@ -61,6 +77,16 @@ export function toggleSaved(ref: SongRef): boolean {
 /** Per-song settings (transpose, capo, …) so a song opens how you left it. */
 export function songPrefs<T extends object>(id: string, fallback: T): T {
   return { ...fallback, ...load<Partial<T>>('song:' + id, {}) };
+}
+
+/** How a song was left, forgotten: a sheet's settings, and every part's of a score. */
+export function forgetSong(id: string) {
+  try {
+    const mine = [`fretboard:song:${id}`, `fretboard:song:flat:${id}`];
+    for (const key of Object.keys(localStorage)) if (mine.some((m) => key === m || key.startsWith(`${m}-`))) localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function saveSongPrefs(id: string, prefs: object) {

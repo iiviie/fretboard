@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchTab } from '../lib/api';
-import { parseRoute } from '../lib/routes';
+import { parseRoute, siteOf } from '../lib/routes';
+import { useRefused } from '../lib/session';
 import { songFromUG, type Song } from '../lib/song';
 import { playFor, type CatalogEntry } from '../lib/songs';
 import type { ChordSync } from '../lib/track';
@@ -34,7 +35,10 @@ export function useChordSheet(entry: CatalogEntry | null, following: boolean, pe
   const chords = entry?.views.find((v) => v.label === 'chords')?.href ?? null;
   const [sheet, setSheet] = useState<ChordSheet | null>(() => (following && known.get(`${id}|${chords}`)) || null);
   const [state, setState] = useState<ChordSheetState>(sheet ? 'ready' : 'waiting');
-  const usable = !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords);
+  const refused = useRefused();
+  const site = chords ? siteOf(chords) : null;
+  // A sheet whose site isn't read shows none, and isn't asked for.
+  const usable = !!entry && !(site && refused.includes(site)) && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords);
   useEffect(() => {
     if (!id || !chords || !usable) {
       setSheet(null);

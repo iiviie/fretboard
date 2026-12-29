@@ -180,6 +180,8 @@ export function scoreFromFlat(id: string, meta: any, json: any): Score {
         fret: Number(tech.fret),
         tied: arr<any>(n.tie).some((x) => x.$type === 'stop'),
         slide: slides.some((x) => x.$type === 'start'),
+        // Said by src/lib/musicxml.ts only: flat.io has no such field.
+        ...(n.$dead ? { dead: true } : {}),
         ...flatBend(tech.bend),
       });
     }

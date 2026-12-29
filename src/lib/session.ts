@@ -104,11 +104,15 @@ export function useMe() {
   return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true, videos: me ? me.videos : NO_VIDEOS };
 }
 
-/** Does this site let Fretboard read its tabs (as /api/me said)? */
-export const readable = (site: Site): boolean => !state.me?.refused.includes(site);
-/** The same for a component: the sites that don't. */
+/** The sites that don't let Fretboard read their tabs: as /api/me said, and as they said since (`noteRefused`). */
 const NONE: Site[] = [];
+export const refusedNow = (): Site[] => state.me?.refused ?? NONE;
 export const useRefused = (): Site[] => useSession().me?.refused ?? NONE;
+
+/** An answer said that a site refuses (403 `{ refused }`): no page asks it again this visit. */
+export function noteRefused(site: unknown) {
+  if (isSite(site) && state.me && !state.me.refused.includes(site)) set({ me: { ...state.me, refused: [...state.me.refused, site] } });
+}
 
 let meP: Promise<Me | null> | null = null;
 /** Ask the server who this is (once; `fresh` asks again). Never rejects: a failure is `error`. */
