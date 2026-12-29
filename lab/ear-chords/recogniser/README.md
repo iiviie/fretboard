@@ -68,6 +68,9 @@ of 100 draws of the songs fall. Settings were chosen on these songs; choosing th
 | real songs by time (9, 1044 chords) | 86 (80–92) | 86 (80–91) | 76 |
 | real songs by the sheet's order (11, 1287 chords; a wrong song gets 66, the sheet itself 96) | 91 (88–95) | 91 (87–95) | 83 |
 
+Twelve more made-up songs, made and heard only after everything was settled (494 chords, six of them in three): 95 (94–97), beats a bar right in all
+twelve, tempo within 3 %, tuning within 3 hundredths of a semitone.
+
 The networks may know the older real songs from their training. On the four from 2011 and later it is as far ahead of the plain listener as on the seven older ones.
 
 A song of four minutes takes 43 to 51 s of processor (M1 Pro, no graphics card) and 1.1 to 1.3 GB of memory.
