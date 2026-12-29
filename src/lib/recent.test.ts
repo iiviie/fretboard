@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { knownPages, openedIds, recentSongs } from './recent';
+import type { Own } from './ownTabs';
+import { knownPages, openedIds, ownRows, recentSongs, withOwn } from './recent';
 import { filterSongs, orderSongs } from './songs';
 
 const song = (id: string, artist: string, title: string, addedAt: string) => ({ id, artist, title, addedAt, note: null, job: null, views: [{ label: 'chords', href: `#/tab?url=${id}` }, { label: 'tab', href: `#/songsterr/${id.length}` }] });
@@ -41,5 +42,37 @@ describe('the search box', () => {
     const pages = knownPages(songs, [{ href: '#/tab?url=old', title: 'Ilahi', artist: 'Arijit Singh', type: 'chords' }]);
     expect(pages).toHaveLength(4);
     expect(pages[0].href).toBe('#/tab?url=ilahi');
+  });
+});
+
+describe('the visitor’s own tabs among the songs', () => {
+  const mine = (id: string, more: Partial<Own>): Own => ({ id, title: 'Paper Boats', artist: 'The Made Up Band', song: null, view: 'chords', kind: 'text', name: '', addedAt: 1, ...more });
+
+  it('are a row each song, with its chords and its tab', () => {
+    const all = [mine('a3', { title: 'Tin Kettles', addedAt: 3, kind: 'musicxml', view: 'tab' }), mine('a2', { artist: 'the made up band', view: 'tab', addedAt: 2 }), mine('a1', {})];
+    expect(ownRows(all, songs)).toMatchObject([
+      { title: 'Tin Kettles', note: 'yours', views: [{ label: 'full tab', href: '#/own/a3' }] },
+      { title: 'Paper Boats', note: 'yours', views: [{ label: 'tab', href: '#/own/a2' }, { label: 'chords', href: '#/own/a1' }] },
+    ]);
+    expect(ownRows(null, songs)).toEqual([]);
+  });
+
+  it('share a row with a page opened of the same song, and are there though no longer among the recent ones', () => {
+    const own = ownRows([mine('a1', { title: 'Creep', artist: 'Radiohead', view: 'tab' }), mine('a2', {})], songs);
+    const rows = recentSongs(songs, [...recents, { href: '#/own/a9', title: 'Removed', artist: '', type: 'tab' }], own);
+    expect(rows.map((r) => [r.title, r.views.map((v) => v.label)])).toEqual([
+      ['Creep', ['tab', 'chords', 'full tab']],
+      ['Paper Boats', ['chords']],
+    ]);
+  });
+
+  it('added to a song in the catalog stand in its row where its own addresses don’t show them', () => {
+    const all = [mine('a1', { song: 'ilahi', view: 'chords' })];
+    expect(ownRows(all, songs)).toEqual([]);
+    // Its site can be read: the visitor's stands beside it. It can't: the visitor's stands at its address.
+    const ilahi = { ...songs[0], views: [{ label: 'chords', href: '#/tab?url=' + encodeURIComponent('https://tabs.ultimate-guitar.com/tab/x/y-chords-1') }] };
+    expect(withOwn([ilahi], all, [])[0].views).toEqual([...ilahi.views, { label: 'yours', href: '#/own/a1' }]);
+    expect(withOwn([ilahi], all, ['ug'])[0].views).toEqual(ilahi.views);
+    expect(withOwn([ilahi], null, [])[0]).toBe(ilahi);
   });
 });

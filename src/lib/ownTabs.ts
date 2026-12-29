@@ -109,6 +109,12 @@ export function ownTabs(shelf: Shelf, now: () => number = Date.now) {
         return list!;
       }));
 
+  /** After a change: a look that began before it would come back without it. */
+  const loadAnew = async () => {
+    if (loading) await loading;
+    return load();
+  };
+
   return {
     list: () => list,
     load,
@@ -126,7 +132,7 @@ export function ownTabs(shelf: Shelf, now: () => number = Date.now) {
       } catch {
         here.set(own.id, { own, data });
       }
-      await load();
+      await loadAnew();
       return own;
     },
     async rename(id: string, title: string, artist: string): Promise<void> {
@@ -136,14 +142,14 @@ export function ownTabs(shelf: Shelf, now: () => number = Date.now) {
       if (here.has(id)) here.set(id, { ...here.get(id)!, own: next });
       else await shelf.put(next);
       renamePage(ownHref(id), next);
-      await load();
+      await loadAnew();
     },
     /** Gone, with what was remembered about it: how it was left, and its place among the recent songs. */
     async remove(id: string): Promise<void> {
       if (!here.delete(id)) await shelf.remove(id);
       forgetPage(ownHref(id));
       forgetSong('own-' + id);
-      await load();
+      await loadAnew();
     },
     async data(id: string): Promise<{ own: Own; data: OwnData } | null> {
       const h = here.get(id);

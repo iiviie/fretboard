@@ -12,14 +12,15 @@ export const MAX_FILE = 10 * 1024 * 1024;
 export const MAX_UNZIPPED = 30 * 1024 * 1024;
 /** What the file picker offers. */
 export const ACCEPT = '.txt,.text,.tab,.crd,.cho,.chopro,.chordpro,.pro,.xml,.musicxml,.mxl,text/plain';
-export const READS = 'text, .txt, .musicxml or .mxl';
+export const FILES = '.txt, .musicxml or .mxl';
+const READS = `text, ${FILES}`;
 
 export type OwnKind = 'text' | 'musicxml' | 'gp';
 /** A tab as it is kept: `text` for a sheet, the file's own bytes for the others. */
 export type OwnData = string | Uint8Array;
 
 export const NO_MUSIC = 'There are no chords or tab lines in that text.';
-const RESAVE = 'Save it as .gp or MusicXML first.';
+const RESAVE = 'Export it as MusicXML first.';
 
 /** A file's text whatever it was saved as: UTF-8 or UTF-16 with a mark, else UTF-8, else Windows' own. */
 export function decodeText(d: Uint8Array): string {
@@ -39,7 +40,7 @@ export function kindOf(d: Uint8Array): OwnKind {
   if (!d.length) throw new Error('That file is empty.');
   if (isZip(d)) {
     const names = zipNames(d);
-    if (names.includes('Content/score.gpif')) throw new Error('Guitar Pro files can’t be read yet. Export it as MusicXML first.');
+    if (names.includes('Content/score.gpif')) throw new Error('Guitar Pro files can’t be read yet. ' + RESAVE);
     if (names.some((n) => n === 'META-INF/container.xml' || /\.(musicxml|xml)$/i.test(n))) return 'musicxml';
     throw new Error(`That file isn’t a tab. Fretboard reads ${READS}.`);
   }

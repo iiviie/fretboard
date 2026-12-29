@@ -164,7 +164,7 @@ describe('what a file is', () => {
     expect(kindOf(bytes(PAPER_BOATS))).toBe('text');
     expect(kindOf(bytes(TIN_BOATS))).toBe('musicxml');
     expect(kindOf(bytes('\uFEFF' + TIN_BOATS))).toBe('musicxml');
-    for (const old of ['BCFZ....', 'BCFS....', '\u0018FICHIER GUITAR PRO v5.10']) expect(() => kindOf(bytes(old))).toThrow('Save it as .gp or MusicXML first.');
+    for (const old of ['BCFZ....', 'BCFS....', '\u0018FICHIER GUITAR PRO v5.10']) expect(() => kindOf(bytes(old))).toThrow('Export it as MusicXML first.');
     expect(() => kindOf(bytes('%PDF-1.7'))).toThrow('A PDF is a picture of a tab.');
     expect(() => kindOf(bytes('MThd\u0000\u0000'))).toThrow('no strings and frets');
     expect(() => kindOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]))).toThrow('isn’t a tab');

@@ -326,7 +326,7 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
     }
     case 'own':
       // Never lined up: nothing says where its chords and bars are in this recording.
-      return s.play?.track ? { ...NOTHING, ...recordingWords(s.play), plays: true, status: 'yours · scroll along by hand', statusShort: 'yours', statusHint: 'You added this one. It isn’t lined up with the recording, so the page doesn’t follow it.' } : NOTHING;
+      return s.play?.track ? { ...NOTHING, ...recordingWords(s.play), plays: true, status: 'yours · scroll along by hand', statusShort: 'yours · by hand', statusHint: 'You added this one. It isn’t lined up with the recording, so the page doesn’t follow it.' } : NOTHING;
     case 'requesting':
       return { ...NOTHING, status: requestWords(s.job), pending: true };
     case 'checked': {

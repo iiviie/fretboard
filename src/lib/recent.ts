@@ -4,6 +4,8 @@
  */
 import { loose, type CatalogEntry } from './songs';
 import { viewWord } from './songViews';
+import { ownHref, ownViews, ownWord, type Own } from './ownTabs';
+import type { Site } from './sites';
 import type { SongRef } from './storage';
 
 type Song = Pick<CatalogEntry, 'id' | 'artist' | 'title' | 'addedAt' | 'note' | 'job'> & { views: { label: string; href: string }[] };
@@ -15,17 +17,42 @@ const songOf = <T extends Song>(songs: T[], r: SongRef): T | undefined => songs.
 
 /**
  * Recently opened songs that aren't in the catalog, most recent first: one each, with every view of
- * it that was opened.
+ * it that was opened. `own`: the visitor's own (ownRows), which come first and share a row with a
+ * page of the same song.
  */
-export function recentSongs(songs: Song[], recents: SongRef[]): Song[] {
-  const out = new Map<string, Song>();
+export function recentSongs(songs: Song[], recents: SongRef[], own: Song[] = []): Song[] {
+  const out = new Map<string, Song>(own.map((s) => [nameOf(s), { ...s, views: [...s.views] }]));
   for (const r of recents) {
-    if (songOf(songs, r)) continue;
+    if (songOf(songs, r) || r.href.startsWith('#/own/')) continue;
     const key = nameOf(r);
     const s = out.get(key) ?? { id: `recent:${key}`, artist: r.artist, title: r.title, addedAt: '', note: 'recent', job: null, views: [] };
     const label = viewWord({ label: r.type.toLowerCase().replace(/^tabs$/, 'tab'), href: r.href });
     // The latest version of each kind (another version of the chords is still "chords").
     if (!s.views.some((v) => v.label === label)) s.views.push({ label, href: r.href });
+    out.set(key, s);
+  }
+  return [...out.values()];
+}
+
+/** The catalog's songs with the visitor's own tabs of them, where those have no place at the song's own addresses. */
+export const withOwn = <T extends { id: string; views: { label: string; href: string }[] }>(songs: T[], all: Own[] | null, refused: readonly Site[]): T[] =>
+  songs.map((s) => {
+    const more = ownViews(all, s, refused);
+    return more.length ? { ...s, views: [...s.views, ...more] } : s;
+  });
+
+/**
+ * The visitor's other tabs as rows like the recent ones, last added first: a song's chords and its tab share
+ * one. Read from where they are kept, so none is lost when the recent ones are many.
+ */
+export function ownRows(all: Own[] | null, songs: { id: string }[]): Song[] {
+  const out = new Map<string, Song>();
+  for (const o of all ?? []) {
+    if (songs.some((s) => s.id === o.song)) continue;
+    const key = nameOf(o);
+    const s = out.get(key) ?? { id: `recent:${key}`, artist: o.artist, title: o.title, addedAt: new Date(o.addedAt).toISOString(), note: 'yours', job: null, views: [] };
+    const label = ownWord(o);
+    if (!s.views.some((v) => v.label === label)) s.views.push({ label, href: ownHref(o.id) });
     out.set(key, s);
   }
   return [...out.values()];

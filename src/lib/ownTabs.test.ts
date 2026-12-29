@@ -54,6 +54,26 @@ describe('the visitor’s tabs', () => {
     expect(await own.data('ffffffffffffffff')).toBeNull();
   });
 
+  it('show one just added, though the shelf was being looked at', async () => {
+    const s = shelf();
+    const list = s.list;
+    let answer = () => {};
+    // A look that saw the shelf before the tab was put there, and answers after.
+    s.list = async () => {
+      const seen = await list();
+      await new Promise<void>((ok) => (answer = ok));
+      return seen;
+    };
+    const own = ownTabs(s);
+    void own.load();
+    await Promise.resolve();
+    s.list = list;
+    const adding = own.add(SHEET, 'G D');
+    setTimeout(() => answer());
+    await adding;
+    expect(own.list()!.map((o) => o.title)).toEqual(['Paper Boats']);
+  });
+
   it('are renamed and removed everywhere they are remembered', async () => {
     const own = ownTabs(shelf());
     const a = await own.add({ ...SHEET, kind: 'musicxml', view: 'tab' }, new Uint8Array([1]));
