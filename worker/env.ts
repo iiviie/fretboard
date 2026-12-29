@@ -18,6 +18,14 @@ export interface Env {
   /** "on" lets visitors upload audio files for a request. Off unless set: an upload is a stranger's file opened by the runner. */
   ALLOW_UPLOADS?: string;
 
+  /**
+   * "on" lets Fretboard read that site's tabs (server/sources.ts `useSites`). Ultimate Guitar and
+   * Songsterr decline to be read by programs: off unless set. flat.io answers: on unless set.
+   */
+  READ_ULTIMATE_GUITAR?: string;
+  READ_SONGSTERR?: string;
+  READ_FLAT?: string;
+
   /* Tabs from videos (docs/video-tabs.md). Read through videoRules (worker/videoLimits.ts), which has the defaults. */
 
   /** "on" takes videos. Off unless set: reading one costs money. */

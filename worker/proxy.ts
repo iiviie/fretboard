@@ -4,8 +4,12 @@
  * Cloudflare's cache (search / YouTube an hour, the rest a day; a related answer missing a source
  * that failed only 10 minutes). Large answers (a score, a Songsterr part) are passed through as
  * text, never parsed and written out again: the free plan gives a request 10 ms of CPU.
+ *
+ * A site that doesn't let itself be read (server/sources.ts `useSites`) is refused here with 403
+ * `{ error, refused }`, before the cache is looked in.
  */
-import { flatScoreText, getTab, HttpError, lrclibLyrics, search, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { flatScoreText, getTab, HttpError, lrclibLyrics, Refused, search, siteOn, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { refusedWords, type Site } from '../src/lib/sites';
 import { trimHits } from '../src/lib/related';
 import { isUgUrl, normalizeUgUrl } from '../src/lib/ugUrl';
 import { related, relatedKey, relatedQuery } from '../server/related';
@@ -27,8 +31,24 @@ interface Proxied {
   load: () => Promise<string | { text: string; ttl: number }>;
 }
 
+/** The site a route's answer is read from. */
+const READS: Record<string, Site> = {
+  '/api/search': 'ug',
+  '/api/tab': 'ug',
+  '/api/flat': 'flat',
+  '/api/songsterr': 'songsterr',
+  '/api/songsterr/hits': 'songsterr',
+  '/api/songsterr/search': 'songsterr',
+};
+
+/** A site's no, as an answer: the sentence, and which site, so the page can say where the tab still is. */
+const refused = (site: Site) => error(403, refusedWords(site), { refused: site });
+
 /** Which upstream read this request is, or an error answer. */
 export function proxied(u: URL): Proxied | Response | null {
+  // Here, not in `load`: a copy kept from when the site was read isn't served either.
+  const from = READS[u.pathname];
+  if (from && !siteOn(from)) return refused(from);
   const q = (u.searchParams.get('q') ?? '').trim();
   const qs = (o: Record<string, string | number | undefined>) =>
     new URLSearchParams(Object.entries(o).filter((e): e is [string, string | number] => e[1] !== undefined).map(([k, v]) => [k, String(v)])).toString();
@@ -138,6 +158,7 @@ export async function proxy(p: Proxied, ctx: ExecutionContext): Promise<Response
     if (typeof got === 'string') text = got;
     else ({ text, ttl } = got);
   } catch (e) {
+    if (e instanceof Refused) return refused(e.site);
     const status = e instanceof HttpError ? e.status : 502;
     return error(status, e instanceof HttpError ? e.message : 'Request failed');
   }

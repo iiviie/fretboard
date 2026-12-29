@@ -48,7 +48,7 @@ function world(over: Partial<MakerEnv> = {}, make = () => fakeObject(false, { so
   };
   /** The next job, claimed as an object's container does (its last start's), or by a runner started by hand. */
   const claim = async (o?: { starts: { env: { FRETBOARD_RUN: string } }[] }) =>
-    (await call(site, 'POST', `/api/runner/claim${o ? `?run=${o.starts.at(-1)!.env.FRETBOARD_RUN}` : ''}`, { runner: true })).body?.job as { id: string; attempts: number; target: string } | undefined;
+    (await call(site, 'POST', `/api/runner/claim?sites=1${o ? `&run=${o.starts.at(-1)!.env.FRETBOARD_RUN}` : ''}`, { runner: true })).body?.job as { id: string; attempts: number; target: string } | undefined;
   /** What a runner at work does: its lease, renewed. */
   const alive = (j: { id: string }) => site.DB.raw.prepare('UPDATE jobs SET lease_until = ? WHERE id = ?').run(now + LEASE_MS, j.id);
   const starts = () => [...objects.values()].reduce((n, o) => n + o.starts.length, 0);

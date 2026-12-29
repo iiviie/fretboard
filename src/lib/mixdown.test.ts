@@ -88,14 +88,15 @@ describe('samples', () => {
 
 describe('session answers', () => {
   it('reads /api/me, defaulting to a person with no login', () => {
-    expect(parseMe({})).toEqual({ human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: { on: false, maxMb: 95, maxSec: 180, left: null }, turnstileSiteKey: null });
-    expect(parseMe({ human: false, turnstileSiteKey: 'k', loginEnabled: true, admin: true, user: { name: 'Ada Lovelace', email: 'a@b.c', picture: null } })).toEqual({
+    expect(parseMe({})).toEqual({ human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: { on: false, maxMb: 95, maxSec: 180, left: null }, refused: [], turnstileSiteKey: null });
+    expect(parseMe({ human: false, refused: ['ug', 'songsterr', 'elsewhere', 3], turnstileSiteKey: 'k', loginEnabled: true, admin: true, user: { name: 'Ada Lovelace', email: 'a@b.c', picture: null } })).toEqual({
       human: false,
       user: { name: 'Ada Lovelace', email: 'a@b.c', picture: null },
       admin: true,
       loginEnabled: true,
       uploads: true,
       videos: { on: false, maxMb: 95, maxSec: 180, left: null },
+      refused: ['ug', 'songsterr'],
       turnstileSiteKey: 'k',
     });
   });

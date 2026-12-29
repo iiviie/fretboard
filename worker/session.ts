@@ -2,6 +2,7 @@
  * Who is asking: a human check (Turnstile → the `fb_h` cookie, for this browser session) and an
  * optional Google login (`fb_u`, 30 days). /api/me, /api/session and /api/auth/*.
  */
+import { sitesOff } from '../server/sources';
 import { clearCookie, cookies, setCookie, sign, verify } from './cookies';
 import { uploadsOn, type Env } from './env';
 import { ApiError, json, randomHex, readJson } from './http';
@@ -62,6 +63,7 @@ async function me(req: Request, env: Env, who: Who) {
     loginEnabled: loginEnabled(env),
     uploads: uploadsOn(env),
     videos,
+    refused: sitesOff(),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
   };
 }
@@ -72,7 +74,7 @@ export async function meRoute(req: Request, env: Env, who: Who): Promise<Respons
     return json(await me(req, env, who));
   } catch (e) {
     console.error('[me]', e);
-    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), videos: { on: false, maxMb: videoRules(env).maxMb, maxSec: videoRules(env).maxSec, left: 0 }, turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
+    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), videos: { on: false, maxMb: videoRules(env).maxMb, maxSec: videoRules(env).maxSec, left: 0 }, refused: sitesOff(), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
   }
 }
 

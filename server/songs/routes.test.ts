@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Refused, useSites } from '../sources';
 import type { Recipe } from '../pipeline/recipe';
 import type { Report } from '../pipeline/report';
 import type { Song } from './catalog';
@@ -23,6 +24,8 @@ beforeAll(async () => {
   R = await import('./routes');
   J = await import('./jobs');
   PIPELINE = (await import('../pipeline/recipe')).PIPELINE;
+  // The songs here have their sheets and tabs on these sites. (Nothing is fetched: server/noNet.ts.)
+  useSites({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'on' });
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -164,6 +167,31 @@ describe('play: another tab the song keeps follows on its own page', () => {
   });
   it('the chords are the song’s, whatever tab is named', async () => {
     expect(await R.play(withAlso(), 'chords', undefined, deps(), 'flat:abc123')).toMatchObject({ follow: 'synced' });
+  });
+});
+
+describe('play: a song whose sheet can’t be read because its site refuses', () => {
+  const refuse = async (): Promise<never> => {
+    throw new Refused('ug');
+  };
+  it('throws, so that publishing stops before it puts “follows nothing” over times that were measured', async () => {
+    await expect(R.play(song(), 'chords', undefined, deps({ chords: refuse }))).rejects.toBeInstanceOf(Refused);
+  });
+  it('throws instead of asking for a build, which would read the sheet again: its failure is no answer either', async () => {
+    useSites({});
+    try {
+      // Nothing cached here; made by another pipeline; the recording isn't here.
+      for (const d of [{ chords: async () => ({ ok: false, missing: 'the parts split' }) as never }, { track: async () => null }]) await expect(R.play(song(), 'chords', undefined, deps(d))).rejects.toBeInstanceOf(Refused);
+      await expect(R.play(song(report({}, 1)), 'tab', undefined, deps())).rejects.toBeInstanceOf(Refused);
+      // What was never lined up needs nothing read: the recording, and the report's reason.
+      expect(await R.play(song(report({ chords: 'unsynced' })), 'chords', undefined, deps())).toMatchObject({ follow: 'none', track: { id: track.id } });
+    } finally {
+      useSites({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'on' });
+    }
+  });
+  it('on the page here: its recording, and nothing follows', async () => {
+    expect(await R.playHere(song(), 'chords', undefined, deps({ chords: refuse }))).toMatchObject({ follow: 'none', sync: null, track: { id: expect.any(String) }, why: 'Ultimate Guitar doesn’t let Fretboard read its tabs.' });
+    await expect(R.playHere(song(), 'chords', undefined, deps({ chords: async () => Promise.reject(new Error('disk')) }))).rejects.toThrow('disk');
   });
 });
 

@@ -4,7 +4,7 @@
  * server/songs/routes.ts; the answers are stored text with a few fields added, never re-derived.
  */
 import { newJob, QUEUE_CAP, waiting } from '../server/songs/jobState';
-import { asksForChange, requestKey, validateRequest } from '../server/songs/validate';
+import { asksForChange, requestKey, siteTrouble, validateRequest, type Pinned } from '../server/songs/validate';
 import { trackIdFor } from '../server/trackId';
 import { uploadsOn, type Env } from './env';
 import { refuseType } from './guard';
@@ -159,9 +159,13 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
   if (!v.ok) return json({ error: v.error, field: v.field, errors: v.errors }, 400);
   const r = v.value;
   const id = trackIdFor(r.artist, r.title);
-  const existing = await env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title FROM songs WHERE id = ?`).bind(id).first<{ artist: string | null; title: string | null }>();
+  const existing = await env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title, json_extract(detail, '$.chosen') AS chosen FROM songs WHERE id = ?`)
+    .bind(id)
+    .first<{ artist: string | null; title: string | null; chosen: string | null }>();
   const song = existing ?? undefined;
   if (song && !asksForChange(r)) return json({ song: id, existing: true });
+  const trouble = siteTrouble(r, song ? ((song.chosen ? JSON.parse(song.chosen) : { chords: null, tab: null }) as Pinned) : null);
+  if (trouble) return json({ error: trouble.error, field: trouble.field, errors: [{ field: trouble.field, error: trouble.error }] }, 400);
   const { artist, title, ...request } = r;
   const key = requestKey(request);
   const q = await queueNow(env, who.sid, now);

@@ -47,6 +47,9 @@ export function testEnv(over: Partial<Env> = {}): TestEnv {
     SESSION_SECRET: SECRET,
     RUNNER_TOKEN: RUNNER,
     ALLOW_UPLOADS: 'on',
+    // The queue's tests ask for songs by links to these sites, or by name alone. (Nothing is fetched: server/noNet.ts.)
+    READ_ULTIMATE_GUITAR: 'on',
+    READ_SONGSTERR: 'on',
     ...over,
   } as TestEnv;
 }

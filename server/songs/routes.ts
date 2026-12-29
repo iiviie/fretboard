@@ -14,8 +14,9 @@ import { removeSong } from './remove';
 import { gatedChords, gatedTab, partOnGrid, pinnedTrackReady } from './pinned';
 import type { NoteSync } from '../../src/lib/track';
 import { receiveUpload, UploadError } from './upload';
-import { asksForChange, requestKey, validateRequest } from './validate';
+import { asksForChange, requestKey, shutSite, siteTrouble, validateRequest } from './validate';
 import { PIPELINE, tabKey } from '../pipeline/recipe';
+import { Refused } from '../sources';
 
 const store = new JobStore(jobsDir(CACHE));
 
@@ -155,6 +156,10 @@ const realDeps: PlayDeps = {
  * What a page plays and follows for a catalog song's view. It follows only the alignment the build
  * gated: the build's own request from the cache, with exactly the report's change / bar times.
  * `part`: another part of the tab, placed on the pinned part's grid (validated by the caller).
+ *
+ * Where its sheet or tab can't be read because the site refuses, this throws (`Refused`), and must: what
+ * it answers is what gets published (server/cloud/publish.ts), and an answer that follows nothing would
+ * take the place of times that were measured. `playHere` is the page's own way round it.
  */
 export async function play(whole: Song, view: 'chords' | 'tab', part: number | undefined, deps: PlayDeps = realDeps, tab?: string): Promise<Play> {
   // One of the song's other tabs (its page names it): that tab, its own stage and verdict, as the tab.
@@ -188,6 +193,9 @@ export async function play(whole: Song, view: 'chords' | 'tab', part: number | u
   }
   const track = await deps.track(recipe);
   const ask = (): Play => {
+    // A build reads the sheet and the tabs again: where one can't be read there is nothing to wait for.
+    const shut = shutSite(whole.recipe);
+    if (shut) throw new Refused(shut);
     const p = deps.prepare(whole, all);
     return 'job' in p ? { ...base, track, sync: null, follow: 'none', why: null, preparing: p.job } : { ...base, track, sync: null, follow: 'none', why: p.why };
   };
@@ -221,6 +229,16 @@ export async function play(whole: Song, view: 'chords' | 'tab', part: number | u
   if (!ok && !builtHere) return ask();
   if (!ok) return { ...base, track, sync: null, follow: 'none', why: 'the alignment here isn’t the one that was checked · build the song again' };
   return { ...base, track, sync, follow: followOf(verdict), why: verdict === 'synced' ? null : why };
+}
+
+/** play() for a page on this server: a song whose sheet or tab can't be read plays its recording, and nothing follows. */
+export async function playHere(song: Song, view: 'chords' | 'tab', part: number | undefined, deps: PlayDeps = realDeps, tab?: string): Promise<Play> {
+  try {
+    return await play(song, view, part, deps, tab);
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return { recording: verdictsOf(song.recipe, song.report).recording, track: song.recipe.recording ? await deps.track(song.recipe) : null, sync: null, follow: 'none', why: e.message };
+  }
 }
 
 /* ---------------- the routes ---------------- */
@@ -302,6 +320,8 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const existing = readSong(SONGS, id);
       const all = store.list();
       if (existing && !asksForChange(r)) return send(res, 200, { song: id, existing: true }), true;
+      const trouble = siteTrouble(r, existing ? existing.recipe : null);
+      if (trouble) return send(res, 400, { error: trouble.error, field: trouble.field, errors: [{ field: trouble.field, error: trouble.error }] }), true;
       const { artist, title, ...request } = r;
       const pending = pendingFor(all, id, 'request');
       // The same request again joins it; a different one waits until it ends (its links are never dropped silently).
@@ -360,7 +380,7 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
       const partQ = u.searchParams.get('part');
       const pv = partCheck(shown, view, partQ);
       if (!pv.ok) return send(res, pv.status, { error: pv.error }), true;
-      return send(res, 200, await play(song, view, pv.part, realDeps, tabQ)), true;
+      return send(res, 200, await playHere(song, view, pv.part, realDeps, tabQ)), true;
     }
     return send(res, 404, { error: 'Not found' }), true;
   } catch (e) {

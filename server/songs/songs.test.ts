@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { detailOf, entryOf, fixesOf, foundLine, isStaleUpgradeDiff, keepsOld, listNote, worseVerdicts, plainNone, readCatalog, stageLines, viewsOf, type Verdicts } from './catalog';
 import { displayName, plainError } from './common';
 import { activate, failJob, finish, JobStore, newJob, nextToRun, position, progressText, pump, stageFromLog, supervises, withPumpLock, workerState, type Job } from './jobs';
 import { splitLines } from '../pipeline/build';
 import { judgeProbe, UPLOAD } from './upload';
-import { asksForChange, cleanName, linkKind, validateRequest } from './validate';
+import { useSites } from '../sources';
+import { asksForChange, cleanName, linkKind, siteTrouble, validateRequest } from './validate';
 import { forward } from './worker';
 import { parseRoute } from '../../src/lib/routes';
 import { SONGS } from '../pipeline/song';
@@ -17,6 +18,8 @@ import type { Report } from '../pipeline/report';
 /* ---------------- request validation ---------------- */
 
 describe('a song request', () => {
+  beforeAll(() => useSites({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'on' }));
+  afterAll(() => useSites({}));
   const ok = (b: object) => {
     const v = validateRequest({ artist: 'Some Band', title: 'A Song', ...b });
     if (!v.ok) throw new Error(`${v.field}: ${v.error}`);
@@ -109,6 +112,38 @@ describe('a song request', () => {
 });
 
 /* ---------------- uploads ---------------- */
+
+describe('a song request while a site isn’t read', () => {
+  afterEach(() => useSites({}));
+  const check = (b: object) => validateRequest({ artist: 'Some Band', title: 'A Song', ...b });
+  const asked = (b: object) => {
+    const v = check(b);
+    if (!v.ok) throw new Error(v.error);
+    return v.value;
+  };
+  const FLAT = 'https://flat.io/score/0123456789abcdef01234567';
+
+  it('refuses a link there with the site’s sentence; a flat.io link still goes', () => {
+    expect(check({ chordsUrl: 'https://tabs.ultimate-guitar.com/tab/some-band/a-song-chords-123' })).toMatchObject({ ok: false, field: 'chordsUrl', error: 'Ultimate Guitar doesn’t let Fretboard read its tabs.' });
+    expect(check({ tabUrl: 'https://www.songsterr.com/a/wsa/some-band-a-song-tab-s1234' })).toMatchObject({ ok: false, field: 'tabUrl', error: 'Songsterr doesn’t let Fretboard read its tabs.' });
+    expect(asked({ tabUrl: FLAT }).tabUrl).toBe(FLAT);
+  });
+  it('asks for a flat.io link for a new song, and says why; with a site to look on, a name is enough', () => {
+    expect(siteTrouble(asked({}), null)).toMatchObject({ field: 'tabUrl', error: expect.stringMatching(/^a flat\.io link is needed: Ultimate Guitar and Songsterr/) });
+    expect(siteTrouble(asked({ tabUrl: FLAT }), null)).toBeNull();
+    useSites({ READ_SONGSTERR: 'on' });
+    expect(siteTrouble(asked({}), null)).toBeNull();
+  });
+  it('refuses a new recording for a song whose sheet or tab is there: it couldn’t be lined up again', () => {
+    const r = asked({ audioUrl: 'https://soundcloud.com/some-band/a-song' });
+    const sheet = { url: 'x' };
+    expect(siteTrouble(r, { chords: sheet, tab: null })).toMatchObject({ field: 'audioUrl', error: expect.stringMatching(/^Ultimate Guitar doesn’t let/) });
+    expect(siteTrouble(r, { chords: null, tab: { source: 'songsterr' } })).toMatchObject({ field: 'audioUrl', error: expect.stringMatching(/^Songsterr doesn’t let/) });
+    expect(siteTrouble(r, { chords: null, tab: { source: 'flat' } })).toBeNull();
+    useSites({ READ_ULTIMATE_GUITAR: 'on' });
+    expect(siteTrouble(r, { chords: sheet, tab: null })).toBeNull();
+  });
+});
 
 describe('an uploaded file', () => {
   const probe = (codec: string, dur: number, fmt = 'mp3') => ({ streams: [{ codec_type: codec }], format: { format_name: fmt, duration: String(dur) } });

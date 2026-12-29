@@ -5,6 +5,8 @@
  */
 import { normalizeUgUrl } from '../../src/lib/ugUrl';
 import { parseFlatUrl } from '../../src/lib/flat';
+import { isSite, refusedWords, SITE_NAME, type Site } from '../../src/lib/sites';
+import { siteOn } from '../sources';
 
 export const LIMITS = { name: 120, link: 500 } as const;
 export const REFRESHABLE = ['reference', 'recording', 'chords', 'tab'] as const;
@@ -127,6 +129,7 @@ export function validateRequest(body: unknown): Validated {
   if (!chords.ok) add(chords);
   else if (chords.value) {
     if (linkKind(chords.value) !== 'ug') add(bad('chordsUrl', 'chords come from Ultimate Guitar: a tabs.ultimate-guitar.com/tab/… link'));
+    else if (!siteOn('ug')) add(bad('chordsUrl', refusedWords('ug')));
     else out.chordsUrl = normalizeUgUrl(chords.value);
   }
 
@@ -135,6 +138,7 @@ export function validateRequest(body: unknown): Validated {
   else if (tab.value) {
     const k = linkKind(tab.value);
     if (k !== 'songsterr' && k !== 'flat') add(bad('tabUrl', 'a tab comes from Songsterr or flat.io: a link to one song there'));
+    else if (!siteOn(k)) add(bad('tabUrl', refusedWords(k)));
     else out.tabUrl = tab.value;
   }
 
@@ -163,6 +167,36 @@ export function validateRequest(body: unknown): Validated {
     else for (const r of b.refresh) if (!out.refresh.includes(r as Refreshable)) out.refresh.push(r as Refreshable);
   }
   return errors.length ? fail() : { ok: true, value: out };
+}
+
+/** What a song in the catalog was lined up with: where its sheet and its tabs are. */
+export interface Pinned {
+  chords: unknown;
+  tab: { source?: string } | null | undefined;
+  alsoTabs?: { source: string }[];
+}
+
+/** The site that keeps a song from being lined up again: its sheet or a tab of it is there, and it isn't read. */
+export function shutSite(song: Pinned): Site | null {
+  if (song.chords && !siteOn('ug')) return 'ug';
+  return ([song.tab, ...(song.alsoTabs ?? [])].map((t) => t?.source).find((s) => isSite(s) && !siteOn(s)) as Site | undefined) ?? null;
+}
+
+/**
+ * Why this request can't be done while a site isn't read, or null. A song that is already here is lined up
+ * again whole, its sheet and tab read afresh, so one whose sheet or tab is on such a site can't be
+ * changed at all (a new recording included). A new song needs something to line up: with nowhere to look,
+ * that is a flat.io link.
+ */
+export function siteTrouble(r: SongRequest, song: Pinned | null): Invalid | null {
+  if (song) {
+    const shut = shutSite(song);
+    if (!shut) return null;
+    const field = r.audioUpload ? 'audioUpload' : r.audioUrl ? 'audioUrl' : r.tabUrl ? 'tabUrl' : r.chordsUrl ? 'chordsUrl' : 'refresh';
+    return bad(field, `${refusedWords(shut)} This song was lined up with one, so it can’t be lined up again`);
+  }
+  if (r.tabUrl || r.chordsUrl || siteOn('ug') || siteOn('songsterr')) return null;
+  return bad('tabUrl', siteOn('flat') ? `a flat.io link is needed: ${SITE_NAME.ug} and ${SITE_NAME.songsterr} don’t let Fretboard read their tabs` : 'no site lets Fretboard read its tabs now, so there is nothing to line a recording up with');
 }
 
 /** The same request, written one way: two requests that are this alike are one request. */

@@ -6,6 +6,7 @@
  * A video's reader speaks the same API (docs/video-tabs.md), in a container with a pass of its own
  * that opens only the routes a video needs, for the videos it claimed.
  */
+import { sitesNow } from '../server/sources';
 import { isTrackId } from '../server/trackId';
 import type { Env } from './env';
 import type { Runner } from './guard';
@@ -142,22 +143,28 @@ function kindsOf(raw: string | null): Kind[] {
   return kinds as Kind[];
 }
 
+/**
+ * `sites=1`: this runner asks only the sites it is told it may (`sites`, below and in `version`). One that
+ * doesn't say so is from before that, and would ask every site for a song's sheet and tab: it gets no requests.
+ */
 async function claimRoute(env: Env, by: Runner, q: URLSearchParams, now: number): Promise<Response> {
   const none = new Response(null, { status: 204 });
   // A container reads videos and nothing else, whatever it asks for.
   if (by.reader !== null && !(await mayRead(env, by, now))) return none;
   const run = q.get('run');
   if (run !== null && !/^[\w-]{1,64}$/.test(run)) return error(400, 'run is the name a container was given');
+  const kinds = by.reader === null ? kindsOf(q.get('kinds')).filter((k) => k !== 'request' || q.get('sites') === '1') : (['video'] satisfies Kind[]);
+  if (!kinds.length) return none;
   const row = await claim(
     env.DB,
     now,
-    by.reader === null ? kindsOf(q.get('kinds')) : ['video'],
+    kinds,
     async (r, view) => (r.kind === 'video' ? giveUpVideo(env, now)(r, view) : endJob(env.DB, r.id, 'failed', view, now, r.attempts)),
     run,
   );
   if (!row) return none;
   if (row.kind === 'video') await env.DB.prepare('UPDATE videos SET reader = ? WHERE job = ?').bind(by.reader, row.id).run();
-  return json({ job: claimed(row) });
+  return json({ job: claimed(row), sites: sitesNow() });
 }
 
 /** An upload in the private bucket: audio under uploads/, a video under videos/ (a container only its own). */
@@ -177,7 +184,7 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
     } catch {
       return error(503, 'the database is older than the site · npm run cf:migrate');
     }
-    return json({ api: RUNNER_API });
+    return json({ api: RUNNER_API, sites: sitesNow() });
   }
 
   if (path === '/api/runner/claim' && m === 'POST') return claimRoute(env, by, new URL(req.url).searchParams, now);

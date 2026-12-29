@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { useSites } from '../sources';
 import { decide, localJobId, shouldSend } from './decide';
 import type { ClaimedJob, RunnerClient } from './client';
 import type { Job } from '../songs/jobs';
@@ -244,7 +245,18 @@ describe('a recording too long for the mixer', () => {
   });
 });
 
+describe('a song whose sheet can’t be read any more', () => {
+  it('is not published: what is online stays, times and all', async () => {
+    useSites({});
+    const { client, calls } = fakeClient();
+    await expect(P.publish('chris-isaak-wicked-game', { client, log: quiet, force: true })).rejects.toThrow('doesn’t let Fretboard read its tabs');
+    expect(calls.filter((c) => c.fn.startsWith('put'))).toEqual([]);
+  });
+});
+
 describe('a play that asks for a build first', () => {
+  beforeAll(() => useSites({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'on' }));
+  afterAll(() => useSites({}));
   it('waits for that local build job, then computes again; never keeps a `preparing` answer', async () => {
     const id = 'chris-isaak-wicked-game';
     const build = { ...J.newJob('build', { id, artist: 'Chris Isaak', title: 'Wicked Game' }, undefined, 1, 'b0b0b0b0b0b0b0b0'), state: 'running' as const };

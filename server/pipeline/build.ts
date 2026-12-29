@@ -11,7 +11,7 @@ import { scoreFromSongsterr } from '../../src/lib/songsterr';
 import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } from '../../src/lib/track';
 import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, OWN_GUITAR, SEPARATOR, SIX_NAME, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
 import { flatScore } from '../ug';
-import { songsterrVideoPoints } from '../sources';
+import { Refused, songsterrVideoPoints } from '../sources';
 import { measureLyricSync } from './lyricsAlign';
 import { getTab, songsterr } from './net';
 import { PIPELINE, recipeHash, tabKey, type Recipe } from './recipe';
@@ -796,6 +796,10 @@ async function stemShas(id: string): Promise<Record<string, string>> {
 
 /* ---------------- the build ---------------- */
 
+/**
+ * A sheet or tab whose site won't be read ends the build (`Refused`): it says nothing about the song, and a
+ * result without it would take the place of one that was measured.
+ */
 export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: BuildOptions = {}): Promise<Report> {
   const id = recipe.canonical.id;
   let current: StageName = 'reference';
@@ -816,6 +820,7 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
     try {
       stages[name] = await fn();
     } catch (e) {
+      if (e instanceof Refused) throw e;
       stages[name] = crashed(e, since(t0));
     }
   };
@@ -869,6 +874,7 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
       try {
         stage = await tabStage({ ...ctx, recipe: { ...recipe, tab: alt } });
       } catch (e) {
+        if (e instanceof Refused) throw e;
         stage = crashed(e, since(t0));
       }
     alsoTabs.push({ key: tabKey(alt), stage, verdict: overallOf({ ...stages, tab: stage }).tab });

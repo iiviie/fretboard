@@ -33,7 +33,12 @@
   "vars": {
     "MEDIA_BASE": "https://fretboard-media.iiviie.dev",
     "APP_ORIGIN": "https://fretboard.iiviie.dev",
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGNXunyIyYh0ABJn"
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGNXunyIyYh0ABJn",
+    // Which sites may be asked for tabs: the word "on", or not at all. Ultimate Guitar and Songsterr
+    // decline to be read by programs (docs/sources.md): only with their permission.
+    "READ_ULTIMATE_GUITAR": "off",
+    "READ_SONGSTERR": "off",
+    "READ_FLAT": "on"
   },
   // Daily: finished jobs and uploads older than 14 days.
   "triggers": { "crons": ["17 3 * * *"] },

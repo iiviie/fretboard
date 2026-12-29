@@ -14,7 +14,7 @@ import { youtubeChannelProvenance } from '../sourcePick';
 import { buildSong } from './build';
 import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
 import { flatScore, search, songsterrSearch } from '../ug';
-import { cleanSearchQueries, songsterrVideoPoints } from '../sources';
+import { cleanSearchQueries, siteOn, songsterrVideoPoints, UA } from '../sources';
 import { getTab, songsterr } from './net';
 import { PIPELINE, tabKey, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
 import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
@@ -57,6 +57,7 @@ const learning = (artist: string, title: string) => {
 
 /** Songsterr's best match for the song: same artist, same title (an exact title wins over "(…)" variants). */
 export async function songsterrMatch(artist: string, title: string) {
+  if (!siteOn('songsterr')) return null;
   for (const q of cleanSearchQueries(artist, title)) {
     const hits = await songsterrSearch(q).catch(() => []);
     const same = hits.filter((h) => sameArtist(h.artist, artist) && sameTitle(h.title, title));
@@ -116,14 +117,14 @@ async function musicbrainzSource(artist: string, title: string): Promise<Referen
   const query = `recording:"${title.replace(/"/g, '')}" AND artist:"${artist.replace(/"/g, '')}"`;
   const url = `https://musicbrainz.org/ws/2/recording?query=${encodeURIComponent(query)}&fmt=json&limit=100`;
   try {
-    // A generic client name, nothing about the person running it.
-    let res = await fetch(url, { headers: { 'User-Agent': 'fretboard-dev/0.1', Accept: 'application/json' } });
+    // The app's own name, nothing about the person running it.
+    let res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
     // MusicBrainz allows about one request a second and answers 503 when busy: try again, slowly
     // (2, 4, 8, 16, 32 s). A reference missing MusicBrainz changes which lengths are known, and so
     // the recording chosen (Hallelujah: a 503 left only YouTube's and the tab's lengths).
     for (let i = 0; i < 5 && res.status === 503; i++) {
       await new Promise((r) => setTimeout(r, 2000 * 2 ** i));
-      res = await fetch(url, { headers: { 'User-Agent': 'fretboard-dev/0.1', Accept: 'application/json' } });
+      res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
     }
     if (!res.ok) throw new Error(`MusicBrainz returned ${res.status}`);
     const data: any = await res.json();
@@ -237,7 +238,9 @@ async function resolveRecording(
 
 /* ---------------- chords ---------------- */
 
-async function resolveChords(artist: string, title: string, link: string | undefined): Promise<RecipeChords | null> {
+/** The song's chord sheet; null when there is none, or Ultimate Guitar, where every sheet is, isn't read (server/sources.ts). */
+export async function resolveChords(artist: string, title: string, link: string | undefined): Promise<RecipeChords | null> {
+  if (!siteOn('ug')) return null;
   let url: string | undefined;
   let because: string;
   const lib = learning(artist, title);
@@ -297,7 +300,8 @@ async function resolveChords(artist: string, title: string, link: string | undef
 
 /* ---------------- tab ---------------- */
 
-async function resolveTab(artist: string, title: string, link: string | undefined): Promise<RecipeTab | null> {
+/** The song's tab; null when there is none, or its site isn't read. A flat.io link works whatever Songsterr says. */
+export async function resolveTab(artist: string, title: string, link: string | undefined): Promise<RecipeTab | null> {
   let src: { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string; key?: string } | null = null;
   let because = '';
   const lib = learning(artist, title)?.views.find((v) => v.label === 'tab');
@@ -319,7 +323,7 @@ async function resolveTab(artist: string, title: string, link: string | undefine
     src = { kind: 'songsterr', id: m.id };
     because = `Songsterr search "${artist} ${title}": "${m.artist} – ${m.title}" (same artist and title), its default guitar part`;
   }
-  if (!src) return null;
+  if (!src || !siteOn(src.kind)) return null;
   return tabFrom(src, because);
 }
 
@@ -327,13 +331,15 @@ async function resolveTab(artist: string, title: string, link: string | undefine
  * The learning list's other tab links for the song (src/data/library.ts `alsoTabs`), each pinned
  * as the tab is; the song's own tab isn't repeated.
  */
-async function resolveAlsoTabs(artist: string, title: string, own: RecipeTab | null): Promise<RecipeTab[]> {
+async function resolveAlsoTabs(artist: string, title: string, own: RecipeTab | null, had: RecipeTab[] = []): Promise<RecipeTab[]> {
   const out: RecipeTab[] = [];
   for (const v of learning(artist, title)?.alsoTabs ?? []) {
     const r = parseRoute(v.href);
     const src = r.name === 'songsterr' ? ({ kind: 'songsterr', id: r.id, part: r.part } as const) : r.name === 'flat' ? ({ kind: 'flat', id: r.id, key: r.key } as const) : null;
     if (!src) throw new Error(`Not a Songsterr or flat.io tab: ${v.href}`);
-    const t = await tabFrom(src, 'the learning list (src/data/library.ts) links this tab too');
+    // Its site isn't read now: as it was pinned before, or not at all.
+    const t = siteOn(src.kind) ? await tabFrom(src, 'the learning list (src/data/library.ts) links this tab too') : had.find((h) => h.source === src.kind && h.id === String(src.id));
+    if (!t) continue;
     if ((!own || tabKey(t) !== tabKey(own)) && !out.some((o) => tabKey(o) === tabKey(t))) out.push(t);
   }
   return out;
@@ -428,10 +434,11 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
   const ref = referenceOf(sources);
   const versions = knownVersions(sources);
   log('chords…');
-  const chords = opts.chords || fresh('chords') ? await resolveChords(artist, title, opts.chords) : old!.chords;
+  // What an unread site's sheet or tab was pinned as stays: it can't be looked for again.
+  const chords = opts.chords || fresh('chords') ? ((await resolveChords(artist, title, opts.chords)) ?? (siteOn('ug') ? null : old?.chords ?? null)) : old!.chords;
   log('tab…');
-  const tab = opts.tab || fresh('tab') ? await resolveTab(artist, title, opts.tab) : old!.tab;
-  const alsoTabs = fresh('tab') ? await resolveAlsoTabs(artist, title, tab) : (old?.alsoTabs ?? []);
+  const tab = opts.tab || fresh('tab') ? ((await resolveTab(artist, title, opts.tab)) ?? (siteOn('songsterr') ? null : old?.tab ?? null)) : old!.tab;
+  const alsoTabs = fresh('tab') ? await resolveAlsoTabs(artist, title, tab, old?.alsoTabs) : (old?.alsoTabs ?? []);
   const tools = await toolVersions(id);
   const base: Recipe = {
     pipeline: PIPELINE,

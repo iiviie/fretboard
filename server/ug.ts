@@ -1,13 +1,12 @@
 /**
- * Server-side helpers that read public Ultimate Guitar pages, flat.io scores and
- * YouTube search results, and return only the data the app needs. Runs inside the Vite dev /
- * preview server (see vite.config.ts), so the browser never loads UG's ads.
+ * The local API: what the Worker answers on the public site, on the Vite dev / preview server
+ * (see vite.config.ts), over the same readers of outside sites (./sources).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
 import { refuse, songsApi } from './songs/routes';
 import { promoting } from './songs/promote';
-import { flatScore, getTab, HttpError, lrclibLyrics, search, songsterr, songsterrHits, songsterrSearch, youtube } from './sources';
+import { flatScore, getTab, HttpError, lrclibLyrics, Refused, search, sitesOff, songsterr, songsterrHits, songsterrSearch, useSites, youtube } from './sources';
 import { related, relatedQuery } from './related';
 import { trimHits } from '../src/lib/related';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
@@ -15,8 +14,12 @@ import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, s
 // The upstream readers live in ./sources (runtime-neutral, shared with the Cloudflare Worker).
 export { extractStore, flatScore, getTab, isUgTabUrl, search, songsterr, songsterrSearch, youtube, type RawTab, type SearchHit } from './sources';
 
+// Which sites may be asked, from the environment (READ_ULTIMATE_GUITAR, READ_SONGSTERR, READ_FLAT). Everything
+// that reads them outside the Worker comes through here: the dev server, the pipeline and a job's processes.
+useSites(process.env);
+
 /** What /api/me answers here: the local server is yours, so no human check and no login. */
-const LOCAL_ME = { human: true, user: null, admin: true, loginEnabled: false, turnstileSiteKey: null };
+const localMe = () => ({ human: true, user: null, admin: true, loginEnabled: false, refused: sitesOff(), turnstileSiteKey: null });
 
 function send(res: ServerResponse, status: number, body: unknown) {
   // Too late for a JSON answer once a file has started streaming: just drop the connection.
@@ -31,8 +34,8 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
   if (!req.url?.startsWith('/api/')) return next();
   const u = new URL(req.url, 'http://local');
   try {
-    if (u.pathname === '/api/me' && req.method === 'GET') return send(res, 200, LOCAL_ME);
-    if (u.pathname === '/api/session' && req.method === 'POST') return req.resume(), send(res, 200, LOCAL_ME);
+    if (u.pathname === '/api/me' && req.method === 'GET') return send(res, 200, localMe());
+    if (u.pathname === '/api/session' && req.method === 'POST') return req.resume(), send(res, 200, localMe());
     if (await songsApi(req, res, u, send)) return;
     if (u.pathname === '/api/search') {
       const q = (u.searchParams.get('q') ?? '').trim();
@@ -122,6 +125,6 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
     return send(res, 404, { error: 'Not found' });
   } catch (e) {
     const status = e instanceof HttpError || e instanceof AudioError ? e.status : 502;
-    return send(res, status, { error: e instanceof Error ? e.message : 'Request failed' });
+    return send(res, status, { error: e instanceof Error ? e.message : 'Request failed', ...(e instanceof Refused ? { refused: e.site } : {}) });
   }
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isSite, type Site } from './sites';
 
 /**
  * Who is using the app, and the human check every API call needs on the public site.
@@ -26,6 +27,8 @@ export interface Me {
   uploads: boolean;
   /** Tabs from a video (docs/video-tabs.md): offered here at all, and what may be sent. */
   videos: VideosHere;
+  /** The sites that don't let Fretboard read their tabs: their pages say so without asking. */
+  refused: Site[];
   turnstileSiteKey: string | null;
 }
 
@@ -51,7 +54,7 @@ export interface Session {
 const NO_VIDEOS: VideosHere = { on: false, maxMb: 95, maxSec: 180, left: null };
 
 /** A server without sessions (an older local server): everyone is a person, nobody signs in. */
-const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: NO_VIDEOS, turnstileSiteKey: null };
+const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: NO_VIDEOS, refused: [], turnstileSiteKey: null };
 
 function parseVideos(v: unknown): VideosHere {
   const b = (v ?? {}) as Partial<VideosHere>;
@@ -69,6 +72,7 @@ export function parseMe(body: unknown): Me {
     loginEnabled: b.loginEnabled === true,
     uploads: b.uploads !== false,
     videos: parseVideos(b.videos),
+    refused: Array.isArray(b.refused) ? b.refused.filter(isSite) : [],
     turnstileSiteKey: typeof b.turnstileSiteKey === 'string' && b.turnstileSiteKey ? b.turnstileSiteKey : null,
   };
 }
@@ -99,6 +103,12 @@ export function useMe() {
   const { me } = useSession();
   return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true, videos: me ? me.videos : NO_VIDEOS };
 }
+
+/** Does this site let Fretboard read its tabs (as /api/me said)? */
+export const readable = (site: Site): boolean => !state.me?.refused.includes(site);
+/** The same for a component: the sites that don't. */
+const NONE: Site[] = [];
+export const useRefused = (): Site[] => useSession().me?.refused ?? NONE;
 
 let meP: Promise<Me | null> | null = null;
 /** Ask the server who this is (once; `fresh` asks again). Never rejects: a failure is `error`. */

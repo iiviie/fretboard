@@ -3,6 +3,7 @@
  * docs/deploy.md is the contract: routes, shapes, the human check and the runner's API.
  */
 import type { Env } from './env';
+import { useSites } from '../server/sources';
 import { refuseOrigin, whoRuns } from './guard';
 import { ApiError, error } from './http';
 import { audioRoute, devMedia, stemsGet, stemsPost } from './media';
@@ -19,6 +20,8 @@ export { VideoReader } from './reader';
 const HUMAN_FIRST = { error: 'please confirm you’re human first', verify: true };
 
 async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  // Before anything else: which sites may be asked at all.
+  useSites(env);
   const u = new URL(req.url);
   const p = u.pathname;
   const m = req.method;

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { useSites } from '../server/sources';
 import { KEEP_MS, newJob } from '../server/songs/jobState';
 import { sweep } from './cron';
 import { sign, verify } from './cookies';
@@ -139,6 +140,7 @@ describe('JSON bodies', () => {
 });
 
 describe('upstream cache keys', () => {
+  beforeAll(() => useSites({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'on' }));
   const key = (path: string) => {
     const p = proxied(new URL(`https://app.example${path}`));
     return p && !(p instanceof Response) ? p.key : p instanceof Response ? p.status : null;
@@ -326,7 +328,7 @@ describe('the Worker’s routes', () => {
     for (const lack of ['DROP TABLE recipes', 'ALTER TABLE jobs DROP COLUMN run']) {
       const env = testEnv();
       expect((await call(env, 'GET', '/api/runner/version')).status).toBe(401);
-      expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API } });
+      expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API, sites: { ug: true, songsterr: true, flat: true } } });
       env.DB.raw.exec(lack);
       expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toMatchObject({ status: 503, body: { error: expect.stringMatching(/cf:migrate/) } });
     }
@@ -379,7 +381,7 @@ describe('the Worker’s routes', () => {
     for (const id of tracks) env.DB.raw.prepare(`INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES (?, '{"duration":240}', ?, NULL, 1)`).run(id, `audio/${id}.0123456789abcdef.m4a`);
     const split = (id: string, sid: string) => call(env, 'POST', `/api/stems/${id}`, { sid });
     const fail = async () => {
-      const j = (await call(env, 'POST', '/api/runner/claim', { runner: true })).body.job;
+      const j = (await call(env, 'POST', '/api/runner/claim?sites=1', { runner: true })).body.job;
       await call(env, 'POST', `/api/runner/jobs/${j.id}/finish`, { runner: true, body: { state: 'failed', view: { error: 'no' }, attempts: j.attempts } });
     };
     // Whoever asks: the same split failing again and again is paid for every time.
@@ -399,10 +401,10 @@ describe('the Worker’s routes', () => {
   it('remembers which container took a job, until another takes it', async () => {
     const env = testEnv();
     insert(env.DB, row('0000000000000001', 'a', 'queued', 1));
-    const claims = (q: string) => call(env, 'POST', `/api/runner/claim${q}`, { runner: true });
+    const claims = (q: string) => call(env, 'POST', `/api/runner/claim?sites=1${q}`, { runner: true });
     const run = () => (env.DB.raw.prepare('SELECT run FROM jobs').get() as { run: string | null }).run;
-    expect((await claims('?run=a%20b')).status).toBe(400);
-    expect((await claims('?run=the-first')).status).toBe(200);
+    expect((await claims('&run=a%20b')).status).toBe(400);
+    expect((await claims('&run=the-first')).status).toBe(200);
     expect(run()).toBe('the-first');
     env.DB.raw.prepare('UPDATE jobs SET lease_until = 0').run();
     expect((await claims('')).status).toBe(200);
@@ -511,7 +513,7 @@ describe('the Worker’s routes', () => {
     const req = await call(env, 'POST', '/api/songs', { sid: 's', body: { artist: 'A', title: 'B', chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1' } });
     expect(req.status).toBe(202);
     expect((await call(env, 'GET', '/api/songs', { sid: 's' })).body.songs[0].job).toBe(req.body.job.id);
-    const claimed = await call(env, 'POST', '/api/runner/claim', { runner: true });
+    const claimed = await call(env, 'POST', '/api/runner/claim?sites=1', { runner: true });
     expect(claimed.body.job).toMatchObject({ id: req.body.job.id, target: 'a-b', artist: 'A', title: 'B', request: { chordsUrl: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1' } });
     const view = { ...claimed.body.job.view, notes: ['the song keeps its chords: this sheet lined up worse'] };
     const attempts = claimed.body.job.attempts;

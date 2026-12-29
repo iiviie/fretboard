@@ -8,6 +8,9 @@
  * and one part (only its tempo slice is parsed) and at most three UG pages: the search (its second
  * page only when the first lacks the song's bass or ukulele), then chord sheets and the tab only
  * while no Songsterr tempo settles it.
+ *
+ * A site that isn't read (server/sources.ts `useSites`) is left out, and the answer isn't missing
+ * anything for it: with neither read, it is no views and a guessed tempo, at once.
  */
 import {
   chooseTempo,
@@ -23,7 +26,7 @@ import {
   type TempoClues,
 } from '../src/lib/related';
 import { SEARCH_PAGES } from '../src/lib/ugSearch';
-import { cached, cleanSearchQueries, getTab, HttpError, search, songsterrHits, songsterrText, type RawTab } from './sources';
+import { cached, cleanSearchQueries, getTab, HttpError, Refused, search, siteOn, songsterrHits, songsterrText, type RawTab } from './sources';
 
 const MAX_NAME = 200;
 /** UG pages (search pages and sheets) one call may read. */
@@ -38,10 +41,11 @@ export function relatedQuery(artist: string | null, song: string | null): { arti
   return { artist: a, song: s };
 }
 
-/** The cache key: one entry per song however its names are spaced or cased. */
+/** The cache key: one entry per song however its names are spaced or cased, and per set of sites it was gathered from. */
 export function relatedKey(artist: string, song: string): string {
   const k = (x: string) => x.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-  return `v${RELATED_VERSION}|${k(artist)}|${k(song)}`;
+  const from = (['ug', 'songsterr'] as const).filter(siteOn).join('+') || 'none';
+  return `v${RELATED_VERSION}|${from}|${k(artist)}|${k(song)}`;
 }
 
 export async function related(artist: string, song: string): Promise<Related> {
@@ -51,8 +55,8 @@ export async function related(artist: string, song: string): Promise<Related> {
 async function gather(artist: string, song: string): Promise<Related> {
   let partial = false;
   const failed = <T>(fallback: T) => (e: unknown) => {
-    // UG answers 404 when its search finds nothing: that's an answer, not a failure.
-    if (!(e instanceof HttpError && e.status === 404)) partial = true;
+    // UG answers 404 when its search finds nothing: that's an answer, not a failure. So is a refusal: not to be asked again soon.
+    if (!(e instanceof Refused || (e instanceof HttpError && e.status === 404))) partial = true;
     return fallback;
   };
   const queries = cleanSearchQueries(artist, song);
@@ -86,7 +90,7 @@ async function gather(artist: string, song: string): Promise<Related> {
     const kinds = ugViews(hits, artist, song).map((v) => v.label);
     return !kinds.length || !kinds.includes('bass') || !kinds.includes('ukulele');
   };
-  const [ugHits, ssHits] = await Promise.all([ugSearch().catch(failed([])), ssSearch().catch(failed([]))]);
+  const [ugHits, ssHits] = await Promise.all([siteOn('ug') ? ugSearch().catch(failed([])) : [], siteOn('songsterr') ? ssSearch().catch(failed([])) : []]);
 
   const views = ugViews(ugHits, artist, song);
   const sheets = chordSheets(ugHits, artist, song);

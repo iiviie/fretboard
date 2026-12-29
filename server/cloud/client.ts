@@ -16,6 +16,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type { Recipe } from '../pipeline/recipe';
 import type { Report } from '../pipeline/report';
+import { siteEnv, useSites } from '../sources';
 
 export const DEFAULT_API = 'https://fretboard.iiviie.dev';
 
@@ -266,7 +267,9 @@ export class RunnerClient {
   async checkVersion(): Promise<void> {
     let api: unknown;
     try {
-      api = (await this.answer<{ api?: unknown }>('GET', '/api/runner/version'))?.api;
+      const v = await this.answer<{ api?: unknown; sites?: unknown }>('GET', '/api/runner/version');
+      api = v?.api;
+      askOnly(v?.sites);
     } catch (e) {
       if (!(e instanceof RunnerApiError && e.status === 404)) throw e;
       api = 1;
@@ -274,9 +277,15 @@ export class RunnerClient {
     if (typeof api !== 'number' || api < RUNNER_API) throw this.older(api);
   }
 
-  /** The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none. `run`: the name a container was started with. */
+  /**
+   * The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none.
+   * `run`: the name a container was started with. The site's settings come with every job, so one that is
+   * switched off while this runner runs isn't asked for the next song either.
+   */
   async claim(run?: string): Promise<ClaimedJob | null> {
-    return (await this.answer<{ job?: ClaimedJob | null }>('POST', `/api/runner/claim${run ? `?run=${encodeURIComponent(run)}` : ''}`))?.job ?? null;
+    const got = await this.answer<{ job?: ClaimedJob | null; sites?: unknown }>('POST', `/api/runner/claim?sites=1${run ? `&run=${encodeURIComponent(run)}` : ''}`);
+    askOnly(got?.sites);
+    return got?.job ?? null;
   }
 
   /** The job's view as it stands; renews the lease. Only for this claim (its `attempts`): 409 once it was claimed again. */
@@ -380,6 +389,16 @@ export class RunnerClient {
     const j = await this.answer<Partial<CloudState>>('GET', '/api/runner/state');
     return { songs: j?.songs ?? [], tracks: j?.tracks ?? [] };
   }
+}
+
+/**
+ * Which outside sites may be asked for tabs is the site's own setting (READ_* in wrangler.jsonc): taken over
+ * here, and into the environment, which every process a job starts gets (server/proc.ts toolEnv).
+ */
+export function askOnly(sites: unknown, env: NodeJS.ProcessEnv = process.env) {
+  if (!sites || typeof sites !== 'object') return;
+  Object.assign(env, siteEnv(sites as Record<string, unknown>));
+  useSites(env);
 }
 
 /** What the Worker is told of a write's reason: of a job, only its claim. */

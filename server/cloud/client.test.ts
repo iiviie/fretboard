@@ -2,8 +2,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { toolEnv } from '../proc';
 import { afterAll, describe, expect, it } from 'vitest';
-import { isOutage, loadConfig, parseEnvFile, RUNNER_API, RunnerApiError, RunnerClient } from './client';
+import { siteOn, useSites } from '../sources';
+import { askOnly, isOutage, loadConfig, parseEnvFile, RUNNER_API, RunnerApiError, RunnerClient } from './client';
 
 const dir = mkdtempSync(join(tmpdir(), 'runner-client-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -51,12 +53,12 @@ describe('RunnerClient', () => {
     const { client, calls } = fake([json({ job: { id: 'j1', kind: 'request', target: 'a-b', artist: 'A', title: 'B', request: {}, view: null, attempts: 1 } }), new Response(null, { status: 204 })]);
     expect((await client.claim())?.id).toBe('j1');
     expect(await client.claim()).toBeNull();
-    expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/claim', method: 'POST' });
+    expect(calls[0]).toMatchObject({ url: 'https://api.test/api/runner/claim?sites=1', method: 'POST' });
     expect(calls[0].headers.authorization).toBe('Bearer secret');
     // A container says which start it is (worker/maker.ts).
     const named = fake([new Response(null, { status: 204 })]);
     await named.client.claim('run-1');
-    expect(named.calls[0].url).toBe('https://api.test/api/runner/claim?run=run-1');
+    expect(named.calls[0].url).toBe('https://api.test/api/runner/claim?sites=1&run=run-1');
   });
 
   it('retries network errors and 5xx with growing waits', async () => {
@@ -170,6 +172,28 @@ describe('RunnerClient', () => {
     for (const a of [json({ error: 'Not found' }, 404), json({ api: 1 }), json({})]) await expect(fake([a]).client.checkVersion()).rejects.toMatchObject({ status: 426, message: expect.stringMatching(/older version than this runner/) });
     const behind = () => json({ error: 'the database is older than the site · npm run cf:migrate' }, 503);
     await expect(fake([behind(), behind(), behind(), behind()]).client.checkVersion()).rejects.toThrow(/cf:migrate/);
+  });
+
+  it('asks only the sites its site says, from then on and in every process a job starts', async () => {
+    const env: NodeJS.ProcessEnv = {};
+    askOnly({ ug: true, songsterr: false, flat: true, PATH: '/evil', READ_FLAT: 'off' }, env);
+    expect(env).toEqual({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'off', READ_FLAT: 'on' });
+    expect(toolEnv({}, env)).toMatchObject(env);
+    // An older site says nothing of them: as it was.
+    askOnly(undefined, env);
+    expect([siteOn('ug'), siteOn('songsterr')]).toEqual([true, false]);
+    const was = { ...process.env };
+    try {
+      // Switched off while this runner runs: said with the next claim.
+      await fake([json({ api: RUNNER_API, sites: { ug: true, songsterr: true, flat: true } })]).client.checkVersion();
+      expect(siteOn('ug')).toBe(true);
+      await fake([json({ job: null, sites: { ug: false, songsterr: false, flat: true } })]).client.claim();
+      expect([siteOn('ug'), siteOn('songsterr'), siteOn('flat')]).toEqual([false, false, true]);
+      expect(process.env.READ_ULTIMATE_GUITAR).toBe('off');
+    } finally {
+      for (const k of ['READ_ULTIMATE_GUITAR', 'READ_SONGSTERR', 'READ_FLAT']) if (was[k] === undefined) delete process.env[k];
+      useSites({});
+    }
   });
 
   it('a download cut off half way is fetched again', async () => {

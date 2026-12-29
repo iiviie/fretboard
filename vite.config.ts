@@ -19,5 +19,5 @@ export default defineConfig({
     },
   ],
   server: { port: 5173 },
-  test: { environment: 'node', exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'] },
+  test: { environment: 'node', setupFiles: ['./server/noNet.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'] },
 });

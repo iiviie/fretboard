@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { related, relatedKey, relatedQuery } from './related';
-import { useMemoryCache } from './sources';
+import { useMemoryCache, useSites } from './sources';
 
 // Upstream answers: real search results and a real part's tempo block (trimmed fixtures, no
 // lyrics), and made-up UG pages (their text is invented here, never a real sheet).
@@ -49,10 +49,14 @@ const FF2 = 'https://tabs.ultimate-guitar.com/tab/when-chai-met-toast/firefly-ch
 const HC_CHORDS = 'https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-chords-46190';
 const HC_TAB = 'https://tabs.ultimate-guitar.com/tab/eagles/hotel-california-tabs-14288';
 
-beforeEach(() => useMemoryCache(false));
+beforeEach(() => {
+  useMemoryCache(false);
+  useSites({ READ_ULTIMATE_GUITAR: 'on', READ_SONGSTERR: 'on' });
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   useMemoryCache(true);
+  useSites({});
 });
 
 describe('a song’s related views', () => {

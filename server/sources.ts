@@ -1,15 +1,44 @@
 /**
- * The upstream readers: public Ultimate Guitar pages, flat.io scores, Songsterr transcriptions and
+ * The upstream readers: Ultimate Guitar pages, flat.io scores, Songsterr transcriptions and
  * YouTube search results, reduced to the data the app needs. Runtime-neutral (fetch, no node:
  * imports), so the local dev server (server/ug.ts) and the Cloudflare Worker (worker/) share them.
+ *
+ * Ultimate Guitar and Songsterr decline to be read by programs (docs/sources.md), so neither is asked
+ * anything unless its setting is the word "on" (`useSites`). This module is the only one that asks
+ * them, so the switch here holds for the pages, the pipeline and the runner alike.
  *
  * Answers are kept in memory for 30 minutes by default; the Worker turns that off
  * (`useMemoryCache(false)`) and caches whole responses with the Cache API instead.
  */
 import { decodeEntities } from '../src/lib/entities';
+import { refusedWords, SITES, type Site } from '../src/lib/sites';
 
-export const UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+/** Who asks: the app by its own name, never a browser's. */
+export const UA = 'Fretboard/1.0 (+https://fretboard.iiviie.dev)';
+
+/* ---------------- which sites may be asked ---------------- */
+
+/** The settings, by site: Worker vars (wrangler.jsonc) and, for the local server and the runner, the environment. */
+export const SITE_VARS = { ug: 'READ_ULTIMATE_GUITAR', songsterr: 'READ_SONGSTERR', flat: 'READ_FLAT' } as const satisfies Record<Site, string>;
+export type SiteEnv = { [K in (typeof SITE_VARS)[Site]]?: string };
+
+/** Nothing said: only flat.io, which answers programs. */
+const DEFAULT: Record<Site, string> = { ug: 'off', songsterr: 'off', flat: 'on' };
+let may = new Set<Site>(['flat']);
+
+/** Take the settings. Only the word "on" switches a site on. */
+export function useSites(env: SiteEnv | Record<string, string | undefined>) {
+  const said = env as SiteEnv;
+  may = new Set(SITES.filter((s) => (said[SITE_VARS[s]] || DEFAULT[s]) === 'on'));
+}
+
+export const siteOn = (site: Site): boolean => may.has(site);
+/** The sites not asked now: the pages are told (/api/me). */
+export const sitesOff = (): Site[] => SITES.filter((s) => !may.has(s));
+/** Which sites are asked, by name: a runner is told, and does as the site does (server/cloud/client.ts). */
+export const sitesNow = (): Record<Site, boolean> => ({ ug: may.has('ug'), songsterr: may.has('songsterr'), flat: may.has('flat') });
+/** The same as the settings that say it. */
+export const siteEnv = (sites: Partial<Record<Site, unknown>>): SiteEnv => Object.fromEntries(SITES.filter((s) => typeof sites[s] === 'boolean').map((s) => [SITE_VARS[s], sites[s] ? 'on' : 'off']));
 
 const cache = new Map<string, { at: number; value: unknown }>();
 const TTL = 1000 * 60 * 30;
@@ -40,11 +69,41 @@ export class HttpError extends Error {
   }
 }
 
-export async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' } });
-  if (res.status === 404) throw new HttpError(404, 'nothing is there. The link may be mistyped, or it was taken down');
-  if (!res.ok) throw new HttpError(502, `the site it’s on isn’t answering (it said ${res.status}). Try again in a while`);
-  return res.text();
+/** The site doesn't let Fretboard read its tabs: it is switched off here, or it said so itself. Asking again changes nothing. */
+export class Refused extends HttpError {
+  constructor(public site: Site) {
+    super(403, refusedWords(site));
+  }
+}
+
+/** Before anything is asked of a site, or read from what was kept of it. */
+function mayAsk(site: Site) {
+  if (!may.has(site)) throw new Refused(site);
+}
+
+/** An answer that isn't one, as an error: a refusal (not to be asked again), nothing there, or a site that is down. */
+function wrong(status: number, site?: Site): HttpError {
+  if (status === 401 || status === 403 || status === 451) {
+    if (site === 'flat') return new HttpError(403, 'that score is private');
+    if (site) return new Refused(site);
+  }
+  if (status === 404) return new HttpError(404, 'nothing is there. The link may be mistyped, or it was taken down');
+  return new HttpError(502, `the site it’s on isn’t answering (it said ${status}). Try again in a while`);
+}
+
+async function ask(url: string, headers: Record<string, string>, site?: Site): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(url, { headers });
+  } catch {
+    throw new HttpError(502, 'the site it’s on isn’t answering. Try again in a while');
+  }
+  if (!res.ok) throw wrong(res.status, site);
+  return res;
+}
+
+export async function fetchText(url: string, site?: Site): Promise<string> {
+  return (await ask(url, { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9' }, site)).text();
 }
 
 /** An attribute's own encoding, taken off once (what it holds may carry entities of its own: names do). */
@@ -87,9 +146,10 @@ const coverage = (r: any) => ({ part: typeof r?.part === 'string' ? r.part : '',
 const PLAYABLE_TYPES = new Set(['Chords', 'Tabs', 'Bass Tabs', 'Ukulele Chords']);
 
 export async function search(q: string, page = 1): Promise<{ results: SearchHit[]; pages: number }> {
+  mayAsk('ug');
   const url = `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(q)}&page=${page}`;
   return cached(url, async () => {
-    const store = extractStore(await fetchText(url));
+    const store = extractStore(await fetchText(url, 'ug'));
     const data = store?.store?.page?.data ?? {};
     return { results: searchHits(data.results), pages: Number(data.pagination?.total) || 1 };
   });
@@ -144,8 +204,9 @@ export function isUgTabUrl(raw: string): boolean {
 
 export async function getTab(url: string): Promise<RawTab> {
   if (!isUgTabUrl(url)) throw new HttpError(400, 'Only tabs.ultimate-guitar.com/tab/... links are supported');
+  mayAsk('ug');
   return cached(url, async () => {
-    const store = extractStore(await fetchText(url));
+    const store = extractStore(await fetchText(url, 'ug'));
     const data = store?.store?.page?.data ?? {};
     const tab = data.tab ?? {};
     const view = data.tab_view ?? {};
@@ -253,14 +314,16 @@ const FLAT_ID = /^[0-9a-f]{24}$/;
 export async function flatScoreText(id: string, key?: string): Promise<{ meta: string; score: string }> {
   if (!FLAT_ID.test(id)) throw new HttpError(400, 'Not a flat.io score id');
   const q = key && /^[0-9a-f]{20,200}$/.test(key) ? `?sharingKey=${key}` : '';
+  mayAsk('flat');
   const base = `https://api.flat.io/v2/scores/${id}`;
-  const [meta, score] = await Promise.all([fetchText(base + q), fetchText(`${base}/revisions/last/json${q}`)]);
+  const [meta, score] = await Promise.all([fetchText(base + q, 'flat'), fetchText(`${base}/revisions/last/json${q}`, 'flat')]);
   return { meta, score };
 }
 
 /** A public (or shared, with its sharingKey) flat.io score: metadata plus the score JSON. */
 export async function flatScore(id: string, key?: string): Promise<{ meta: unknown; score: unknown }> {
   if (!FLAT_ID.test(id)) throw new HttpError(400, 'Not a flat.io score id');
+  mayAsk('flat');
   const q = key && /^[0-9a-f]{20,200}$/.test(key) ? `?sharingKey=${key}` : '';
   return cached(`flat:${id}${q}`, async () => {
     const t = await flatScoreText(id, key);
@@ -281,12 +344,12 @@ async function gunzip(b: Uint8Array): Promise<string> {
  */
 export async function songsterrText(id: number, part?: number): Promise<{ meta: any; part: string; partIndex: number }> {
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Bad song id');
-  const meta: any = JSON.parse(await fetchText(`https://www.songsterr.com/api/meta/${id}`));
+  mayAsk('songsterr');
+  const meta: any = JSON.parse(await fetchText(`https://www.songsterr.com/api/meta/${id}`, 'songsterr'));
   const tracks: any[] = meta.tracks ?? [];
   const idx = part !== undefined && part >= 0 && part < tracks.length ? part : (meta.popularTrackGuitar ?? meta.defaultTrack ?? 0);
   const url = `https://dqsljvtekg760.cloudfront.net/${id}/${meta.revisionId}/${meta.image}/${idx}.json`;
-  const res = await fetch(url, { headers: { 'User-Agent': UA } });
-  if (!res.ok) throw new HttpError(502, `Songsterr isn’t giving this part (it said ${res.status}). Try again in a while`);
+  const res = await ask(url, { 'User-Agent': UA }, 'songsterr');
   const buf = new Uint8Array(await res.arrayBuffer());
   // Stored gzipped, sometimes without a Content-Encoding header.
   const text = isGzip(buf) ? await gunzip(buf) : new TextDecoder().decode(buf);
@@ -296,6 +359,7 @@ export async function songsterrText(id: number, part?: number): Promise<{ meta: 
 /** A Songsterr transcription: song metadata plus one part (track) as JSON. Loaded live, never stored. */
 export async function songsterr(id: number, part?: number): Promise<{ meta: unknown; part: unknown; partIndex: number }> {
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Bad song id');
+  mayAsk('songsterr');
   return cached(`ss:${id}:${part ?? ''}`, async () => {
     const t = await songsterrText(id, part);
     return { meta: t.meta, part: JSON.parse(t.part), partIndex: t.partIndex };
@@ -304,8 +368,9 @@ export async function songsterr(id: number, part?: number): Promise<{ meta: unkn
 
 /** Songsterr's search hits as its API gives them (with each song's tracks: names, instruments, views). */
 export async function songsterrHits(q: string): Promise<any[]> {
+  mayAsk('songsterr');
   return cached(`ss-hits:${q}`, async () => {
-    const list: unknown = JSON.parse(await fetchText(`https://www.songsterr.com/api/songs?pattern=${encodeURIComponent(q)}&size=10`));
+    const list: unknown = JSON.parse(await fetchText(`https://www.songsterr.com/api/songs?pattern=${encodeURIComponent(q)}&size=10`, 'songsterr'));
     return Array.isArray(list) ? list : [];
   });
 }
@@ -357,10 +422,10 @@ export function parseSongsterrVideoPoints(raw: unknown): SongsterrVideoPoints | 
  * official YouTube recording (`videoId`). Returns null when unavailable.
  */
 export async function songsterrVideoPoints(id: number, revisionId: number | string): Promise<SongsterrVideoPoints | null> {
-  if (!Number.isInteger(id) || id <= 0 || !revisionId) return null;
+  if (!Number.isInteger(id) || id <= 0 || !revisionId || !siteOn('songsterr')) return null;
   return cached(`ss-vp:${id}:${revisionId}`, async () => {
     try {
-      const raw: unknown = JSON.parse(await fetchText(`https://www.songsterr.com/api/video-points/${id}/${revisionId}/list`));
+      const raw: unknown = JSON.parse(await fetchText(`https://www.songsterr.com/api/video-points/${id}/${revisionId}/list`, 'songsterr'));
       return parseSongsterrVideoPoints(raw);
     } catch {
       return null;
@@ -384,7 +449,6 @@ export interface LrcResult {
 }
 
 const LRC_TAG = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\]/g;
-const LRC_UA = 'Fretboard/1.0 (https://fretboard.iiviie.dev)';
 
 /** Parse LRC-formatted timestamped text (`[mm:ss.xx] line`) into sorted `[start, end, text]` entries. */
 export function parseLrc(lrcText: string, durationSec?: number | null): LrcLineRaw[] {
@@ -430,7 +494,7 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
   const durKey = durationSec && Number.isFinite(durationSec) ? Math.round(durationSec) : '';
   return cached(`lrclib:${a0.toLowerCase()}|${s0.toLowerCase()}|${durKey}`, async () => {
     const fetchLrc = async (url: string): Promise<any> => {
-      const res = await fetch(url, { headers: { 'User-Agent': LRC_UA, Accept: 'application/json' } });
+      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
       if (!res.ok) return null;
       return res.json();
     };

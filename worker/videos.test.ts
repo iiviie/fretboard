@@ -548,9 +548,9 @@ describe('a video and a song keep to their own', () => {
     now += 5;
     expect((await send(env, { sid: 'last' })).body.position).toBe(10);
     // A runner from before videos asks without kinds: the song, then nothing.
-    expect((await claim(env, true, '')).kind).toBe('request');
-    expect(await claim(env, true, '')).toBeUndefined();
-    expect((await claim(env, true, '?kinds=request,stems,video')).kind).toBe('video');
+    expect((await claim(env, true, '?sites=1')).kind).toBe('request');
+    expect(await claim(env, true, '?sites=1')).toBeUndefined();
+    expect((await claim(env, true, '?kinds=request,stems,video&sites=1')).kind).toBe('video');
     expect((await call(env, 'POST', '/api/runner/claim?kinds=all', { runner: true })).status).toBe(400);
   });
 });
@@ -774,7 +774,7 @@ describe('a container’s pass', () => {
     const runner = await readerPass('reader-0', RUNNER, now);
     await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: 'B' } });
     expect((await call(env, 'POST', '/api/runner/claim?kinds=request', { runner })).status).toBe(204);
-    const song = await claim(env, true, '?kinds=request');
+    const song = await claim(env, true, '?kinds=request&sites=1');
     expect((await call(env, 'POST', `/api/runner/jobs/${song.id}/finish`, { runner, body: { state: 'failed', view: {}, attempts: 1 } })).status).toBe(404);
     for (const [m, path] of [
       ['GET', 'state'],
@@ -793,7 +793,7 @@ describe('a container’s pass', () => {
     const env = on();
     const runner = await readerPass('reader-0', RUNNER, now);
     await call(env, 'POST', '/api/songs', { sid: 's1', body: { artist: 'A', title: 'B' } });
-    const song = await claim(env, true, '?kinds=request');
+    const song = await claim(env, true, '?kinds=request&sites=1');
     expect((await call(env, 'POST', `/api/runner/jobs/${song.id}/release`, { runner, body: { attempts: 1 } })).status).toBe(404);
     await send(env);
     const video = await claim(env, runner);

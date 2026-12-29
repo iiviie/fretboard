@@ -104,7 +104,7 @@ async function mine(kind: 'request' | 'stems' = 'request'): Promise<ClaimedJob> 
 /** The lease has run out, and another runner takes the job and finishes it. */
 async function takenOver(builtAt: string, recording: string) {
   site.DB.raw.prepare('UPDATE jobs SET lease_until = 1').run();
-  const j = (await call(site, 'POST', '/api/runner/claim', { runner: true })).body.job;
+  const j = (await call(site, 'POST', '/api/runner/claim?sites=1', { runner: true })).body.job;
   await another(builtAt, recording, { claim: { id: j.id, attempts: j.attempts } });
   expect((await call(site, 'POST', `/api/runner/jobs/${j.id}/finish`, { runner: true, body: { state: 'done', view: {}, attempts: j.attempts } })).status).toBe(200);
 }
