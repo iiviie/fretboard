@@ -159,7 +159,7 @@ A song of four minutes takes 28 s of processor, 18 s of waiting (M1 Pro, two thr
 
 - Riffs: nearly half of the chords under a second are missed. A riff that is a tune is told by its notes' roots, as short power chords: there is no "riff" in what it says.
 - It hides most riff songs, half of the well heard ones among them.
-- A whole song can be told as power chords though it has thirds (one of the 73: Bb5 G5 Eb5 for Bb Gm Eb), and it is sure of it.
+- A whole song can be told as power chords though it has thirds (one of the 73: "C5" for every C and Cm of it), and it is shown.
 - A minor chord from outside the key played through an amplifier (the C minor of a song in G) is told as "C5" about every second time.
 - A bass that walks can split one chord in two (E and C#m for an E over a moving bass).
 - A guitar alone with jazz chords, and quick funk: often under 60 % right. Mostly it knows.
