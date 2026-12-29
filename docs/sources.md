@@ -1,5 +1,56 @@
 # Upstream sources: what exists and what we use
 
+## Who lets Fretboard read, since 2026-12-29
+
+Asked from Cloudflare on 2026-12-29:
+
+| Site | Its answer | What Fretboard does |
+|---|---|---|
+| Songsterr | 403 `ERR_ACCESS_POLICY`: access declined, no scraping or mirroring, don't retry, don't go round it | asks nothing: `READ_SONGSTERR` is off |
+| Ultimate Guitar | 403 and a "prove you are human" page | asks nothing: `READ_ULTIMATE_GUITAR` is off |
+| flat.io | answers, a plain program too | read as before: `READ_FLAT` is on |
+| LRCLIB, YouTube search, MusicBrainz | not part of this | as before |
+
+**A no is a no.** No proxy, no other address, no relay through somebody's computer, no browser's name in the
+User-Agent. Every request says `Fretboard/1.0` and the site's address (`UA`, server/sources.ts).
+
+**Fretboard never kept those tabs.** Its database holds the songs, the recordings and the lined-up times; each
+visit fetched the sheet or tab from its site. So when a site says no, its tabs are gone from Fretboard, and nothing
+here can bring them back but the site's permission.
+
+**The switch.** `server/sources.ts` is the only module that asks these sites, and it asks one only when its setting
+is the word `on`: Worker vars on the site (wrangler.jsonc and wrangler.video.jsonc), the environment for the local server. The runner takes the
+site's settings with every job. With permission in hand, set the site's var to `on` in both files, deploy, and the
+pages, search, requests and pipeline read it again; nothing else changes. The three settings by default: off, off, on.
+A site that is on and answers 401, 403 or 451 is taken at its word too (`Refused`): the visitor is told, not asked to try again.
+
+**What a visitor sees of a site that is off.** The song's page says "Songsterr doesn’t let Fretboard read its tabs.",
+links to the page there, offers "add your own", and goes on playing the recording with its parts. Search looks through the songs
+here and links to a search on each site. A new song's request needs a flat.io link, and says why.
+
+## A visitor's own tab
+
+`#/add` takes text (chords over words, ChordPro, tab lines) or a file, and opens it like any other tab. It is read in the
+page (`src/lib/ownFile.ts`) and kept in that browser's IndexedDB (`src/lib/ownTabs.ts`). None of it is sent to
+Fretboard's server or anywhere else, so it isn't on the visitor's other devices either, and clearing the site's data removes it.
+
+| Format | |
+|---|---|
+| pasted text, .txt | chords over words, ChordPro (`[G]`, `{title: …}`), tab lines; capo, key, tuning and tempo when the text says them |
+| .musicxml, .xml, .mxl | parts that say string and fret; tuning, tempo changes, sections, ties, slides, bends, dead notes. Repeats are not played out. A part with notes but no frets is refused in words |
+| Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3) | not read: the page asks for MusicXML, which Guitar Pro exports |
+| PDF, MIDI, pictures | not read, and the page says why |
+
+At most 10 MB, and 30 MB unpacked. .mxl needs a browser with `DecompressionStream('deflate-raw')` (Safari 16.4 and later).
+
+Added on a song of the catalog, it stands at the song's own address in place of the refused one, beside the recording. It **doesn't
+follow the recording**: the lined-up times belong to the sheet or tab they were measured with, and nothing shows that this one has the same bars
+and lines. The page says "yours · scroll along by hand"; the synth plays it in time.
+
+# The research of 2026-11-23
+
+What follows is what the sites offered then. The Songsterr and Ultimate Guitar parts hold only with `READ_SONGSTERR` or `READ_ULTIMATE_GUITAR` on.
+
 Research from 2026-11-23, after a tester found the views and tempo inconsistent (Hotel California: search offered "chords · tab", the page offered "chords · ukulele", and the tab page said 90 bpm). Every candidate was fetched with plain curl and a browser UA, with no cookies, login or bot-check workarounds.
 
 Test songs: Hotel California (Eagles, true tempo ~74, Bm), Wonderwall (Oasis, ~87, F#m), Iss Tarah (Chaar Diwaari).
@@ -55,14 +106,14 @@ Rules:
   - The entry with `feature === null && status === 'done'` is the official recording.
   - `points[i]` is the second bar i starts at (Hotel California: 121 points for 121 bars).
   - Unchecked: songs with repeats. Skip if `points.length` < the bar count.
-- **Caveat:** robots.txt has `Disallow: /api/`. We already depend on this API; it's undocumented and could change.
+- **Caveat:** robots.txt has `Disallow: /api/`, and since 2026-12-29 the API declines us outright (above).
 
 ## LRCLIB
 
 - `GET /api/search?track_name=&artist_name=`, or `/api/get?track_name=&artist_name=&album_name=&duration=`.
 - Pick the hit whose `duration` is within 2 s of our audio.
 - Lines look like `[mm:ss.xx] text`.
-- Send an app-identifying User-Agent.
+- Send an app-identifying User-Agent (`UA`, server/sources.ts).
 - Lyrics are fetched live, never stored in the repo.
 
 ## UG fields

@@ -4,6 +4,8 @@ Any song the app handles should be lined up to the standard of the two polished 
 
 Milestone 1 measured and judged what the app's choices produced. Milestone 2 (this page) adds repairs, fixed rules that change the recipe only when the measured gates say so, and makes a build repeatable and checkable: `verify` rebuilds a song from nothing and compares.
 
+**Since 2026-12-29** Ultimate Guitar and Songsterr are asked nothing ([sources.md](sources.md)). With them off, a new song resolves from a flat.io link only; a song built from their sheet or tab keeps its recording and its times, and can't be resolved, built or verified again. What is said of them below holds with `READ_ULTIMATE_GUITAR=on` and `READ_SONGSTERR=on` in the environment.
+
 ## Recipe and report
 
 Each song has one id, `trackIdFor(artist, title)` from `server/audio.ts`. Its chords view, tab view, recording and stems all share that id. Each song has two committed files. Both hold only links, ids, numbers and decisions, never lyric or tab text.

@@ -53,7 +53,10 @@ Why this shape:
 | Turnstile | widget `fretboard`, site key `0x4AAAAAAGNXunyIyYh0ABJn` (managed) |
 
 Worker vars: `MEDIA_BASE=https://fretboard-media.iiviie.dev`, `APP_ORIGIN=https://fretboard.iiviie.dev`,
-`TURNSTILE_SITE_KEY`.
+`TURNSTILE_SITE_KEY`, and which sites may be asked for tabs: `READ_ULTIMATE_GUITAR=off`, `READ_SONGSTERR=off`,
+`READ_FLAT=on`. Only the word `on` switches one on. Ultimate Guitar and Songsterr decline to be read by
+programs (docs/sources.md): turn one on only with its permission, in wrangler.jsonc and wrangler.video.jsonc alike
+(worker/config.test.ts compares them), then deploy. The runners take it over with their next job.
 Worker secrets: `TURNSTILE_SECRET`, `SESSION_SECRET`, `RUNNER_TOKEN`, optional
 `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (login is offered only when both are set),
 optional `ADMIN_EMAILS` (comma-separated; a signed-in admin may remove songs).
@@ -95,10 +98,11 @@ the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `p
 ## Public API (same paths and shapes the local dev server answers)
 
 Session (no human cookie needed):
-- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, turnstileSiteKey }`
-  (`videos`: docs/video-tabs.md).
+- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, refused, turnstileSiteKey }`
+  (`videos`: docs/video-tabs.md; `refused`: the sites that aren't read, of `ug`, `songsterr` and `flat`: the pages ask
+  nothing of them and say so).
   Always 200 (the page reads a 404 as an older local server). The local dev server answers
-  `{ human: true, user: null, admin: true, loginEnabled: false, turnstileSiteKey: null }`.
+  `{ human: true, user: null, admin: true, loginEnabled: false, refused, turnstileSiteKey: null }`.
 - `POST /api/session` `{ token }` → Turnstile siteverify (`remoteip` from `CF-Connecting-IP`) → sets
   `fb_h` (HttpOnly, Secure, SameSite=Lax, no Max-Age: a browser-session cookie; signed `{sid, exp}`,
   expiring in 12 h; the sid is kept while the old cookie is still good) → the `/api/me` answer.
@@ -163,6 +167,10 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   (src/lib/ugUrl.ts), search `page` clamped to 1–50, Songsterr `part` 0–63 or absent (400 otherwise). Flat
   scores and Songsterr parts are passed through as text, never parsed. Only HttpError messages are
   shown; anything else is `Request failed`.
+  A site that is switched off, or that says no itself, is 403 `{ error, refused: "ug" | "songsterr" | "flat" }`
+  (flat.io's own no is a private score: 403 without `refused`). Off is answered before the cache is
+  looked in, so a copy from when the site was read isn't served either. This holds for
+  `/api/songsterr/hits` too; `/api/related` leaves out the sites that are off, and has them in its key.
 - `GET /api/songsterr/hits?q=` → Songsterr's search hits with each song's parts (names,
   instruments, views), trimmed (`trimHits`): the search page matches its rows with them as
   `/api/related` does. Cached an hour.
@@ -204,11 +212,13 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
 videos has a pass instead, signed with `RUNNER_TOKEN` and good for 12 hours: it opens `claim`, `progress`, `finish`
 and `uploads` for the videos it claimed, and nothing of the catalog (worker/guard.ts).
 
-- `GET /api/runner/version` → `{ api: 2 }`: what this API can do. A runner asks before its first claim
+- `GET /api/runner/version` → `{ api: 2, sites: { ug, songsterr, flat } }`: what this API can do, and which sites may be asked for tabs (booleans). A runner asks before its first claim
   and doesn't start on an older site (which answers 404), nor on one whose database lacks a migration
   (503, in words). Raise `RUNNER_API` in worker/runner.ts and server/cloud/client.ts together when a
   runner needs something new.
-- `POST /api/runner/claim[?kinds=request,stems,video][&run=<name>]` (without `kinds`: songs only, `request` and `stems`; `run`: the container that asks, kept in `jobs.run`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil } }` or `204`.
+- `POST /api/runner/claim[?kinds=request,stems,video][&sites=1][&run=<name>]` (without `kinds`: songs only, `request` and `stems`; `run`: the container that asks, kept in `jobs.run`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil }, sites }` or `204`.
+  `sites=1` says that this runner asks only the sites it is told it may (`sites`, as in `version`). One that doesn't say it is older
+  than that and would ask every site, so it gets stems jobs and no `request`: **update the runner with the site**.
   One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
   lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
   claimed a 4th time (give-backs aside, below) is failed instead (`it was tried three times and
@@ -346,7 +356,8 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   the lease: what it has made was paid for. If the site still can't be reached the job goes back to the queue, or its lease
   runs out; it is never failed for that. Once the result is online, only `done` is ever said of it.
 - **It checks the site first** (`GET /api/runner/version`), and again after any trouble with it, and stops with words on one older than itself;
-  a job it held then is left to its lease. **Rolling the site back** therefore stops the runner: start the one of that older version (its
+  a job it held then is left to its lease. The answer, and every job's, says which sites may be asked for tabs; the runner sets
+  `READ_*` from it, over its own environment. A runner from before that gets no song requests, only stems. **Rolling the site back** therefore stops the runner: start the one of that older version (its
   checkout) until the site goes forward again.
 - **One supervisor:** the runner imports `server/songs/routes.ts`, which starts the local job supervisor in
   its process (once per process, `globalThis.__fretboardJobPump`). A dev server running in the same checkout
