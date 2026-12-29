@@ -2,6 +2,7 @@
 How right a listener's chords are. One program for every listener; under a minute.
 
     uv run --no-project --python 3.11 --with numpy==2.4.6 python score.py FOLDER OUTPUTS [--songs]
+    ... score.py FOLDER OUTPUTS --against OTHERS       is one better than the other? song by song
     ... score.py FOLDER --guess                        what simple guessers get
     ... score.py FOLDER OUTPUTS --sealed --marks M     the sealed songs, once, against marks written before
 
@@ -281,6 +282,23 @@ def table(rows):
     return out
 
 
+def against(rows, others):
+    """How much better, in points, the same songs taken together: a range that keeps clear of 0 is a difference."""
+    print('\nbetter by, in points (and where 95 of 100 draws of the songs fall)')
+    for s, of in (('made', lambda r: r), ('guitarset', lambda r: r), ('real', lambda r: r['time'] if r['goes'] and r['timed'] else {})):
+        pairs = [{'group': r['group'], 'a': of(r), 'b': of(others[n])} for n, r in rows.items() if r['set'] == s]
+        line = []
+        for m in ('root', '~root+mm', 'hit', 'close', 'extra'):
+            v = spread(pairs, lambda p: p['a'][m] - p['b'][m] if m in p['a'] else None)
+            if v:
+                line.append(f'{m} {100 * v[0]:+.0f} ({100 * v[1]:+.0f} to {100 * v[2]:+.0f})')
+        if line:
+            print(f"  {(s + (' by time' if s == 'real' else '')).ljust(13)}" + '  '.join(line))
+    v = spread([{'group': r['group'], 'd': r['loose']['lay'] - others[n]['loose']['lay']} for n, r in rows.items() if r['set'] == 'real' and r['goes']], lambda p: p['d'])
+    if v:
+        print(f'  real by order lay {100 * v[0]:+.0f} ({100 * v[1]:+.0f} to {100 * v[2]:+.0f})')
+
+
 def show(name, t):
     pc = lambda v: '   –         ' if v is None else f'{100 * v[0]:3.0f} ({100 * v[1]:.0f}–{100 * v[2]:.0f})'.ljust(13)
     print(f'\n{name}')
@@ -394,6 +412,7 @@ def main():
     p.add_argument('folder')
     p.add_argument('outputs', nargs='?')
     p.add_argument('--songs', action='store_true', help='a line for every song')
+    p.add_argument('--against', metavar='OTHERS', help="another listener's outputs, to compare with")
     p.add_argument('--guess', action='store_true')
     p.add_argument('--check', nargs='+', metavar='OUTPUTS', help='is the laying by order any good? on these listeners')
     p.add_argument('--sealed', action='store_true')
@@ -404,6 +423,8 @@ def main():
     side = 'sealed' if a.sealed else 'open'
     marks = json.load(open(a.marks)) if a.marks else {}
     if a.sealed:
+        if a.against or a.guess or a.check or a.songs:
+            sys.exit('With --sealed only the totals are told, of one listener, against its marks.')
         if not marks or not a.outputs:
             sys.exit('The sealed songs are scored against marks written before (--marks FILE), and only a listener is.')
         h = hashlib.sha256()
@@ -435,6 +456,8 @@ def main():
             for n, r in rows.items():
                 x = r if r['set'] != 'real' else r['time']
                 print(f"  {n[:38].ljust(38)} " + ' '.join(f'{100 * x[m]:4.0f}' for m in MEASURES) + f"  hit {100 * x['hit']:3.0f} extra {100 * x['extra']:3.0f} key {'yes' if r['key'] else 'rel' if r['key~'] else 'no '}" + ('' if r['set'] != 'real' else f"  lay {100 * r['loose']['lay']:.0f} wrong {100 * r['loose']['wrongBest']:.0f} ({r['loose']['wrongSong'][:14]})" + ('' if r['goes'] else '  sheet in doubt, not counted') + ('' if r['timed'] else '  times in doubt')))
+        if a.against:
+            against(rows, score(truths, lambda t: output(f"{a.against}/{t['id']}.json")))
         for m, want in marks.items():
             s, name = m.split('/', 1)
             v = t[s][name]
