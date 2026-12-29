@@ -10,6 +10,7 @@ How right are the chords a program hears in a recording? `score.py` says, for an
 | `make_songs.py` | made-up songs whose chords are known exactly |
 | `baselines.py`, `heard.ts` | plain listeners: librosa's chroma, and what the page already has (`src/lib/fits.ts`) |
 | `chords.py`, `sheets.ts` | chord names; a kept sheet read with the app's parser |
+| `listen/` | a listener: notes, a small taught ear and a small model of music (its own README) |
 | `test_score.py` | the score against cases worked out by hand |
 
 A listener gets a recording (and its separated parts) and nothing else. It writes one file a song:

@@ -163,7 +163,7 @@ def named(told, weights):
     return out
 
 
-PLAINLY = {'7': -0.7, 'maj7': -1.5, 'add9': 0.3, 'm7': -1.7, 'm7b5': 0.0, 'dim7': 0.0, 'sus2': 0.0, '5': 2.0, 'bass': 1.5}
+PLAINLY = {'7': -0.7, 'maj7': -1.5, 'add9': 0.3, 'm7': -1.7, 'm7b5': 0.0, 'dim7': 0.0, 'sus2': 0.0, '5': 2.0, 'bass': 0.5}
 
 
 # How often chords told so firmly, held so long, were right on the open songs (README.md): the path itself is far too sure.
