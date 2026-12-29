@@ -1,0 +1,126 @@
+"""
+What the recognisers hear: sound in, how likely each chord is, eleven times a second, out.
+
+Two makers' networks (models.py): ChordMini's `btc` and `two` say one of 170 chords; the ISMIR 2019 one, `lvc`, says the
+triad, the bass and the added notes each on its own. Every network hears the song in several keys at once (the
+spectrum moved by whole semitones, its answer moved back) and the answers are averaged.
+"""
+import os
+import subprocess
+import warnings
+
+import numpy as np
+
+warnings.filterwarnings('ignore')
+import librosa  # noqa: E402
+
+SR = 22050
+HOP = 2048               # of the answers: 93 ms
+FPS = SR / HOP
+C1 = 32.70319566257483
+LEVEL = -2.228           # the mean of ChordMini's spectra in training
+QUALS = ['min', 'maj', 'dim', 'aug', 'min6', 'maj6', 'min7', 'minmaj7', 'maj7', '7', 'dim7', 'hdim7', 'sus2', 'sus4']  # of the 170, in turn for each root; then X, N
+
+
+def load(path):
+    """Mono at 22050, both sides averaged. (ffmpeg's own mono is louder by the root of two, which these networks can tell.)"""
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-f', 'f32le', '-ar', str(SR), '-'], check=True, capture_output=True).stdout
+    n = int(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', path], check=True, capture_output=True, text=True).stdout.strip().strip(',') or 1)
+    return np.frombuffer(raw, dtype=np.float32).reshape(-1, n).mean(1).copy()
+
+
+def tuning_of(y):
+    """How far the recording is from A = 440, in semitones, −0.5 to 0.5."""
+    pitches, mags = librosa.piptrack(y=y, sr=SR, n_fft=4096, hop_length=2048, fmin=80, fmax=1600)
+    keep = mags > np.median(mags[mags > 0]) if (mags > 0).any() else mags > 0
+    p, m = pitches[keep], mags[keep]
+    if not len(p):
+        return 0.0
+    # The mean angle, not a histogram's peak: it moves smoothly.
+    a = 2 * np.pi * (12 * np.log2(p / 440.0))
+    w = np.sqrt(m)
+    return float(np.angle((w * np.exp(1j * a)).sum()) / (2 * np.pi))
+
+
+class Ears:
+    def __init__(self, folder, threads=2):
+        import onnxruntime as ort
+        o = ort.SessionOptions()
+        o.intra_op_num_threads, o.inter_op_num_threads = threads, 1
+        self.net = {n: ort.InferenceSession(f'{folder}/{n}.onnx', o, providers=['CPUExecutionProvider']) for n in ('btc', 'two', 'lvc', 'lvc1') if os.path.exists(f'{folder}/{n}.onnx')}
+
+    def spectrum(self, y, tune, low=3):
+        """log |CQT|, 24 bins an octave from `low` semitones under C1; frames first."""
+        c = librosa.cqt(y, sr=SR, n_bins=144 + 4 * low, bins_per_octave=24, hop_length=HOP, fmin=C1 * 2 ** ((tune - low) / 12), tuning=0.0)
+        return np.log(np.abs(c) + 1e-6).T.astype(np.float32)
+
+    def mini(self, spec, name, shifts=(0,), low=3, stride=54):
+        """(frames, 170) mean log-likelihoods over the keys; windows of 108 frames, half over each other."""
+        T = len(spec)
+        starts = list(range(0, max(1, T - 108 + stride), stride))
+        out = np.zeros((T, 170), np.float32)
+        for s in shifts:
+            x = spec[:, 2 * (low - s):][:, :144]  # everything sounds s semitones higher
+            w = np.stack([np.pad(x[a:a + 108], ((0, 108 - len(x[a:a + 108])), (0, 0)), constant_values=np.log(1e-6)) for a in starts])
+            y = np.concatenate([self.net[name].run(None, {'x': w[i:i + 16]})[0] for i in range(0, len(w), 16)])
+            y = y - np.logaddexp.reduce(y, axis=2, keepdims=True)
+            got, times = np.zeros((T, 170), np.float32), np.zeros((T, 1), np.float32)
+            # A window knows its middle best.
+            hat = np.minimum(np.arange(1, 109), np.arange(108, 0, -1)).astype(np.float32)[:, None]
+            for a, p in zip(starts, y):
+                n = min(108, T - a)
+                got[a:a + n] += hat[:n] * p[:n]
+                times[a:a + n] += hat[:n]
+            got /= times
+            out += np.concatenate([np.roll(got[:, :168].reshape(T, 12, 14), -s, 1).reshape(T, 168), got[:, 168:]], 1)
+        return out / len(shifts)
+
+    def wide(self, y, tune):
+        c = librosa.hybrid_cqt(y, sr=SR, bins_per_octave=36, n_bins=288, hop_length=512, fmin=librosa.note_to_hz('F#0') * 2 ** (tune / 12), tuning=0.0)
+        return np.abs(c).T.astype(np.float32)
+
+    def lvc(self, spec, shifts=(0,), name='lvc', most=1200):
+        """(frames at HOP, 73 + 13 + 4 + 4 + 3 + 3): triad (none; major, minor, sus4, sus2, dim, aug of C…B), bass (none; C…B), 7th, 9th, 11th, 13th."""
+        T = len(spec)
+        out = np.zeros((T, 100), np.float32)
+        for s in shifts:
+            x = spec[:, 3 * (6 - s):][:, :252]
+            n = max(1, round(T / most))
+            edge = np.linspace(0, T, n + 1).astype(int)
+            got = np.concatenate([self.net[name].run(None, {'x': x[None, max(0, a - 60):b + 60]})[0][a - max(0, a - 60):][:b - a] for a, b in zip(edge[:-1], edge[1:])])
+            got = np.log(got + 1e-7)
+            got[:, 1:73] = np.roll(got[:, 1:73].reshape(T, 6, 12), -s, 2).reshape(T, 72)
+            got[:, 74:86] = np.roll(got[:, 74:86], -s, 1)
+            out += got
+        out /= len(shifts)
+        m = (T + 3) // 4  # four of its frames to one of ours, about the same middle
+        pad = np.pad(out, ((2, 6), (0, 0)), mode='edge')
+        return np.stack([pad[i:i + 4 * m:4][:m] for i in range(4)]).mean(0)
+
+
+def chroma_of(wide):
+    """(frames at HOP, 12): the twelve notes in a 36-bin spectrum from F#0, each only from its middle bin and the two beside it."""
+    x = np.log1p(20 * wide / (np.percentile(wide, 99) + 1e-9))[:, :252]
+    x = np.maximum(x - np.stack([np.convolve(r, np.ones(25) / 25, 'same') for r in x]), 0)  # what stands out of its surroundings
+    x = np.pad(x, ((0, 0), (1, 0)))[:, :252].reshape(len(x), 7, 12, 3)  # a note's bins: one under, itself, one over
+    c = np.roll((x * np.array([0.5, 1, 0.5])).sum(3).sum(1), 6, 1)      # the first is F#
+    m = (len(c) + 3) // 4
+    pad = np.pad(c, ((2, 6), (0, 0)), mode='edge')
+    return np.stack([pad[i:i + 4 * m:4][:m] for i in range(4)]).mean(0).astype(np.float32)
+
+
+def bass_of(y, tune):
+    """(frames at HOP, 12) how strongly each note is the bass's fundamental, C to B, and how loud the bass is."""
+    low = C1 * 2 ** ((tune - 5) / 12)  # G0; 60 notes up
+    c = np.abs(librosa.cqt(y, sr=SR, n_bins=60, bins_per_octave=12, hop_length=HOP, fmin=low, tuning=0.0)).T
+    x = np.sqrt(c)
+    s = np.zeros((len(x), 36))
+    for up, w in ((0, 1.0), (12, 0.8), (19, 0.6), (24, 0.5)):  # a string's note and what rings above it
+        part = x[:, up:up + 36]
+        s[:, :part.shape[1]] += w * part
+    s -= 0.5 * np.pad(x, ((0, 0), (12, 0)))[:, :36]             # an octave too high: something sounds under it
+    s = np.maximum(s, 0)
+    note = np.zeros((len(x), 12))
+    for i in range(36):
+        note[:, (i + 7) % 12] = np.maximum(note[:, (i + 7) % 12], s[:, i])
+    return note.astype(np.float32), c.sum(1).astype(np.float32)
