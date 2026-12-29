@@ -124,7 +124,7 @@ SOUNDS, ROOTS, SURE = 0.6, 2, 0.75
 
 def show(words, sure):
     """
-    May the song's chords be shown? {'ok', 'why' (what speaks against it), 'sounds' (the share of the time with a chord), 'sure' (over that time)}
+    May the song's chords be shown? (yes or no, {'sounds': the share of the time with a chord, 'sure': over that time, 'why': what speaks against it})
     Not where most of it has none (speech, drums, a voice alone), where all is one chord, or where they are unsure on the whole (a tune alone, a song that is
     too hard).
     """
@@ -139,4 +139,4 @@ def show(words, sure):
         why.append('too few different chords')
     if mean < SURE:
         why.append('unsure on the whole')
-    return {'ok': not why, 'why': why, 'sounds': round(long / whole, 2) if whole else 0.0, 'sure': round(mean, 2)}
+    return not why, {'sounds': round(long / whole, 2) if whole else 0.0, 'sure': round(mean, 2), 'why': why}

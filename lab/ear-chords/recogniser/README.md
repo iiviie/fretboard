@@ -36,7 +36,7 @@ again without hearing it. `--with lvc` adds the ISMIR 2019 networks, which are l
 | `centsOff` | how far the recording is from A = 440, in hundredths of a semitone |
 | `bpm`, `beats`, `bar` | `bar`: beats a bar, and how well that goes with the bar beginnings heard, 0 to 1; null where bars can't be told |
 | `chords` | `{t, end, chord, sure}` as they sound, no capo taken off. "N" is no chord, "C5" one without a third |
-| `show` | `ok`: may the chords be shown; `why` not: "no chords in most of it", "too few different chords", "unsure on the whole"; `sounds`: the share of the time with a chord; `sure`: over that time |
+| `show`, `trust` | true or false: may the chords be shown; `trust`: `sounds`, the share of the time with a chord, `sure` over that time, and `why` not: "no chords in most of it", "too few different chords", "unsure on the whole" |
 | `bars` | each bar's start and its chords |
 | `sections`, `kinds` | the parts of the song (`A`, `B`, …: from which bar to which, how many times round) and each kind once, bar by bar |
 | `capo` | `fret`, how many of the chords are then open shapes, and the shape for each chord. Fret 0 where the app offers none |

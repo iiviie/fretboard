@@ -199,15 +199,15 @@ def test_what_is_heard_badly_is_less_sure():
 
 
 def test_which_songs_may_be_shown():
-    assert L.tell(heard(SONG))['show']['ok']
-    one = L.tell(heard([(0, D.MAJ)] * 16))['show']
-    assert not one['ok'] and 'too few different chords' in one['why']
+    assert L.tell(heard(SONG))['show'] is True
+    one = L.tell(heard([(0, D.MAJ)] * 16))
+    assert one['show'] is False and 'too few different chords' in one['trust']['why']
     said = lambda *x: [{'t': a, 'end': b, 'chord': c} for a, b, c in x]
     talk = S.show(said((0, 50, None), (50, 55, (0, '', 0)), (55, 60, (5, '', 5))), [0.9, 0.9, 0.9])
-    assert talk['why'] == ['no chords in most of it'] and talk['sounds'] == 0.17
+    assert talk == (False, {'sounds': 0.17, 'sure': 0.9, 'why': ['no chords in most of it']})
     tune = S.show(said((0, 30, (0, '', 0)), (30, 60, (5, '', 5))), [0.6, 0.7])
-    assert tune == {'ok': False, 'why': ['unsure on the whole'], 'sounds': 1.0, 'sure': 0.65}
-    assert not S.show(said((0, 60, None)), [0.9])['ok']
+    assert tune == (False, {'sounds': 1.0, 'sure': 0.65, 'why': ['unsure on the whole']})
+    assert not S.show(said((0, 60, None)), [0.9])[0]
 
 
 def test_half_beats_here_and_there_are_no_new_tempo():

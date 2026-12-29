@@ -104,7 +104,7 @@ def tell(d, P=D.PARAMS):
         'beats': [round(float(x), 3) for x in whole_beats],
         'chords': chords,
     }
-    out['show'] = S.show(w, sure)
+    out['show'], out['trust'] = S.show(w, sure)
     if len(r['keys']) > 1:
         out['keys'] = [{'t': round(float(r['edges'][a]), 3), 'key': T.key_name(k % 12, k >= 12)} for a, _, k in r['keys']]
     whole = p and p['size'] and p['sure'] >= P['trust']
