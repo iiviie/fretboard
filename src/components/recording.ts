@@ -46,6 +46,7 @@ import * as M from '../lib/stems';
 import { renderMixWav, saveFile } from '../lib/mixdown';
 import { onPartsVerdict, partsVerdict, probeParts } from '../lib/partsProbe';
 import { RecPlayer } from '../lib/recPlayer';
+import { knownFit, listenFor, type OwnSheet } from '../lib/ownFit';
 import { nameGains, STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
 import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState } from '../lib/songs';
 import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
@@ -62,16 +63,17 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
  *   s.track / s.sync / s.status      as before ('ready': the recording can play; sync may be null)
  *   s.state / s.shown                the page state and what it may claim (shownFor)
  *   s.entry / s.pinned               the catalog song, and whether this is its checked view
+ *   (…, sheet)                       a visitor's own chord sheet: it follows when it goes with the recording
  *   s.lineUp(links, refresh?)        request it (the exact sheet / tab looked at); progress in s.shown
  */
 /** What a check of an unchecked part or sheet found, this session, by page. */
 const checkedNote = new Map<string, string>();
 
-export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true) {
+export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true, sheet?: OwnSheet) {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const [match, setMatch] = useState<{ entry: CatalogEntry; pinned: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
-  const page = `${JSON.stringify(source)}|${view}|${part ?? ''}|${artist}|${title}|${enabled}`;
+  const page = `${JSON.stringify(source)}|${view}|${part ?? ''}|${artist}|${title}|${enabled}|${sheet?.id ?? ''}`;
   const key = `${page}|${nonce}`;
   /** The page whose answer is on screen: looked up again (a request ended), it stays until the new answer is in. */
   const answered = useRef<string | null>(null);
@@ -125,7 +127,13 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         if (!m) return setState({ kind: 'off' });
         const theirs = m.entry.views.find((v) => v.label === view) ?? m.entry.views[0];
         const play = theirs ? await playFor(m.entry.id, theirs.label, undefined, ctl.signal).catch(() => null) : null;
-        return void (alive() && setState({ kind: 'own', entry: m.entry, play }));
+        if (!alive()) return;
+        if (!sheet || !play || view !== 'chords') return setState({ kind: 'own', entry: m.entry, play });
+        const known = knownFit(sheet, play);
+        setState({ kind: 'own', entry: m.entry, play, goes: known });
+        if (known) return;
+        const goes = await listenFor(sheet, play, ctl.signal);
+        return void (alive() && setState({ kind: 'own', entry: m.entry, play, goes }));
       }
       // A request for this song running (from this page, the request form, or another tab).
       const running = cat.jobs.find((j) => (j.state === 'queued' || j.state === 'running') && loose(j.artist) === loose(artist) && loose(j.title) === loose(title));
@@ -208,7 +216,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   );
 
   const shown = shownFor(view, state);
-  const play = state.kind === 'checked' ? state.play : null;
+  const play = state.kind === 'checked' ? state.play : state.kind === 'own' && state.goes?.follows ? state.play : null;
   const track = play?.track ?? (state.kind === 'unchecked' ? state.track ?? null : state.kind === 'own' ? state.play?.track ?? null : null);
   if (track) {
     stemsKnownReady.set(track.id, !!track.stemsReady);

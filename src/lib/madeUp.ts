@@ -1,5 +1,8 @@
-/** Files for the tests: a song nobody wrote ("Tin Boats"), as programs save it. Not part of the app. */
+/** Files for the tests: a song nobody wrote ("Tin Boats"), as programs save it, and a recording of one. Not part of the app. */
 import { deflateRawSync } from 'node:zlib';
+import { RATE } from './fits';
+import { parseChord } from './music';
+import { shapeNotes, voicingsFor } from './voicings';
 
 /** A zip as programs write one. `store`: these files are kept unpacked in it. */
 export function zip(files: Record<string, string | Uint8Array>, store: string[] = []): Uint8Array {
@@ -108,3 +111,32 @@ D|--0-0-3-0-5-----|
 A|--0-0-3-0-5-----|
 D|--0-0-3-0-5-----|
 `;
+
+/**
+ * A made-up band playing these chords at these times: a guitar, a bass under it, somebody singing notes of
+ * C major over both whatever the chord is, and a drum on every half second. `up`: semitones above the chords' names.
+ */
+export function recordingOf(chords: string[], times: (number | null)[], up = 0): Float32Array {
+  const end = Math.max(...times.map((t) => t ?? 0)) + 3;
+  const x = new Float32Array(Math.ceil(end * RATE));
+  let seed = 7;
+  const chance = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const tone = (at: number, until: number, midi: number, loud: number, partials: number, fades: number) => {
+    const [from, n] = [Math.round(at * RATE), Math.round(Math.min(until, end) * RATE)];
+    for (let p = 1; p <= partials; p++) {
+      const w = (2 * Math.PI * p * 440 * 2 ** ((midi - 69) / 12)) / RATE;
+      for (let i = from; i < n; i++) x[i] += (loud / p) * Math.sin(w * i + p) * Math.exp((-fades * (i - from)) / RATE) * Math.min(1, (i - from) / 60, (n - i) / 200);
+    }
+  };
+  chords.forEach((c, i) => {
+    const at = times[i];
+    if (at === null) return;
+    const until = times.slice(i + 1).find((t) => t !== null) ?? end;
+    const { root, bass } = parseChord(c)!;
+    for (const m of shapeNotes(voicingsFor(c)[0])) tone(at, until, m + up, 0.12, 5, 1.5);
+    tone(at, until, 28 + (((bass ?? root) + 8) % 12) + up, 0.25, 4, 1);
+    for (let t = at; t < until - 0.1; t += 0.5) tone(t, Math.min(until, t + 0.45), 67 + [0, 2, 4, 5, 7, 9, 11][Math.floor(chance() * 7)] + up, 0.15, 6, 0.5);
+  });
+  for (let t = 0; t < end - 0.5; t += 0.5) for (let i = 0; i < 1200; i++) x[Math.round(t * RATE) + i] += 0.4 * (chance() - 0.5) * Math.exp(-i / 300);
+  return x;
+}

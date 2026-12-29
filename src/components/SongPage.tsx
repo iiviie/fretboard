@@ -12,6 +12,7 @@ import { displaySections } from '../lib/sheetDisplay';
 import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
 import { chordPlayFrom, END_SLACK, handChords, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
+import { pitchAbove } from '../lib/ownFit';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
@@ -258,7 +259,8 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
 
   /* ---------- the real recording, lined up with the chords ---------- */
   // Only the catalog's checked sheet follows the recording, with the alignment its build measured.
-  // The visitor's own plays beside the recording of the song it was added to, and is read along by hand.
+  // The visitor's own plays beside the recording of the song it was added to. A chord sheet that turns out to be
+  // the one that was lined up follows it too (src/lib/ownFit.ts); anything else is read along by hand.
   const synced = useSongSync<ChordSync>(
     mine ? { kind: 'own', song: mine.song } : song.source.kind === 'ug' ? { kind: 'ug', url: song.source.url } : { kind: 'other' },
     mine?.view ?? 'chords',
@@ -266,12 +268,15 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
     song.title,
     undefined,
     mine ? mine.song !== null : !isTabSong && sequence.length > 0 && song.source.kind === 'ug',
+    mine && !isTabSong ? { id: mine.id, chords: sequence.map((c) => c.chord) } : undefined,
   );
   const shownState = synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
   const dragging = useSongDrop(mine, synced.entry, synced.addRecording);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
+  // The visitor's own sheet, heard in the recording this much above what it says (−6…5): its capo was left out, or its tuning.
+  const above = synced.state.kind === 'own' && synced.state.goes ? pitchAbove(synced.state.goes, song.capo) : 0;
   const [kept, refused] = [useOwn(), useRefused()];
   const views = useMemo(() => viewsFor(song, href, synced.entry, rel, ownViews(kept, synced.entry, refused), label ?? viewLabel(song.type)), [song, href, synced.entry, rel, kept, refused, label]);
   // A catalog song keeps its name there, on every view (a film song's sheet names "Misc Soundtrack").
@@ -336,9 +341,9 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
     () =>
       sequence.map((c) => {
         const s = shapeFor(display(c.chord));
-        return { notes: s ? shapeNotes(s, song.tuning).map((m) => m + capo) : [] };
+        return { notes: s ? shapeNotes(s, song.tuning).map((m) => m + capo + above) : [] };
       }),
-    [sequence, shapeFor, display, song.tuning, capo],
+    [sequence, shapeFor, display, song.tuning, capo, above],
   );
 
   const opts = {
@@ -909,7 +914,7 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
       )
     );
   const metaFact = useRec && sync && shownState.meta;
-  const shiftFact = baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`;
+  const shiftFact = above > 0 ? `capo ${song.capo + above} matches the recording` : above < 0 ? `the recording is ${-above} lower` : baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`;
   const meterFact = song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`;
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   const facts = [

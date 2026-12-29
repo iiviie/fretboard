@@ -7,7 +7,7 @@ import { isAudio } from './pasted';
 import { apiFetch, needHuman, session, wantsHuman } from './session';
 import { load, save } from './storage';
 import type { Track } from './track';
-
+import type { Goes } from './ownFit';
 
 export type SyncVerdict = 'synced' | 'synced-beats-unreliable' | 'synced-approx' | 'unsynced' | 'none';
 export type RecordingVerdict = 'ok' | 'ok-unlisted-cut' | 'ok-other-cut' | 'unverified' | 'fail' | 'none';
@@ -268,8 +268,8 @@ export type PageState =
   | { kind: 'checked'; play: Play; request?: JobView }
   /** A catalog song, but another sheet version or tab part than the one checked. */
   | { kind: 'unchecked'; entry: CatalogEntry; checked?: string; track?: Track | null; request?: JobView; play?: Play | null }
-  /** The visitor's own sheet or tab, added to a catalog song: beside its recording, never following it. */
-  | { kind: 'own'; entry: CatalogEntry; play: Play | null }
+  /** The visitor's own sheet or tab, added to a catalog song: beside its recording. A chord sheet follows it when it `goes` with it (src/lib/ownFit.ts); null while that is found out. */
+  | { kind: 'own'; entry: CatalogEntry; play: Play | null; goes?: Goes | null }
   /** Not in the catalog: the sheet and the synth, and an offer to line it up. */
   | { kind: 'new' }
   /** A request to line this song up is running. */
@@ -328,9 +328,15 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
         ? { ...NOTHING, ...rw, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "The song's own sheet is the one checked against the recording; this version isn't.", offer: 'check' }
         : { ...NOTHING, ...rw, plays, status: 'not checked against the recording', statusShort: 'not checked', statusHint: "Only the song's own tab is lined up with the recording.", offer: null };
     }
-    case 'own':
-      // Never lined up: nothing says where its chords and bars are in this recording.
-      return s.play?.track ? { ...NOTHING, ...recordingWords(s.play), plays: true, status: 'yours · scroll along by hand', statusShort: 'yours · by hand', statusHint: 'You added this one. It isn’t lined up with the recording, so the page doesn’t follow it.' } : NOTHING;
+    case 'own': {
+      if (!s.play?.track) return NOTHING;
+      // As the song's own sheet does: its chords were heard at that sheet's times.
+      if (s.goes?.follows) return shownFor(view, { kind: 'checked', play: s.play });
+      const own = { ...NOTHING, ...recordingWords(s.play), plays: true };
+      if (s.goes === null) return { ...own, status: 'yours · listening for its chords', statusShort: 'yours · listening', statusHint: 'It has as many chords as the sheet this recording was lined up with. If they are heard in it at the same times, the page follows it. This is done in your browser.', pending: true };
+      // Nothing says where its chords and bars are in this recording.
+      return { ...own, status: 'yours · scroll along by hand', statusShort: 'yours · by hand', statusHint: 'You added this one. It isn’t known to go with this recording, so the page doesn’t follow it.' };
+    }
     case 'requesting':
       return { ...NOTHING, status: requestWords(s.job), pending: true };
     case 'checked': {
@@ -369,8 +375,8 @@ export const wantsRecording = (shown: Shown, sound: 'recording' | 'synth') => !s
  * would stand). While it's being lined up, how far that is; playing, "scroll along by hand" comes after it.
  */
 export function handWords(shown: Shown, playing: boolean): string {
-  if (shown.pending) return playing || !shown.status ? 'not lined up yet' : shown.status;
   if (/^yours/.test(shown.status ?? '')) return 'yours';
+  if (shown.pending) return playing || !shown.status ? 'not lined up yet' : shown.status;
   return /^not checked/.test(shown.status ?? '') ? 'not checked' : 'not lined up';
 }
 
