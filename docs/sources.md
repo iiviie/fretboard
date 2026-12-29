@@ -57,12 +57,12 @@ and not which chords. So a visitor's chord sheet follows only when both hold (`s
 1. It has exactly as many chords as there are times.
 2. Its chords are heard in the recording at those times, all through the song: the browser takes the recording it plays, reads which
    notes sound at each time, and asks whether the sheet's chords go with them far better than in any other order, in every stretch of
-   twelve, and better than the same chords one to three places on. In shapes for a capo the text doesn't mention it still fits, and the page says which capo matches.
+   twelve, and that no four in a row go better one or two places on (a chord more here, one less there). In shapes for a capo the text doesn't mention it still fits, and the page says which capo matches.
 
 The answer is kept with the tab, and nothing is sent or published. Until it is known the page says "yours · listening for its chords".
 Anything else, and every tab and MusicXML file, is read by hand: "yours · scroll along by hand". The limits were set on made-up recordings
 (`src/lib/fits.test.ts` has one), from clean to much louder drums and singing than guitar, and are on the strict side: a sheet that is right
-may be left to the hand, one that is wrong shouldn't follow. They haven't been measured on real recordings with real sheets.
+may be left to the hand, one that is wrong shouldn't follow. Out of step for four chords only, about one made-up sheet in twenty still followed. They haven't been measured on real recordings with real sheets.
 
 # The research of 2026-11-23
 
