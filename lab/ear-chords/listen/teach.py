@@ -9,6 +9,7 @@ Writes the weights as plain numbers; ear.py uses them without torch.
 """
 import argparse
 import glob
+import os
 import time
 
 import numpy as np
@@ -62,13 +63,18 @@ for f in sorted(glob.glob(f'{a.data}/teach/*.npz')):
     for s in np.unique(S):
         if a.since <= s < a.songs:
             add(X[S == s], Y[S == s], 1, s % 20 == 0, 0)
-d = np.load(f'{a.data}/guitarset.npz')
-lead = np.unique(d['piece'], return_inverse=True)[1]
-X = shape_in(d['x'].astype(np.float32), lead)
 left = set(filter(None, a.leave.split(',')))
-for s in np.unique(lead):
-    k = lead == s
-    add(X[k], d['y'][k], a.guitarset, d['group'][k][0] in left, 1)
+for name in ('guitarset', 'pickup'):
+    if not os.path.exists(f'{a.data}/{name}.npz'):
+        continue
+    d = np.load(f'{a.data}/{name}.npz')
+    lead = np.unique(d['piece'], return_inverse=True)[1]
+    X = shape_in(d['x'].astype(np.float32), lead)
+    for s in np.unique(lead):
+        k = lead == s
+        out = d['group'][k][0] in left
+        if not (out and name == 'pickup'):
+            add(X[k], d['y'][k], a.guitarset, out, 1)
 if a.techs:
     d = np.load(f'{a.data}/techs.npz')
     X = shape_in(d['x'].astype(np.float32), np.arange(len(d['x'])))

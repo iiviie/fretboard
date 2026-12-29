@@ -1,6 +1,7 @@
 """
 Real guitars to teach the ear with, by the half beat or by the chord:
-    python teach_guitars.py guitarset FOLDER OUT.npz        GuitarSet's OPEN pieces only (FOLDER as the ruler laid it out, FOLDER/heard: kept `sound`)
+    python teach_guitars.py guitarset FOLDER HEARD OUT.npz  GuitarSet's OPEN pieces only (FOLDER as the ruler laid it out, HEARD: kept `sound`)
+    python teach_guitars.py pickup FOLDER HEARD ZIP OUT.npz the same pieces from the strings' own pickup (audio_mono-pickup_mix.zip)
     python teach_guitars.py techs ZIP-FOLDER OUT.npz        Guitar-TECHS: every sort of chord in every key, two players through an amplifier
     python teach_guitars.py bank ZIP-FOLDER OUT.npz         Guitar-TECHS: every single note, for teach_songs.py to play with
 Both sets are CC BY 4.0. Goes on where it stopped (techs).
@@ -34,7 +35,7 @@ def kind_of(intervals):
     return NAMES.index(best)
 
 
-def guitarset(folder, heard, out):
+def guitarset(folder, heard, out, pickup=None):
     import beats as B
     X, Y, G, P = [], [], [], []
     songs = json.load(open(f'{folder}/open/songs.json'))
@@ -44,7 +45,14 @@ def guitarset(folder, heard, out):
         h = dict(np.load(f'{heard}/{n}.npz'))
         t = json.load(open(f'{folder}/open/truth/{n}.json'))
         edge = B.half_beats(B.track(h)['beats'], h['full'].shape[1])
-        x = ear.by_slot(h['full'], None, edge)
+        full = h['full']
+        if pickup:
+            piece, who = n.rsplit('_', 1)
+            name = next(f for f in pickup.namelist() if f.endswith(f'{who}_{piece}_comp_mix.wav'))
+            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-ac', '1', '-ar', str(S.SR), '-f', 'f32le', '-'], input=pickup.read(name), check=True, capture_output=True).stdout
+            C = S.spectrum(np.frombuffer(raw, np.float32).copy())
+            full = S.fit(S.semitones(S.tuned(C, S.cents_off(C)[0])), full.shape[1])
+        x = ear.by_slot(full, None, edge)
         mid = (edge[1:] + edge[:-1]) / 2 / S.FPS
         y = np.full((len(mid), 3), -1, np.int8)
         good = np.zeros(len(mid), bool)
@@ -56,6 +64,10 @@ def guitarset(folder, heard, out):
         X.append(x[good]); Y.append(y[good]); G += [t['group']] * int(good.sum()); P += [n] * int(good.sum())
     np.savez(out, x=np.concatenate(X).astype(np.float16), y=np.concatenate(Y), group=np.array(G), piece=np.array(P))
     print(len(G), 'half beats of', len(set(P)), 'recordings of', len(set(G)), 'pieces')
+
+
+def pickup(folder, heard, archive, out):
+    guitarset(folder, heard, out, zipfile.ZipFile(archive))
 
 
 def midi_notes(data):
@@ -191,4 +203,4 @@ def bank(folder, out, secs=2.6):
 
 
 if __name__ == '__main__':
-    {'guitarset': guitarset, 'techs': techs, 'bank': bank}[sys.argv[1]](*sys.argv[2:])
+    {'guitarset': guitarset, 'pickup': pickup, 'techs': techs, 'bank': bank}[sys.argv[1]](*sys.argv[2:])
