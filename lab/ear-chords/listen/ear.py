@@ -36,18 +36,43 @@ def shape_in(x, song=None):
     return np.concatenate([x, (before + after) / 2], 1).astype(np.float32)
 
 
+def windows():
+    """Four heights a note can have, each fading into the next: [4, 84]."""
+    at = np.arange(NOTES) + 28
+    mid = [36, 50, 64, 80]
+    out = []
+    for i, m in enumerate(mid):
+        lo = mid[i - 1] if i else None
+        hi = mid[i + 1] if i + 1 < len(mid) else None
+        up = np.clip((at - lo) / (m - lo), 0, 1) if lo else (at <= m) * 1.
+        down = np.clip((hi - at) / (hi - m), 0, 1) if hi else (at > m) * 1.
+        out.append(np.where(at <= m, up, down))
+    return np.array(out, np.float32)
+
+
+WINDOWS = windows()
+
+
 def look(w, x):
-    """x [n, 4, 84] -> logits: chords [n, 12 types + 1], notes above every root [n, 12, 12], bass [n, 12]."""
+    """x [n, 4, 84] -> logits: chords [n, 12 types], notes above every root [n, 12, 12], bass [n, 12]."""
     n, H, L = len(x), len(w['a']), w['a'].shape[2]
+    if 'oct' not in w:
+        z = np.einsum('ncop,wop->ncwp', x.reshape(n, -1, 7, 12), WINDOWS.reshape(-1, 7, 12), optimize=True).reshape(n, -1, 12)
+        win = np.lib.stride_tricks.sliding_window_view(np.concatenate([z, z[:, :, :11]], 2), 12, axis=2)
+        z = np.maximum(np.einsum('ncrl,hcl->nhr', win, w['a'], optimize=True) + w['a0'][None, :, None], 0)
+        return rest(w, z)
     p = np.pad(x, ((0, 0), (0, 0), (12, 24)))
     win = np.lib.stride_tricks.sliding_window_view(p, L, axis=2)                    # [n, 4, 84, L]
     z = np.maximum(np.einsum('ncpl,hcl->nhp', win, w['a'], optimize=True) + w['a0'][None, :, None], 0)
-    z = (z.reshape(n, H, 7, 12) * w['oct'][None, :, :, None]).sum(2)
+    return rest(w, (z.reshape(n, H, 7, 12) * w['oct'][None, :, :, None]).sum(2))
+
+
+def rest(w, z):
+    n = len(z)
     z2 = np.concatenate([z, z[:, :, :11]], 2)
     win = np.lib.stride_tricks.sliding_window_view(z2, 12, axis=2)                  # [n, H, 12, 12]
     z = np.maximum(np.einsum('nhrl,khl->nkr', win, w['b'], optimize=True) + w['b0'][None, :, None], 0)
     o = np.einsum('nhr,qh->nqr', z, w['c'], optimize=True) + w['c0'][None, :, None]
     o = np.roll(o, 4, 2)
     Q = len(TYPES)
-    none = z.max(2) @ w['n'] + w['n0']
-    return np.concatenate([o[:, :Q].reshape(n, 12 * Q), none[:, None]], 1), o[:, Q:Q + 12].transpose(0, 2, 1), o[:, Q + 12]
+    return o[:, :Q].reshape(n, 12 * Q), o[:, Q:Q + 12].transpose(0, 2, 1), o[:, Q + 12]
