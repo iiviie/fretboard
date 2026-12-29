@@ -98,7 +98,7 @@ const NOTE_HINTS: Record<string, string> = {
   'tab not lined up': 'The chords follow the recording; the tab is read by hand or played by the synth in time.',
   'chords not lined up': 'The tab follows the recording; the chords are read by hand.',
   recent: 'You opened it lately. It isn’t lined up with a recording yet; its page can ask for that.',
-  yours: 'You added it. It is kept in this browser and nowhere else.',
+  yours: 'You added it. It is in this browser and nowhere else.',
   'recording looks wrong': 'The recording found doesn’t match the song, so nothing follows it. Its page says how to add another.',
 };
 

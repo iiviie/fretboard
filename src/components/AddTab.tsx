@@ -7,8 +7,9 @@
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ACCEPT, FILES, readOwn, type Read } from '../lib/ownFile';
+import { draftFor, keepDraft } from '../lib/draft';
 import { onHanded, takeHanded } from '../lib/pasted';
-import { own, ownPlace, ownWord, useOwn, type Own } from '../lib/ownTabs';
+import { own, ownPlace, ownWord, unnamed, useOwn, whereKept, type Own } from '../lib/ownTabs';
 import { nameOf } from '../lib/recent';
 import { useRefused } from '../lib/session';
 import type { CatalogEntry } from '../lib/songs';
@@ -16,17 +17,18 @@ import { onTouch } from '../lib/touch';
 import { useFileDrop } from './fileDrop';
 import { useSongs } from './useSongs';
 
-/** Never asked for: what isn't named is called this. */
-const UNNAMED = 'Untitled';
-
 export default function AddTab({ params }: { params: Record<string, string> }) {
   const songs = useSongs();
   const all = useOwn();
   const refused = useRefused();
-  const [text, setText] = useState('');
+  // What was here before a reload, if anything.
+  const page = JSON.stringify(params);
+  const [draft] = useState(() => draftFor(page));
+  const [text, setText] = useState(draft?.text ?? '');
   const [file, setFile] = useState<{ name: string; read: Read } | null>(null);
-  const [title, setTitle] = useState(params.title ?? '');
-  const [artist, setArtist] = useState(params.artist ?? '');
+  const [title, setTitle] = useState(draft?.title ?? params.title ?? '');
+  const [artist, setArtist] = useState(draft?.artist ?? params.artist ?? '');
+  useEffect(() => keepDraft(page, { text, title, artist }), [page, text, title, artist]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Added, but this browser wouldn't keep it. */
@@ -87,11 +89,12 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
     setUnkept(null);
     try {
       const r = file?.read ?? (await readOwn(text));
-      const it = { title: title.trim() || r.title || UNNAMED, artist: artist.trim() || r.artist };
+      const it = { title: title.trim() || r.title || unnamed(own.list() ?? []), artist: artist.trim() || r.artist };
       const list = songs ?? [];
       const song = list.find((s) => s.id === params.song) ?? list.find((s) => nameOf(s) === nameOf(it)) ?? null;
       const added = await own.add({ ...it, song: song?.id ?? null, view: r.view, kind: r.kind, name: file?.name ?? '' }, r.data);
       if (!own.kept(added.id)) return setUnkept(added);
+      keepDraft(page, null);
       location.hash = ownPlace(own.list(), list, added, refused);
     } catch (err) {
       setProblem((err as Error).message);
@@ -169,11 +172,11 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
           <button className="text-btn req-go" type="submit" disabled={busy || (!file && !text.trim())}>
             open
           </button>
-          <span className="req-hint">kept in this browser, and sent nowhere</span>
+          <span className="req-hint">{unkept ? 'sent nowhere' : 'kept in this browser, and sent nowhere'}</span>
         </div>
         {unkept && (
           <p className="req-note" role="alert">
-            This browser wouldn’t keep it, so it is here until you close the page ·{' '}
+            {whereKept(false)}{' '}
             <a className="link accent" href={ownPlace(all, songs ?? [], unkept, refused)}>
               open it
             </a>

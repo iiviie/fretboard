@@ -94,8 +94,9 @@ export default function Missing({ source, href, label, opened, why, asking, retr
  * The page of a view on a site that doesn't let Fretboard read its tabs (src/lib/sites.ts): that, in one
  * sentence, the way to it there, and the way to put one's own in its place. Asking again would change
  * nothing, so it isn't offered. A song in the catalog keeps its recording here, with its parts.
+ * `broken`: the visitor's own that should stand here, and why it doesn't.
  */
-export function Closed({ site, href, label, entry, named }: { site: Site; href: string; label: string; entry: CatalogEntry | null; named: { title: string; artist: string } | null }) {
+export function Closed({ site, href, label, entry, named, broken }: { site: Site; href: string; label: string; entry: CatalogEntry | null; named: { title: string; artist: string } | null; broken?: { why: string; id: string } }) {
   const compact = useCompact();
   const title = entry?.title ?? named?.title ?? '';
   const artist = entry?.artist ?? named?.artist ?? '';
@@ -144,6 +145,14 @@ export function Closed({ site, href, label, entry, named }: { site: Site; href: 
       <div className="center">
         <div className="screen-top">{title && <SongHeader title={title} artist={artist} views={views} current={href} />}</div>
         <div className="missing-body">
+          {broken && (
+            <p className="missing-why">
+              {broken.why}{' '}
+              <a className="link" href={hrefFor.add({ own: broken.id })}>
+                rename or remove it
+              </a>
+            </p>
+          )}
           <p className="missing-why">{refusedWords(site)}</p>
           <p className="missing-do">
             {there && (

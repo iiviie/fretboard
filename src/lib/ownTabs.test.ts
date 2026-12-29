@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnData } from './ownFile';
-import { ownAt, ownHref, ownPlace, ownTabs, ownViews, type Own, type Shelf } from './ownTabs';
+import { ownAt, ownHref, ownPlace, ownTabs, ownViews, unnamed, whereKept, type Own, type Shelf } from './ownTabs';
 import { hrefFor, parseRoute, samePage, siteOf, sourceHref } from './routes';
 import { handWords, matchPage, shownFor, type CatalogEntry, type Play } from './songs';
+import { ownRows } from './recent';
 import { insteadOf, songViews } from './songViews';
 import { getRecent, pushRecent, saveSongPrefs, songPrefs } from './storage';
 
@@ -25,8 +26,9 @@ function shelf(full = false): Shelf & { tabs: Map<string, Own>; texts: Map<strin
     put: async (own, data) => {
       if (full) throw new DOMException('full', 'QuotaExceededError');
       tabs.set(own.id, own);
-      if (data !== undefined) texts.set(own.id, data);
+      texts.set(own.id, data);
     },
+    change: async (own) => tabs.has(own.id) && !!tabs.set(own.id, own),
     remove: async (id) => void (tabs.delete(id), texts.delete(id)),
   };
 }
@@ -105,6 +107,62 @@ describe('the visitor’s tabs', () => {
     expect((await own.data(a.id))!.own.title).toBe('Kettles');
     await own.remove(a.id);
     expect(own.list()).toEqual([]);
+  });
+
+  it('say where they are: never "kept" of one the browser wouldn’t keep', () => {
+    expect(whereKept(true)).toBe('It is kept in this browser and nowhere else.');
+    expect(whereKept(false)).toBe('This browser wouldn’t keep it, so it is here until you close the page.');
+  });
+
+  it('without a name are told apart, so none hides another in the lists by names', async () => {
+    const own = ownTabs(shelf());
+    for (const text of ['G D', 'Em C', 'Am F']) await own.add({ ...SHEET, title: unnamed(own.list() ?? []), artist: '' }, text);
+    expect(own.list()!.map((o) => o.title).sort()).toEqual(['Untitled', 'Untitled 2', 'Untitled 3']);
+    expect(ownRows(own.list(), [])).toHaveLength(3);
+  });
+
+  it('removed in another window stay gone, though this one had one’s name open to change', async () => {
+    const s = shelf();
+    const [here, there] = [ownTabs(s), ownTabs(s)];
+    const a = await here.add(SHEET, 'G D');
+    await there.load();
+    await there.remove(a.id);
+    await here.rename(a.id, 'Ghost', '');
+    expect(s.tabs.size).toBe(0);
+    expect(here.list()).toEqual([]);
+  });
+
+  describe('where the browser’s database never answers', () => {
+    const never = () => new Promise<never>(() => {});
+    const silent = (): Shelf => ({ list: never, data: never, put: never, change: never, remove: never });
+
+    it('are none after a moment, and one added is there until the page closes', async () => {
+      const own = ownTabs(silent(), Date.now, 30);
+      const before = performance.now();
+      expect(await own.load()).toEqual([]);
+      const a = await own.add(SHEET, 'G D');
+      expect(performance.now() - before).toBeLessThan(500);
+      expect([own.kept(a.id), own.list()]).toEqual([false, [a]]);
+      expect((await own.data(a.id))!.data).toBe('G D');
+      await own.remove(a.id);
+      expect(own.list()).toEqual([]);
+    });
+
+    it('but for a while: what it says then is shown, and one added meanwhile is kept', async () => {
+      const s = shelf();
+      const old = await ownTabs(s, () => 1).add({ ...SHEET, title: 'Kettles' }, 'C');
+      let wake = () => {};
+      const awake = new Promise<void>((ok) => (wake = ok));
+      const slow: Shelf = { ...s, list: () => awake.then(s.list), put: (o, d) => awake.then(() => s.put(o, d)) };
+      const own = ownTabs(slow, () => 2, 20);
+      expect(await own.load()).toEqual([]);
+      const a = await own.add(SHEET, 'G D');
+      expect(own.kept(a.id)).toBe(false);
+      wake();
+      await vi.waitFor(() => expect(own.kept(a.id)).toBe(true));
+      await vi.waitFor(() => expect(own.list()!.map((o) => o.id)).toEqual([a.id, old.id]));
+      expect(s.texts.get(a.id)).toBe('G D');
+    });
   });
 
   it('are none where there is no storage at all', async () => {

@@ -4,6 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { dropDoes } from '../lib/pasted';
+import { own, whereKept } from '../lib/ownTabs';
 import { useMe } from '../lib/session';
 import { loadCatalog, requestHref, type Shown } from '../lib/songs';
 import { isPageUrl, type Track } from '../lib/track';
@@ -193,7 +194,7 @@ export function RecordingLine({
 /** Where a page's source link stands, on a tab the visitor added: the way to its name and its end. */
 export function YoursLink({ id }: { id: string }) {
   return (
-    <Hint text="You added this one. It is kept in this browser and nowhere else." side="right">
+    <Hint text={`You added this one. ${whereKept(own.kept(id))}`} side="right">
       <a className="link" href={hrefFor.add({ own: id })}>
         yours · rename or remove
       </a>

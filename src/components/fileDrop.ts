@@ -56,4 +56,4 @@ export function addDropped(f: File, song: Record<string, string> = {}) {
 export const useTabDrop = (song: Record<string, string> = {}): boolean => useFileDrop(true, (f) => addDropped(f, song));
 
 /** What the page says meanwhile. */
-export const ADD_WORDS = 'drop to add it as a tab of your own';
+export const ADD_WORDS = 'drop it to add your own tab';
