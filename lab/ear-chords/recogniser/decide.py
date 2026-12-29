@@ -263,42 +263,56 @@ def name_one(root, family, q, x, bass, marks):
     low = root
     said = np.exp(x[73:86] - np.logaddexp.reduce(x[73:86]))[1:] if x is not None else bass
     if family in (MAJ, MIN) and said is not None:
+        mark = marks['slash' if bass is not None else 'slash alone']  # a guitar's lowest note is not always meant as a bass
         for i in TONES[family][1:]:
             n = (root + i) % 12
             stem = bass[n] if bass is not None else said[n]
-            if np.sqrt(said[n] * stem) > marks['slash'] and stem > 1.5 * (bass[root] if bass is not None else said[root]):
+            if np.sqrt(said[n] * stem) > mark and stem > 1.5 * (bass[root] if bass is not None else said[root]):
                 low = n
     return quality, low
 
 
-SURE = (0.0, 1.0)
-MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.45}
-WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 0.1, 'bass': 0.3}
-PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.0, 'trust': 0.5, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 1.0, 'push': 0.2, 'marks': MARKS}
+SURE = (0.22, 0.85)
+MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.3, 'slash alone': 0.5}
+WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 1.0, 'bass': 1.0}
+PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.6, 'agree': 2.0, 'marks': MARKS}
 
 
-def refine(joined, edges, p, cost):
-    """
-    A change that comes half a beat before or after the beat is put there, when what is heard says so by more than `cost`.
-    (Players push a chord ahead of the bar; and a beat tracker may count the off-beats.)
-    """
-    edges = edges.copy()
+def gains(joined, edges, p):
+    """For each change of chord: (beat it falls on, how much better it goes half a beat before, half a beat after), in what a beat's hearing is worth."""
     c = np.concatenate([np.zeros((1, joined.shape[1])), np.cumsum(joined, 0)])
     at = lambda t: int(np.clip(round(t * FPS + 0.5), 0, len(joined)))
-    old = edges.copy()
-    beat = np.median(np.diff(old)) * FPS
-    last = -1.0
+    beat = np.median(np.diff(edges)) * FPS
+    out = []
     for i in np.where(p[1:] != p[:-1])[0] + 1:
         a, b = p[i - 1], p[i]
         if NONE in (a, b):
             continue
-        lo, hi = old[i - 1], old[i + 1]
-        gain = lambda t: (c[at(t), a] - c[at(lo), a]) + (c[at(hi), b] - c[at(t), b])
-        half = [t for t in ((old[i - 1] + old[i]) / 2, (old[i] + old[i + 1]) / 2) if t > last + 0.05]
-        best = max(half, key=gain)
-        if gain(best) - gain(old[i]) > cost * beat or old[i] < last + 0.05:
-            edges[i] = best
-        last = edges[i]
+        t0, t1, t2 = at((edges[i - 1] + edges[i]) / 2), at(edges[i]), at((edges[i] + edges[i + 1]) / 2)
+        out.append((int(i), float(((c[t1, b] - c[t0, b]) - (c[t1, a] - c[t0, a])) / beat), float(((c[t2, a] - c[t1, a]) - (c[t2, b] - c[t1, b])) / beat)))
+    return out
+
+
+def off_beat(joined, edges, p, share=0.6, least=0.15):
+    """−1, 0 or 1: whether the song's chords change on the half beat before or after the beats it was given. Then the beats were counted off the beat."""
+    g = gains(joined, edges, p)
+    if len(g) < 8:
+        return 0
+    early, late = np.mean([x[1] > least for x in g]), np.mean([x[2] > least for x in g])
+    return -1 if early >= share and early > late else 1 if late >= share else 0
+
+
+def refine(joined, edges, p, cost):
+    """
+    A change that comes half a beat before or after the beat is put there, when what is heard says so by more than `cost`: players push a
+    chord ahead of the bar.
+    """
+    old, edges, last = edges, edges.copy(), -1.0
+    beat = float(np.median(np.diff(old)))
+    for i, early, late in gains(joined, edges, p):
+        ways = [(0.0, old[i]), (early - cost, (old[i - 1] + old[i]) / 2), (late - cost, (old[i] + old[i + 1]) / 2)]
+        ways = [w for w in ways if w[1] > last + 0.8 * beat] or ways[:1]  # and no chord is left shorter than about a beat
+        edges[i] = last = max(ways, key=lambda w: w[0])[1]
     return edges
 
 
@@ -306,9 +320,77 @@ def listen(d, P=PARAMS):
     """Beats × classes, joined and made to agree; the key; the path. → a dict other steps read."""
     seconds = float(d['seconds'])
     pulse = d.get('pulse')
-    edges, place = grid(pulse['beats'], seconds, pulse['first'] if pulse['sure'] >= P['trust'] else (), pulse['size']) if pulse else grid(d['beats'], seconds)
-    long = np.diff(edges) / np.median(np.diff(edges))
+    beats, first, size = (pulse['beats'], pulse['first'] if pulse['sure'] >= P['trust'] else (), pulse['size']) if pulse else (np.asarray(d['beats'], float), (), None)
     joined = join(d, P['weights'])
+    r = once(d, P, joined, beats, first, size, seconds)
+    side = off_beat(joined, r['edges'], r['path'], P['share']) if P['share'] <= 1 and len(beats) > 8 else 0
+    if side:
+        step = np.diff(beats)
+        beats = beats + side * np.append(step, step[-1]) / 2
+        r = once(d, P, joined, beats, first, size, seconds)
+    r['side'] = side
+    r['grid'] = r['edges']
+    if P['agree'] > 0:
+        r['path'] = agree(r, size, P['agree'])
+    if P['push'] < 9:
+        r['edges'] = refine(joined, r['edges'], r['path'], P['push'])
+    return r
+
+
+def bars_of(place):
+    """Where each bar begins and ends, in beats, from the beats' places in the bar."""
+    first = [i for i, x in enumerate(place) if x == 1.0 and i]
+    if len(first) < 3:
+        return None
+    return ([0] if first[0] > 1 else []) + first + [len(place)]
+
+
+def filled(p, long, edge):
+    """For each bar {(root, family): share of the bar}, None for no chord: what tidy.sections compares."""
+    out = []
+    for a, b in zip(edge[:-1], edge[1:]):
+        f = {}
+        for c, w in zip(p[a:b], long[a:b] / long[a:b].sum()):
+            k = None if c >= 48 else (int(c) % 12, int(c) // 12)
+            f[k] = f.get(k, 0) + float(w)
+        out.append(f)
+    return out
+
+
+def agree(r, size, most):
+    """
+    A part that comes three times or more goes the same way each time: where one round has another chord on a beat than most rounds do, it
+    takes theirs, unless its own is heard better by more than `most`.
+    """
+    import tidy
+    p, edge = r['path'].copy(), bars_of(r['place'])
+    if edge is None:
+        return p
+    rounds = {}
+    for s in tidy.sections(filled(p, r['long'], edge)):
+        for t in range(s['times']):
+            a = s['bar'] + t * s['size']
+            rounds.setdefault((s['kind'], s['size']), []).append([edge[a + k] for k in range(s['size'] + 1)])
+    for (_, n), of in rounds.items():
+        if len(of) < 3:
+            continue
+        for k in range(n):
+            for j in range(size):
+                at = [x[k] + j for x in of if x[k] + j < x[k + 1]]
+                said = p[at]
+                top = int(np.bincount(said).argmax()) if len(at) else 0
+                if len(at) < 3 or 2 * (said == top).sum() <= len(at):
+                    continue
+                for i in at:
+                    if p[i] != top and r['E'][i, p[i]] - r['E'][i, top] < most:
+                        p[i] = top
+    return p
+
+
+def once(d, P, joined, beats, first, size, seconds):
+    """Heard through on one set of beats."""
+    edges, place = grid(beats, seconds, first, size)
+    long = np.diff(edges) / np.median(np.diff(edges))
     E = per_beat(joined, edges)
     C = per_beat(d['chroma_h' if 'chroma_h' in d else 'chroma_w'].astype(float), edges)
     hop = 512 / 22050
@@ -335,10 +417,7 @@ def listen(d, P=PARAMS):
     # The key once known only leans on the chords: a borrowed chord that is plainly heard stays.
     k = best[1]
     best = (best[0], k, path(E, P['lean'] * (KEYS[k] - KEYS[k].max()), P['cost'] * (1 + P['bar'] * (1 - 2 * place)), long)[0])
-    beats = edges
-    if P['push'] > 0:
-        edges = refine(joined, edges, best[2], P['push'])
-    return {'edges': edges, 'grid': beats, 'place': place, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
+    return {'edges': edges, 'place': place, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
 
 
 def sure(raw):

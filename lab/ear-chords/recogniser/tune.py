@@ -124,6 +124,8 @@ def brief(truths, rows):
 
 def change(P, **new):
     P = {**P, 'weights': dict(P['weights'])}
+    if 'span' in new:
+        new['span'] = int(new['span'])
     for k, v in new.items():
         if k in P:
             P[k] = v
@@ -149,11 +151,11 @@ def names(truths, heard, *say):
         P = change(D.PARAMS)
         for k, v in (x.split('=') for x in s.split(',') if x):
             P['marks'] = {**P['marks'], k: float(v)}
-        for part in ('made', 'guitarset'):
+        for part in ('made', 'guitarset', 'real'):
             n = {k: np.zeros(3) for k in kinds}
             for name, d in heard.items():
                 t = truths[name]
-                if t['set'] != part:
+                if t['set'] != part or not known(t):
                     continue
                 w = D.words(d, D.listen(d, P), P)
                 mine = [(o['t'], o['end'], R.freeze(R.C.parse(spell(o['chord'], SHARPS)))) for o in w]
@@ -171,7 +173,46 @@ def names(truths, heard, *say):
             print((s or 'as it is').ljust(18), part.ljust(10), '  '.join(f'{m}: right {100 * a / max(b, 1):.0f}% of {b / 600:.1f} min said, found {100 * a / max(c, 1):.0f}% of {c / 600:.1f}' for m, (a, b, c) in n.items()), flush=True)
 
 
+def sure(truths, heard):
+    """How often a stretch said with so much sureness is right: the two numbers of decide.SURE, fitted on made-up songs and GuitarSet; the real songs only looked at."""
+    got = {}
+    for n, d in heard.items():
+        t, k = truths[n], known(truths[n])
+        if not k:
+            continue
+        r = D.listen(d)
+        prob = np.exp(r['E'] - r['E'].max(1, keepdims=True))
+        prob /= prob.sum(1, keepdims=True)
+        for i, j, c in D.stretches(r['path']):
+            if c >= 48:
+                continue
+            a, b, ok, all_ = r['edges'][i], r['edges'][j], 0.0, 0.0
+            for x, y, z in k:
+                over = min(b, y) - max(a, x)
+                if over > 0:
+                    all_ += over
+                    ok += over * R.match(z, chord(c))[3]
+            if all_ > 0:
+                raw = float(prob[i:j, c].mean())
+                got.setdefault(t['set'], []).append((np.log((raw + 1e-3) / (1 - raw + 1e-3)), ok / all_, all_, t['group']))
+    from scipy.optimize import minimize
+    fit = [np.array([g[:3] for g in got[s]]) for s in ('made', 'guitarset')]
+    def loss(v):
+        out = 0
+        for x, y, w in (f.T for f in fit):
+            p = 1 / (1 + np.exp(-(v[0] + v[1] * x)))
+            out -= (w / w.sum() * (y * np.log(p + 1e-9) + (1 - y) * np.log(1 - p + 1e-9))).sum()
+        return out
+    v = minimize(loss, [0.0, 0.5], method='Nelder-Mead').x
+    print('SURE =', tuple(np.round(v, 2)))
+    for s, g in got.items():
+        x, y, w = np.array([q[:3] for q in g]).T
+        p = 1 / (1 + np.exp(-(v[0] + v[1] * x)))
+        cut = [0, 0.5, 0.7, 0.8, 0.9, 1.01]
+        print(s.ljust(10), '  '.join(f'said {a:.1f}-{min(b, 1):.1f}: {100 * (y * w)[m].sum() / w[m].sum():.0f}% right ({100 * w[m].sum() / w.sum():.0f}% of the time)' for a, b in zip(cut, cut[1:]) for m in [(p >= a) & (p < b)] if m.any()))
+
+
 if __name__ == '__main__':
     truths, heard = load(*sys.argv[1:3])
     print(len(heard), 'of', len(truths), 'heard')
-    {'ears': ears, 'tries': tries, 'names': names}[sys.argv[3]](truths, heard, *sys.argv[4:])
+    {'ears': ears, 'tries': tries, 'names': names, 'sure': sure}[sys.argv[3]](truths, heard, *sys.argv[4:])

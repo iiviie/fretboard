@@ -93,55 +93,71 @@ def tell(d, P=D.PARAMS):
         'beats': [round(float(x), 3) for x in beats[:-1]],
         'chords': chords,
     }
-    first = [i for i, x in enumerate(r['place']) if x == 1.0 and i]
     whole = p and p['size'] and p['sure'] >= P['trust']
     out['bar'] = {'beats': p['size'], 'sure': p['sure']} if whole else None
     # Bars, and the parts of the song that come back.
-    if whole and len(first) > 2:
-        edge = ([0] if first[0] > 1 else []) + first + [len(beats) - 1]
-        fill, said = [], []
+    edge = D.bars_of(r['place']) if whole else None
+    if edge:
+        said = []
         for a, b in zip(edge[:-1], edge[1:]):
-            long = beats[b] - beats[a]
-            f, n = {}, []
+            n = []
             for o in w:
-                over = (min(o['end'], beats[b]) - max(o['t'], beats[a])) / long
-                if over > 0:
-                    k = None if o['chord'] is None else (o['class'] % 12, o['class'] // 12)
-                    f[k] = f.get(k, 0) + over
-                    name = T.spell(o['chord'], names)
-                    if over * (b - a) > 0.75 and (not n or n[-1] != name):  # what only hangs over from the bar before isn't of this one
-                        n.append(name)
-            fill.append(f), said.append(n)
+                over = (min(o['end'], beats[b]) - max(o['t'], beats[a])) / (beats[b] - beats[a]) * (b - a)
+                name = T.spell(o['chord'], names)
+                if over > 0.75 and (not n or n[-1] != name):  # what only hangs over from the bar before isn't of this one
+                    n.append(name)
+            said.append(n)
         out['bars'] = [{'t': round(float(beats[a]), 3), 'chords': n} for a, n in zip(edge[:-1], said)]
-        parts = T.sections(fill)
+        parts = T.sections(D.filled(r['path'], r['long'], edge))
         out['sections'] = [{**s, 't': round(float(beats[edge[s['from']]]), 3), 'end': round(float(beats[edge[s['to']]]), 3)} for s in parts]
         out['kinds'] = T.shown(parts, said)
-    c = T.capo([o['chord'] for o in w])
+    # The capo is chosen for the chords the song is made of; one that is heard for a moment has no say in it.
+    time_of = {}
+    for o in w:
+        if o['chord']:
+            time_of[o['chord']] = time_of.get(o['chord'], 0) + o['end'] - o['t']
+    c = T.capo([k for k, t in time_of.items() if t >= 0.02 * sum(time_of.values())])
     if c:
         out['capo'] = {'fret': c['capo'], 'easy': c['easy'], 'shapes': {T.spell(k, names): v for k, v in c['shapes'].items()}}
     return out
 
 
+def write(path, value):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path + '.part', 'w') as f:
+        json.dump(value, f, indent=1)
+    os.replace(path + '.part', path)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('folder', nargs='?')
+    p.add_argument('song', nargs='?', help="a song's folder")
     p.add_argument('out')
     p.add_argument('--audio')
     p.add_argument('--parts')
+    p.add_argument('--list', help='many songs: {"name": {"audio": …, "parts": {"bass": …}}}; OUT is then a folder, and what is in it already is left')
     p.add_argument('--models', default=os.environ.get('EAR_MODELS'))
+    p.add_argument('--without', default='', help='recognisers to leave out: "lvc" listens with ChordMini alone')
     p.add_argument('--threads', type=int, default=2)
     a = p.parse_args()
-    if not a.models or not (a.folder or a.audio):
+    if not a.models or not (a.song or a.audio or a.list):
         p.error('a song and --models are needed')
-    t0 = time.process_time()
-    audio, parts = find(a.folder) if a.folder else (a.audio, {})
-    if a.parts:
-        parts = {n: f for n in PARTS for f in sorted(glob.glob(f'{glob.escape(a.parts)}/{n}.*')) if f.lower().endswith(SOUND)}
-    out = tell(hear(audio, parts, H.Ears(a.models, a.threads)))
-    with open(a.out + '.part', 'w') as f:
-        json.dump(out, f, indent=1)
-    os.replace(a.out + '.part', a.out)
-    print(f"{out['key']}, {out['bpm']} bpm, {len(out['chords'])} chords, {time.process_time() - t0:.0f} s of processor", file=sys.stderr)
+    ears = H.Ears(a.models, a.threads, a.without.split(','))
+    if a.list:
+        jobs = [(s['audio'], s['parts'], f'{a.out}/{n}.json') for n, s in json.load(open(a.list)).items()]
+    else:
+        audio, parts = find(a.song) if a.song else (a.audio, {})
+        if a.parts:
+            parts = {n: f for n in PARTS for f in sorted(glob.glob(f'{glob.escape(a.parts)}/{n}.*')) if f.lower().endswith(SOUND)}
+        jobs = [(audio, parts, a.out)]
+    for audio, parts, out in jobs:
+        if a.list and os.path.exists(out):
+            continue
+        t0 = time.process_time()
+        o = tell(hear(audio, parts, ears))
+        write(out, o)
+        print(f"{os.path.basename(out)}: {o['key']}, {o['bpm']} bpm, {len(o['chords'])} chords, {time.process_time() - t0:.0f} s of processor for {o['seconds']:.0f} s of music", file=sys.stderr, flush=True)
+    print('done', file=sys.stderr)
 
 
 if __name__ == '__main__':
