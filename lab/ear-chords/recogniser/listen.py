@@ -19,6 +19,8 @@ import numpy as np
 
 import decide as D
 import ears as H
+import second
+import sureness as S
 import tidy as T
 from pulse import pulse
 
@@ -70,6 +72,7 @@ def hear(audio, parts, ears):
         x = fit(H.load(parts['bass']))
         d['bass'], d['bassloud'] = H.bass_of(x, tune)
         d['line'] = H.bassline(x, tune)
+    d['ear_c'] = second.hear(d['wide'].astype(np.float16), H.lows(x, tune).astype(np.float16) if parts.get('bass') else None)
     if pulse(d['beat'], d['seconds']) is None:
         d['beats'] = H.librosa.beat.beat_track(y=y, sr=H.SR, hop_length=512, units='time', tightness=120)[1]
     return {k: v.astype(np.float16) if isinstance(v, np.ndarray) and v.ndim == 2 else v for k, v in d.items()}  # so that what is kept says the same as what was heard
@@ -86,14 +89,14 @@ def tell(d, P=D.PARAMS):
     said = np.sort(r['fit'])[::-1]
     p = d.get('pulse')
     beats, whole_beats = r['grid'], r['grid'][:-1][r['place'] != D.BETWEEN]
-    chords = []
-    for o in w:
+    chords, sure = [], S.of(d, r, w)
+    for o, q in zip(w, sure):
         name = T.spell(o['chord'], names)
         if chords and chords[-1]['chord'] == name:
             a, b = chords[-1]['end'] - chords[-1]['t'], o['end'] - o['t']
-            chords[-1].update(end=round(o['end'], 3), sure=round((chords[-1]['sure'] * a + D.sure(o['raw']) * b) / (a + b), 2))
+            chords[-1].update(end=round(o['end'], 3), sure=round((chords[-1]['sure'] * a + q * b) / (a + b), 2))
         else:
-            chords.append({'t': round(o['t'], 3), 'end': round(o['end'], 3), 'chord': name, 'sure': round(D.sure(o['raw']), 2)})
+            chords.append({'t': round(o['t'], 3), 'end': round(o['end'], 3), 'chord': name, 'sure': round(q, 2)})
     out = {
         'version': 1, 'seconds': round(float(d['seconds']), 2),
         'key': T.key_name(tonic, minor), 'keyAhead': round(float(said[0] - said[1]), 2),
@@ -101,6 +104,7 @@ def tell(d, P=D.PARAMS):
         'beats': [round(float(x), 3) for x in whole_beats],
         'chords': chords,
     }
+    out['show'] = S.show(w, sure)
     if len(r['keys']) > 1:
         out['keys'] = [{'t': round(float(r['edges'][a]), 3), 'key': T.key_name(k % 12, k >= 12)} for a, _, k in r['keys']]
     whole = p and p['size'] and p['sure'] >= P['trust']

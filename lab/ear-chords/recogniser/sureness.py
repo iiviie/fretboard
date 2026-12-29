@@ -107,7 +107,32 @@ def weights():
     return dict(np.load(p)) if os.path.exists(p) else None
 
 
-def tell(w, X):
-    """0 to 1 for each row of `known`."""
-    x = np.clip((X - w['mean']) / w['spread'], -4, 4)
-    return 1 / (1 + np.exp(-(x @ w['by'] + w['at'])))
+def of(d, r, words):
+    """0 to 1 for each of `words`; where no chord is told, how clearly none is heard."""
+    w = weights()
+    x, _, _ = known(d, r, words)
+    p = iter(1 / (1 + np.exp(-(np.clip((x - w['mean']) / w['spread'], -4, 4) @ w['by'] + w['at'])))) if len(x) else iter(())
+    return [float(next(p)) if o['chord'] else D.sure(o['raw']) for o in words]
+
+
+SOUNDS, ROOTS, SURE = 0.6, 2, 0.75
+
+
+def show(words, sure):
+    """
+    May the song's chords be shown? {'ok', 'why' (what speaks against it), 'sounds' (the share of the time with a chord), 'sure' (over that time)}
+    Not where most of it has none (speech, drums, a voice alone), where all is one chord, or where they are unsure on the whole (a tune alone, a song that is
+    too hard).
+    """
+    chords = [(o['end'] - o['t'], p, o['chord'][0]) for o, p in zip(words, sure) if o['chord']]
+    long, whole = sum(c[0] for c in chords), sum(o['end'] - o['t'] for o in words)
+    mean = sum(t * p for t, p, _ in chords) / long if chords else 0.0
+    held = {root: sum(t for t, _, q in chords if q == root) for root in {c[2] for c in chords}}
+    why = []
+    if long < SOUNDS * whole:
+        why.append('no chords in most of it')
+    if sum(t >= 0.05 * long for t in held.values()) < ROOTS:
+        why.append('too few different chords')
+    if mean < SURE:
+        why.append('unsure on the whole')
+    return {'ok': not why, 'why': why, 'sounds': round(long / whole, 2) if whole else 0.0, 'sure': round(mean, 2)}

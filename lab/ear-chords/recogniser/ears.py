@@ -139,6 +139,12 @@ def folded(wide, by=2):
     return np.stack([pad[i:i + by * m:by][:m] for i in range(by)]).mean(0)
 
 
+def lows(y, tune):
+    """The bass part's notes on their own, 36 bins an octave from a third of a semitone under E1, at half HOP: what second.py reads beside the rest."""
+    x = np.abs(librosa.cqt(y, sr=SR, bins_per_octave=36, n_bins=150, hop_length=HOP // 4, fmin=librosa.midi_to_hz(28 - 1 / 3) * 2 ** (tune / 12), tuning=0.0)).T
+    return folded(x)
+
+
 def light():
     """For a network's last run: it gives its working room back."""
     import onnxruntime as ort
