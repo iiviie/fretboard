@@ -23,7 +23,8 @@ Real songs have a person's sheet: the order of its chords, no times. Two ways, b
     by order   the sheet is laid along the listener's own output, keeping its order; what is counted is the share of the RECORDING's
                time where the two agree, and the share of the sheet's chords that found their place. The mean of the two is the best any
                laying can do (`lay`). A loose measure: so every output is laid along every OTHER song's sheet too, in all twelve keys, and
-               the best of those is told beside it. Only what is above that says anything.
+               the best of those is told beside it. And along its own sheet with the chords shuffled (ten times, the mean): what
+               the right chords in no order get. Only what is above both says anything.
     by time    where the pipeline's old aligner put the sheet on the recording (it knew the sheet and heard the recording, not the
                listener): then as with any song with known times, inside the sheet's span. Those times are good to about half a beat.
 """
@@ -233,11 +234,13 @@ def score(truths, said):
             row['goes'], row['timed'] = t['sheetGoes'], t['timesGood']
             others = [m for m in sheets if m != n]
             mine = runs(parts)
+            dice = np.random.default_rng(7)
+            mixed = [[sheets[n][i] for i in dice.permutation(len(sheets[n]))] for _ in range(10)]
             for which, name in ((1, 'strict'), (3, 'loose')):
-                laid = lay([sheets[n]] + [sheets[m] for m in others], mine, t['duration'], which)
+                laid = lay([sheets[n], *mixed] + [sheets[m] for m in others], mine, t['duration'], which)
                 own = laid[0][t['shift']]
-                wrong = [max(x[0] for x in keys) for keys in laid[1:]]
-                row[name] = {'lay': own[0], 'time': own[1], 'placed': own[2], 'bestKey': max(range(12), key=lambda k: laid[0][k][0]), 'wrongBest': max(wrong), 'wrongMean': float(np.mean(wrong)), 'wrongSong': others[int(np.argmax(wrong))]}
+                wrong = [max(x[0] for x in keys) for keys in laid[11:]]
+                row[name] = {'lay': own[0], 'time': own[1], 'placed': own[2], 'bestKey': max(range(12), key=lambda k: laid[0][k][0]), 'wrongBest': max(wrong), 'wrongMean': float(np.mean(wrong)), 'shuffled': float(np.mean([keys[t['shift']][0] for keys in laid[1:11]])), 'wrongSong': others[int(np.argmax(wrong))]}
             row['n'] = len(sheets[n])
             row['time'] = by_time(sheet_on_recording(t), parts)
         rows[n] = row
@@ -271,7 +274,7 @@ def table(rows):
         timed = [r for r in real if r['timed']]
         out['real'] = {'songs': len(real), 'chords': sum(r['n'] for r in real), 'key~': spread(real, lambda r: r['key~'])}
         for name in ('strict', 'loose'):
-            out['real'].update({f'{name} {m}': spread(real, lambda r: r[name][m]) for m in ('lay', 'time', 'placed', 'wrongBest', 'wrongMean')})
+            out['real'].update({f'{name} {m}': spread(real, lambda r: r[name][m]) for m in ('lay', 'time', 'placed', 'wrongBest', 'wrongMean', 'shuffled')})
             out['real'][f'{name} above'] = spread(real, lambda r: r[name]['lay'] - r[name]['wrongBest'])
             out['real'][f'{name} first'] = sum(r[name]['lay'] > r[name]['wrongBest'] for r in real) / len(real)
         out['real by time'] = {'songs': len(timed), 'chords': sum(r['time']['n'] for r in timed), **{m: spread(timed, lambda r: r['time'][m]) for m in (*MEASURES, 'hit', 'close', 'missed', 'extra', 'off')}}
@@ -293,7 +296,7 @@ def show(name, t):
         x = t['real']
         print(f"  real, by the sheet's order: {x['songs']} songs, {x['chords']} chords in their sheets")
         for k in ('strict', 'loose'):
-            print(f"    {k.ljust(7)} lay {pc(x[k + ' lay'])} (time {pc(x[k + ' time'])} placed {pc(x[k + ' placed'])})  best wrong song {pc(x[k + ' wrongBest'])}  above it {pc(x[k + ' above'])}  own sheet first in {100 * x[k + ' first']:.0f}%")
+            print(f"    {k.ljust(7)} lay {pc(x[k + ' lay'])} (time {pc(x[k + ' time'])} placed {pc(x[k + ' placed'])})  best wrong song {pc(x[k + ' wrongBest'])} own, shuffled {pc(x[k + ' shuffled'])} own sheet first in {100 * x[k + ' first']:.0f}%")
         print(f"    key, as the sheet's chords suggest it, or its relative: {pc(x['key~'])}")
 
 
@@ -342,6 +345,44 @@ def ceiling(truths):
     return out
 
 
+def check(truths, outputs):
+    """
+    Is the laying by order any good? Two looks at it.
+    1. The real sheets themselves at the old aligner's times, as if a listener had said just that; then with more and more of the chords
+       swapped for another of the song's. What it reads must fall with them, and other songs' sheets must stay below.
+    2. The made-up songs, whose times are known, laid by order as if they weren't: does the laying put songs and listeners in the
+       order the times do?
+    """
+    real = {n: t for n, t in truths.items() if t['set'] == 'real'}
+    dice = np.random.default_rng(0)
+    print("\nreal songs: the sheet itself as the listener, some of its chords swapped for others of the song's")
+    for p in (0, 0.2, 0.4, 0.6):
+        def said(t):
+            parts = sheet_on_recording(t)
+            all_ = [c for _, _, c in parts if c]
+            return {'key': None, 'chords': [(a, b, all_[dice.integers(len(all_))] if dice.random() < p else c) for a, b, c in parts]}
+        rows = [r for r in score(real, said).values() if r['goes']]
+        mean = lambda k: 100 * np.mean([r['loose'][k] for r in rows])
+        print(f"  {100 * p:3.0f}% swapped: by time {100 * np.mean([r['time']['~root+mm'] for r in rows]):3.0f}  by order {mean('lay'):.0f}  best wrong song {mean('wrongBest'):.0f}  own, shuffled {mean('shuffled'):.0f}  own first in {sum(r['loose']['lay'] > r['loose']['wrongBest'] for r in rows)} of {len(rows)}")
+    made = {n: t for n, t in truths.items() if t['set'] == 'made'}
+    sheets = {n: [r[2] for r in runs([(c['t'], c['end'], told(c)) for c in t['chords']]) if r[2] is not None] for n, t in made.items()}
+    points = []
+    print('\nmade-up songs, their chords laid by order only')
+    for o in outputs:
+        own, wrong, true = [], [], []
+        for n, t in made.items():
+            out = output(f'{o}/{n}.json')
+            others = [m for m in made if m != n]
+            laid = lay([sheets[n]] + [sheets[m] for m in others], runs(out['chords']), t['duration'], 3)
+            own.append(laid[0][0][0]), wrong.append(max(max(x[0] for x in k) for k in laid[1:]))
+            true.append(by_time([(c['t'], c['end'], told(c)) for c in t['chords']], out['chords'])['~root+mm'])
+            points.append((own[-1], true[-1]))
+        print(f'  {os.path.basename(o).ljust(16)} by time {100 * np.mean(true):.0f}  by order {100 * np.mean(own):.0f}  best wrong song {100 * np.mean(wrong):.0f}  own first in {sum(a > b for a, b in zip(own, wrong))} of {len(own)}')
+    x, y = np.array(points).T
+    rank = lambda v: np.argsort(np.argsort(v))
+    print(f'  over {len(points)} songs and listeners the two go together: {np.corrcoef(x, y)[0, 1]:.2f} (their orders: {np.corrcoef(rank(x), rank(y))[0, 1]:.2f})')
+
+
 def load(folder, side):
     d = f'{folder}/{side}/truth'
     names = json.load(open(f'{folder}/{side}/songs.json'))
@@ -354,6 +395,7 @@ def main():
     p.add_argument('outputs', nargs='?')
     p.add_argument('--songs', action='store_true', help='a line for every song')
     p.add_argument('--guess', action='store_true')
+    p.add_argument('--check', nargs='+', metavar='OUTPUTS', help='is the laying by order any good? on these listeners')
     p.add_argument('--sealed', action='store_true')
     p.add_argument('--marks', help='{"made/~root+mm": 0.8, "real/loose above": 0.1, ...}: what must be reached, written before')
     p.add_argument('--json', help='write every number here')
@@ -373,13 +415,15 @@ def main():
         print('Noted in sealed/opened.log:', line.strip())
     truths = load(a.folder, side)
     if a.guess:
-        for name, kinds in (("always the key's chord", [('key', 0)]), ("the key's four commonest chords in turn, 2 s each", [('turn', 0)]), ("one of the four by luck, 2 s each (20 goes)", [('luck', i) for i in range(20)])):
+        for name, kinds in (("always the key's chord", [('key', 0)]), ("the key's four commonest chords in turn, 2 s each", [('turn', 0)]), ("one of the four by luck, 2 s each (5 goes)", [('luck', i) for i in range(5)])):
             many = [table(score(truths, guess(*k))) for k in kinds]
             mean = {s: {m: (tuple(np.mean([t[s][m] for t in many], 0)) if isinstance(many[0][s][m], tuple) else float(np.mean([t[s][m] for t in many]))) for m in many[0][s] if many[0][s][m] is not None or m == 'off'} if len(many) > 1 else many[0][s] for s in many[0]}
             show(name, mean)
         print("\nthe most anyone gets who only says the key's four commonest chords, each at its best time")
         for s, x in ceiling(truths).items():
             print(f'  {s}: ' + '  '.join(f'{m} {100 * v[0]:.0f}' for m, v in x.items()))
+    if a.check and not a.sealed:
+        check(truths, a.check)
     if a.outputs:
         rows = score(truths, lambda t: output(f"{a.outputs}/{t['id']}.json"))
         t = table(rows)

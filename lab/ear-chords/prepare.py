@@ -85,6 +85,15 @@ def real_songs():
     return found
 
 
+def sheet_goes(m):
+    """
+    Whether a sheet is this recording's, by the pipeline's own gates (server/pipeline/thresholds.ts), set before any listener was
+    scored. One is eased: a song that goes round in equal steps fits its chords spread evenly nearly as well as laid, which says
+    nothing against the sheet when no other key comes near.
+    """
+    return m['margin'] >= 0.03 and (m['overEven'] >= 0.12 or m['margin'] >= 0.15) and m['rankedFirst'] >= 0.4 and m['bassRight'] >= 0.5
+
+
 def sheets(folder):
     sys.path.insert(0, f'{REPO}/scripts')
     import probe
@@ -96,7 +105,7 @@ def sheets(folder):
         path = f'{folder}/{side}/truth/{s}.json'
         if os.path.exists(path):
             continue
-        asked = [{'pcs': [(c['root'] + i) % 12 for i in c['intervals']], 'bass': c['bass']} if c['root'] is not None else {'pcs': [], 'bass': None} for c in order[s]]
+        asked = [{'pcs': [(c['root'] + i) % 12 for i in c['intervals']], 'bass': c['bass']} if c['root'] is not None else {'pcs': [], 'bass': None} for c in order[s]['chords']]
         req = {'audio': x['audio'], 'chroma': f'{x["parts"]}/harmonic.flac', 'beatsPerBar': 4, **({'beatBpm': x['beatBpm']} if x['beatBpm'] else {})}
         scan = probe.chordscan({**req, 'chords': asked, 'spotCount': 9999})
         k = scan['bestShift']
@@ -106,10 +115,10 @@ def sheets(folder):
         dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', x['audio']], check=True, capture_output=True, text=True).stdout)
         n = max(1, spots['n'])
         measured = {'margin': scan['margin'], 'overEven': round(fit['fit'] - fit['evenlySpread'], 3), 'rankedFirst': round(spots['rank1'] / n, 3), 'bassRight': round(spots['bassMatch'] / n, 3), 'tempo': at['tempo'], 'refBpm': x['refBpm'], 'declaredShift': x['declared'], 'skipped': fit['skipped']}
-        # The pipeline's own gates (server/pipeline/thresholds.ts), and its tempo gate for the times.
-        goes = measured['margin'] >= 0.03 and measured['overEven'] >= 0.12 and measured['rankedFirst'] >= 0.4 and measured['bassRight'] >= 0.5
+        goes = sheet_goes(measured)
         inTime = goes and bool(x['refBpm']) and abs(at['tempo'] / x['refBpm'] - 1) <= 0.04
-        write(path, {'id': s, 'set': 'real', 'group': s, 'duration': dur, 'shift': k, 'sheetGoes': goes, 'timesGood': inTime, 'measured': measured, 'order': order[s], 'times': at['changes'], 'beats': at['beats']})
+        key = order[s]['key']
+        write(path, {'id': s, 'set': 'real', 'group': s, 'duration': dur, 'shift': k, 'sheetGoes': goes, 'timesGood': inTime, 'measured': measured, 'key': key and {'tonic': (key['tonic'] + k) % 12, 'minor': key['minor']}, 'order': order[s]['chords'], 'times': at['changes'], 'beats': at['beats']})
         print(s, side, k, measured, 'goes', goes, 'times', inTime, flush=True)
 
 
