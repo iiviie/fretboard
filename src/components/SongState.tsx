@@ -233,9 +233,10 @@ export function useWait(): string {
  */
 export function useSongDrop(mine: { song: string | null } | undefined, entry: { id: string; title: string; artist: string } | null, onRecording: (f: File) => void): string | null {
   const { uploads } = useMe();
-  const page = { own: !!mine, catalog: !!entry };
+  // Where the site takes no recordings, none is sent to it in vain.
+  const page = { own: !!mine, catalog: !!entry && uploads };
   const over = useFileDrop(true, (f) => (dropDoes(f, page) === 'recording' ? onRecording(f) : addDropped(f, entry ? { song: entry.id, title: entry.title, artist: entry.artist } : {})));
-  return !over ? null : page.catalog && !page.own && uploads ? DROP_WORDS : ADD_WORDS;
+  return !over ? null : page.catalog && !page.own ? DROP_WORDS : ADD_WORDS;
 }
 
 /** What the status slot says while a file is dragged over a catalog song's page. */
