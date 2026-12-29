@@ -54,7 +54,11 @@ WINDOWS = windows()
 
 
 def look(w, x):
-    """x [n, 4, 84] -> logits: chords [n, 12 types], notes above every root [n, 12, 12], bass [n, 12]."""
+    """x [n, 4, 84] -> logits: chords [n, 12 types], notes above every root [n, 12, 12], bass [n, 12]. More than one network ("2a", ...): their mean."""
+    more = sorted({k[0] for k in w if k[0].isdigit()})
+    if more:
+        own = [{k: v for k, v in w.items() if not k[0].isdigit()}] + [{k[1:]: v for k, v in w.items() if k[0] == m} for m in more]
+        return tuple(sum(o) / len(own) for o in zip(*(look(o, x) for o in own)))
     n, H, L = len(x), len(w['a']), w['a'].shape[2]
     if 'oct' not in w:
         z = np.einsum('ncop,wop->ncwp', x.reshape(n, -1, 7, 12), WINDOWS.reshape(-1, 7, 12), optimize=True).reshape(n, -1, 12)

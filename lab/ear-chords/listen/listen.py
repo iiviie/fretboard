@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOUNDS = ('.wav', '.flac', '.m4a', '.mp3', '.ogg', '.opus', '.webm', '.aac')
 
 # Every number here was chosen on open material only (README.md says how).
-SET = dict(net=1.4, template=0.25, change=2.5, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.1, turned=0.08, dwell=0.0, rest=1.5, cool=0.4, raw=0.0)
+SET = dict(net=1.4, template=0.25, change=2.5, key_weight=1.2, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.1, turned=0.08, dwell=0.0, rest=1.5, cool=0.4, raw=0.0)
 
 MAJ, MIN, DIM, AUG, SUS = range(5)
 NOTES_OF = [(0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 5, 7)]
@@ -133,6 +133,15 @@ def spans(chord):
     return list(zip([0, *cut.tolist()], [*cut.tolist(), len(chord)]))
 
 
+def no_scraps(chord, E, sure, beat):
+    """A chord shorter than a beat stays only if it is plainly heard; else its time goes to the neighbour that fits it better."""
+    chord = chord.copy()
+    for i, j in spans(chord):
+        if j - i < beat and 0 < i and j < len(chord) and sure[i:j, chord[i]].mean() < .9:
+            chord[i:j] = max(chord[i - 1], chord[j], key=lambda c: E[i:j, c].sum())
+    return chord
+
+
 def named(told, weights):
     """
     told: [(root, type, what was heard over it (ear.over_it), the bass [12], how long)] of every chord of the song.
@@ -158,7 +167,7 @@ PLAINLY = {'7': -0.7, 'maj7': -1.5, 'add9': 0.3, 'm7': -1.7, 'm7b5': 0.0, 'dim7'
 
 
 # How often chords told so firmly, held so long, were right on the open songs (README.md): the path itself is far too sure.
-SURE = (1.0, 0.32, -0.2)
+SURE = (1.1, 0.32, -0.28)
 
 
 def likely(raw, beats):
@@ -204,6 +213,7 @@ def listen(song, weights=None, set_=None, heard=None):
         bars = form.bars_of(place)
         blocks = form.kinds(*form.likeness(bars, chord, sound, parts * beats))
     sure = D.sureness(E * set_['cool'], chord, place, key, beats, parts, set_['change'], set_['key_weight'], set_['dwell'])
+    chord = no_scraps(chord, E, sure, parts)
     t = edge / S.FPS
     t[-1] = max(t[-2], h['seconds'])
     runs = [(int(chord[i]) % 12, int(chord[i]) // 12, float(t[j] - t[i])) for i, j in spans(chord) if chord[i] != D.NONE and t[j] > t[i]]
@@ -226,7 +236,7 @@ def listen(song, weights=None, set_=None, heard=None):
     names = [n for n in names if held[n] >= .02 * sum(held.values())]
     capo, played, easy = shapes.best_capo(names) if names else (0, [], 1.0)
     return {
-        'key': shapes.key_name(k % 12, k >= 12), 'tempo': round(float(b['bpm']), 1), 'cents': round(float(h['cents']), 1), 'beatsPerBar': beats, 'sure': round(sum(c['sure'] * (c['end'] - c['t']) for c in out if c['chord'] != 'N') / max(1e-6, sum(c['end'] - c['t'] for c in out if c['chord'] != 'N')), 3),
+        'key': shapes.key_name(k % 12, k >= 12) if runs else None, 'tempo': round(float(b['bpm']), 1), 'cents': round(float(h['cents']), 1), 'beatsPerBar': beats, 'sure': round(sum(c['sure'] * (c['end'] - c['t']) for c in out if c['chord'] != 'N') / max(1e-6, sum(c['end'] - c['t'] for c in out if c['chord'] != 'N')), 3),
         'beats': [round(float(v), 3) for v in b['beats']], 'bars': [round(float(t[a]), 3) for a, _ in bars], 'chords': out,
         **form.written(blocks, bars, t, out),
         'capo': capo, 'shapes': dict(zip(dict.fromkeys(names), played)),

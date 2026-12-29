@@ -80,6 +80,30 @@ def test_shapes():
     assert [shapes.write(p, 7, False) for p in (10, 3, 5, 6, 0)] == ['Bb', 'Eb', 'F', 'F#', 'C']
 
 
+def test_scraps():
+    E = heard([0, 7], 8)
+    sure = np.full((16, D.C), .5)
+    chord = np.array([0] * 7 + [21] + [7] * 8)
+    E[7] = -5; E[7, 7] = -1
+    assert L.no_scraps(chord, E, sure, 2).tolist() == [0] * 7 + [7] * 9
+    sure[7] = .95
+    assert (L.no_scraps(chord, E, sure, 2) == chord).all()
+
+
+def test_names():
+    w = {f'name_{n}': np.zeros(37) for n in ('7', 'maj7', 'add9', '5', 'm7', 'm7b5', 'dim7', 'sus2')}
+    for n in w:
+        w[n][-1] = -9
+    w['name_7'][10], w['name_7'][-1] = 6, -3     # a lowered seventh, loud, makes a 7
+    v, flat = np.zeros(36), np.zeros(12)
+    seventh, low = v.copy(), flat.copy()
+    seventh[10] = 1; low[4] = 5
+    assert L.named([(0, L.MAJ, v, flat, 2.0), (7, L.MAJ, seventh, flat, 2.0), (0, L.MAJ, v, low, 2.0), (9, L.MIN, seventh, flat, 2.0)], w) == [('', None), ('7', None), ('', 4), ('m', None)]
+    # Heard once in four times, by a hair: it keeps the name it has elsewhere.
+    weak = v.copy(); weak[10] = .5
+    assert L.named([(7, L.MAJ, v, flat, 2.0)] * 3 + [(7, L.MAJ, weak, flat, 2.0)], w)[-1] == ('', None)
+
+
 def test_key():
     assert L.key_of([(7, 0, 4), (2, 0, 4), (4, 1, 4), (0, 0, 4)]) == 7
     assert L.key_of([(9, 1, 4), (5, 0, 4), (0, 0, 4), (7, 0, 4), (9, 1, 4), (4, 0, 4), (9, 1, 8)]) == 21
