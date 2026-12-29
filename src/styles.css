@@ -1213,6 +1213,12 @@ kbd {
   color: var(--sub);
 }
 
+.p-right .by-ear {
+  color: var(--sub);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 /* Where no chord is told. */
 .ch.rest:not(.active) {
   color: var(--sub);

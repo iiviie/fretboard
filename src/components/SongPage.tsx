@@ -711,11 +711,13 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const activeId = activeSeq?.id ?? null;
   const told = (i: number) => (sequence[i] && sequence[i].chord !== REST ? display(sequence[i].chord) : null);
   const current = activeSeq ? told(activeIdx) : null;
-  const next = activeIdx >= 0 ? told(activeIdx + 1) : null;
+  const struck = activeIdx >= 0 ? told(activeIdx + 1) : null;
   // Before the first chord (the lead-in, an intro) or where none sounds: the chord to have ready, and the
   // one after it, so the hand has them and nothing jumps when it comes.
   const names = useMemo(() => sequence.map((c) => (c.chord === REST ? null : display(c.chord))), [sequence, display]);
   const { ready, soon } = handChords(names, activeSeq ? activeIdx : useRec && sync ? sync.changes.findIndex((c) => c !== null && c > rec.now()) : startIdx);
+  // (By ear every bar says its chord again, held or not: what comes next is the next other one.)
+  const next = ear ? soon : struck;
 
   /* ---------- keyboard ---------- */
   const mixing = useRec && rec.stems.active;
@@ -931,7 +933,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   const earFact = ear && (
     <Hint key="ear" text="A program worked these chords out from the recording, and some may be wrong. A dash is where it isn’t sure, or where no chord sounds." side="bottom">
-      <span>chords by ear</span>
+      <span className="by-ear">chords by ear</span>
     </Hint>
   );
   const facts = [
@@ -957,23 +959,25 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const looking = synced.state.kind === 'loading';
   // A phone's one line: news first, then what your hands need (with the way to an easier capo beside the capo).
   // Each is there whole or not at all, the last ones going first; "adjust" ends with them all.
+  const keySaid = !isTabSong && (
+    <Fragment key="key">
+      key <b>{keyLabel}</b>
+      {soundingKey && !song.keyFromSource && ' (est.)'}
+    </Fragment>
+  );
+  const capoSaid = !isTabSong && (
+    <Fragment key="capo">
+      capo <b>{capo || 'none'}</b>
+      {easier && !synthNote && <> {easier}</>}
+    </Fragment>
+  );
   const phoneFacts = [
     earFact,
     !looking && phoneStatus,
     // (On its side the line is folded away too: the player says it.)
     compact !== 'side' && synthNote,
-    !isTabSong && (
-      <Fragment key="key">
-        key <b>{keyLabel}</b>
-        {soundingKey && !song.keyFromSource && ' (est.)'}
-      </Fragment>
-    ),
-    !isTabSong && (
-      <Fragment key="capo">
-        capo <b>{capo || 'none'}</b>
-        {easier && !synthNote && <> {easier}</>}
-      </Fragment>
-    ),
+    // (With one more word before them, the capo goes first: the shapes are wrong without it, and a narrow line cuts its end.)
+    ...(ear && capo ? [capoSaid, keySaid] : [keySaid, capoSaid]),
     synthNote && easier,
     !isTabSong && prefs.simplify && 'simplified',
     strings !== 'E A D G B E' && (
@@ -1426,12 +1430,14 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
         right={
           useRec ? (
             <>
+              {/* (Here on its side, where the facts are folded away.) */}
+              {compact === 'side' && folded && earFact}
               <MixTag stems={rec.stems} onReal={() => set('synthGuitar', false)} />
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
             <>
-              {compact === 'side' && synthNote}
+              {compact === 'side' && (synthNote || (folded && earFact))}
               <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
             </>
           )
