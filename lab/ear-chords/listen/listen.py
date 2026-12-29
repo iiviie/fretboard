@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOUNDS = ('.wav', '.flac', '.m4a', '.mp3', '.ogg', '.opus', '.webm', '.aac')
 
 # Every number here was chosen on open material only (README.md says how).
-SET = dict(net=1.0, template=0.25, change=3.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3)
+SET = dict(net=1.0, template=0.5, change=4.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0)
 
 MAJ, MIN, DIM, AUG, SUS = range(5)
 NOTES_OF = [(0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 5, 7)]
@@ -103,18 +103,18 @@ def fits(h, edge, weights, set_):
     """-> what is heard at every half beat, [slots, chords] log fits, and what the ear says of single notes and the bass."""
     x = ear.by_slot(h['full'], h.get('bass'), edge)
     chords, over, low = ear.look(weights, ear.shape_in(x))
-    E = set_['net'] * np.maximum(soft(chords), -12)
-    if set_['template']:
-        E = E + set_['template'] * by_template(x)
-    loud = slot_mean(h['loud'], edge)
-    quiet = loud < .05 * np.percentile(loud, 95)
-    E[quiet, -1] += 8
-    return x, told_together(E, alike(x), gain=set_['share_gain']), over, soft(low)
+    E = np.column_stack([set_['net'] * np.maximum(soft(chords), -12), np.full(len(x), -set_['none'])])
+    E = E + set_['template'] * by_template(x)
+    # No chord: where next to nothing sounds.
+    loud, tune = slot_mean(h['loud'], edge), slot_mean(h['harm_loud'], edge)
+    quiet = (loud < .05 * np.percentile(loud, 95)) | (tune < set_['hush'] * np.percentile(tune, 95))
+    E[quiet, -1] += 8 + set_['none']
+    return x, E, over, soft(low)
 
 
 def way(E, half, set_):
     best = None
-    for beats in (4, 3):
+    for beats in ([set_['only']] if set_.get('only') else (4, 3)):
         got = D.path(E, beats, half=half, **{k: set_[k] for k in ('change', 'key_weight', 'key_change', 'slip')})
         worth = got[3] - (set_['waltz'] if beats == 3 else 0)
         if best is None or worth > best[0]:
@@ -165,8 +165,18 @@ def listen(song, weights=None, set_=None, heard=None):
     step = np.median(np.diff(b['beats'])) * S.FPS
     turn = (edge[1] - b['beats'][0] * S.FPS) / step
     half = 1 if abs(turn - round(turn)) < .25 else 0
-    x, E, over, low = fits(h, edge, weights, set_)
+    x, heard_, over, low = fits(h, edge, weights, set_)
+    E = told_together(heard_, alike(x), gain=set_['share_gain'])
     beats, (chord, place, key, _) = way(E, half, set_)
+    bars = form.bars_of(place, half)
+    sound = unit(np.concatenate([unit(folded(x[:, 0], 40, 95)), .6 * unit(folded(x[:, 1], 28, 60))], 1))
+    blocks = form.kinds(*form.likeness(bars, chord, sound, 2 * beats))
+    if set_['again']:
+        # Once more, with every stretch that comes back heard together with its other rounds, bar by bar.
+        E = form.together(E, bars, blocks, set_['again'])
+        beats, (chord, place, key, _) = way(E, half, {**set_, 'only': beats})
+        bars = form.bars_of(place, half)
+        blocks = form.kinds(*form.likeness(bars, chord, sound, 2 * beats))
     sure = D.sureness(E, chord, place, key, beats, set_['change'], set_['key_weight'])
     t = edge / S.FPS
     t[-1] = max(t[-2], h['seconds'])
@@ -190,7 +200,6 @@ def listen(song, weights=None, set_=None, heard=None):
             one['sure'] = round(float(sure[i:j, c].mean()), 3)
             out.append(one)
         i = j
-    bars = form.bars_of(place, half)
     # What is heard only in passing doesn't choose the capo.
     names = [c['chord'] for c in out if c['chord'] != 'N']
     held = {n: sum(c['end'] - c['t'] for c in out if c['chord'] == n) for n in names}
@@ -199,6 +208,7 @@ def listen(song, weights=None, set_=None, heard=None):
     return {
         'key': shapes.key_name(k % 12, k >= 12), 'tempo': round(float(b['bpm']), 1), 'cents': round(float(h['cents']), 1), 'beatsPerBar': beats,
         'beats': [round(float(v), 3) for v in b['beats']], 'bars': [round(float(t[a]), 3) for a, _ in bars], 'chords': out,
+        **form.written(blocks, bars, t, out),
         'capo': capo, 'shapes': dict(zip(dict.fromkeys(names), played)),
     }
 

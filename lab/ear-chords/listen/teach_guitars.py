@@ -2,6 +2,7 @@
 Real guitars to teach the ear with, by the half beat or by the chord:
     python teach_guitars.py guitarset FOLDER OUT.npz        GuitarSet's OPEN pieces only (FOLDER as the ruler laid it out, FOLDER/heard: kept `sound`)
     python teach_guitars.py techs ZIP-FOLDER OUT.npz        Guitar-TECHS: every sort of chord in every key, two players through an amplifier
+    python teach_guitars.py bank ZIP-FOLDER OUT.npz         Guitar-TECHS: every single note, for teach_songs.py to play with
 Both sets are CC BY 4.0. Goes on where it stopped (techs).
 """
 import json
@@ -158,5 +159,36 @@ def techs(folder, out):
     print('done', sum(len(g['y']) for g in got))
 
 
+def bank(folder, out, secs=2.6):
+    """[takes, pitches 40 to 88, samples]: a note each, from its stroke on."""
+    n = int(secs * S.SR)
+    takes, names = [], []
+    for p in ('P1', 'P2'):
+        z = zipfile.ZipFile(f'{folder}/{p}_singlenotes.zip')
+        notes = midi_notes(z.read(f'{p}_singlenotes/midi/midi_allsinglenotes.mid'))
+        for way in ('micamp', 'directinput'):
+            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-ac', '1', '-ar', str(S.SR), '-f', 'f32le', '-'], input=z.read(f'{p}_singlenotes/audio/{way}/{way}_allsinglenotes.wav'), check=True, capture_output=True).stdout
+            y = np.frombuffer(raw, np.float32)
+            got = np.zeros((49, n), np.float32)
+            for i, (a, b, m) in enumerate(notes):
+                if not 40 <= m <= 88 or got[m - 40].any():
+                    continue
+                # Its own stroke, near the time the file says.
+                k = int(max(0, a - .06) * S.SR)
+                x = y[k:k + int(.2 * S.SR)]
+                if len(x) < 2000:
+                    continue
+                e = np.convolve(x ** 2, np.ones(110) / 110, 'same')
+                k += max(0, int(np.argmax(e > .25 * e.max())) - 60)
+                end = int(min(b, a + secs) * S.SR)
+                s = y[k:min(k + n, max(end, k + 4000))].copy()
+                f = min(len(s), 1500)
+                s[-f:] *= np.linspace(1, 0, f)
+                got[m - 40, :len(s)] = s / (np.sqrt((s[:S.SR] ** 2).mean()) + 1e-9)
+            takes.append(got); names.append(f'{p}-{way}')
+            print(p, way, int((np.abs(got).max(1) > 0).sum()), 'pitches of', len(notes), 'notes', flush=True)
+    np.savez(out, x=np.stack(takes).astype(np.float16), names=np.array(names))
+
+
 if __name__ == '__main__':
-    guitarset(*sys.argv[2:]) if sys.argv[1] == 'guitarset' else techs(*sys.argv[2:])
+    {'guitarset': guitarset, 'techs': techs, 'bank': bank}[sys.argv[1]](*sys.argv[2:])

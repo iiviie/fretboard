@@ -28,6 +28,7 @@ ap.add_argument('--second', type=int, default=32)
 ap.add_argument('--guitarset', type=float, default=1.0, help='how often its pieces come, against a made-up song')
 ap.add_argument('--techs', type=float, default=0.5)
 ap.add_argument('--songs', type=int, default=99999)
+ap.add_argument('--since', type=int, default=0)
 ap.add_argument('--drop', type=float, default=.15)
 ap.add_argument('--tilt', type=float, default=.35)
 ap.add_argument('--slot', type=float, default=.15, help='how much single half beats count beside whole stretches')
@@ -58,7 +59,7 @@ for f in sorted(glob.glob(f'{a.data}/teach/*.npz')):
     d = np.load(f)
     X, Y, S = shape_in(d['x'].astype(np.float32), d['song']), d['y'], d['song']
     for s in np.unique(S):
-        if s < a.songs:
+        if a.since <= s < a.songs:
             add(X[S == s], Y[S == s], 1, s % 20 == 0, 0)
 d = np.load(f'{a.data}/guitarset.npz')
 lead = np.unique(d['piece'], return_inverse=True)[1]

@@ -3,7 +3,7 @@ Little made-up songs to teach the ear with: chords of every kind and key played 
 recordings (tunes and riffs over the chords, passing bass notes, a voice and drums left behind by the separation, rooms, distortion).
 Not the ruler's made-up songs: another program, other sounds, other harmony. Drawn from a number; the same number gives the same song.
 
-    python teach_songs.py OUT.npz-folder FROM TO      (each file: what `sound` hears by the half beat, and the chord played there)
+    BANK=bank.npz python teach_songs.py OUT.npz-folder FROM TO      (each file: what `sound` hears by the half beat, and the chord played there)
 """
 import os
 import sys
@@ -66,6 +66,18 @@ def hz(m, cents):
     return 440 * 2 ** ((m - 69 + cents / 100) / 12)
 
 
+_bank = None
+
+
+def bank():
+    """Real electric guitar notes (teach_guitars.py bank), where there are any."""
+    global _bank
+    if _bank is None:
+        path = os.environ.get('BANK')
+        _bank = np.load(path)['x'].astype(np.float32) if path else np.zeros((0, 49, 1), np.float32)
+    return _bank
+
+
 class Voice:
     """A sort of sound; its notes are made once and kept."""
     def __init__(self, r, sort, cents):
@@ -77,11 +89,21 @@ class Voice:
         self.bars = r.random(9) ** 2
         self.cut = r.uniform(500, 5000)
         self.vib = r.uniform(0, 14) if sort in ('string', 'voice') else 0
+        # Two of three guitars are real ones, note by note.
+        self.take = int(r.integers(len(bank()))) if sort == 'pluck' and len(bank()) and r.random() < .67 else None
         self.ratio = float(r.choice([1, 2, 3, 4, 7]))
         self.attack = {'pad': r.uniform(.02, .3), 'string': r.uniform(.03, .2), 'voice': .04}.get(sort, .003)
 
     def note(self, m):
         if m in self.kept:
+            return self.kept[m]
+        if self.take is not None and 40 <= m <= 88:
+            near = min((k for k in range(49) if np.abs(bank()[self.take, k, :2000]).max() > 0), key=lambda k: abs(k + 40 - m))
+            x = bank()[self.take, near]
+            step = 2 ** ((m - 40 - near + (self.cents + self.r.normal(0, 4)) / 100) / 12)
+            at = np.arange(int(len(x) / step) - 2) * step
+            i = at.astype(int)
+            self.kept[m] = (x[i] + (x[i + 1] - x[i]) * (at - i)).astype(np.float32)
             return self.kept[m]
         r, secs = self.r, 3.2
         t = np.arange(int(secs * SR), dtype=np.float32) / SR

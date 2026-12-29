@@ -36,7 +36,7 @@ def likeness(bars, chord, sound, slots):
     return same / both, near / both
 
 
-def kinds(same, near, sizes=(4, 8, 2, 16, 6, 3, 12, 5, 7, 1), good=0.8):
+def kinds(same, near, sizes=(4, 8, 2, 6, 12, 3, 5, 7), good=0.8):
     """
     -> [(first bar, bars, kind, which bar of the kind it starts on)] covering the song in order. Takes, again and again, the stretch whose writing once saves most.
     """
@@ -85,3 +85,56 @@ def kinds(same, near, sizes=(4, 8, 2, 16, 6, 3, 12, 5, 7, 1), good=0.8):
     blocks.sort()
     names = {}
     return [(a, p, names.setdefault(k, len(names))) for a, p, k in blocks]
+
+
+def together(E, bars, blocks, much):
+    """Each bar of a stretch that comes back is heard with the same bar of its other rounds."""
+    out = E.copy()
+    rounds = {}
+    for a, p, k in blocks:
+        rounds.setdefault((k, p), []).append(a)
+    for (k, p), firsts in rounds.items():
+        if len(firsts) < 2:
+            continue
+        for q in range(p):
+            spans = [bars[a + q] for a in firsts]
+            long = max(b - a for a, b in spans)
+            for s in range(long):
+                at = [a + s for a, b in spans if a + s < b]
+                if len(at) > 1:
+                    m = E[at].mean(0)
+                    out[at] = (E[at] + much * m) / (1 + much) * min(1.3, len(at) ** .15)
+    return out
+
+
+def written(blocks, bars, t, chords):
+    """
+    'sections': the song in order, [{t, end, kind, times}], a kind played over and over told once with how many times;
+    'kinds': each kind once, bar by bar, [[chord, ...], ...], as it was heard most.
+    """
+    letters = lambda k: chr(65 + k % 26) + (str(k // 26 + 1) if k >= 26 else '')
+    sections = []
+    for a, p, k in blocks:
+        start, end = float(t[bars[a][0]]), float(t[bars[a + p - 1][1]])
+        if sections and sections[-1]['kind'] == letters(k):
+            sections[-1]['end'] = round(end, 3); sections[-1]['times'] += 1
+        else:
+            sections.append({'t': round(start, 3), 'end': round(end, 3), 'kind': letters(k), 'times': 1})
+    begin = np.array([c['t'] for c in chords])
+    name = lambda x: chords[max(0, int(np.searchsorted(begin, x + 1e-3, 'right')) - 1)]['chord']
+    rows = {}
+    for a, p, k in blocks:
+        row = []
+        for q in range(p):
+            u, v = bars[a + q]
+            bar = []
+            for s in range(u, v):
+                n = name(float(t[s]))
+                if not bar or bar[-1] != n:
+                    bar.append(n)
+            row.append(tuple(bar))
+        rows.setdefault(letters(k), []).append(tuple(row))
+    kinds = {}
+    for k, many in rows.items():
+        kinds[k] = [list(b) for b in max(many, key=lambda m: (many.count(m), -many.index(m)))]
+    return {'sections': sections, 'kinds': kinds}
