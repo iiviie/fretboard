@@ -152,6 +152,36 @@ def test_the_truth_handed_over_gets_everything():
     assert S.one(t, S.hand('dodge')(t))['right'] < .5  # telling only power chords doesn't pay
 
 
+def test_a_midi_file():
+    import struct
+
+    import smf
+    # 480 ticks a beat, 120 a minute, after two beats 60 a minute. A note of a beat; the same with the pedal held for two; one bent up by a tone.
+    head = b'MThd' + struct.pack('>IHHH', 6, 1, 2, 480)
+    beat, two = b'\x83\x60', b'\x87\x40'
+    first = b'\x00\xff\x51\x03\x07\xa1\x20' + two + b'\xff\x51\x03\x0f\x42\x40' + b'\x00\xff\x2f\x00'
+    second = b'\x00\xff\x03\x04Bass' + b'\x00\xc0\x21' + b'\x00\x90\x28\x64' + beat + b'\x28\x00' + b'\x00\xb0\x40\x7f' + b'\x00\x90\x2b\x64' + beat + b'\x80\x2b\x00' + beat + b'\xb0\x40\x00' + b'\x00\xe0\x00\x60' + b'\x00\x90\x2d\x64' + beat + b'\x80\x2d\x00' + b'\x00\xff\x2f\x00'
+    m = smf.read(head + b''.join(b'MTrk' + struct.pack('>I', len(t)) + t for t in (first, second)))
+    p = m['parts'][0]
+    assert (p['name'], p['program'], p['drums']) == ('Bass', 33, False)
+    assert [(round(a, 3), round(b, 3), n) for a, b, n, _ in p['notes']] == [(0, .5, 40), (.5, 2, 43), (2, 3, 45)]
+    assert abs(p['bent'] - 1) < 1e-9 and [round(b) for _, b in m['tempos']] == [120, 60]
+
+
+def test_who_plays_the_chords():
+    import midi_songs as M
+    part = lambda notes, program, name='': {'notes': [(a, b, m, 90) for a, b, m in notes], 'program': program, 'name': name, 'drums': False, 'bent': 0.0}
+    strum = part([(i, i + 1, m) for i in range(4) for m in (48, 52, 55)], 25)
+    tune_ = part([(i * .5, i * .5 + .5, 60 + i % 5) for i in range(20)], 25)
+    song_ = part([(0, 10, 76)], 73, 'melody')
+    low = part([(0, 10, 36)], 33)
+    got = {(r, m) for a, b, m, r in M.roles(M.cast([strum, tune_, song_, low]))}
+    assert ('harm', 48) in got and ('bass', 36) in got and ('lead', 76) in got and ('harm', 76) not in got
+    # The single notes make chords only where the strummed guitar is silent for good.
+    r = [(a, r) for a, b, m, r in M.roles(M.cast([strum, tune_, low])) if m >= 60]
+    assert all(x == 'lead' for a, x in r if a < 4) and all(x == 'harm' for a, x in r if a > 7)
+
+
 def test_marks_mean_something():
     """Every name in marks2.json is a number the score tells; the truth handed over reaches them, silence and a guesser don't."""
     import json
