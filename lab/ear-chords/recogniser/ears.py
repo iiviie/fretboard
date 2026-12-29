@@ -124,3 +124,41 @@ def bass_of(y, tune):
     for i in range(36):
         note[:, (i + 7) % 12] = np.maximum(note[:, (i + 7) % 12], s[:, i])
     return note.astype(np.float32), c.sum(1).astype(np.float32)
+
+
+def logmel(y):
+    """The spectrum Beat This! was trained on: 50 frames a second, 128 mel bands."""
+    s = np.abs(librosa.stft(y, n_fft=1024, hop_length=441, pad_mode='reflect')) / 32.0
+    m = librosa.filters.mel(sr=SR, n_fft=1024, n_mels=128, fmin=30, fmax=11000, htk=False, norm=None)
+    return np.log1p(1000 * (m @ s)).T.astype(np.float32)
+
+
+def beat_logits(net, y, chunk=1500, border=6):
+    """(frames at 50 a second, 2): how likely a beat, and a bar's first beat, is at each moment."""
+    s = logmel(y)
+    T = len(s)
+    out = np.full((T, 2), -1000.0, np.float32)
+    step = chunk - 2 * border
+    starts = list(range(-border, T - border, step))
+    if T > step:
+        starts[-1] = T - (chunk - border)
+    for a in reversed(starts):  # where two overlap the earlier one counts, as its makers do it
+        x = np.zeros((1, chunk, 128), np.float32)
+        lo, hi = max(a, 0), min(a + chunk, T)
+        x[0, lo - a:hi - a] = s[lo:hi]
+        p = net.run(None, {'x': x})[0][0]
+        lo, hi = max(a + border, 0), min(a + chunk - border, T)
+        out[lo:hi] = p[lo - a:hi - a]
+    return out
+
+
+def peaks(logit, near=3):
+    """Moments (s) where a logit is above 0 and the highest within 70 ms."""
+    pad = np.pad(logit, near, constant_values=-1000)
+    top = np.max(np.stack([pad[i:i + len(logit)] for i in range(2 * near + 1)]), 0)
+    at = np.where((logit == top) & (logit > 0))[0]
+    out = []
+    for i in at:
+        if not out or i - out[-1] > 1:
+            out.append(int(i))
+    return np.array(out) / 50.0

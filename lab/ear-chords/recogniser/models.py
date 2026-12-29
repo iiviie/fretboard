@@ -2,9 +2,10 @@
 The recognisers, made ready: fetched from their makers' own repositories at a fixed commit, checked by sha256,
 and written as ONNX files, so that listening needs no PyTorch.
 
-    uv run --no-project --python 3.11 --with torch==2.9.1 --with "numpy<2.4" --with onnx --with onnxscript --with onnxruntime python models.py FOLDER
+    uv run --no-project --python 3.11 --with-requirements requirements-models.txt python models.py FOLDER
 
-FOLDER gets btc.onnx, two.onnx (ChordMini's two networks) and lvc.onnx (the five ISMIR 2019 networks, averaged).
+FOLDER gets btc.onnx, two.onnx (ChordMini's two networks), lvc.onnx (the five ISMIR 2019 networks, averaged) and
+beats_small0.onnx (Beat This!, the small one).
 None of them is committed. Licences: see README.md here.
 """
 import hashlib
@@ -124,18 +125,52 @@ def five(folder):
     yield 'lvc1', Five(nets[:1]).eval(), torch.rand(1, 700, 252)
 
 
+# ---------------------------------------------------------------- Beat This! (Foscarin, Schlüter, Widmer, ISMIR 2024)
+
+BEATS = {'small0': '6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b'}
+
+
+class Beats(nn.Module):
+    """(1, 1500, 128) mel spectrum → (1, 1500, 2) logits: a beat, a bar's first beat."""
+    def __init__(self, net):
+        super().__init__()
+        self.net = net
+
+    def forward(self, x):
+        y = self.net(x)
+        return torch.stack([y['beat'], y['downbeat']], -1)
+
+
+def beats(folder):
+    import inspect
+    from beat_this.model.beat_tracker import BeatThis
+    for name, sha in BEATS.items():
+        out = f'{folder}/fetched/beat_this/{name}.ckpt'
+        if not os.path.exists(out):
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            urllib.request.urlretrieve(f'https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/{name}.ckpt', out)
+        if hashlib.sha256(open(out, 'rb').read()).hexdigest() != sha:
+            sys.exit(f'{name}: not the file it was')
+        c = torch.load(out, map_location='cpu', weights_only=True)
+        net = BeatThis(**{k: v for k, v in c['hyper_parameters'].items() if k in set(inspect.signature(BeatThis).parameters)})
+        net.load_state_dict({k.removeprefix('model.'): v for k, v in c['state_dict'].items()})
+        yield f'beats_{name}', Beats(net.eval()).eval(), torch.rand(1, 1500, 128) * 4
+
+
 def main(folder):
     import onnxruntime
     torch.backends.mha.set_fastpath_enabled(False)  # its fused attention has no ONNX name
     os.makedirs(folder, exist_ok=True)
-    for made in (mini, five):
+    for made in (mini, five, beats):
         for name, net, x in made(folder):
             out = f'{folder}/{name}.onnx'
+            fixed = name.startswith('beats')
             axis = {0: 'windows'} if x.shape[0] == 2 else {1: 'frames'}
+            other = x * 0.9 if fixed else torch.cat([x, x * 0.9], 0 if x.shape[0] == 2 else 1)  # another length than it was traced with
             with torch.no_grad():
-                torch.onnx.export(net, (x,), out, input_names=['x'], output_names=['y'], dynamic_axes={'x': axis, 'y': {0: 'n'}}, opset_version=17, dynamo=False)
-                y = net(torch.cat([x, x * 0.9], 0 if x.shape[0] == 2 else 1))
-            z = onnxruntime.InferenceSession(out, providers=['CPUExecutionProvider']).run(None, {'x': torch.cat([x, x * 0.9], 0 if x.shape[0] == 2 else 1).numpy()})[0]
+                torch.onnx.export(net, (x,), out, input_names=['x'], output_names=['y'], dynamic_axes=None if fixed else {'x': axis, 'y': {0: 'n'}}, opset_version=17, dynamo=False)
+                y = net(other)
+            z = onnxruntime.InferenceSession(out, providers=['CPUExecutionProvider']).run(None, {'x': other.numpy()})[0]
             print(name, f'{os.path.getsize(out) / 1e6:.1f} MB', 'sha256', hashlib.sha256(open(out, 'rb').read()).hexdigest()[:16], 'off by', float(np.abs(z - y.numpy()).max()))
 
 

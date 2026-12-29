@@ -76,7 +76,7 @@ def ears(truths, heard):
     names = [f'{m}_{v}_{k}' for m in ('btc', 'two') for v in 'wh' for k in ('0', 'n', 'flat')] + [f'lvc_{v}_{k}' for v in 'wh' for k in '0n'] + ['chroma_w', 'chroma_h']
     for e in names + ['ALL']:
         best = None
-        for cost in (0.5, 1, 2, 3, 5):
+        for cost in (0.7, 1.5, 3):
             w = {e: 1.0} if e != 'ALL' else {f'{m}_{v}_n': 1.0 for m in ('btc', 'two') for v in 'wh'} | {'lvc_w_0': 2.0, 'lvc_h_0': 2.0}
             rows = {n: R.by_time(known(truths[n]), simple(d, w, cost)) for n, d in heard.items() if known(truths[n])}
             v = means(truths, rows)
@@ -85,7 +85,55 @@ def ears(truths, heard):
         print(f'{e:11s} cost {best[1]}: {best[2]}', flush=True)
 
 
+def full(truths, heard, P):
+    """The whole listener with settings P: a row a song, `lay` and the key with it."""
+    rows = {}
+    for n, d in heard.items():
+        t = truths[n]
+        r = D.listen(d, P)
+        parts = said(r['path'], r['edges'])
+        row = dict(R.by_time(known(t), parts)) if known(t) else {}
+        if t['set'] == 'real':
+            row['lay'] = R.lay([R.order_of(t)], R.runs(parts), t['duration'], 3)[0][t['shift']][0] if t['sheetGoes'] else None
+        if t.get('key'):
+            row.update(R.key_right(t['key'], (r['key'] % 12, r['key'] >= 12)))
+        rows[n] = row
+    return rows
+
+
+def brief(truths, rows):
+    out = []
+    for s in ('made', 'guitarset', 'real'):
+        g = {m: {} for m in ('~root+mm', 'root+mm', 'hit', 'close', 'extra', 'key', 'key~', 'lay')}
+        for n, r in rows.items():
+            if truths[n]['set'] == s:
+                for m in g:
+                    if r.get(m) is not None:
+                        g[m].setdefault(truths[n]['group'], []).append(r[m])
+        v = {m: 100 * np.mean([np.mean(x) for x in y.values()]) if y else None for m, y in g.items()}
+        out.append(f"{s} {v['~root+mm']:.1f} (strict {v['root+mm']:.0f} hit {v['hit']:.0f} close {v['close']:.0f} extra {v['extra']:.0f} key {v['key']:.0f}/{v['key~']:.0f}" + (f" lay {v['lay']:.1f})" if v['lay'] else ')'))
+    return '  '.join(out)
+
+
+def change(P, **new):
+    P = {**P, 'weights': dict(P['weights'])}
+    for k, v in new.items():
+        if k in P:
+            P[k] = v
+        else:
+            P['weights'][k] = v
+    return P
+
+
+def sweep(truths, heard):
+    """One setting at a time, the others as they are."""
+    print('as it is'.ljust(20), brief(truths, full(truths, heard, D.PARAMS)), flush=True)
+    for name, values in (('own', (0, 0.5, 2)), ('span', (4, 16)), ('keep', (0.5, 0.75)), ('sharp', (6, 24)), ('cost', (0.7, 1, 2.2, 3)), ('key', (0, 0.12, 0.5, 1)), ('bass', (0, 0.15, 0.6, 1.2)), ('chroma_h', (0, 0.3))):
+        for v in values:
+            print(f'{name} {v}'.ljust(20), brief(truths, full(truths, heard, change(D.PARAMS, **{name: v}))), flush=True)
+
+
 if __name__ == '__main__':
     truths, heard = load(*sys.argv[1:3])
     print(len(heard), 'of', len(truths), 'heard')
-    {'ears': ears}[sys.argv[3]](truths, heard, *sys.argv[4:])
+    {'ears': ears, 'sweep': sweep}[sys.argv[3]](truths, heard, *sys.argv[4:])
