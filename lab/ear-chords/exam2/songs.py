@@ -13,6 +13,7 @@ import json
 import os
 import secrets
 import sys
+import time
 
 import numpy as np
 
@@ -292,11 +293,11 @@ def perform(r, song):
         for take in range(2 if r.random() < 0.65 else 1):
             b2 = B if take == 0 else other
             shake = lambda xs: [(max(0, a + (r.normal(0, 0.006) if take else 0)), b, m, v) for a, b, m, v in xs]
-            dry = b2.play(shake(rhythm), secs, int(pick(r, (27, 27, 26, 25))), cents=cents + (r.normal(0, 3) if take else 0))
+            dry = b2.play(shake(rhythm), secs, int(pick(r, b2.electric)), cents=cents + (r.normal(0, 3) if take else 0))
             wet = b2.play(shake(pm), secs, 28, cents=cents)
             tracks.append(('amp', band.amplifier(dry + 0.9 * wet, r, drive * r.uniform(0.7, 1.4))))
     # ---- full chords: strummed, picked, or at the keys
-    wood = int(pick(r, (25, 25, 24, 27, 26))) if kind in ('strum', 'pick') else 27
+    wood = int(pick(r, (25, 25, 24, *B.electric))) if kind in ('strum', 'pick') else int(pick(r, B.electric))
     capo = int(pick(r, (0, 0, 0, 1, 2, 3, 4))) if kind in ('strum', 'pick') else 0
     strum, picks = [pick(r, STRUMS[bpb]) for _ in range(2)], [pick(r, PICKS[bpb]) for _ in range(2)]
     G = []
@@ -395,7 +396,7 @@ def perform(r, song):
                 b += d
         if solo:
             keep(solo, 'lead')
-            tracks.append(('lead', band.amplifier(B.play(solo, secs, 27, cents=cents), r, 25)))
+            tracks.append(('lead', band.amplifier(B.play(solo, secs, int(pick(r, B.electric)), cents=cents), r, 25)))
     return tracks, sorted(notes), at, end, secs
 
 
@@ -445,10 +446,21 @@ def agreed(written, read):
     return joined
 
 
+T0 = time.time()
+
+
+def stop_in_time():
+    """Turns in the shared queue are short: stop after eight minutes, the next one goes on."""
+    if time.time() - T0 > 480:
+        print('more to do', flush=True)
+        sys.exit(3)
+
+
 def make(folder, name, side, kind, salt):
     path = f'{folder}/{side}/truth/{name}.json'
     if os.path.exists(path):
         return
+    stop_in_time()
     r = np.random.default_rng(int(hashlib.sha256((salt + name).encode()).hexdigest()[:16], 16))
     song = compose(r, kind)
     tracks, notes, at, end, secs = perform(r, song)

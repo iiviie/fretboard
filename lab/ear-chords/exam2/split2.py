@@ -17,3 +17,28 @@ def made_names(kind, side, many):
         if side_of(n) == side:
             out.append(n)
     return out
+
+
+def index(folder, side):
+    """
+    What stands ready: songs.json and odd.json (for the score) and listen.json (for a listener: every recording, songs and wrong inputs
+    mixed, with its parts and not a word of what it is). A recording without its parts yet is left out.
+    """
+    import json
+    import os
+    d = f'{folder}/{side}'
+    odd = json.load(open(f'{d}/odd.json')) if os.path.exists(f'{d}/odd.json') else {}
+    where = lambda n: f'{d}/odd/{n}.m4a' if n in odd else f'{d}/audio/{n}.m4a'
+    of = lambda n: {'audio': where(n), 'parts': {p: f'{d}/parts/{n}/{p}.m4a' for p in ('vocals', 'drums', 'bass', 'guitar', 'piano', 'other', 'harmonic')}}
+    songs = sorted(f[:-5] for f in os.listdir(f'{d}/truth') if f.endswith('.json'))
+    ready = [n for n in [*songs, *odd] if os.path.exists(f'{d}/parts/{n}/harmonic.m4a')]
+    ready.sort(key=lambda n: hashlib.sha256(('order' + n).encode()).hexdigest())
+    json.dump({n: of(n) for n in ready if n not in odd}, open(f'{d}/songs.json', 'w'), indent=1)
+    json.dump({n: of(n) for n in ready}, open(f'{d}/listen.json', 'w'), indent=1)
+    print(side, sum(n not in odd for n in ready), 'songs of', len(songs), 'and', sum(n in odd for n in ready), 'wrong inputs of', len(odd), 'have their parts')
+
+
+if __name__ == '__main__':
+    import os
+    import sys
+    index(os.path.abspath(sys.argv[1]), sys.argv[2])

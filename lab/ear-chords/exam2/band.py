@@ -18,12 +18,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 SR = 44100
 BANKS = {}
+# Sampled guitars whose power chords hold no more of a major third than a real electric guitar's plain signal does. Same notes, 21 clips of
+# EGDB, share of the energy between 70 and 2100 Hz on the major third above the root: a real one 1.3 %, these 0.9 to 2.8 %, the banks'
+# "clean guitar" 7 to 8 % (its fifth partial is that loud): that one would make the exam harder than music is, and isn't used.
+ELECTRIC = {'GeneralUser-GS.sf2': (25, 26, 24), 'MuseScore_General.sf2': (25, 24)}
 
 
 class Bank:
     """One SoundFont, loaded once a process."""
     def __init__(self, path):
         import tinysoundfont
+        self.electric = ELECTRIC.get(os.path.basename(path), (25,))
         self.synth = tinysoundfont.Synth(gain=-6, samplerate=SR)
         self.id = self.synth.sfload(path)
 
