@@ -36,9 +36,10 @@ def likeness(bars, chord, sound, slots):
     return same / both, near / both
 
 
-def kinds(same, near, sizes=(4, 8, 2, 6, 12, 3, 5, 7), good=0.8):
+def kinds(same, near, sizes=(4, 8, 2, 6, 12, 3, 5, 7, 16), good=0.8):
     """
-    -> [(first bar, bars, kind, which bar of the kind it starts on)] covering the song in order. Takes, again and again, the stretch whose writing once saves most.
+    -> [(first bar, bars, kind)] covering the song in order. Takes, again and again, the stretch whose writing once saves most;
+    sixteen bars only when they save plainly more than what they are made of.
     """
     n = len(same)
     like = 0.75 * same + 0.25 * np.clip((near - 0.3) / 0.6, 0, 1)
@@ -70,6 +71,7 @@ def kinds(same, near, sizes=(4, 8, 2, 6, 12, 3, 5, 7), good=0.8):
                         j += 1
                 inside = max((shift[p, q][i] for q in (1, 2, 4, 8) if (p, q) in shift), default=0)
                 save = (len(hits) - 1) * p - 1.0 - (2.0 * p if inside >= good + .05 else 0) + 0.02 * p - 0.001 * i
+                save *= .87 if p == 16 else 1
                 if len(hits) > 1 and (best is None or save > best[0] + 1e-9):
                     best = (save, p, i, hits)
         if best is None or best[0] <= 0:
@@ -119,6 +121,10 @@ def written(blocks, bars, t, chords):
     'sections': the song in order, [{t, end, kind, times}], a kind played over and over told once with how many times;
     'kinds': each kind once, bar by bar, [[chord, ...], ...], as it was heard most.
     """
+    # A moment before the first whole bar is no stretch of the song.
+    if len(blocks) > 1 and blocks[0][1] == 1 and bars[0][1] - bars[0][0] <= (bars[1][1] - bars[1][0]) / 2:
+        order = list(dict.fromkeys(k for _, _, k in blocks[1:]))
+        blocks = [(a, p, order.index(k)) for a, p, k in blocks[1:]]
     letters = lambda k: chr(65 + k % 26) + (str(k // 26 + 1) if k >= 26 else '')
     sections = []
     for a, p, k in blocks:
