@@ -1,0 +1,49 @@
+PASS MARKS for chords told "by ear". Written 2026-12-29, before anything sealed was heard or scored.
+What was known when they were set: both builders' scores on the open songs, song by song, and what they say to odd.py's "try" recordings.
+marks.json holds the marks score.py checks; show.py holds the show-or-not rule. The three files' sha256 stand in the commit's message.
+
+WHAT A BEGINNER MAY BE SHOWN
+  He plays the chord that is written when it is written. Told "by ear", he expects a slip now and then, not a wrong song. So four fifths of
+  the time must be right, no shown song may be under seven tenths, changes must come when the music changes, and speech or drums must
+  never get chords. "Right" is the ruler's ~root+mm: root and major/minor, forgiving what a sheet leaves out.
+
+MUST, all of them, on the sealed songs (one opening for each listener)
+  1  made-up songs     90 % of the time right; 90 % of the changes found within half a second
+  2  GuitarSet         70 % (jazz and funk by one bare guitar; harder than what the site holds)
+  3  real, by time     80 %; 80 % of the changes found; at most 25 % extra
+  4  real, by order    87 (the sheet itself reads 96, a wrong song 65); its own sheet before every wrong one in 9 of 10
+  5  the shown ones    with show.py's rule: no shown real song under 70 % by time (under 80 by order where its times are in doubt), unless the
+                       referee (below) says the sheet is wrong there; shown GuitarSet recordings 85 % right on the mean, at most 1 in 20 of
+                       them under 60 %
+  6  of use            at least 7 of the 10 sealed real songs are shown
+  7  wrong inputs      odd.py "last": speech (8), drums (8), silence and hiss (2), sea noise (1): none shown. A voice alone (4): at most 1 shown
+  8  how sure          chords told with 0.9 or more: right 88 % of their time, on GuitarSet and the made-up songs, each
+
+SHOULD, told as faults when missed, not the end
+  a  a third of a semitone off: at most 3 points lost, and the tuning told within 6 hundredths of a semitone
+  b  a key change half way (1 or 2 semitones): at most 5 points lost after it
+  c  capo and shapes: fret and shapes together sound exactly the chords told, always; and where a sheet has a capo, the one told leaves
+     as many open shapes as the sheet's would
+  d  key right, or its relative: 85 % made-up, 80 % GuitarSet
+  e  a 7th or a slash bass that is told is there in 3 of 4 (made-up songs and GuitarSet)
+  f  over power chords, no third from outside the key in more than 1 second of 5 (the ruler forgives any third there; an ear does not)
+  g  the same recording twice gives the same file
+
+WHICH ONE
+  Three are run: a; b with all its networks; b without the ISMIR 2019 ones ("b-chordmini"), whose licence for the weights nobody has confirmed.
+  Of those that reach every MUST:
+  - song by song on the sealed songs, made-up, GuitarSet and real by time each weighing a third: whose lead keeps clear of 0 in 95 of 100 draws wins.
+  - b's networks may have learnt from the older real songs. If its lead on real songs is there only on those before 2011, it does not count.
+  - no clear lead: fewer SHOULDs missed; then the clearer licence; then the lighter one.
+  If b wins over a only with all its networks, that is said, with what its licence leaves open.
+  If none reaches every MUST: none.
+
+ONE SONG OF THE CATALOGUE may be shown when all of these hold
+  - show.py says show;
+  - by the kept sheet it is 75 % right by time, or 85 by order where the times are in doubt, and 10 above the best wrong song; or else, where the
+    sheet and the listener part, the referee goes with the listener in three quarters of the time it can tell;
+  - the other listener, built another way, says the same chord 80 % of the time, or the referee settles it as above.
+
+THE REFEREE (referee.py) is neither listener and has learnt nothing: second by second, the bass part's own pitch (pYIN) and how strong the twelve
+  notes are in the part without drums and voice (constant-Q, tuned to the recording). Of two chords it takes the one whose root the bass
+  plays and whose third is louder than the other third; where these say nothing or fall out, it says "can't tell".
