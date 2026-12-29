@@ -1,7 +1,8 @@
-"""What the ear is given, a half beat at a time, and how it says which chord that sounds like."""
+"""What the ear is given, a half beat at a time, and how it says which chord that sounds like: a small network taught by teach.py, in plain numpy."""
 import numpy as np
 
 NOTES, LOWS = 84, 48
+TYPES = ['', 'm', 'dim', 'aug', 'sus']
 
 
 def by_slot(full, low, edge):
@@ -22,3 +23,31 @@ def by_slot(full, low, edge):
         c = np.concatenate([np.zeros((len(Y), 1)), np.cumsum(Y, 1, dtype=np.float64)], 1)
         out[:, k, :len(Y)] = ((c[:, b] - c[:, a]) / (b - a)).T
     return out
+
+
+def shape_in(x, song=None):
+    """[slots, 4, 84]: this half beat (harmony, bass), and the mean of the two next to it. song: a number a slot; neighbours are of the same one."""
+    x = np.log1p(12 * x)
+    before, after = np.concatenate([x[:1], x[:-1]]), np.concatenate([x[1:], x[-1:]])
+    if song is not None:
+        same = np.concatenate([[False], song[1:] == song[:-1]])
+        before = np.where(same[:, None, None], before, x)
+        after = np.where(np.concatenate([same[1:], [False]])[:, None, None], after, x)
+    return np.concatenate([x, (before + after) / 2], 1).astype(np.float32)
+
+
+def look(w, x):
+    """x [n, 4, 84] -> logits: chords [n, 12 types + 1], notes above every root [n, 12, 12], bass [n, 12]."""
+    n, H, L = len(x), len(w['a']), w['a'].shape[2]
+    p = np.pad(x, ((0, 0), (0, 0), (12, 24)))
+    win = np.lib.stride_tricks.sliding_window_view(p, L, axis=2)                    # [n, 4, 84, L]
+    z = np.maximum(np.einsum('ncpl,hcl->nhp', win, w['a'], optimize=True) + w['a0'][None, :, None], 0)
+    z = (z.reshape(n, H, 7, 12) * w['oct'][None, :, :, None]).sum(2)
+    z2 = np.concatenate([z, z[:, :, :11]], 2)
+    win = np.lib.stride_tricks.sliding_window_view(z2, 12, axis=2)                  # [n, H, 12, 12]
+    z = np.maximum(np.einsum('nhrl,khl->nkr', win, w['b'], optimize=True) + w['b0'][None, :, None], 0)
+    o = np.einsum('nhr,qh->nqr', z, w['c'], optimize=True) + w['c0'][None, :, None]
+    o = np.roll(o, 4, 2)
+    Q = len(TYPES)
+    none = z.max(2) @ w['n'] + w['n0']
+    return np.concatenate([o[:, :Q].reshape(n, 12 * Q), none[:, None]], 1), o[:, Q:Q + 12].transpose(0, 2, 1), o[:, Q + 12]

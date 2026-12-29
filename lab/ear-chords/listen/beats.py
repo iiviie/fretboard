@@ -98,3 +98,15 @@ def track(h):
     times = beats / UP / FPS - LATE
     step = np.median(np.diff(times)) if len(times) > 2 else 60 / centre
     return {'beats': times, 'bpm': 60 / step, 'steady': float(np.clip(np.interp(60 / step, bpm, s) / 2.75, 0, 1)), 'env': env}
+
+
+def half_beats(beats, frames):
+    """The song cut at every beat and half-way between: borders in frames, from its first to its last; steps go on where no beat was found."""
+    b = beats * FPS
+    step = np.median(np.diff(b))
+    before = np.arange(b[0] - step, 0, -step)[::-1]
+    after = np.arange(b[-1] + step, frames, step)
+    b = np.concatenate([before, b, after])
+    e = np.empty(2 * len(b) - 1)
+    e[::2], e[1::2] = b, (b[:-1] + b[1:]) / 2
+    return np.concatenate([[0], e[(e > 1) & (e < frames - 1)], [frames]])

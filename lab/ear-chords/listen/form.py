@@ -1,0 +1,87 @@
+"""
+How the song is put together: stretches of bars that come back. Written down once each, the way a player would write them: "A, four bars, played three times".
+What comes back is judged by its chords and by its sound together.
+"""
+import numpy as np
+
+
+def bars_of(place, half):
+    """[(slot from, slot to)] of every bar: from one place 0 to the next; what comes before the first and after the last is a bar too."""
+    ones = [i for i, p in enumerate(place) if p == 0 and (i == 0 or place[i - 1] != 0)]
+    if not ones:
+        return [(0, len(place))]
+    if ones[0] > 0:
+        ones = [0] + ones
+    return [(a, b) for a, b in zip(ones, ones[1:] + [len(place)]) if b > a]
+
+
+def likeness(bars, chord, sound, slots):
+    """[bars, bars]: 1 where two bars have the same chords at the same places (and nearly the same sound), down to 0."""
+    n = len(bars)
+    row = np.full((n, slots), -1)
+    vec = np.zeros((n, slots, sound.shape[1]))
+    for i, (a, b) in enumerate(bars):
+        k = min(slots, b - a)
+        # An early first bar is lined up by its end.
+        at = slots - k if i == 0 else 0
+        row[i, at:at + k] = chord[a:a + k]
+        vec[i, at:at + k] = sound[a:a + k]
+    same = np.zeros((n, n)); near = np.zeros((n, n)); both = np.zeros((n, n))
+    for s in range(slots):
+        ok = (row[:, s] >= 0)[:, None] & (row[:, s] >= 0)[None]
+        same += ok & (row[:, s][:, None] == row[:, s][None])
+        near += ok * (vec[:, s] @ vec[:, s].T)
+        both += ok
+    both = np.maximum(both, 1)
+    return same / both, near / both
+
+
+def kinds(same, near, sizes=(4, 8, 2, 16, 6, 3, 12, 5, 7, 1), good=0.8):
+    """
+    -> [(first bar, bars, kind, which bar of the kind it starts on)] covering the song in order. Takes, again and again, the stretch whose writing once saves most.
+    """
+    n = len(same)
+    like = 0.75 * same + 0.25 * np.clip((near - 0.3) / 0.6, 0, 1)
+    free = np.ones(n, bool)
+    blocks, kind = [], 0
+    while free.any():
+        best = None
+        for p in sizes:
+            for i in range(n - p + 1):
+                if not free[i:i + p].all():
+                    continue
+                # Wherever these p bars come back, in order, from the song's start.
+                run = np.array([np.mean([like[i + k, j + k] for k in range(p)]) if j + p <= n and free[j:j + p].all() else 0 for j in range(n)]) if p > 1 else np.where(free, like[i], 0)
+                hits, j = [], 0
+                while j < n:
+                    if j == i or run[j] >= good:
+                        if j != i and j < i < j + p:
+                            j = i
+                            continue
+                        hits.append(j); j += p
+                    else:
+                        j += 1
+                inside = max((np.mean([like[i + k, i + k + q] for k in range(p - q)]) for q in (1, 2, 4, 8) if q < p and p % q == 0), default=0)
+                save = (len(hits) - 1) * p - 1.0 - (2.0 * p if inside >= good + .05 else 0) + 0.02 * p - 0.001 * i
+                if len(hits) > 1 and (best is None or save > best[0] + 1e-9):
+                    best = (save, p, i, hits)
+        if best is None or best[0] <= 0:
+            break
+        _, p, i, hits = best
+        for j in hits:
+            blocks.append((j, p, kind)); free[j:j + p] = False
+        kind += 1
+    # What never comes back: each stretch a kind of its own.
+    i = 0
+    while i < n:
+        if free[i]:
+            j = i
+            while j < n and free[j]:
+                j += 1
+            blocks.append((i, j - i, kind)); kind += 1
+            i = j
+        else:
+            i += 1
+    blocks.sort()
+    names = {}
+    return [(a, p, names.setdefault(k, len(names))) for a, p, k in blocks]

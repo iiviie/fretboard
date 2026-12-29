@@ -89,3 +89,28 @@ def path(E, beats=4, change=3.0, key_weight=1.0, key_change=14.0, slip=9.0, half
         k = int(came[t].flat[k]) if t else k
     key, place, chord = np.unravel_index(np.array(out[::-1]), (24, S, C))
     return chord, place, key, worth
+
+
+def sureness(E, chord, place, key, beats=4, change=3.0, key_weight=1.0, off=(0.0, 1.0, 1.6, 2.6)):
+    """
+    How likely every chord is at every slot given the whole song, [slots, chords], with the key and the bars as the path found them:
+    all the ways through, not the best one alone.
+    """
+    N = len(E)
+    prior = key_weight * SHARE[key]                      # [N, C]
+    cost = costs(beats, change, off)[place]              # [N]
+    e = E - E.max(1, keepdims=True)
+    # p(another chord) = share x what the change costs; staying is free: the path's own prices, made to add up.
+    enter = np.exp(prior - cost[:, None])
+    e = np.exp(e)
+    f = np.zeros((N, C)); b = np.ones((N, C))
+    f[0] = np.exp(prior[0]) * e[0]; f[0] /= f[0].sum()
+    for t in range(1, N):
+        f[t] = (f[t - 1] + enter[t] * f[t - 1].sum()) * e[t]
+        f[t] /= f[t].sum()
+    for t in range(N - 2, -1, -1):
+        v = b[t + 1] * e[t + 1]
+        b[t] = v + (enter[t + 1] * v).sum()
+        b[t] /= b[t].max()
+    p = f * b
+    return p / p.sum(1, keepdims=True)
