@@ -388,8 +388,8 @@ def name_one(root, family, q, x, bass, marks):
 
 SURE = (0.22, 0.85)
 MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.3, 'slash alone': 0.5}
-WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 1.0, 'bass': 1.0}
-PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.8, 'agree': 2.0, 'follow': 0.0, 'thirds': 2, 'slow': 9.0, 'marks': MARKS}
+WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 1.0, 'bass': 1.0, 'line': 1.0}
+PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.8, 'agree': 2.0, 'follow': 0.8, 'thirds': 2, 'slow': 0.65, 'marks': MARKS}
 
 
 def gains(joined, edges, p):
@@ -595,7 +595,7 @@ def words(d, r, P=PARAMS):
         if (i, j, c) in said:
             third, k, guess = said[(i, j, c)]
             power, c = k == 0, c % 12 + (c // 12 * 12 if k == 0 else MIN if k == 1 else MAJ)
-        one = {'t': float(r['edges'][i]), 'end': float(r['edges'][j]), 'from': i, 'to': j, 'class': c, 'chord': None, 'raw': float(prob[i:j, c].mean()), 'third': third, 'guess': guess}
+        one = {'t': float(r['edges'][i]), 'end': float(r['edges'][j]), 'from': i, 'to': j, 'class': c, 'chord': None, 'raw': float((prob[i:j, c % 12] + prob[i:j, 12 + c % 12] if power else prob[i:j, c]).mean()), 'third': third, 'guess': guess}
         if c < 48:
             root, family = c % 12, c // 12 * 12
             low = None
