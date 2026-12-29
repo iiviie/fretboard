@@ -388,7 +388,7 @@ def name_one(root, family, q, x, bass, marks):
 SURE = (0.22, 0.85)
 MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.3, 'slash alone': 0.5}
 WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 1.0, 'bass': 1.0, 'line': 1.0}
-PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.8, 'agree': 2.0, 'follow': 0.8, 'thirds': 2, 'slow': 0.65, 'marks': MARKS}
+PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.8, 'agree': 2.0, 'follow': 0.8, 'thirds': 2, 'slow': 0.45, 'marks': MARKS}
 
 
 def gains(joined, edges, p):
@@ -452,7 +452,7 @@ def listen(d, P=PARAMS):
     r['keys'] = keys if len(keys) > 1 else [(0, len(r['E']), r['key'])]
     r['local'] = np.concatenate([np.full(b - a, k) for a, b, k in r['keys']])
     if P['push'] < 9:
-        r['edges'] = refine(joined, r['edges'], r['path'], P['push'])
+        r['edges'] = refine(joined, r['edges'], r['path'], P['push'] * parts)
     return r
 
 

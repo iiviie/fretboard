@@ -51,7 +51,7 @@ again without hearing it. `--with lvc` adds the ISMIR 2019 networks, which are l
 5. The key is the one whose usual chords, first and last chord fit best. It leans on the chords only a little: a borrowed chord stays. It may change
    once a stretch of 32 beats goes far better in another.
 6. One path of least cost through the song: changing costs, less so on the first beat of a bar, and less where the bass plainly moves on to another note.
-   Songs with a slow beat (under 92 a minute) are laid on half beats.
+   Songs (under 133 a minute) are laid on half beats.
 7. A part that comes three times or more goes the same way each time, unless one round is plainly different.
 8. A chord in which no third is heard is told as "C5". In a song that is not made of such chords it is told with the third heard over the same root
    elsewhere, or the key's own, and that is less sure; never with a third from outside the key.

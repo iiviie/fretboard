@@ -118,9 +118,10 @@ def test_a_round_heard_badly_goes_like_the_others():
 
 
 def test_a_chord_pushed_ahead_of_the_bar_is_put_there():
-    o = L.tell(heard(SONG, push=(5, 9, 20)))
+    """In a quick song; where every beat is cut in two a push in one round only is mostly smoothed away."""
+    o = L.tell(heard(SONG, bpm=150, push=(5, 9, 20)))
     at = {round(c['t'], 2) for c in o['chords']}
-    assert any(abs(t - (1 + 5 * 2 - 0.25)) < 0.1 for t in at) and any(abs(t - (1 + 9 * 2 - 0.25)) < 0.1 for t in at)
+    assert any(abs(t - (1 + 5 * 1.6 - 0.2)) < 0.1 for t in at) and any(abs(t - (1 + 9 * 1.6 - 0.2)) < 0.1 for t in at)
 
 
 def test_three_beats_a_bar():

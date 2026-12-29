@@ -93,17 +93,34 @@ def most(truth, a, b, kind, n):
     return int(held[:n].argmax()) if held[:n].sum() > 0.5 * held.sum() else None
 
 
-def right(truth, a, b, chord):
-    """The share of a stretch where its root and major/minor are the truth's; a power chord is right over any third, a sus too."""
-    all_, good = 0.0, 0.0
-    for u, v, c in truth:
-        o = min(b, v) - max(a, u)
-        if o <= 0:
+def told_third(chord):
+    """The same of a chord's name as decide.words has it: (root, quality, bass)."""
+    q = chord[1]
+    return 0 if q == '5' or 'sus' in q else 1 if 'dim' in q or (q[:1] == 'm' and q[:3] != 'maj') else 2
+
+
+def right(song, a, b, chord, step=0.1, around=10.0):
+    """
+    The share of a stretch where its root is right and its third too: none where none is played, the right one where one is; one told over a power chord counts
+    only if the song plays that note within `around` seconds. NaN where the truth says nothing.
+    """
+    asked, played, mine = song.get('asked', song['truth']), song['truth'], told_third(chord)
+    at = lambda parts, t: next((c for u, v, c in parts if u <= t < v), 0)
+    near = {(c[0] + i) % 12 for u, v, c in played if c and v > a - around and u < b + around for i in c[1]}
+    good = []
+    for t in np.arange(a + step / 2, b, step):
+        x, y = at(asked, t), at(played, t)
+        if x == 0:
             continue
-        all_ += o
-        mine = {'': 2, 'm': 1}.get(chord[1], 0 if chord[1] == '5' or 'sus' in chord[1] else 1 if chord[1][:1] == 'm' and chord[1][:3] != 'maj' or 'dim' in chord[1] else 2)
-        good += o * (c is not None and c[0] == chord[0] and (not mine or not third(c) or mine == third(c)))
-    return good / all_ if all_ else np.nan
+        if x is None or x[0] != chord[0]:
+            good.append(0)
+        elif not mine:
+            good.append(not (y and y[0] == chord[0] and third(y)))
+        elif third(x) and not (y and y[0] == chord[0] and not third(y)):
+            good.append(third(x) == mine)
+        else:
+            good.append((not third(x) or third(x) == mine) and (chord[0] + (3 if mine == 1 else 4)) % 12 in near)
+    return float(np.mean(good)) if good else np.nan
 
 
 def without(k, groups):
@@ -193,7 +210,7 @@ def main():
         words = D.words(ears[n], went[n])
         x, long, names = S.known(ears[n], went[n], words)
         for v, d, o in zip(x, long, [o for o in words if o['chord']]):
-            good = right(s.get('asked', s['truth']), o['t'], o['end'], o['chord'])
+            good = right(s, o['t'], o['end'], o['chord'])
             if not np.isnan(good):
                 rows.append((v, good, d, s['set'], s['group']))
     x8, y8, w8, s8, g8 = (np.array([q[i] for q in rows]) for i in range(5))
