@@ -200,6 +200,18 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
     expect(stored()).toBeUndefined();
   });
 
+  it('--here: for this machine’s own server only, beside the recording they were heard on', async () => {
+    const { earHere } = await import('../server/songs/ear');
+    const recipe = (sha256: string) => ({ canonical: { id }, recording: { sha256 } }) as unknown as Parameters<typeof earHere>[0];
+    expect(earHere(recipe(sha))).toBeNull();
+    expect(await ear(files, '--here')).toBe(true);
+    expect(earHere(recipe(sha))).toEqual(earFrom(heardSong(), key(sha), E.LISTENER));
+    expect(earHere(recipe('f'.repeat(64)))).toBeNull();
+    expect(await ear('--off', id, '--here')).toBe(true);
+    expect(earHere(recipe(sha))).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
   it('new songs get none: the switch is off', () => {
     expect(E.NEW_SONGS_BY_EAR).toBe(false);
     expect(E.CHECKED).toHaveLength(7);
