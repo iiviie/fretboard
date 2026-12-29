@@ -69,7 +69,7 @@ runner opens with ffmpeg, so they stay off while the runner is a personal machin
 
 ```sql
 songs   (id TEXT PK, entry TEXT, detail TEXT, track_id TEXT, updated_at INTEGER)
-plays   (song_id TEXT, key TEXT, body TEXT, PK(song_id, key))   -- key: chords | tab | tab:<part>
+plays   (song_id TEXT, key TEXT, body TEXT, PK(song_id, key))   -- key: chords | tab | tab:<part> | ear
 tracks  (id TEXT PK, info TEXT, audio_key TEXT, multi_key TEXT, updated_at INTEGER)
 jobs    (id TEXT PK, kind TEXT, target TEXT, state TEXT, sid TEXT, uid TEXT, request TEXT,
          request_key TEXT, view TEXT, created_at INTEGER, started_at INTEGER, ended_at INTEGER,
@@ -93,7 +93,8 @@ recipes (song_id TEXT PK, recipe TEXT, report TEXT, updated_at INTEGER)
 
 `entry` is `entryOf(recipe, report)`; `detail` is `detailOf(recipe, report)` (no `job`, no `checks`:
 the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `plays.body` is
-`play()`'s answer, never one with `preparing` in it.
+`play()`'s answer, never one with `preparing` in it. The play `ear` is another thing: the song's chords by ear
+(`Ear`, src/lib/ear.ts; docs/sources.md says what they are), which name the recording they were heard on. It needs no migration.
 
 ## Public API (same paths and shapes the local dev server answers)
 
@@ -127,6 +128,8 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   `tracks`: `{ ...info, stemsReady: !!multi_key, audioSrc, multiSrc }` (absolute `MEDIA_BASE` URLs).
   Plays are served as stored text: `job`, `checks` and `track` are appended as extra keys without
   parsing it, so the text may name `track` twice; JSON.parse keeps the last (the overlay).
+  With `view=chords` the song's chords by ear come along as `ear`, when it has them and plays the recording they were heard on;
+  the song's entry in `GET /api/songs` then says `ear: true`. The page reads them only while its sheet's site is off.
   `part=<pinned part>` falls back to the `tab` play when no `tab:<n>` is stored for it. Errors in the
   local words: 400 `view is chords or tab` / `part is for the tab` / `part is a whole number, 0 or
   more`; 404 `this tab has no such part` / `this song has no chord sheet` / `this song has no tab`.
@@ -256,7 +259,11 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   a runner that slept past its lease can't put its song over the next one's. Without either they always write. `entry`, `detail` and each play may be an object or that object already as JSON
   text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
   `preparing` in it is refused. Body ≤ 8 MB.
+  The play `ear` isn't one of them: it stays when the song is put there again, and goes when its recording changes.
 - `DELETE /api/runner/songs/:id`.
+- `GET | PUT | DELETE /api/runner/songs/:id/ear`: the song's chords by ear, and nothing else of it (its `updatedAt` stays too).
+  GET → `{ audio, chords, ear }`: the recording the song plays, whether it has a page for chords, and what is there now or null. PUT takes an `Ear`, reads it
+  field by field and stores only what it knows: 400 with what is wrong, 409 for a song without that page, 412 when it was heard on another recording. DELETE takes it back.
 - `GET /api/runner/state` → `{ songs: [{ id, updatedAt }], tracks: [{ id, audioKey, multiKey }] }`.
 
 A daily cron (`17 3 * * *`) deletes finished jobs (dismissed ones included) that ended more than 14
@@ -346,6 +353,9 @@ npm run runner -- publish <id>… | --all [--dry] [--force]
                                       # a song that was built later online is skipped, and said so; --force replaces it
                                       # --dry: .cache/publish-dry/<id>/{song,track,media}.json, no API calls
 npm run runner -- unpublish <id>
+npm run runner -- ear <folder | song.json>… [--dry] [--out <folder>]
+                                      # chords by ear, for songs that are online already ("Chords by ear")
+npm run runner -- ear --off <id>… | --all [--dry]
 npm run runner -- status              # the cloud's songs and tracks vs the local catalog and media keys
 ```
 
@@ -392,6 +402,13 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   first if missing (a failed split: published without `multiKey`, said in the log, unless the track online is of the same recording and has one: it keeps it). Every string is cleared of
   absolute local paths. Media keys: `audio/<track>.<sha256 16 hex>.m4a`, `multi/<track>.<…>.webm`, skipped
   when the track online already names the key. The song's recipe and report go up with it.
+- **Chords by ear** (server/cloud/ear.ts). Deploy the Worker first: an older one answers 404. Then
+  `npm run runner -- ear <folder> --dry`, read it, and the same without `--dry`. A file is what the listener wrote for one song, named after the song's id;
+  beside a `SHA256.txt` it has to be the one listed there. A song is left alone, with the reason, unless it is in `CHECKED`, its recording is on this machine (`.cache/audio`)
+  and as long as the one that was heard, and the song online plays that very file. The dry run only reads, and writes what would be stored to `--out`
+  (else `.cache/publish-dry/ear`); without a runner token it doesn't ask the site and says so. It needs the voice part of the split
+  (`.cache/stems/htdemucs_6s/<id>`) to tell whether the words go with the recording; without it the chords stand in bars.
+  `--off <id>` takes them back, and the song is as it was before. `--here` puts them in `.cache/ear` for this machine's own server, and `--off <id> --here` takes them from there; with `--dry` too, neither changes anything.
 - **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
 
 ## Songs without a Mac (container/songs/)

@@ -398,6 +398,14 @@ describe('the Worker’s routes', () => {
     expect((await split('song-0', 'a')).status).toBe(200);
   });
 
+  it('of two splits asked for in the same millisecond, the later one is the one that counts', async () => {
+    const env = testEnv();
+    env.DB.raw.prepare(`INSERT INTO tracks (id, info, audio_key, multi_key, updated_at) VALUES ('a', '{}', 'audio/a.0123456789abcdef.m4a', NULL, 1)`).run();
+    // (Their ids are random: here the later one's comes first.)
+    for (const [id, state] of [['f', 'failed'], ['0', 'running']]) env.DB.raw.prepare(`INSERT INTO jobs (id, kind, target, state, view, created_at, attempts) VALUES (?, 'stems', 'a', ?, '{}', 5, 1)`).run(id.repeat(16), state);
+    expect((await call(env, 'GET', '/api/stems/a', { sid: 's' })).body.state).toBe('running');
+  });
+
   it('remembers which container took a job, until another takes it', async () => {
     const env = testEnv();
     insert(env.DB, row('0000000000000001', 'a', 'queued', 1));

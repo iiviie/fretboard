@@ -8,6 +8,7 @@
  */
 import { sitesNow } from '../server/sources';
 import { isTrackId } from '../server/trackId';
+import { readEar, type Ear } from '../src/lib/ear';
 import type { Env } from './env';
 import type { Runner } from './guard';
 import { ApiError, error, json, jsonText, readJson } from './http';
@@ -23,6 +24,8 @@ const MEDIA_MAX = 100 * 1024 * 1024;
 /** A song's stored answers, all plays included. */
 const SONG_MAX = 8 * 1024 * 1024;
 const VIEW_MAX = 256 * 1024;
+/** A song's chords by ear: 10 to 30 KB. */
+const EAR_MAX = 512 * 1024;
 /** chords, the song's own tab and its parts, and each other tab it keeps with its parts (playKey in songs.ts asks for these). */
 const PLAY_KEY = /^(chords|tab(@(songsterr|flat):[A-Za-z0-9_-]{1,64})?(:\d{1,3})?)$/;
 
@@ -174,6 +177,42 @@ async function uploadKeys(env: Env, by: Runner, token: string): Promise<string[]
   return [video ? fileKey(token) : `uploads/${token}`];
 }
 
+/**
+ * A song's chords by ear (src/lib/ear.ts), one row of `plays` and nothing else of the song: read, put there, or
+ * taken back. They go to a song that is there, has a page for its chords, and plays the recording they were heard on.
+ */
+async function earRoute(req: Request, env: Env, id: string): Promise<Response> {
+  const online = await env.DB.prepare(
+    `SELECT t.audio_key AS audio, EXISTS (SELECT 1 FROM plays WHERE song_id = s.id AND key = 'chords') AS chords, (SELECT body FROM plays WHERE song_id = s.id AND key = 'ear') AS ear
+     FROM songs s LEFT JOIN tracks t ON t.id = s.track_id WHERE s.id = ?`,
+  )
+    .bind(id)
+    .first<{ audio: string | null; chords: number; ear: string | null }>();
+  if (!online) return error(404, 'no such song');
+  if (req.method === 'GET') return jsonText(`{"audio":${JSON.stringify(online.audio)},"chords":${!!online.chords},"ear":${online.ear ?? 'null'}}`);
+  if (req.method === 'DELETE') {
+    const { meta } = await env.DB.prepare(`DELETE FROM plays WHERE song_id = ? AND key = 'ear'`).bind(id).run();
+    return json({ ok: true, had: meta.changes > 0 });
+  }
+  if (req.method !== 'PUT') return error(404, 'Not found');
+  let ear: Ear;
+  const body = await readJson(req, EAR_MAX);
+  try {
+    // What is stored is what was read: nothing else that came along.
+    ear = readEar(body);
+  } catch (e) {
+    return error(400, (e as Error).message);
+  }
+  if (!online.chords) return error(409, 'that song has no page for its chords');
+  const put = await env.DB.prepare(
+    `INSERT INTO plays (song_id, key, body) SELECT s.id, 'ear', ?2 FROM songs s JOIN tracks t ON t.id = s.track_id WHERE s.id = ?1 AND t.audio_key = ?3
+     ON CONFLICT (song_id, key) DO UPDATE SET body = excluded.body RETURNING song_id`,
+  )
+    .bind(id, JSON.stringify(ear), ear.audio)
+    .first();
+  return put ? json({ ok: true }) : error(412, 'that song plays another recording than the one these were heard on');
+}
+
 export async function runnerApi(req: Request, env: Env, path: string, by: Runner, now = Date.now()): Promise<Response> {
   const m = req.method;
 
@@ -273,6 +312,9 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
     return json({ ok: true });
   }
 
+  const em = /^\/api\/runner\/songs\/([^/]+)\/ear$/.exec(path);
+  if (em) return earRoute(req, env, em[1]);
+
   const sm = /^\/api\/runner\/songs\/([^/]+)$/.exec(path);
   if (sm && m === 'GET') {
     const [song, kept, track] = await env.DB.batch([
@@ -310,7 +352,8 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
     const track = trackId !== null && b?.track != null ? await trackIn(env, trackId, b.track) : null;
     const done = await env.DB.batch([
       ...(track ? putTrack(env, track, ours, now) : []),
-      env.DB.prepare(`DELETE FROM plays WHERE song_id = ? AND ${ours.sql}`).bind(id, ...ours.args),
+      // (Its chords by ear are put there by a route of their own, below, and stay while its recording does.)
+      env.DB.prepare(`DELETE FROM plays WHERE song_id = ? AND (key <> 'ear' OR json_extract(body, '$.audio') <> ?) AND ${ours.sql}`).bind(id, track?.audioKey ?? null, ...ours.args),
       ...rows.map(([k, body]) => env.DB.prepare(`INSERT INTO plays (song_id, key, body) SELECT ?, ?, ? WHERE ${ours.sql}`).bind(id, k, body, ...ours.args)),
       // What the next job for the song starts from. A runner that doesn't send them leaves none:
       // older ones would describe another result than the plays just stored.

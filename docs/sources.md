@@ -26,7 +26,8 @@ A site that is on and answers 401, 403 or 451 is taken at its word too (`Refused
 
 **What a visitor sees of a site that is off.** The song's page says "Songsterr doesn’t let Fretboard read its tabs.",
 links to the page there, offers "add your own", and goes on playing the recording with its parts. Search looks through the songs
-here and links to a search on each site. A new song's request needs a flat.io link, and says why.
+here and links to a search on each site. A new song's request needs a flat.io link, and says why. A song that has chords by
+ear (below) shows those at its chord sheet's address instead.
 
 ## A visitor's own tab
 
@@ -63,6 +64,29 @@ The answer is kept with the tab, and nothing is sent or published. Until it is k
 Anything else, and every tab and MusicXML file, is read by hand: "yours · scroll along by hand". The limits were set on made-up recordings
 (`src/lib/fits.test.ts` has one), from clean to much louder drums and singing than guitar, and are on the strict side: a sheet that is right
 may be left to the hand, one that is wrong shouldn't follow. Out of step for four chords only, about one made-up sheet in twenty still followed. They haven't been measured on real recordings with real sheets.
+
+## Chords by ear
+
+For a few songs of the catalog the chords are worked out from the song's own recording by a program: no sheet goes in, no
+language model, and the same recording gives the same chords (`lab/ear-chords`; the listener used is on the branch `ear-chords-b`, run
+`--without lvc`: ChordMini and Beat This! only, because nobody has answered yet whether the weights of the ISMIR 2019 networks may be used).
+
+**Where they stand.** At the song's normal address, only while the site of its sheet is off, and after a visitor's own sheet, which
+comes first. The page is the ordinary chords page. It says "chords by ear", and on hover or tap that a program worked them out and some may
+be wrong; the links to the sheet and to "add your own" stay in the setup. A song without them has the page it had.
+
+**What is shown.** A chord the listener is less than half sure of is a gap, a dash, never a guess (`EAR_SURE`, src/lib/ear.ts). The capo is
+the listener's too: the fret that leaves the most open shapes.
+
+**Their words** come from the app's own lyrics route (LRCLIB) at each visit, like a tab's; none are kept. LRCLIB's times are often those of
+another version of the song, and then every chord would stand over the wrong word. So when the chords are published, the times are held
+against the voice part of the split (`scripts/words_shift.py`: does the voice come in where the lines begin, and with what shift?). What is kept is that shift, how
+many lines there were and when the first began. When it isn't clear, or LRCLIB answers with other lines later, the chords stand in
+bars, four to a line (two on a phone where a chord's name needs the room), a round that comes back at once written once with "×3".
+
+**New songs get none.** `NEW_SONGS_BY_EAR` in `server/cloud/ear.ts` is off, and the command takes only the songs in `CHECKED`, each looked at on
+its own. Neither listener reached every mark that was written down beforehand (`lab/ear-chords/judge`). Before the switch is turned on, one must,
+on songs nobody has opened until then; and the pipeline has no step for it yet.
 
 # The research of 2026-11-23
 

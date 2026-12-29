@@ -49,3 +49,16 @@ describe('a phone’s player beside a recording that nothing follows', () => {
     expect(sets('@container (max-width: 53px)', '.hand-do:not(.go)')).toContain('display: none');
   });
 });
+
+describe('chords by ear in bars', () => {
+  it('four to a line, or two or one where a quarter or half of it is less than the longest name needs', () => {
+    const bars = rules.filter((r) => r.media === '' && r.selectors.includes('.line.bars')).map((r) => r.sets).join(' ');
+    // The room a name of so many letters takes, at the text size that is set, and the choice made by it.
+    expect(bars).toMatch(/--need: calc\(var\(--name, 1\) \* 0\.61 \* 14\.5px \* var\(--fs\)/);
+    expect(bars).toContain('repeat(auto-fill, minmax(max(var(--bar), min(49.9%, (var(--need) - 24.9%) * 999), min(100%, (var(--need) - 49.9%) * 999)), 1fr))');
+  });
+
+  it('a chord isn’t stretched beside a bar that takes two lines', () => {
+    expect(rules.find((r) => r.selectors.includes('.bar'))?.sets).toContain('align-content: flex-start');
+  });
+});

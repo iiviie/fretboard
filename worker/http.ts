@@ -44,6 +44,9 @@ export function withFields(objText: string, fields: Record<string, unknown>): st
   return `${head}${empty ? '' : ','}${extra}}`;
 }
 
+/** One more field whose value is JSON text already: neither is parsed. */
+export const withText = (objText: string, key: string, value: string) => `${withFields(objText, { [key]: 0 }).slice(0, -2)}${value}}`;
+
 /**
  * A JSON body, at most `max` bytes, never more buffered: Content-Length is required (411) and
  * checked (413), and the stream is read only up to `max` bytes (cancelled past that, 413).

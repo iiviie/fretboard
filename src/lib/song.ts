@@ -39,7 +39,7 @@ export interface Song {
   sections: Section[];
   shapes: Record<string, Shape>;
   strumming: StrumPattern[];
-  source: { kind: 'demo' } | { kind: 'own'; id: string } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[] };
+  source: { kind: 'demo' } | { kind: 'own'; id: string } | { kind: 'ear'; /** The page of the sheet whose place it takes. */ sheet: string | null } | { kind: 'ug'; url: string; versions: { url: string; version: number; rating: number; votes: number; type: string; part?: string; live?: boolean }[] };
   /** For demo songs we can't play a recording of; true for public-domain tunes. */
   demo?: boolean;
 }

@@ -14,6 +14,7 @@ import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import type { Ear } from '../../src/lib/ear';
 import type { Recipe } from '../pipeline/recipe';
 import type { Report } from '../pipeline/report';
 import { siteEnv, useSites } from '../sources';
@@ -383,6 +384,20 @@ export class RunnerClient {
 
   async deleteSong(id: string): Promise<void> {
     await drain(await this.request('DELETE', `/api/runner/songs/${encodeURIComponent(id)}`));
+  }
+
+  /** What the song plays online and its chords by ear there, or null when there is no such song. */
+  ear(id: string): Promise<{ audio: string | null; chords: boolean; ear: Ear | null } | null> {
+    return this.read(`/api/runner/songs/${encodeURIComponent(id)}/ear`, 'no such song');
+  }
+
+  /** The song's chords by ear, and nothing else of it. */
+  async putEar(id: string, ear: Ear): Promise<void> {
+    await drain(await this.json('PUT', `/api/runner/songs/${encodeURIComponent(id)}/ear`, ear));
+  }
+
+  async deleteEar(id: string): Promise<void> {
+    await drain(await this.request('DELETE', `/api/runner/songs/${encodeURIComponent(id)}/ear`));
   }
 
   async state(): Promise<CloudState> {

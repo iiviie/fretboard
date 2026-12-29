@@ -4,6 +4,7 @@
  *   npm run runner -- once                 at most one job, then exit with a code (./box.ts; what a container runs)
  *   npm run runner -- publish <id>… | --all [--dry] [--force]   (a song that was built later online is skipped; --force replaces it)
  *   npm run runner -- unpublish <id>
+ *   npm run runner -- ear <folder | song.json>… [--dry]   chords by ear, for songs that are online already (--off <song>…: taken back; ./ear.ts)
  *   npm run runner -- status               what the cloud has vs what is here
  */
 import { join, resolve } from 'node:path';
@@ -13,6 +14,7 @@ import { readCatalog } from '../songs/catalog';
 import { plainError } from '../songs/common';
 import { closeToOthers, EXIT, oneJob, readableByTools } from './box';
 import { clientFromEnv, loadConfig } from './client';
+import { earCmd } from './ear';
 import { loop } from './runner';
 import { mediaOf, publish, type Published } from './publish';
 
@@ -85,7 +87,11 @@ export async function main(argv: string[]): Promise<void> {
     return log(`${args[0]}: removed from the cloud`);
   }
   if (cmd === 'status') return statusCmd();
-  if (cmd && cmd !== 'once') throw new Error(`unknown command ${cmd} (once, publish, unpublish, status)`);
+  if (cmd === 'ear') {
+    if (!(await earCmd(args, log, () => (loadConfig().token ? clientFromEnv(log) : null)))) process.exitCode = 1;
+    return;
+  }
+  if (cmd && cmd !== 'once') throw new Error(`unknown command ${cmd} (once, publish, unpublish, ear, status)`);
 
   const client = clientFromEnv(log);
   // Read once, then gone from this process's environment too: nothing it starts gets it (server/proc.ts).

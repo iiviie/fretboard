@@ -12,8 +12,10 @@ export interface ChordAt {
 
 export type Line =
   | { kind: 'pair'; chords: ChordAt[]; lyric: string }
-  | { kind: 'chords'; chords: ChordAt[]; repeat: number; note: string }
-  | { kind: 'lyric'; text: string }
+  /** `bars`: which of its chords begin a bar, where the bars are known (src/lib/earSheet.ts). */
+  | { kind: 'chords'; chords: ChordAt[]; repeat: number; note: string; bars?: number[] }
+  /** `t`: the second it is sung at, where that is known. */
+  | { kind: 'lyric'; text: string; t?: number }
   | { kind: 'tab'; lines: string[] }
   | { kind: 'blank' };
 
@@ -21,6 +23,12 @@ export interface Section {
   label: string | null;
   lines: Line[];
 }
+
+/**
+ * In a chord's place where none is told: none sounds, or the program that listened isn't sure (chords by ear).
+ * It has its moment like any chord, and the one before it ends there.
+ */
+export const REST = '–';
 
 const HEADER_WORDS =
   /^(intro|verse|chorus|pre[- ]?chorus|post[- ]?chorus|bridge|outro|solo|interlude|instrumental|hook|refrain|riff|tag|coda|ending|break|middle 8|fill)\b/i;

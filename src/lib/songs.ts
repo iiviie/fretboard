@@ -5,6 +5,8 @@
  */
 import { isAudio } from './pasted';
 import { apiFetch, needHuman, session, wantsHuman } from './session';
+import { siteOf } from './routes';
+import type { Site } from './sites';
 import { load, save } from './storage';
 import type { Track } from './track';
 import type { Goes } from './ownFit';
@@ -29,6 +31,8 @@ export interface CatalogEntry {
   views: SongView[];
   /** The song's other lined-up tabs: their pages follow the recording as the tab's does. */
   alsoTabs?: SongView[];
+  /** It has chords by ear (src/lib/ear.ts): they stand at its chords' address while their site can't be read. */
+  ear?: boolean;
   verdicts: Verdicts;
   note: string | null;
   /** When it was added (ISO). */
@@ -109,6 +113,8 @@ export interface Play {
   recordingWhy?: string;
   /** Vocal-stem reconciliation against LRCLIB (intro offset, cover tempo scale, or mismatch). */
   lyricSync?: LyricSyncInfo;
+  /** Of the chords: the ones a program worked out from this very recording (src/lib/ear.ts readEar). */
+  ear?: unknown;
 }
 
 /** Whose upload the recording is, in a few dim words; nothing for the artist's or label's own. */
@@ -231,7 +237,7 @@ export function uploadAudio(file: File, progress: (f: number) => void): Promise<
 /** Names compared loosely, any script (so "Iss Tarah" and "iss  tarah!" match, and Devanagari too). */
 export const loose = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string } | { kind: 'own'; song: string | null } | { kind: 'other' };
+export type PageSource = { kind: 'ug'; url: string } | { kind: 'songsterr'; id: number; part?: number } | { kind: 'flat'; id: string } | { kind: 'own'; song: string | null } | { kind: 'ear'; song: string } | { kind: 'other' };
 
 /** The catalog song a page shows, and whether it shows its checked sheet or tab (any part of it: they share one grid). */
 export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string, title: string): { entry: CatalogEntry; pinned: boolean } | null {
@@ -239,6 +245,10 @@ export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string
   if (src.kind === 'own') {
     const e = songs.find((s) => s.id === src.song);
     return e ? { entry: e, pinned: false } : null;
+  }
+  if (src.kind === 'ear') {
+    const e = songs.find((s) => s.id === src.song);
+    return e ? { entry: e, pinned: true } : null;
   }
   for (const e of songs) {
     for (const v of [...e.views, ...(e.alsoTabs ?? [])]) {
@@ -256,6 +266,13 @@ export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string
   const t = loose(title);
   const e = songs.find((s) => loose(s.artist) === a && loose(s.title) === t);
   return e ? { entry: e, pinned: false } : null;
+}
+
+/** Where a song's chords by ear stand: at the address of its chord sheet, while the site of that can't be read. */
+export function earPage(e: Pick<CatalogEntry, 'ear' | 'views'> | null, refused: readonly Site[]): string | null {
+  const v = e?.ear ? e.views.find((x) => x.label === 'chords') : undefined;
+  const site = v && siteOf(v.href);
+  return site && refused.includes(site) ? v.href : null;
 }
 
 /* ---------------- verdict → what the page does and says ---------------- */

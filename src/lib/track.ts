@@ -27,11 +27,17 @@ export interface Track {
   multiSrc?: string | null;
 }
 
-export interface ChordSync {
+/** What a page of chords follows the recording by. */
+export interface ChordTimes {
   tempo: number;
   beats: number[];
   /** Start time of each chord in the sheet's playing order (null: the recording skips it). */
   changes: (number | null)[];
+  /** When each bar begins, where they were heard one by one (src/lib/ear.ts); else they are counted from the beats. */
+  bars?: number[];
+}
+
+export interface ChordSync extends ChordTimes {
   quality: { fit: number; evenlySpread: number; bestPossible: number; skipped: number };
 }
 
@@ -192,6 +198,13 @@ export function pulseAt(beats: number[], phase: number, beatsPerBar: number, t: 
   if (i < 0) return { beat: -1, frac: 0 };
   const len = (beats[i + 1] ?? beats[i] + (beats[i] - (beats[i - 1] ?? beats[i] - 0.5))) - beats[i];
   return { beat: (((i - phase) % beatsPerBar) + beatsPerBar) % beatsPerBar, frac: Math.min(0.999, (t - beats[i]) / Math.max(0.05, len)) };
+}
+
+/** The same where the bars were heard one by one: the beats are counted from the last bar's beginning (a bar may be a beat short or long). */
+export function pulseInBars(beats: number[], bars: number[], beatsPerBar: number, t: number): Pulse {
+  const bar = indexAt(bars, t);
+  const first = bar < 0 ? indexAt(beats, (bars[0] ?? 0) + 0.02) : indexAt(beats, bars[bar] + 0.02);
+  return pulseAt(beats, Math.max(0, first), beatsPerBar, t);
 }
 
 /** Which strum slot of a pattern is sounding: patterns start on beat one. */

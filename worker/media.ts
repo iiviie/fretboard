@@ -42,7 +42,8 @@ export function stemStatusOf(multiKey: string | null, job: { state: JobRow['stat
 async function status(env: Env, id: string) {
   const [track, job] = await env.DB.batch([
     env.DB.prepare('SELECT info, multi_key FROM tracks WHERE id = ?').bind(id),
-    env.DB.prepare(`SELECT state, view FROM jobs WHERE kind = 'stems' AND target = ? ORDER BY created_at DESC, id DESC LIMIT 1`).bind(id),
+    // (Of two in the same millisecond the later row: ids are random.)
+    env.DB.prepare(`SELECT state, view FROM jobs WHERE kind = 'stems' AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).bind(id),
   ]);
   const t = track.results[0] as { info: string; multi_key: string | null } | undefined;
   const multi = t?.multi_key ?? null;
