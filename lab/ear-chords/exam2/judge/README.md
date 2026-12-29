@@ -51,7 +51,7 @@ shown (0 of 56). The first exam's real songs again: 88 (84–92) by time on 19 s
 - **Chords told where none is played**, only a tune: 19 % of the time in one shown song, 12 in another. Elsewhere it is rare (57 of 409 s without a chord, all shown songs).
 - **Crowded, quickly moving harmony** (one ballad with a chord or two a second): 56 % right, and shown with a sureness of just 0.75.
 - **Very short recordings** (3 s and less) end it with an error, and in a list nothing after them is heard. A broken sound file or part does the same.
-- Memory grows with length: 0.85 GB for a minute and a half, 2.2 GB for twelve minutes.
+- Memory grows with length: 0.85 GB for a minute and a half, 1.2 GB for four minutes (mark 1.5), 1.6 for seven, 2.2 for twelve.
 
 Bent on purpose (two open songs, 98 and 99 % right as they are): mono, one side only, 8 kHz, small MP3 and Opus, clipped, no parts, no bass part, no harmonic part: 94 to 99. 40 dB quieter 98 and 93,
 60 dB quieter 97 and 84 (that one it hides). Parts that are silent, or half as long as the song: hidden. The same recording twice gives the same file. Capo and shapes sound the
