@@ -36,3 +36,16 @@ describe('a row, to touch', () => {
     for (const word of ['.row-views a', '.row-views button']) expect(z(word), word).toBe(2);
   });
 });
+
+describe('a phone’s player beside a recording that nothing follows', () => {
+  const sets = (media: string, selector: string) => rules.filter((r) => r.media === media && r.selectors.includes(selector)).map((r) => r.sets.replace(/\s+/g, ' ')).join(' ');
+
+  it('says what to do in the room there is, never over the time', () => {
+    // The words' own box is what is measured, however much the mix's name leaves of the line.
+    expect(sets('', '.compact:not(.side) .player-now:has(.hand-note)')).toMatch(/flex: 1 1 0;.*container-type: inline-size/);
+    // "scroll along by hand" on one line is 151 px wide (20 letters of the 12.5 px mono face): under that, "by hand", or nothing.
+    expect(sets('@container (max-width: 151px)', '.hand-do .long')).toContain('display: none');
+    expect(sets('@container (max-width: 151px)', '.hand-do .brief')).toContain('display: inline');
+    expect(sets('@container (max-width: 53px)', '.hand-do:not(.go)')).toContain('display: none');
+  });
+});

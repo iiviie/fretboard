@@ -6082,6 +6082,42 @@ button.step-val {
   color: var(--text);
 }
 
+.hand-do .brief {
+  display: none;
+}
+
+/* With a part switched off the mix is named beside it: the words take what is left, and never lie over the
+   time. (Upright only: on its side there's room.) */
+.compact:not(.side) .player-now:has(.hand-note) {
+  flex: 1 1 0;
+  container-type: inline-size;
+}
+
+@container (max-width: 151px) {
+  .hand-do .long {
+    display: none;
+  }
+
+  .hand-do .brief {
+    display: inline;
+  }
+
+  /* What can be done comes before what is so. */
+  .hand-note:has(.go) > :first-child {
+    display: none;
+  }
+
+  .hand-do.go {
+    white-space: normal;
+  }
+}
+
+@container (max-width: 53px) {
+  .hand-do:not(.go) {
+    display: none;
+  }
+}
+
 .hand-do .select {
   position: absolute;
   inset: -6px -10px;

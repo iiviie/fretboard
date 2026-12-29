@@ -161,6 +161,14 @@ const leftAt = new VisitMap<number>('chord');
 const dotted = (facts: React.ReactNode[]) => facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>);
 
 const noop = () => {};
+
+/** What to do beside a recording that nothing follows; shorter where a phone's player has little room for it. */
+const HandDo = () => (
+  <span className="hand-do">
+    <span className="long">scroll along by hand</span>
+    <span className="brief">by hand</span>
+  </span>
+);
 const ARROW: Record<Stroke, string> = { D: '↓', U: '↑', d: '↓', u: '↑', '-': '·' };
 
 export function useLayout(): [Layout, (l: Layout) => void] {
@@ -1406,7 +1414,7 @@ export function SongView({ song, href, mine, label }: { song: Song; href: string
               <Hint text={shownState.statusHint} side="top" off={!shownState.statusHint}>
                 <span>{handWords(shownState, playing)}</span>
               </Hint>
-              {playing ? <span className="hand-do">scroll along by hand</span> : shownState.offer === 'another-sheet' && anotherVersion}
+              {playing ? <HandDo /> : shownState.offer === 'another-sheet' && anotherVersion}
             </span>
           )
         ) : isTabSong ? (
