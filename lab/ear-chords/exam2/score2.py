@@ -23,7 +23,9 @@ RIGHT, a second at a time. The truth of a place is a chord as it is played, "no 
   steps     the same for chords that last under a second
   hit, extra   as in the first exam: a true change with one of the listener's within half a second; the listener's own near none
   tight     the change to the right root, within a quarter of a second, or half the shorter neighbour where that is less
-  outkey    the first judge's look at thirds over power chords: the share of that time in which the told third is not in the song's key
+  outkey    the first judge's look: of the time over power chords whose root is told right, the share with a third that is not in the
+            song's key (his "no more than 1 second in 5"; of the time with any third told, which is what his program printed, it is the
+            same number for a listener that always tells one)
 """
 import argparse
 import hashlib
@@ -43,7 +45,7 @@ import show  # noqa: E402
 
 KEYNOTES = {False: {0, 2, 4, 5, 7, 9, 11}, True: {0, 2, 3, 5, 7, 8, 10, 11}}
 MAIN = ('right', 'found', 'steps', 'hit', 'tight', 'extra', 'root', 'first')
-BAD, GOOD = 0.70, 0.80
+AWFUL, BAD, GOOD = 0.50, 0.70, 0.80
 
 
 # ---------------------------------------------------------------- one place
@@ -115,7 +117,7 @@ def changes(truth, said):
     runs = blocks(truth)
     want = [(b[i][0], min(b[i - 1][1] - b[i - 1][0], b[i][1] - b[i][0]), b[i][2]) for b in runs for i in range(1, len(b))]
     spans = [(b[0][0] + 0.3, b[-1][1] - 0.3) for b in runs]
-    his = [(r[0], r[2]) for r in R.runs(said)[1:] if any(a < r[0] < b for a, b in spans)]
+    his = [(r[0], r[2]) for r in R.runs(said)[1:]]
     n = max(1, len(want))
     got = {}
     for name, near, to in (('hit', lambda d: R.NEAR, lambda c, s: True), ('tight', lambda d: min(0.25, d / 2), lambda c, s: R.match(c, s)[2])):
@@ -126,7 +128,7 @@ def changes(truth, said):
                 a.add(p), b.add(q)
         got[name] = len(a) / n
         if name == 'hit':
-            got['extra'] = (len(his) - len(b)) / n
+            got['extra'] = sum(q not in b and any(u < y < v for u, v in spans) for q, (y, _) in enumerate(his)) / n
     return {**got, 'n': len(want) + 1} if want else {'hit': None, 'tight': None, 'extra': None, 'n': 1}
 
 
@@ -180,10 +182,10 @@ def one(t, d):
             sure[x] += [w, w * ok]
         if q and not C.third(q[1]):
             bare += w
-        if q and s and set(q[1]) <= {0, 7} and q[0] == s[0] and C.third(s[1]) and t.get('key'):
+        if q and s and set(q[1]) <= {0, 7} and q[0] == s[0] and t.get('key'):
             over += w
             key = next(x for x in reversed(t.get('keys') or [{'t': 0, **t['key']}]) if x['t'] <= a + 1e-6)
-            out_of_key += w * ((s[0] + (4 if 4 in s[1] else 3) - key['tonic']) % 12 not in KEYNOTES[key['minor']])
+            out_of_key += w * (C.third(s[1]) != '' and (s[0] + (4 if 4 in s[1] else 3) - key['tonic']) % 12 not in KEYNOTES[key['minor']])
         if q and s:
             sev = {10, 11} & set(s[1])
             if sev:
@@ -281,10 +283,16 @@ def pooled(rows, a, b):
 
 
 def groups(rows):
-    """{name: rows}: every set and kind, the two hard kinds of all sets, all songs."""
+    """{name: rows}: every set and kind, a set as a whole ("midi" with BabySlakh: both are real songs' notes), a kind of all sets, all songs."""
     out = {}
-    for r in rows:
-        out.setdefault(f"{r['set']} {r['kind']}", []).append(r)
+    for r in sorted(rows, key=lambda r: (r['set'], r['kind'])):
+        out.setdefault(f"{'midi' if r['set'] == 'slakh' else r['set']} {r['kind']}", []).append(r)
+    for n, sets in (('made', ('made',)), ('midi', ('midi', 'slakh')), ('player', ('player',)), ('slakh', ('slakh',))):
+        x = [r for r in rows if r['set'] in sets]
+        if n == 'made' and x:
+            out['made plain'] = [r for r in x if r['kind'] in ('strum', 'pick')]
+        if x:
+            out[f'{n} all'] = x
     hard = [r for r in rows if r['kind'] in ('power', 'riff')]
     plain = [r for r in rows if r['kind'] not in ('power', 'riff')]
     for n, x in (('all power', [r for r in hard if r['kind'] == 'power']), ('all riff', [r for r in hard if r['kind'] == 'riff']), ('all plain', plain), ('all', rows)):
@@ -321,7 +329,7 @@ def table(rows):
         bad = [r for r in x if r['right'] < BAD]
         good = [r for r in x if r['right'] >= GOOD]
         o['shown'] = {
-            'songs': len(yes), 'share': len(yes) / len(x), 'bad': sum(r['right'] < BAD for r in yes), 'bad share': sum(r['right'] < BAD for r in yes) / len(yes) if yes else 0.0,
+            'songs': len(yes), 'share': len(yes) / len(x), 'bad': sum(r['right'] < BAD for r in yes), 'bad share': sum(r['right'] < BAD for r in yes) / len(yes) if yes else 0.0, 'awful share': sum(r['right'] < AWFUL for r in yes) / len(yes) if yes else 0.0,
             'right': spread([r['right'] for r in yes]), 'least': min((r['right'] for r in yes), default=None), 'of the good': sum(r['shown'] for r in good) / len(good) if good else None, 'of the bad': sum(r['shown'] for r in bad) / len(bad) if bad else None,
         }
         out[g] = o
@@ -348,7 +356,8 @@ def tell(name, t):
     print('\n  shown? (under 70 is bad, 80 and up good)')
     for g, x in t.items():
         s = x['shown']
-        print(f"  {g.ljust(14)}{s['songs']} of {x['songs']} shown, right {pc(s['right'])} least {pc(s['least'])}, bad ones among them {s['bad']}; of the good songs {pc(s['of the good'])} shown, of the bad {pc(s['of the bad'])}")
+        maybe = f" (may be up to {100 * most(s['bad'], s['songs']):.0f} in 100)" if s['songs'] else ''
+        print(f"  {g.ljust(14)}{s['songs']} of {x['songs']} shown, right {pc(s['right'])} least {pc(s['least'])}, bad ones among them {s['bad']}{maybe}; of the good songs {pc(s['of the good'])} shown, of the bad {pc(s['of the bad'])}")
 
 
 # ---------------------------------------------------------------- the truth handed over, and guessers
@@ -421,7 +430,7 @@ def main():
     p.add_argument('--against', metavar='OTHERS')
     p.add_argument('--guess', action='store_true')
     p.add_argument('--sealed', action='store_true')
-    p.add_argument('--marks')
+    p.add_argument('--marks', help='{"all riff/right": 0.75, ...}; what must be reached, and under "should" what is told when missed')
     p.add_argument('--odd', metavar='OUTPUTS', help='what was said of the wrong inputs (FOLDER/SIDE/odd.json)')
     p.add_argument('--json')
     a = p.parse_args()
@@ -480,20 +489,31 @@ def main():
                     k[2].append(n)
             print('\n  wrong inputs shown: ' + ', '.join(f'{k} {v[1]} of {v[0]}' for k, v in odd.items()) + ('' if a.sealed else '  ' + ' '.join(x for v in odd.values() for x in v[2])))
         if marks:
-            print()
-            for m, want in marks.items():
-                v = number(t, odd, m)
-                low = m.split('/')[1] in LOW
-                print(f"  {'reached' if v is not None and (v <= want if low else v >= want) else 'NOT reached'}: {m} {'–' if v is None else format(v, '.3f')}, mark {'at most' if low else 'at least'} {want}")
+            for word, these in (('must', {k: v for k, v in marks.items() if k != 'should'}), ('should', marks.get('should', {}))):
+                print(f'\n  {word}')
+                for m, want in these.items():
+                    v = number(t, odd, m)
+                    low = m.split('/')[1] in LOW
+                    print(f"  {'reached' if v is not None and (v <= want if low else v >= want) else 'NOT reached'}: {m} {'–' if v is None else format(v, '.3f')}, mark {'at most' if low else 'at least'} {want}")
         if a.json:
             json.dump({'table': t, 'songs': None if a.sealed else [{k: v for k, v in r.items()} for r in rows]}, open(a.json, 'w'), indent=1)
 
 
-LOW = ('extra', 'outside', 'outkey', 'thin', 'bad share', 'odd', 'least bad')
+LOW = ('extra', 'outside', 'outkey', 'thin', 'bad share', 'awful share', 'odd', 'double')
+
+
+def most(k, n):
+    """k of n were bad: how many in a hundred it may be, with 95 to 5 (the exact binomial's upper end)."""
+    from math import comb
+    lo, hi = k / n, 1.0
+    for _ in range(40):
+        p = (lo + hi) / 2
+        lo, hi = (p, hi) if sum(comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k + 1)) > .05 else (lo, p)
+    return hi
 
 
 def number(t, odd, name):
-    """'all riff/right', 'all/shown right', 'all/bad share', 'odd/odd speech' as in the marks file."""
+    """'all riff/right', 'all/shown right', 'all/bad share', 'odd/odd/speech/drums' as in the marks file."""
     g, m = name.split('/')[:2]
     if g == 'odd':
         kinds = name.split('/')[2:]
@@ -502,12 +522,14 @@ def number(t, odd, name):
     if g not in t:
         return None
     x = t[g]
-    if m in ('bad share', 'share', 'least', 'of the good'):
+    if m in ('bad share', 'awful share', 'share', 'least', 'of the good'):
         return x['shown'][m]
     if m == 'shown right':
         return x['shown']['right'] and x['shown']['right'][0]
-    if m == 'tempo':
-        return x['tempo'] and x['tempo']['right']
+    if m in ('tempo', 'double'):
+        return x['tempo'] and x['tempo']['right' if m == 'tempo' else 'double']
+    if m == 'told bare':
+        return x['of bare'] and x['of bare']['bare']
     v = x[m]
     return v[0] if isinstance(v, (tuple, list)) else v
 

@@ -1,0 +1,46 @@
+PASS MARKS of the second exam. For a NEW song that nobody has checked: may a beginner be shown its chords "by ear"?
+Written 2026-12-29, before any listener was run on the sealed part, and before the one who wrote them had seen any listener's score on
+the open part either. marks2.json holds what score2.py checks. The sha256 of both stand in the message of the commit that brought them.
+
+WHERE THEY COME FROM
+  The first judge (../judge/MARKS.txt) said what a beginner is owed: four fifths of the time right, no song shown under seven tenths,
+  changes when the music changes, no chords for speech or drums. That stays. Three things are new, because the first exam showed them:
+  the wrong third over a power chord now counts as wrong; riffs with steps under a second are asked; and for songs nobody checks, what
+  counts most is what the listener's own show-or-not rule lets through.
+
+MUST, all of them, on the sealed part, opened once for one listener with its show-or-not rule settled beforehand
+  What is shown ("bad": under 70 % of the time right by the new score)
+   1  at most 1 in 20 shown songs is bad; at most 1 in 10 among power-chord songs, 1 in 10 among riff songs, 1 in 20 among plain ones;
+      at most 1 in 100 is under 50 %. (First exam: none of about 8 real songs under 70, GuitarSet 1 in 20 under 60. None of 8 leaves
+      open that 3 in 10 are bad; 1 in 20 of two hundred doesn't.)
+   2  shown songs are 88 % right on the mean                                   (first exam: 85, GuitarSet)
+   3  of use: 7 in 10 plain songs are shown, and 7 in 10 of all songs that are 80 % right and more      (first exam: 7 of 10)
+      A power-chord or riff song may be hidden; but then nobody may say that they work.
+   4  wrong inputs: no speech, no drums, no noise shown, of 14 each; of 14 tunes without chords at most 2       (first: 0; 1 of 4)
+  What is heard, shown or not
+   5  made-up plain songs: 90 % right, 90 % of the changes found. Made-up power-chord songs: 90 % by the first exam's measure and 90 % of the
+      changes, as there; 85 % by the new one, which counts wrong thirds
+   6  real songs' notes, all kinds: 80 % right by both measures, 80 % of the changes, at most 25 % extra       (first exam: real, by time)
+   7  a real guitarist alone: 70 % right                                        (first exam: GuitarSet)
+   8  riff songs of all sets: 75 % right, and 60 % of the chords under a second told right for half their time and more
+   9  over power chords: at most 15 % of a song's power-chord time with a third (or another note) that the song doesn't play around it; and
+      in at most 1 second of 5 a third outside the key, the first judge's mark (there a SHOULD; b had 33 in 100)
+  10  chords told with 0.9 and more are right 88 % of their time, on each of the three sets                 (first exam: the same)
+  And the first exam once more, whose songs are all open now, so it proves less: real songs by time 80 %, and no shown real song under
+  70 % by time (80 by order where the times are in doubt), by ../score.py and the listener's rule. Wherever a mended listener falls below it, it fails.
+
+SHOULD, told as faults when missed, not the end ("should" in marks2.json)
+   a  the key or its relative: made-up 85 %, real notes 80 % of the time; after a key change, 80 % of the time under the new one
+   b  a 7th that is told sounds there, a slash bass is there: 3 in 4 of their time
+   c  tempo right in 85 % of the songs, double in at most 5 %; the tuning within 6 hundredths of a semitone in 90 %
+   d  a power chord is told as one for half of the time; a third is left out where one is played in at most 5 % of plain songs' time
+   e  in riff songs, 60 % of the changes go to the right root within a quarter of a second (or half a step)
+   f  a capo is offered only where the app's own rule would offer one; fret and shapes together sound the chords told
+   g  the same recording twice gives the same file; a song of four minutes takes at most 1.5 GB of memory
+
+HOW THE NUMBERS ARE READ
+  A mark is reached when the mean over the sealed songs reaches it. Beside each stands where 95 of 100 draws of the songs fall, and how
+  many of a hundred shown songs may be bad given how many were. A mark reached by less than its range is reached narrowly: say so.
+  Failing one MUST is failing. Then the seven or so songs somebody has checked one by one stay what they are, and no new song is shown.
+  One could then pass for plain songs alone only by a new exam with a rule that tells plain songs from the others beforehand: not by
+  leaving out the kinds that failed in this one.

@@ -152,6 +152,29 @@ def test_the_truth_handed_over_gets_everything():
     assert S.one(t, S.hand('dodge')(t))['right'] < .5  # telling only power chords doesn't pay
 
 
+def test_marks_mean_something():
+    """Every name in marks2.json is a number the score tells; the truth handed over reaches them, silence and a guesser don't."""
+    import json
+    marks = json.load(open(f'{HERE}/marks2.json'))
+    songs = []
+    for i, (set_, kind) in enumerate([('made', 'power'), ('made', 'riff'), ('made', 'strum'), ('made', 'pick'), ('midi', 'power'), ('midi', 'riff'), ('midi', 'plain'), ('player', 'plain'), ('player', 'power'), ('player', 'riff')]):
+        d, tail = (.5, '5') if kind == 'riff' else (2, '5' if kind == 'power' else '7')
+        chords = [(j * d, j * d + d, ('E', 'G', 'A', 'D')[j % 4] + tail) for j in range(40)]
+        notes = [n for a, b, c in chords for n in block(a, b, *[40 + (S.C.parse(c)[0] - 40) % 12 + k for k in S.C.parse(c)[1]])]
+        keys = [{'t': 0, 'tonic': 4, 'minor': True}, {'t': 15, 'tonic': 5, 'minor': True}] if set_ == 'made' else None
+        songs.append(song(chords, notes, id=str(i), set=set_, kind=kind, group=str(i), scale=7, bpm=100, cents=0, **({'key': {'tonic': 4, 'minor': True}, 'keys': keys} if keys else {})))
+    low = lambda m: m.split('/')[1] in S.LOW
+    for f, all_ in ((S.hand('truth'), True), (S.guess('turn'), False), (lambda t: None, False)):
+        t = S.table([S.one(x, f(x)) for x in songs])
+        odd = {k: [14, 0, []] for k in ('speech', 'drums', 'noise', 'tune')}
+        got = {m: S.number(t, odd, m) for m in [k for k in marks if k != 'should'] + list(marks['should']) if all_ or m != 'should'}
+        if all_:
+            assert all(v is not None for m, v in got.items() if m != 'all/slash'), [m for m, v in got.items() if v is None]
+            assert all(v <= {**marks, **marks['should']}[m] if low(m) else v >= {**marks, **marks['should']}[m] for m, v in got.items() if v is not None)
+        else:
+            assert sum(v is None or (v > w if low(m) else v < w) for m, w in marks.items() if m != 'should' for v in [got[m]]) >= 10
+
+
 if __name__ == '__main__':
     for name, f in list(globals().items()):
         if name.startswith('test_'):

@@ -1,6 +1,6 @@
 """
-A recording's parts, taken out of the recording as the app does it (server/audio.ts): Demucs htdemucs_6s, two passes shifted by a seeded
-bit; harmonic = the recording without voice and drums. Not the parts the song was made of: a new song on the site has none of those.
+A recording's parts, taken out of the recording as the app does it (server/audio.ts): Demucs htdemucs_6s with a seeded shift (one pass where the app
+takes the mean of two); harmonic = the recording without voice and drums. Not the parts the song was made of: a new song on the site has none of those.
 
     uv run --no-project --python 3.11.17 --with-requirements ../../../scripts/requirements-demucs.txt python parts.py FOLDER/SIDE
 
@@ -48,7 +48,7 @@ for n, s in todo.items():
     ref = x.mean(0)
     mean, std = ref.mean(), ref.std() + 1e-8
     with torch.no_grad():
-        y = apply_model(model, ((x - mean) / std)[None], device=dev, shifts=2, split=True, overlap=0.25)[0].cpu() * std + mean
+        y = apply_model(model, ((x - mean) / std)[None], device=dev, shifts=1, split=True, overlap=0.25)[0].cpu() * std + mean
     got = {k: y[i].mean(0).numpy() for i, k in enumerate(model.sources)}
     d = f'{folder}/parts/{n}'
     os.makedirs(d, exist_ok=True)
