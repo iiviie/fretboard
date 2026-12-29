@@ -293,7 +293,7 @@ def find_key(E, edges, loud, first=0.35):
     return fit
 
 
-def keys_through(r, change=24.0, least=32):
+def keys_through(r, change=30.0, least=32):
     """
     The song's keys one after the other: [(from beat, key)], mostly one. Another key has to go better with the chords by more than `change` over the time it
     holds, at least `least` beats, and must have other notes: from a key to its relative is no change here. The chords' roots alone say half of it: through an
