@@ -281,6 +281,8 @@ def load(folder, side):
     out = {}
     for n in json.load(open(f'{folder}/{side}/songs.json')):
         t = json.load(open(f'{folder}/{side}/truth/{n}.json'))
+        # One clip's notes go on after its sound has ended: nobody is asked what isn't there.
+        t['chords'] = [{**c, 'end': min(c['end'], t['duration'])} for c in t['chords'] if c['t'] < t['duration'] - 0.05]
         t['_around'] = T.Around(t['notes'])
         t['_played'] = Played([x for x in t['notes'] if x[3] != 'lead'])
         out[n] = t
