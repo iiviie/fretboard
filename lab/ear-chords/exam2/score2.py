@@ -496,7 +496,7 @@ def main():
                     low = m.split('/')[1] in LOW
                     print(f"  {'reached' if v is not None and (v <= want if low else v >= want) else 'NOT reached'}: {m} {'–' if v is None else format(v, '.3f')}, mark {'at most' if low else 'at least'} {want}")
         if a.json:
-            json.dump({'table': t, 'songs': None if a.sealed else [{k: v for k, v in r.items()} for r in rows]}, open(a.json, 'w'), indent=1)
+            json.dump({'table': t, 'songs': None if a.sealed else [{k: v for k, v in r.items()} for r in rows]}, open(a.json, 'w'), indent=1, default=float)
 
 
 LOW = ('extra', 'outside', 'outkey', 'thin', 'bad share', 'awful share', 'odd', 'double')
