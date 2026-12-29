@@ -1,0 +1,299 @@
+"""
+From what was heard (ears.py) to chords: the ears joined, the bass asked for the root, places of the song that go the same
+way made to agree, then one path through it that changes chord only when it pays, on the beat. Plain arithmetic: the same
+input gives the same answer.
+"""
+import numpy as np
+
+FPS = 22050 / 2048
+MAJ, MIN, SUS, DIM, NONE = 0, 12, 24, 36, 48   # classes: major, minor, sus, diminished on each of twelve roots, and none
+QUALS = ['min', 'maj', 'dim', 'aug', 'min6', 'maj6', 'min7', 'minmaj7', 'maj7', '7', 'dim7', 'hdim7', 'sus2', 'sus4']
+FAMILY = {'maj': MAJ, 'maj6': MAJ, 'maj7': MAJ, '7': MAJ, 'aug': MAJ, 'min': MIN, 'min6': MIN, 'min7': MIN, 'minmaj7': MIN, 'sus2': SUS, 'sus4': SUS, 'dim': DIM, 'dim7': DIM, 'hdim7': DIM}
+TONES = {MAJ: (0, 4, 7), MIN: (0, 3, 7), SUS: (0, 5, 7), DIM: (0, 3, 6)}
+
+# How often a chord of each step sounds in a song in C major / C minor (after de Clercq and Temperley's count of rock songs,
+# rounded; what they don't list gets little). Rows: steps above the key's note.
+MAJOR_KEY = {MAJ: [32, .3, 2, 2, 1.5, 20, .3, 16, 2, 1.5, 7, .5], MIN: [1, .3, 5, .3, 4, 2, .3, 1.5, .2, 10, .2, .7]}
+MINOR_KEY = {MAJ: [2, .5, .5, 9, .3, 3, .3, 6, 13, .3, 14, .3], MIN: [32, .3, .7, .3, .3, 11, .2, 6, .3, .3, .7, .2]}
+
+
+def lse(x, axis):
+    m = x.max(axis, keepdims=True)
+    return (m + np.log(np.exp(x - m).sum(axis, keepdims=True))).squeeze(axis)
+
+
+def classes_of_170(p):
+    out = np.full((len(p), 49), -20.0)
+    x = p[:, :168].reshape(len(p), 12, 14)
+    for f in (MAJ, MIN, SUS, DIM):
+        out[:, f:f + 12] = lse(x[:, :, [i for i, q in enumerate(QUALS) if FAMILY[q] == f]], 2)
+    out[:, NONE] = lse(p[:, 168:], 1)
+    return norm(out)
+
+
+def classes_of_lvc(p):
+    out = np.full((len(p), 49), -20.0)
+    t = p[:, 1:73].reshape(len(p), 6, 12)  # major minor sus4 sus2 dim aug
+    out[:, MAJ:MAJ + 12] = lse(t[:, [0, 5]], 1)
+    out[:, MIN:MIN + 12] = t[:, 1]
+    out[:, SUS:SUS + 12] = lse(t[:, [2, 3]], 1)
+    out[:, DIM:DIM + 12] = t[:, 4]
+    out[:, NONE] = p[:, 0]
+    return norm(out)
+
+
+def norm(x):
+    return x - lse(x, 1)[:, None]
+
+
+def templates():
+    T = np.zeros((49, 12))
+    for f, tones in TONES.items():
+        for r in range(12):
+            for i, w in zip(tones, (1.5, 1.0, 1.0)):
+                T[f + r, (r + i) % 12] = w
+    return T / (np.linalg.norm(T, axis=1, keepdims=True) + 1e-9)
+
+
+T49 = templates()
+
+
+def classes_of_chroma(c, weight=12.0):
+    x = c / (np.linalg.norm(c, axis=1, keepdims=True) + 1e-9)
+    s = weight * (x @ T49.T)
+    s[:, SUS:DIM + 12] -= 1.0
+    s[:, NONE] = 0.3 * weight
+    return norm(s)
+
+
+def classes_of_bass(b, loud=None):
+    """How well the bass's notes suit each chord: its root most, then the fifth and third."""
+    p = b / (b.sum(1, keepdims=True) + 1e-6)
+    out = np.zeros((len(b), 49))
+    for f, (_, third, fifth) in TONES.items():
+        for r in range(12):
+            out[:, f + r] = np.log(0.70 * p[:, r] + 0.18 * p[:, (r + fifth) % 12] + 0.12 * p[:, (r + third) % 12] + 0.02)
+    out[:, NONE] = out[:, :48].mean(1)
+    if loud is not None:  # a bass that rests says nothing
+        w = np.clip(loud / (0.25 * np.percentile(loud, 90) + 1e-9), 0, 1)[:, None]
+        out = w * out + (1 - w) * out.mean(1, keepdims=True)
+    return norm(out)
+
+
+def join(d, w):
+    """The ears' answers, frame by frame, weighed and added. `w`: {name of an ear: weight}; ears a song lacks are left out."""
+    total, sum_ = None, 0.0
+    for name, x in w.items():
+        if not x:
+            continue
+        kind = name.split('_')[0]
+        key = name if name in d else name.replace('_h', '_w') if '_h' in name else None
+        if kind == 'bass':
+            e = classes_of_bass(d['bass'].astype(float), d['bassloud']) if 'bass' in d else 0.5 * classes_of_bass(d['bass_w'].astype(float))
+        elif key is None or key not in d:
+            continue
+        elif kind == 'lvc':
+            e = classes_of_lvc(d[key].astype(float))
+        elif kind == 'chroma':
+            e = classes_of_chroma(d[key].astype(float))
+        else:
+            e = classes_of_170(d[key].astype(float))
+        total = x * e if total is None else total[:len(e)] + x * e[:len(total)]
+        sum_ += x if kind not in ('bass', 'chroma') else 0
+    return total / max(sum_, 1e-9)
+
+
+def grid(beats, seconds, half=False):
+    """The beats, on to both ends of the recording, as edges."""
+    b = np.asarray(beats, float)
+    if len(b) < 4:
+        b = np.arange(0.25, seconds, 0.5)
+    step = float(np.median(np.diff(b)))
+    front = np.arange(b[0] - step, 0, -step)[::-1]
+    back = np.arange(b[-1] + step, seconds, step)
+    e = np.concatenate([front, b, back])
+    if half:
+        e = np.sort(np.concatenate([e, (e[1:] + e[:-1]) / 2]))
+    e = e[(e > 0.4 * step) & (e < seconds - 0.4 * step)]
+    return np.concatenate([[0.0], e, [seconds]])
+
+
+def per_beat(x, edges):
+    """Mean of the frames of each beat (a frame counts by how much of it lies there)."""
+    c = np.concatenate([np.zeros((1, x.shape[1])), np.cumsum(x, 0)])
+    at = np.clip(edges * FPS + 0.5, 0, len(x))
+    i = np.minimum(at.astype(int), len(x) - 1)
+    whole = c[i] + (at - i)[:, None] * x[i]
+    n = np.maximum(np.diff(at), 1e-6)[:, None]
+    return np.diff(whole, axis=0) / n
+
+
+def alike(E, chroma, span=8, sharp=12.0, keep=0.62, own=1.0):
+    """
+    How much each beat should listen to every other: weights (beats × beats), each row adding up to 1. Two beats go together when the
+    stretch around one (`span` beats each way) goes like the stretch around the other.
+    """
+    p = np.exp(E - E.max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    p = np.sqrt(p)
+    c = chroma - chroma.mean(1, keepdims=True)
+    c /= np.linalg.norm(c, axis=1, keepdims=True) + 1e-9
+    S = 0.6 * (p @ p.T) + 0.4 * np.maximum(c @ c.T, 0)
+    B = len(S)
+    out = np.zeros_like(S)
+    hat = np.concatenate([np.arange(1, span + 2), np.arange(span, 0, -1)]) / (span + 1)
+    n = np.zeros_like(S)
+    for k, h in zip(range(-span, span + 1), hat):
+        a, b = max(0, -k), min(B, B - k)
+        out[a:b, a:b] += h * S[a + k:b + k, a + k:b + k]
+        n[a:b, a:b] += h
+    out /= n
+    w = np.where(out > keep, np.exp(sharp * (out - 1)), 0)
+    np.fill_diagonal(w, 0)
+    # However often a stretch comes back, the others together weigh at most as much as `own` says.
+    others = w.sum(1, keepdims=True)
+    w = w / np.maximum(others, 1e-9) * np.minimum(others, 1.0) * own
+    w[np.arange(B), np.arange(B)] = 1.0
+    return w / w.sum(1, keepdims=True), out
+
+
+def key_table():
+    K = np.full((24, 49), 0.0)
+    for minor, table in ((0, MAJOR_KEY), (1, MINOR_KEY)):
+        for t in range(12):
+            row = np.full(49, 0.15)
+            for f, v in table.items():
+                for s, x in enumerate(v):
+                    row[f + (t + s) % 12] = x
+            row[SUS:SUS + 12] = 0.15 * row[MAJ:MAJ + 12] + 0.05
+            row[DIM:DIM + 12] = 0.15
+            row[DIM + (t + (2 if minor else 11)) % 12] = 1.0
+            row[NONE] = 3.0
+            K[12 * minor + t] = np.log(row / row.sum())
+    return K
+
+
+KEYS = key_table()
+
+
+def path(E, enter, cost, weight):
+    """Best way through (beats × classes); a change costs `cost` less what `enter` says for the class gone to. `weight`: a beat's say."""
+    n, k = E.shape
+    best = weight[0] * E[0] + enter
+    back = np.zeros((n, k), int)
+    for i in range(1, n):
+        top = int(best.argmax())
+        go = best[top] - cost[i] + enter
+        stay = best >= go
+        back[i] = np.where(stay, np.arange(k), top)
+        best = np.where(stay, best, go) + weight[i] * E[i]
+    out = [int(best.argmax())]
+    for i in range(n - 1, 0, -1):
+        out.append(int(back[i, out[-1]]))
+    return np.array(out[::-1]), float(best.max())
+
+
+def find_key(E, edges, loud, first=0.35):
+    """How well each of the 24 keys goes with what was heard: every beat's likely chords against the key's usual ones; beginnings and ends count more."""
+    p = np.exp(E - E.max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    long = np.diff(edges) * loud
+    long = long / (long.sum() + 1e-9)
+    mix = (long[:, None] * p).sum(0)
+    said = 1 - mix[NONE]
+    fit = (mix[:48] / max(said, 1e-6)) @ KEYS[:, :48].T
+    # The chord it starts and ends on is often the key's.
+    heard = np.where(p[:, NONE] < 0.5)[0]
+    if len(heard):
+        for part, w in ((heard[:4], 0.5), (heard[-4:], 1.0)):
+            q = p[part].mean(0)
+            for t in range(12):
+                fit[t] += first * w * q[MAJ + t]
+                fit[12 + t] += first * w * q[MIN + t]
+    return fit
+
+
+# ---------------------------------------------------------------- names: what is added to a triad, and the bass
+
+def details(d, voices=('btc_h_n', 'btc_w_n', 'two_h_n', 'two_w_n'), lvc=('lvc_h_0', 'lvc_w_0')):
+    """Frame by frame: the 168 chords of ChordMini, and the ISMIR network's 7ths, 9ths and bass, each the mean of what was heard."""
+    get = lambda names: [d[k].astype(float) for k in names if k in d]
+    a, b = get(voices), get(lvc)
+    return np.mean(a, 0), np.mean(b, 0)
+
+
+def name_one(root, family, q, x, bass, p, marks):
+    """
+    The words for one stretch: (quality, bass). `q`: its 168 log-likelihoods, `x`: its hundred of the ISMIR network, `bass`: its bass
+    notes (adding up to 1) or None. Something is added to the plain name only when both makers' networks go for it.
+    """
+    s = np.exp(q - q.max()).reshape(12, 14)[root]
+    of = dict(zip(QUALS, s))
+    seventh = np.exp(x[86:90] - np.logaddexp.reduce(x[86:90]))   # none, major 7th, minor 7th, dim 7th
+    ninth = np.exp(x[90:94] - np.logaddexp.reduce(x[90:94]))
+    quality = {MAJ: '', MIN: 'm', SUS: 'sus4', DIM: 'dim'}[family]
+    if family == MAJ:
+        whole = of['maj'] + of['7'] + of['maj7'] + of['maj6'] + 1e-12
+        minor7, major7 = np.sqrt(of['7'] / whole * seventh[2]), np.sqrt(of['maj7'] / whole * seventh[1])
+        if minor7 > marks['7'] and minor7 > major7:
+            quality = '7'
+        elif major7 > marks['maj7']:
+            quality = 'maj7'
+        elif ninth[1] > marks['add9'] and seventh[0] > 0.6:
+            quality = 'add9'
+    elif family == MIN:
+        whole = of['min'] + of['min7'] + of['minmaj7'] + of['min6'] + 1e-12
+        if np.sqrt(of['min7'] / whole * seventh[2]) > marks['m7']:
+            quality = 'm7'
+    elif family == SUS:
+        t = x[1:73].reshape(6, 12)[:, root]
+        two = np.sqrt(of['sus2'] / (of['sus2'] + of['sus4'] + 1e-12) * np.exp(t[3] - np.logaddexp(t[2], t[3])))
+        quality = 'sus2' if two > 0.5 else 'sus4'
+    elif family == DIM:
+        whole = of['dim'] + of['dim7'] + of['hdim7'] + 1e-12
+        quality = 'm7b5' if np.sqrt(of['hdim7'] / whole * seventh[2]) > marks['m7b5'] else 'dim7' if np.sqrt(of['dim7'] / whole * seventh[3]) > marks['m7b5'] else 'dim'
+    low = root
+    said = np.exp(x[73:86] - np.logaddexp.reduce(x[73:86]))[1:]
+    if family in (MAJ, MIN):
+        for i in TONES[family][1:]:
+            n = (root + i) % 12
+            stem = bass[n] if bass is not None else said[n]
+            if np.sqrt(said[n] * stem) > marks['slash'] and stem > 1.5 * (bass[root] if bass is not None else said[root]):
+                low = n
+    return quality, low
+
+
+MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.45}
+WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 0.1, 'bass': 0.3}
+PARAMS = {'weights': WEIGHTS, 'cost': 1.5, 'key': 0.25, 'fit': 6.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 1.0, 'marks': MARKS}
+
+
+def listen(d, P=PARAMS):
+    """Beats × classes, joined and made to agree; the key; the path. → a dict other steps read."""
+    seconds = float(d['seconds'])
+    edges = grid(d['beats'], seconds)
+    long = np.diff(edges) / np.median(np.diff(edges))
+    joined = join(d, P['weights'])
+    E = per_beat(joined, edges)
+    C = per_beat(d['chroma_h' if 'chroma_h' in d else 'chroma_w'].astype(float), edges)
+    hop = 512 / 22050
+    r = np.asarray(d['rms'], float)
+    at = np.clip((edges / hop).astype(int), 0, len(r) - 1)
+    loud = np.array([r[a:max(a + 1, b)].mean() for a, b in zip(at[:-1], at[1:])])
+    silent = loud < 0.03 * np.percentile(loud, 90)
+    if P['own'] > 0:
+        S, how = alike(E, C, P['span'], P['sharp'], P['keep'], P['own'])
+        E = S @ E
+    else:
+        S, how = np.eye(len(E)), np.eye(len(E))
+    E[silent] -= 6.0
+    E[silent, NONE] += 6.0
+    fit = find_key(E, edges, loud)
+    best = None
+    for k in np.argsort(-fit)[:4]:
+        enter = P['key'] * (KEYS[k] - KEYS[k].max())
+        p, total = path(E, enter, np.full(len(E), P['cost']), long)
+        total += P['fit'] * len(E) ** 0.5 * fit[k]
+        if best is None or total > best[0]:
+            best = (total, int(k), p)
+    return {'edges': edges, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
