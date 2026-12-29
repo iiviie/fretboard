@@ -4,7 +4,7 @@ Lay out the ruler's folder: which recordings there are, their truth, open and se
     python3 prepare.py guitarset FOLDER          # GuitarSet's comping pieces: audio out of its zip, chords and key from its JAMS
     uv run --python 3.11 --with-requirements ../../scripts/requirements-audio.txt python prepare.py sheets FOLDER   # real songs (sheets: for scoring only)
 
-Real songs: CACHE is where the app keeps its recordings, parts and sheets (default /Users/divyansh/guitar-tabs/.cache).
+Real songs: EAR_CACHE is where the app keeps its recordings, parts and sheets (default: .cache of the main checkout).
 A sheet's chords come from sheets.ts; how far the recording sounds from it, and when each of its chords
 starts, come from the pipeline's own aligner (scripts/probe.py chordscan, scripts/sync.py), run here with
 the sheet: that is truth for scoring, never something a listener may see.
@@ -21,8 +21,9 @@ from split import split
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-CACHE = os.environ.get('EAR_CACHE', '/Users/divyansh/guitar-tabs/.cache')
-SONGS = os.environ.get('EAR_SONGS', '/Users/divyansh/guitar-tabs/data/songs')
+MAIN = REPO.split('/.claude/worktrees/')[0]
+CACHE = os.environ.get('EAR_CACHE', f'{MAIN}/.cache')
+SONGS = os.environ.get('EAR_SONGS', f'{MAIN}/data/songs')
 GUITARSET = os.path.expanduser('~/datasets/guitarset')
 
 
