@@ -228,6 +228,7 @@ def key_table():
 
 
 KEYS = key_table()
+ROOTS = np.logaddexp(KEYS[:, :12], KEYS[:, 12:24])  # ... of a root, whichever its third
 
 
 def moves(line, edges):
@@ -295,11 +296,12 @@ def find_key(E, edges, loud, first=0.35):
 def keys_through(r, change=24.0, least=32):
     """
     The song's keys one after the other: [(from beat, key)], mostly one. Another key has to go better with the chords by more than `change` over the time it
-    holds, at least `least` beats, and must have other notes: from a key to its relative is no change here.
+    holds, at least `least` beats, and must have other notes: from a key to its relative is no change here. The chords' roots alone say half of it: through an
+    amplifier a power chord can sound a major third that no key of the song has.
     """
     p = np.exp(r['E'] - r['E'].max(1, keepdims=True))
     p /= p.sum(1, keepdims=True)
-    L = (p[:, :48] @ KEYS[:, :48].T) * (r['long'] * (r['loud'] > 0.1 * np.median(r['loud'])))[:, None]
+    L = (0.5 * p[:, :24] @ KEYS[:, :24].T + 0.5 * (p[:, :12] + p[:, 12:24]) @ ROOTS.T + p[:, 24:48] @ KEYS[:, 24:48].T) * (r['long'] * (r['loud'] > 0.1 * np.median(r['loud'])))[:, None]
     notes = np.array([(k + 3) % 12 if k >= 12 else k for k in range(24)])
     way, _ = path(L, np.zeros(24), np.full(len(L), change), np.ones(len(L)))
     runs = [[int(a), int(b), int(notes[k])] for a, b, k in stretches(way)]
