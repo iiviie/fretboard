@@ -171,6 +171,8 @@ def tell(w, x, spans, keys, long):
         likely = o[n, 1] / (o[n, 1] + o[n, 2])  # a minor third, if there is one
         if max(heard) >= 0.5 * long[(root == root[n]) & (first == 0)].sum():
             k = 1 + int(np.argmax(heard))
+            if not own[k - 1]:
+                continue
         elif own[0] != own[1]:
             k = 1 + int(own[1])
         elif own[0]:

@@ -15,6 +15,7 @@ sys.path.insert(0, HERE)
 import decide as D  # noqa: E402
 import listen as L  # noqa: E402
 import sureness as S  # noqa: E402
+import thirds as Th  # noqa: E402
 import tidy as T  # noqa: E402
 from pulse import pulse  # noqa: E402
 
@@ -164,6 +165,17 @@ def test_no_third_from_outside_the_key_over_a_power_chord():
     song = [(0, D.MAJ), (5, D.MAJ), (7, D.MAJ), (0, D.MAJ), (9, POWER), (5, D.MAJ), (7, D.MAJ), (0, D.MAJ)] * 4
     o = L.tell(sounded(heard([(r, D.MAJ) for r, _ in song]), song))
     assert {c for c in words(o) if c[0] == 'A'} <= {'A5', 'Am'} and 'C' in words(o)
+
+
+def test_a_guessed_third_is_never_from_outside_the_key():
+    """C in C minor: a major third heard over most of them, as an amplifier makes it. Where little is heard none is told; over F the key's own is."""
+    w = {'join': np.eye(3, 13), 'join0': np.zeros(3)}
+    row = lambda none, minor, major: np.log([none, minor, major] + [1] * 10)
+    x = [row(0.05, 0.05, 0.9)] * 6 + [row(0.5, 0.2, 0.3)] + [row(0.05, 0.9, 0.05)] * 6 + [row(0.5, 0.3, 0.2)]
+    spans = [(k, k + 1, D.MAJ + (5 if k > 6 else 0)) for k in range(14)]
+    _, told, guess = Th.tell(w, np.array(x), spans, [12] * 14, [1.0] * 14)
+    assert told[:6] == [2] * 6 and told[6] == 0 and not guess[6]
+    assert told[7:] == [1] * 7 and guess == [False] * 13 + [True]
 
 
 def test_sevenths_and_slash_basses_by_the_notes():
