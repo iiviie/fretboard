@@ -56,6 +56,22 @@ hears many songs; `--keep FOLDER` keeps what was heard, so that a song can be to
 All of them learnt from people's labels over bought records, and may have heard some of our older songs. Beat This! learnt from GuitarSet too, so
 its beats there are no test of it.
 
+## How good it is
+
+The ruler's open songs (`../score.py`), share of the time with root and major/minor right, forgiving what a sheet leaves out; in brackets where 95
+of 100 draws of the songs fall. Settings were chosen on these songs; choosing them with each song left out in turn gives the same within half a point.
+
+| | all | ChordMini alone | the best plain listener |
+|---|---|---|---|
+| made-up songs (16, 638 chords) | 95 (91–98) | 95 (91–98) | 84 |
+| GuitarSet (20 pieces, 120 recordings, 1476 chords) | 79 (73–84) | 76 (71–82) | 57 |
+| real songs by time (9, 1044 chords) | 86 (80–92) | 86 (80–91) | 76 |
+| real songs by the sheet's order (11, 1287 chords; a wrong song gets 66, the sheet itself 96) | 91 (88–95) | 91 (87–95) | 83 |
+
+The networks may know the older real songs from their training. On the four from 2011 and later it is as far ahead of the plain listener as on the seven older ones.
+
+A song of four minutes takes 43 to 51 s of processor (M1 Pro, no graphics card) and 1.1 to 1.3 GB of memory.
+
 ## What was tried and made no difference
 
 Correcting the tuning (recordings up to a third of a semitone off: one point at most, on made-up songs), librosa's beats against Beat This! on real songs' chords
