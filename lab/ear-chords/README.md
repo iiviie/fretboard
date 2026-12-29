@@ -11,6 +11,7 @@ How right are the chords a program hears in a recording? `score.py` says, for an
 | `baselines.py`, `heard.ts` | plain listeners: librosa's chroma, and what the page already has (`src/lib/fits.ts`) |
 | `chords.py`, `sheets.ts` | chord names; a kept sheet read with the app's parser |
 | `test_score.py` | the score against cases worked out by hand |
+| `exam2/` | the second exam: power chords, riffs, wrong inputs, songs nobody has opened; its marks and its score |
 | `judge/` | the pass marks, the show-or-not rule, wrong inputs, and how the two listeners did on the sealed songs |
 
 A listener gets a recording (and its separated parts) and nothing else. It writes one file a song:
