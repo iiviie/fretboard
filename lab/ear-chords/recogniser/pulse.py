@@ -19,6 +19,52 @@ def steady(b):
     return np.array(out)
 
 
+def one_step(logit, found, off=0.12, few=0.08, half=0.72):
+    """
+    The network may count in beats here and in half beats there. Where its steps fall into two sizes, one size is settled for the whole song, the longer
+    one unless the beats between are heard in most of it, and the best row of beats of that size is drawn through the song. → beats, or None
+    where the steps are even as they are.
+    """
+    step = np.diff(found)
+    near = lambda s: np.abs(step / s - 1) < off
+    s = max(step, key=lambda x: (near(x).sum() * 1.0, x))
+    if (~near(s) * step).sum() < few * step.sum() or not 0.2 < s < 2.0:
+        return None
+    s = float(np.median(step[near(s)]))
+    p = 1 / (1 + np.exp(-logit))
+    span = (found[0], found[-1])
+
+    def row(s):
+        """Dynamic programming: beats where the network hears them, steps close to s."""
+        n = len(p)
+        lag = np.arange(max(1, int(0.8 * 50 * s)), int(1.25 * 50 * s) + 2)
+        cost = 8 * np.log(lag / (50 * s)) ** 2 / 0.05
+        best, back = p.copy(), np.full(n, -1)
+        for t in range(lag[0], n):
+            k = lag[lag <= t]
+            v = best[t - k] - cost[:len(k)]
+            i = int(v.argmax())
+            if v[i] > 0:
+                best[t] += v[i]
+                back[t] = t - k[i]
+        t = max(0, n - int(1.5 * 50 * s)) + int(best[-int(1.5 * 50 * s):].argmax())
+        out = []
+        while t >= 0:
+            out.append(t)
+            t = int(back[t])
+        b = np.array(out[::-1])
+        return b[(b / 50 > span[0] - s / 2) & (b / 50 < span[1] + s / 2)]
+
+    heard = lambda b: float(np.mean([p[max(0, i - 2):i + 3].max() > 0.5 for i in b])) if len(b) else 0.0
+    ways = [x for x in (s / 2, s, 2 * s) if 0.27 <= x <= 1.1]
+    rows = [(x, row(x)) for x in ways]
+    # The shortest step whose beats are heard nearly all the time; a longer one's always are.
+    for x, b in rows:
+        if heard(b) >= (half if x != ways[-1] else 0):
+            return b / 50
+    return None
+
+
 def bars(q, sizes=(4, 3, 6), slip=5.0):
     """
     Which beats begin a bar. `q`: for each beat how likely it does (a logit). For each size of bar, the best way to count through the song, where
@@ -58,7 +104,8 @@ def pulse(logits, seconds):
     found = peaks(logits[:, 0])
     if len(found) < 8:
         return None
-    b = steady(found)
+    b = one_step(logits[:, 0], found)
+    b = steady(found) if b is None or len(b) < 8 else b
     span = min(8, len(b) - 1)
     step = float(np.median((b[span:] - b[:-span]) / span))
     pad = np.pad(logits[:, 1], 3, mode='edge')

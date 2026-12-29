@@ -43,14 +43,17 @@ def hear(audio, parts, ears):
     """Everything the networks and the ears say of a song: what decide.listen reads."""
     y = H.load(audio)
     fit = lambda x: np.pad(x, (0, max(0, len(y) - len(x))))[:len(y)]
-    d = {'seconds': len(y) / H.SR}
-    sounds = {'w': y}
+    d = {'seconds': len(y) / H.SR, 'rms': H.librosa.feature.rms(y=y, hop_length=512)[0], 'beat': H.beat_logits(ears.net['beats_small0'], y)}
+    sounds = {'w': lambda: y}
     if parts.get('harmonic'):
-        sounds['h'] = fit(H.load(parts['harmonic']))
+        sounds['h'] = lambda: fit(H.load(parts['harmonic']))
     elif parts.get('bass') and parts.get('other'):
-        sounds['h'] = sum(fit(H.load(parts[p])) for p in ('bass', 'guitar', 'piano', 'other') if parts.get(p))
-    tune = d['tune'] = H.tuning_of(sounds.get('h', y))
-    for k, x in sounds.items():
+        sounds['h'] = lambda: sum(fit(H.load(parts[p])) for p in ('bass', 'guitar', 'piano', 'other') if parts.get(p))
+    tune = None
+    for k in reversed(sounds):  # the one without voice and drums first: the tuning comes from it
+        x = sounds[k]()
+        if tune is None:
+            tune = d['tune'] = H.tuning_of(x)
         spec = ears.spectrum(x, tune)
         for m in ('btc', 'two'):
             d[f'{m}_{k}_n'] = ears.mini(spec, m, NEAR)
@@ -58,12 +61,15 @@ def hear(audio, parts, ears):
         if 'lvc' in ears.net:
             d[f'lvc_{k}_0'] = ears.lvc(wide)
         d[f'chroma_{k}'] = H.chroma_of(wide)
+        if 'wide' not in d:
+            d['wide'] = H.folded(wide)
         if k == 'w':
             d['bass_w'], _ = H.bass_of(y, tune)
+        del x, spec, wide
     if parts.get('bass'):
-        d['bass'], d['bassloud'] = H.bass_of(fit(H.load(parts['bass'])), tune)
-    d['rms'] = H.librosa.feature.rms(y=y, hop_length=512)[0]
-    d['beat'] = H.beat_logits(ears.net['beats_small0'], y)
+        x = fit(H.load(parts['bass']))
+        d['bass'], d['bassloud'] = H.bass_of(x, tune)
+        d['line'] = H.bassline(x, tune)
     if pulse(d['beat'], d['seconds']) is None:
         d['beats'] = H.librosa.beat.beat_track(y=y, sr=H.SR, hop_length=512, units='time', tightness=120)[1]
     return {k: v.astype(np.float16) if isinstance(v, np.ndarray) and v.ndim == 2 else v for k, v in d.items()}  # so that what is kept says the same as what was heard
@@ -113,12 +119,7 @@ def tell(d, P=D.PARAMS):
         parts = T.sections(D.filled(r['path'], r['long'], edge))
         out['sections'] = [{**s, 't': round(float(beats[edge[s['from']]]), 3), 'end': round(float(beats[edge[s['to']]]), 3)} for s in parts]
         out['kinds'] = T.shown(parts, said)
-    # The capo is chosen for the chords the song is made of; one that is heard for a moment has no say in it.
-    time_of = {}
-    for o in w:
-        if o['chord']:
-            time_of[o['chord']] = time_of.get(o['chord'], 0) + o['end'] - o['t']
-    c = T.capo([k for k, t in time_of.items() if t >= 0.02 * sum(time_of.values())])
+    c = T.capo([o['chord'] for o in w])
     if c:
         out['capo'] = {'fret': c['capo'], 'easy': c['easy'], 'shapes': {T.spell(k, names): v for k, v in c['shapes'].items()}}
     return out
@@ -139,13 +140,15 @@ def main():
     p.add_argument('--parts')
     p.add_argument('--list', help='many songs: {"name": {"audio": …, "parts": {"bass": …}}}; OUT is then a folder, and what is in it already is left')
     p.add_argument('--models', default=os.environ.get('EAR_MODELS'))
-    p.add_argument('--without', default='', help='recognisers to leave out: "lvc" listens with ChordMini alone')
+    p.add_argument('--with', dest='more', default='', help='"lvc": the five networks of ISMIR 2019 too (the licence of their weights is an open question)')
+    p.add_argument('--without', default='', help='recognisers to leave out (kept for old calls: lvc is left out anyway)')
     p.add_argument('--keep', help='a folder for what was heard (2 MB a minute): a song found there is not heard again, only told again')
     p.add_argument('--threads', type=int, default=2)
     a = p.parse_args()
     if not a.models or not (a.song or a.audio or a.list):
         p.error('a song and --models are needed')
-    ears = H.Ears(a.models, a.threads, a.without.split(','))
+    without = [x for x in a.without.split(',') if x] + ['lvc'] * ('lvc' not in a.more.split(','))
+    ears = H.Ears(a.models, a.threads, without)
     if a.list:
         jobs = [(s['audio'], s['parts'], f'{a.out}/{n}.json') for n, s in json.load(open(a.list)).items()]
     else:
@@ -159,7 +162,7 @@ def main():
         t0 = time.process_time()
         kept = a.keep and f'{a.keep}/{os.path.basename(out)[:-5]}.npz'
         if kept and os.path.exists(kept):
-            d = {k: v for k, v in np.load(kept).items() if not any(k.startswith(x) for x in a.without.split(',') if x)}
+            d = {k: v for k, v in np.load(kept).items() if not any(k.startswith(x) for x in without)}
         else:
             d = hear(audio, parts, ears)
             if kept:

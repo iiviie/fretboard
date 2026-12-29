@@ -31,9 +31,14 @@ def load(path):
 
 def tuning_of(y):
     """How far the recording is from A = 440, in semitones, −0.5 to 0.5."""
-    pitches, mags = librosa.piptrack(y=y, sr=SR, n_fft=4096, hop_length=2048, fmin=80, fmax=1600)
-    keep = mags > np.median(mags[mags > 0]) if (mags > 0).any() else mags > 0
-    p, m = pitches[keep], mags[keep]
+    S = np.abs(librosa.stft(y, n_fft=4096, hop_length=2048))
+    p, m = [], []
+    for i in range(0, S.shape[1], 200):  # a piece at a time: the whole at once takes ten times the room
+        a, b = librosa.piptrack(S=S[:, i:i + 200], sr=SR, n_fft=4096, hop_length=2048, fmin=80, fmax=1600)
+        p.append(a[b > 0]), m.append(b[b > 0])
+    p, m = np.concatenate(p), np.concatenate(m)
+    keep = m > np.median(m) if len(m) else m > 0
+    p, m = p[keep], m[keep]
     if not len(p):
         return 0.0
     # The mean angle, not a histogram's peak: it moves smoothly.
@@ -47,6 +52,7 @@ class Ears:
         import onnxruntime as ort
         o = ort.SessionOptions()
         o.intra_op_num_threads, o.inter_op_num_threads = threads, 1
+        o.enable_cpu_mem_arena = o.enable_mem_pattern = False  # slower by nothing that shows, lighter by a third
         self.net = {n: ort.InferenceSession(f'{folder}/{n}.onnx', o, providers=['CPUExecutionProvider']) for n in ('btc', 'two', 'lvc', 'beats_small0') if n not in without and (n != 'lvc' or os.path.exists(f'{folder}/lvc.onnx'))}
 
     def spectrum(self, y, tune, low=3):
@@ -62,7 +68,7 @@ class Ears:
         for s in shifts:
             x = spec[:, 2 * (low - s):][:, :144]  # everything sounds s semitones higher
             w = np.stack([np.pad(x[a:a + 108], ((0, 108 - len(x[a:a + 108])), (0, 0)), constant_values=np.log(1e-6)) for a in starts])
-            y = np.concatenate([self.net[name].run(None, {'x': w[i:i + 16]})[0] for i in range(0, len(w), 16)])
+            y = np.concatenate([self.net[name].run(None, {'x': w[i:i + 4]})[0] for i in range(0, len(w), 4)])
             y = y - np.logaddexp.reduce(y, axis=2, keepdims=True)
             got, times = np.zeros((T, 170), np.float32), np.zeros((T, 1), np.float32)
             # A window knows its middle best.
@@ -124,6 +130,51 @@ def bass_of(y, tune):
     for i in range(36):
         note[:, (i + 7) % 12] = np.maximum(note[:, (i + 7) % 12], s[:, i])
     return note.astype(np.float32), c.sum(1).astype(np.float32)
+
+
+def folded(wide, by=2):
+    """The 36-bin spectrum at half HOP (46 ms): what the notes' loudness is read from (notes.py)."""
+    m = (len(wide) + by - 1) // by
+    pad = np.pad(wide, ((0, by), (0, 0)), mode='edge')
+    return np.stack([pad[i:i + by * m:by][:m] for i in range(by)]).mean(0)
+
+
+def bassline(y, tune, low=26, high=62, stay=1.2):
+    """
+    (frames of 46 ms, 2): the note the bass part plays at each moment (its MIDI number, 0 where it rests) and how plainly it is heard, 0 to 1.
+    Every pitch's own overtones are added up in a short look (0.19 s, a constant-Q look at a low E is five times as long), then one path through them.
+    """
+    x = librosa.resample(y, orig_sr=SR, target_sr=SR // 4)
+    n = len(y) // (HOP // 2) + 1
+    s = np.abs(librosa.stft(x, n_fft=8192, win_length=1024, hop_length=HOP // 8, center=True)).T[:n]
+    loud = np.sqrt((s ** 2).sum(1))
+    s = np.sqrt(s / (np.percentile(loud, 95) + 1e-9))
+    notes = np.arange(low, high + 1)
+    fine = np.array([-0.2, 0.0, 0.2])
+    f0 = 440 * 2 ** ((notes[:, None] + fine + tune - 69) / 12)
+    at = lambda k: np.clip(np.round(f0 * k * 8192 / (SR // 4)).astype(int), 0, s.shape[1] - 1)
+    own = sum(w * s[:, at(k)] for k, w in ((1, 1.0), (2, 0.9), (3, 0.8), (4, 0.6), (5, 0.5), (6, 0.4)))
+    under = sum(w * s[:, at(k)] for k, w in ((1.5, 0.5), (2.5, 0.5), (0.5, 0.3)))  # what sounds between its overtones is another note's
+    e = (own - under).max(2)
+    total = s[:, :int(1200 * 8192 / (SR // 4))].max(1, keepdims=True) * 4.2 + 1e-6
+    e = np.maximum(e, 0) / total
+    rest = loud < 0.06 * np.percentile(loud, 95)
+    E = np.concatenate([np.full((len(e), 1), 0.35), e], 1)
+    E[rest] = 0
+    E[rest, 0] = 1.0
+    E = 6 * E
+    best, back = E[0].copy(), np.zeros(E.shape, int)
+    for i in range(1, len(E)):
+        top = int(best.argmax())
+        back[i] = np.where(best >= best[top] - stay, np.arange(E.shape[1]), top)
+        best = np.maximum(best, best[top] - stay) + E[i]
+    k = int(best.argmax())
+    way = np.zeros(len(E), int)
+    for i in range(len(E) - 1, -1, -1):
+        way[i] = k
+        k = back[i, k] if i else k
+    note = np.where(way > 0, low + way - 1, 0)
+    return np.stack([note, np.clip(e[np.arange(len(e)), np.maximum(way - 1, 0)] * (way > 0), 0, 1)], 1).astype(np.float32)
 
 
 def logmel(y):

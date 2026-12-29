@@ -46,13 +46,19 @@ def spell(chord, names):
     return names[root] + q + ('' if bass == root else '/' + names[bass])
 
 
+WORTH = 0.25  # a capo is offered only where a quarter more of the chords become open shapes (src/components/SongPage.tsx)
+
+
 def capo(chords):
     """
-    The app's capoSuggestions (src/lib/music.ts): of capo 0 to 7, the one that leaves most of the song's different chords in open
-    shapes, the lowest of equals. `chords`: (root, quality, bass) as they sound.
+    The app's own choice: capoSuggestions (src/lib/music.ts) ranks the frets 0 to 7 by the share of the song's different chords that become open
+    shapes, the lowest of equals first; its page offers the first only when that is a quarter more than without a capo. `chords`: (root, quality,
+    bass) as they sound, every one that is told. fret 0: none is offered.
     """
     seen = list(dict.fromkeys(c for c in chords if c is not None))
-    best = None
+    if not seen:
+        return None
+    ways = []
     for at in range(8):
         shapes = []
         for root, q, bass in seen:
@@ -61,12 +67,11 @@ def capo(chords):
                 if s.startswith(a):
                     s = b + s[2:]
             shapes.append(s)
-        easy = sum(s in OPEN_FRIENDLY for s in shapes) / max(1, len(shapes))
-        if best is None or easy > best['easy'] + 1e-12:
-            best = {'capo': at, 'easy': round(easy, 3), 'shapes': shapes}
-    if best:
-        best['shapes'] = dict(zip([None if c is None else c for c in seen], best['shapes']))
-    return best
+        ways.append((sum(s in OPEN_FRIENDLY for s in shapes) / len(shapes), -at, shapes))
+    best = max(ways, key=lambda w: w[:2])
+    if best[0] - ways[0][0] < WORTH:
+        best = ways[0]
+    return {'capo': -best[1], 'easy': round(best[0], 3), 'shapes': dict(zip(seen, best[2]))}
 
 
 # ---------------------------------------------------------------- sections
