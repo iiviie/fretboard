@@ -1,4 +1,5 @@
 /** Parse ASCII guitar tablature into timed note events. */
+import { noteToPc, openStrings, parseTuning, pcName } from './music';
 
 export interface TabNote {
   string: number; // 0 = lowest string
@@ -111,3 +112,29 @@ export function splitSystems(tab: ParsedTab, maxCols: number): { from: number; t
   }
   return out;
 }
+
+/** The names a block gives its strings, low string first; null when some have none, or two side by side share one (a slip: "B|" for the top string too). */
+export function stringNames(labels: string[]): string[] | null {
+  const names = labels.map((l) => l.slice(0, 1).toUpperCase() + l.slice(1));
+  return names.every((l, i) => l && l !== names[i - 1]) ? names : null;
+}
+
+/** What stands before each line of a block, low string first. */
+export const blockLabels = (lines: string[]): string[] => lines.map((l) => /^\s*([A-Ga-g][#b]?)?/.exec(l)![1] ?? '').reverse();
+
+/**
+ * The open strings of one block. The tuning its sheet names, when the block has as many strings (its lines
+ * often keep the usual names); else what its own names say (a bass's four, a ukulele's, a seventh string
+ * under a guitar's six); without names, the sheet's top strings, or more of them below.
+ */
+export function blockTuning(labels: string[], tuning: number[]): number[] {
+  if (labels.length === tuning.length && tuning.join() !== parseTuning(undefined).join()) return tuning;
+  const names = stringNames(labels);
+  if (names) return openStrings(names.map((l) => noteToPc(l)!));
+  const out = tuning.slice(-labels.length);
+  while (out.length < labels.length) out.unshift(out[0] - 5);
+  return out;
+}
+
+/** What each string of a block is called: its own name, or its open note's where the text gives none or got it wrong. */
+export const shownNames = (labels: string[], strings: number[]): string[] => labels.map((l, i) => (l && !(i > 0 && l.toLowerCase() === labels[i - 1].toLowerCase()) ? l : pcName(strings[i])));

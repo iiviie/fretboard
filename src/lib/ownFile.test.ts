@@ -3,6 +3,7 @@ import { note, musicXml, PAPER_BOATS, PAPER_TAB, TIN_BOATS, tuningXml, zip } fro
 import { scoreFromMusicXml } from './musicxml';
 import { decodeText, kindOf, MAX_FILE, openOwn, readOwn } from './ownFile';
 import { chordSequence } from './sheet';
+import { blockTuning, parseTab } from './tabs';
 import type { Song } from './song';
 import type { Score } from './flat';
 import { kid, parseXml } from './xml';
@@ -202,5 +203,53 @@ describe('XML', () => {
   });
   it('refuses what isn’t well-formed', () => {
     for (const bad of ['', 'text', '<a>', '<a></b>', '<a/><b/>', '<a b=1/>', '<a>&lt;</a']) expect(() => parseXml(bad), bad).toThrow('not XML');
+  });
+});
+
+describe('a text tab’s strings', () => {
+  /** A block whose lines are called this, top line first. */
+  const block = (names: string) => names.split(' ').map((n) => `${n}|--0--2--0--|`).join('\n');
+  /** What its open strings sound, low string first: as TabView plays them. */
+  const strings = async (text: string) => {
+    const s = await sheet(text);
+    const lines = s.sections.flatMap((x) => x.lines).find((l) => l.kind === 'tab');
+    return lines?.kind === 'tab' ? blockTuning(parseTab(lines.lines).labels, s.tuning) : null;
+  };
+
+  it('are the ones its lines name: a bass’s, a ukulele’s, a seventh', async () => {
+    expect(await strings(block('G D A E'))).toEqual([28, 33, 38, 43]);
+    expect(await strings(block('A E C G'))).toEqual([67, 60, 64, 69]);
+    expect(await strings(block('G D A E B'))).toEqual([23, 28, 33, 38, 43]);
+    expect(await strings(block('e B G D A E B'))).toEqual([35, 40, 45, 50, 55, 59, 64]);
+    expect(await strings(block('e B G D A E B F#'))).toEqual([30, 35, 40, 45, 50, 55, 59, 64]);
+    expect(await strings(block('e B G D A E'))).toEqual([40, 45, 50, 55, 59, 64]);
+    // One string down, said by its line alone; some of a guitar's strings; a slip in a name.
+    expect(await strings(block('e B G D A D'))).toEqual([38, 45, 50, 55, 59, 64]);
+    expect(await strings(block('e B G D'))).toEqual([50, 55, 59, 64]);
+    expect(await strings(block('B B G D A E'))).toEqual([40, 45, 50, 55, 59, 64]);
+  });
+
+  it('or the ones its first lines say, whatever its lines are called', async () => {
+    expect(await strings(`Tuning: B E A D G B E\n\n${block('e B G D A E B')}`)).toEqual([35, 40, 45, 50, 55, 59, 64]);
+    expect(await strings(`Tuning: D A D G B E\n\n${block('e B G D A E')}`)).toEqual([38, 45, 50, 55, 59, 64]);
+    expect(await strings(`Tuning: Eb Ab Db Gb\n\n${block('G D A E')}`)).toEqual([27, 32, 37, 42]);
+  });
+
+  it('without names, are a guitar’s from the top, and more below them', async () => {
+    const bare = (n: number) => Array(n).fill('|--0--2--0--|').join('\n');
+    expect(await strings(bare(6))).toEqual([40, 45, 50, 55, 59, 64]);
+    expect(await strings(bare(7))).toEqual([35, 40, 45, 50, 55, 59, 64]);
+  });
+
+  it('are said on the page, and make it a bass’s or a ukulele’s', async () => {
+    expect(await sheet(block('G D A E'))).toMatchObject({ instrument: 'bass', tuningName: 'E A D G' });
+    expect(await sheet(block('A E C G'))).toMatchObject({ instrument: 'ukulele', tuningName: 'G C E A' });
+    expect(await sheet(block('e B G D A E'))).toMatchObject({ instrument: 'guitar', tuningName: 'E A D G B E' });
+  });
+
+  it('in a chord sheet, are the riff’s own: its chords stay a guitar’s', async () => {
+    const text = `[Verse]\nEm       C\nPaper boats\n\n[Riff]\n${block('G D A E')}\n`;
+    expect(await strings(text)).toEqual([28, 33, 38, 43]);
+    expect(await sheet(text)).toMatchObject({ instrument: 'guitar', tuning: [40, 45, 50, 55, 59, 64] });
   });
 });

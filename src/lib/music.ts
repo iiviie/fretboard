@@ -307,22 +307,33 @@ export function parseTuning(value: string | undefined, instrument: Instrument = 
   if (instrument !== 'guitar' && pcs.length === 6) return STANDARD;
   // A ukulele's strings all sit within the octave from middle C (G C E A: G4 C4 E4 A4, re-entrant).
   if (instrument === 'ukulele') return pcs.map((pc) => 60 + pc!);
-  if (pcs.length !== 6) {
-    // Bass (4, 5) or other: the lowest string nearest E1, the rest stacked upward.
-    let midi = 28;
-    return pcs.map((pc, i) => {
-      if (i === 0) midi = 28 + ((mod12(pc! - 4) + 6) % 12) - 6;
-      else while (mod12(midi) !== pc) midi++;
-      return midi;
-    });
-  }
-  // Match each string to the nearest pitch around standard tuning.
+  return instrument === 'bass' ? bassStrings(pcs as number[]) : openStrings(pcs as number[]);
+}
+
+const GUITAR = [40, 45, 50, 55, 59, 64];
+/** The pitch of this name nearest to `target`. */
+const nearest = (target: number, pc: number) => target + ((mod12(pc - target) + 6) % 12) - 6;
+/** A bass's: the lowest string nearest E1, the rest stacked upward. */
+function bassStrings(pcs: number[]): number[] {
+  let midi = nearest(28, pcs[0]);
   return pcs.map((pc, i) => {
-    const target = STANDARD[i];
-    let best = target;
-    for (let d = -6; d <= 5; d++) if (mod12(target + d) === pc) best = target + d;
-    return best;
+    if (i) while (mod12(midi) !== pc) midi++;
+    return midi;
   });
+}
+
+/**
+ * Open strings (MIDI, low string first) from their names alone. Six are a guitar's, each nearest its standard
+ * pitch; more than six go on down from there, a fourth each. Fewer are a guitar's own when they are some of
+ * its strings side by side ("D G B E"), but for the four a bass has; else a ukulele's, a banjo's, or a bass's.
+ */
+export function openStrings(pcs: number[]): number[] {
+  const n = pcs.length;
+  const is = (strings: number[]) => strings.length === n && strings.every((m, i) => mod12(m) === pcs[i]);
+  for (const known of [[67, 60, 64, 69], [67, 50, 55, 59, 62]]) if (is(known)) return known;
+  if (n >= 6) return pcs.slice(0, -6).reduceRight((strings, pc) => [nearest(strings[0] - 5, pc), ...strings], pcs.slice(-6).map((pc, i) => nearest(GUITAR[i], pc)));
+  for (let from = 6 - n; from >= (n === 4 ? 1 : 0); from--) if (is(GUITAR.slice(from, from + n))) return GUITAR.slice(from, from + n);
+  return n < 4 ? pcs.map((pc, i) => nearest(GUITAR[i], pc)) : bassStrings(pcs);
 }
 
 export function midiToFreq(m: number): number {

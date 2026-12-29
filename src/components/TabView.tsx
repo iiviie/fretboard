@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { audio, hushStrings, pluck } from '../lib/audio';
 import { leaveFloor, takeFloor } from '../lib/floor';
 import { TabPlayer } from '../lib/practice';
-import { parseTab, splitSystems } from '../lib/tabs';
-import { pcName } from '../lib/music';
+import { blockTuning, parseTab, shownNames, splitSystems } from '../lib/tabs';
 
 interface Props {
   lines: string[];
@@ -38,11 +37,9 @@ export default function TabView({ lines, tuning, bpm, playing, onToggle, onEnd }
     return () => ro.disconnect();
   }, []);
 
-  // A label the text got wrong ("B|" written for the top string too: two neighbours never share a
-  // name) is the sheet tuning's.
-  const labels = tab.labels.map((l, i) => (l && !(i > 0 && l.toLowerCase() === tab.labels[i - 1]?.toLowerCase()) ? l : pcName(tuning[i] ?? 40)));
   const strings = tab.rows.length;
-  const tunings = strings === tuning.length ? tuning : tuning.slice(-strings);
+  const tunings = blockTuning(tab.labels, tuning);
+  const labels = shownNames(tab.labels, tunings);
 
   useEffect(() => {
     if (!playing) {

@@ -1,6 +1,7 @@
 import { chordPro } from './chordPro';
 import { detectKey, instrumentOf, parseTuning, sheetKey, type Instrument, type Key } from './music';
 import { parseSheet, uniqueChords, type Section } from './sheet';
+import { blockLabels, stringNames } from './tabs';
 import { sheetFacts } from './sheetHeader';
 import { shapeFromUG, type Shape } from './voicings';
 
@@ -154,14 +155,25 @@ export const sheetView = (sections: Section[]): 'chords' | 'tab' | null => {
   return sections.some((s) => s.lines.some((l) => l.kind === 'tab')) ? 'tab' : null;
 };
 
+/** The strings a text tab's own lines name, low string first: a bass's, a ukulele's, a guitar's with one tuned down. '' where they name none, or not the same ones all through. */
+function namedStrings(sections: Section[]): string {
+  const said = new Set(sections.flatMap((s) => s.lines.flatMap((l) => (l.kind === 'tab' ? [stringNames(blockLabels(l.lines))?.join(' ') ?? ''] : []))));
+  return said.size === 1 ? [...said][0] : '';
+}
+/** What these strings are on: chord shapes follow it. */
+const strungAs = (tuning: number[]): Instrument => (tuning.join() === '67,60,64,69' ? 'ukulele' : tuning.length < 6 && tuning[0] < 40 ? 'bass' : 'guitar');
+
 /**
  * A chord sheet or text tab somebody pasted or dropped (src/lib/ownTabs.ts): chords over the words,
  * "[G]" inside them, or ASCII tab. What its first lines say (capo, tuning, key, tempo) is taken from
  * them, and they are left out of the words.
  */
 export function songFromText(o: { id: string; title: string; artist: string; text: string }): Song {
-  const { title, artist, capo, tuning: tuningName, key: said, tempo, body } = sheetFacts(o.text);
+  const { title, artist, capo, tuning: tuningSaid, key: said, tempo, body } = sheetFacts(o.text);
   const sections = parseSheet(inlineChords(body) ? chordPro(body) : body);
+  // (In a chord sheet, a riff's lines say how the riff is strung, not what the chords are played on: TabView.)
+  const tuningName = tuningSaid || (sheetView(sections) === 'tab' && namedStrings(sections)) || STANDARD_NAME.guitar;
+  const tuning = parseTuning(tuningName);
   const { key, fromSource } = sheetKey(said, capo, detectKey(uniqueChordsInOrder(sections)));
   return {
     id: `own-${o.id}`,
@@ -171,9 +183,9 @@ export function songFromText(o: { id: string; title: string; artist: string; tex
     key,
     keyFromSource: fromSource,
     capo,
-    instrument: 'guitar',
-    tuningName: tuningName || STANDARD_NAME.guitar,
-    tuning: parseTuning(tuningName || undefined),
+    instrument: strungAs(tuning),
+    tuningName,
+    tuning,
     bpm: tempo ?? 90,
     bpmGuess: tempo === null,
     beatsPerBar: 4,
