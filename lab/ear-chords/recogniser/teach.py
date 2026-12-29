@@ -49,7 +49,8 @@ def heard(song):
     d = {}
     for f in song['heard']:
         d.update({k: v for k, v in np.load(f).items() if not k.startswith('lvc') and (k != 'tune' or 'tune' not in d)})
-    d['pulse'] = pulse(d['beat'].astype(float), float(d['seconds']))
+    if 'beat' in d:
+        d['pulse'] = pulse(d['beat'].astype(float), float(d['seconds']))
     return d
 
 
@@ -125,6 +126,7 @@ def main():
         for a, b, c in windows(s, ears[n], r):
             x.append(a), y.append(b), w.append(c), sets.append(s['set']), groups.append(s['group'])
     x, y, w, sets = np.array(x, np.float32), np.array(y), np.array(w), np.array(sets)
+    songs = {n: s for n, s in songs.items() if 'beat' in ears[n]}  # of the others only the notes' loudness was kept: they teach this step alone
     whole = small(x, y, w, sets)
     part = [small(*(v[without(k, groups)] for v in (x, y, w, sets))) for k in ks]
     say('looks', len(y), np.bincount(y))

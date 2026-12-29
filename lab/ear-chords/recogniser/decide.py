@@ -105,7 +105,7 @@ def fitted(x, n):
 
 
 def classes_of_ear(x):
-    """Way a's small ear: [frames, 60], major, minor, dim, aug, sus on each root."""
+    """What second.py hears: [frames, 60], major, minor, dim, aug, sus on each root."""
     out = np.full((len(x), 49), -20.0)
     x = x.reshape(len(x), 5, 12)
     out[:, MAJ:MAJ + 12] = np.logaddexp(x[:, 0], x[:, 3])
@@ -131,10 +131,6 @@ def join(d, w):
             e = classes_of_line(d['line'], frames)
         elif kind == 'bass':
             e = classes_of_bass(d['bass'].astype(float), d['bassloud']) if 'bass' in d else 0.5 * classes_of_bass(d['bass_w'].astype(float))
-        elif kind == 'ear':
-            if 'ear_c' not in d:
-                continue
-            e = classes_of_ear(d['ear_c'].astype(float))
         elif key is None or key not in d:
             continue
         elif kind == 'lvc':
@@ -560,10 +556,10 @@ def stretches(p):
 
 def words(d, r, P=PARAMS):
     """
-    (Whether a chord has a third, and which, is thirds.py's to say: the class of a stretch may be another than the path's, or 5 for a power chord.)
-
-    Each stretch with its full name: [{'t', 'end', 'from', 'to' (beats), 'class', 'chord': (root, quality, bass) or None, 'sure'}]. What is added to
-    a triad is judged on everything the song plays in the same place (r['S']), so the same bar has the same name each time it comes round.
+    Each stretch with its full name: [{'t', 'end', 'from', 'to' (beats), 'class', 'chord': (root, quality, bass) or None, 'raw' (how clearly the recognisers
+    say it), 'third' (how likely none, a minor, a major one), 'guess' (whether its third is only guessed)}]. Which third a chord has, if any, its 7th
+    and its bass are thirds.py's to say; without the notes' loudness (a song kept by an older listener) `name_one` goes by the recognisers. All is
+    judged on everything the song plays in the same place too (r['S']), so the same bar has the same name each time it comes round.
     """
     q, x = details(d)
     e = r['grid']
