@@ -147,9 +147,13 @@ def join(d, w):
     return total / max(sum_, 1e-9)
 
 
-def grid(beats, seconds, first=(), size=None):
+BETWEEN = -0.75  # the place of what lies between two beats
+
+
+def grid(beats, seconds, first=(), size=None, parts=1):
     """
     The beats, on to both ends of the recording, as edges; and for each beat its place in the bar: 1 the first, 0.5 the middle of four, 0 another.
+    `parts` 2: every beat cut in two.
     """
     b = np.asarray(beats, float)
     if len(b) < 4:
@@ -163,6 +167,10 @@ def grid(beats, seconds, first=(), size=None):
         place[len(front) + f] = 1.0
         if size == 4 and len(front) + f + 2 < len(e):
             place[len(front) + f + 2] = max(0.5, place[len(front) + f + 2])
+    if parts == 2:
+        e = np.append(np.stack([e[:-1], (e[:-1] + e[1:]) / 2], 1).ravel(), e[-1])
+        place = np.append(np.stack([place[:-1], np.full(len(place) - 1, BETWEEN)], 1).ravel(), place[-1])
+        step /= 2
     keep = (e > 0.4 * step) & (e < seconds - 0.4 * step)
     return np.concatenate([[0.0], e[keep], [seconds]]), np.concatenate([[1.0], place[keep]])
 
@@ -287,6 +295,43 @@ def find_key(E, edges, loud, first=0.35):
     return fit
 
 
+def keys_through(r, change=24.0, least=32):
+    """
+    The song's keys one after the other: [(from beat, key)], mostly one. Another key has to go better with the chords by more than `change` over the time it
+    holds, at least `least` beats, and must have other notes: from a key to its relative is no change here.
+    """
+    p = np.exp(r['E'] - r['E'].max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    L = (p[:, :48] @ KEYS[:, :48].T) * (r['long'] * (r['loud'] > 0.1 * np.median(r['loud'])))[:, None]
+    notes = np.array([(k + 3) % 12 if k >= 12 else k for k in range(24)])
+    way, _ = path(L, np.zeros(24), np.full(len(L), change), np.ones(len(L)))
+    runs = [[int(a), int(b), int(notes[k])] for a, b, k in stretches(way)]
+    joined = []
+    for a, b, k in runs:
+        if joined and joined[-1][2] == k:
+            joined[-1][1] = b
+        else:
+            joined.append([a, b, k])
+    # A short one goes to the longer of its neighbours.
+    while len(joined) > 1:
+        i = min(range(len(joined)), key=lambda x: joined[x][1] - joined[x][0])
+        if (joined[i][1] - joined[i][0]) * np.median(r['long']) >= least:
+            break
+        near = [j for j in (i - 1, i + 1) if 0 <= j < len(joined)]
+        j = max(near, key=lambda x: joined[x][1] - joined[x][0])
+        joined[j][:2] = [min(joined[i][0], joined[j][0]), max(joined[i][1], joined[j][1])]
+        del joined[i]
+        for x in range(len(joined) - 1, 0, -1):
+            if joined[x][2] == joined[x - 1][2]:
+                joined[x - 1][1] = joined[x][1]
+                del joined[x]
+    out = []
+    for a, b, k in joined:
+        of = np.where(notes == k)[0]
+        out.append((a, b, int(of[np.argmax(L[a:b, of].sum(0))])))
+    return out
+
+
 # ---------------------------------------------------------------- names: what is added to a triad, and the bass
 
 def details(d, voices=('btc_h_n', 'btc_w_n', 'two_h_n', 'two_w_n'), lvc=('lvc_h_0', 'lvc_w_0')):
@@ -344,7 +389,7 @@ def name_one(root, family, q, x, bass, marks):
 SURE = (0.22, 0.85)
 MARKS = {'7': 0.5, 'maj7': 0.5, 'm7': 0.5, 'add9': 0.7, 'm7b5': 0.6, 'slash': 0.3, 'slash alone': 0.5}
 WEIGHTS = {'btc_h_n': 1.0, 'btc_w_n': 1.0, 'two_h_n': 1.0, 'two_w_n': 1.0, 'lvc_h_0': 2.0, 'lvc_w_0': 2.0, 'chroma_h': 1.0, 'bass': 1.0}
-PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.8, 'agree': 2.0, 'follow': 0.0, 'thirds': 1, 'marks': MARKS}
+PARAMS = {'weights': WEIGHTS, 'none': 2.0, 'cost': 1.5, 'bar': 0.4, 'trust': 0.5, 'share': 0.6, 'key': 1.5, 'lean': 0.2, 'fit': 3.0, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'own': 2.0, 'push': 0.8, 'agree': 2.0, 'follow': 0.0, 'thirds': 2, 'slow': 9.0, 'marks': MARKS}
 
 
 def gains(joined, edges, p):
@@ -391,16 +436,22 @@ def listen(d, P=PARAMS):
     pulse = d.get('pulse')
     beats, first, size = (pulse['beats'], pulse['first'] if pulse['sure'] >= P['trust'] else (), pulse['size']) if pulse else (np.asarray(d['beats'], float), (), None)
     joined = join(d, P['weights'])
-    r = once(d, P, joined, beats, first, size, seconds)
-    side = off_beat(joined, r['edges'], r['path'], P['share']) if P['share'] <= 1 and len(beats) > 8 else 0
+    parts = 2 if len(beats) > 8 and np.median(np.diff(beats)) > P['slow'] else 1  # where the beat is slow a chord may last half of one
+    r = once(d, P, joined, beats, first, size, seconds, parts)
+    side = off_beat(joined, r['edges'], r['path'], P['share']) if P['share'] <= 1 and len(beats) > 8 and parts == 1 else 0
     if side:
         step = np.diff(beats)
         beats = beats + side * np.append(step, step[-1]) / 2
-        r = once(d, P, joined, beats, first, size, seconds)
-    r['side'] = side
+        r = once(d, P, joined, beats, first, size, seconds, parts)
+    r['side'], r['parts'] = side, parts
     r['grid'] = r['edges']
     if P['agree'] > 0:
-        r['path'] = agree(r, size, P['agree'])
+        r['path'] = agree(r, size and size * parts, P['agree'])
+    keys = keys_through(r)
+    if len(keys) > 1:
+        r['key'] = max(keys, key=lambda k: r['long'][k[0]:k[1]].sum())[2]
+    r['keys'] = keys if len(keys) > 1 else [(0, len(r['E']), r['key'])]
+    r['local'] = np.concatenate([np.full(b - a, k) for a, b, k in r['keys']])
     if P['push'] < 9:
         r['edges'] = refine(joined, r['edges'], r['path'], P['push'])
     return r
@@ -456,10 +507,10 @@ def agree(r, size, most):
     return p
 
 
-def once(d, P, joined, beats, first, size, seconds):
+def once(d, P, joined, beats, first, size, seconds, parts=1):
     """Heard through on one set of beats."""
-    edges, place = grid(beats, seconds, first, size)
-    long = np.diff(edges) / np.median(np.diff(edges))
+    edges, place = grid(beats, seconds, first, size, parts)
+    long = np.diff(edges) / np.median(np.diff(edges)) / parts
     E = per_beat(joined, edges)
     C = per_beat(d['chroma_h' if 'chroma_h' in d else 'chroma_w'].astype(float), edges)
     hop = 512 / 22050
@@ -468,10 +519,14 @@ def once(d, P, joined, beats, first, size, seconds):
     loud = np.array([r[a:max(a + 1, b)].mean() for a, b in zip(at[:-1], at[1:])])
     silent = loud < 0.03 * np.percentile(loud, 90)
     if P['own'] > 0:
-        S, how = alike(E, C, P['span'], P['sharp'], P['keep'], P['own'])
+        S, how = alike(E, C, P['span'] * parts, P['sharp'], P['keep'], P['own'])
         E = S @ E
     else:
         S, how = np.eye(len(E)), np.eye(len(E))
+    told = E
+    if P['thirds'] > 1 and 'wide' in d and thirds.weights() is not None:
+        w = thirds.weights()
+        E = thirds.split(w, thirds.every(w, d['wide'], d.get('line'), edges), S, E)
     E[~silent, NONE] -= P['none']  # music sounds: a chord is there, if a poor one
     E[silent] -= 6.0
     E[silent, NONE] += 6.0
@@ -487,7 +542,7 @@ def once(d, P, joined, beats, first, size, seconds):
     # The key once known only leans on the chords: a borrowed chord that is plainly heard stays.
     k = best[1]
     best = (best[0], k, path(E, P['lean'] * (KEYS[k] - KEYS[k].max()), cost, long)[0])
-    return {'edges': edges, 'place': place, 'E': E, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
+    return {'edges': edges, 'place': place, 'E': E, 'told': told, 'S': S, 'how': how, 'loud': loud, 'key': best[1], 'fit': fit, 'path': best[2], 'long': long}
 
 
 def sure(raw):
@@ -525,7 +580,8 @@ def words(d, r, P=PARAMS):
     w = thirds.weights() if P.get('thirds') and 'wide' in d else None
     plain = [z for z in whole if z[2] < SUS]
     if w is not None and plain:
-        said = dict(zip(plain, zip(*thirds.tell(w, thirds.gathered(w, d['wide'], d.get('line'), r['edges'], e, S, r['E'], plain), plain, r['key'], [r['edges'][j] - r['edges'][i] for i, j, _ in plain]))))
+        keys = [int(r['local'][i:j][(j - i) // 2]) for i, j, _ in plain]
+        said = dict(zip(plain, zip(*thirds.tell(w, thirds.gathered(w, d['wide'], d.get('line'), r['edges'], e, S, r['told'], plain, keys), plain, keys, [r['edges'][j] - r['edges'][i] for i, j, _ in plain]))))
     for i, j, c in whole:
         third, power, guess = None, False, False
         if (i, j, c) in said:

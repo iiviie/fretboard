@@ -85,7 +85,7 @@ def tell(d, P=D.PARAMS):
     names = T.names_in(tonic, minor)
     said = np.sort(r['fit'])[::-1]
     p = d.get('pulse')
-    beats = r['grid']
+    beats, whole_beats = r['grid'], r['grid'][:-1][r['place'] != D.BETWEEN]
     chords = []
     for o in w:
         name = T.spell(o['chord'], names)
@@ -97,10 +97,12 @@ def tell(d, P=D.PARAMS):
     out = {
         'version': 1, 'seconds': round(float(d['seconds']), 2),
         'key': T.key_name(tonic, minor), 'keyAhead': round(float(said[0] - said[1]), 2),
-        'centsOff': round(100 * float(d['tune'])), 'bpm': round(60 / float(np.median(np.diff(beats))) if not p else p['bpm'], 1),
-        'beats': [round(float(x), 3) for x in beats[:-1]],
+        'centsOff': round(100 * float(d['tune'])), 'bpm': round(60 / float(np.median(np.diff(whole_beats))) if not p else p['bpm'], 1),
+        'beats': [round(float(x), 3) for x in whole_beats],
         'chords': chords,
     }
+    if len(r['keys']) > 1:
+        out['keys'] = [{'t': round(float(r['edges'][a]), 3), 'key': T.key_name(k % 12, k >= 12)} for a, _, k in r['keys']]
     whole = p and p['size'] and p['sure'] >= P['trust']
     out['bar'] = {'beats': p['size'], 'sure': p['sure']} if whole else None
     # Bars, and the parts of the song that come back.

@@ -22,23 +22,39 @@ def level(wide):
     return float(np.percentile(np.asarray(wide, np.float32).max(1), 95))
 
 
-def seen(wide, loud, line, a, b, root):
-    """What the network is given for frames a to b (46 ms each) over a root: 24 loudnesses, 3 tunings, 12 shares of the bass's time."""
-    x = np.asarray(wide[a:max(b, a + 1)], np.float32)
-    x = (x / (x.max(1, keepdims=True) + 0.02 * loud + 1e-9)).mean(0)
-    at = 3 * (LOW + (root - LOW) % 12 - FIRST) - 1
-    x = x[at:at + 144].reshape(4, 12, 3)
-    s = np.sqrt(0.5 * x[..., 0] + x[..., 1] + 0.5 * x[..., 2]).reshape(2, 2, 12).mean(1)
-    s /= s.max(1, keepdims=True) + 1e-6
-    t = x[1:, [3, 4, 7]]
-    tilt = (t[..., 2].sum(0) - t[..., 0].sum(0)) / (t.sum((0, 2)) + 1e-6)
-    low = np.zeros(12, np.float32)
+def spans_of(wide, loud, line, spans):
+    """For each (from, to) in frames of 46 ms: the mean of its moments, each against its own loudest note; and the bass's share of time on the twelve notes."""
+    x = np.asarray(wide, np.float32)
+    x = x / (x.max(1, keepdims=True) + 0.02 * loud + 1e-9)
+    c = np.concatenate([np.zeros((1, x.shape[1])), np.cumsum(x, 0, dtype=np.float64)])
+    a = np.clip([s[0] for s in spans], 0, len(x) - 1)
+    b = np.clip([s[1] for s in spans], a + 1, len(x))
+    m = ((c[b] - c[a]) / (b - a)[:, None]).astype(np.float32)
+    low = np.zeros((len(a), 12), np.float32)
     if line is not None:
-        n = line[a:max(b, a + 1), 0]
-        n = n[n > 0].astype(int)
-        if len(n):
-            low = np.bincount((n - root) % 12, minlength=12).astype(np.float32) / len(n)
-    return np.concatenate([s[0], s[1], tilt, low]).astype(np.float32)
+        one = np.zeros((len(x) + 1, 12))
+        n = line[:len(x), 0].astype(int)
+        on = np.where(n > 0)[0]
+        one[on + 1, n[on] % 12] = 1
+        one = np.cumsum(one, 0)
+        low = one[b] - one[a]
+        low = (low / np.maximum(low.sum(1, keepdims=True), 1)).astype(np.float32)
+    return m, low
+
+
+def over(m, low, root):
+    """What the network is given of stretches (spans_of) over one root: 24 loudnesses, 3 tunings, 12 shares of the bass's time. [n, 39]"""
+    at = 3 * (LOW + (root - LOW) % 12 - FIRST) - 1
+    x = m[:, at:at + 144].reshape(len(m), 4, 12, 3)
+    s = np.sqrt(0.5 * x[..., 0] + x[..., 1] + 0.5 * x[..., 2]).reshape(len(m), 2, 2, 12).mean(2)
+    s = s / (s.max(2, keepdims=True) + 1e-6)
+    t = x[:, 1:, [3, 4, 7]]
+    tilt = (t[..., 2].sum(1) - t[..., 0].sum(1)) / (t.sum((1, 3)) + 1e-6)
+    return np.concatenate([s[:, 0], s[:, 1], tilt, np.roll(low, -root, 1)], 1).astype(np.float32)
+
+
+def seen(wide, loud, line, a, b, root):
+    return over(*spans_of(wide[max(0, a):max(b, a + 1)], loud, None if line is None else line[max(0, a):max(b, a + 1)], [(0, max(b, a + 1) - max(0, a))]), root)[0]
 
 
 def weights():
@@ -55,7 +71,7 @@ def look(w, x):
 
 
 COST = np.array([[0, 1, 1], [1, 0, 2.5], [1, 2.5, 0]], float)  # what it costs to tell none, minor, major (across) where there is none, a minor, a major one (down)
-OUT = 3.0                                                      # ... and a third from outside the key where there is none
+OUT = 6.0                                                      # ... and a third from outside the key where there is none
 SCALE = ({0, 2, 4, 5, 7, 9, 11}, {0, 2, 3, 5, 7, 8, 10, 11})
 
 
@@ -64,11 +80,41 @@ def fits(root, key):
     return [(root + k - key) % 12 in SCALE[key >= 12] for k in (3, 4)]
 
 
-def gathered(w, wide, line, edges, grid, S, E, spans):
+def every(w, wide, line, grid):
+    """Every beat over every root: log of how likely no third, a minor, a major one. [beats, 12, 3]"""
+    at = lambda t: int(round(t * FPS2))
+    wide = np.asarray(wide, np.float32)
+    m, low = spans_of(wide, level(wide), line, [(at(a + .03), at(b - .02)) for a, b in zip(grid[:-1], grid[1:])])
+    return np.stack([np.log(look(w, over(m, low, r)) + 1e-3) for r in range(12)], 1)
+
+
+def split(w, beat, S, E):
+    """
+    The recognisers' word on a beat's major and minor chords (`E`: [beats, 49]), with the third heard anew: what they say of the root stays, how it is shared
+    out between major and minor goes by both.
+    """
+    same = np.einsum('ab,brk->ark', S, beat)
+    lead = same - same.mean(2, keepdims=True)
+    p = E - E.max(1, keepdims=True)
+    p = np.log(np.exp(p) / np.exp(p).sum(1, keepdims=True) + 1e-6)
+    major, minor, sus = p[:, :12], p[:, 12:24], p[:, 24:36]
+    x = np.concatenate([lead, lead, lead, np.stack([major - minor, sus - np.maximum(major, minor), 0 * major + 0.5, 0 * major + 0.5], 2)], 2)
+    o = x @ w['join'].T + w['join0']
+    o = np.exp(o - o.max(2, keepdims=True))
+    o /= o.sum(2, keepdims=True)
+    whole = np.logaddexp(E[:, :12], E[:, 12:24])
+    out = E.copy()
+    out[:, :12] = whole + np.log(o[..., 2] + 0.5 * o[..., 0] + 1e-3)
+    out[:, 12:24] = whole + np.log(o[..., 1] + 0.5 * o[..., 0] + 1e-3)
+    return out
+
+
+def gathered(w, wide, line, edges, grid, S, E, spans, keys):
     """
     What speaks for a third in each of `spans` ((first beat, beat after the last, class), a song's major and minor chords): what is heard there, what is heard
     where the song goes the same way (`S`: how much every beat listens to every other, decide.alike), what is heard over the same root in the
-    rest of the song, and what the recognisers say (`E`). [n, 11]
+    rest of the song, what the recognisers say (`E`), and whether the minor and the major third belong to the key there (`keys`, one a span).
+    [n, 13]
     """
     wide = np.asarray(wide, np.float32)
     loud = level(wide)
@@ -80,7 +126,7 @@ def gathered(w, wide, line, edges, grid, S, E, spans):
         root[i:j] = c % 12
     on = np.where(root >= 0)[0]
     beat = np.zeros((len(E), 3))
-    beat[on] = log([seen(wide, loud, line, at(grid[i] + .03), at(grid[i + 1] - .02), root[i]) for i in on])
+    beat[on] = every(w, wide, line, grid)[on, root[on]]
     same = S * (root[:, None] == root[None])
     same = same / same.sum(1, keepdims=True) @ beat
     lead = lambda v: v - v.mean()
@@ -92,11 +138,11 @@ def gathered(w, wide, line, edges, grid, S, E, spans):
         rest = root == r
         rest[i:j] = False
         major, minor, sus = p[i:j, r].mean(), p[i:j, 12 + r].mean(), p[i:j, 24 + r].mean()
-        out.append(np.concatenate([lead(own[n]), lead(same[i:j].mean(0)), lead(beat[rest].mean(0) if rest.any() else own[n]), [major - minor, sus - max(major, minor)]]))
+        out.append(np.concatenate([lead(own[n]), lead(same[i:j].mean(0)), lead(beat[rest].mean(0) if rest.any() else own[n]), [major - minor, sus - max(major, minor)], np.array(fits(r, keys[n]), float)]))
     return np.array(out)
 
 
-def tell(w, x, spans, key, long):
+def tell(w, x, spans, keys, long):
     """
     From `gathered`: for each span how likely it has no third, a minor, a major one; which to tell (0, 1, 2); and whether that is only a guess. `long`: how
     long each lasts.
@@ -109,7 +155,7 @@ def tell(w, x, spans, key, long):
     o /= o.sum(1, keepdims=True)
     long = np.asarray(long, float)
     first = []
-    for q, (_, _, c) in zip(o, spans):
+    for q, (_, _, c), key in zip(o, spans, keys):
         cost = COST.copy()
         cost[0, 1:][~np.array(fits(c % 12, key))] = OUT
         first.append(int((q @ cost).argmin()))
@@ -121,7 +167,8 @@ def tell(w, x, spans, key, long):
     for n in np.where((first == 0) & (o[:, 0] < least))[0]:
         same = (root == root[n]) & (first > 0)
         heard = [long[same & (first == k)].sum() for k in (1, 2)]
-        own = fits(root[n], key)
+        own = fits(root[n], keys[n])
+        likely = o[n, 1] / (o[n, 1] + o[n, 2])  # a minor third, if there is one
         if max(heard) >= 0.5 * long[(root == root[n]) & (first == 0)].sum():
             k = 1 + int(np.argmax(heard))
         elif own[0] != own[1]:
@@ -129,6 +176,8 @@ def tell(w, x, spans, key, long):
         elif own[0]:
             k = 1 + int(o[n, 2] > o[n, 1])
         else:
+            continue
+        if (likely if k == 1 else 1 - likely) < 0.25:  # what little is heard speaks for the other
             continue
         out[n], guess[n] = k, True
     return o, out.tolist(), guess.tolist()
