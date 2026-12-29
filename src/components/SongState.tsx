@@ -231,10 +231,10 @@ export function useWait(): string {
  * anything else is a tab, and goes to the page that reads it in this browser. On a tab the visitor added
  * (`mine`) nothing is ever sent.
  */
-export function useSongDrop(mine: { song: string | null } | undefined, entry: { id: string } | null, onRecording: (f: File) => void): string | null {
+export function useSongDrop(mine: { song: string | null } | undefined, entry: { id: string; title: string; artist: string } | null, onRecording: (f: File) => void): string | null {
   const { uploads } = useMe();
   const page = { own: !!mine, catalog: !!entry };
-  const over = useFileDrop(true, (f) => (dropDoes(f, page) === 'recording' ? onRecording(f) : addDropped(f, entry ? { song: entry.id } : {})));
+  const over = useFileDrop(true, (f) => (dropDoes(f, page) === 'recording' ? onRecording(f) : addDropped(f, entry ? { song: entry.id, title: entry.title, artist: entry.artist } : {})));
   return !over ? null : page.catalog && !page.own && uploads ? DROP_WORDS : ADD_WORDS;
 }
 
