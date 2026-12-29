@@ -141,6 +141,19 @@ def look(path):
     return c, m
 
 
+def known(who):
+    """Is it one of the app's own songs, which both listeners were built and judged on? (By the names of its files, where they are.)"""
+    if known.names is None:
+        main = os.path.dirname(os.path.dirname(os.path.dirname(HERE))).split('/.claude/worktrees/')[0]
+        known.names = {f.split('.')[0] for d in (f'{main}/data/songs', f'{main}/.cache/eval/songs') if os.path.isdir(d) for f in os.listdir(d)}
+    slug = lambda x: re.sub('[^a-z0-9]+', '-', x.lower().replace("'", '')).strip('-')
+    title = slug(who.split('/')[1])
+    return len(title) > 3 and any(n.endswith(title) for n in known.names)
+
+
+known.names = None
+
+
 def find(lakh, folder):
     """In the order of the sha256 of the names, so that stopping early picks nobody; what is found is kept, and a next run goes on. Stops after eight minutes."""
     t0, path = time.time(), f'{folder}/found.json'
@@ -159,6 +172,9 @@ def find(lakh, folder):
         if time.time() - t0 > 480:
             break
         kept['looked at'] = i + 1
+        if known(who):
+            no["one of the app's own songs"] = no.get("one of the app's own songs", 0) + 1
+            continue
         name = 'midi-' + hashlib.sha256(who.encode()).hexdigest()[:10]
         why = None
         for f in songs[who][:3]:  # a song with several files: the first that will do
@@ -255,8 +271,8 @@ def lakh(root, folder, side, want):
     found = json.load(open(f'{folder}/found.json'))['songs']
     salt = salt_of(folder, side)
     for kind, many in want.items():
-        # In the order of their own sha256 (with the salt, for the sealed ones): nobody picks.
-        names = sorted((n for n, s in found.items() if s['side'] == side and s['kind'] == kind), key=lambda n: hashlib.sha256((salt + n).encode()).hexdigest())[:many]
+        # Open: in the order they were looked at. Sealed: in the order of the sha256 of salt and name, once all are looked at. Nobody picks.
+        names = sorted((n for n, s in found.items() if s['side'] == side and s['kind'] == kind), key=lambda n: hashlib.sha256((salt + n).encode()).hexdigest() if side == 'sealed' else n)[:many]
         for n in names:
             if os.path.exists(f'{folder}/{side}/truth/{n}.json'):
                 continue
