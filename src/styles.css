@@ -1192,13 +1192,14 @@ kbd {
   color: var(--sub);
 }
 
-/* Chords by ear, where no words go with them: a thin line before each bar, four bars to a line. Two, where a quarter
-   of the line is less than its longest name needs (--name: its letters, each 0.61 of the chords' size). */
+/* Chords by ear, where no words go with them: a thin line before each bar, four bars to a line. Two, or one, where a
+   quarter of the line, or half, is less than its longest name needs (--name: its letters, each 0.61 of the chords' size). */
 .line.bars {
   --need: calc(var(--name, 1) * 0.61 * 14.5px * var(--fs) + 0.6em + 5px);
+  --bar: 24.9%;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(max(24.9%, min(49.9%, (var(--need) - 24.9%) * 999)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(var(--bar), min(49.9%, (var(--need) - 24.9%) * 999), min(100%, (var(--need) - 49.9%) * 999)), 1fr));
   gap: 0.35em 0;
   max-width: 34em;
   margin-bottom: 0.75em;
@@ -1207,6 +1208,8 @@ kbd {
 .bar {
   display: flex;
   flex-wrap: wrap;
+  /* (Beside a bar whose chords take two lines, one chord stays as tall as it is, and so does its mark.) */
+  align-content: flex-start;
   gap: 0 1em;
   min-width: 0;
   padding: 0 0.4em 0 0.6em;
@@ -1235,7 +1238,7 @@ kbd {
 
 @media (max-width: 600px) {
   .line.bars.full {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --bar: 49.9%;
   }
 }
 
