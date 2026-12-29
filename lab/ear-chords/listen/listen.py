@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOUNDS = ('.wav', '.flac', '.m4a', '.mp3', '.ogg', '.opus', '.webm', '.aac')
 
 # Every number here was chosen on open material only (README.md says how).
-SET = dict(net=1.0, template=0.5, change=4.0, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.3, turned=0.08, dwell=0.0, rest=1.5, cool=0.2)
+SET = dict(net=1.4, template=0.25, change=2.5, key_weight=1.0, key_change=14.0, slip=9.0, waltz=6.0, share_gain=0.3, none=5.0, hush=0.04, again=1.0, slow=88.0, bass=0.1, turned=0.08, dwell=0.0, rest=1.5, cool=0.4, raw=0.0)
 
 MAJ, MIN, DIM, AUG, SUS = range(5)
 NOTES_OF = [(0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8), (0, 5, 7)]
@@ -157,6 +157,16 @@ def named(told, weights):
 PLAINLY = {'7': -0.7, 'maj7': -1.5, 'add9': 0.3, 'm7': -1.7, 'm7b5': 0.0, 'dim7': 0.0, 'sus2': 0.0, '5': 2.0, 'bass': 1.5}
 
 
+# How often chords told so firmly, held so long, were right on the open songs (README.md): the path itself is far too sure.
+SURE = (1.0, 0.32, -0.2)
+
+
+def likely(raw, beats):
+    a, b, c = SURE
+    p = np.clip(raw, .001, .9995)
+    return 1 / (1 + np.exp(-(a + b * np.log(p / (1 - p)) + c * np.clip(np.log2(max(beats, .25)), -2, 3))))
+
+
 def key_of(runs):
     """
     The song's key from its chords, [(root, type, how long)]: the one whose usual chords these are; the first chord is a hint, so are steps from a fifth above,
@@ -209,14 +219,14 @@ def listen(song, weights=None, set_=None, heard=None):
         if c != D.NONE:
             n, bass = next(adds)
             name = shapes.write(c % 12, k % 12, k >= 12, c // 12 == DIM) + n + ('/' + shapes.write(bass, k % 12, k >= 12, True) if bass is not None else '')
-        out.append({'t': round(float(t[i]), 3), 'end': round(float(t[j]), 3), 'chord': name, 'sure': round(float(sure[i:j, c].mean()), 3)})
+        out.append({'t': round(float(t[i]), 3), 'end': round(float(t[j]), 3), 'chord': name, 'sure': round(float(sure[i:j, c].mean() if set_['raw'] else likely(sure[i:j, c].mean(), (j - i) / parts)), 3)})
     # What is heard only in passing doesn't choose the capo.
     names = [c['chord'] for c in out if c['chord'] != 'N']
     held = {n: sum(c['end'] - c['t'] for c in out if c['chord'] == n) for n in names}
     names = [n for n in names if held[n] >= .02 * sum(held.values())]
     capo, played, easy = shapes.best_capo(names) if names else (0, [], 1.0)
     return {
-        'key': shapes.key_name(k % 12, k >= 12), 'tempo': round(float(b['bpm']), 1), 'cents': round(float(h['cents']), 1), 'beatsPerBar': beats,
+        'key': shapes.key_name(k % 12, k >= 12), 'tempo': round(float(b['bpm']), 1), 'cents': round(float(h['cents']), 1), 'beatsPerBar': beats, 'sure': round(sum(c['sure'] * (c['end'] - c['t']) for c in out if c['chord'] != 'N') / max(1e-6, sum(c['end'] - c['t'] for c in out if c['chord'] != 'N')), 3),
         'beats': [round(float(v), 3) for v in b['beats']], 'bars': [round(float(t[a]), 3) for a, _ in bars], 'chords': out,
         **form.written(blocks, bars, t, out),
         'capo': capo, 'shapes': dict(zip(dict.fromkeys(names), played)),

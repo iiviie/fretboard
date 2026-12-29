@@ -96,7 +96,9 @@ def track(h):
     top = (b >= a) & (b >= c) & (b > 0.3)
     beats[top] += np.clip(0.5 * (a - c)[top] / (a - 2 * b + c - 1e-9)[top], -0.5, 0.5)
     times = beats / UP / FPS - LATE
-    step = np.median(np.diff(times)) if len(times) > 2 else 60 / centre
+    if len(times) < 4:   # too short to have a beat of its own
+        times = np.arange(0.1, max(1.0, len(env) / FPS), min(.5, len(env) / FPS / 5))
+    step = np.median(np.diff(times))
     return {'beats': times, 'bpm': 60 / step, 'steady': float(np.clip(np.interp(60 / step, bpm, s) / 2.75, 0, 1)), 'env': env}
 
 
