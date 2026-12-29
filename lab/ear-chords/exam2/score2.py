@@ -221,8 +221,27 @@ def one(t, d):
     return row
 
 
+MODE = {'mixolydian': 5, 'dorian': 10, 'phrygian': 8}  # how far up lies the major key with the same notes
+
+
+def home(t):
+    """The chord most of the time is spent on, as a key: (root, minor?), its third being the one the song plays more."""
+    held = {}
+    for c in t['chords']:
+        if c['name'] not in ('N', '?'):
+            held[c['root']] = held.get(c['root'], 0) + c['end'] - c['t']
+    if not held:
+        return None
+    r, w = max(held, key=held.get), t['_around'].all
+    return r, bool(w[(r + 3) % 12] > w[(r + 4) % 12])
+
+
 def keys(t, d):
-    """Share of the time under the right key, or its relative; and the same after a key change alone."""
+    """
+    Share of the time under the right key (`key`); the same with its relative, or any key that has the song's notes (G mixolydian and C) (`key~`);
+    and that after a key change alone (`late`). Where nobody says what the key is (real songs' notes, the player), a key is right that has the notes, or
+    whose home chord is the one most played: D minor for a song on Dm with C major's notes.
+    """
     true = t.get('keys') or ([{'t': 0.0, **t['key']}] if t.get('key') else None)
     if not true and t.get('scale') is None:
         return {'key': None, 'key~': None}
@@ -230,19 +249,19 @@ def keys(t, d):
     sig = lambda x: (x[0] + 3) % 12 if x[1] else x[0]
     end = t['chords'][-1]['end']
     edges = sorted({0.0, end, *(k['t'] for k in true or []), *(k for k, _ in his if 0 < k < end)})
-    x, y, late = 0.0, 0.0, [0.0, 0.0]
+    x, y, late, own = 0.0, 0.0, [0.0, 0.0], None if true else home(t)
     for a, b in zip(edges, edges[1:]):
         said = next((k for at, k in reversed(his) if at <= a + 1e-9), None)
         if true:
             k = next(k for k in reversed(true) if k['t'] <= a + 1e-9)
             want = (k['tonic'], k['minor'])
             x += (b - a) * (said is not None and tuple(said) == want)
-            r = (b - a) * (said is not None and sig(said) == sig(want))
+            r = (b - a) * (said is not None and sig(said) in (sig(want), (k['tonic'] + MODE[t['mode']]) % 12 if t.get('mode') in MODE else sig(want)))
             if len(true) > 1 and k is true[-1]:
                 late[0] += b - a
                 late[1] += r
         else:
-            r = (b - a) * (said is not None and sig(said) == t['scale'])
+            r = (b - a) * (said is not None and (sig(said) == t['scale'] or tuple(said) == own))
         y += r
     return {'key': x / end if true else None, 'key~': y / end, 'late': late[1] / late[0] if late[0] else None}
 

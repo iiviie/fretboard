@@ -144,6 +144,15 @@ def test_keys_and_tempo():
     assert abs(r['key~'] - 1) < 1e-9 and abs(r['key'] - .6) < 1e-9 and r['late'] == 1 and r['tempo'] == 'right'
 
 
+def test_keys_by_their_notes():
+    notes = block(0, 6, 50, 57, 62, 65) + block(6, 8, 48, 52, 55) + block(8, 10, 43, 47, 50) + [(0, 1, 69, 'lead')]
+    t = song([(0, 6, 'Dm'), (6, 8, 'C'), (8, 10, 'G')], notes, scale=0)
+    got = lambda t, k: S.one(t, said((0, 10, 'Dm'), key=k))['key~']
+    assert [got(t, k) for k in ('C', 'Am', 'Dm', 'F', 'D')] == [1, 1, 1, 0, 0]  # C's notes, at home on Dm
+    t = song([(0, 6, 'Dm'), (6, 8, 'C'), (8, 10, 'G')], notes, key={'tonic': 2, 'minor': True}, keys=[{'t': 0, 'tonic': 2, 'minor': True}], mode='dorian')
+    assert [got(t, k) for k in ('Dm', 'F', 'C', 'G')] == [1, 1, 1, 0]
+
+
 def test_the_truth_handed_over_gets_everything():
     notes = block(0, 2, 40, 47) + block(2, 4, 45, 52, 57, 60) + block(4, 4.5, 43, 50) + block(4.5, 6, 38, 45, 54)
     t = song([(0, 2, 'E5'), (2, 4, 'Am'), (4, 4.5, 'G5'), (4.5, 6, 'D')], notes, key={'tonic': 4, 'minor': True}, keys=[{'t': 0, 'tonic': 4, 'minor': True}])
