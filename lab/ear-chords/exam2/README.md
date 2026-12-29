@@ -6,6 +6,7 @@ Its question: may the chords of a new song, which nobody has checked, be shown t
 | file | |
 |---|---|
 | `MARKS2.txt`, `marks2.json` | what must be reached; written and committed before any listener had heard a song of it |
+| `SEALED.txt` | what the sealed part holds, and its fingerprint |
 | `score2.py` | the score; its first lines say what is right, forgiven and wrong |
 | `notes.py` | what the chords are, read from the notes that are played; what a song plays around a place |
 | `check_notes.py` | the same, against the chords another program wrote (AAM, 1000 songs) |
@@ -26,3 +27,16 @@ A listener gets `listen.json`: recordings and their parts, songs and wrong input
 `show` is the listener's own word on whether the song may be shown; without it `../judge/show.py` decides. `keys` may say where the key changes.
 
 Recordings, names of real songs, their notes and chords stay on the machine that made them. None are here.
+
+## The first listener on it
+
+Way b as the first judge heard it (`ear-chords-b` deb608a without the ISMIR 2019 networks), open part only, 132 songs; share of the time right, in brackets where 95 of 100
+draws of the songs fall:
+
+| | songs | right | by the first exam's measure | a third from outside, over power chords | shown by its rule, bad among them |
+|---|---|---|---|---|---|
+| power chords | 27 | 64 (55–72) | 89 | 31 (21–42) | 23, 12 |
+| riffs | 26 | 50 (42–57) | 81 | 38 (30–46) | 13, 11 |
+| plain | 79 | 80 (76–84) | 81 | 1 (0–3) | 61, 4 |
+
+The truth handed over gets 100; always the key's chord 16 to 21; the right roots, all told as power chords, 12 on plain songs.
