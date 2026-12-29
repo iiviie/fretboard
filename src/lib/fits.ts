@@ -153,6 +153,10 @@ const WHOLE = 0.6;
 const PART = 0.45;
 /** Chords in a stretch. */
 const STRETCH = 12;
+/** A sheet can be out of step with the song for as few as these: a chord more here, one less there. */
+const FEW = 4;
+const BESIDE = [-2, -1, 1, 2];
+const SLIP = 0.4;
 /** Fewer than this say nothing of a whole song. */
 const FEWEST = 6;
 
@@ -198,16 +202,15 @@ export function fits(chords: string[], heard: (number[] | null)[]): Fit {
 
   const whole = lift(0, at.length);
   let worst = whole;
-  for (let from = 0; from === 0 || from + STRETCH <= at.length; from += STRETCH / 3) {
-    const to = Math.min(at.length, from + STRETCH);
-    worst = Math.min(worst, lift(from, to));
-    // One chord too many before here and one too few after: the chords beside these go better with it.
-    const here = sum(m.slice(from, to).map((row, i) => row[at[from + i].c]));
-    for (const by of [-3, -2, -1, 1, 2, 3]) {
-      const beside = m.slice(from, to).flatMap((row, i) => (at[from + i + by] ? [row[at[from + i + by].c] - row[at[from + i].c]] : []));
-      if (beside.length === to - from && here + sum(beside) > here + 0.1 * sum(most.slice(from, to))) return { ok: false, shift, whole, worst: Math.min(worst, 0) };
-    }
-  }
+  for (let from = 0; from === 0 || from + STRETCH <= at.length; from += STRETCH / 3) worst = Math.min(worst, lift(from, Math.min(at.length, from + STRETCH)));
+
+  // One chord too many before here and one too few after: these few go better with what sounds when each is the chord beside it.
+  const slipped = (from: number, by: number) => {
+    const few = at.slice(from, from + FEW).map((a, i) => (at[from + i + by] ? m[from + i][at[from + i + by].c] - m[from + i][a.c] : NaN));
+    return sum(few) > SLIP * (sum(most.slice(from, from + FEW)) || 1);
+  };
+  const inStep = at.every((_, from) => from + FEW > at.length || !BESIDE.some((by) => slipped(from, by)));
+
   // By chance: hardly any other order of the same chords does as well.
   const roll = dice(at.length);
   const total = totals[best];
@@ -220,5 +223,5 @@ export function fits(chords: string[], heard: (number[] | null)[]): Fit {
     }
     if (sum(order.map((c, i) => m[i][c])) >= total) asGood++;
   }
-  return { ok: whole >= WHOLE && worst >= PART && asGood <= 4, shift, whole, worst };
+  return { ok: whole >= WHOLE && worst >= PART && inStep && asGood <= 4, shift, whole, worst };
 }

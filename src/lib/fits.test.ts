@@ -37,6 +37,8 @@ describe('a sheet of as many chords as the one a recording was lined up with', (
     expect(slipped).toHaveLength(SONG.length);
     expect(fits(slipped, heard).ok).toBe(false);
     expect(fits(['Em', ...SONG.slice(0, -1)], heard).ok).toBe(false);
+    // Four chords of 34, wherever they are.
+    for (const from of [3, 13, 21, 27]) expect(fits([...SONG.slice(0, from), 'A', ...SONG.slice(from, from + 4), ...SONG.slice(from + 5)], heard).ok).toBe(false);
   });
 
   it('nor when there are not as many, too few to tell, or nothing to hear', async () => {
