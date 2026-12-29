@@ -19,7 +19,7 @@ def steady(b):
     return np.array(out)
 
 
-def one_step(logit, found, off=0.12, few=0.08, half=0.72):
+def one_step(logit, found, off=0.12, few=0.08, half=0.67):
     """
     The network may count in beats here and in half beats there. Where its steps fall into two sizes, one size is settled for the whole song, the longer
     one unless the beats between are heard in most of it, and the best row of beats of that size is drawn through the song. → beats, or None

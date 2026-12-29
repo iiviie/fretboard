@@ -60,6 +60,33 @@ def heard(bars, bpm=120, size=4, blur=2.0, wrong=(), push=()):
     return d
 
 
+def spectrum(notes, drive=0.0):
+    """One moment of ears.wide: strings at these pitches (MIDI), each with its overtones; `drive`: what an amplifier turned up adds, the overtones of half the root."""
+    x = np.full(288, 0.004)
+    tones = [(m + 12 * np.log2(k), 1 / k) for m in notes for k in range(1, 11)]
+    tones += [(min(notes) - 12 + 12 * np.log2(k), drive / k ** 0.6) for k in range(1, 16)] if drive else []
+    at = np.arange(288)
+    for f, a in tones:
+        x += a * np.exp(-0.5 * ((at - 3 * (f - 18)) / 0.55) ** 2)
+    return x
+
+
+POWER = 'power'
+
+
+def sounded(d, bars, bpm=120, size=4, drive=0.8, low=None):
+    """`heard` with the notes themselves beside it: `bars` of (root, family or POWER, 7th or None); `low`: {bar: the bass's note}."""
+    n = int(d['seconds'] * 2 * FPS) + 1
+    wide, line = np.tile(spectrum([40]) * 1e-3, (n, 1)), np.zeros((n, 2))
+    for k, (root, family, *more) in enumerate(bars):
+        a, b = (int((1 + j * size * 60 / bpm) * 2 * FPS) for j in (k, k + 1))
+        m = 40 + (root - 40) % 12
+        third = [] if family == POWER else [m + 15 if family == D.MIN else m + 16]
+        wide[a:b] = spectrum([m, m + 7, m + 12] + third + [m + x for x in more], drive)
+        line[a:b] = 28 + ((low or {}).get(k, root) - 28) % 12, 0.4
+    return {**d, 'wide': wide, 'line': line}
+
+
 C, G, Am, F, Dm, Em = (0, D.MAJ), (7, D.MAJ), (9, D.MIN), (5, D.MAJ), (2, D.MIN), (4, D.MIN)
 VERSE, CHORUS = [C, G, Am, F], [F, G, Em, Am]
 SONG = VERSE * 2 + CHORUS * 2 + VERSE * 2 + CHORUS * 2 + [C] * 4
@@ -115,6 +142,50 @@ def test_no_pulse():
     d['pulse'], d['beats'] = None, np.array([])
     o = L.tell(d)
     assert o['bar'] is None and 'sections' not in o and 'Am' in words(o)
+
+
+def test_a_power_chord_is_told_as_one():
+    """The recognisers say major throughout; no third sounds but the faint one of the overtones."""
+    rock = [(9, POWER), (5, POWER), (0, POWER), (7, POWER)] * 6
+    o = L.tell(sounded(heard([(r, D.MAJ) for r, _ in rock]), rock))
+    assert words(o)[1:9] == ['A5', 'F5', 'C5', 'G5'] * 2
+
+
+def test_a_third_that_sounds_is_told():
+    """... and with a third in each chord, the one that is played: the recognisers' word alone does not decide."""
+    song = [(9, D.MIN), (5, D.MAJ), (0, D.MAJ), (7, D.MAJ)] * 6
+    o = L.tell(sounded(heard([(r, D.MAJ) for r, _ in song]), song))
+    assert words(o)[1:9] == ['Am', 'F', 'C', 'G'] * 2 and o['key'] in ('C', 'Am')
+
+
+def test_no_third_from_outside_the_key_over_a_power_chord():
+    """One chord in eight bare, in a song that has thirds: told bare or with the third the key gives it, here a minor one."""
+    song = [(0, D.MAJ), (5, D.MAJ), (7, D.MAJ), (0, D.MAJ), (9, POWER), (5, D.MAJ), (7, D.MAJ), (0, D.MAJ)] * 4
+    o = L.tell(sounded(heard([(r, D.MAJ) for r, _ in song]), song))
+    assert {c for c in words(o) if c[0] == 'A'} <= {'A5', 'Am'} and 'C' in words(o)
+
+
+def test_sevenths_and_slash_basses_by_the_notes():
+    song = [(0, D.MAJ), (7, D.MAJ, 10), (0, D.MAJ), (5, D.MAJ)] * 6
+    o = L.tell(sounded(heard([s[:2] for s in song]), song, drive=0, low={k: 4 for k in range(2, 24, 4)}))
+    assert words(o)[1:5] == ['C', 'G7', 'C/E', 'F'], words(o)[:6]
+
+
+def test_a_song_that_moves_up_says_so():
+    up = lambda bars, k: [((r + k) % 12, f) for r, f in bars]
+    o = L.tell(heard(VERSE * 4 + up(VERSE * 4, 2)))
+    assert [k['key'] for k in o['keys']] == ['C', 'D'] and abs(o['keys'][1]['t'] - 33) < 2.5
+    assert 'keys' not in L.tell(heard(SONG))
+
+
+def test_half_beats_here_and_there_are_no_new_tempo():
+    """The network counts half beats in the last quarter of the song."""
+    logits = np.full((50 * 80, 2), -5.0)
+    at = np.concatenate([np.arange(1, 58, 0.6), np.arange(58, 78, 0.3)])
+    logits[np.round(at * 50).astype(int), 0] = 3
+    logits[np.round(np.arange(1, 78, 2.4) * 50).astype(int), 1] = 3
+    p = pulse(logits, 80.0)
+    assert abs(p['bpm'] - 100) < 1 and p['size'] == 4
 
 
 def test_names():
