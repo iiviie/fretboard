@@ -76,73 +76,100 @@ def same(a, b):
     return sum(min(a.get(k, 0), b.get(k, 0)) for k in a)
 
 
-def pairs(of):
-    """Two kinds that never come apart are one, twice as long: verse lines of eight bars. → [[kinds of each section]]"""
-    units = [(k,) for k in of]
-    while True:
-        found = None
-        for x, y in dict.fromkeys(zip(units, units[1:])):
-            if x == y:
-                continue
-            n = sum(p == (x, y) for p in zip(units, units[1:]))
-            if n >= 2 and units.count(x) == n and units.count(y) == n and len(x + y) <= 4:
-                found = (x, y)
-                break
-        if not found:
-            return units
-        out, i = [], 0
-        while i < len(units):
-            if i + 1 < len(units) and (units[i], units[i + 1]) == found:
-                out.append(units[i] + units[i + 1])
-                i += 2
-            else:
-                out.append(units[i])
-                i += 1
-        units = out
-
-
-def sections(fill, phrase=4, near=0.8):
+def phrases(S, silent, size=4, near=0.75):
     """
-    `fill`: for each bar {(root, family): share of it}, None for no chord. The song as phrases of four bars, each of a kind heard before or
-    new; kinds that always come together are one; the same kind again at once is one section, so many times round. The first bar of a
-    phrase is the one that makes most phrases alike. A bar or three before the first phrase and after the last go with them.
+    The song cut into phrases of four bars, with a bar left over here and there, so that as many phrases as can be go like another one in the
+    song. Least cost: 1 for a phrase that is like no other, 0.35 for one that is, 0.45 for a bar left over (nothing for a silent one).
+    → [(kind, first bar)]
+    """
+    n = len(S)
+    m = n - size + 1
+    if m < 1:
+        return []
+    like = np.array([[np.mean([S[i + k, j + k] for k in range(size)]) for j in range(m)] for i in range(m)])
+    others = [int(sum(like[i, j] >= near for j in range(m) if abs(i - j) >= size)) for i in range(m)]
+    cost = np.zeros(n + 1)
+    took = np.zeros(n + 1, int)
+    for i in range(n - 1, -1, -1):
+        cost[i], took[i] = (0.02 if silent[i] else 0.45) + cost[i + 1], 1
+        if i < m:
+            c = (0.35 - 0.01 * min(others[i], 5) if others[i] else 1.0) + cost[i + size]
+            if c <= cost[i]:
+                cost[i], took[i] = c, size
+    out, seen, i = [], [], 0
+    while i < n:
+        if took[i] == size:
+            k = max(range(len(seen)), key=lambda x: like[seen[x], i], default=None)
+            if k is None or like[seen[k], i] < near:
+                k = len(seen)
+                seen.append(i)
+            out.append((k, i))
+        i += int(took[i])
+    return out
+
+
+def grouped(units, most=4):
+    """
+    Phrases that come back in the same order become one longer part (up to four phrases, 16 bars), as long as that makes the song shorter to
+    write down: a line for each section, half a line for each phrase shown. `units`: [((kinds), first bar, bars)].
+    """
+    def length(u):
+        kinds = dict.fromkeys(x[0] for x in u)
+        rows = sum(i == 0 or u[i - 1][0] != x[0] or u[i - 1][1] + u[i - 1][2] != x[1] for i, x in enumerate(u))
+        return rows + 0.5 * sum(len(k) for k in kinds)
+
+    def joined(u, of):
+        out, i, n = [], 0, len(of)
+        while i < len(u):
+            part = u[i:i + n]
+            if tuple(x[0] for x in part) == of and all(p[1] + p[2] == q[1] for p, q in zip(part, part[1:])):
+                out.append((sum(of, ()), part[0][1], sum(x[2] for x in part)))
+                i += n
+            else:
+                out.append(u[i])
+                i += 1
+        return out
+
+    while True:
+        best, now = None, length(units)
+        for n in range(2, most + 1):
+            for of in dict.fromkeys(tuple(x[0] for x in units[i:i + n]) for i in range(len(units) - n + 1)):
+                if any(x == y for x, y in zip(of, of[1:])) or sum(len(k) for k in of) > most:  # (a part twice over is said better as twice)
+                    continue
+                new = joined(units, of)
+                if len(units) - len(new) >= 2 * (n - 1) and length(new) < now - 1e-9 and (best is None or length(new) < best[0] - 1e-9):
+                    best = (length(new), new)
+        if best is None:
+            return units
+        units = best[1]
+
+
+def sections(fill, size=4):
+    """
+    `fill`: for each bar {(root, family): share of it}, None for no chord. The parts of the song that come back: phrases of four bars, those
+    that go together made one part, the same part again at once one section so many times round. Bars left over go with the part before
+    them (at the start: after).
     → [{'kind': 'A', 'from': bar, 'to': bar after the last, 'bar': where its first round begins, 'size': bars a round, 'times': 4}]
     """
     n = len(fill)
     if not n:
         return []
     S = np.array([[same(a, b) for b in fill] for a in fill])
-    alike = lambda i, j: float(np.mean([S[i + k, j + k] for k in range(phrase)])) >= near
-    best = None
-    for start in range(min(phrase, n)):
-        at = list(range(start, n - phrase + 1, phrase)) or [start]
-        if len(at) == 1 and at[0] + phrase > n:
-            return [{'kind': 'A', 'from': 0, 'to': n, 'bar': 0, 'size': n, 'times': 1}]
-        kinds, of = [], []
-        for a in at:
-            k = next((i for i, x in enumerate(kinds) if alike(x, a)), None)
-            if k is None:
-                k = len(kinds)
-                kinds.append(a)
-            of.append(k)
-        # A song with few kinds, that change seldom; a silent bar before the music is no part of a phrase.
-        cost = len(kinds) / len(at) + 0.25 * sum(x != y for x, y in zip(of, of[1:])) / len(at) + 0.01 * start - 0.05 * all(set(f) <= {None} for f in fill[:start])
-        if best is None or cost < best[0] - 1e-9:
-            best = (cost, at, of)
-    _, at, of = best
-    out, i, letters = [], 0, {}
-    for u in pairs(of):
-        size = phrase * len(u)
-        if out and out[-1]['u'] == u:
+    units = grouped([((k,), i, size) for k, i in phrases(S, [f.get(None, 0) > 0.5 for f in fill], size)])
+    if not units:
+        return [{'kind': 'A', 'from': 0, 'to': n, 'bar': 0, 'size': n, 'times': 1}]
+    out, letters = [], {}
+    for kinds, at, bars in units:
+        if out and out[-1]['k'] == kinds and out[-1]['bar'] + out[-1]['size'] * out[-1]['times'] == at:
             out[-1]['times'] += 1
-            out[-1]['to'] += size
         else:
-            letters.setdefault(u, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[min(len(letters), 25)])
-            out.append({'u': u, 'kind': letters[u], 'from': at[i], 'to': at[i] + size, 'bar': at[i], 'size': size, 'times': 1})
-        i += len(u)
-    out[0]['from'], out[-1]['to'] = 0, n
+            letters.setdefault(kinds, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[min(len(letters), 25)])
+            out.append({'k': kinds, 'kind': letters[kinds], 'from': at, 'to': 0, 'bar': at, 'size': bars, 'times': 1})
+    out[0]['from'] = 0
+    for a, b in zip(out, out[1:] + [{'from': n}]):
+        a['to'] = b['from']
     for s in out:
-        del s['u']
+        del s['k']
     return out
 
 

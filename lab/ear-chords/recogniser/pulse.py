@@ -19,10 +19,41 @@ def steady(b):
     return np.array(out)
 
 
+def bars(q, sizes=(4, 3, 6), slip=5.0):
+    """
+    Which beats begin a bar. `q`: for each beat how likely it does (a logit). For each size of bar, the best way to count through the song, where
+    losing count (a bar cut short or long) costs `slip`; then the size that goes best. → (size, first beats, sure): `sure` weighs how many
+    of its bars were heard to begin there against how many beginnings were heard elsewhere.
+    """
+    q = np.clip(q, -4, 4)
+    yes, no = -np.log1p(np.exp(-q)), -np.log1p(np.exp(q))
+    best = None
+    for size in sizes:
+        score = np.zeros(size)
+        back = []
+        for i in range(len(q)):
+            if i:
+                go, top = np.roll(score, 1), int(score.argmax())
+                lost = go < score[top] - slip
+                back.append(np.where(lost, top, (np.arange(size) - 1) % size))
+                score = np.where(lost, score[top] - slip, go)
+            score = score + np.where(np.arange(size) == 0, yes[i], no[i])
+        at = int(score.argmax())
+        way = [at]
+        for b in reversed(back):
+            way.append(int(b[way[-1]]))
+        first = [i for i, x in enumerate(way[::-1]) if x == 0]
+        if best is None or score.max() > best[0] + 1e-9:
+            heard = q > 0
+            sure = 2 * heard[first].sum() / max(1, len(first) + heard.sum())
+            best = (float(score.max()), size, first, float(sure))
+    return best[1:]
+
+
 def pulse(logits, seconds):
     """
-    → {'beats': times, 'first': index of the beats that begin a bar, 'size': beats a bar or None, 'sure': share of bars of that size, 'bpm'},
-    or None where the sound has no pulse to go by.
+    → {'beats': times, 'first': index of the beats that begin a bar, 'size': beats a bar, 'sure': 0 to 1, 'bpm'}, or None where the sound has no
+    pulse to go by.
     """
     found = peaks(logits[:, 0])
     if len(found) < 8:
@@ -30,28 +61,7 @@ def pulse(logits, seconds):
     b = steady(found)
     span = min(8, len(b) - 1)
     step = float(np.median((b[span:] - b[:-span]) / span))
-    downs = peaks(logits[:, 1])
-    at = np.unique([int(np.argmin(np.abs(b - d))) for d in downs]) if len(downs) else np.array([], int)
-    out = {'beats': b, 'bpm': 60 / step, 'first': [], 'size': None, 'sure': 0.0}
-    if len(at) >= 4:
-        gaps = np.diff(at)
-        sizes = [int(g) for g in gaps if 2 <= g <= 7]
-        if sizes:
-            size = max(set(sizes), key=sizes.count)
-            if size == 2 and sizes.count(4) > 0.5 * sizes.count(2):
-                size = 4
-            sure = sizes.count(size) / len(gaps)
-            # The bars it is sure of, and those between and around them counted out in the same size.
-            first = list(at)
-            full = [first[0]]
-            for x in first[1:]:
-                g = x - full[-1]
-                if g < size and g < 0.75 * size:  # a stray one inside a bar
-                    continue
-                n = int(round(g / size))
-                if n >= 2 and g % size == 0:
-                    full += [full[-1] + size * k for k in range(1, n)]
-                full.append(int(x))
-            full = list(range(full[0] - size, -1, -size))[::-1] + [int(x) for x in full] + list(range(full[-1] + size, len(b), size))
-            out.update(first=full, size=size, sure=round(sure, 2))
-    return out
+    pad = np.pad(logits[:, 1], 3, mode='edge')
+    at = np.clip(np.round(b * 50).astype(int), 0, len(logits) - 1)
+    size, first, sure = bars(np.max(np.stack([pad[at + k] for k in range(7)]), 0))
+    return {'beats': b, 'bpm': 60 / step, 'first': first, 'size': size, 'sure': round(sure, 2)}

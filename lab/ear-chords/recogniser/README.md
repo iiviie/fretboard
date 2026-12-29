@@ -8,7 +8,8 @@ gives the same answer.
     uv run --no-project --python 3.11 --with-requirements requirements.txt python listen.py SONG_FOLDER OUT.json --models MODELS
 
 `SONG_FOLDER` holds the recording and, beside it or in `parts/`, its separated parts (vocals, drums, bass, guitar, piano, other, or a ready
-`harmonic`). Without parts it hears the recording alone. `--without lvc` leaves the ISMIR 2019 networks out (see the licences). `ffmpeg` is needed.
+`harmonic`). Without parts it hears the recording alone. `--without lvc` leaves the ISMIR 2019 networks out (see the licences). `--list`
+hears many songs; `--keep FOLDER` keeps what was heard, so that a song can be told again without hearing it. `ffmpeg` is needed.
 
 | file | |
 |---|---|
@@ -27,7 +28,7 @@ gives the same answer.
 |---|---|
 | `key`, `keyAhead` | "Em"; how far ahead of the next best key (under 0.1 it is a close call, mostly with the relative) |
 | `centsOff` | how far the recording is from A = 440, in hundredths of a semitone |
-| `bpm`, `beats`, `bar` | `bar`: beats a bar and in what share of the bars that was heard; null where bars can't be told |
+| `bpm`, `beats`, `bar` | `bar`: beats a bar, and how well that goes with the bar beginnings heard, 0 to 1; null where bars can't be told |
 | `chords` | `{t, end, chord, sure}` as they sound, no capo taken off. "N" is no chord. `sure` 0.9 and up is right 92 to 97 % of the time |
 | `bars` | each bar's start and its chords |
 | `sections`, `kinds` | the parts of the song (`A`, `B`, …: from which bar to which, how many times round) and each kind once, bar by bar |
@@ -57,6 +58,6 @@ its beats there are no test of it.
 
 ## What was tried and made no difference
 
-Correcting the tuning (recordings up to a third of a semitone off: under half a point), librosa's beats against Beat This! on real songs' chords
-(but the bars come from it, and made-up songs and GuitarSet gain one to three points), a stronger say for the bass part (nothing: the
+Correcting the tuning (recordings up to a third of a semitone off: one point at most, on made-up songs), librosa's beats against Beat This! on real songs' chords
+(but the bars come from it, and made-up songs and GuitarSet gain one to two points), a stronger say for the bass part (nothing: the
 networks hear the bass already), the key leaning harder on the chords (fewer borrowed chords right).

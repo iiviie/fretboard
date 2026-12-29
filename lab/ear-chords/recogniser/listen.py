@@ -63,14 +63,16 @@ def hear(audio, parts, ears):
     if parts.get('bass'):
         d['bass'], d['bassloud'] = H.bass_of(fit(H.load(parts['bass'])), tune)
     d['rms'] = H.librosa.feature.rms(y=y, hop_length=512)[0]
-    d['pulse'] = pulse(H.beat_logits(ears.net['beats_small0'], y), d['seconds'])
-    if d['pulse'] is None:
+    d['beat'] = H.beat_logits(ears.net['beats_small0'], y)
+    if pulse(d['beat'], d['seconds']) is None:
         d['beats'] = H.librosa.beat.beat_track(y=y, sr=H.SR, hop_length=512, units='time', tightness=120)[1]
-    return d
+    return {k: v.astype(np.float16) if isinstance(v, np.ndarray) and v.ndim == 2 else v for k, v in d.items()}  # so that what is kept says the same as what was heard
 
 
 def tell(d, P=D.PARAMS):
     """The song as it is written down: one dict, ready for JSON."""
+    if 'beat' in d and 'pulse' not in d:
+        d = {**d, 'pulse': pulse(d['beat'].astype(float), float(d['seconds']))}
     r = D.listen(d, P)
     w = D.words(d, r, P)
     tonic, minor = r['key'] % 12, r['key'] >= 12
@@ -87,9 +89,9 @@ def tell(d, P=D.PARAMS):
         else:
             chords.append({'t': round(o['t'], 3), 'end': round(o['end'], 3), 'chord': name, 'sure': round(D.sure(o['raw']), 2)})
     out = {
-        'version': 1, 'seconds': round(d['seconds'], 2),
+        'version': 1, 'seconds': round(float(d['seconds']), 2),
         'key': T.key_name(tonic, minor), 'keyAhead': round(float(said[0] - said[1]), 2),
-        'centsOff': round(100 * d['tune']), 'bpm': round(60 / float(np.median(np.diff(beats))) if not p else p['bpm'], 1),
+        'centsOff': round(100 * float(d['tune'])), 'bpm': round(60 / float(np.median(np.diff(beats))) if not p else p['bpm'], 1),
         'beats': [round(float(x), 3) for x in beats[:-1]],
         'chords': chords,
     }
@@ -138,6 +140,7 @@ def main():
     p.add_argument('--list', help='many songs: {"name": {"audio": …, "parts": {"bass": …}}}; OUT is then a folder, and what is in it already is left')
     p.add_argument('--models', default=os.environ.get('EAR_MODELS'))
     p.add_argument('--without', default='', help='recognisers to leave out: "lvc" listens with ChordMini alone')
+    p.add_argument('--keep', help='a folder for what was heard (2 MB a minute): a song found there is not heard again, only told again')
     p.add_argument('--threads', type=int, default=2)
     a = p.parse_args()
     if not a.models or not (a.song or a.audio or a.list):
@@ -154,7 +157,16 @@ def main():
         if a.list and os.path.exists(out):
             continue
         t0 = time.process_time()
-        o = tell(hear(audio, parts, ears))
+        kept = a.keep and f'{a.keep}/{os.path.basename(out)[:-5]}.npz'
+        if kept and os.path.exists(kept):
+            d = {k: v for k, v in np.load(kept).items() if not any(k.startswith(x) for x in a.without.split(',') if x)}
+        else:
+            d = hear(audio, parts, ears)
+            if kept:
+                os.makedirs(a.keep, exist_ok=True)
+                np.savez_compressed(kept + '.part.npz', **d)
+                os.replace(kept + '.part.npz', kept)
+        o = tell(d)
         write(out, o)
         print(f"{os.path.basename(out)}: {o['key']}, {o['bpm']} bpm, {len(o['chords'])} chords, {time.process_time() - t0:.0f} s of processor for {o['seconds']:.0f} s of music", file=sys.stderr, flush=True)
     print('done', file=sys.stderr)
