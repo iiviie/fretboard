@@ -5327,6 +5327,7 @@ button.step-val {
   }
 
   .row-views a,
+  .row-views button,
   .row-views .view-more,
   .row .hint-anchor {
     position: relative;
