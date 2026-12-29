@@ -53,7 +53,10 @@ def share(p, root, family, power):
 
 
 def known(d, r, words):
-    """[one row of numbers a chord told] for `words` (decide.words) that have a chord; and how long each lasts."""
+    """
+    [one row of numbers a chord told] for `words` (decide.words) that have a chord; how long each lasts; what the numbers are called. NaN: not known of a
+    song that an older listener kept.
+    """
     e = r['grid']
     voices = [likely(D.per_beat(D.classes_of_170(d[v].astype(float)), e)) for v in VOICES if v in d]
     joined, other = likely(r['E']), plain_way(d, r)
@@ -77,9 +80,9 @@ def known(d, r, words):
             'raw': odds(share(joined[i:j], root, family, power).mean()), 'least': min(v), 'mean': float(np.mean(v)), 'apart': float(np.std(v)),
             'ahead': float(np.clip(np.log((roots[root] + 1e-3) / (np.delete(roots, root).max() + 1e-3)), -3, 5)),
             'plain': float(fits(other[i:j]).mean()), 'root': float(there(other[i:j]).mean()),
-            'second': 0.5 if second is None else float(fits(second[i:j]).mean()), 'second root': 0.5 if second is None else float(there(second[i:j]).mean()),
-            'second raw': 0.0 if second is None else odds(share(by_second[i:j], root, family, power).mean()),
-            'clear': 0.0 if third is None else float(third.max()), 'against': 0.0 if third is None or not told else float(np.log((third[3 - told] + 1e-2) / (third[told] + 0.5 * third[0] + 1e-2))),
+            'second': np.nan if second is None else float(fits(second[i:j]).mean()), 'second root': np.nan if second is None else float(there(second[i:j]).mean()),
+            'second raw': np.nan if second is None else odds(share(by_second[i:j], root, family, power).mean()),
+            'clear': np.nan if 'wide' not in d else 0.0 if third is None else float(third.max()), 'against': 0.0 if third is None or not told else float(np.log((third[3 - told] + 1e-2) / (third[told] + 0.5 * third[0] + 1e-2))),
             'power': float(power), 'guess': float(o['guess']),
             'beats': float(np.log2(np.clip(r['long'][i:j].sum(), 0.5, 16))), 'seconds': float(np.log2(np.clip(o['end'] - o['t'], 0.25, 8))),
             'usual': float(max(-5, (D.KEYS[r['key']][[root, 12 + root]].max() if power else D.KEYS[r['key']][family + root]) - D.KEYS[r['key']].max())),
@@ -111,6 +114,7 @@ def of(d, r, words):
     """0 to 1 for each of `words`; where no chord is told, how clearly none is heard."""
     w = weights()
     x, _, _ = known(d, r, words)
+    x = np.where(np.isnan(x), w['mean'], x) if len(x) else x
     p = iter(1 / (1 + np.exp(-(np.clip((x - w['mean']) / w['spread'], -4, 4) @ w['by'] + w['at'])))) if len(x) else iter(())
     return [float(next(p)) if o['chord'] else D.sure(o['raw']) for o in words]
 

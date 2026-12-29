@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import decide as D  # noqa: E402
 import listen as L  # noqa: E402
+import sureness as S  # noqa: E402
 import tidy as T  # noqa: E402
 from pulse import pulse  # noqa: E402
 
@@ -176,6 +177,25 @@ def test_a_song_that_moves_up_says_so():
     o = L.tell(heard(VERSE * 4 + up(VERSE * 4, 2)))
     assert [k['key'] for k in o['keys']] == ['C', 'D'] and abs(o['keys'][1]['t'] - 33) < 2.5
     assert 'keys' not in L.tell(heard(SONG))
+
+
+def test_what_is_heard_badly_is_less_sure():
+    d = heard(SONG, wrong=(6,))
+    o = L.tell({**d, 'chroma_h': np.ones_like(d['chroma_h'])})  # and no notes to go by
+    sure = [np.mean([c['sure'] for c in x['chords'] if c['chord'] != 'N']) for x in (L.tell(heard(SONG)), o)]
+    assert sure[0] > sure[1] + 0.05 and all(0 <= c['sure'] <= 1 for c in o['chords'])
+
+
+def test_which_songs_may_be_shown():
+    assert L.tell(heard(SONG))['show']['ok']
+    one = L.tell(heard([(0, D.MAJ)] * 16))['show']
+    assert not one['ok'] and 'too few different chords' in one['why']
+    said = lambda *x: [{'t': a, 'end': b, 'chord': c} for a, b, c in x]
+    talk = S.show(said((0, 50, None), (50, 55, (0, '', 0)), (55, 60, (5, '', 5))), [0.9, 0.9, 0.9])
+    assert talk['why'] == ['no chords in most of it'] and talk['sounds'] == 0.17
+    tune = S.show(said((0, 30, (0, '', 0)), (30, 60, (5, '', 5))), [0.6, 0.7])
+    assert tune == {'ok': False, 'why': ['unsure on the whole'], 'sounds': 1.0, 'sure': 0.65}
+    assert not S.show(said((0, 60, None)), [0.9])['ok']
 
 
 def test_half_beats_here_and_there_are_no_new_tempo():
