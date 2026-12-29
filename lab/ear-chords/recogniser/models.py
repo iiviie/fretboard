@@ -122,7 +122,6 @@ def five(folder):
         net.load_state_dict(c['net'])
         nets.append(net.eval())
     yield 'lvc', Five(nets).eval(), torch.rand(1, 700, 252)
-    yield 'lvc1', Five(nets[:1]).eval(), torch.rand(1, 700, 252)
 
 
 # ---------------------------------------------------------------- Beat This! (Foscarin, Schlüter, Widmer, ISMIR 2024)
