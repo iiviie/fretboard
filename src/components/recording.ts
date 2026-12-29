@@ -67,7 +67,7 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
  *   (…, ear)                         chords by ear (src/lib/ear.ts): what the song plays, with their times
  *   s.lineUp(links, refresh?)        request it (the exact sheet / tab looked at); progress in s.shown
  */
-/** A page of chords by ear: what the song plays, with the times of these chords in it, and how to look it up again. */
+/** A page of chords by ear: what the song plays, with the times of these chords in it, and how to have both looked up again. */
 export interface EarView {
   play: Play;
   again: () => void;
@@ -77,7 +77,9 @@ export interface EarView {
 const checkedNote = new Map<string, string>();
 
 export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artist: string, title: string, part?: number, enabled = true, sheet?: OwnSheet, ear?: EarView) {
-  const [state, setState] = useState<PageState>({ kind: 'loading' });
+  const [found, setState] = useState<PageState>({ kind: 'loading' });
+  // Chords by ear and what plays under them come from their page together: never the one without the other.
+  const state = useMemo<PageState>(() => (ear && found.kind === 'checked' ? { ...found, play: ear.play } : found), [found, ear]);
   const [match, setMatch] = useState<{ entry: CatalogEntry; pinned: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
   const page = `${JSON.stringify(source)}|${view}|${part ?? ''}|${artist}|${title}|${enabled}|${sheet?.id ?? ''}`;
@@ -157,14 +159,14 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         const base: PageState = { kind: 'unchecked', entry: m.entry, track: p?.track ?? null, play: p, checked: checkedNote.get(`${artist}|${title}|${JSON.stringify(source)}`) ?? check?.note };
         return job ? follow(job, (j) => ({ ...base, request: j })) : setState(base);
       }
-      // Chords by ear came with what the song plays. Looked up again (a request ended), it may be another recording: the page is made anew.
-      if (source.kind === 'ear' && nonce) return void ear?.again();
-      const play = source.kind === 'ear' && ear ? ear.play : await playFor(m.entry.id, view, part, ctl.signal, tabKeyOf(source));
+      const play = ear ? ear.play : await playFor(m.entry.id, view, part, ctl.signal, tabKeyOf(source));
       if (!alive()) return;
       if (play.preparing) return follow(play.preparing, (j) => ({ kind: 'checked', play: { ...play, preparing: j } }));
       // A request for this song: the page goes on following what was checked; the request is a quiet word.
       if (job) return follow(job, (j) => ({ kind: 'checked', play, request: j }));
       setState({ kind: 'checked', play });
+      // Looked up again (a request ended): so are the chords by ear, by their page. It may be another recording.
+      if (nonce) ear?.again();
     })()
       .then(() => alive() && (answered.current = page))
       .catch(async (e) => {

@@ -2,8 +2,8 @@
  * Chords by ear (src/lib/ear.ts) for songs that are online already, and nothing else of those songs
  * (docs/deploy.md, "Chords by ear"):
  *   npm run runner -- ear <folder | song.json>… [--dry] [--out <folder>]   put them there; --dry says what would change and writes it down
- *   npm run runner -- ear <folder | song.json>… --here                     for this machine's own server only
- *   npm run runner -- ear --off <song>… | --all [--dry]                    take them back
+ *   npm run runner -- ear <folder | song.json>… --here [--dry]             for this machine's own server only
+ *   npm run runner -- ear --off <song>… | --all [--dry] [--here]           take them back
  *
  * A file is what the listener wrote for one song (lab/ear-chords), named after the song's id. Beside a
  * SHA256.txt, only the files it lists as they are.
@@ -127,14 +127,14 @@ async function put(file: string, o: Todo): Promise<string> {
   const { id, ear } = await earOf(file, o.log, o.how);
   o.log(`${id}: ${earWords(ear)}`);
   o.log(`  heard on ${ear.audio}, by ${ear.listener}`);
+  const write = (dir: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify(ear));
+  };
+  if (o.dry) write(o.out);
   if (o.here) {
-    mkdirSync(EAR_HERE, { recursive: true });
-    writeFileSync(join(EAR_HERE, `${id}.json`), JSON.stringify(ear));
-    return 'here, for this machine’s own server';
-  }
-  if (o.dry) {
-    mkdirSync(o.out, { recursive: true });
-    writeFileSync(join(o.out, `${id}.json`), JSON.stringify(ear));
+    if (!o.dry) write(EAR_HERE);
+    return `${o.dry ? 'would be ' : ''}here, for this machine’s own server`;
   }
   if (!o.client) return 'would be added, if the song online plays that recording (not asked: no runner token here)';
   const online = await o.client.ear(id);
@@ -147,7 +147,12 @@ async function put(file: string, o: Todo): Promise<string> {
 }
 
 async function off(id: string, o: Todo): Promise<string> {
-  if (o.here) return rmSync(join(EAR_HERE, `${id}.json`), { force: true }), 'taken back here';
+  if (o.here) {
+    const file = join(EAR_HERE, `${id}.json`);
+    if (!existsSync(file)) return 'has no chords by ear here';
+    if (!o.dry) rmSync(file);
+    return `${o.dry ? 'would be ' : ''}taken back here`;
+  }
   const online = await o.client!.ear(id);
   if (!online) throw new Error('that song isn’t online');
   if (!online.ear) return 'has no chords by ear';
@@ -155,18 +160,23 @@ async function off(id: string, o: Todo): Promise<string> {
   return `${online.ear.chords.length} chords by ear ${o.dry ? 'would be ' : ''}taken back; nothing else of the song changes`;
 }
 
+/** The songs that have them on this machine. */
+const allHere = () => (existsSync(EAR_HERE) ? readdirSync(EAR_HERE).filter((f) => f.endsWith('.json')).map((f) => basename(f, '.json')) : []);
+
 /** The command; true when every song went well. `client` is asked for only when it is needed. */
 export async function earCmd(args: string[], log: Log, client: () => RunnerClient | null, how: How = {}): Promise<boolean> {
   const flag = (f: string) => args.includes(f);
   const at = args.indexOf('--out');
   const names = args.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1));
   const o: Todo = { log, dry: flag('--dry'), here: flag('--here'), out: at >= 0 ? args[at + 1] : join(CACHE, 'publish-dry', 'ear'), how };
-  if (!names.length && !(flag('--off') && flag('--all'))) throw new Error('ear <folder | song.json>… [--dry] [--out <folder>] [--here], or ear --off <song>… | --all [--dry]');
+  const outless = at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'));
+  if (outless || (!names.length && !(flag('--off') && flag('--all')))) throw new Error('ear <folder | song.json>… [--dry] [--out <folder>] [--here], or ear --off <song>… | --all [--dry] [--here]');
   if (!o.here) o.client = client() ?? undefined;
   if (!o.client && !o.here && (!o.dry || flag('--off'))) throw new Error('there is no runner token here (.env.runner)');
   const todo: [string, () => Promise<string>][] = flag('--off')
-    ? (flag('--all') ? (o.here ? readdirSync(EAR_HERE).map((f) => basename(f, '.json')) : (await o.client!.state()).songs.map((s) => s.id)) : names).map((id) => [id, () => off(id, o)])
+    ? (flag('--all') ? (o.here ? allHere() : (await o.client!.state()).songs.map((s) => s.id)) : names).map((id) => [id, () => off(id, o)])
     : earFiles(names).map((f) => [basename(f, '.json'), () => put(f, o)]);
+  if (!todo.length) log('there is nothing to do');
   let well = true;
   for (const [id, go] of todo) {
     try {
@@ -176,6 +186,6 @@ export async function earCmd(args: string[], log: Log, client: () => RunnerClien
       log(`${id}: left alone: ${plainError(e)}`);
     }
   }
-  if (o.dry && !flag('--off')) log(`dry run: nothing was sent · what would be stored is in ${o.out}`);
+  if (o.dry && !flag('--off')) log(`dry run: nothing was changed · what would be stored is in ${o.out}`);
   return well;
 }

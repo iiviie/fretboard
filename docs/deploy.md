@@ -408,7 +408,7 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   and as long as the one that was heard, and the song online plays that very file. The dry run only reads, and writes what would be stored to `--out`
   (else `.cache/publish-dry/ear`); without a runner token it doesn't ask the site and says so. It needs the voice part of the split
   (`.cache/stems/htdemucs_6s/<id>`) to tell whether the words go with the recording; without it the chords stand in bars.
-  `--off <id>` takes them back, and the song is as it was before. `--here` puts them in `.cache/ear` for this machine's own server, and `--off <id> --here` takes them from there.
+  `--off <id>` takes them back, and the song is as it was before. `--here` puts them in `.cache/ear` for this machine's own server, and `--off <id> --here` takes them from there; with `--dry` too, neither changes anything.
 - **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
 
 ## Songs without a Mac (container/songs/)

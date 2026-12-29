@@ -4,7 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -209,6 +209,34 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
     expect(earHere(recipe('f'.repeat(64)))).toBeNull();
     expect(await ear('--off', id, '--here')).toBe(true);
     expect(earHere(recipe(sha))).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it('--here --dry only says what it would do, too', async () => {
+    const [here, out] = [join(dir, 'cache/ear'), join(dir, 'out-here')];
+    rmSync(here, { recursive: true, force: true });
+    // Nobody has put any there: said, not an error.
+    expect(await ear('--off', '--all', '--here')).toBe(true);
+    expect(said).toEqual(['there is nothing to do']);
+    expect(await ear(files, '--here', '--dry', '--out', out)).toBe(true);
+    expect(said.slice(-2)).toEqual([`${id}: would be here, for this machine’s own server`, `dry run: nothing was changed · what would be stored is in ${out}`]);
+    expect(existsSync(here)).toBe(false);
+    expect(JSON.parse(readFileSync(join(out, `${id}.json`), 'utf8'))).toEqual(earFrom(heardSong(), key(sha), E.LISTENER));
+
+    await ear(files, '--here');
+    expect(await ear('--off', '--all', '--here', '--dry')).toBe(true);
+    expect(said.at(-1)).toBe(`${id}: would be taken back here`);
+    expect(existsSync(join(here, `${id}.json`))).toBe(true);
+    await ear('--off', '--all', '--here');
+    expect([said.at(-1), existsSync(join(here, `${id}.json`))]).toEqual([`${id}: taken back here`, false]);
+    await ear('--off', id, '--here');
+    expect(said.at(-1)).toBe(`${id}: has no chords by ear here`);
+    expect(sent).toEqual([]);
+  });
+
+  it('--out wants its folder', async () => {
+    await expect(ear(files, '--out')).rejects.toThrow('ear <folder | song.json>');
+    await expect(ear(files, '--out', '--dry')).rejects.toThrow('--out <folder>');
     expect(sent).toEqual([]);
   });
 

@@ -3,47 +3,93 @@
  * while the site that has its sheet doesn't let itself be read: the chords page like any other (SongPage), which
  * says that they are by ear. The song's words come from the app's lyrics route, as on its tab's page.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EAR_SURE, readEar, type Ear } from '../lib/ear';
 import { earSong, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
+import { Backoff, pause } from '../lib/poll';
+import { samePage } from '../lib/routes';
 import { playFor, type CatalogEntry, type Play } from '../lib/songs';
 import type { Track } from '../lib/track';
 import { songWords } from '../lib/words';
+import Missing, { refusal } from './Missing';
 import { ScreenSkeleton, SongView } from './SongPage';
 
 /** How long the page waits for the words before the chords stand in bars. (Words that come later take their place.) */
 const PATIENCE = 2500;
+/** An answer that didn't come is asked for again after these waits; only then does the page say so. */
+const AGAIN = [1000, 3000];
 
-/** `instead`: the page there is when the song has none after all, or they can't be had. */
+/** What is known of the song: the chords, and the recording they go with. */
+interface Got {
+  play: Play;
+  track: Track;
+  ear: Ear;
+}
+
+/** Its chords and their recording in what the server says it plays; null when it has none (any more), or they can't be read. */
+function chordsIn(play: Play): Got | null {
+  try {
+    return play.track && { play, track: play.track, ear: readEar(play.ear) };
+  } catch {
+    return null;
+  }
+}
+
+/** `instead`: the page there is when the song has none after all. */
 export default function EarPage({ entry, href, instead }: { entry: CatalogEntry; href: string; instead: () => ReactNode }) {
   const { id, title, artist } = entry;
-  const [got, setGot] = useState<{ play: Play; track: Track; ear: Ear } | null>(null);
+  const [got, setGot] = useState<Got | null>(null);
   const [none, setNone] = useState(false);
+  /** Why there was no answer, while there are no chords to show. */
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [asked, setAsked] = useState(0);
   const again = useCallback(() => setAsked((n) => n + 1), []);
+  const shown = useRef(false);
+  shown.current = !!got;
   useEffect(() => {
     const ctl = new AbortController();
-    playFor(id, 'chords', undefined, ctl.signal)
-      .then((play) => {
-        if (!play.track) throw new Error('no recording');
-        const ear = readEar(play.ear);
-        if (!ctl.signal.aborted) setGot({ play, track: play.track, ear });
-      })
-      .catch(() => !ctl.signal.aborted && setNone(true));
+    const over = () => ctl.signal.aborted;
+    const later = new Backoff(5000);
+    void (async () => {
+      setAsking(true);
+      for (let tries = 0; !over(); tries++) {
+        try {
+          const now = chordsIn(await playFor(id, 'chords', undefined, ctl.signal));
+          if (over()) return;
+          setAsking(false);
+          setError(null);
+          if (!now) return setNone(true);
+          // (The very same chords: the page made of them stays as it is.)
+          return setGot((was) => (was && JSON.stringify(was.ear) === JSON.stringify(now.ear) ? { ...now, ear: was.ear } : now));
+        } catch (e) {
+          if (over()) return;
+          // Only an answer says that there are none. Without one, what is on the page (and plays) stays.
+          if ((e as { status?: number }).status === 404) return setNone(true);
+          if (!shown.current && tries >= AGAIN.length) {
+            setAsking(false);
+            return setError((e as Error).message);
+          }
+          await pause(shown.current ? later.next('') : AGAIN[tries], ctl.signal);
+        }
+      }
+    })();
     return () => ctl.abort();
   }, [id, asked]);
 
   /** Undefined until it is known whether there are any. */
   const [words, setWords] = useState<LyricLine[] | null>();
+  const ear = got?.ear;
+  const [trackId, seconds] = [got?.track.id, got?.track.duration];
   useEffect(() => {
-    if (!got) return;
+    if (!ear || !trackId) return;
     // None that surely go with this recording: nothing to ask for.
-    if (!got.ear.words) return setWords(null);
+    if (!ear.words) return setWords(null);
     const ctl = new AbortController();
     const late = setTimeout(() => setWords((w) => w ?? null), PATIENCE);
-    songWords(got.track, artist, title, ctl.signal)
-      .then((r) => wordsOf(r?.lines ?? null, got.ear), () => null)
+    songWords({ id: trackId, duration: seconds! }, artist, title, ctl.signal)
+      .then((r) => wordsOf(r?.lines ?? null, ear), () => null)
       .then((w) => {
         if (ctl.signal.aborted) return;
         clearTimeout(late);
@@ -53,17 +99,19 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
       ctl.abort();
       clearTimeout(late);
     };
-  }, [got, artist, title]);
+  }, [ear, trackId, seconds, artist, title]);
 
-  const page = useMemo(() => {
-    if (!got || words === undefined) return null;
-    const { song, sync } = earSong(got.ear, { id, title, artist, sheet: href }, words);
+  const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: href }, words) : null), [ear, words, id, title, artist, href]);
+  const view = useMemo(() => {
+    if (!got || !made) return null;
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
-    const play: Play = { ...got.play, sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
-    return { song, ear: { song: id, play, again } };
-  }, [got, words, id, title, artist, href, again]);
+    const play: Play = { ...got.play, sync: made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
+    return { song: id, play, again };
+  }, [got, made, id, again]);
 
   if (none) return <>{instead()}</>;
-  if (!page) return <ScreenSkeleton chordRail />;
-  return <SongView key={words ? 'words' : 'bars'} song={page.song} href={href} ear={page.ear} />;
+  if (!got && error) return <Missing source={{ kind: 'ear', song: id }} href={href} label="chords" opened={(r) => samePage(r, href)} why={refusal('Fretboard', error)} asking={asking} retry={again} />;
+  if (!made || !view) return <ScreenSkeleton chordRail />;
+  // (No key: words that come late take their place on the page there is, whatever the visitor is doing on it.)
+  return <SongView song={made.song} href={href} ear={view} />;
 }

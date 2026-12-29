@@ -74,3 +74,22 @@ export function sectionStart(sections: Section[], index: number): number | null 
     }
   return null;
 }
+
+/**
+ * Where a chord of the sheet stands in playing order. In a line that is played several times ("×3") it stands once for
+ * each round: then the round the song is in (`at`), while that is in the same line; else the first.
+ */
+export function roundOf(sequence: { id: number; repeat: number }[], id: number, at: number): number {
+  const first = sequence.findIndex((c) => c.id === id);
+  const second = sequence.findIndex((c, i) => i > first && c.id === id);
+  if (second < 0) return first;
+  const round = second - first;
+  const here = first + (sequence[at]?.repeat ?? 0) * round;
+  return sequence[here]?.id === id && Math.abs(here - at) < round ? here : first;
+}
+
+/** Where a chord stands for the last time: the words after a line played several times come after its last round. */
+export function lastOf(sequence: { id: number }[], id: number): number {
+  for (let i = sequence.length - 1; i >= 0; i--) if (sequence[i].id === id) return i;
+  return -1;
+}

@@ -11,6 +11,7 @@
  * cue to the start of the bar being played, except during that lead-in second: then play hasn't
  * reached the cue yet and the cue stays put (quick Space taps never walk it backwards).
  */
+import { indexAt } from './track';
 
 export interface ChordCue {
   /** The chord cued (index in playing order). */
@@ -24,6 +25,17 @@ export const cueChord = (idx: number): ChordCue => ({ idx, time: null });
 
 /** A moment was chosen: the cue is that moment, and the chord sounding there (if any) is the one shown. */
 export const cueTime = (cue: ChordCue, t: number, idxAt: number): ChordCue => ({ idx: idxAt >= 0 ? idxAt : cue.idx, time: t });
+
+/**
+ * The same song written down otherwise (its words came late, so its chords stand over them now): the cue stays at the
+ * moment it was at. `was`, `now`: when each chord begins, before and after. A moment inside a chord is kept as that moment.
+ */
+export function cueAgain(cue: ChordCue, was: (number | null)[], now: (number | null)[]): ChordCue {
+  const t = cue.time ?? was[cue.idx] ?? null;
+  if (t === null) return cueChord(0);
+  const idx = Math.max(0, indexAt(now, t + 0.01));
+  return { idx, time: cue.time === null && Math.abs((now[idx] ?? Infinity) - t) < 0.02 ? null : t };
+}
 
 /**
  * Where Play should put the recording before playing (null: play on from where it is). A cued

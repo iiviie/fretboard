@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { governing, sectionStart, sheetSpots, spotTime } from './lyricSeek';
+import { governing, lastOf, roundOf, sectionStart, sheetSpots, spotTime } from './lyricSeek';
 import { lineAt, lyricTimeline } from './lyrics';
-import { layoutPair, parseSheet, type Line } from './sheet';
+import { chordSequence, layoutPair, parseSheet, type Line } from './sheet';
 
 // Made-up words: no real lyrics live in this repo.
 const SHEET = `[Verse 1]
@@ -78,6 +78,37 @@ describe('where a lyric click lands', () => {
     expect(sectionStart(sections, idx('Chorus'))).toBe(5);
     expect(sectionStart(sections, idx('Bridge'))).toBe(7);
     expect(sectionStart(sections, 99)).toBeNull();
+  });
+});
+
+describe('a line that is played several times', () => {
+  // Played: 0 1 | 2 3 | 2 3 | 2 3 | 4 5 | 4 5 | 6.
+  const seq = chordSequence(parseSheet(`[A]
+G    C
+one and two
+
+Em  D  x3
+Am  F  x2
+
+G
+the end`));
+  it('is as it says', () => expect(seq.map((c) => c.id)).toEqual([0, 1, 2, 3, 2, 3, 2, 3, 4, 5, 4, 5, 6]));
+
+  it('a click on one of its chords stays in the round the song is in', () => {
+    expect([2, 3].map((at) => roundOf(seq, 2, at))).toEqual([2, 2]);
+    expect([4, 5].map((at) => [roundOf(seq, 2, at), roundOf(seq, 3, at)])).toEqual([[4, 5], [4, 5]]);
+    expect([6, 7].map((at) => [roundOf(seq, 2, at), roundOf(seq, 3, at)])).toEqual([[6, 7], [6, 7]]);
+  });
+
+  it('from anywhere else it is the first round, also from a later round of the line beside it', () => {
+    expect([-1, 0, 1, 8, 9, 10, 11, 12].map((at) => roundOf(seq, 3, at))).toEqual([3, 3, 3, 3, 3, 3, 3, 3]);
+    expect([4, 5, 6, 7].map((at) => roundOf(seq, 4, at))).toEqual([8, 8, 8, 8]);
+    expect([0, 7, 12].map((at) => roundOf(seq, 1, at))).toEqual([1, 1, 1]);
+    expect(roundOf(seq, 99, 4)).toBe(-1);
+  });
+
+  it('what comes after it comes after its last round', () => {
+    expect([1, 3, 5, 6, 99].map((id) => lastOf(seq, id))).toEqual([1, 7, 11, 12, -1]);
   });
 });
 

@@ -82,7 +82,7 @@ the listener's too: the fret that leaves the most open shapes.
 another version of the song, and then every chord would stand over the wrong word. So when the chords are published, the times are held
 against the voice part of the split (`scripts/words_shift.py`: does the voice come in where the lines begin, and with what shift?). What is kept is that shift, how
 many lines there were and when the first began. When it isn't clear, or LRCLIB answers with other lines later, the chords stand in
-bars, four to a line, a round that comes back at once written once with "×3".
+bars, four to a line (two on a phone where a chord's name needs the room), a round that comes back at once written once with "×3".
 
 **New songs get none.** `NEW_SONGS_BY_EAR` in `server/cloud/ear.ts` is off, and the command takes only the songs in `CHECKED`, each looked at on
 its own. Neither listener reached every mark that was written down beforehand (`lab/ear-chords/judge`). Before the switch is turned on, one must,

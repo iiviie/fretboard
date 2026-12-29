@@ -126,6 +126,13 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* (In the facts line, which cuts what stands out of it: the ring is on its letters' edge.) */
+.by-ear:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+  border-radius: 3px;
+}
+
 ::selection {
   background: var(--accent-soft);
 }
@@ -1185,11 +1192,13 @@ kbd {
   color: var(--sub);
 }
 
-/* Chords by ear, where no words go with them: a thin line before each bar, four bars to a line. */
+/* Chords by ear, where no words go with them: a thin line before each bar, four bars to a line. Two, where a quarter
+   of the line is less than its longest name needs (--name: its letters, each 0.61 of the chords' size). */
 .line.bars {
+  --need: calc(var(--name, 1) * 0.61 * 14.5px * var(--fs) + 0.6em + 5px);
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(24.9%, min(49.9%, (var(--need) - 24.9%) * 999)), 1fr));
   gap: 0.35em 0;
   max-width: 34em;
   margin-bottom: 0.75em;

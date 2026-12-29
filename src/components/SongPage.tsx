@@ -9,8 +9,8 @@ import { PlayAlong } from '../lib/practice';
 import { hrefFor, samePage, siteOf, sourceHref } from '../lib/routes';
 import { chordSequence, REST, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
-import { sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
-import { chordPlayFrom, END_SLACK, handChords, Scrub } from '../lib/cue';
+import { lastOf, roundOf, sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
+import { chordPlayFrom, cueAgain, END_SLACK, handChords, Scrub } from '../lib/cue';
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { pitchAbove } from '../lib/ownFit';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
@@ -329,6 +329,18 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const [timeCue, setTimeCue] = useState<number | null>(() => (leftAt.has(song.id) ? null : 0));
   const playIdxRef = useRef(playIdx);
   playIdxRef.current = playIdx;
+  // The same song written down otherwise while it is open (chords by ear, once their words come): the place stays the moment it was.
+  const times = (ear?.play.sync as ChordTimes | undefined)?.changes;
+  const [written, setWritten] = useState({ sequence, times });
+  if (written.sequence !== sequence) {
+    setWritten({ sequence, times });
+    if (written.times && times) {
+      const cue = cueAgain({ idx: startIdx, time: timeCue }, written.times, times);
+      setStartIdx(cue.idx);
+      setTimeCue(cue.time);
+      if (playIdx !== null) setPlayIdx(cueAgain({ idx: playIdx, time: null }, written.times, times).idx);
+    }
+  }
   const [slot, setSlot] = useState<number | null>(null);
   const [beat, setBeat] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
@@ -428,6 +440,14 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     [stopSynth, song],
   );
   startSynthRef.current = startSynth;
+  // (The synth plays on from there too, through the chords as they are written now.)
+  const plays = useRef(sequence);
+  useEffect(() => {
+    if (plays.current === sequence) return;
+    plays.current = sequence;
+    last.current = '';
+    if (ear && engine.current?.playing) startSynthRef.current(playIdxRef.current ?? startIdxRef.current, counting);
+  }, [sequence]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(
     () => () => {
       scrub.cancel();
@@ -647,10 +667,11 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     [sequence.length, useRec, free, rec, synthPlaying, recordLoading, startSynth, followRecording, scrub], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  /** The chord that sounds or is cued, for what a click means. */
+  const activeAt = useRef(-1);
   const onChordClick = useCallback(
     (c: ChordAt, name: string) => {
-      const idx = Math.max(0, sequence.findIndex((s) => s.id === c.id));
-      jumpTo(idx);
+      jumpTo(Math.max(0, roundOf(sequence, c.id, activeAt.current)));
       if (!playing) playChord(name);
     },
     [sequence, jumpTo, playing, playChord],
@@ -682,16 +703,16 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       // A line without chords: between the chords around it, when the recording places them.
       if (line.kind === 'lyric' && spot && useRec && sync) {
         const timeOf = (id: number) => {
-          const i = seqIndexOf(id);
+          const i = id === spot.prev ? lastOf(sequence, id) : seqIndexOf(id);
           return i < 0 ? null : (sync.changes[i] ?? null);
         };
         const t = spotTime(spot, timeOf);
         if (t !== null) return goTime(t);
       }
       const id = gov ?? spot?.prev ?? spot?.next ?? null;
-      if (id !== null) jumpTo(Math.max(0, seqIndexOf(id)));
+      if (id !== null) jumpTo(Math.max(0, id === spot?.prev ? lastOf(sequence, id) : seqIndexOf(id)));
     },
-    [spots, useRec, sync, seqIndexOf, goTime, jumpTo],
+    [spots, useRec, sync, sequence, seqIndexOf, goTime, jumpTo],
   );
   const onSection = useCallback(
     (sec: Section) => {
@@ -708,6 +729,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const intro = useRec && !!sync && playIdx === null && (playing || timeCue !== null);
   const activeSeq = free ? sequence[startIdx] : playIdx !== null && (playing || useRec) ? sequence[playIdx] : intro ? sequence[Math.max(0, sync!.changes.findIndex((t) => t !== null))] : !playing || pendingPlay ? sequence[startIdx] : undefined;
   const activeIdx = activeSeq ? sequence.indexOf(activeSeq) : -1;
+  activeAt.current = activeIdx;
   const activeId = activeSeq?.id ?? null;
   const told = (i: number) => (sequence[i] && sequence[i].chord !== REST ? display(sequence[i].chord) : null);
   const current = activeSeq ? told(activeIdx) : null;
@@ -933,7 +955,10 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   const earFact = ear && (
     <Hint key="ear" text="A program worked these chords out from the recording, and some may be wrong. A dash is where it isn’t sure, or where no chord sounds." side="bottom">
-      <span className="by-ear">chords by ear</span>
+      {/* (A Tab stop: what the hint says is said nowhere else.) */}
+      <span className="by-ear" tabIndex={0}>
+        chords by ear
+      </span>
     </Hint>
   );
   const facts = [

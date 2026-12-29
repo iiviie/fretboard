@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chordPlayFrom, cueChord, cueTime, inLoopTurn, LOOP_LEAD, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub, handChords } from './cue';
+import { chordPlayFrom, cueAgain, cueChord, cueTime, inLoopTurn, LOOP_LEAD, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub, handChords } from './cue';
 
 describe('chords page cue', () => {
   it('a chord jump clears a time cue; a time seek keeps the moment', () => {
@@ -29,6 +29,25 @@ describe('chords page cue', () => {
     // Never before 0:00, and a chord the recording skips leaves the audio where it is.
     expect(chordPlayFrom(cueChord(0), 0.2, 9, -1, 0.5)).toBe(0);
     expect(chordPlayFrom(cueChord(7), null, 9, -1, 0.5)).toBeNull();
+  });
+});
+
+describe('the same song written down otherwise while it is open', () => {
+  // In bars: each bar says its chord, held or not. Over words: only the changes, and one is skipped.
+  const [bars, words] = [[1, 3, 5, 7, 9, 11], [1, null, 5, 9]];
+  it('the chord cued is the same one, or the moment inside the one that is held', () => {
+    expect(cueAgain(cueChord(2), bars, words)).toEqual({ idx: 2, time: null });
+    expect(cueAgain(cueChord(3), bars, words)).toEqual({ idx: 2, time: 7 });
+    expect(cueAgain(cueChord(5), bars, words)).toEqual({ idx: 3, time: 11 });
+    expect(cueAgain(cueChord(3), words, bars)).toEqual({ idx: 4, time: null });
+  });
+  it('a moment stays that moment, before the first chord too', () => {
+    expect(cueAgain({ idx: 3, time: 8.2 }, bars, words)).toEqual({ idx: 2, time: 8.2 });
+    expect(cueAgain({ idx: 0, time: 0 }, bars, words)).toEqual({ idx: 0, time: 0 });
+  });
+  it('one that had no time, or isn’t there, is the beginning', () => {
+    expect(cueAgain(cueChord(1), words, bars)).toEqual(cueChord(0));
+    expect(cueAgain(cueChord(40), bars, words)).toEqual(cueChord(0));
   });
 });
 

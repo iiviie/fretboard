@@ -110,11 +110,12 @@ function Sheet(props: Props) {
               );
             }
             if (l.kind === 'chords' && l.bars) {
-              // In bars, four to a line (two where a phone hasn't the room for four with changes inside them).
+              // In bars, four to a line (two where a phone hasn't the room for four with changes inside them, or for their longest name).
               const ends = [...l.bars.slice(1), l.chords.length];
               const full = l.bars.some((from, b) => ends[b] - from > 1);
+              const longest = Math.max(...l.chords.map((c) => display(c.chord).length));
               return (
-                <div key={li} className={`line bars ${full ? 'full' : ''}`}>
+                <div key={li} className={`line bars ${full ? 'full' : ''}`} style={{ ['--name' as string]: longest }}>
                   {l.bars.map((from, b) => (
                     <span key={from} className="bar">
                       {l.chords.slice(from, ends[b]).map((c) => (
