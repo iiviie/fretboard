@@ -1,0 +1,22 @@
+The third exam's opened songs (branch ear-exam, lab/ear-chords/exam3), divided for the next mending. 2026-12-30, before any work of it.
+Rule and program: divide3.py.
+
+all songs            work  112   held out  103
+all wrong inputs     work   26   held out   30
+made pick            work   11   held out    3
+made power           work   20   held out   16
+made riff            work   11   held out   13
+made strum           work    7   held out    7
+midi plain           work   23   held out   13
+midi power           work   20   held out   24
+midi riff            work   18   held out   22
+slakh plain          work    2   held out    5
+wrong input drums    work    4   held out   10
+wrong input noise    work    6   held out    8
+wrong input speech   work    6   held out    8
+wrong input tune     work   10   held out    4
+sha256 of the held-out names, sorted, a line each: efa56c3cb83709daab80b782b6c49b225deecc827c9ad73aa573288fcd504124
+
+What is already known of the held-out ones: how the listeners 207fdba and ac8324f did on them (the judge's rows, song by song, and his README's words on the ten worst
+shown songs, some of which are held out here). Nobody of this mending has heard them or told them anew. A look before this one worked with the odd ones only.
+The whole second exam, its 147 songs held out last time too, is work now.
