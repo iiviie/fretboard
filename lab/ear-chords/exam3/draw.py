@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.parse
 import urllib.request
 
@@ -182,7 +183,13 @@ class Far(__import__('io').RawIOBase):
         self.size = int(self.ask(0, 1).headers['Content-Range'].split('/')[1])
 
     def ask(self, a, b):
-        return urllib.request.urlopen(urllib.request.Request(self.url, headers={'User-Agent': 'dataset-reader/1.0', 'Range': f'bytes={a}-{b - 1}'}), timeout=120)
+        for wait in (5, 15, 40, 90, None):
+            try:
+                return urllib.request.urlopen(urllib.request.Request(self.url, headers={'User-Agent': 'dataset-reader/1.0', 'Range': f'bytes={a}-{b - 1}'}), timeout=60)
+            except OSError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
 
     def readable(self): return True
     def seekable(self): return True
@@ -217,14 +224,16 @@ def odd(X, X2, solos):
     odd2.SAID = SAID
     odd2.SOLOS_USED = tuple(odd2.SOLOS_USED) + tuple(x.replace('_solo_mic.wav', '') for x in seen)
     far = {'drums': zipfile.ZipFile(io.BufferedReader(Far(GROOVE), 1 << 20)), 'vocals': zipfile.ZipFile(io.BufferedReader(Far(VOCALSET), 1 << 20))}
-    taken = set()
+    who_of = lambda n, part: n.split('/')[-1] if part == 'drums' else re.sub(r'^([a-z]\d+)_.*', r'\1', n.split('/')[-1])
+    p = f'{X}/build/sealed/odd.json'
+    taken = {who_of(v['what'].split(': ')[1], v['what'].split(': ')[0]) for v in (json.load(open(p)) if os.path.exists(p) else {}).values() if ': ' in v['what']}
 
     def stem(_, r, part, side):
         z = far[part]
         names = sorted(i.filename for i in z.infolist() if i.filename.endswith('.wav') and '__MACOSX' not in i.filename and i.file_size > 2 * 44100 * (50 if part == 'drums' else 12) and (part == 'drums' or 'excerpts' in i.filename.lower()))
         for _ in range(40):
             n = names[int(r.integers(len(names)))]
-            who = n.split('/')[-1] if part == 'drums' else re.sub(r'^([a-z]\d+)_.*', r'\1', n.split('/')[-1])
+            who = who_of(n, part)
             if who in taken:
                 continue
             x, sr = sf.read(io.BytesIO(z.read(n)))
@@ -235,7 +244,7 @@ def odd(X, X2, solos):
                 for o in names:
                     if len(x) >= m:
                         break
-                    if o != n and re.sub(r'^([a-z]\d+)_.*', r'\1', o.split('/')[-1]) == who:
+                    if o != n and who_of(o, part) == who:
                         y, s2 = sf.read(io.BytesIO(z.read(o)))
                         y = y if y.ndim == 1 else y.mean(1)
                         x = np.concatenate([x, np.zeros(odd2.SR // 2), y if s2 == odd2.SR else soxr.resample(y, s2, odd2.SR)])
