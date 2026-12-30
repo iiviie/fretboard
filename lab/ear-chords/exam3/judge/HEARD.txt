@@ -1,0 +1,4 @@
+What both listeners said of the third exam, before its truth was opened (score2.py notes the same sha256 in opened.log):
+new 271 c9f07e2b128f2a70544edc3dad539435b5c0baf81fe8afbf3ebb433b2e54e658
+old 271 52c8211c332c52a13ec85b23b3ca4e8095d88bc8bf70b0c05bf9835d96b8b989
+new = 207fdba, old = ac8324f without the ISMIR 2019 networks; 271 files each. They ran without network and couldn't read the truth.
