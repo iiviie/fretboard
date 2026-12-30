@@ -69,8 +69,8 @@ def hear(audio, parts, ears):
     """Everything the networks and the ears say of a song: what decide.listen reads."""
     y = sound(audio)
     seconds = len(y) / H.SR
-    if seconds < 0.1:
-        raise Unheard('there is no sound in it')
+    if seconds < 1.0:
+        raise Unheard('there is hardly any sound in it')
     y = np.pad(y, (0, max(0, int(LEAST * H.SR) - len(y))))
     fit = lambda x: np.pad(x, (0, max(0, len(y) - len(x))))[:len(y)]
     parts = {k: x for k, x in ((k, whole(p, seconds)) for k, p in parts.items() if k in ('harmonic', 'bass', 'guitar', 'piano', 'other')) if x is not None}
@@ -154,7 +154,7 @@ def tell(d, said, P=D.PARAMS):
             for o in w:
                 over = min(o['end'], beats[b]) - max(o['t'], beats[a])
                 name = T.spell(o['chord'], names)
-                if over > 0.3 and (not n or n[-1] != name):  # what only hangs over from the bar before isn't of this one
+                if over > 0.3 and (not n or n[-1] != name) and not (n and name == 'N' and b == edge[-1]):  # what only hangs over from the bar before isn't of this one
                     n.append(name)
             bars.append(n)
         out['bars'] = [{'t': round(float(beats[a]), 3), 'chords': n} for a, n in zip(edge[:-1], bars)]

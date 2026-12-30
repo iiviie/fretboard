@@ -85,20 +85,22 @@ def moved(x, k):
     return spec, np.roll(notes, k, 1), whole
 
 
+SHIFTS = (0, -2, 3)  # the song is read as it is and moved by so many semitones, and the answers are joined
+
+
 class Reader:
     def __init__(self, threads=2):
         import onnxruntime as ort
         o = ort.SessionOptions()
         o.intra_op_num_threads, o.inter_op_num_threads = threads, 1
-        o.enable_mem_pattern = False
+        o.enable_mem_pattern = o.enable_cpu_mem_arena = False
         self.nets = [ort.InferenceSession(f, o, providers=['CPUExecutionProvider']) for f in sorted(glob.glob(f'{HERE}/reader-*.onnx'))]
 
-    def __call__(self, d, shifts=(0,)):
+    def __call__(self, d, shifts=SHIFTS):
         """
         → {'say': how likely each kind of chord on each root and none is [T, 73], log; 'seven': none, minor, major seventh over each root [T, 12, 3], log;
         'low': the lowest note [T, 12], log; 'turn': how likely a change is [T]; 'apart': how far the networks are from one another [T]}
         """
-        from ears import light
         x = inputs(d)
         n = x[1].shape[2]
         got = []
@@ -106,7 +108,7 @@ class Reader:
             y = moved(x, k) if k else x
             y = [np.pad(v, [(0, 0)] * (v.ndim - 1) + [(0, -n % 64 * (2 if i == 0 else 1))])[None] for i, v in enumerate(y)]
             for net in self.nets:
-                say, seven, low, turn = net.run(None, {'spec': y[0], 'notes': y[1], 'whole': y[2]}, light())
+                say, seven, low, turn = net.run(None, {'spec': y[0], 'notes': y[1], 'whole': y[2]})
                 say, seven, low, turn = say[0, :, :n], seven[0, :, :, :n], low[0, :, :n], turn[0, :n]
                 say = np.concatenate([np.roll(say[:NONE].reshape(KINDS, 12, n), -k, 1).reshape(NONE, n), say[NONE:]])
                 norm = lambda v: v - np.logaddexp.reduce(v, 0, keepdims=True)

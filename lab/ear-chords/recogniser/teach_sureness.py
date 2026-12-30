@@ -22,6 +22,7 @@ import sureness as S
 from pulse import pulse
 
 FOLDS = 4
+STEPS = {'5': (0, 7), '': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10), 'maj7': (0, 4, 7, 11), 'm7': (0, 3, 7, 10), 'sus4': (0, 5, 7), 'sus2': (0, 2, 7), 'dim': (0, 3, 6), 'm7b5': (0, 3, 6, 10)}
 
 
 def fold(group):
@@ -38,12 +39,13 @@ def told_third(chord):
     return 0 if q == '5' or 'sus' in q else 1 if 'dim' in q or (q[:1] == 'm' and q[:3] != 'maj') else 2
 
 
-def right(truth, a, b, chord, step=0.05, around=10.0):
+def right(truth, a, b, chord, around=10.0):
     """
     (seconds of a stretch that are right, seconds that are asked). Right: its root, and its third too: none where none is played, the right one where one is; one told over
-    a power chord counts only if the song plays that note within `around` seconds.
+    a power chord counts only if the song plays that note within `around` seconds. The very same notes under another name are right, and so is C where Am7 is played.
     """
     mine = told_third(chord)
+    his = {(chord[0] + i) % 12 for i in STEPS[chord[1]]}
     near = None
     good = asked = 0.0
     for u, v, c in truth:
@@ -51,7 +53,13 @@ def right(truth, a, b, chord, step=0.05, around=10.0):
         if o <= 0:
             continue
         asked += o
-        if c is None or c[0] != chord[0]:
+        if c is None:
+            continue
+        own = {(c[0] + i) % 12 for i in c[1]}
+        if third(c[1]) and (own | {c[2]} == his | {chord[2]} and len(his) > 2 or len(his) == 3 and len(own | {c[2]}) == 4 and his < own):
+            good += o
+            continue
+        if c[0] != chord[0]:
             continue
         if third(c[1]) or not mine:
             good += o * (third(c[1]) == mine)
