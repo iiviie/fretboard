@@ -1,7 +1,7 @@
 # Chords by ear: recognisers, and a reader of our own
 
-**Under way (30 December 2026).** Four more reader nets, the recognisers' word about the root raised, thirds named where they are nearly heard, a new show rule. The figures below are the listener's before (207fdba) until
-the third exam's held-out songs (`DIVISION3.txt`) have been heard, once, by what this commit holds.
+**Not frozen: this listener may not show new songs.** (30 December 2026) It is better than the frozen one before it (207fdba) on songs whose notes are known, but on real records it is still behind the older `ac8324f` by the first
+exam's count, shows one record that is under 70 % right, and would pass a fresh exam about three times in ten. What it gained and lost is right below; everything under "The listener before" is about 207fdba.
 
 A song's recording, and what is left of it without voice and drums, are heard by two open chord recognisers, by a second opinion of our own and as plain notes. A small network,
 the reader, puts all of that together and says at each moment which chord sounds, whether it has a third, what is lowest and whether the chord changes there. One path is drawn
@@ -18,13 +18,14 @@ recording alone. `--list` hears many songs; `--keep FOLDER` keeps what was heard
 |---|---|
 | `models.py` | fetches the recognisers from their makers at a fixed commit, checks them, writes them as ONNX (not committed) |
 | `ears.py`, `pulse.py` | sound in, how likely each chord and beat is, how loud each note, what the bass plays; beats, bars and a tempo from that |
-| `reader.py`, `reader-*.onnx` | four small networks (1.1 MB each) over all of that; each hears the song in three keys, and where they part is kept |
+| `reader.py`, `reader-*.onnx` | eight small networks (1.1 MB each) over all of that; each hears the song in three keys, and where they part is kept |
 | `second.py`, `second.npz` | a second opinion, from `../listen` (branch ear-chords-a), one of the things the reader hears |
 | `decide.py` | the reader and the recognisers joined, repeats helping each other, the key, one path, each chord's name |
 | `sureness.py`, `sureness.npz` | how likely each chord is right, how much of the song is; may its chords be shown |
 | `tidy.py`, `listen.py` | names, sections, capo as the app has them; the command |
-| `teach_reader.py`, `teach_sureness.py` | teach the two; `more_songs.py`, `make_rock.py` make up songs for it |
+| `teach_reader.py`, `teach_on.py`, `teach_sureness.py` | teach the two; `teach_on.py` goes on from a finished network; `more_songs.py`, `make_rock.py` make up songs for it |
 | `divide.py`, `DIVISION.txt` | the 444 opened songs of the second exam, divided into a work and a held-out part before any work |
+| `divide3.py`, `DIVISION3.txt` | the third exam's songs, divided the same way before this mending |
 | `test_listen.py` | tests with made-up songs, without sound or network |
 | `CHECKSUMS.txt` | sha256 of every weight, the prepared recognisers' too |
 
@@ -44,7 +45,7 @@ recording alone. `--list` hears many songs; `--keep FOLDER` keeps what was heard
 A file that can't be read, or holds less than a second of sound, gets its JSON all the same: no chords, `show` false, `why` says it. A part that can't be read or is far shorter than the
 song is left out. In a list one song that goes wrong doesn't stop the next.
 
-**Shown** is a song of 10 s and more, with chords in 60 % of it, at least two roots, and 0.80 of it thought right.
+**Shown** is a song of 10 s and more, with chords in 60 % of it, at least two roots, and 0.76 of it thought right.
 
 ## What it is made of
 
@@ -52,16 +53,65 @@ song is left out. In a list one song that goes wrong doesn't stop the next.
 |---|---|---|---|
 | ChordMini, BTC student and 2E1D | MIT; the owner says in writing that the weights may be used, changed and sold (issues 1 and 2) | 13 + 10 MB as ONNX | github.com/ptnghia-j/ChordMini @ aa6e3a8 |
 | Beat This!, small0 (ISMIR 2024) | MIT, "the code and the published model weights" | 10 MB as ONNX | github.com/CPJKU/beat_this @ b95c8ab, weights from cloud.cp.jku.at |
-| `reader-*.onnx`, `sureness.npz`, `second.npz` | our own, taught on what is below | 5 MB | here |
+| `reader-*.onnx`, `sureness.npz`, `second.npz` | our own, taught on what is below | 10 MB | here |
 | librosa, numpy, scipy, onnxruntime | ISC, BSD, BSD, MIT | | PyPI |
 
 The ISMIR 2019 networks stay out: whether their licence covers the weights was asked there and not answered. `--with lvc` still loads them, but nothing here listens to them any more.
 
-**What the reader was taught on**, 1442 songs, each with its notes known: 552 made up by `more_songs.py` (199 bands, 203 of one guitar alone, 150 loud bands), 268 made with the second exam's own
+**What the reader was taught on.** Networks 4 to 7 went on from 0 to 3 with the opened songs of the second and third exam: 231 written-out songs (Lakh, Slakh2100; CC BY 4.0) and 183 made-up ones, the held-out part
+of the third exam not among them. The sureness: the same songs, told by networks that never met them, and GuitarSet (CC BY 4.0). Never EGDB. Networks 0 to 3: 1442 songs, each with its notes known: 552 made up by `more_songs.py` (199 bands, 203 of one guitar alone, 150 loud bands), 268 made with the second exam's own
 maker of plain, power chord and riff songs and 124 rock songs from `make_rock.py`; 318 written-out songs of the Lakh and BabySlakh collections (CC BY 4.0: Raffel 2016; Manilow et al. 2019),
 played anew; GuitarSet's 180 recordings (CC BY 4.0: Xi, Bittner, Pauwels, Ye, Bello 2018). Sounds: GeneralUser GS (its licence allows any use), MuseScore General (MIT), single notes of
 real guitars from Guitar-TECHS (CC BY 4.0: Pedroza et al. 2025). Never from the 140 clips of a real guitarist in the exam (EGDB: no licence is written down); they were only scored. Never
 from a sheet or a record. ChordMini itself learnt from people's labels over records.
+
+## What is new, and what it did
+
+- **Four networks more**, taught on real songs' notes above all.
+- **The recognisers' word about the root counts more** (`root`): on records they are right more often than the reader where the two part. On made-up songs it costs about half a point.
+- **A chord told without a third gets the key's third** where the reader nearly hears it in the best moments of the stretch (`with_thirds`).
+- **A new show rule**: nine numbers more about the song's moments, and the question asked sharply at 70 % instead of "how much is right". Its limit was picked at 0.72 on songs told by three networks; the eight together are 0.04 surer of
+  the same songs at the same rightness (63 songs of real notes, 140 clips of the guitarist), so it stands at 0.76.
+
+**Held out: 103 songs of the third exam and 30 wrong inputs** (`DIVISION3.txt`), heard once, on 30 December 2026, by what `eb43c5d` holds, pushed before. Nothing was changed afterwards. How 207fdba did on them was known beforehand. In brackets where 95 of 100
+draws of the songs fall.
+
+| held out | songs | right: ac8324f, 207fdba, now | better than 207fdba by | shown: 207fdba, now | under 70 % right among them |
+|---|---|---|---|---|---|
+| made-up | 39 | 85, 96, 96 | -0.2 (-0.7 to +0.3) | 37, 37 | 0, 0 |
+| real songs' notes, plain | 18 | 84, 87, 87 | +0.7 (-1.0 to +2.6) | 14, 15 | 0, 0 |
+| real songs' notes, power chords | 24 | 79, 88, 89 | +0.5 (-3.5 to +3.5) | 14, 19 | 1, 1 |
+| real songs' notes, riffs | 22 | 75, 81, 82 | +1.6 (+0.4 to +3.0) | 12, 15 | 3, 2 |
+| real songs' notes together | 64 | 79, 85, 86 | +0.9 (-0.7 to +2.3) | 40, 49 | 4, 3 |
+
+- Bad songs among the shown ones of real notes: 6.1 % (3 of 49) after 10 % (4 of 40). The difference, -4 points, lies between -12 and +4: **within luck**. Clear is only that more good ones are shown (88 % after 71).
+- Of the 26 marks that can be asked of these songs 25 are reached (before 23). Missed: one song of 86 shown is under 50 % right (48 %), 1.2 % where 1 is allowed. **That song is the new thirds' doing**: a power-chord song, 84 % right before.
+  False thirds over power chords in real songs: 3.5 % of the time after 1.3.
+- No wrong input is shown (0 of 30).
+- **A fresh exam** with the third one's numbers of songs of each kind, drawn from these: all marks in 29 of 100 draws (207fdba: 7), all but one in 79 (26). With the old clips of the real guitarist put in for the kind that was missing: 48 (15) and 87 (33).
+  From the work part by turns it had looked like 96 and 80; the settings were picked there.
+
+**24 real records against a person's sheet**, 19 of them with usable times; nothing was taught by them, but their scores were looked at many times on the way:
+
+| | right by time | with the third asked for too | third left out |
+|---|---|---|---|
+| ac8324f | 88.3 | 66.4 | 21.9 |
+| 207fdba | 85.4 | 65.6 | 19.8 |
+| now | 86.2 | 73.5 | 12.7 |
+| now against ac8324f | **-2.1 (-4.1 to -0.5)** | +7.0 (+2.1 to +12.8) | |
+
+By the exam's own count, which forgives a third left out, it is worse than ac8324f by more than luck; three songs carry that. 15 of the 19 are shown, **one of them 66 % right**, where the marks allow none under 70.
+
+**The guitarist's 140 old clips** (never taught from; last time's settings had seen their scores): 83 % right (before 82), 87 shown, 2 of them bad.
+
+A song of 4:57 takes 61 s of processor and 1.1 GB.
+
+Tried and dropped: only going on teaching without joining the old networks (+0.4 on real notes, 25 songs better and 22 worse); more forgetful teaching (the same, made-up songs a point worse); the word of ac8324f's ears beside the others
+(nothing on top of the root word); trees instead of a line for the show rule. Real notes gained half a point from 121 songs more to teach from: more of the same will not bring much.
+
+Not checked: the catalogue's songs by their own rule, the five records whose times are in doubt, live recordings.
+
+# The listener before (207fdba)
 
 ## How good it is
 
