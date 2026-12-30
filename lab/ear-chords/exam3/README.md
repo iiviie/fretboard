@@ -13,7 +13,7 @@ Everything in `../exam2` is used as it stands (`marks2.json` sha256 725d5920…,
 
     python ../exam2/score2.py X/truth OUTPUTS --odd OUTPUTS --sealed --marks ../exam2/marks2.json        # once
 
-The listener gets `X/listen/listen.json` and nothing under `X/truth` or `X/build`. Songs and wrong inputs are mixed, under names like `7b7ea9e37a37`.
+The listener gets `X/listen/listen.json` and nothing under `X/truth`. Songs and wrong inputs are mixed, under names like `7b7ea9e37a37`.
 
 ## What is in it
 

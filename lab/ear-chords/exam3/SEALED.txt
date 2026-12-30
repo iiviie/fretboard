@@ -1,0 +1,11 @@
+The third exam, closed 2026-12-30: 215 songs (80 power chords, 64 riffs, 71 plain; 261 minutes, 10,266 chords) and 56 wrong inputs. No listener has heard any of it.
+
+d4d572292800468820bab7e3d9ef1aada4d0b54fef34ca4582a2b2bc7655e241  MANIFEST.sha256: the sha256 of every recording, part, list and truth file (2612 files), on the machine that holds them
+c23f61a00463880459f5dbb9a125ea5e06f43d9af71f992455f453cbfa5cc8ad  listen/listen.json, all a listener gets
+844d8a2b1a3a6d0ef1b0ef405779d84a7bb29f3ca7b1c294e92a79a381f1ba18  truth/sealed/odd.json
+c7624b77e12501a8f80cc2df555c3b0eb33013a1e8c3cfabc35272674b94e304  truth/sealed/songs.json
+acb2ef01140fd85201f23298f30071763374a1965bb5ad3ca85e2b2ad63bf1b7  the secret, as in PLAN.txt
+725d592030c92ad8e4c993946f56c350c7b223eb3827be8b1eff35ec23c79049  ../exam2/marks2.json, unchanged
+30d2177038c86f600f44cb1553fd2d6b2ff15f8b2dea48f2b82de33a37dc5530  ../exam2/score2.py, unchanged
+
+For the listener frozen at 207fdba8deada01645ff86a67565b7c71113dd52. No real guitarist: player all/right and player all/firm can't be judged (README.md).
