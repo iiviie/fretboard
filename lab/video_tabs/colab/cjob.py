@@ -10,7 +10,7 @@
   python cjob.py machine                   cores, memory, disk, what runs
 
 One notebook cell serves everybody, one after the other (a lock); each call takes seconds."""
-import base64, fcntl, hashlib, io, json, os, re, subprocess, sys, tarfile, time
+import base64, fcntl, hashlib, io, json, os, re, subprocess, sys, tarfile, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -60,6 +60,8 @@ def cell(code: str, wait: int = 120) -> str:
             open(CELL, "w").write(found.group(0))
         which = open(CELL).read()
         r = ask({"tool": "update_cell", "args": {"cellId": which, "content": code}})
+        if r["error"] and "No cell was found" in r["content"][0]:
+            os.unlink(CELL)  # the page was opened anew: the next call makes its own cell
         if r["error"]:
             sys.exit(f"the notebook says: {r['content'][0][:300]}")
         r = ask({"tool": "run_code_cell", "args": {"cellId": which}, "timeout": wait}, wait + 30)
@@ -72,8 +74,52 @@ def cell(code: str, wait: int = 120) -> str:
         return text
 
 
+TRANSIT, BIG = "iiviie/video2tab", 1_500_000
+
+
+def carry(body: bytes, there: str) -> None:
+    """A big file goes round the page: into a draft release of our PRIVATE repository, from where the machine fetches it by an address that dies
+    within minutes; then it is deleted. (Through the cell the page grew to 5 GB, broke, and took the machine and all its files with it.)"""
+    def gh(*a: str, **k) -> str:
+        r = subprocess.run(["gh", "api", *a], capture_output=True, **k)
+        if r.returncode:
+            sys.exit(f"GitHub says: {r.stderr.decode()[:300]}")
+        return r.stdout.decode()
+
+    if json.loads(gh(f"repos/{TRANSIT}"))["private"] is not True:
+        sys.exit(f"{TRANSIT} is not private: nothing is sent")
+    with open(LOCK + ".release", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        drafts = [r["id"] for r in json.loads(gh(f"repos/{TRANSIT}/releases?per_page=100")) if r["draft"] and r["tag_name"] == "colab-transit"]
+        at = drafts[0] if drafts else json.loads(gh(f"repos/{TRANSIT}/releases", "-f", "tag_name=colab-transit", "-f", "name=On the way to Colab", "-F", "draft=true"))["id"]
+    right = hashlib.sha256(body).hexdigest()
+    with tempfile.NamedTemporaryFile() as f:  # from a file: GitHub wants the length beforehand
+        f.write(body), f.flush()
+        asset = json.loads(gh("-X", "POST", "-H", "Content-Type: application/octet-stream", "--input", f.name,
+                              f"https://uploads.github.com/repos/{TRANSIT}/releases/{at}/assets?name={os.urandom(8).hex()}.bin"))["id"]
+    try:
+        token = subprocess.run(["gh", "auth", "token"], check=True, capture_output=True, text=True).stdout.strip()
+        for tries in range(3):
+            url = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{redirect_url}", "-H", "Accept: application/octet-stream", "-H", "@-",
+                                  f"https://api.github.com/repos/{TRANSIT}/releases/assets/{asset}"],
+                                 input=f"Authorization: Bearer {token}", check=True, capture_output=True, text=True).stdout
+            if not url.startswith("https://"):
+                sys.exit("GitHub gave no address for the file")
+            said = cell(f'import urllib.request,hashlib,os\nos.makedirs(os.path.dirname("{there}"),exist_ok=True)\n'
+                        f'b=urllib.request.urlopen({url!r},timeout=300).read();open("{there}","wb").write(b);print("GOT",hashlib.sha256(b).hexdigest())', 400)
+            if right in said:
+                cell('print("arrived")')  # the address does not stay in the notebook
+                return
+            time.sleep(3)
+        sys.exit("it did not arrive whole: " + re.sub(r"https://\S+", "(address)", said)[:300])
+    finally:
+        gh("-X", "DELETE", f"repos/{TRANSIT}/releases/assets/{asset}")
+
+
 def send(body: bytes, there: str) -> None:
-    """In pieces, each checked and sent again when it came damaged: one lost piece in thirty once spoiled a network."""
+    """Small things in pieces through the cell, each checked and sent again when it came damaged; big ones by `carry`."""
+    if len(body) > BIG:
+        return carry(body, there)
     text = base64.b64encode(body).decode()
     part = f"/content/up_{os.getpid()}"
     pieces = [text[i:i + PIECE] for i in range(0, len(text), PIECE)] or [""]

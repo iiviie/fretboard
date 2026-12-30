@@ -18,3 +18,7 @@ What exactly counts as activity is not known here. So: fetch every finished chec
 `cjob.py` lets several worktrees work on one machine at the same time (`python cjob.py` explains itself); `many.sh` sets it up with the public GuiFiR
 clips, without the sealed test part (`seal.py`). `cjob.py` refuses to send videos, sound, pictures, networks taught on private videos and every text
 that names one; the list of private names is given by `PRIVATE_IDS` and is not in git.
+
+Files over 1.5 MB no longer go through the notebook page (`cjob.carry`): on 30 December 2026 the page grew to 5 GB, filled the Mac's swap and disk, broke, and the
+new page got a new, empty machine, five times in one day. They now pass through a draft release of our private repository and are deleted there at once (9 MB: 8 s instead of 38 s).
+A notebook page opened anew is always a new machine: `empty.ipynb` keeps nothing.
