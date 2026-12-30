@@ -81,8 +81,36 @@ def known(d, said, r, words):
     return np.array([[x[n] for n in names] for x in rows]).reshape(len(rows), len(names)), np.array(long), names
 
 
-def whole(d, r, X, names, q, long):
-    """One row of numbers for the song, from its chords' (`X`, how sure each is: `q`)."""
+def moments(d, said, r):
+    """
+    What the song's moments say of it, apart from the chords told: how clear the reader's root is, and the recognisers'; whether chords were told to change where the reader
+    hears a change, and how many it hears where none was told; how much of what sounds the chords account for.
+    """
+    e, way = r['edges'], r['path']
+    w, at = r['long'] / r['long'].sum(), np.arange(len(way))
+    raw, turn = D.likely(D.per_beat(said['say'].astype(float), e)), said['turn'].astype(float)
+    recog = np.mean([np.exp(D.per_beat(d[v].astype(float), e)) for v in VOICES if v in d], 0)
+    recog = np.concatenate([recog[:, :168].reshape(-1, 12, 14).sum(2), recog[:, 168:].sum(1, keepdims=True)], 1)
+    roots = np.concatenate([raw[:, :D.NONE].reshape(-1, 6, 12).sum(1), raw[:, D.NONE:]], 1)
+    blur = lambda q: float(w @ -(q * np.log(q + 1e-9)).sum(1))
+    new = [int(t * D.FPS) for t in e[:-1][np.r_[False, way[1:] != way[:-1]]]]
+    told = np.zeros(len(turn), bool)
+    for i in new:
+        told[max(0, i - 3):i + 4] = True
+    c = D.per_beat(d['chroma_h' if 'chroma_h' in d else 'chroma_w'].astype(float), e)
+    c /= c.sum(1, keepdims=True) + 1e-9
+    root, bare = np.where(way < D.NONE, way % 12, 12), way < 12
+    third = np.maximum(raw[at, np.where(bare, way, 0) + D.MIN], raw[at, np.where(bare, way, 0) + D.MAJ])
+    return {
+        'clear root': float(w @ roots[at, root]), 'blur': blur(roots), 'blur of recognisers': blur(recog / recog.sum(1, keepdims=True)),
+        'change heard': float(np.mean([turn[max(0, i - 2):i + 3].max() for i in new if i - 2 < len(turn)])) if new else 0.0, 'change missed': float((turn * ~told).sum() / len(turn) * D.FPS),
+        'accounted': float(w @ (c * (SHAPES > 0)[way]).sum(1)), 'third not told': float((w * bare) @ third), 'kinds': float(len(set(way.tolist()))),
+        'comes back': float((r['S'].sum() - np.trace(r['S'])) / len(r['S'])),
+    }
+
+
+def whole(d, said, r, X, names, q, long):
+    """One row of numbers for the song, from its chords' (`X`, how sure each is: `q`) and its moments."""
     w = long / long.sum()
     order = np.argsort(q)
     at = np.cumsum(w[order])
@@ -93,6 +121,7 @@ def whole(d, r, X, names, q, long):
          'quick': float(np.log2(len(long) / long.sum())), 'none': 1 - float(long.sum() / float(d['seconds'])), 'pulse': float(d['pulse']['sure']) if d.get('pulse') else 0.0, 'key': float(np.sort(r['fit'])[-1]),
          'bare and a third': float(w @ (X[:, names.index('bare')] * X[:, names.index('a third in it')]))}
     x.update({'of ' + n: float(mean[names.index(n)]) for n in pick})
+    x.update(moments(d, said, r))
     return np.array(list(x.values())), list(x)
 
 
@@ -114,10 +143,10 @@ def of(d, said, r, words, w=None):
         return [float(r['p'][o['from']:o['to'], D.NONE].mean()) for o in words], 0.0
     q = score(w, X, 'chord ')
     p = iter(q)
-    return [float(next(p)) if o['chord'] else float(r['p'][o['from']:o['to'], D.NONE].mean()) for o in words], float(score(w, whole(d, r, X, names, q, long)[0], 'song '))
+    return [float(next(p)) if o['chord'] else float(r['p'][o['from']:o['to'], D.NONE].mean()) for o in words], float(score(w, whole(d, said, r, X, names, q, long)[0], 'song '))
 
 
-SOUNDS, ROOTS, RIGHT, SECONDS = 0.6, 2, 0.8, 10.0
+SOUNDS, ROOTS, RIGHT, SECONDS = 0.6, 2, 0.76, 10.0
 
 
 def show(words, sure, right):

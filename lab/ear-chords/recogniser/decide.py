@@ -18,8 +18,9 @@ MINOR_KEY = {MAJ: [2, .5, .5, 9, .3, 3, .3, 6, 13, .3, 14, .3], MIN: [32, .3, .7
 # Settings (tried on songs that are not the held-out ones, each told by networks that never met it):
 # `slot` about how long the pieces a beat is cut into last, s; `cost` of a change, `bar` how much less on a bar's first beat, `turn` how much less where the reader
 # hears one; `own` how much the other places that go alike weigh; `lean` how much the key counts;
-# `old` how much the recognisers' own word counts beside the reader's; `bare` what a chord without a third has to be likelier by.
-PARAMS = {'slot': 0.12, 'cost': 4.0, 'bar': 0.35, 'turn': 0.6, 'own': 0.5, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'lean': 0.15, 'trust': 0.5, 'half': 0.6, 'old': 0.4, 'bare': 0.6, 'seven': 0.6, 'low': 0.7}
+# `old` how much the recognisers' own word counts beside the reader's, `root` how much more their word about the root alone; `bare` what a chord without a third has to be
+# likelier by; `third`, `best`: a chord told without a third gets the key's one if the reader, in the best `best` of the stretch, hears it no more than `third` below none.
+PARAMS = {'slot': 0.12, 'cost': 4.0, 'bar': 0.35, 'turn': 0.6, 'own': 0.5, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'lean': 0.15, 'trust': 0.5, 'half': 0.6, 'old': 0.4, 'root': 0.6, 'bare': 0.0, 'third': -2.5, 'best': 0.15, 'seven': 0.6, 'low': 0.7}
 
 
 def grid(beats, seconds, first=(), size=None):
@@ -207,6 +208,9 @@ def with_the_recognisers(d, said, P):
     y[:, BARE:BARE + 12] = np.logaddexp(y[:, MIN:MIN + 12], y[:, MAJ:MAJ + 12]) - 0.7
     y[:, NONE] = np.logaddexp.reduce(x[:, 168:], 1)
     say = say[:n] + P['old'] * np.maximum(y - y.max(1, keepdims=True), -8)
+    if P['root']:
+        r = np.logaddexp.reduce(y[:, :NONE].reshape(n, NONE // 12, 12), 1)
+        say += P['root'] * np.concatenate([np.tile(r, NONE // 12), y[:, NONE:]], 1)
     say[:, BARE:BARE + 12] -= P['bare']
     return {**said, 'say': say - np.logaddexp.reduce(say, 1, keepdims=True)}
 
@@ -239,7 +243,7 @@ def once(d, said, P, beats, first, size, seconds):
 
 def listen(d, said, P=PARAMS):
     """`d`: what was heard (listen.hear); `said`: what the reader says of it. → a dict the other steps read."""
-    said = with_the_recognisers(d, said, P)
+    raw, said = said, with_the_recognisers(d, said, P)
     seconds = float(d['seconds'])
     pulse = d.get('pulse')
     beats, first, size = (pulse['beats'], pulse['first'] if pulse['sure'] >= P['trust'] else (), pulse['size']) if pulse else (np.asarray(d['beats'], float), (), None)
@@ -256,7 +260,34 @@ def listen(d, said, P=PARAMS):
     if len(keys) > 1:
         r['key'] = max(keys, key=lambda k: r['long'][k[0]:k[1]].sum())[2]
     r['keys'] = keys if len(keys) > 1 else [(0, len(r['E']), r['key'])]
+    if P['third'] is not None:
+        r['path'] = with_thirds(raw, r, P)
     return r
+
+
+NOTES = {0: {0, 2, 4, 5, 7, 9, 11}, 1: {0, 2, 3, 5, 7, 8, 10}}
+
+
+def with_thirds(said, r, P):
+    """
+    A chord told without a third gets the one of the key's notes, where the reader, in the best moments of the stretch, comes near enough to hearing it: a third is often
+    played for a part of the chord only.
+    """
+    say, way = said['say'].astype(float), r['path'].copy()
+    for i, j, c in stretches(r['path']):
+        if c >= 12:
+            continue
+        key = next((k for a, b, k in r['keys'] if a <= i < b), r['key'])
+        own = [q for q, up in ((MIN, 3), (MAJ, 4)) if (c + up - key) % 12 in NOTES[key // 12]]
+        a, b = int(round(r['edges'][i] * FPS)), int(round(r['edges'][j] * FPS))
+        x = say[a:max(b, a + 1)]
+        if len(own) == 1 and len(x):
+            near = x[:, own[0] + c] - x[:, c]
+            near[np.maximum(x[:, own[0] + c], x[:, c]) < x[:, :NONE].max(1) - 1e-6] = -99  # a moment that is another chord's says nothing here
+            near = np.sort(near)[::-1]
+            if near[min(len(near) - 1, int(P['best'] * len(near)))] > P['third']:
+                way[i:j] = own[0] + c
+    return way
 
 
 def bars_of(place):

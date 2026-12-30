@@ -5,7 +5,7 @@ Teaches how sure a chord is, and how much of a song is right (sureness.npz).
 
 SONGS.json: {"name": {"set": "made", "group": "a piece", "heard": [what listen.py --keep wrote, …], "said": what the reader says of it, by networks that never met
 the song (teach_reader.py), "truth": [[from, to, [root, [intervals], bass] or null], …]}}. Places the truth leaves open are not in it.
-Only songs whose played notes are known: made-up ones and people's own takes noted down while they were played. Never a sheet. Every set counts the same.
+Only songs whose played notes are known: made-up ones and people's own takes noted down while they were played. Never a sheet, never the exam's guitarist (EGDB has no licence). SAY says how much each set counts.
 --left-out also writes OUT/sureness-K.npz, each taught without the pieces whose name's crc32 is K modulo 4: only with those may a song of the list be told and scored.
 """
 import json
@@ -22,6 +22,8 @@ import sureness as S
 from pulse import pulse
 
 FOLDS = 4
+EDGE, SHARP = 0.72, 15.0  # a song is asked "well heard?" about here, and this sharply: whether 85 or 95 % are right matters less than on which side of 70 it lies
+SAY = {'made': 0.3, 'guitarset': 0.3}   # how much a set counts beside real songs' notes, which count 1
 STEPS = {'5': (0, 7), '': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10), 'maj7': (0, 4, 7, 11), 'm7': (0, 3, 7, 10), 'sus4': (0, 5, 7), 'sus2': (0, 2, 7), 'dim': (0, 3, 6), 'm7b5': (0, 3, 6, 10)}
 
 
@@ -79,10 +81,10 @@ def heard(song):
 
 
 def even(w, sets):
-    """Every set with the same say."""
+    """Every set with the same say, but for SAY."""
     w, sets = np.asarray(w, float).copy(), np.array(sets)
     for s in set(sets):
-        w[sets == s] /= w[sets == s].sum()
+        w[sets == s] *= SAY.get(str(s), 1.0) / w[sets == s].sum()
     return w * len(w) / w.sum()
 
 
@@ -105,7 +107,7 @@ def rows_of(songs):
         if len(X):
             y = np.array([right(s['truth'], o['t'], o['end'], o['chord']) for o in words if o['chord']])
             asked = sum(v - u for u, v, _ in s['truth'])
-            out.append((n, d, r, X, names, long, y[:, 0], y[:, 1], max(asked, 1e-6), sum(min(v, o['end']) - max(u, o['t']) for u, v, c in s['truth'] if c is None for o in words if not o['chord'] and min(v, o['end']) > max(u, o['t']))))
+            out.append((n, (d, said), r, X, names, long, y[:, 0], y[:, 1], max(asked, 1e-6), sum(min(v, o['end']) - max(u, o['t']) for u, v, c in s['truth'] if c is None for o in words if not o['chord'] and min(v, o['end']) > max(u, o['t']))))
     return out
 
 
@@ -125,9 +127,9 @@ def teach(songs, R, use):
     part = {k: chords([q for q in rows if k_of(q) != k]) for k in range(FOLDS)}
     X, y = [], []
     for q in rows:
-        x, names = S.whole(q[1], q[2], q[3], q[4], S.score(part[k_of(q)], q[3], 'chord '), q[5])
-        X.append(x), y.append((q[6].sum() + q[9]) / q[8])
-    return {**all_, **fitted(np.array(X), np.clip(y, 0, 1), even(np.ones(len(y)), [sets(q) for q in rows]), 'song ', 0.05)}, names
+        x, names = S.whole(*q[1], q[2], q[3], q[4], S.score(part[k_of(q)], q[3], 'chord '), q[5])
+        X.append(x), y.append(1 / (1 + np.exp(-SHARP * (np.clip((q[6].sum() + q[9]) / q[8], 0, 1) - EDGE))))
+    return {**all_, **fitted(np.array(X), np.array(y), even(np.ones(len(y)), [sets(q) for q in rows]), 'song ', 0.02)}, names
 
 
 def main():

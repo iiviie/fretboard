@@ -1,5 +1,8 @@
 # Chords by ear: recognisers, and a reader of our own
 
+**Under way (30 December 2026).** Four more reader nets, the recognisers' word about the root raised, thirds named where they are nearly heard, a new show rule. The figures below are the listener's before (207fdba) until
+the third exam's held-out songs (`DIVISION3.txt`) have been heard, once, by what this commit holds.
+
 A song's recording, and what is left of it without voice and drums, are heard by two open chord recognisers, by a second opinion of our own and as plain notes. A small network,
 the reader, puts all of that together and says at each moment which chord sounds, whether it has a third, what is lowest and whether the chord changes there. One path is drawn
 through that on the song's own beats; last comes how likely each chord is right, and whether the song's chords may be shown. No sheet, no language model, no graphics card. The same file gives

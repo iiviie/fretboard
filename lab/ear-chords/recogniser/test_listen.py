@@ -123,6 +123,15 @@ def test_every_kind_has_its_name():
     assert words(o)[1:9] == ['C/E', 'G7', 'Am7', 'Fmaj7', 'Gsus4', 'Bdim', 'Dsus2', 'E5'], words(o)[:9]
 
 
+def test_a_third_played_for_a_moment_is_named():
+    """E without a third, but for a fifth of each bar where E minor's is nearly heard: it gets the third if the key (C) has it. F# has neither of its thirds sounding: it stays as it is."""
+    d, said = heard([(0, D.MAJ), (7, D.MAJ), (4, D.BARE), (6, D.BARE)] * 6)
+    for k in range(6):
+        a = int((1 + (4 * k + 2) * 2 + 0.5) * FPS)
+        said['say'][a:a + 6, D.MIN + 4] = said['say'][a:a + 6, D.BARE + 4] - 1
+    assert words(L.tell(d, said))[1:5] == ['C', 'G', 'Em', 'F#5']
+
+
 def test_a_song_that_moves_up_says_so():
     up = lambda bars, k: [((r + k) % 12, f) for r, f in bars]
     o = L.tell(*heard(VERSE * 4 + up(VERSE * 4, 2)))
