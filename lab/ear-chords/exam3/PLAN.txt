@@ -1,0 +1,30 @@
+THIRD EXAM: how its songs are drawn. Written and pushed on 2026-12-30 before anything was drawn, fetched or made.
+
+Question, marks and score: those of the second exam, unchanged. ../exam2/marks2.json sha256 725d592030c92ad8e4c993946f56c350c7b223eb3827be8b1eff35ec23c79049;
+../exam2/{score2,notes,songs,midi_songs,odd2,band,parts,goes,smf,split2}.py as in commit c90dd3b.
+
+The listener it is for was frozen before: 207fdba8deada01645ff86a67565b7c71113dd52. This exam's maker does not run it or read its outputs.
+
+Who chooses the songs: nobody. salt = sha256(the frozen commit + a secret), both as hex text, one after the other. The secret's own sha256 is
+  acb2ef01140fd85201f23298f30071763374a1965bb5ad3ca85e2b2ad63bf1b7
+and the secret is told when the exam is opened. The salt takes the place of exam2's in the same programs:
+  made-up songs        songs.py, everything drawn from sha256(salt + name)
+  real songs' notes    Lakh's named songs that exam2's program found fit (10,282 looked at), on the sealed side, without all that were used before;
+                       in the order of sha256(salt + name)
+  the same with studio sounds   tracks of Slakh2100 on the sealed side, not BabySlakh's 20, in the order of sha256(salt + name), the first that fit
+  wrong inputs         odd2.py, sha256(salt + name), with new sentences, new voices and drums, and guitar solos not used before
+
+How many (the second exam's sealed part, kind by kind):
+              power  riff  plain
+  made          36    24    28  (14 strummed, 14 picked)
+  midi          44    40    36
+  slakh          7 of whatever kind they are (the second had 7, all plain)
+  player         -     -     -   the second had 8, 6 and 84
+  wrong inputs  14 each: speech, drums, noise, a tune alone
+
+The real guitarist is missing: every clip with chords in it was in the second exam, and no other set of real playing was found that has true notes, a clear
+licence and nothing already used. What that leaves unjudged is in README.md. It is not filled up with anything else.
+
+Left out, by rules set now: a song whose title (whoever plays it) or whose tune, by its notes (same_tune.py), is that of any song opened before, of any taught from, of
+the app's own, or of another drawn before it; the next in the row takes its place. A Slakh track whose notes are not what sounds (goes.py, under 0.3), likewise.
+No song is left out or put in for any other reason. Nobody listens for how hard it is.
