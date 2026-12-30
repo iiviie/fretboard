@@ -1,0 +1,22 @@
+source	real hand	licence (as written)	scoring for a possibly commercial product	truth	clips >=15 s with chords	verdict
+GuitarSet, zenodo 3371780	yes	cc-by-4.0	yes	notes, chords	180 comping	taught from
+Guitar-TECHS, zenodo 14963133	yes	cc-by-4.0	yes	MIDI pickup, up to 100 ms off	not counted	chords taught from; P3 music sealed elsewhere
+EGSet12, zenodo 11406378	yes	cc-by-4.0	yes	jams + gp	at most 12 (mean 31.65 s)	sealed part of another project
+EGDB / EGDB-PG	yes	none / cc-by-4.0	-	notes	140	all used
+IDMT-SMT-Guitar part 4, zenodo 7544110	yes	"provided for evaluation purpose under the Creative Commons licence CC BY-NC-ND 4.0"	not clear, ask Fraunhofer	onsets, chords	up to 384 takes of 64 pieces, lengths not checked	only with written leave
+Francois Leduc, HF xavriley	yes	card: mit; Zenodo record: "You will need to obtain permission separately from the original copyright holder"	no, the two contradict	aligned MIDI	79 performances	no
+GAPS, zenodo 17152440 / HF	yes	cc-by-nc-sa-4.0 / card: mit	no, the two contradict	aligned scores	300 performances, classical	no
+GOAT	yes	"made available by request to better control its use for research purposes only"	no	tablature aligned	172 files, covers	no
+Strumming set, arXiv 2508.07973	yes	none found for the data	unknown	checked by hand	90 min in takes of 60 s; 3 players	not published; could be asked for
+isolated-guitar-chords, HF severyn-k	yes	cc-by-4.0	yes	name of the folder	0 (780 files of about 5.5 s)	single chords, no music
+AlbumDB, zenodo 19683001	yes, band	cc-by-4.0	yes	NO chords	10 songs, 114-282 s, 34 min	good sound, chords must be written by hand
+MoisesDB	yes, band	CC BY-NC-SA 4.0	no	no chords	-	no
+RWC Popular, zenodo 18656623	yes, band	cc-by-nc-4.0	no	chords exist	100	no
+JazzSAMBA	yes	cc-by-nc-sa-4.0	no	not checked	-	no
+MulTTiPop	yes, records	cc-by-4.0 for the MIDI only; sound by YouTube id	no sound given	Lakh notes warped	572 pieces	no
+FaiSonic MMD	records	not checked	records of others	chords for 500	-	no sound of its own seen
+IDMT-SMT-Chord-Sequences, zenodo 7544225	NO, synthesized	cc-by-4.0	yes	exact	-	no real hand
+GuitarJam, HF	yes	cc0-1.0	yes	none	0, single notes	no; could serve as "tune alone" input
+Multimodal Electric Guitar, zenodo 25633684	yes	cc-by-4.0	yes	none for improvisations	0	no
+Five guitars, zenodo 4988354	yes	cc-by-4.0	records of known songs	none	90 files of 6 songs	no
+Larynx singer-songwriter, zenodo 20287765	yes	cc-by-4.0	known songs	lyrics only	72 takes	no
