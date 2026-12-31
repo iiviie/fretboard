@@ -65,14 +65,14 @@ describe.each(VERSIONS)('a Guitar Pro %s file', (v) => {
     expect(s.measures[0].events.map((e) => e.notes[0].slide)).toEqual([true, true, false, false]);
   });
 
-  it('a pickup is as long as its longest part; an empty bar is a rest as long as the bar', () => {
+  it('a first bar left unfilled is as long as any other; an empty bar is a rest as long as the bar', () => {
     const file = gp(v, [{ sig: [3, 4] }, {}, {}], [
       { name: '', tuning: GUITAR, bars: [[[one(1, 0)]], [[{ empty: true }]], [[{ ...one(1, 3), value: -1, dot: true }]]] },
       { name: 'Two', tuning: GUITAR, bars: [[[one(1, 0), one(1, 1)]], [[]], [[]]] },
     ]);
     const s = scoreFromGp5('x', file);
-    expect(s.measures.map((m) => [m.start, m.beats])).toEqual([[0, 2], [2, 3], [5, 3]]);
-    expect(shape(s)[1]).toEqual(['2+3 rest']);
+    expect(s.measures.map((m) => [m.start, m.beats])).toEqual([[0, 3], [3, 3], [6, 3]]);
+    expect(shape(s)[1]).toEqual(['3+3 rest']);
     expect(s.tracks?.map((x) => x.name)).toEqual(['Part 1', 'Two']);
   });
 
@@ -94,7 +94,7 @@ describe.each(VERSIONS)('a Guitar Pro %s file', (v) => {
           const s = scoreFromGp5('x', bad);
           for (const e of s.measures.flatMap((m) => m.events)) if (!(e.dur > 0) || e.notes.some((n) => !(n.fret >= 0 && n.string >= 0))) throw new TypeError(`byte ${i} = ${x}`);
         } catch (e) {
-          expect((e as Error).message, `byte ${i} = ${x}`).toMatch(/^(That|This|Guitar Pro) .*\.$/);
+          expect((e as Error).message, `byte ${i} = ${x}`).toMatch(/^(That|This|There) .*\.$/);
         }
       }
     expect(Date.now() - started).toBeLessThan(10_000);
@@ -119,10 +119,28 @@ describe('Guitar Pro files, all versions', () => {
     expect(s.tempoMap).toEqual([{ beat: 0, bpm: 96 }, { beat: 8, bpm: 60 }, { beat: 12, bpm: 96 }, { beat: 16, bpm: 60 }]);
   });
 
+  it('versions 3 and 4 name an ending by its number: a lower one than before is another repeat’s, with a start or without', () => {
+    const endings = (...of: number[]) => readGp5(gp('4.06', of.map((ending, i) => ({ ending, ...(i ? {} : { sig: [4, 4] as [number, number] }) })), [{ name: 'G', tuning: GUITAR, bars: of.map(() => [[one(1, 1)]]) }])).bars.map((b) => b.endings.join());
+    expect(endings(0, 2, 3, 0, 1, 2)).toEqual(['', '1,2', '3', '', '1', '2']);
+  });
+
+  it('a D.C., D.S. or coda isn’t followed, and the score says it has one', () => {
+    const song = (o: object) => scoreFromGp5('x', gp('5.10', [{ sig: [4, 4] }, {}], [{ name: 'G', tuning: GUITAR, bars: [[[one(1, 1)]], [[one(1, 2)]]] }], o));
+    expect(song({}).jumps).toBeUndefined();
+    // The segno alone is no jump; "Da Segno al Coda" is.
+    expect(song({ signs: { 2: 1 } }).jumps).toBeUndefined();
+    expect(song({ signs: { 2: 1, 10: 2 } }).jumps).toBe(true);
+    expect(song({ signs: { 10: 900 } }).jumps).toBeUndefined();
+  });
+
+  it('a fret past the 36th is no note', () => {
+    expect(shape(scoreFromGp5('x', simple('4.06', [one(1, 36), one(1, 37)])))).toEqual([['0+1 5:36', '1+1 rest']]);
+  });
+
   it('a few bars that ask to be played without end are refused', () => {
     const again = (n: number, beats: B[]) => () => scoreFromGp5('x', gp('5.10', [{ sig: [4, 4], open: true }, ...Array.from({ length: n }, () => ({ close: 255 }))], [{ name: 'G', tuning: GUITAR, bars: Array.from({ length: n + 1 }, () => [beats]) }]));
     expect(again(20, [one(1, 1)])).toThrow('over 4,000 bars');
-    expect(again(4, Array.from({ length: 900 }, () => ({ ...one(1, 1), value: 5 })))).toThrow('too many notes for one song');
+    expect(again(1, Array.from({ length: 900 }, () => ({ ...one(1, 1), value: 5 })))).toThrow('too many notes for one song');
   });
 
   it('names in UTF-8 or in Windows’ alphabet, and one with no title', () => {
@@ -133,12 +151,12 @@ describe('Guitar Pro files, all versions', () => {
 
   it('says what it is when there is no tab in it, or it is another kind of file', () => {
     const drums: Track = { name: 'Drums', drums: true, tuning: [0, 0, 0, 0, 0, 0], bars: [[[one(1, 36)]]] };
-    expect(() => scoreFromGp5('x', gp('5.10', [{ sig: [4, 4] }], [drums]))).toThrow('This file has no part for strings, so there is no tab in it.');
-    expect(() => scoreFromGp5('x', simple('4.06', [{ rest: true }]))).toThrow('This file has no notes in it.');
+    expect(() => scoreFromGp5('x', gp('5.10', [{ sig: [4, 4] }], [drums]))).toThrow('This file has notes but no strings and frets, so there is no tab in it.');
+    expect(() => scoreFromGp5('x', simple('4.06', [{ rest: true }]))).toThrow('There are no notes in that file.');
     const named = (header: string) => () => readGp5(gp('4.06', [{}], [], { header }));
     expect(named('FICHIER GUITARE PRO v1.04')).toThrow('That Guitar Pro file is too old to be read here.');
     expect(named('FICHIER GUITAR PRO v2.21')).toThrow('That Guitar Pro file is too old to be read here.');
-    expect(named('FICHIER GUITAR PRO v9.00')).toThrow('Guitar Pro 9 files like this one can’t be read.');
+    expect(named('FICHIER GUITAR PRO v9.00')).toThrow('That file isn’t a Guitar Pro file.');
     expect(named('SOMETHING ELSE')).toThrow('That file isn’t a Guitar Pro file.');
     expect(() => readGp5(new Uint8Array())).toThrow('damaged');
     // The other mark of version 4.

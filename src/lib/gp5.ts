@@ -12,12 +12,15 @@
  * the time a tempo takes to change (it changes at once). A bend is its highest point, not its shape.
  */
 import { prevailingSignature, type Score, type ScoreEvent, type ScoreMeasure, type ScoreNote } from './flat';
+import { NO_FRETS, NO_NOTES } from './musicxml';
 import { playedBars } from './repeats';
 
 /** More than any song has: past these a file is damaged or made to hurt. A bar in quarter notes. */
 const MAX_BAR = 256;
 const MAX_BARS = 4000;
 const MAX_PARTS = 256;
+/** A fret past these is a slip in the file, as in MusicXML. */
+const MAX_FRET = 36;
 const MAX_BEATS = 250_000;
 /** Beats and notes of one part, once its repeats are played. */
 const MAX_NOTES = 200_000;
@@ -68,6 +71,8 @@ export interface GpSong {
   artist: string;
   tabbedBy: string;
   bpm: number;
+  /** It has a D.C., a D.S. or a way to a coda. (3 and 4 have no place for one.) */
+  jumps: boolean;
   bars: GpBar[];
   tracks: GpTrack[];
 }
@@ -99,6 +104,7 @@ class Bytes {
   }
   u8 = () => this.view.getUint8(this.skip(1));
   i8 = () => this.view.getInt8(this.skip(1));
+  i16 = () => this.view.getInt16(this.skip(2), true);
   i32 = () => this.view.getInt32(this.skip(4), true);
   /** A string in a box of `box` bytes, with its own length before it. */
   boxed(box: number): string {
@@ -262,8 +268,9 @@ function readBar(r: Bytes, { v }: Version, first: boolean, before: [number, numb
     ending = r.u8();
     r.skip(1);
   }
-  // Version 5 has a bit for each ending. 3 and 4 name the last one, and those before it that had no bar yet are this bar's too.
-  const endings = [1, 2, 3, 4, 5, 6, 7, 8].filter((n) => (v > 4 ? ending & (1 << (n - 1)) : n <= ending && (n > given || flags & 0x04)));
+  // Version 5 has a bit for each ending. 3 and 4 name the last one, and those before it that had no bar yet are this bar's too. (A lower one than before is another repeat's.)
+  const had = flags & 0x04 || ending < given ? 0 : given;
+  const endings = [1, 2, 3, 4, 5, 6, 7, 8].filter((n) => (v > 4 ? ending & (1 << (n - 1)) : n <= ending && n > had));
   return { signature, marker, repeatStart: !!(flags & 0x04), plays, endings };
 }
 
@@ -294,10 +301,9 @@ export function readGp5(bytes: Uint8Array): GpSong {
   const r = new Bytes(bytes);
   const version = r.boxed(30);
   const said = /^FICHIER GUITAR PRO [vL](\d)\.(\d\d)$/.exec(version);
-  if (!said) throw new Error(/^FICHIER GUITARE? PRO/.test(version) ? 'That Guitar Pro file is too old to be read here. Save it from a later version.' : 'That file isn’t a Guitar Pro file.');
+  if (!said || Number(said[1]) > 5) throw new Error(!said && /^FICHIER GUITARE? PRO/.test(version) ? 'That Guitar Pro file is too old to be read here. Save it from a later version.' : 'That file isn’t a Guitar Pro file.');
   const v = Number(said[1]);
   if (v < 3) throw new Error('That Guitar Pro file is too old to be read here. Save it from a later version.');
-  if (v > 5) throw new Error(`Guitar Pro ${v} files like this one can’t be read. Export it as MusicXML first.`);
   const ver: Version = { v, late: v > 4 && said[2] !== '00' };
 
   const title = r.text();
@@ -328,8 +334,10 @@ export function readGp5(bytes: Uint8Array): GpSong {
   const bpm = r.i32();
   // The key and the octave; whether the tempo is shown.
   r.skip(v === 3 ? 4 : ver.late ? 6 : 5);
-  // 64 MIDI channels; then where the D.C. and D.S. jumps are, and the reverb.
-  r.skip(64 * 12 + (v > 4 ? 19 * 2 + 4 : 0));
+  // 64 MIDI channels; then the bars of 5 signs (coda, segno, fine) and of 14 jumps, -1 for none; the reverb.
+  r.skip(64 * 12);
+  const signs = v > 4 ? Array.from({ length: 19 }, r.i16) : [];
+  if (v > 4) r.skip(4);
   const barCount = r.i32();
   const trackCount = r.i32();
   if (barCount > MAX_BARS && barCount <= bytes.length) throw tooManyBars();
@@ -339,7 +347,7 @@ export function readGp5(bytes: Uint8Array): GpSong {
   let given = 0;
   for (let i = 0; i < barCount; i++) {
     const bar = readBar(r, ver, i === 0, bars[i - 1]?.signature ?? [4, 4], given);
-    given = Math.max(bar.repeatStart ? 0 : given, ...bar.endings);
+    given = bar.endings.length ? Math.max(...bar.endings) : bar.repeatStart ? 0 : given;
     bars.push(bar);
   }
   const tracks: GpTrack[] = [];
@@ -363,7 +371,7 @@ export function readGp5(bytes: Uint8Array): GpSong {
       // Whether a line of the page ends here. Some programs leave it out after the last bar.
       if (v > 4 && (r.left || i < barCount - 1 || k < tracks.length - 1)) r.skip(1);
     }
-  return { version, title, subtitle, artist, tabbedBy, bpm, bars, tracks };
+  return { version, title, subtitle, artist, tabbedBy, bpm, jumps: signs.slice(5).some((bar) => bar > 0 && bar <= barCount), bars, tracks };
 }
 
 /** How far a bar's notes and rests reach, in ticks. */
@@ -384,7 +392,7 @@ function addBeams(events: ScoreEvent[], [beats, type]: [number, number]) {
 export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
   const song = readGp5(bytes);
   const parts = song.tracks.filter((t) => !t.drums && t.bars.some((voices) => voices.some((beats) => beats.some((b) => b.notes.length))));
-  if (!parts.length) throw new Error(song.tracks.some((t) => t.drums) ? 'This file has no part for strings, so there is no tab in it.' : 'This file has no notes in it.');
+  if (!parts.length) throw new Error(song.tracks.some((t) => t.drums) ? NO_FRETS : NO_NOTES);
   const index = parts[part] ? part : 0;
   const track = parts[index];
 
@@ -394,10 +402,11 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
   /** Every bar as it is written, its times from its own start. */
   const written = song.bars.map((bar, i) => {
     const full = (bar.signature[0] * 4 * Q) / bar.signature[1];
-    // All parts share the bar: a pickup is as long as the longest has notes for, and a bar with more in it than its time signature is that long.
+    // All parts share the bar. One with more in it than its time signature is that long; one with less is not cut, not even the first:
+    // nothing in these versions says that it is a pickup, and the later ones, which say it, don't of such a bar.
     const most = Math.max(...song.tracks.map((t) => reach(t.bars[i])));
     if (most > MAX_BAR * Q) throw damaged();
-    const length = most > full || (i === 0 && most > 0) ? most : full;
+    const length = Math.max(most, full);
 
     // By their moment: of two at one the later counts.
     const changes = new Map<number, number>([[0, bpm]]);
@@ -420,17 +429,17 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
         const said = { dur: b.length / Q, type: b.type, dots: b.dots };
         let ev = byTime.get(at);
         if (!ev) byTime.set(at, (ev = { t: at / Q, ...said, notes: [], rest: true }));
-        // A sounding note wins over a rest in the other voice at the same time.
-        if (ev.rest && b.notes.length) Object.assign(ev, said, { rest: false });
         for (const n of b.notes) {
           const before = held[voice].get(n.string) ?? held[1 - voice].get(n.string);
           // One that has nothing to hold is played, if the file gives it a fret.
           const note = !n.tied ? n : before !== undefined ? { ...n, fret: before } : { ...n, tied: false };
-          if (note.fret < 0) continue;
+          if (note.fret < 0 || note.fret > MAX_FRET) continue;
           held[voice].set(note.string, note.fret);
-          if (!ev.notes.some((x) => x.string === note.string)) ev.notes.push(note);
+          if (ev.notes.some((x) => x.string === note.string)) continue;
+          // A sounding note wins over a rest in the other voice at the same time.
+          if (ev.rest) Object.assign(ev, said, { rest: false });
+          ev.notes.push(note);
         }
-        if (!ev.notes.length) ev.rest = true;
         at += b.length;
       }
     });
@@ -491,6 +500,7 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
     ...(track.capo ? { capo: track.capo } : {}),
     ...(tempoMap.length > 1 ? { tempoMap } : {}),
     ...(sections.length ? { sections } : {}),
+    ...(song.jumps ? { jumps: true } : {}),
     tracks: names.map((name, i) => ({ index: i, name, vocal: false })),
     part: index,
   };

@@ -5,7 +5,7 @@
  * database doesn't answer, it is there until the page closes, and `kept` says so.
  */
 import { useSyncExternalStore } from 'react';
-import type { OwnData, OwnKind } from './ownFile';
+import { short, type OwnData, type OwnKind } from './ownFile';
 import { hrefFor, samePage, siteOf } from './routes';
 import type { Site } from './sites';
 import { forgetPage, forgetSong, renamePage } from './storage';
@@ -118,7 +118,8 @@ export function ownTabs(shelf: Shelf, now: () => number = Date.now, patience = P
 
   const newest = (all: Own[]) => all.sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? 1 : -1));
   const set = (all: Own[]) => {
-    list = newest([...all.filter((o) => !here.has(o.id)), ...[...here.values()].map((h) => h.own)]);
+    // (One kept before names had an end is cut here: it would hang every page that lists it.)
+    list = newest([...all.filter((o) => !here.has(o.id)).map((o) => ({ ...o, title: short(o.title), artist: short(o.artist) })), ...[...here.values()].map((h) => h.own)]);
     subs.forEach((f) => f());
     return list;
   };

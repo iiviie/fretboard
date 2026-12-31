@@ -114,7 +114,7 @@ function beat(v: V, b: B): number[] {
   return out;
 }
 
-export function gp(v: V, bars: Bar[], tracks: Track[], o: { bpm?: number; title?: string; header?: string } = {}): Uint8Array {
+export function gp(v: V, bars: Bar[], tracks: Track[], o: { bpm?: number; title?: string; header?: string; signs?: Record<number, number> } = {}): Uint8Array {
   const m = major(v);
   const five = m > 4;
   const late = v === '5.10';
@@ -128,7 +128,7 @@ export function gp(v: V, bars: Bar[], tracks: Track[], o: { bpm?: number; title?
   if (late) out.push(0);
   out.push(...(m === 3 ? i32(1) : m === 4 ? [...i32(1), 0] : [1, ...i32(0)]));
   for (let c = 0; c < 64; c++) out.push(...i32(25), 13, 8, 0, 0, 0, 0, 0, 0);
-  if (five) out.push(...Array<number>(38).fill(255), ...i32(0));
+  if (five) out.push(...Array.from({ length: 19 }, (_, n) => [(o.signs?.[n] ?? -1) & 255, ((o.signs?.[n] ?? -1) >> 8) & 255]).flat(), ...i32(0));
   out.push(...i32(bars.length, tracks.length));
   bars.forEach((b, i) => {
     if (five && i) out.push(0);

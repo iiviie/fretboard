@@ -56,6 +56,13 @@ describe('the visitor’s tabs', () => {
     expect(await own.data('ffffffffffffffff')).toBeNull();
   });
 
+  it('one kept under a name of millions of letters is listed by the first of them', async () => {
+    const s = shelf();
+    s.tabs.set('a1', { ...SHEET, id: 'a1', addedAt: 1, title: 'boat '.repeat(400_000), artist: 'x'.repeat(1_000_000) });
+    const [o] = await ownTabs(s).load();
+    expect([o.title.length, o.artist.length]).toEqual([119, 120]);
+  });
+
   it('show one just added, though the shelf was being looked at', async () => {
     const s = shelf();
     const list = s.list;

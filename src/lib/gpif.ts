@@ -6,11 +6,11 @@
  * Repeats and their endings are played out, so the tab runs as long as the song does. Jumps (da capo, coda)
  * aren't. Left out, because a Score has no place for it: grace notes, hammer-ons and pull-offs, vibrato,
  * palm mutes, harmonics, slides into or out of nowhere, the whammy bar, strokes, dynamics, fingers, chord
- * names, a capo on some of the strings, and the words.
+ * names, a capo on some of the strings, swing (eighths are timed as written), and the words.
  */
 import { prevailingSignature, type Score, type ScoreEvent, type ScoreMeasure, type ScoreNote } from './flat';
 import { gpifFromGpx, isGpx } from './gpx';
-import { NO_FRETS } from './musicxml';
+import { NO_FRETS, NO_NOTES } from './musicxml';
 import { playedBars } from './repeats';
 import { kid, kidsOf, parseXml, textOf, type XmlNode } from './xml';
 import { unzip, zipNames } from './zip';
@@ -22,10 +22,13 @@ const MAX_TAGS = 2_000_000;
 /** As long as a bar may be (quarter notes), as many as a song may have once its repeats are played, and as many beats and notes as one part may. */
 const MAX_BAR = 256;
 const MAX_BARS = 4000;
+const MAX_PARTS = 256;
+/** A fret past these is a slip in the file, as in MusicXML. */
+const MAX_FRET = 36;
 const MAX_NOTES = 200_000;
 const EPS = 1e-6;
 
-const VALUE: Record<string, [beats: number, type: string]> = {
+const VALUE = new Map<string, [beats: number, type: string]>(Object.entries({
   Long: [16, 'long'],
   DoubleWhole: [8, 'breve'],
   Whole: [4, 'whole'],
@@ -37,7 +40,7 @@ const VALUE: Record<string, [beats: number, type: string]> = {
   '64th': [0.0625, '64th'],
   '128th': [0.03125, '128th'],
   '256th': [0.015625, '256th'],
-};
+}));
 /** What a tempo counts: an eighth, a quarter, a dotted quarter, a half, a dotted half. */
 const TEMPO_UNIT = [1, 0.5, 1, 1.5, 2, 3];
 /** General MIDI's guitars and basses, from number 24: Guitar Pro 6 names an instrument by it. */
@@ -47,8 +50,17 @@ const GM = [
 ].flat();
 
 const damaged = (bar: number, what: string) => new Error(`That file is damaged: bar ${bar + 1} has ${what}.`);
+const unmatched = () => new Error('That file is damaged: its bars don’t match its parts.');
 const tooLong = () => new Error('That file has too many notes for one song.');
-const words = (s: string) => s.split(/\s+/).filter(Boolean);
+/** The words of a list, `most` at the most: a list can be as long as the file. */
+function words(s: string, most = MAX_NOTES + 1): string[] {
+  const out: string[] = [];
+  for (const m of s.matchAll(/\S+/g)) {
+    if (out.length >= most) break;
+    out.push(m[0]);
+  }
+  return out;
+}
 const whole = (s: string | undefined) => (s !== undefined && /^\d{1,6}$/.test(s.trim()) ? Number(s) : NaN);
 const prop = (n: XmlNode | undefined, name: string) => kid(n, 'Properties')?.kids.find((p) => p.name === 'Property' && p.attrs.name === name);
 const on = (n: XmlNode, name: string) => !!kid(prop(n, name), 'Enable');
@@ -87,7 +99,7 @@ function bendOf(note: XmlNode): Pick<ScoreNote, 'bend' | 'bendBack'> {
 /** A note on the neck, or null for one that isn't (a drum, a piano). String 0 is the lowest here as in the file. */
 function noteOf(note: XmlNode): Omit<Note, 'end'> | null {
   const [string, fret] = [whole(textOf(prop(note, 'String'), 'String')), whole(textOf(prop(note, 'Fret'), 'Fret'))];
-  if (!(string < 12 && fret <= 36)) return null;
+  if (!(string < 12 && fret <= MAX_FRET)) return null;
   return {
     string,
     fret,
@@ -101,7 +113,7 @@ function noteOf(note: XmlNode): Omit<Note, 'end'> | null {
 
 /** A rhythm's length in quarter notes, its name and its dots; null for one that can't be. */
 function rhythmOf(r: XmlNode | undefined): { dur: number; type: string; dots: number } | null {
-  const value = r && VALUE[textOf(r, 'NoteValue')];
+  const value = r && VALUE.get(textOf(r, 'NoteValue'));
   if (!value) return null;
   const dots = kid(r, 'AugmentationDot') ? whole(kid(r, 'AugmentationDot')?.attrs.count ?? '1') : 0;
   if (!(dots <= 4)) return null;
@@ -118,7 +130,7 @@ function rhythmOf(r: XmlNode | undefined): { dur: number; type: string; dots: nu
 function beam(events: Event[], [beats, type]: [number, number]) {
   const group = type >= 8 && beats % 3 === 0 ? 12 / type : 1;
   const joins = (a: Event | undefined, b: Event | undefined) =>
-    !!a && !!b && [a, b].every((e) => !e.rest && e.dur < 1 && VALUE.Quarter[1] !== e.type) && Math.floor(a.t / group + EPS) === Math.floor(b.t / group + EPS) && b.t - a.t - a.dur < EPS;
+    !!a && !!b && [a, b].every((e) => !e.rest && e.dur < 1 && e.type !== 'quarter') && Math.floor(a.t / group + EPS) === Math.floor(b.t / group + EPS) && b.t - a.t - a.dur < EPS;
   events.forEach((e, i) => {
     const [before, after] = [joins(events[i - 1], e), joins(e, events[i + 1])];
     if (before || after) e.beam = before && after ? 'continue' : before ? 'end' : 'begin';
@@ -136,6 +148,7 @@ interface Part {
 
 /** Every staff of the file in the order its bars list them; `tuning` is empty where it isn't a tab. */
 function partsOf(root: XmlNode, staves: number): Part[] {
+  if (staves > MAX_PARTS || kidsOf(kid(root, 'Tracks'), 'Track').length > MAX_PARTS) throw new Error(`That file has over ${MAX_PARTS} parts, too many for one song.`);
   const tracks = byId(root, 'Tracks', 'Track');
   const order = words(textOf(root, 'MasterTrack', 'Tracks'));
   const listed = order.length === tracks.size && new Set(order).size === order.length && order.every((id) => tracks.has(id)) ? order.map((id) => tracks.get(id)!) : [...tracks.values()];
@@ -147,7 +160,7 @@ function partsOf(root: XmlNode, staves: number): Part[] {
   const parts: Part[] = [];
   let all = listed.map((t) => ({ t, staves: of(t) }));
   if (all.reduce((n, x) => n + x.staves.length, 0) !== staves && listed.length === staves) all = all.map((x) => ({ ...x, staves: x.staves.slice(0, 1) }));
-  if (all.reduce((n, x) => n + x.staves.length, 0) !== staves) throw new Error('That file is damaged: its bars don’t match its parts.');
+  if (all.reduce((n, x) => n + x.staves.length, 0) !== staves) throw unmatched();
   all.forEach(({ t, staves: own }, i) => {
     const midi = kid(t, 'GeneralMidi');
     const instrument = textOf(t, 'InstrumentSet', 'Name') || GM[whole(textOf(midi, 'Program')) - 24] || '';
@@ -185,11 +198,13 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
   const tooMany = () => new Error(`That file has over ${MAX_BARS.toLocaleString('en')} bars, too many for one song.`);
   if (masters.length > MAX_BARS) throw tooMany();
   const [bars, voices, beats, notes, rhythms] = [byId(root, 'Bars', 'Bar'), byId(root, 'Voices', 'Voice'), byId(root, 'Beats', 'Beat'), byId(root, 'Notes', 'Note'), byId(root, 'Rhythms', 'Rhythm')];
-  const refs = masters.map((m) => words(textOf(m, 'Bars')));
+  const first = words(textOf(masters[0], 'Bars'), MAX_PARTS + 1).length;
+  const refs = masters.map((m) => words(textOf(m, 'Bars'), first + 1));
 
-  const staves = partsOf(root, refs[0].length);
+  const staves = partsOf(root, first);
+  if (refs.some((r) => r.length > first)) throw unmatched();
   // A voice, a beat or a note can be named many times over: each is read once, whatever its size.
-  const voicesIn = once((b) => words(textOf(bars.get(b), 'Voices')).filter((v) => v !== '-1').slice(0, 8));
+  const voicesIn = once((b) => words(textOf(bars.get(b), 'Voices'), 16).filter((v) => v !== '-1').slice(0, 8));
   const beatsIn = once((v) => (voices.has(v) ? words(textOf(voices.get(v), 'Beats')) : null));
   const beatOf = once((b) => {
     const beat = beats.get(b);
@@ -203,7 +218,7 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
   const tabbed = new Set<number>();
   for (const r of refs) r.forEach((b, at) => barHas(b) && tabbed.add(at));
   const parts = staves.filter((s) => s.tuning.length && tabbed.has(s.at));
-  if (!parts.length) throw new Error(notes.size ? NO_FRETS : 'There are no notes in that file.');
+  if (!parts.length) throw new Error(notes.size ? NO_FRETS : NO_NOTES);
   const index = parts[part] ? part : 0;
   const { at: staff, name, instrument, tuning, capo } = parts[index];
 
@@ -231,11 +246,12 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
         const key = Math.round(t * 1e5);
         let e = at.get(key);
         if (!e) at.set(key, (e = { t, ...rhythm, notes: [], rest: true }));
-        if (beat.notes.length && e.rest) Object.assign(e, rhythm, { rest: false });
         for (const n of beat.notes) {
           const on = onNeck(n);
           if (on === undefined) throw damaged(i, 'a note that isn’t there');
-          if (on && on.string < tuning.length && !e.notes.some((x) => x.string === on.string)) e.notes.push({ ...on, end });
+          if (!on || on.string >= tuning.length || e.notes.some((x) => x.string === on.string)) continue;
+          if (e.rest) Object.assign(e, rhythm, { rest: false });
+          e.notes.push({ ...on, end });
         }
         t = end;
       }
@@ -267,6 +283,7 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
     }
     const full = (sig[0] * 4) / sig[1];
     // A pickup is as long as its notes; a bar with more in it than its time signature is as long as that.
+    if (!bar.events.length) bar = { ...bar, events: [{ t: 0, dur: full, notes: [], rest: true, type: 'whole', dots: 0 }] };
     const beats = bar.reach > full + EPS || (i === 0 && pickup && bar.reach > 0) ? bar.reach : full;
     written.push({ events: bar.events, reach: bar.reach, beats, sig, label: (textOf(m, 'Section', 'Text') || textOf(m, 'Section', 'Letter')).slice(0, 40) });
   });
@@ -274,7 +291,7 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
   const order = playedBars(
     masters.map((m) => {
       const r = kid(m, 'Repeat')?.attrs;
-      return { start: r?.start === 'true', end: r?.end === 'true' ? whole(r.count) || 2 : 0, endings: [...new Set(words(textOf(m, 'AlternateEndings')).map(whole))].filter((n) => n > 0 && n <= 64) };
+      return { start: r?.start === 'true', end: r?.end === 'true' ? whole(r.count) || 2 : 0, endings: [...new Set(words(textOf(m, 'AlternateEndings'), 64).map(whole))] };
     }),
     MAX_BARS,
   );
@@ -308,7 +325,7 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
   read = 0;
   order.forEach((i, k) => {
     const w = written[i];
-    count(w.events.reduce((n, e) => n + 1 + e.notes.length, 0));
+    count(changes[i].length + w.events.reduce((n, e) => n + 1 + e.notes.length, 0));
     for (const t of [{ at: 0, bpm: tempoAt[i] }, ...changes[i]]) if (tempoMap[tempoMap.length - 1]?.bpm !== t.bpm) tempoMap.push({ beat: start + t.at * w.beats, bpm: t.bpm });
     if (w.label) sections.push({ measure: k, label: w.label });
     const events = w.events.map((e) => ({
@@ -343,6 +360,7 @@ export function scoreFromGpif(id: string, src: Uint8Array, part = 0): Score {
     instrument: instrument || name,
     ...(tempoMap.length > 1 ? { tempoMap } : {}),
     ...(sections.length ? { sections } : {}),
+    ...(masters.some((m) => kid(m, 'Directions', 'Jump')) ? { jumps: true } : {}),
     tracks: parts.map((p, i) => ({ index: i, name: p.name, vocal: false })),
     part: index,
   };

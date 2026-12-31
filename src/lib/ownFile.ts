@@ -1,6 +1,7 @@
 /**
  * What a visitor pastes or drops, read in the browser: a chord sheet or tab as text, a MusicXML file
- * (.musicxml, .xml, .mxl), a Guitar Pro file (.gp3, .gp4, .gp5, .gpx, .gp). Everything a file can be instead is said in one plain sentence.
+ * (.musicxml, .xml, .mxl), a Guitar Pro file (.gp3, .gp4, .gp5, .gpx, .gp). Everything a file can be
+ * instead is said in one plain sentence.
  */
 import type { Score } from './flat';
 import { scoreFromMusicXml } from './musicxml';
@@ -13,6 +14,9 @@ export const MAX_UNZIPPED = 30 * 1024 * 1024;
 /** A long song's whole tab as text is some 80,000 characters. A page of many times that takes seconds to draw. */
 export const MAX_TEXT = 120_000;
 export const MAX_LINE = 4000;
+/** A title, a name: a file can hold one of millions of letters, and a page that shows it never comes back. */
+export const MAX_NAME = 120;
+export const short = (s: string) => (s.length > MAX_NAME ? s.slice(0, MAX_NAME).trim() : s);
 /** What the file picker offers. */
 export const ACCEPT = '.txt,.text,.tab,.crd,.cho,.chopro,.chordpro,.pro,.xml,.musicxml,.mxl,.gp,.gpx,.gp5,.gp4,.gp3,text/plain';
 export const FILES = '.txt, .musicxml, .mxl or Guitar Pro';
@@ -94,19 +98,32 @@ export type Opened = { song: Song } | { score: Score };
 
 /** A kept tab, read again from what was kept. `part`: which of its parts, where it has several. */
 export async function openOwn(own: OwnTab, data: OwnData, part?: number): Promise<Opened> {
-  const { id, title, artist } = own;
+  const { id } = own;
+  const [title, artist] = [short(own.title), short(own.artist)];
   if (own.kind === 'text') {
     const text = typeof data === 'string' ? data : decodeText(data);
     if (text.length > MAX_TEXT) throw new Error(`That is over ${MAX_TEXT.toLocaleString('en')} characters, too long for one song.`);
     if (text.split(/\r\n?|\n/).some((l) => l.length > MAX_LINE)) throw new Error('That is one line with no end. Paste it with its line breaks.');
     const song = songFromText({ id, title, artist, text });
     if (!sheetView(song.sections)) throw new Error(NO_MUSIC);
-    return { song };
+    return { song: { ...song, title: short(song.title), artist: short(song.artist) } };
   }
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
   const score = own.kind === 'gp' ? await guitarPro(`own-${id}`, bytes, part) : scoreFromMusicXml(`own-${id}`, isZip(bytes) ? await packedXml(bytes) : decodeText(bytes), part);
   // Named as a Songsterr part is ("songsterr-5-2"): what a page keeps is by song, or by part of it.
-  return { score: { ...score, id: `own-${id}-${score.part}`, title: title || score.title, artist: artist || score.artist } };
+  const { subtitle, arranger, instrument, tracks } = score;
+  return {
+    score: {
+      ...score,
+      id: `own-${id}-${score.part}`,
+      title: title || short(score.title),
+      artist: artist || short(score.artist),
+      subtitle: short(subtitle),
+      arranger: short(arranger),
+      ...(instrument ? { instrument: short(instrument) } : {}),
+      ...(tracks ? { tracks: tracks.map((t) => ({ ...t, name: short(t.name) })) } : {}),
+    },
+  };
 }
 
 export interface Read {
@@ -125,7 +142,7 @@ export async function readOwn(input: string | { name: string; bytes: Uint8Array 
   // Pasted MusicXML is a file's text.
   const kind = text ? kindOf(new TextEncoder().encode(input)) : kindOf(input.bytes);
   const data: OwnData = kind === 'text' ? (text ? input : decodeText(input.bytes)) : text ? new TextEncoder().encode(input) : input.bytes;
-  const named = text ? '' : input.name.replace(/\.[^.]{1,9}$/, '').replace(/_/g, ' ').trim().slice(0, 120);
+  const named = text ? '' : input.name.replace(/\.[^.]{1,9}$/, '').replace(/_/g, ' ').trim().slice(0, MAX_NAME);
   const open = await openOwn({ id: '0', title: '', artist: '', kind }, data).catch((e: unknown) => {
     // Something in it that nobody thought of: said plainly, not in the browser's words.
     throw e instanceof RangeError || e instanceof TypeError ? new Error(`That ${text ? 'text' : 'file'} couldn’t be read.`) : e;

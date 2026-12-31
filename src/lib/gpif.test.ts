@@ -3,7 +3,6 @@ import { scoreFromGp, scoreFromGpif } from './gpif';
 import { gpifFromGpx } from './gpx';
 import { zip } from './madeUp';
 import { bytes, disk, gpif, squeeze, tempo, track, TUNED, v, type Voice } from './madeUpGpif';
-import { playedBars, type RepeatBar } from './repeats';
 import type { Score } from './flat';
 
 const read = (xml: string, part?: number) => scoreFromGpif('x', bytes(xml), part);
@@ -86,6 +85,12 @@ describe('a Guitar Pro 7 or 8 file', () => {
     expect(plays(s)).toEqual(['0.1', '0.1', '0.2', '0.1', '0.2']);
   });
 
+  it('a bar with nothing in it is a rest as long as the bar; so is a beat whose only note isn’t on the neck', () => {
+    const s = read(gpif([{ bars: [[v('0.1')]] }, { bars: [''], xml: '<Time>3/4</Time>' }, { bars: [[v('0.2', '0.37', '9.1', '0.36')]] }]));
+    expect(plays(s)).toEqual(['0.1', 'r', '0.2 r r 0.36']);
+    expect(s.measures[1].events).toEqual([{ t: 4, dur: 3, type: 'whole', dots: 0, rest: true, notes: [] }]);
+  });
+
   it('several parts: those with frets, each on its own strings; no drums, no part without a tuning', () => {
     const tracks = [
       track('Voice', ['']),
@@ -104,32 +109,27 @@ describe('a Guitar Pro 7 or 8 file', () => {
   });
 });
 
-describe('repeats', () => {
-  const order = (...bars: RepeatBar[]) => playedBars(bars, 500)?.map((i) => 'ABCDEFGH'[i]).join('');
-  const [plain, start]: RepeatBar[] = [{}, { start: true }];
-  it('are played as often as they say, from their sign, the last repeat or the top', () => {
-    expect(order(plain, start, { end: 3 }, plain)).toBe('ABCBCBCD');
-    expect(order(plain, { end: 2 }, plain, { end: 2 }, plain)).toBe('ABABCDCDE');
-    expect(order({ start: true, end: 4 }, plain)).toBe('AAAAB');
+describe('repeats, as the file writes them (the rest is in repeats.test.ts)', () => {
+  const S = '<Repeat start="true" end="false" count="0" />';
+  const E = (n: number) => `<Repeat start="false" end="true" count="${n}" />`;
+  const A = (n: string) => `<AlternateEndings>${n}</AlternateEndings>`;
+  const played = (...signs: string[]) => plays(read(gpif(signs.map((xml, i) => ({ bars: [[v(`0.${i}`)]], xml }))))).map((x) => x[2]).join('');
+  it('one inside another, an ending of two bars, one sign for all the endings', () => {
+    expect(played(S, S, E(2), '', E(2))).toBe('01212340121234');
+    expect(played(S, A('1 3'), A('2'), E(4), '')).toBe('010230104');
+    expect(played(S, A('1'), A('2') + E(2), '')).toBe('01023');
   });
-  it('with an ending for each time round', () => {
-    expect(order(start, { endings: [1], end: 2 }, { endings: [2] }, plain)).toBe('ABACD');
-    expect(order(start, { endings: [1, 2], end: 2 }, { endings: [3] }, plain)).toBe('ABABACD');
-    expect(order(start, { endings: [1], end: 2 }, { endings: [2], end: 2 }, { endings: [3] }, plain)).toBe('ABACADE');
-    // Endings in the middle of what is repeated.
-    expect(order(start, { endings: [1, 3] }, { endings: [2] }, { end: 4 }, plain)).toBe('ABDACDABDADE');
-  });
-  it('an ending of two bars, marked on both or on its first', () => {
-    expect(order(start, { endings: [1] }, { endings: [1], end: 2 }, { endings: [2] }, plain)).toBe('ABCADE');
-    expect(order(start, { endings: [1] }, { end: 2 }, { endings: [2] }, plain)).toBe('ABCADE');
-  });
-  it('one after another without a sign between them', () => {
-    expect(order(plain, { endings: [1], end: 2 }, { endings: [2] }, plain, { endings: [1], end: 2 }, { endings: [2] })).toBe('ABACDEDF');
-  });
-  it('that would leave a bar out are played as written; too many bars are refused', () => {
-    expect(order(plain, { endings: [2] }, plain)).toBe('ABC');
-    expect(playedBars([{ start: true, end: 999_999 }], 4000)).toBeUndefined();
+  it('without end are refused', () => {
     expect(() => read(gpif([{ bars: [[v('0.0')]], xml: '<Repeat start="true" end="true" count="999999" />' }]))).toThrow('over 4,000 bars');
+  });
+  it('count every tempo each time, so that a small file can’t fill the memory', () => {
+    const xml = gpif([{ bars: [[v('0.0')]], xml: '<Repeat start="true" end="true" count="4000" />' }], undefined, { automations: Array.from({ length: 9999 }, (_, i) => tempo(0, i / 9999, `${100 + (i % 2)} 2`)).join('') });
+    expect(() => read(xml)).toThrow('too many notes');
+  });
+  it('a D.C., D.S. or coda isn’t followed, and the score says it has one', () => {
+    const jumps = (xml: string) => read(gpif([{ bars: [[v('0.0')]], xml }])).jumps;
+    expect(jumps('<Directions><Target>Fine</Target><Jump>DaCapoAlFine</Jump></Directions>')).toBe(true);
+    expect(jumps('<Directions><Target>Segno</Target></Directions>')).toBeUndefined();
   });
 });
 
@@ -188,11 +188,19 @@ describe('a file that can’t be read says so', () => {
     expect(() => read(gpif(one(v('0.0'), v('0.1'))).replace('<Notes>1</Notes>', '<Notes>9</Notes>'))).toThrow('bar 2 has a note that isn’t there');
     expect(() => read(ok.replace('<Time>4/4</Time>', '<Time>4/0</Time>'))).toThrow('a time signature that can’t be');
     expect(() => read(ok.replace('<Bars>0</Bars>', '<Bars>0 0 0</Bars>'))).toThrow('its bars don’t match its parts');
+    expect(() => read(gpif(one(v('0.0'), v('0.1'))).replace('<Bars>1</Bars>', '<Bars>1 1</Bars>'))).toThrow('its bars don’t match its parts');
+    for (const name of ['constructor', 'toString', '__proto__', '']) expect(() => read(gpif(one(v('0.0'), [{ r: 'half', n: '0.1' }])).replace('>Half<', `>${name}<`))).toThrow('a note of no possible length');
     expect(() => read(gpif(one([{ r: 'whole', n: '0.0' }])).replace('<Beats>0</Beats>', `<Beats>${'0 '.repeat(65)}</Beats>`))).toThrow('no possible length');
   });
   it('one that names the same few notes without end is stopped', () => {
     const many = '0 '.repeat(150_000);
     expect(() => read(ok.replace('<Notes>0</Notes>', `<Notes>${many}</Notes>`).replace('<Beats>0</Beats>', '<Beats>0 0</Beats>'))).toThrow('too many notes');
+    // A bar with millions of staves: refused by the first few.
+    const wide = gpif(one(v('0.0'), v('0.1'))).replace('<Bars>1</Bars>', `<Bars>${'1 '.repeat(5_000_000)}</Bars>`);
+    const started = Date.now();
+    expect(() => read(wide)).toThrow('its bars don’t match its parts');
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(() => read(gpif([{ bars: Array.from({ length: 257 }, () => [v('0.0')]) }], Array.from({ length: 257 }, () => track('G'))))).toThrow('over 256 parts');
     expect(() => read(ok.replace('</GPIF>', `${'<a/>'.repeat(2_000_001)}</GPIF>`))).toThrow('too many notes');
   });
 });

@@ -3,7 +3,7 @@ import { note, musicXml, PAPER_BOATS, PAPER_TAB, TIN_BOATS, tuningXml, zip } fro
 import { gp, GUITAR, one, simple, VERSIONS } from './madeUpGp5';
 import { disk, gpif, squeeze, track, TUNED, v } from './madeUpGpif';
 import { scoreFromMusicXml } from './musicxml';
-import { ACCEPT, decodeText, FILES, kindOf, MAX_FILE, MAX_TEXT, openOwn, readOwn } from './ownFile';
+import { ACCEPT, decodeText, FILES, kindOf, MAX_FILE, MAX_NAME, MAX_TEXT, openOwn, readOwn } from './ownFile';
 import { chordSequence } from './sheet';
 import { blockTuning, parseTab } from './tabs';
 import type { Song } from './song';
@@ -204,6 +204,25 @@ describe('a Guitar Pro file', () => {
     const old = new Uint8Array(200);
     old.set(bytes('\u0019FICHIER GUITARE PRO v1.04'));
     await expect(readOwn({ name: 'a.gtp', bytes: old })).rejects.toThrow('That Guitar Pro file is too old to be read here. Save it from a later version.');
+  });
+});
+
+describe('a file with a name of millions of letters', () => {
+  const long = 'boat '.repeat(400_000);
+  const kettles = 'Tin Boats & Kettles';
+  const guitarPro = gpif([{ bars: [[v('5.3')]] }], [track('Guitar', undefined, `<InstrumentSet><Name>${long}</Name></InstrumentSet>`)]);
+  it.each<[string, Uint8Array]>([
+    ['MusicXML', bytes(TIN_BOATS.replaceAll('Tin Boats &amp; Kettles', long).replaceAll('The Made Up Band', long).replaceAll('<part-name>', `<part-name>${long}`))],
+    ['Guitar Pro 7', zip({ 'Content/score.gpif': guitarPro.replace(kettles, long).replace('The Made Up Band', long) })],
+    ['Guitar Pro 5', gp('5.10', [{ sig: [4, 4] }], [{ name: 'G', tuning: GUITAR, bars: [[[one(1, 1)]]] }], { title: 'boat '.repeat(50) })],
+  ])('%s is opened with the first of them', async (_, data) => {
+    const read = await readOwn({ name: 'x', bytes: data });
+    expect(read.title).toMatch(/^boat boat .*t$/);
+    // (One kept before is cut when it is opened, too.)
+    const r = await openOwn({ id: 'a1', kind: read.kind, title: long, artist: long }, data);
+    if (!('score' in r)) throw new Error('not a score');
+    const { title, artist, subtitle, arranger, instrument, tracks } = r.score;
+    for (const s of [read.title, read.artist, title, artist, subtitle, arranger, instrument!, ...tracks!.map((t) => t.name)]) expect(s.length).toBeLessThanOrEqual(MAX_NAME);
   });
 });
 

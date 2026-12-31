@@ -12,6 +12,7 @@ const MAX_BARS = 4000;
 const damaged = (m: XmlNode, what: string) => new Error(`That file is damaged: bar ${(m.attrs.number ?? '?').slice(0, 8)} has ${what}.`);
 
 export const NO_FRETS = 'This file has notes but no strings and frets, so there is no tab in it.';
+export const NO_NOTES = 'There are no notes in that file.';
 
 const STANDARD: Record<'guitar' | 'bass' | 'ukulele', number[]> = { guitar: [40, 45, 50, 55, 59, 64], bass: [28, 33, 38, 43], ukulele: [67, 60, 64, 69] };
 const BEAT: Record<string, number> = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25 };

@@ -85,6 +85,8 @@ export interface Score {
   tempoIsReal?: boolean;
   /** Every tempo change (score beat where it starts, quarter-note bpm), when the source has them. */
   tempoMap?: { beat: number; bpm: number }[];
+  /** It has a D.C., D.S. or coda that `measures` don't follow: heard, the song goes on longer than this. */
+  jumps?: boolean;
   /** The part's instrument as the source names it ("Distortion Guitar", "Electric Bass (finger)"). */
   instrument?: string;
 }

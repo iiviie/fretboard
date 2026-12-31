@@ -1187,6 +1187,11 @@ export function ScoreView({
     lyricSyncFact,
     (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
+    score.jumps && (
+      <Hint key="jumps" text="This tab has a D.C., D.S. or coda. It is shown and played as it is written, without going back, so the song itself is longer." side="bottom">
+        <span>D.C., D.S. and coda aren’t followed</span>
+      </Hint>
+    ),
   ].filter(Boolean);
   /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording, or that the synth plays it. */
   const leastFact =
