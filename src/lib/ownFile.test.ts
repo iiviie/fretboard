@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { note, musicXml, PAPER_BOATS, PAPER_TAB, TIN_BOATS, tuningXml, zip } from './madeUp';
+import { gp, GUITAR, one, simple, VERSIONS } from './madeUpGp5';
+import { disk, gpif, squeeze, track, TUNED, v } from './madeUpGpif';
 import { scoreFromMusicXml } from './musicxml';
-import { decodeText, kindOf, MAX_FILE, MAX_TEXT, openOwn, readOwn } from './ownFile';
+import { ACCEPT, decodeText, FILES, kindOf, MAX_FILE, MAX_TEXT, openOwn, readOwn } from './ownFile';
 import { chordSequence } from './sheet';
 import { blockTuning, parseTab } from './tabs';
 import type { Song } from './song';
@@ -160,12 +162,60 @@ describe('a MusicXML file', () => {
   });
 });
 
+describe('a Guitar Pro file', () => {
+  const open = async (data: Uint8Array, part?: number, names = { title: '', artist: '' }): Promise<Score> => {
+    const r = await openOwn({ id: 'a1', kind: 'gp', ...names }, data, part);
+    if (!('score' in r)) throw new Error('not a score');
+    return r.score;
+  };
+  const xml = gpif([{ bars: [[v('5.3', '4.1')], [v('0.5')]] }], [track('Guitar'), track('Bass', [TUNED('28 33 38 43')])]);
+  const bassed = [{ name: 'Guitar', tuning: GUITAR, bars: [[[one(1, 3), one(2, 1)]]] }, { name: 'Bass', tuning: [43, 38, 33, 28], bars: [[[one(4, 5)]]] }];
+  const files: [string, string, Uint8Array][] = [
+    ...VERSIONS.map((n): [string, string, Uint8Array] => [n, `tin_boats.gp${n[0]}`, gp(n, [{ sig: [4, 4] }], bassed)]),
+    ['6', 'tin_boats.gpx', squeeze(disk({ 'score.gpif': bytes(xml) }))],
+    ['6, not squeezed', 'tin_boats.gpx', disk({ 'score.gpif': bytes(xml) })],
+    ['7', 'tin_boats.gp', zip({ VERSION: '7.0', 'Content/score.gpif': xml })],
+  ];
+
+  it.each(files)('of version %s opens as a full tab, with its parts to choose from', async (_, name, data) => {
+    const read = await readOwn({ name, bytes: data });
+    expect(read).toMatchObject({ kind: 'gp', view: 'tab', artist: 'The Made Up Band', data });
+    expect(read.title).toMatch(/^Tin Boats/);
+    const s = await open(data);
+    expect(s).toMatchObject({ id: 'own-a1-0', part: 0, bpm: 96, tuning: [38, 45, 50, 55, 59, 64], tracks: [{ index: 0, name: 'Guitar' }, { index: 1, name: 'Bass' }] });
+    expect(s.measures[0].events.map((e) => e.notes.map((n) => `${n.string}:${n.fret}`).join())).toEqual(['5:3', '4:1']);
+    const bass = await open(data, 1, { title: 'Kettles', artist: 'Me' });
+    expect(bass).toMatchObject({ id: 'own-a1-1', part: 1, tuning: [28, 33, 38, 43], title: 'Kettles', artist: 'Me' });
+    expect(bass.measures[0].events[0].notes[0]).toMatchObject({ string: 0, fret: 5 });
+  });
+
+  it.each(files)('of version %s cut off is refused in one plain sentence', async (_, name, data) => {
+    for (const part of [0.2, 0.5, 0.8]) await expect(readOwn({ name, bytes: data.slice(0, Math.floor(data.length * part)) }), String(part)).rejects.toThrow(/^That file is damaged[^.]*\.$/);
+  });
+
+  it('is called by its file’s name when it has none, and goes by what is in it, not by its name', async () => {
+    const bare = gp('5.10', [{ sig: [4, 4] }], bassed, { title: '' });
+    expect((await readOwn({ name: 'my_boats.gp5', bytes: bare })).title).toBe('my boats');
+    expect((await readOwn({ name: 'boats.txt', bytes: simple('4.06', [one(1, 3)]) })).kind).toBe('gp');
+    expect((await readOwn({ name: 'boats.gp', bytes: bytes(TIN_BOATS) })).kind).toBe('musicxml');
+  });
+
+  it('too old to be read says what to do', async () => {
+    const old = new Uint8Array(200);
+    old.set(bytes('\u0019FICHIER GUITARE PRO v1.04'));
+    await expect(readOwn({ name: 'a.gtp', bytes: old })).rejects.toThrow('That Guitar Pro file is too old to be read here. Save it from a later version.');
+  });
+});
+
 describe('what a file is', () => {
   it('goes by what is in it, and one that can’t be read says what to do', () => {
     expect(kindOf(bytes(PAPER_BOATS))).toBe('text');
     expect(kindOf(bytes(TIN_BOATS))).toBe('musicxml');
     expect(kindOf(bytes('\uFEFF' + TIN_BOATS))).toBe('musicxml');
-    for (const old of ['BCFZ....', 'BCFS....', '\u0018FICHIER GUITAR PRO v5.10']) expect(() => kindOf(bytes(old))).toThrow('Export it as MusicXML first.');
+    for (const old of ['BCFZ....', 'BCFS....', '\u0018FICHIER GUITAR PRO v5.10', '\u0019FICHIER GUITARE PRO v1.04']) expect(kindOf(bytes(old))).toBe('gp');
+    expect(kindOf(zip({ 'Content/score.gpif': '<GPIF/>' }))).toBe('gp');
+    expect(FILES).toContain('Guitar Pro');
+    for (const x of ['.gp', '.gpx', '.gp5', '.gp4', '.gp3', '.mxl', '.txt']) expect(ACCEPT.split(',')).toContain(x);
     expect(() => kindOf(bytes('%PDF-1.7'))).toThrow('A PDF is a picture of a tab.');
     expect(() => kindOf(bytes('MThd\u0000\u0000'))).toThrow('no strings and frets');
     expect(() => kindOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13]))).toThrow('isn’t a tab');

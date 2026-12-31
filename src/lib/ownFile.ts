@@ -1,6 +1,6 @@
 /**
  * What a visitor pastes or drops, read in the browser: a chord sheet or tab as text, a MusicXML file
- * (.musicxml, .xml, .mxl). Everything a file can be instead is said in one plain sentence.
+ * (.musicxml, .xml, .mxl), a Guitar Pro file (.gp3, .gp4, .gp5, .gpx, .gp). Everything a file can be instead is said in one plain sentence.
  */
 import type { Score } from './flat';
 import { scoreFromMusicXml } from './musicxml';
@@ -14,8 +14,8 @@ export const MAX_UNZIPPED = 30 * 1024 * 1024;
 export const MAX_TEXT = 120_000;
 export const MAX_LINE = 4000;
 /** What the file picker offers. */
-export const ACCEPT = '.txt,.text,.tab,.crd,.cho,.chopro,.chordpro,.pro,.xml,.musicxml,.mxl,text/plain';
-export const FILES = '.txt, .musicxml or .mxl';
+export const ACCEPT = '.txt,.text,.tab,.crd,.cho,.chopro,.chordpro,.pro,.xml,.musicxml,.mxl,.gp,.gpx,.gp5,.gp4,.gp3,text/plain';
+export const FILES = '.txt, .musicxml, .mxl or Guitar Pro';
 const READS = `text, ${FILES}`;
 
 export type OwnKind = 'text' | 'musicxml' | 'gp';
@@ -23,7 +23,6 @@ export type OwnKind = 'text' | 'musicxml' | 'gp';
 export type OwnData = string | Uint8Array;
 
 export const NO_MUSIC = 'There are no chords or tab lines in that text.';
-const RESAVE = 'Export it as MusicXML first.';
 
 /** A file's text whatever it was saved as: UTF-8 or UTF-16 with a mark, else UTF-8, else Windows' own. */
 export function decodeText(d: Uint8Array): string {
@@ -43,12 +42,12 @@ export function kindOf(d: Uint8Array): OwnKind {
   if (!d.length) throw new Error('That file is empty.');
   if (isZip(d)) {
     const names = zipNames(d);
-    if (names.includes('Content/score.gpif')) throw new Error('Guitar Pro files can’t be read yet. ' + RESAVE);
+    if (names.includes('Content/score.gpif')) return 'gp';
     if (names.some((n) => n === 'META-INF/container.xml' || /\.(musicxml|xml)$/i.test(n))) return 'musicxml';
     throw new Error(`That file isn’t a tab. Fretboard reads ${READS}.`);
   }
   // Guitar Pro 3, 4 and 5 open with their own name; 6 with its packer's.
-  if (starts(d, 'BCFZ') || starts(d, 'BCFS') || starts(d, 'FICHIER GUITAR PRO', 1)) throw new Error('This is an older Guitar Pro file. ' + RESAVE);
+  if (starts(d, 'BCFZ') || starts(d, 'BCFS') || starts(d, 'FICHIER GUITAR', 1)) return 'gp';
   if (starts(d, '%PDF')) throw new Error(`A PDF is a picture of a tab. Fretboard reads ${READS}.`);
   if (starts(d, 'MThd')) throw new Error(`A MIDI file has notes but no strings and frets. Fretboard reads ${READS}.`);
   const text = decodeText(d.subarray(0, 4000));
@@ -74,6 +73,16 @@ async function packedXml(d: Uint8Array): Promise<string> {
   return decodeText(await unzip(d, file, MAX_UNZIPPED));
 }
 
+/** The score inside a Guitar Pro file. Its two readers are fetched when such a file is opened, not with the page. */
+async function guitarPro(id: string, d: Uint8Array, part?: number): Promise<Score> {
+  const reader = <T>(asked: Promise<T>) =>
+    asked.catch(() => {
+      throw new Error('The part of Fretboard that reads Guitar Pro files didn’t load. Reload the page and try again.');
+    });
+  if (starts(d, 'FICHIER GUITAR', 1)) return (await reader(import('./gp5'))).scoreFromGp5(id, d, part);
+  return (await reader(import('./gpif'))).scoreFromGp(id, d, part);
+}
+
 export interface OwnTab {
   id: string;
   title: string;
@@ -95,7 +104,7 @@ export async function openOwn(own: OwnTab, data: OwnData, part?: number): Promis
     return { song };
   }
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-  const score = scoreFromMusicXml(`own-${id}`, isZip(bytes) ? await packedXml(bytes) : decodeText(bytes), part);
+  const score = own.kind === 'gp' ? await guitarPro(`own-${id}`, bytes, part) : scoreFromMusicXml(`own-${id}`, isZip(bytes) ? await packedXml(bytes) : decodeText(bytes), part);
   // Named as a Songsterr part is ("songsterr-5-2"): what a page keeps is by song, or by part of it.
   return { score: { ...score, id: `own-${id}-${score.part}`, title: title || score.title, artist: artist || score.artist } };
 }

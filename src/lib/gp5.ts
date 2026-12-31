@@ -5,22 +5,27 @@
  * and on the flags just read, so everything is read in order, also what is thrown away. First the whole
  * song (`readGp5`), then one part of it as a Score (`scoreFromGp5`).
  *
- * Read and not kept, as a Score has no place for it: repeats, endings and D.C./D.S. jumps (bars stay in
- * the order they are written; `readGp5` gives the repeats), grace notes, hammer-ons, vibrato, let ring,
+ * Repeats and their endings are played out, as in the later versions (src/lib/repeats.ts). Read and not
+ * kept, as a Score has no place for it: D.C./D.S. jumps, grace notes, hammer-ons, vibrato, let ring,
  * palm mutes, harmonics, trills, tremolo picking, the whammy bar, slides from or to nowhere, strokes,
  * tapping, ghost notes, accents, dynamics, fingerings, chord diagrams, text, lyrics, keys, swing, and
  * the time a tempo takes to change (it changes at once). A bend is its highest point, not its shape.
  */
 import { prevailingSignature, type Score, type ScoreEvent, type ScoreMeasure, type ScoreNote } from './flat';
+import { playedBars } from './repeats';
 
 /** More than any song has: past these a file is damaged or made to hurt. A bar in quarter notes. */
 const MAX_BAR = 256;
 const MAX_BARS = 4000;
 const MAX_PARTS = 256;
 const MAX_BEATS = 250_000;
+/** Beats and notes of one part, once its repeats are played. */
+const MAX_NOTES = 200_000;
 
 const DAMAGED = 'That file is damaged or cut short, so it can’t be read.';
 const damaged = () => new Error(DAMAGED);
+const tooManyBars = () => new Error(`That file has over ${MAX_BARS.toLocaleString('en')} bars, too many for one song.`);
+const tooManyNotes = () => new Error('That file has too many notes for one song.');
 
 /** Ticks in a quarter note: every note value down to a dotted 128th, in every tuplet up to 13, is a whole number of them. */
 const Q = 64 * 45045;
@@ -327,7 +332,7 @@ export function readGp5(bytes: Uint8Array): GpSong {
   r.skip(64 * 12 + (v > 4 ? 19 * 2 + 4 : 0));
   const barCount = r.i32();
   const trackCount = r.i32();
-  if (barCount > MAX_BARS && barCount <= bytes.length) throw new Error(`That file has over ${MAX_BARS.toLocaleString('en')} bars, too many for one song.`);
+  if (barCount > MAX_BARS && barCount <= bytes.length) throw tooManyBars();
   if (barCount < 1 || barCount > MAX_BARS || trackCount < 1 || trackCount > MAX_PARTS) throw damaged();
 
   const bars: GpBar[] = [];
@@ -349,7 +354,7 @@ export function readGp5(bytes: Uint8Array): GpSong {
         const count = r.i32();
         beats += count;
         if (count < 0 || count * 3 > r.left) throw damaged();
-        if (beats > MAX_BEATS) throw new Error('That file has far more notes than one song.');
+        if (beats > MAX_BEATS) throw tooManyNotes();
         const list: GpBeat[] = [];
         for (let b = 0; b < count; b++) list.push(readBeat(r, ver, t.tuning.length));
         voices.push(list);
@@ -365,9 +370,9 @@ export function readGp5(bytes: Uint8Array): GpSong {
 const reach = (voices: GpBeat[][]) => Math.max(0, ...voices.map((beats) => beats.reduce((at, b) => at + (b.empty ? 0 : b.length), 0)));
 
 /** The file has no beams, as Guitar Pro draws them by itself: short notes in one beat (three eighths in 6/8, 9/8, 12/8) are joined. */
-function addBeams(events: ScoreEvent[], start: number, [beats, type]: [number, number]) {
+function addBeams(events: ScoreEvent[], [beats, type]: [number, number]) {
   const unit = type === 8 && beats > 3 && beats % 3 === 0 ? 1.5 : 1;
-  const beat = (e: ScoreEvent) => Math.floor((e.t - start) / unit + 1e-6);
+  const beat = (e: ScoreEvent) => Math.floor(e.t / unit + 1e-6);
   const joins = (a: ScoreEvent | undefined, b: ScoreEvent | undefined) => !!a && !!b && [a, b].every((e) => !e.rest && TYPES.indexOf(e.type) > 2) && beat(a) === beat(b);
   events.forEach((e, i) => {
     const [before, after] = [joins(events[i - 1], e), joins(e, events[i + 1])];
@@ -383,30 +388,29 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
   const index = parts[part] ? part : 0;
   const track = parts[index];
 
-  const measures: ScoreMeasure[] = [];
-  const tempos: { beat: number; bpm: number }[] = [];
-  const tempo = (beat: number, bpm: number) => bpm >= 20 && bpm <= 400 && tempos.push({ beat, bpm });
-  tempo(0, song.bpm);
   // What each voice last played on each string: a tied note names no fret of its own.
   const held: Map<number, number>[] = [new Map(), new Map()];
-  let start = 0;
-  song.bars.forEach((bar, i) => {
+  let bpm = song.bpm >= 20 && song.bpm <= 400 ? song.bpm : 90;
+  /** Every bar as it is written, its times from its own start. */
+  const written = song.bars.map((bar, i) => {
     const full = (bar.signature[0] * 4 * Q) / bar.signature[1];
     // All parts share the bar: a pickup is as long as the longest has notes for, and a bar with more in it than its time signature is that long.
     const most = Math.max(...song.tracks.map((t) => reach(t.bars[i])));
     if (most > MAX_BAR * Q) throw damaged();
     const length = most > full || (i === 0 && most > 0) ? most : full;
 
-    const changes: { beat: number; bpm: number }[] = [];
+    // By their moment: of two at one the later counts.
+    const changes = new Map<number, number>([[0, bpm]]);
     for (const t of song.tracks)
       for (const beats of t.bars[i]) {
         let at = 0;
         for (const b of beats) {
-          if (b.bpm) changes.push({ beat: start + at / Q, bpm: b.bpm });
+          if (b.bpm && b.bpm >= 20 && b.bpm <= 400) changes.set(at, b.bpm);
           if (!b.empty) at += b.length;
         }
       }
-    for (const c of changes.sort((a, b) => a.beat - b.beat)) tempo(c.beat, c.bpm);
+    const tempos = [...changes].sort((a, b) => a[0] - b[0]).filter((c, k, all) => k === 0 || c[1] !== all[k - 1][1]);
+    bpm = tempos[tempos.length - 1][1];
 
     const byTime = new Map<number, ScoreEvent>();
     track.bars[i].forEach((beats, voice) => {
@@ -415,7 +419,7 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
         if (b.empty) continue;
         const said = { dur: b.length / Q, type: b.type, dots: b.dots };
         let ev = byTime.get(at);
-        if (!ev) byTime.set(at, (ev = { t: start + at / Q, ...said, notes: [], rest: true }));
+        if (!ev) byTime.set(at, (ev = { t: at / Q, ...said, notes: [], rest: true }));
         // A sounding note wins over a rest in the other voice at the same time.
         if (ev.rest && b.notes.length) Object.assign(ev, said, { rest: false });
         for (const n of b.notes) {
@@ -431,16 +435,44 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
       }
     });
     const events = [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, e]) => e);
-    if (!events.length) events.push({ t: start, dur: length / Q, notes: [], rest: true, type: 'whole', dots: 0 });
-    addBeams(events, start, bar.signature);
-    measures.push({ index: i, number: String(i + 1), start, beats: length / Q, events });
-    start += length / Q;
+    if (!events.length) events.push({ t: 0, dur: length / Q, notes: [], rest: true, type: 'whole', dots: 0 });
+    addBeams(events, bar.signature);
+    return { events, beats: length / Q, tempos };
   });
 
-  // Of two at one moment the later one counts; one that changes nothing isn't a change.
-  const tempoMap = tempos.filter((t, i) => tempos[i + 1]?.beat !== t.beat).filter((t, i, a) => i === 0 || t.bpm !== a[i - 1].bpm);
-  const sections = song.bars.flatMap((b, i) => (b.marker ? [{ measure: i, label: b.marker.slice(0, 40) }] : []));
-  const [beatsPerBar, beatType] = prevailingSignature(song.bars.map((b) => b.signature));
+  const order = playedBars(song.bars.map((b) => ({ start: b.repeatStart, end: b.plays, endings: b.endings })), MAX_BARS);
+  if (!order) throw tooManyBars();
+  const measures: ScoreMeasure[] = [];
+  const tempoMap: { beat: number; bpm: number }[] = [];
+  const sections: { measure: number; label: string }[] = [];
+  const last = new Map<number, number>();
+  let start = 0;
+  let count = 0;
+  order.forEach((i, k) => {
+    const { events, beats, tempos } = written[i];
+    count += tempos.length + events.reduce((n, e) => n + 1 + e.notes.length, 0);
+    if (count > MAX_NOTES) throw tooManyNotes();
+    // Going back in a repeat goes back to the tempo there.
+    for (const [at, to] of tempos) if (tempoMap[tempoMap.length - 1]?.bpm !== to) tempoMap.push({ beat: start + at / Q, bpm: to });
+    if (song.bars[i].marker) sections.push({ measure: k, label: song.bars[i].marker.slice(0, 40) });
+    // After a jump a tie may reach back to a note that wasn't the one before: then it is played.
+    const jumped = k > 0 && order[k - 1] !== i - 1;
+    const met = new Set<number>();
+    const played = events.map((e) => ({
+      ...e,
+      t: start + e.t,
+      notes: e.notes.map((n) => {
+        const loose = jumped && n.tied && !met.has(n.string) && last.get(n.string) !== n.fret;
+        met.add(n.string);
+        last.set(n.string, n.fret);
+        return loose ? { ...n, tied: false } : { ...n };
+      }),
+    }));
+    measures.push({ index: k, number: String(k + 1), start, beats, events: played });
+    start += beats;
+  });
+
+  const [beatsPerBar, beatType] = prevailingSignature(order.map((i) => song.bars[i].signature));
   const names = parts.map((t, i) => t.name || `Part ${i + 1}`);
   return {
     id,
@@ -448,7 +480,7 @@ export function scoreFromGp5(id: string, bytes: Uint8Array, part = 0): Score {
     artist: song.artist,
     subtitle: song.subtitle,
     arranger: song.tabbedBy,
-    bpm: tempoMap[0]?.bpm ?? 90,
+    bpm: tempoMap[0].bpm,
     beatsPerBar,
     beatType,
     tuning: track.tuning,

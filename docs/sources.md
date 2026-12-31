@@ -39,11 +39,11 @@ Fretboard's server or anywhere else, so it isn't on the visitor's other devices 
 |---|---|
 | pasted text, .txt | chords over words, ChordPro (`[G]`, `{title: …}`), tab lines; capo, key, tuning and tempo when the text says them |
 | .musicxml, .xml, .mxl | parts that say string and fret; tuning, tempo changes, sections, ties, slides, bends, dead notes. Repeats are not played out. A part with notes but no frets is refused in words |
-| Guitar Pro (.gp, .gpx, .gp5, .gp4, .gp3) | not read: the page asks for MusicXML, which Guitar Pro exports |
+| Guitar Pro 3 to 8 (.gp3, .gp4, .gp5, .gpx, .gp) | every part with frets, drums left out; the same things as MusicXML, and capo. Repeats and their endings are played out, so the tab is as long as the song; D.C., D.S. and coda jumps aren't followed. Not shown: grace notes, hammer-ons and pull-offs, vibrato, palm mutes, harmonics, the whammy bar, slides from or to nowhere, chord names, words. Versions 1 and 2, and a Guitar Pro 6 score of over about 4 MB, are refused in words |
 | PDF, MIDI, pictures | not read, and the page says why |
 
-At most 10 MB, and 30 MB unpacked; 120,000 characters of text, and 256 quarter notes a bar and 4,000 bars of MusicXML (more would
-hang the page that draws it). .mxl needs a browser with `DecompressionStream('deflate-raw')` (Safari 16.4 and later).
+At most 10 MB, and 30 MB unpacked; 120,000 characters of text, and 256 quarter notes a bar and 4,000 bars of MusicXML or Guitar Pro
+(its repeats played; more would hang the page that draws it), and 200,000 beats and notes in a Guitar Pro part. .mxl and .gp need a browser with `DecompressionStream('deflate-raw')` (Safari 16.4 and later).
 
 A text tab's strings are the ones its lines name: a bass's (G D A E), a ukulele's (A E C G), a seventh string's; "Tuning: …" above it wins.
 
