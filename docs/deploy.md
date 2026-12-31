@@ -261,6 +261,7 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   `preparing` in it is refused. Body ≤ 8 MB.
   The play `ear` isn't one of them: it stays when the song is put there again, and goes when its recording changes.
 - `DELETE /api/runner/songs/:id`.
+- `PUT | DELETE /api/runner/songs/:id/words` `{ audio, lyricSync }`: where the song's words belong on that recording, into the stored answers of its tabs and nothing else of it.
 - `GET | PUT | DELETE /api/runner/songs/:id/ear`: the song's chords by ear, and nothing else of it (its `updatedAt` stays too).
   GET → `{ audio, chords, ear }`: the recording the song plays, whether it has a page for chords, and what is there now or null. PUT takes an `Ear`, reads it
   field by field and stores only what it knows: 400 with what is wrong, 409 for a song without that page, 412 when it was heard on another recording. DELETE takes it back.
@@ -409,6 +410,10 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   (else `.cache/publish-dry/ear`); without a runner token it doesn't ask the site and says so. It needs the voice part of the split
   (`.cache/stems/htdemucs_6s/<id>`) to tell whether the words go with the recording; without it the chords stand in bars.
   `--off <id>` takes them back, and the song is as it was before. `--here` puts them in `.cache/ear` for this machine's own server, and `--off <id> --here` takes them from there; with `--dry` too, neither changes anything.
+- **Words** (server/cloud/words.ts): where LRCLIB's lines belong on the recording ([song-pipeline.md](song-pipeline.md), "Words"). A song built from now on has it in its
+  plays. One that is online already, whose tab's site is off, can't be built or published again: `npm run song -- words <id>…` measures it here and writes it into the
+  report (it needs the voice part of the split), then, with the Worker deployed first (an older one answers 404), `npm run runner -- words <id>… --dry` and the same without `--dry` put it
+  into the song's tabs online. A song that plays another recording than the one measured is left alone. `--off <id>` takes it back.
 - **Sizes** (the 7 catalog songs, Nov 2026): m4a 3.4–10.1 MB, multi webm 22–36 MB, a song's PUT body 3–150 KB.
 
 ## Songs without a Mac (container/songs/)

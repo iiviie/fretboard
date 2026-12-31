@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { basename, dirname, join } from 'node:path';
 import { EAR_SURE, earFrom, type Ear } from '../../src/lib/ear';
 import { audioFile, CACHE, fileSha256, run, runPython, trackInfo } from '../audio';
+import { wordsGo, type VoiceShift } from '../pipeline/lyricsAlign';
 import { SONGS } from '../pipeline/song';
 import { readSong } from '../songs/catalog';
 import { plainError } from '../songs/common';
@@ -54,17 +55,6 @@ function asListed(file: string, bytes: Buffer): boolean {
   return readFileSync(list, 'utf8').split('\n').some((l) => l.startsWith(sha) && basename(l.trim()) === basename(file));
 }
 
-/**
- * Do the song's words with times (the ones its page will get: the app's lyrics route asks the same way) go with this
- * recording? Only their times are used. They do when the voice comes in at the lines' beginnings, clearly (6 dB), at one
- * shift clearly above every other (3 dB), the same one in both halves of the song. Else null, and the page has bars.
- */
-export function wordsGo(m: { shift: number | null; lift: number | null; next: number | null; halves: (number | null)[] }): number | null {
-  const { shift, lift, next } = m;
-  if (shift === null || lift === null || next === null) return null;
-  return lift >= 6 && lift - next >= 3 && m.halves.every((h) => h !== null && Math.abs(h - shift) <= 0.5) ? shift : null;
-}
-
 async function wordsHere(id: string, log: Log): Promise<Ear['words']> {
   const [recipe, track] = [readSong(SONGS, id)?.recipe, trackInfo(id)];
   const voice = join(CACHE, 'stems/htdemucs_6s', id, 'vocals.flac');
@@ -72,7 +62,7 @@ async function wordsHere(id: string, log: Log): Promise<Ear['words']> {
   const found = await lrclibLyrics(recipe.canonical.artist, recipe.canonical.title, track.duration);
   if (!found || found.lines.length < 2) return log('  words: none found'), null;
   const starts = found.lines.filter((l) => /[\p{L}\p{N}]/u.test(l.text)).map((l) => l.start);
-  const m = JSON.parse(await runPython('audio', ['scripts/words_shift.py'], JSON.stringify({ vocals: voice, starts }), 120_000)) as Parameters<typeof wordsGo>[0];
+  const m = JSON.parse(await runPython('audio', ['scripts/words_shift.py'], JSON.stringify({ vocals: voice, starts }), 120_000)) as VoiceShift;
   const shift = wordsGo(m);
   const told = `${found.lines.length} lines, the voice rises ${m.lift} dB at them when moved by ${m.shift} s (elsewhere ${m.next} at most; the halves say ${m.halves.join(' and ')})`;
   log(`  words: ${shift === null ? 'not sure they go with this recording, so bars' : 'go with it'} · ${told}`);

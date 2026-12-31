@@ -15,6 +15,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type { Ear } from '../../src/lib/ear';
+import type { LyricSyncInfo } from '../../src/lib/songs';
 import type { Recipe } from '../pipeline/recipe';
 import type { Report } from '../pipeline/report';
 import { siteEnv, useSites } from '../sources';
@@ -398,6 +399,19 @@ export class RunnerClient {
 
   async deleteEar(id: string): Promise<void> {
     await drain(await this.request('DELETE', `/api/runner/songs/${encodeURIComponent(id)}/ear`));
+  }
+
+  /** Where the song's words belong on that recording, into its tabs' answers and nothing else of it: how many took it. */
+  async putWords(id: string, audio: string, lyricSync: LyricSyncInfo): Promise<number> {
+    return this.changed(await this.json('PUT', `/api/runner/songs/${encodeURIComponent(id)}/words`, { audio, lyricSync }));
+  }
+
+  async deleteWords(id: string): Promise<number> {
+    return this.changed(await this.request('DELETE', `/api/runner/songs/${encodeURIComponent(id)}/words`));
+  }
+
+  private async changed(res: Response): Promise<number> {
+    return ((await res.json()) as { plays?: number }).plays ?? 0;
   }
 
   async state(): Promise<CloudState> {

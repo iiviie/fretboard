@@ -50,7 +50,7 @@ import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mi
 import { useFrames, useRecording, useSongSync } from './recording';
 import type { SyncedLyricsResponse } from '../lib/api';
 import { lrcKeyOf, lrcKnown, songWords } from '../lib/words';
-import { lineAt, lyricAt, reconcileLyrics, type LyricLine } from '../lib/lyrics';
+import { lineAt, lyricAt, measuredWith, reconcileLyrics, type LyricLine } from '../lib/lyrics';
 import { stepThrough } from '../lib/swipe';
 import { VisitMap } from '../lib/visit';
 import { END_SLACK, inLoopTurn, LOOP_LEAD, loopWraps, lyricTime, pausedTabCue, recPlayStart, Scrub } from '../lib/cue';
@@ -404,7 +404,7 @@ export function ScoreView({
     return sheetLyrics(displaySections(sheet.song.sections, played).shown, sheet.sync.changes);
   }, [sheet]);
   const lyricsInfo = useMemo(() => {
-    const ls = lyricSync;
+    const ls = lyricSync && measuredWith(lyricSync, lrc?.lines) ? lyricSync : null;
     // If the build detected an instrumental karaoke track or vocals that don't match LRCLIB,
     // prefer the sheet's own chord-anchored lyrics rather than misplacing LRCLIB text.
     const usableLrc = ls && (ls.status === 'instrumental' || ls.status === 'mismatched') ? null : lrc?.lines ?? null;

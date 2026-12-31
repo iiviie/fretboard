@@ -148,7 +148,20 @@
         "sha256": "e091f65e19efe87dd1074d5eb68db1566672960524ce45318c00cac94455f4b6",
         "fileBytes": 7170453,
         "cached": true,
-        "verdict": "ok-other-cut"
+        "verdict": "ok-other-cut",
+        "lyricSync": {
+          "status": "matched",
+          "offsetSec": 1.35,
+          "scale": 1,
+          "overlap": 0.608,
+          "lift": 0.262,
+          "vocalDuty": 0.346,
+          "note": "lyrics placed by the voice (+1.35 s)",
+          "words": {
+            "lines": 37,
+            "first": 14.36
+          }
+        }
       },
       "gates": [
         {
@@ -200,6 +213,14 @@
           "ok": true,
           "severity": "hard",
           "why": "A download with a hole in it."
+        },
+        {
+          "name": "vocals match lyrics",
+          "value": "matched (61% vocal overlap, +1.35 s)",
+          "threshold": "vocals align with LRCLIB",
+          "ok": true,
+          "severity": "soft",
+          "why": "lyrics placed by the voice (+1.35 s)"
         }
       ],
       "message": "The recording is the upload cut (218 s) and sits in tune.",

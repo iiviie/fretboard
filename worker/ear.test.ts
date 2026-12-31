@@ -245,13 +245,14 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
     expect(E.CHECKED).toHaveLength(7);
   });
 
-  it('words go with a recording only where the voice says so clearly, the same all through', () => {
+  it('words go with a recording only where the voice says so clearly, the same all through', async () => {
+    const { wordsGo } = await import('../server/pipeline/lyricsAlign');
     const m = { shift: -0.4, lift: 14, next: 6, halves: [-0.4, -0.3] };
-    expect(E.wordsGo(m)).toBe(-0.4);
-    expect(E.wordsGo({ ...m, lift: 5, next: 1 })).toBeNull();
-    expect(E.wordsGo({ ...m, next: 12 })).toBeNull();
-    expect(E.wordsGo({ ...m, halves: [-0.4, 6.1] })).toBeNull();
-    expect(E.wordsGo({ ...m, halves: [-0.4, null] })).toBeNull();
-    expect(E.wordsGo({ shift: null, lift: null, next: null, halves: [] })).toBeNull();
+    expect(wordsGo(m)).toBe(-0.4);
+    expect(wordsGo({ ...m, lift: 5, next: 1 })).toBeNull();
+    expect(wordsGo({ ...m, next: 12 })).toBeNull();
+    expect(wordsGo({ ...m, halves: [-0.4, 6.1] })).toBeNull();
+    expect(wordsGo({ ...m, halves: [-0.4, null] })).toBeNull();
+    expect(wordsGo({ shift: null, lift: null, next: null, halves: [] })).toBeNull();
   });
 });

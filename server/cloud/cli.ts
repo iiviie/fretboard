@@ -5,6 +5,7 @@
  *   npm run runner -- publish <id>… | --all [--dry] [--force]   (a song that was built later online is skipped; --force replaces it)
  *   npm run runner -- unpublish <id>
  *   npm run runner -- ear <folder | song.json>… [--dry]   chords by ear, for songs that are online already (--off <song>…: taken back; ./ear.ts)
+ *   npm run runner -- words <id>… | --all [--dry]   where their words belong on the recording, for songs that are online already (--off <id>…: taken back; ./words.ts)
  *   npm run runner -- status               what the cloud has vs what is here
  */
 import { join, resolve } from 'node:path';
@@ -17,6 +18,7 @@ import { clientFromEnv, loadConfig } from './client';
 import { earCmd } from './ear';
 import { loop } from './runner';
 import { mediaOf, publish, type Published } from './publish';
+import { wordsCmd } from './words';
 
 const stamp = () => new Date().toTimeString().slice(0, 8);
 export const log = (line: string) => console.log(`${stamp()} ${line}`);
@@ -91,7 +93,11 @@ export async function main(argv: string[]): Promise<void> {
     if (!(await earCmd(args, log, () => (loadConfig().token ? clientFromEnv(log) : null)))) process.exitCode = 1;
     return;
   }
-  if (cmd && cmd !== 'once') throw new Error(`unknown command ${cmd} (once, publish, unpublish, ear, status)`);
+  if (cmd === 'words') {
+    if (!(await wordsCmd(args, log, () => clientFromEnv(log)))) process.exitCode = 1;
+    return;
+  }
+  if (cmd && cmd !== 'once') throw new Error(`unknown command ${cmd} (once, publish, unpublish, ear, words, status)`);
 
   const client = clientFromEnv(log);
   // Read once, then gone from this process's environment too: nothing it starts gets it (server/proc.ts).

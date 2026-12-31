@@ -189,7 +189,20 @@
           "youtube": "ok",
           "soundcloud": "ok"
         },
-        "verdict": "ok"
+        "verdict": "ok",
+        "lyricSync": {
+          "status": "matched",
+          "offsetSec": -0.45,
+          "scale": 1,
+          "overlap": 0.829,
+          "lift": 0.268,
+          "vocalDuty": 0.561,
+          "note": "lyrics placed by the voice (-0.45 s)",
+          "words": {
+            "lines": 31,
+            "first": 23.09
+          }
+        }
       },
       "gates": [
         {
@@ -240,6 +253,14 @@
           "ok": true,
           "severity": "hard",
           "why": "A download with a hole in it."
+        },
+        {
+          "name": "vocals match lyrics",
+          "value": "matched (83% vocal overlap, -0.45 s)",
+          "threshold": "vocals align with LRCLIB",
+          "ok": true,
+          "severity": "soft",
+          "why": "lyrics placed by the voice (-0.45 s)"
         }
       ],
       "message": "The recording is the lyric upload cut (259 s) and sits in tune.",

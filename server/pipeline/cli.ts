@@ -2,11 +2,13 @@
  * npm run song -- resolve "<artist>" "<title>" [--chords <UG url>] [--tab <songsterr/flat url>] [--audio <url or file>] [--refresh recording,chords,tab,reference|all]
  * npm run song -- build <id>… [--tab-part <n> --out <file>]   (a throwaway variant: another Songsterr part)
  * npm run song -- report [<id>…]
+ * npm run song -- words <id>… [--out <folder>]   (where a built song's words belong on its recording, and nothing else of it)
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { stopSplit, whenOutOfMemory } from '../audio';
-import { buildSong } from './build';
+import { stopSplit, trackInfo, whenOutOfMemory } from '../audio';
+import { buildSong, keepLyricSync, voiceFile } from './build';
+import { measureLyricSync } from './lyricsAlign';
 import { validateRecipe } from './recipe';
 import { comparisonTable, reportTable, type Report } from './report';
 import { repairSong } from './repair';
@@ -140,11 +142,40 @@ export async function main(argv: string[]) {
     if (bad) process.exitCode = 1;
     return;
   }
+  if (cmd === 'words') {
+    // For songs built before the voice was asked: only a certain place is written, everything else of the report stays.
+    if (!pos.length) throw new Error('usage: words <id>… [--out <folder>]');
+    for (const id of pos) {
+      const { canonical } = readRecipe(id);
+      const report = JSON.parse(readFileSync(reportFile(id), 'utf8')) as Report;
+      const voice = voiceFile(id);
+      if (!voice) {
+        console.log(`${id}: left as it is: its voice part isn’t on this machine`);
+        continue;
+      }
+      // The length its page asks for the words with; without the recording here, the one the report measured.
+      const long = trackInfo(id)?.duration ?? Number(report.stages.recording.measurements.durationSec);
+      if (!(long > 0)) {
+        console.log(`${id}: left as it is: how long its recording is isn’t known`);
+        continue;
+      }
+      const l = await measureLyricSync(voice, canonical.artist, canonical.title, long);
+      if (!l || (l.status !== 'matched' && l.status !== 'cover-aligned')) {
+        console.log(`${id}: left as it is: no words with times were found, or where they belong isn’t certain`);
+        continue;
+      }
+      keepLyricSync(report.stages.recording, l);
+      const out = opt.out ? resolve(opt.out, `${id}.report.json`) : reportFile(id);
+      writeAtomic(out, report);
+      console.log(`${id}: ${l.note}; ${out}`);
+    }
+    return;
+  }
   if (cmd === 'report') {
     const ids = pos.length ? pos : readdirSync(SONGS).filter((f) => f.endsWith('.report.json')).map((f) => f.replace(/\.report\.json$/, '')).sort();
     const reports = ids.map((id) => JSON.parse(readFileSync(reportFile(id), 'utf8')) as Report);
     console.log(comparisonTable(reports, (r) => r.id.split('-').slice(-2).join('-')));
     return;
   }
-  throw new Error('usage: song verify [<id>…] [--keep] | resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url] | build <id>… | report [<id>…]');
+  throw new Error('usage: song verify [<id>…] [--keep] | resolve "<artist>" "<title>" [--chords url] [--tab url] [--audio url] | build <id>… | report [<id>…] | words <id>…');
 }

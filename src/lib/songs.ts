@@ -97,6 +97,8 @@ export interface LyricSyncInfo {
   lift: number;
   vocalDuty: number;
   note: string;
+  /** Which words it was measured with (LRCLIB's): how many lines, and when the first begins. */
+  words?: { lines: number; first: number };
 }
 
 export interface Play {

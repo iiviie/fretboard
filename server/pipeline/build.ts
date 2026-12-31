@@ -12,7 +12,7 @@ import { chordSyncRequest, notesSyncRequest, type ChordSync, type NoteSync } fro
 import { appAlignerStems, ensureHarmonic, ensurePinnedTrack, ensureStems, OWN_GUITAR, SEPARATOR, SIX_NAME, startStems, STEM4_EXT, stem4File, stem6File, stemStatus } from '../audio';
 import { flatScore } from '../ug';
 import { Refused, songsterrVideoPoints } from '../sources';
-import { measureLyricSync } from './lyricsAlign';
+import { measureLyricSync, type LyricSync } from './lyricsAlign';
 import { getTab, songsterr } from './net';
 import { PIPELINE, recipeHash, tabKey, type Recipe } from './recipe';
 import { banded, check, crashed, gate, overallOf, round, skipped, stageStatus, type Gate, type Report, type StageName, type StageReport } from './report';
@@ -796,6 +796,26 @@ async function stemShas(id: string): Promise<Record<string, string>> {
 
 /* ---------------- the build ---------------- */
 
+/** The song's voice part, from either split; null when it isn't here. */
+export const voiceFile = (id: string) => [stem6File(id, 'vocals'), stem4File(id, 'vocals')].find((f) => existsSync(f)) ?? null;
+
+/** What was measured of a song's words, in its recording's report (in place of what was there). */
+export function keepLyricSync(recording: StageReport, l: LyricSync): void {
+  recording.measurements = { ...recording.measurements, lyricSync: l };
+  const name = 'vocals match lyrics';
+  recording.gates = [
+    ...recording.gates.filter((g) => g.name !== name),
+    check(
+      name,
+      `${l.status} (${Math.round(l.overlap * 100)}% vocal overlap${l.scale !== 1 ? `, ${(1 / l.scale).toFixed(2)}× tempo` : ''}${l.offsetSec ? `, ${l.offsetSec >= 0 ? '+' : ''}${l.offsetSec} s` : ''})`,
+      l.status === 'matched' || l.status === 'cover-aligned',
+      'vocals align with LRCLIB',
+      l.note,
+      'soft',
+    ),
+  ];
+}
+
 /**
  * A sheet or tab whose site won't be read ends the build (`Refused`): it says nothing about the song, and a
  * result without it would take the place of one that was measured.
@@ -837,22 +857,8 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
   // Reconcile LRCLIB vocal timing against the isolated vocals stem (detects intro offsets, covers,
   // or mismatched/instrumental cuts without storing any lyric text in the report).
   if (haveAudio && !opts.audio && stages.stems.status !== 'skipped' && stages.stems.status !== 'fail') {
-    const vocFile = existsSync(stem6File(id, 'vocals')) ? stem6File(id, 'vocals') : existsSync(stem4File(id, 'vocals')) ? stem4File(id, 'vocals') : null;
-    const lyricSync = await measureLyricSync(vocFile, recipe.canonical.artist, recipe.canonical.title, ctx.durationSec).catch(() => null);
-    if (lyricSync) {
-      stages.recording.measurements = { ...stages.recording.measurements, lyricSync };
-      const ok = lyricSync.status === 'matched' || lyricSync.status === 'cover-aligned';
-      stages.recording.gates.push(
-        check(
-          'vocals match lyrics',
-          `${lyricSync.status} (${Math.round(lyricSync.overlap * 100)}% vocal overlap${lyricSync.scale !== 1 ? `, ${(1 / lyricSync.scale).toFixed(2)}× tempo` : ''}${lyricSync.offsetSec ? `, ${lyricSync.offsetSec >= 0 ? '+' : ''}${lyricSync.offsetSec} s` : ''})`,
-          ok ? true : false,
-          'vocals align with LRCLIB',
-          lyricSync.note,
-          'soft',
-        ),
-      );
-    }
+    const lyricSync = await measureLyricSync(voiceFile(id), recipe.canonical.artist, recipe.canonical.title, ctx.durationSec).catch(() => null);
+    if (lyricSync) keepLyricSync(stages.recording, lyricSync);
   }
   await step('chords', !!recipe.chords && haveAudio, recipe.chords ? `The chords are here, but not lined up: ${noRec}` : 'No chord sheet for this song.', () => chordsStage(ctx), !!recipe.chords);
   await step('tab', !!recipe.tab && haveAudio, recipe.tab ? `The tab is here, but not lined up: ${noRec}` : 'No tab for this song.', () => tabStage(ctx), !!recipe.tab);

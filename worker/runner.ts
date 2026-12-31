@@ -9,6 +9,7 @@
 import { sitesNow } from '../server/sources';
 import { isTrackId } from '../server/trackId';
 import { readEar, type Ear } from '../src/lib/ear';
+import type { LyricSyncInfo } from '../src/lib/songs';
 import type { Env } from './env';
 import type { Runner } from './guard';
 import { ApiError, error, json, jsonText, readJson } from './http';
@@ -213,6 +214,59 @@ async function earRoute(req: Request, env: Env, id: string): Promise<Response> {
   return put ? json({ ok: true }) : error(412, 'that song plays another recording than the one these were heard on');
 }
 
+/** What was measured of a song's words (server/pipeline/lyricsAlign.ts): only a certain place, field by field, or an error in words. */
+export function readPlaced(v: unknown): { audio: string; lyricSync: LyricSyncInfo } {
+  const o = (v ?? {}) as { audio?: unknown; lyricSync?: Record<string, unknown> };
+  const l = o.lyricSync ?? {};
+  const w = (l.words ?? {}) as Record<string, unknown>;
+  const bad = (what: string): never => {
+    throw new Error(`this isn’t where a song’s words belong: ${what}`);
+  };
+  const num = (x: unknown, what: string, min: number, max: number) => (typeof x === 'number' && x >= min && x <= max ? x : bad(what));
+  return {
+    audio: typeof o.audio === 'string' && MEDIA_KEY.test(o.audio) && o.audio.startsWith('audio/') ? o.audio : bad('the recording isn’t named'),
+    lyricSync: {
+      status: l.status === 'matched' || l.status === 'cover-aligned' ? l.status : bad('it isn’t certain'),
+      offsetSec: num(l.offsetSec, 'the shift', -30, 30),
+      scale: num(l.scale, 'the tempo', 0.8, 1.25),
+      overlap: num(l.overlap, 'the overlap', 0, 1),
+      lift: num(l.lift, 'the lift', -1, 1),
+      vocalDuty: num(l.vocalDuty, 'how much is sung', 0, 1),
+      note: typeof l.note === 'string' && l.note.length <= 200 ? l.note : bad('the note'),
+      words: { lines: num(w.lines, 'how many lines', 1, 5000), first: num(w.first, 'when the first begins', 0, 7200) },
+    },
+  };
+}
+
+/**
+ * Where a song's words belong on its recording, put into its tabs' stored answers or taken out of them, and nothing else
+ * of the song: for songs whose tab can't be read again, so that they can't be published anew.
+ */
+async function wordsRoute(req: Request, env: Env, id: string): Promise<Response> {
+  if (req.method !== 'PUT' && req.method !== 'DELETE') return error(404, 'Not found');
+  const online = await env.DB.prepare('SELECT t.audio_key AS audio FROM songs s LEFT JOIN tracks t ON t.id = s.track_id WHERE s.id = ?').bind(id).first<{ audio: string | null }>();
+  if (!online) return error(404, 'no such song');
+  if (req.method === 'DELETE') {
+    const { meta } = await env.DB.prepare(`UPDATE plays SET body = json_remove(body, '$.lyricSync') WHERE song_id = ? AND key LIKE 'tab%' AND json_type(body, '$.lyricSync') IS NOT NULL`).bind(id).run();
+    return json({ ok: true, plays: meta.changes });
+  }
+  const body = await readJson(req, 16 * 1024);
+  let placed: ReturnType<typeof readPlaced>;
+  try {
+    placed = readPlaced(body);
+  } catch (e) {
+    return error(400, (e as Error).message);
+  }
+  if (online.audio !== placed.audio) return error(412, 'that song plays another recording than the one this was measured on');
+  const { meta } = await env.DB.prepare(
+    `UPDATE plays SET body = json_set(body, '$.lyricSync', json(?2)) WHERE song_id = ?1 AND key LIKE 'tab%'
+     AND EXISTS (SELECT 1 FROM songs s JOIN tracks t ON t.id = s.track_id WHERE s.id = ?1 AND t.audio_key = ?3)`,
+  )
+    .bind(id, JSON.stringify(placed.lyricSync), placed.audio)
+    .run();
+  return json({ ok: true, plays: meta.changes });
+}
+
 export async function runnerApi(req: Request, env: Env, path: string, by: Runner, now = Date.now()): Promise<Response> {
   const m = req.method;
 
@@ -314,6 +368,9 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
 
   const em = /^\/api\/runner\/songs\/([^/]+)\/ear$/.exec(path);
   if (em) return earRoute(req, env, em[1]);
+
+  const wm = /^\/api\/runner\/songs\/([^/]+)\/words$/.exec(path);
+  if (wm) return wordsRoute(req, env, wm[1]);
 
   const sm = /^\/api\/runner\/songs\/([^/]+)$/.exec(path);
   if (sm && m === 'GET') {

@@ -209,6 +209,21 @@ How the tab is measured (`src/lib/track.ts` `notesSyncRequest`, shared with the 
 
 The mixer's "other" is the original minus the four named stems, so its full mix is exact whatever the residual. The residual measures how cleanly Demucs separated.
 
+### Words
+
+LRCLIB's line times are often those of another cut of the song. Once the split is there, `server/pipeline/lyricsAlign.ts` asks the voice part where the lines belong (times only, never words) and
+keeps it as the recording stage's `lyricSync`; the tab page moves the words by it.
+
+- **The rule.** The one shift, within 10 s, at which the voice rises most where the lines begin (`scripts/words_shift.py`), taken only when it rises by 6 dB or more, 3 dB more than at any other shift, at the
+  same shift in both halves of the song, and no quarter of the song is better off unmoved. Lines past the recording's end are left out first, and a dozen must remain.
+- **Otherwise nothing is kept**, and the page does what it does without: the shift its chord sheet suggests, or none. Words that jump part of the way through (another edit) end here.
+- **A cover's tempo** is proposed by how much singing lies under the lines (`scripts/align_lyrics.py`) and believed only when the voice passes the same rule at that tempo. That overlap no longer
+  moves anything by itself: it found nothing to move on Nirvana (1.35 s off), American Wedding (1.4) and Wonderwall (0.45), and was 0.7 s wrong on Wicked Game.
+- **With which words.** How many lines there were and when the first begins is kept beside the shift. If LRCLIB answers with others later, the shift isn't used.
+
+Of the 11 songs with a recording here, eight are placed, all within 0.1 s of where the voice begins (median). Ilahi and Hallelujah are refused because LRCLIB's version is another edit. Wicked Game is refused
+too (its best two shifts are 1.6 dB apart): with its sheet the page is right, without it 2 s late. Measured with `lab/lyric-times`.
+
 ### Overall
 
 - `chords` and `tab` (one verdict each):
@@ -253,6 +268,7 @@ npm run song -- resolve "Artist" "Title" [--chords <UG url>] [--tab <songsterr o
 npm run song -- resolve "Artist" "Title" --refresh recording   # choose again on purpose (also chords, tab, reference, all)
 npm run song -- repair <id>…        # run the repairs again on a pinned recipe (resolve already runs them)
 npm run song -- build <id>          # prints the gate table; writes data/songs/<id>.report.json
+npm run song -- words <id>…         # where a built song's words belong on its recording, into its report; nothing else of it changes
 npm run song -- report [<id>…]      # songs side by side, one row per gate
 npm run song -- verify [<id>…] [--keep]   # rebuild from the recipe in an empty cache, compare with the committed report
 npm run song -- build <id> --tab-part <n> --out <file>   # throwaway: another Songsterr part, not saved as the song

@@ -14,8 +14,7 @@ import { wordsOf } from '../../src/lib/earSheet';
 import { estimateLyricOffset, reconcileLyrics, type LyricLine, type RawSyncedLine } from '../../src/lib/lyrics';
 import { chordSequence, parseSheet, type Section } from '../../src/lib/sheet';
 import { displaySections } from '../../src/lib/sheetDisplay';
-import { runPython } from '../../server/audio';
-import { judgeLyricAlignment, type LyricSync } from '../../server/pipeline/lyricsAlign';
+import { placeWordsOn, type LyricSync } from '../../server/pipeline/lyricsAlign';
 import type { LrcResult } from '../../server/sources';
 
 const arg = (name: string) => {
@@ -98,11 +97,13 @@ for (const f of readdirSync(songs).filter((x) => x.endsWith('.recipe.json')).sor
   const withSheet = page(kept, ofSheet);
   const withoutSheet = page(kept, null);
   const voice = join(cache, 'stems/htdemucs_6s', id, 'vocals.flac');
-  const today = process.argv.includes('--rebuilt') && raw ? judgeLyricAlignment(JSON.parse(await runPython('audio', ['scripts/align_lyrics.py'], JSON.stringify({ vocals: resolve(voice), lines: raw.map((l) => ({ start: l.start, end: l.end })) })))) : null;
-  const rebuilt = today && page(today, ofSheet);
+  const today = process.argv.includes('--rebuilt') && raw ? await placeWordsOn(resolve(voice), found!.lines, track.duration) : null;
+  // (Nothing certain: the page a song without it has.)
+  const rebuilt = process.argv.includes('--rebuilt') ? page(today, ofSheet) : null;
+  const rebuiltAlone = process.argv.includes('--rebuilt') ? page(today, null) : null;
   const heard = ear ? json(join(ear, `${id}.json`)) : null;
   const byEar = heard ? wordsOf(raw, heard) : null;
-  writeFileSync(join(words, `${id}.pages.json`), JSON.stringify({ tab: texts(withSheet.lines), 'tab, rebuilt': texts(rebuilt && rebuilt.lines), 'tab, no sheet': texts(withoutSheet.lines), chords: texts(ofSheet), 'chords by ear': texts(byEar) }));
+  writeFileSync(join(words, `${id}.pages.json`), JSON.stringify({ tab: texts(withSheet.lines), 'tab, rebuilt': texts(rebuilt && rebuilt.lines), 'tab, no sheet': texts(withoutSheet.lines), 'tab, rebuilt, no sheet': texts(rebuiltAlone && rebuiltAlone.lines), chords: texts(ofSheet), 'chords by ear': texts(byEar) }));
   out[id] = {
     recording: track.duration,
     source: raw && { lines: raw.length, duration: found!.durationSec, starts: raw.map((l) => l.start) },
@@ -113,6 +114,7 @@ for (const f of readdirSync(songs).filter((x) => x.endsWith('.recipe.json')).sor
       tab: { from: withSheet.source, moved: withSheet.offsetSec, lines: starts(withSheet.lines) },
       'tab, no sheet': { from: withoutSheet.source, moved: withoutSheet.offsetSec, lines: starts(withoutSheet.lines) },
       'tab, rebuilt': rebuilt && { from: rebuilt.source, moved: rebuilt.offsetSec, lines: starts(rebuilt.lines) },
+      'tab, rebuilt, no sheet': rebuiltAlone && { from: rebuiltAlone.source, moved: rebuiltAlone.offsetSec, lines: starts(rebuiltAlone.lines) },
       chords: ofSheet && { from: 'sheet', moved: 0, lines: starts(ofSheet).map((l, i) => ({ ...l, over: over[i] })) },
       'chords by ear': byEar && { from: 'lrclib', moved: heard.words.shift, lines: starts(byEar) },
     },

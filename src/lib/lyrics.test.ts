@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateLyricOffset, lrcToLyricLines, reconcileLyrics, type LyricLine, type RawSyncedLine } from './lyrics';
+import { estimateLyricOffset, lrcToLyricLines, measuredWith, reconcileLyrics, type LyricLine, type RawSyncedLine } from './lyrics';
 
 const sampleLrc: RawSyncedLine[] = [
   { start: 10.0, end: 14.0, text: 'The black hole of the window' },
@@ -47,5 +47,15 @@ describe('LRCLIB lyric reconciliation', () => {
     const sheetOnly = reconcileLyrics(null, shiftedSheet);
     expect(sheetOnly.source).toBe('sheet');
     expect(sheetOnly.lines).toBe(shiftedSheet);
+  });
+
+  it('knows whether a shift was measured with these words: LRCLIB can answer with others later', () => {
+    const words = { lines: 4, first: 10 };
+    expect(measuredWith({ words }, sampleLrc)).toBe(true);
+    expect(measuredWith({ words: { lines: 5, first: 10 } }, sampleLrc)).toBe(false);
+    expect(measuredWith({ words: { lines: 4, first: 11.4 } }, sampleLrc)).toBe(false);
+    // Measured before that was kept, or no words to compare with yet.
+    expect(measuredWith({}, sampleLrc)).toBe(true);
+    expect(measuredWith({ words }, null)).toBe(true);
   });
 });

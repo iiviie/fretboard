@@ -183,6 +183,13 @@ export function estimateLyricOffset(lrc: RawSyncedLine[], sheet: LyricLine[]): {
 }
 
 /**
+ * Whether what was measured of a song's words (`LyricSyncInfo`) was measured with these: LRCLIB can answer with another
+ * version later, and a shift says nothing of that one. One measured before that was kept (no `words`) is taken as it is.
+ */
+export const measuredWith = (sync: { words?: { lines: number; first: number } }, lrc: { start: number }[] | null | undefined): boolean =>
+  !sync.words || !lrc?.length || (lrc.length === sync.words.lines && Math.abs(lrc[0].start - sync.words.first) <= 0.05);
+
+/**
  * Reconcile live LRCLIB vocal-timed lyrics with chord-sheet lyrics:
  * - Uses LRCLIB's real vocal timestamps (adjusted by vocal-measured or sheet-estimated offset)
  *   so lyrics don't drift off the voice, don't break on "[Chorus x2]", and work even on Songsterr
