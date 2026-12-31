@@ -104,8 +104,8 @@ class Net(nn.Module):
         return torch.cat([k.reshape(k.shape[0], R.NONE, k.shape[3]), self.none(m)], 1), self.sev(x), self.low(x)[:, 0], self.ch(m)[:, 0]
 
 
-# How often each set of songs is drawn from; sets that aren't there are left out.
-SAY = {'made': 0.18, 'midi': 0.32, 'guitarset': 0.12, 'rock': 0.06, 'band': 0.20, 'solo': 0.12}
+# How often each set of songs is drawn from; sets that aren't there are left out. A set not named here would be left out too, so teach() stops at one.
+SAY = {'made': 0.16, 'midi': 0.32, 'guitarset': 0.10, 'rock': 0.05, 'band': 0.17, 'solo': 0.10, 'loud': 0.10}
 
 
 def heard(song):
@@ -166,6 +166,8 @@ def teach(path, out, part, steps, seed, limit):
         x = [v.astype(np.float16) for v in R.inputs(heard(s))]
         sets.setdefault(s['set'], []).append(len(S))
         S.append((*x, labels(s['truth'], x[1].shape[2])))
+    if set(sets) - set(SAY):
+        raise SystemExit(f'no say for the sets {sorted(set(sets) - set(SAY))}: they would never be drawn')
     net = Net().to(dev)
     opt, at = torch.optim.AdamW(net.parameters(), lr=3e-3, weight_decay=0.02), 0
     mean = {k: v.detach().clone() for k, v in net.state_dict().items()}  # what is kept is the mean of the last steps
