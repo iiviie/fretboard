@@ -33,6 +33,6 @@ it('says that a D.C., D.S. or coda isn’t followed, only where there is one', (
   const page = (signs: string) => renderToStaticMarkup(<ScoreView score={scoreFromGpif('own-a1-0', bytes(gpif([{ bars: [[v('0.1')]], xml: signs }, { bars: [''] }])))} href="#/own/a1" known={null} refused={null} mine={mine} />);
   const facts = (html: string) => /<p class="facts">(.*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, '');
   expect(facts(page(''))).toContain('96 bpm');
-  expect(facts(page(''))).not.toContain('coda');
-  expect(facts(page('<Directions><Jump>DaCapoAlFine</Jump></Directions>'))).toContain('D.C., D.S. and coda aren’t followed');
+  expect(facts(page(''))).not.toContain('jumps');
+  expect(facts(page('<Directions><Jump>DaCapoAlFine</Jump></Directions>'))).toContain('jumps not played');
 });

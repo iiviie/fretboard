@@ -1189,7 +1189,7 @@ export function ScoreView({
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     score.jumps && (
       <Hint key="jumps" text="This tab has a D.C., D.S. or coda. It is shown and played as it is written, without going back, so the song itself is longer." side="bottom">
-        <span>D.C., D.S. and coda aren’t followed</span>
+        <span>jumps not played</span>
       </Hint>
     ),
   ].filter(Boolean);

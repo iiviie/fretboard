@@ -391,9 +391,11 @@ describe('the Worker’s routes', () => {
     }
     expect(await split('song-0', 'c')).toEqual({ status: 429, body: { error: 'splitting this recording failed twice today · try again tomorrow' } });
     // One session, also all at once.
-    await Promise.all(tracks.slice(1).map((id) => split(id, 'a')));
+    const asked = await Promise.all(tracks.slice(1).map((id) => split(id, 'a')));
     expect(env.DB.raw.prepare(`SELECT count(*) AS n FROM jobs WHERE sid = 'a'`).get()).toEqual({ n: 5 });
-    expect(await split('song-6', 'a')).toMatchObject({ status: 429, body: { error: expect.stringMatching(/^that’s 5 recordings split from here today/) } });
+    // (Which of them came too late is chance.)
+    const late = tracks[1 + asked.findIndex((r) => r.status === 429)];
+    expect(await split(late, 'a')).toMatchObject({ status: 429, body: { error: expect.stringMatching(/^that’s 5 recordings split from here today/) } });
     env.DB.raw.prepare('UPDATE jobs SET created_at = created_at - 86400001').run();
     expect((await split('song-0', 'a')).status).toBe(200);
   });
