@@ -19,3 +19,27 @@ this decision right. The new count has to be written down, with its marks, befor
 as built on them. So the second point and the sheets contradict each other, and `real/right` in `exam4/marks4.json` marks a listener wrong for doing what
 the second point asks. The marks stay as they were written until it is known whether those bands play the third or not; that is being measured.
 No listener has been passed or frozen by either reading.
+
+## 31 December, night: do the bands play the third? Mostly no. And why the count is not softened
+
+Measured on the 19 timed records, before any teaching. No listener or network was changed. All songs used were open, so the figures are kind.
+
+- Of the 12.7 points that `f4e9f9e` loses by telling a bare chord where the sheet has a full one, the third is in the sound for 0.8 (0 to 2.1),
+  not there for 9.4 (4.4 to 15.5), undecided for 2.5 (0.2 to 6.1). Allowing for quiet thirds the measure misses, about 2.6 are the listener's own fault
+  (0 to 7). Minor thirds are firm; major ones less so. A second measure, made apart, found none at all, but it is weak on major thirds.
+  Nobody listened.
+- So `real/right` mostly punishes the listener for hearing right. It can't be met honestly together with "E5 where the song is built on power chords".
+- Teaching a network on "driven whole chord against driven power chord" is not worth it: on made-up pairs the reader tells them apart 96 times in 100, and
+  on real songs' notes (64 in 100 whole ones right) a plain line finds nothing it misses.
+- The listener can't know which power-chord songs it got wrong: good ahead of bad 65 times in 100, and ten further kinds of evidence add nothing.
+
+**Proposed and turned down:** count a bare chord on the right root as right wherever a third is wanted. For `f4e9f9e` that lifts exams passed, drawn anew
+from open songs, from 0 to 44 in 100. But the reason for it (the band doesn't play the third) covers only part of what it forgives. Of the 1,409 s it
+forgives in songs with known notes, a third IS played in 1,117. Forgiving only the 292 s where none is played gives 0 in 100 again.
+The gain is forgiven mistakes, not a fairer count.
+
+**So:**
+- The marks stay as written. `real/right` is known to be unfair on these records; that is said here, not mended after seeing the scores.
+- No listener is frozen, no fresh exam is spent, new songs stay without chords by ear. The seven songs that were checked stay.
+- This line of work rests. What would reopen it: a new witness for "is a third played here?" that follows a song's true third error with a
+  correlation of about 0.8 (at 0.57 it wins almost nothing), tested alone before it is built into a listener.
