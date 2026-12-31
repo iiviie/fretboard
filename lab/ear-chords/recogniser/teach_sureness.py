@@ -1,11 +1,13 @@
 """
 Teaches how sure a chord is, and how much of a song is right (sureness.npz).
 
-    python teach_sureness.py SONGS.json OUT [--left-out]
+    python teach_sureness.py SONGS.json OUT [--left-out] [--count EXAM4]
 
 SONGS.json: {"name": {"set": "made", "group": "a piece", "heard": [what listen.py --keep wrote, …], "said": what the reader says of it, by networks that never met
 the song (teach_reader.py), "truth": [[from, to, [root, [intervals], bass] or null], …]}}. Places the truth leaves open are not in it.
 Only songs whose played notes are known: made-up ones and people's own takes noted down while they were played. Never a sheet, never the exam's guitarist (EGDB has no licence). SAY says how much each set counts.
+--count EXAM4: the folder of score4.py (branch ear-exam, lab/ear-chords/exam4): right is then what that count says, and a song has "notes" (its truth file as the exam has it)
+in place of "truth". So the sureness.npz here was taught. Without it: `right` below, the second exam's count.
 --left-out also writes OUT/sureness-K.npz, each taught without the pieces whose name's crc32 is K modulo 4: only with those may a song of the list be told and scored.
 """
 import json
@@ -72,6 +74,25 @@ def right(truth, a, b, chord, around=10.0):
     return good, asked
 
 
+def by_count(folder):
+    """→ (truth file → (the exam's song, [[from, to, chord or None]]), (song, from, to, chord) → (seconds right, seconds asked)), as score4 counts."""
+    sys.path.insert(0, folder)
+    import score4 as E
+
+    def truth(path):
+        t = json.load(open(path))
+        t['chords'] = [{**c, 'end': min(c['end'], t['duration'])} for c in t['chords'] if c['t'] < t['duration'] - 0.05]
+        t['_around'], t['_played'] = E.T.Around(t['notes']), E.S.Played([x for x in t['notes'] if x[3] != 'lead'])
+        E.ready(t)
+        return t, [[c['t'], c['end'], None if c['name'] == 'N' else c] for c in t['chords'] if c['name'] != '?']
+
+    def ask(t, a, b, chord):
+        s = E.R.freeze(E.C.parse(E.C.NAMES[chord[0]] + chord[1] + ('/' + E.C.NAMES[chord[2]] if chord[2] != chord[0] else '')))
+        got = [(v - u, float(E.place(c, s, t['_around'])[0])) for u, v, c, x, *_ in E.S.walk(t['chords'], [(a, b, s, 1.0)]) if x is not None and u >= a - 1e-9 and v <= b + 1e-9]
+        return sum(w * ok for w, ok in got), sum(w for w, _ in got)
+    return truth, ask
+
+
 def heard(song):
     d = {}
     for f in song['heard']:
@@ -96,18 +117,22 @@ def fitted(x, y, w, of, C):
     return {of + k: np.asarray(v, np.float32) for k, v in (('mean', mean), ('spread', spread), ('by', c.coef_[0]), ('at', c.intercept_[0]))}
 
 
-def rows_of(songs):
+def rows_of(songs, count=None):
     """What is known of every chord of every song: [(name, d, r, X, names, long, seconds right, seconds asked)]"""
     out = []
     for n, s in songs.items():
         d, said = heard(s)
+        truth, ask = s.get('truth'), right
+        if count:
+            t, truth = count[0](s['notes'])
+            ask = lambda _, a, b, chord, t=t: count[1](t, a, b, chord)
         r = D.listen(d, said)
         words = D.words(d, said, r)
         X, long, names = S.known(d, said, r, words)
         if len(X):
-            y = np.array([right(s['truth'], o['t'], o['end'], o['chord']) for o in words if o['chord']])
-            asked = sum(v - u for u, v, _ in s['truth'])
-            out.append((n, (d, said), r, X, names, long, y[:, 0], y[:, 1], max(asked, 1e-6), sum(min(v, o['end']) - max(u, o['t']) for u, v, c in s['truth'] if c is None for o in words if not o['chord'] and min(v, o['end']) > max(u, o['t']))))
+            y = np.array([ask(truth, o['t'], o['end'], o['chord']) for o in words if o['chord']])
+            asked = sum(v - u for u, v, _ in truth)
+            out.append((n, (d, said), r, X, names, long, y[:, 0], y[:, 1], max(asked, 1e-6), sum(min(v, o['end']) - max(u, o['t']) for u, v, c in truth if c is None for o in words if not o['chord'] and min(v, o['end']) > max(u, o['t']))))
     return out
 
 
@@ -136,7 +161,7 @@ def main():
     warnings.filterwarnings('ignore')
     songs, out = json.load(open(sys.argv[1])), sys.argv[2]
     os.makedirs(out, exist_ok=True)
-    R = rows_of(songs)
+    R = rows_of(songs, by_count(sys.argv[sys.argv.index('--count') + 1]) if '--count' in sys.argv else None)
     w, names = teach(songs, R, lambda n: True)
     np.savez(f'{out}/sureness.npz', **w)
     print(len(R), 'songs;', *(f'{a} {b:+.2f}' for a, b in sorted(zip(R[0][4], w['chord by']), key=lambda q: -abs(q[1]))))

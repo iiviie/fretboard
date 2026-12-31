@@ -19,8 +19,9 @@ MINOR_KEY = {MAJ: [2, .5, .5, 9, .3, 3, .3, 6, 13, .3, 14, .3], MIN: [32, .3, .7
 # `slot` about how long the pieces a beat is cut into last, s; `cost` of a change, `bar` how much less on a bar's first beat, `turn` how much less where the reader
 # hears one; `own` how much the other places that go alike weigh; `lean` how much the key counts;
 # `old` how much the recognisers' own word counts beside the reader's, `root` how much more their word about the root alone; `bare` what a chord without a third has to be
-# likelier by; `third`, `best`: a chord told without a third gets the key's one if the reader, in the best `best` of the stretch, hears it no more than `third` below none.
-PARAMS = {'slot': 0.12, 'cost': 4.0, 'bar': 0.35, 'turn': 0.6, 'own': 0.5, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'lean': 0.15, 'trust': 0.5, 'half': 0.6, 'old': 0.4, 'root': 0.6, 'bare': 0.0, 'third': -2.5, 'best': 0.15, 'seven': 0.6, 'low': 0.7}
+# likelier by; `third`, `best`: a chord told without a third gets the key's one if the reader, in the best `best` of the stretch, hears it no more than `third` below none,
+# and if less than `built` of the chords' time is told bare in the song, and less than `near` of it within AROUND seconds of the stretch (more: built on power chords).
+PARAMS = {'slot': 0.12, 'cost': 4.0, 'bar': 0.35, 'turn': 0.6, 'own': 0.5, 'span': 8, 'sharp': 12.0, 'keep': 0.62, 'lean': 0.15, 'trust': 0.5, 'half': 0.6, 'old': 0.4, 'root': 0.6, 'bare': 0.0, 'third': -2.5, 'best': 0.15, 'built': 0.5, 'near': 0.5, 'seven': 0.6, 'low': 0.7}
 
 
 def grid(beats, seconds, first=(), size=None):
@@ -265,17 +266,29 @@ def listen(d, said, P=PARAMS):
     return r
 
 
+AROUND = 10.0  # seconds
+
+
+def bare_share(told, a, b):
+    """Of the time with a chord between a and b, how much has a power chord. `told`: [(from, to, class)]"""
+    held = [(min(b, v) - max(a, u), c < MIN) for u, v, c in told if c < NONE and min(b, v) > max(a, u)]
+    return sum(t for t, bare in held if bare) / max(sum(t for t, _ in held), 1e-9)
+
+
 NOTES = {0: {0, 2, 4, 5, 7, 9, 11}, 1: {0, 2, 3, 5, 7, 8, 10}}
 
 
 def with_thirds(said, r, P):
     """
     A chord told without a third gets the one of the key's notes, where the reader, in the best moments of the stretch, comes near enough to hearing it: a third is often
-    played for a part of the chord only.
+    played for a part of the chord only. Not where the song or the passage is built on power chords: there a sheet writes E5 too.
     """
     say, way = said['say'].astype(float), r['path'].copy()
+    told = [(r['edges'][i], r['edges'][j], c) for i, j, c in stretches(r['path'])]
+    if bare_share(told, 0.0, np.inf) >= P['built']:
+        return way
     for i, j, c in stretches(r['path']):
-        if c >= 12:
+        if c >= 12 or bare_share(told, r['edges'][i] - AROUND, r['edges'][j] + AROUND) >= P['near']:
             continue
         key = next((k for a, b, k in r['keys'] if a <= i < b), r['key'])
         own = [q for q, up in ((MIN, 3), (MAJ, 4)) if (c + up - key) % 12 in NOTES[key // 12]]

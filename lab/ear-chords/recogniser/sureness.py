@@ -5,7 +5,7 @@ lasts. The second from how all that stands in the song: a chord heard well in a 
 stretches say more of it than its best.
 
 The weights (sureness.npz) are taught by teach_sureness.py on songs whose chords are known exactly, never on a person's sheet, each song told by networks that
-never met it.
+never met it. How far the networks are apart (`apart`) isn't among the numbers: it grows with how many of them listen, and fewer did where this was taught.
 """
 import os
 
@@ -48,7 +48,6 @@ def known(d, said, r, words):
     c = D.per_beat(d['chroma_h' if 'chroma_h' in d else 'chroma_w'].astype(float), e)
     c -= c.mean(1, keepdims=True)
     c /= np.linalg.norm(c, axis=1, keepdims=True) + 1e-6
-    apart = D.per_beat(said['apart'].astype(float)[:, None], e)[:, 0]
     p, line = r['p'], d.get('line')
     raw = D.likely(D.per_beat(said['say'].astype(float), e))  # before the places that go alike were asked
     rows, long = [], []
@@ -62,7 +61,7 @@ def known(d, said, r, words):
         x = {
             'told': odds(of(p[:, o['class']])), 'raw': odds(of(raw[:, o['class']])), 'least': odds(float(p[i:j, o['class']].min())), 'root': odds(float(roots[root])),
             'ahead': float(np.clip(np.log((roots[root] + 1e-3) / (np.delete(roots, root).max() + 1e-3)), -3, 6)),
-            'recognisers': odds(of(by_root[:, root])), 'ear': odds(of(ear[:, root])), 'notes': of(c @ SHAPES[o['class']]), 'apart': of(apart),
+            'recognisers': odds(of(by_root[:, root])), 'ear': odds(of(ear[:, root])), 'notes': of(c @ SHAPES[o['class']]),
             'third': 0.0 if kind not in (D.MIN, D.MAJ) else odds(of(by_minor[:, root] if kind == D.MIN else by_root[:, root] - by_minor[:, root]) / (of(by_root[:, root]) + 1e-3)),
             'bare': float(kind == D.BARE), 'odd': float(kind in (D.SUS, D.SUS2, D.DIM)), 'a third in it': float(np.log(w @ p[i:j, [D.MIN + root, D.MAJ + root]].max(1) + 1e-2)) if kind == D.BARE else 0.0,
             'seconds': float(np.log2(np.clip(o['end'] - o['t'], 0.2, 8))), 'beats': float(np.log2(np.clip(r['long'][i:j].sum(), 0.25, 16))),
@@ -116,7 +115,7 @@ def whole(d, said, r, X, names, q, long):
     at = np.cumsum(w[order])
     worst = lambda s: float(q[order][min(len(q) - 1, int(np.searchsorted(at, s)))])
     mean = w @ X
-    pick = ('told', 'raw', 'least', 'root', 'recognisers', 'ear', 'notes', 'apart', 'third', 'bare', 'odd', 'usual', 'low', 'rests')
+    pick = ('told', 'raw', 'least', 'root', 'recognisers', 'ear', 'notes', 'third', 'bare', 'odd', 'usual', 'low', 'rests')
     x = {'mean': float(w @ q), 'odds': float(w @ odds(q)), 'worst 10': worst(.1), 'worst 25': worst(.25), 'half': worst(.5), 'poor': float(w @ (q < .6)),
          'quick': float(np.log2(len(long) / long.sum())), 'none': 1 - float(long.sum() / float(d['seconds'])), 'pulse': float(d['pulse']['sure']) if d.get('pulse') else 0.0, 'key': float(np.sort(r['fit'])[-1]),
          'bare and a third': float(w @ (X[:, names.index('bare')] * X[:, names.index('a third in it')]))}
@@ -146,7 +145,7 @@ def of(d, said, r, words, w=None):
     return [float(next(p)) if o['chord'] else float(r['p'][o['from']:o['to'], D.NONE].mean()) for o in words], float(score(w, whole(d, said, r, X, names, q, long)[0], 'song '))
 
 
-SOUNDS, ROOTS, RIGHT, SECONDS = 0.6, 2, 0.76, 10.0
+SOUNDS, ROOTS, RIGHT, SECONDS = 0.6, 2, 0.76, 10.0  # RIGHT was chosen by turns for the count of ear-exam's exam4; it isn't a share: read trust as an order
 
 
 def show(words, sure, right):

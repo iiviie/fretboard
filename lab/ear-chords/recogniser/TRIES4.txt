@@ -26,3 +26,16 @@ Then once: the marks of all songs, the held-out ones for themselves, the records
 
 Not tried, for others have and it did not help: gates by the hint's middle, by the recognisers, by drive, by speed; the song's own third on the same root; taking told thirds away;
 other weights for roots, repeats, key, silence. Nothing is taught to a network.
+
+WHAT CAME OF IT (the same day; nothing was added to the list)
+Measure: mean of real songs' notes, plain, power and riff, right by the new count. No third given: 78.66; bfd0550's rule: 76.08.
+A. song under .4 / .5 / .6, the 10 s not asked: 78.40 / 78.44 / 78.09 (records 67.1 / 69.6 / 69.6)
+   song under .5, the 10 s under .4 / .5 / .6: 78.67 / 78.61 / 78.45 (records 65.0 / 65.8 / 66.8); with the song under .4: 78.59 / 78.54 / 78.40, under .6: 78.64 / 78.51 / 78.27
+   hint -3 / -2.5 / -2, 10 s asked: 78.59 / 78.61 / 78.60; not asked: 78.31 / 78.44 / 78.48
+   By turns .5 and .4 come out four times of four: riffs +0.2, power chords +0.1 (both within luck), plain -0.1. So the middle stays: .5, .5, -2.5.
+B. bare -0.3 / 0 / +0.3: 78.62 / 78.61 / 78.59. By turns -0.3 three times, +0.3 once, and a hair worse than 0. It stays 0.
+   All of A and B, but bfd0550's rule, lies within 0.6: against giving no third at all the chosen setting is level (-0.05, -0.4 to +0.3), plain songs +0.6, riffs -0.6.
+C. Marks about shown songs missed, of 8, at limits chosen by turns: as it was 2.56; taught anew 2.01; with two numbers more 1.98. The two stay out: nothing gained.
+D. Limits by turns .72, .72, .76, .70; on all songs .76 (missed at .70 / .72 / .74 / .76 / .78 / .80: 1.91 / 1.66 / 1.77 / 1.67 / 1.60 / 2.05). The stretch within a tenth of the best is short
+   (.76 to .78) and the curve uneven, so the limit isn't well settled. At nearly every one of these limits too few plain songs are shown.
+   One weakness of the turns: a song's sureness never met the song, but in choosing the limit for one part, the other parts' sureness had met it.

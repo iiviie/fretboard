@@ -123,13 +123,34 @@ def test_every_kind_has_its_name():
     assert words(o)[1:9] == ['C/E', 'G7', 'Am7', 'Fmaj7', 'Gsus4', 'Bdim', 'Dsus2', 'E5'], words(o)[:9]
 
 
+def hinted(bars):
+    """`bars` heard, and in each bar of E without a third a moment where E minor's is nearly heard."""
+    d, said = heard(bars)
+    for k, (root, kind) in enumerate(bars):
+        if (root, kind) == (4, D.BARE):
+            a = int((1 + k * 2 + 0.5) * FPS)
+            said['say'][a:a + 6, D.MIN + 4] = said['say'][a:a + 6, D.BARE + 4] - 1
+    return d, said
+
+
 def test_a_third_played_for_a_moment_is_named():
-    """E without a third, but for a fifth of each bar where E minor's is nearly heard: it gets the third if the key (C) has it. F# has neither of its thirds sounding: it stays as it is."""
-    d, said = heard([(0, D.MAJ), (7, D.MAJ), (4, D.BARE), (6, D.BARE)] * 6)
-    for k in range(6):
-        a = int((1 + (4 * k + 2) * 2 + 0.5) * FPS)
-        said['say'][a:a + 6, D.MIN + 4] = said['say'][a:a + 6, D.BARE + 4] - 1
-    assert words(L.tell(d, said))[1:5] == ['C', 'G', 'Em', 'F#5']
+    """E without a third, nearly minor for a moment: it gets the third if the key (C) has it. F# has neither of its thirds sounding: it stays as it is."""
+    bars = [(0, D.MAJ), (7, D.MAJ), (4, D.BARE), (0, D.MAJ), (7, D.MAJ), (6, D.BARE)] * 4
+    assert words(L.tell(*hinted(bars)))[1:7] == ['C', 'G', 'Em', 'C', 'G', 'F#5']
+
+
+def test_no_third_where_power_chords_are_what_is_played():
+    """Neither in a song that is mostly power chords, nor in a passage of them in a song that isn't, though the same moments nearly have one."""
+    assert 'Em' not in words(L.tell(*hinted([(4, D.BARE), (7, D.BARE), (0, D.MAJ), (4, D.BARE), (9, D.BARE)] * 5)))
+    full, riff = [(0, D.MAJ), (7, D.MAJ), (4, D.BARE), (9, D.MIN), (5, D.MAJ), (0, D.MAJ)], [(4, D.BARE), (7, D.BARE), (4, D.BARE), (9, D.BARE)] * 4
+    o = L.tell(*hinted(full * 3 + riff + full * 3))
+    at = lambda a, b: {c['chord'] for c in o['chords'] if c['t'] >= 1 + 2 * a and c['end'] <= 1.5 + 2 * b}
+    assert 'Em' in at(0, 12) and 'Em' not in at(18, 34) and 'E5' in at(18, 34), o['chords']
+
+
+def test_the_share_of_power_chords():
+    told = [(0, 4, D.MAJ), (4, 6, D.BARE + 3), (6, 10, D.NONE), (10, 12, D.BARE)]
+    assert abs(D.bare_share(told, 0, 99) - 0.5) < 1e-9 and D.bare_share(told, 0, 5) == 0.2 and D.bare_share(told, 6, 10) == 0
 
 
 def test_a_song_that_moves_up_says_so():

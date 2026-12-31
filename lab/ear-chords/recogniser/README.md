@@ -1,7 +1,8 @@
 # Chords by ear: recognisers, and a reader of our own
 
-**Not frozen: this listener may not show new songs.** (30 December 2026) It is better than the frozen one before it (207fdba) on songs whose notes are known, but on real records it is still behind the older `ac8324f` by the first
-exam's count, shows one record that is under 70 % right, and would pass a fresh exam about three times in ten. What it gained and lost is right below; everything under "The listener before" is about 207fdba.
+**Not frozen: this listener may not show new songs.** (31 December 2026) It was mended for the fourth exam's count (branch ear-exam, `lab/ear-chords/exam4`), which asks for the chord a sheet
+would write: E, but E5 where the song or the passage is built on power chords. It does that better than bfd0550, but hides more songs, is worse on real records, and would pass a fresh exam in
+fewer than one try in a hundred. The figures are in "Mended for the fourth exam's count"; what stands under "bfd0550" and "The listener before" is about those older ones.
 
 A song's recording, and what is left of it without voice and drums, are heard by two open chord recognisers, by a second opinion of our own and as plain notes. A small network,
 the reader, puts all of that together and says at each moment which chord sounds, whether it has a third, what is lowest and whether the chord changes there. One path is drawn
@@ -26,6 +27,7 @@ recording alone. `--list` hears many songs; `--keep FOLDER` keeps what was heard
 | `teach_reader.py`, `teach_on.py`, `teach_sureness.py` | teach the two; `teach_on.py` goes on from a finished network; `more_songs.py`, `make_rock.py` make up songs for it |
 | `divide.py`, `DIVISION.txt` | the 444 opened songs of the second exam, divided into a work and a held-out part before any work |
 | `divide3.py`, `DIVISION3.txt` | the third exam's songs, divided the same way before this mending |
+| `TRIES4.txt` | what was tried for the fourth exam's count, laid down before it was run, and what came of it |
 | `test_listen.py` | tests with made-up songs, without sound or network |
 | `CHECKSUMS.txt` | sha256 of every weight, the prepared recognisers' too |
 
@@ -38,14 +40,14 @@ recording alone. `--list` hears many songs; `--keep FOLDER` keeps what was heard
 | `centsOff` | how far the recording is from A = 440, in hundredths of a semitone |
 | `bpm`, `beats`, `bar` | `bar`: beats a bar, and how well that goes with the bar beginnings heard; null where bars can't be told |
 | `chords` | `{t, end, chord, sure}` as they sound, no capo taken off. "N" is no chord, "C5" one without a third |
-| `show`, `trust` | may the chords be shown; `sounds`, the share of the time with a chord; `sure`, over that time; `right`, how much of it is thought right; `why` not |
+| `show`, `trust` | may the chords be shown; `sounds`, the share of the time with a chord; `sure`, over that time; `right`, how sure it is of the song as a whole (an order, not a share: 0.76 doesn't mean that 76 % are right); `why` not |
 | `bars`, `sections`, `kinds` | each bar's start and chords; the parts of the song (`A`, `B`, …) and each kind once, bar by bar |
 | `capo` | `fret`, how many of the chords are then open shapes, and the shape for each chord |
 
 A file that can't be read, or holds less than a second of sound, gets its JSON all the same: no chords, `show` false, `why` says it. A part that can't be read or is far shorter than the
 song is left out. In a list one song that goes wrong doesn't stop the next.
 
-**Shown** is a song of 10 s and more, with chords in 60 % of it, at least two roots, and 0.76 of it thought right.
+**Shown** is a song of 10 s and more, with chords in 60 % of it, at least two roots, and `trust.right` of 0.76 and more.
 
 ## What it is made of
 
@@ -58,12 +60,64 @@ song is left out. In a list one song that goes wrong doesn't stop the next.
 
 The ISMIR 2019 networks stay out: whether their licence covers the weights was asked there and not answered. `--with lvc` still loads them, but nothing here listens to them any more.
 
-**What the reader was taught on.** Networks 4 to 7 went on from 0 to 3 with the opened songs of the second and third exam: 231 written-out songs (Lakh, Slakh2100; CC BY 4.0) and 183 made-up ones, the held-out part
-of the third exam not among them. The sureness: the same songs, told by networks that never met them, and GuitarSet (CC BY 4.0). Never EGDB. Networks 0 to 3: 1442 songs, each with its notes known: 552 made up by `more_songs.py` (199 bands, 203 of one guitar alone, 150 loud bands), 268 made with the second exam's own
+**What the reader was taught on.** Networks 4 to 7 went on from 0 to 3 with opened songs of the second and third exam: 231 written-out songs (Lakh, Slakh2100; CC BY 4.0) and 183 made-up ones, the held-out part
+of the third exam not among them. The sureness: 507 opened songs of both exams with known notes (295 written-out, 212 made-up), the third exam's held-out part now among them,
+told by networks that never met them, and right as the fourth exam counts; GuitarSet no longer, for what was heard of it isn't kept. Never EGDB. Networks 0 to 3: 1442 songs, each with its notes known: 552 made up by `more_songs.py` (199 bands, 203 of one guitar alone, 150 loud bands), 268 made with the second exam's own
 maker of plain, power chord and riff songs and 124 rock songs from `make_rock.py`; 318 written-out songs of the Lakh and BabySlakh collections (CC BY 4.0: Raffel 2016; Manilow et al. 2019),
 played anew; GuitarSet's 180 recordings (CC BY 4.0: Xi, Bittner, Pauwels, Ye, Bello 2018). Sounds: GeneralUser GS (its licence allows any use), MuseScore General (MIT), single notes of
 real guitars from Guitar-TECHS (CC BY 4.0: Pedroza et al. 2025). Never from the 140 clips of a real guitarist in the exam (EGDB: no licence is written down); they were only scored. Never
 from a sheet or a record. ChordMini itself learnt from people's labels over records.
+
+## Mended for the fourth exam's count
+
+**What changed**
+- **The key's third is given to a chord told bare only where power chords aren't what is played** (`with_thirds`): less than half of the chords' time is told bare in the song, and less than half within 10 s of the place. Half and
+  10 s are the count's own words, not picked for a mark.
+- **The sureness was taught anew**, right being what the new count says, without "how far the networks are apart" (that grows with how many of them listen).
+- **The limit for showing**, 0.76, was chosen anew by the marks about shown songs. That the number is the old one is chance: the scale is another.
+
+Nothing was taught to a network. **No unheard song was left**: every song below was open and had been scored many times. Each was told by networks, sureness and a limit that never met its group of songs (four parts by
+turns), but the count, the rule and the choice of what to try came from people who knew these songs' scores. So the figures are too kind.
+
+| right, share of the time (95 of 100 draws) | songs | new count: bfd0550 | now | difference | old count: bfd0550 | now | difference | shown, under 70 % right among them (new count): bfd0550 | now |
+|---|---|---|---|---|---|---|---|---|---|
+| real songs' notes, plain | 103 | 83.8 (81-87) | 82.9 (80-86) | **-0.9 (-1.8 to -0.1)** | 84.5 | 83.7 | -0.8 (-1.7 to -0.1) | 80, 5 | 59, 2 |
+| real songs' notes, power chords | 100 | 72.3 (69-76) | 77.2 (74-80) | +4.9 (+2.6 to +7.3) | 87.3 | 85.3 | -2.0 (-3.7 to -0.3) | 76, 25 | 48, 11 |
+| real songs' notes, riffs | 92 | 72.2 (68-76) | 75.7 (72-79) | +3.5 (+1.4 to +5.7) | 83.8 | 81.6 | -2.2 (-3.4 to -0.8) | 62, 16 | 42, 7 |
+| made-up, plain | 77 | 94.8 | 94.8 | 0.0 | 95.2 | 95.2 | 0.0 | 77, 0 | 76, 0 |
+| made-up, power chords | 78 | 92.9 | 95.6 | +2.7 (+1.3 to +4.1) | 97.1 | 96.5 | -0.6 (-1.5 to -0.1) | 78, 2 | 76, 1 |
+| made-up, riffs | 57 | 91.8 | 95.0 | +3.1 (+2.0 to +4.5) | 95.7 | 95.6 | -0.1 (-0.2 to 0.0) | 54, 2 | 52, 0 |
+| a real guitarist alone | 140 | 82.0 | 81.9 | -0.1 (-0.7 to +0.4) | 82.7 | 82.6 | -0.1 (-0.7 to +0.3) | 87, 2 | 69, 0 |
+| **real records, by a person's sheet** | 19 | 72.8 (61-83) | 65.8 (51-79) | **-7.0 (-11.5 to -3.4)** | 86.2 | 86.2 | 0.0 | 15, 3 | 7, 0 |
+
+- By the old count the power-chord and riff songs are worse, because it takes any third that fits for right over a power chord. The new one doesn't.
+- The records lose all that bfd0550 had won on them by the new count (207fdba 64.9, ac8324f 66.3). Their sheets write full chords, also for songs that are heard as mostly power chords. 7 of 19 are shown instead of
+  15; the least right of these is 70.3 %, a hair over the 70 asked.
+- False notes over power chords in the 24 held-out real power-chord songs, old count: 0.9 % of the time (207fdba 1.3, bfd0550 3.5). By the new count, all 100 of them: 7.8 % (bfd0550 16.3); most of what is left the reader itself hears as a third.
+- The power-chord song that bfd0550 spoiled (84 to 48 %) is back at 84. Of the 295 real songs' notes 68 are better by more than 5 points and 29 worse, the worst by 37.
+- Wrong inputs (106): one is shown, a tune; the marks allow two of 14 tunes.
+- **The marks on all songs together:** of the 34 that can be asked without wrong inputs 31 are reached. Missed: plain songs shown (65 %, 70 asked), real songs' notes right (78.7, 80 asked), real records right (65.8, 80 asked). bfd0550 misses 9.
+- **The third exam's held-out half** (103 songs, no guitarist): missed are bad ones among all shown (5.7 %, 5 allowed) and among the riffs (3 of 21, 10 % allowed), one awful song, and the records.
+
+**A fresh exam**, drawn from these songs with the third exam's numbers of each kind (1000 draws), the marks for records left aside: **all marks 0 in 100**, all but one 11, all but two 50. bfd0550: 0, 0, 0. By the old count: 0 and 76
+(bfd0550: 79 and 97). With the records it is certain: `real/right` is missed. No other limit would help: with the best one, picked afterwards, the eight marks about shown songs are reached together in 5 of 100 draws. Where few enough bad songs are
+shown, too few plain ones are. Last time 96 were promised and 29 came, so believe less than one in a hundred.
+
+**What stands in the way**
+- *Which songs went badly.* Of a well and a badly told real power-chord song the sureness puts the right one ahead 64 times in 100, a coin 50 (riffs 73, plain 87, the guitarist 91).
+- *Third or no third.* In the real power-chord songs 6.8 % of the time a third is played and not told, and 7.8 % one is told that isn't asked. Moving the scale (`bare`) trades one for the other. Driven guitars playing whole chords are read as power chords with the same sureness as
+  power chords themselves. To tell them apart a network would have to be taught, on driven whole chords and driven power chords with known notes, clearly licensed. That was not allowed in this round.
+- *Other roots*: 7 to 12 % of the time in real songs, mostly a change missed or misplaced.
+- *Records and songs with known notes pull apart.* Each third given over a bare chord helps the first and harms the second.
+
+**The 10 s question is a close call.** By the measure laid down beforehand (plain, power-chord and riff songs weighing the same) it is 0.2 better than asking the whole song only, within luck (-0.3 to +0.6). It costs plain songs 0.8 and records 3.8, and gives power-chord songs 0.8 and
+riffs 0.5. It stayed because the decision says "or a whole section" and nothing was better beyond luck. `near` in `decide.PARAMS`, set above 1, takes it out; the sureness would then have to be taught again.
+
+Not checked: a song heard from its sound to the end with this code (what hears was not touched; the songs were told from what is kept of them); its cost, which should be bfd0550's; EGDB's clips are only 140 and few of them power chords; whether a sheet's writer or a player would agree.
+
+# bfd0550
+
+What follows was measured on 30 December 2026 and by the old count.
 
 ## What is new, and what it did
 
