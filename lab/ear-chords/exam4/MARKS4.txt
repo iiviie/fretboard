@@ -1,0 +1,94 @@
+THE FOURTH EXAM: what counts as right, and the pass marks. Is the chord on the page the one a sheet would write? (../DECISION.md)
+Written 2026-12-31. marks4.json holds the heights, score4.py does the counting, by import from ../exam2/score2.py.
+
+READ THIS FIRST: THIS COUNT ISN'T NEUTRAL
+  It was written after it was known which listener it favours. By the old count bfd0550 is 2.1 points behind ac8324f on 19 real records; with
+  the third asked for it is 7.0 ahead (73.5 against 66.4 % right). The decision was taken with these numbers on the table, and whoever wrote this
+  count had read them, and also that bfd0550 lost a power-chord song (84 to 48) by adding thirds. So a listener that passes here has shown that
+  it does what was decided. It has not shown that the decision is right.
+  Before this text was pushed no listener's answers were run through the count, and no listener's score by it was looked at. But the two numbers
+  above (73.5, 66.4; from the recogniser's README on branch ear-chords-b, counted by its builder) come close to being such scores for the real
+  records: no listener known today seems to reach `real/right` 0.80. The mark was left there. What was looked at: the truth of exam2 and exam3 and the sheets of the real records, by program, totals only.
+  To prove the decision itself one would need, all of it settled beforehand:
+    - real records nobody here has scored, among them songs built on power chords and songs with a bare chord here and there,
+    - for each the chords by several people who write sheets, who don't know what a listener said: do they write E or E5 there?
+    - and beginners who play along with both pages without knowing which is which, and say which one sounds right.
+  Agreement with one sheet a song shows only what that sheet's writer does.
+
+THE RULES, for songs whose notes are known (there is no sheet; this says what one would write)
+  The truth's chords are those of ../exam2/notes.py, unchanged. "Bare" is a power chord or a bare root.
+  1  A third is played there. It must be told, everywhere, also among power chords. Left out or wrong: wrong. As in score2.
+     "Played" is notes.py's own line, about a tenth of the chord's time. A third heard for less is a passing note and makes no chord: then rules 2 to 5.
+  2  Bare, and the song or the section is built on power chords: "E5" is right. Any third is wrong, also one that a voice sings, also the one the
+     song has elsewhere.
+     Built on: at least HALF of the time with a chord is bare; in the whole song, or from 10 s before the place to 10 s after it.
+     Why half: a sheet writes one way for a passage, and the larger part decides; any other number would need a reason of its own. Why 10 s: score2
+     already asks that far for what is played around a place. A stretch of power chords of 20 s, about eight bars, is then built on them from edge
+     to edge. At 40 or 60 % instead of half, 3 and 6 % of the bare time would get another word.
+     One exception: the same root goes straight on from or into a chord with a third (E, then its root and fifth). Then "E5" and that third are both right.
+  3  Bare, elsewhere, and the song plays that root with a third (touching it; else the third it has longer within 10 s; else in the whole song): the full
+     chord with that third is right. The bare chord counts HALF: the page should say E, but E5 is not false to the ear; it is what the band plays,
+     and here nobody's sheet says otherwise. The other third is wrong.
+  4  Bare, elsewhere, and the song never plays that root with a third, but one is played around the place (score2's test; of two, the longer):
+     that third and the bare chord are both right. A sheet could have either.
+  5  Bare, and no third anywhere near: only the bare chord is right.
+  6  Sus chords: told sus or bare is right, and so is the song's own third (as in 3 and 4). The other third is wrong.
+  7  Any other note told over them (a 7th) must be played around the place, as in score2. Another root, "no chord", names: as in score2.
+  A wrong third is wrong everywhere. The key is asked nowhere: a third from the key alone is right only where it happens to be the song's own.
+
+THE RULES, for real records: the sheet is the word
+  The sheet has a third: it must be told. Left out (E5, Esus4 for E): wrong. The sheet has a power chord: any third is wrong. The sheet has a sus chord:
+  the full chord is right too, unless the sheet has the other third on that root. 7ths, slash basses, the same notes by another name: forgiven,
+  as in the first exam. Time by the first exam's `by time`.
+
+MUST, all of them. The heights of marks2.json, none lower; the numbers in the order of ../exam2/MARKS2.txt
+   1  shown songs under 70 % right: all 5 %, power chords 10, riffs 10, plain 5; under 50 %: 1 %                        (meaning changed)
+   2  shown songs 88 % right on the mean                                                                               (meaning changed)
+   3  plain songs shown 70 %; of all songs that are 80 % right and more 70 % shown                                     (second one: changed)
+   4  no speech, drums, noise shown; of 14 tunes at most 2                                                             (as it was)
+   5  made-up plain: 90 % right (changed), 90 % by the first exam's measure, 90 % of the changes
+      made-up power chords: 90 % by the first exam's measure, 90 % of the changes, 85 % right (changed)
+   6  real songs' notes: 80 % by the first exam's measure, 80 % right (changed), 80 % of the changes, at most 25 % extra
+   7  a real guitarist alone: 70 % right (changed)
+   8  riffs: 75 % right, 60 % of the chords under a second told right for half their time (both changed)
+   9  at most 15 % of a power-chord or riff song's bare time with a wrong third or note (changed: a third that merely fits is wrong now where rule 2
+      holds); at most 20 % with a third outside the key, made-up power chords and riffs (as it was)
+  10  told with 0.9 and more: 88 % right, made-up, real songs' notes, guitarist (all three changed)
+  New, for real records (the first exam's, all open: a floor, no proof):
+  11  80 % right by the sheet, thirds asked (`real/right`); no shown record under 70 % (`real/least`)
+  12  and by the first exam's count as before: 80 % (`real/first`), no shown one under 70 % (`real/first least`), or under 80 by order where the
+      times are in doubt (`real/order least`). MARKS2.txt had these in words only.
+  "Changed" means one thing each time: right is counted by the rules above. The marks for the guitarist stay. An exam without such clips can't
+  judge them, and they count as not reached.
+
+SHOULD: marks2's twelve, same heights. "told bare" is now asked only where the bare chord is fully right (rules 2, 4, 5, 6): elsewhere it isn't what is wanted.
+  New: on real records 80 % of the changes, at most 25 % extra (heights of the first exam).
+
+TOLD, NOT ASKED: every MUST by score2's count; how many of the thirds that aren't the key's are told right; bare chords where the full one is wanted.
+
+HARDER OR EASIER THAN score2? Harder nearly everywhere. Take all bare time and tell the major third, then the minor one: the time in which such an
+  answer counts for less than by score2 comes to 99 % of the bare time, the time in which it counts for more to 0.4 % (the song's third on that root
+  counts even where score2 heard only the other one nearby).
+
+WHAT THE TRUTH AND THE LAZY GET (659 songs of exam2 and exam3, 21 records; every wrong input taken as refused, every song shown)
+                                                      right: power  riff  plain   records    MUST not reached, of 35
+  what a sheet would write                                  100   100   100     100        0
+  the very notes, as score2 has them                         99    99    99     100        0
+  right roots; the key's third over every power chord        33    28    99     100       13
+  right roots; the song's own third over every power chord   37    33    99       –       13 (of 30)
+  right roots; a third by coin over every power chord        32    27    98     100       15
+  right roots; every third the key's                         29    24    93      93       16
+  right roots; every third left out                          79    83    11       4       14
+  right roots; every third by coin                           18    16    52      52       26
+  always the key's chord                                      7     4    28      33       28
+
+WHERE IT CAN BE FOOLED
+  - The 19 records with times have NO power chord in their sheets. There, adding thirds is never punished: "every third the key's" gets 93 % and is stopped only by
+    one record at 57. `real/right` alone favours a listener that adds. The other side is asked only by the songs with known notes.
+  - Those, the other way round, hardly ask the decision's first half: a bare chord that should be written full is 0.3 to 3 % of the time
+    (5 in the few power-chord clips of the guitarist), because real songs were drawn as "power" or "riff" from two fifths bare upwards. Leaving out just those thirds costs a point.
+  - On plain songs the key's third is right 93 % of the time. No MUST tells a listener that hears the third from one that takes it from the key; "thirds that aren't
+    the key's" shows it, and is only told.
+  - Every third left out still has 79 and 83 % on power chords and riffs. It fails by the plain songs. A kind passed for itself proves little.
+  - 117 of 355 power-chord and riff songs are between 40 and 60 % bare; there "built on" is a judgement. So is the half in rule 3, and "either" in rule 4.
+  - What a sheet writes for songs with known notes is a guess by rule. No person's sheet was set beside it.
