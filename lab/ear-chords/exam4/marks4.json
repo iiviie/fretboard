@@ -29,6 +29,7 @@
  "made all/firm": 0.88,
  "midi all/firm": 0.88,
  "player all/firm": 0.88,
+ "all/not the key": 0.60,
  "real/right": 0.80,
  "real/least": 0.70,
  "real/first": 0.80,
@@ -47,6 +48,7 @@
   "all riff/told bare": 0.50,
   "all riff/tight": 0.60,
   "all plain/thin": 0.05,
+  "all/made full": 0.50,
   "real/hit": 0.80,
   "real/extra": 0.25
  }

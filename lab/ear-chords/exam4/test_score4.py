@@ -27,7 +27,7 @@ def words(t):
 
 
 def right(t, i, name):
-    return float(F.place(t['chords'][i], R.freeze(C.parse(name)), t['_around'])[0])
+    return round(float(F.place(t['chords'][i], R.freeze(C.parse(name)), t['_around'])[0]), 6)
 
 
 def turn(names, start, end, step=2.0):
@@ -90,7 +90,7 @@ def test_a_third_for_a_moment():
     notes = [n for i in range(10) for n in E.block(2 * i, 2 * i + 2, 40, 47, 52)] + [(4, 4.15, 55, 'harm')]
     got = F.T.chords_of(sorted(notes), 0, 20)
     assert {c['name'] for c in got} == {'E5'}
-    t = F.ready({'chords': got, '_around': F.T.Around(notes)})
+    t = F.ready({'chords': got, '_around': F.T.Around(notes), '_played': S.Played(notes)})
     assert right(t, 0, 'Em') == 0 and right(t, 0, 'E5') == 1
 
 
@@ -105,9 +105,21 @@ def test_sus_and_other_notes():
 def test_half_is_half():
     t = song(*turn(['Em', 'D'], 0, 20), (20, 22, 'E5'), *turn(['D', 'Em'], 22, 40))
     r = F.one(t, F.hand('played')(t))
-    assert near(r['right'], 39 / 40) and near(r['how']['half'], 2 / 40) and r['old']['right'] == 1 and r['found'] == 1
-    assert near(F.one(t, F.hand('sheet')(t))['right'], 1)
+    assert abs(r['right'] - 39 / 40) < 1e-6 and near(r['how']['half'], 2 / 40) and r['old']['right'] == 1 and r['old']['found'] == 1
+    assert near(r['found'], 19 / 20) and r['made full'] == [2, 0]  # half right isn't a chord told right
+    assert near(F.one(t, F.hand('sheet')(t))['right'], 1) and F.one(t, F.hand('sheet')(t))['made full'] == [2, 2]
     assert S.place is F.OLD['place']  # score2 is left as it was
+
+
+def test_a_power_chord_is_no_sus_chord():
+    # A is played all around, so score2 lets E5 be told as Esus4. The page has to say E5.
+    t = song(*turn(['E5', 'G5', 'A5'], 0, 30))
+    assert S.place(t['chords'][0], R.freeze(C.parse('Esus4')), t['_around'])[0] and [right(t, 0, n) for n in ('Esus4', 'E7sus4', 'Esus2')] == [0, 0, 0]
+    assert not F.sheet_right((4, (0, 7), 4), (4, (0, 5, 7), 4)) and F.sheet_right((4, (0, 7), 4), (4, (0, 7, 10), 4))
+    # Where an A does sound at the place itself, it may be told.
+    notes = [n for i in range(10) for n in E.block(2 * i, 2 * i + 2, 40, 47, 52)] + [(4, 5.2, 57, 'harm')]
+    t = F.ready({'chords': [{'t': 4, 'end': 6, 'name': 'E5', 'root': 4, 'intervals': [0, 7], 'bass': 4}], '_around': F.T.Around(notes), '_played': S.Played(notes)})
+    assert right(t, 0, 'Esus4') == 1 and right(t, 0, 'Esus2') == 0
 
 
 # ---------------------------------------------------------------- whole sets
@@ -117,7 +129,7 @@ def songs_of_all_kinds():
     for i, (set_, kind) in enumerate([(s, k) for s in ('made', 'midi', 'player') for k in ('power', 'riff', 'strum' if s == 'made' else 'plain')]):
         bare = kind in ('power', 'riff')
         step = .5 if kind == 'riff' else 2.0
-        names = ['A5', 'C5', 'D5', 'G5'] if bare else ['Am7', 'F', 'C', 'G7', 'A5', 'Dm']
+        names = ['A5', 'C5', 'D5', 'G5'] if bare else ['Am7', 'F', 'C', 'G7', 'A5', 'Dm', 'D']
         extra = {'key': {'tonic': 9, 'minor': True}, 'keys': [{'t': 0, 'tonic': 9, 'minor': True}]} if set_ == 'made' else {}
         out.append(song(*turn(names, 0, 48, step), lead=[(j * 2.0, j * 2.0 + 1, 60 + (0, 4, 5, 11)[j % 4]) for j in range(24)] if bare else (),
                         id=f'{set_}{kind}', set=set_, kind=kind, group=str(i), scale=0, bpm=100, cents=0, **extra))
@@ -154,7 +166,7 @@ def test_the_lazy_do_not_come_near():
         t, no = missed(kind)
         assert len(no) >= least, (kind, len(no), no)
         if kind in ('key', 'keyall', 'own'):  # a third always: lost where songs stand on power chords
-            assert t['all power']['right'][0] < .2 and t['all riff']['right'][0] < .2 and t['all plain']['right'][0] > .9
+            assert t['all power']['right'][0] < .2 and t['all riff']['right'][0] < .2 and t['all plain']['right'][0] > .8
         if kind == 'dodge':  # never a third: lost where songs have chords, and on the records
             assert t['all plain']['right'][0] < .2 and t['all power']['right'][0] > .9 and F.REAL['right'] < .3 and F.REAL['first'] > .99
 
@@ -172,8 +184,10 @@ def test_a_sheet_is_the_word():
 
 
 def test_thirds_that_are_not_the_keys():
-    t = song(*turn(['C', 'E', 'F', 'G'], 0, 32), scale=0)  # E in C: the key has Em
+    t = song(*turn(['C', 'E', 'F', 'G'], 0, 32), scale=0, kind='strum')  # E in C: the key has Em
     assert F.one(t, F.hand('sheet')(t))['not the key'] == [8, 8] and F.one(t, F.hand('keyall')(t))['not the key'] == [8, 0]
+    t = F.table([F.one(t, F.hand('keyall')(t))])
+    assert F.number(t, None, 'all/not the key') == 0 and F.number(t, None, 'all/made full') is None
 
 
 def test_records_and_what_is_shown():
@@ -193,7 +207,7 @@ def test_no_mark_is_lower():
     old = json.load(open(f'{HERE}/../exam2/marks2.json'))
     for a, b in ((old, MARKS), (old['should'], MARKS['should'])):
         assert all(k == 'should' or b[k] == v for k, v in a.items())
-    assert set(MARKS) - set(old) == {'real/right', 'real/least', 'real/first', 'real/first least', 'real/order least'}
+    assert set(MARKS) - set(old) == {'all/not the key', 'real/right', 'real/least', 'real/first', 'real/first least', 'real/order least'}
     assert MARKS['real/right'] >= .8 and MARKS['real/least'] >= .7
 
 

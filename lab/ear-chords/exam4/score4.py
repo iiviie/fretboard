@@ -23,6 +23,7 @@ import score2 as S  # noqa: E402
 
 C, R, T = S.C, S.R, S.T
 BUILT = 0.5        # of the chords' time: the larger half
+HALF = 0.4999999   # the bare chord where the full one is wanted: a hair under half, so that such a chord isn't one "told right for half its time"
 OLD = {k: getattr(S, k) for k in ('place', 'one', 'load', 'table', 'number')}
 REAL = {}          # what --real gave: {'right': ..., 'least': ..., ...}
 LAST = {}          # the last table, by score2's count
@@ -120,8 +121,10 @@ def place(c, s, around):
     fine, way = OLD['place'](c, rest, around)
     if not fine:
         return False, 'outside'
+    if not told and any(k in s[1] and k not in c['intervals'] and k not in c['there'] for k in (2, 5)):
+        return False, 'outside'                                                    # E5 told as Esus4, and nobody plays the A there
     if not told:
-        return (0.5, 'half') if word == 'E' else (True, way)
+        return (HALF, 'half') if word == 'E' else (True, way)
     return (True, 'fits') if word != 'E5' and told == {4 if own == 'M' else 3} else (False, 'outside')
 
 
@@ -130,6 +133,8 @@ def place(c, s, around):
 def ready(t):
     for c, w in zip(t['chords'], wanted(t['chords'], t['_around'])):
         c['want'] = w
+        if w:  # what the chord parts and the bass play over the root at the place itself, a tenth of its time and more
+            c['there'] = [k for k in range(12) if t['_played'].there((c['root'] + k) % 12, c['t'], c['end'])]
     return t
 
 
@@ -149,7 +154,11 @@ def one(t, d):
     row['old'] = old
     row['asked bare'] = sum(c['end'] - c['t'] for c in t['chords'] if c.get('want') and c['want'][0] != 'E')
     row['not the key'] = [0.0, 0.0]  # thirds that are played and aren't the key's: seconds, and seconds told right
+    row['made full'] = [0.0, 0.0]    # bare, but a sheet has the full chord: seconds, and seconds told so
     for a, b, c, s, *_ in S.walk(t['chords'], d['parts'] if d else []):
+        if c.get('want') and c['want'][0] == 'E':
+            row['made full'][0] += b - a
+            row['made full'][1] += (b - a) * (place(c, s, t['_around'])[0] == 1)
         if c['name'] != 'N' and C.third(c['intervals']) not in ('', keys_third(t, a, c['root']) or 'M'):
             row['not the key'][0] += b - a
             row['not the key'][1] += (b - a) * bool(place(c, s, t['_around'])[0])
@@ -162,8 +171,9 @@ def table(rows):
         asked = sum(r['asked bare'] for r in x)
         if out[g]['of bare']:
             out[g]['of bare']['half'] = sum(r['how'].get('half', 0) * r['seconds'] for r in x) / sum(r['bare'] for r in x)
-        x_, y_ = np.sum([r['not the key'] for r in x], 0)
-        out[g]['not the key'] = (float(x_), float(y_ / x_) if x_ else None)
+        for k in ('not the key', 'made full'):
+            x_, y_ = np.sum([r[k] for r in x], 0)
+            out[g][k] = (float(x_), float(y_ / x_) if x_ else None)
         out[g]['told bare'] = sum(r['how'].get('bare', 0) * r['seconds'] for r in x) / asked if asked else None
     NOW.clear()
     NOW.update(out)
@@ -178,6 +188,8 @@ def number(t, odd, name):
         return REAL.get(m)
     if m == 'told bare':
         return t[g].get('told bare') if g in t else None
+    if m in ('not the key', 'made full'):
+        return t[g][m][1] if g in t else None
     return OLD['number'](t, odd, name)
 
 
@@ -203,7 +215,7 @@ def sheet_right(c, s, own=''):
     if t:
         return bool(R.match(c, s)[3]) and (bool(u) or S.same(c, s))
     if set(c[1]) <= {0, 7}:
-        return c[0] == s[0] and not u
+        return c[0] == s[0] and not u and not {2, 5} & set(s[1])
     if c[0] == s[0]:
         return not u or not own or u == own
     return S.same(c, s)
@@ -395,6 +407,11 @@ def main():
         recs = records(a.real[0])
         rows = real(recs, lambda t: S.read(f"{a.real[1]}/{t['id']}.json"))
         REAL.update(real_numbers(rows))
+        h = hashlib.sha256()
+        for n in sorted(recs):
+            f = f'{a.real[1]}/{n}.json'
+            h.update(n.encode() + (open(f, 'rb').read() if os.path.exists(f) else b''))
+        print(f'  outputs for the real records: {a.real[1]} sha256 {h.hexdigest()}')
         tell_real(REAL)
         gone = sum(not os.path.exists(f'{a.real[1]}/{n}.json') for n in recs)
         if gone:
@@ -405,11 +422,14 @@ def main():
     S.main()
     if NOW:
         x = NOW['all']
-        print(f"\n  told, not asked: thirds that are played and aren't the key's {x['not the key'][0] / 60:.1f} min, told right {S.pc(x['not the key'][1])}; the bare chord where a sheet has the full one, of all time without a third, {S.pc(x['of bare'] and x['of bare']['half'])}")
+        print(f"\n  behind the marks: thirds that are played and aren't the key's {x['not the key'][0] / 60:.1f} min, told right {S.pc(x['not the key'][1])} (asked); full chords over a bare place that wants one {x['made full'][0] / 60:.1f} min, told {S.pc(x['made full'][1])}; the bare chord where a sheet has the full one, of all time without a third, {S.pc(x['of bare'] and x['of bare']['half'])}")
+        for g, w in (('all power', 'power-chord'), ('all riff', 'riff')):
+            if g in NOW and not NOW[g]['shown']['songs']:
+                print(f'  NO {w} song is shown: the marks for shown ones are reached by hiding, and nobody may say that such songs work')
     if marks and LAST:
         print("\n  beside it, by score2's count (told, not asked)")
         for m in marks:
-            if m != 'should' and m.split('/')[0] not in ('real', 'odd'):
+            if m not in ('should', 'all/not the key') and m.split('/')[0] not in ('real', 'odd'):
                 v = OLD['number'](LAST, None, m)
                 print(f"  {'reached' if reached(m, v, marks[m]) else 'NOT reached'}: {m} {'–' if v is None else format(v, '.3f')}")
 
