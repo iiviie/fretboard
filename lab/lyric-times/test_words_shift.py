@@ -45,6 +45,13 @@ def test_words_that_jump_near_the_end_are_told_by_a_quarter():
     assert there > moved
 
 
+def test_words_that_belong_out_of_reach_have_a_rival_there():
+    # Lines at even distances fit one line off too: 15 s is out of reach, 15 - 6 isn't.
+    even = np.arange(30) * 6.0 + 20
+    m = ask(even, even - 15)
+    assert m["lift"] - m["next"] < 3
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_"):

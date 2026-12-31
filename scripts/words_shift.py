@@ -4,7 +4,8 @@ the voice comes in, measured on the split's voice part. Takes the times only, ne
 
 in:  {"vocals": "…/vocals.flac", "starts": [12.3, …]}
 out: {"shift": seconds, "lift": dB the voice rises at the lines' beginnings, on average, there,
-      "next": the same at the best shift more than half a second away, "halves": the best shift of the song's first
+      "next": the same at the best shift more than half a second away, looked for up to 40 s either way (words that belong
+      further off than REACH can seem to fit somewhere nearer: the true place is then a rival), "halves": the best shift of the song's first
       and second half of lines on their own,
       "parts": for each quarter of the lines, the rise there [moved by the shift, give or take 0.1 s; not moved]}
 """
@@ -18,6 +19,7 @@ SR = 8000
 STEP = SR // 20  # 50 ms
 REACH = 10.0  # seconds, either way
 NEAR = 0.5
+RIVALS = 40.0
 
 ask = json.load(sys.stdin)
 pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", ask["vocals"], "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
@@ -42,7 +44,8 @@ def lifts(of, by=shifts):
 
 all_ = lifts(starts)
 b = int(np.argmax(all_))
-rest = all_[np.abs(shifts - shifts[b]) > NEAR]
+wide = np.arange(-RIVALS, RIVALS + 0.01, 0.05)
+rest = lifts(starts, wide)[np.abs(wide - shifts[b]) > NEAR]
 half = len(starts) // 2
 num = lambda v: round(float(v), 2) if np.isfinite(v) else None
 near = shifts[b] + np.arange(-2, 3) * 0.05
