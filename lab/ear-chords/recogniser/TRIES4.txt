@@ -1,0 +1,28 @@
+WHAT WILL BE TRIED FOR THE FOURTH EXAM'S COUNT. Laid down 31 December 2026, before any of it was run.
+
+Known beforehand (others looked first, on the same open songs, so nothing below is a blind guess): bfd0550's rule for thirds costs songs built on power chords
+3 to 5 points by the new count and gives records 10; a gate at "half of the told chord time is bare" stops most of that; no setting for roots, repeats,
+key or the cost of a change moves the records by more than half a point; the show rule was taught on the old count.
+
+Songs: every opened song with known notes, each told by networks that never met it. Records are scored beside, and choose nothing. By turns: four parts, whole groups
+of songs together; what is chosen on three is scored on the fourth.
+
+A. THIRDS (decide.with_thirds). A chord told bare gets the key's third, where the reader nearly hears it, ONLY where the song isn't built on power chords.
+   Reason: that is the decision (DECISION.md), and "at least half of the chord time is bare, in the song or within 10 s of the place" is the count's own word for it.
+   1. the song's bare share under .4 / .5 / .6;  2. beside it the same asked of the 10 s around: not asked / under .4 / .5 / .6;
+   3. how near the hint must come: -3 / -2.5 / -2 (now -2.5).
+   Beside them: no third given at all, and bfd0550's rule.
+B. BARE (`bare`): what a chord without a third has to be likelier by: -0.3 / 0 / +0.3 (now 0).
+   Reason: by the new count a third told over a power chord is wrong more often than before.
+   For A and B the measure is the mean of the new count's "right" over real songs' notes, the plain, the power-chord and the riff songs weighing the same. The middle is .5, .5, -2.5, 0;
+   anything else is taken only if it is better by turns by more than luck. Is the 10 s question better or worse than the song's share alone: the measure says it.
+C. HOW SURE (sureness.npz), taught anew. Reason: "right" means something else now.
+   1. as it is;  2. the same numbers, right by the new count, without "how far the networks are apart" (its scale hangs on how many networks listen: eight now, fewer
+   when it was taught);  3. that and two numbers more of the song: how near its bare share lies to half, and how much of the time a third is told where most around is bare.
+   GuitarSet's songs can't teach this time: what was heard of them isn't kept any more.
+D. THE LIMIT for showing: .50 to .90 by .02. The measure: marks about shown songs missed (of 8) in exams drawn from the other three parts; from the stretch
+   that is within a tenth of a mark of the best its middle.
+Then once: the marks of all songs, the held-out ones for themselves, the records, wrong inputs, and exams drawn anew.
+
+Not tried, for others have and it did not help: gates by the hint's middle, by the recognisers, by drive, by speed; the song's own third on the same root; taking told thirds away;
+other weights for roots, repeats, key, silence. Nothing is taught to a network.
