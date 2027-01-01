@@ -15,7 +15,7 @@ import { chordPlayFrom, cueAgain, END_SLACK, handChords, Scrub } from '../lib/cu
 import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { pitchAbove } from '../lib/ownFit';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
-import { ownViews, useOwn, type Own } from '../lib/ownTabs';
+import { outside, ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { DEFAULT_PREFS, type Prefs } from '../lib/pagePrefs';
 import { useRefused } from '../lib/session';
 import { SITE_NAME } from '../lib/sites';
@@ -140,7 +140,7 @@ export default function SongPage({ source }: { source: Source }) {
  * own versions only until that answers, or when it couldn't), and the Songsterr transcription.
  * This page's kind points here.
  */
-function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Related | null, own: { label: string; href: string }[], label: string): ViewSet {
+function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Related | null, own: { label: string; href: string }[], label: string, out: (href: string) => string | null): ViewSet {
   const ug = new Map((rel?.views ?? []).map((v) => [v.label as string, v.url]));
   if (song.source.kind === 'ug' && !rel?.views.length) {
     const byKind = new Map<string, typeof song.source.versions>();
@@ -154,6 +154,7 @@ function viewsFor(song: Song, href: string, entry: CatalogEntry | null, rel: Rel
     songsterr: rel?.songsterr ?? null,
     own,
     byEar: song.source.kind === 'ear',
+    outside: out,
     current: { href, label },
   });
 }
@@ -289,7 +290,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   // The visitor's own sheet, heard in the recording this much above what it says (−6…5): its capo was left out, or its tuning.
   const above = synced.state.kind === 'own' && synced.state.goes ? pitchAbove(synced.state.goes, song.capo) : 0;
   const [kept, refused] = [useOwn(), useRefused()];
-  const views = useMemo(() => viewsFor(song, href, synced.entry, rel, ownViews(kept, synced.entry, refused), label ?? viewLabel(song.type)), [song, href, synced.entry, rel, kept, refused, label]);
+  const views = useMemo(() => viewsFor(song, href, synced.entry, rel, ownViews(kept, synced.entry, refused), label ?? viewLabel(song.type), (h) => outside(kept, synced.entry, h, refused)), [song, href, synced.entry, rel, kept, refused, label]);
   // A catalog song keeps its name there, on every view (a film song's sheet names "Misc Soundtrack").
   const title = synced.entry?.title ?? song.title;
   const artist = synced.entry?.artist ?? song.artist;

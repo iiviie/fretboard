@@ -5,14 +5,14 @@ import { songViews } from '../lib/songViews';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
 import { filterSongs, loose } from '../lib/songs';
 import { ownRows, withOwn } from '../lib/recent';
-import { useOwn } from '../lib/ownTabs';
+import { outside, useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
 import { useRefused } from '../lib/session';
 import { viewWord } from '../lib/songViews';
 import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
-import { ViewLinks } from './SongHeader';
+import { ViewA, ViewLinks } from './SongHeader';
 import { useSongs } from './useSongs';
 
 export function compact(n: number) {
@@ -149,9 +149,9 @@ function SearchHere({ q }: { q: string }) {
               </a>
               <span className="row-views">
                 {s.views.map((v) => (
-                  <a key={v.label + v.href} href={v.href}>
+                  <ViewA key={v.label + v.href} href={v.href} out={outside(all, s, v.href, refused)}>
                     {viewWord(v)}
-                  </a>
+                  </ViewA>
                 ))}
               </span>
             </div>

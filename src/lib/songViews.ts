@@ -6,12 +6,14 @@
  * Songsterr transcription from src/lib/related.ts).
  */
 import { hrefFor, siteOf } from './routes';
-import type { Site } from './sites';
+import { SITE_NAME, type Site } from './sites';
 
 export interface ViewLink {
   /** What it says: chords, tab, full tab, bass, ukulele, or what another transcription adds ("acoustic"). */
   label: string;
   href: string;
+  /** Where it leads instead, on another site, while it can't be read here. */
+  out?: string;
   /** Said on hover. */
   hint: string;
   /** How the "more" list names it, when that needs more than the label ("full tab · acoustic"). */
@@ -42,6 +44,8 @@ export interface ViewsInput {
   own?: { label: string; href: string }[];
   /** Its chords are by ear (src/lib/ear.ts), not its sheet's. */
   byEar?: boolean;
+  /** Where a view that can't be read here leads (src/lib/ownTabs.ts outside). */
+  outside?: (href: string) => string | null;
   /** The page this set is shown on: the link of its kind points here (and is lit), and shows even when it'd be folded. */
   current?: { href: string; label: string } | null;
 }
@@ -107,7 +111,11 @@ export function songViews(o: ViewsInput): ViewSet {
     else if (folded >= 0) main.push({ ...more.splice(folded, 1)[0], href: c.href });
     else main.push({ label: c.label, href: c.href, hint: UG_HINT[c.label] ?? FULL_HINT });
   }
-  return { main, more };
+  const lead = (v: ViewLink): ViewLink => {
+    const out = v.href === c?.href ? null : o.outside?.(v.href);
+    return out ? { ...v, out, hint: `On ${SITE_NAME[siteOf(v.href)!]}, which doesn’t let Fretboard show its tabs.` } : v;
+  };
+  return { main: main.map(lead), more: more.map(lead) };
 }
 
 /**

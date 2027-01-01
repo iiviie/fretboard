@@ -10,7 +10,9 @@ import { catalogPoll, jobPoll, poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
 import { earPage, jobStatus, lastJobs, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
+import { ViewA } from './SongHeader';
 import { useWait } from './SongState';
+import { outside, useOwn } from '../lib/ownTabs';
 import { useMe, useRefused } from '../lib/session';
 import { refusedWords } from '../lib/sites';
 import { siteOf } from '../lib/routes';
@@ -126,6 +128,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
   // A field for a site that doesn't let itself be read could only be refused; and with nowhere to look for
   // a song's chords or tab, a new song needs the link to one.
   const refused = useRefused();
+  const all = useOwn();
   const shows = (f: Field) => f !== 'chordsUrl' || !refused.includes('ug');
   const placeholder = (f: Field) => (f !== 'tabUrl' || !refused.includes('songsterr') ? PLACEHOLDERS[f] : refused.includes('ug') ? 'flat.io link' : 'flat.io link · optional');
   const waitWords = useWait();
@@ -361,9 +364,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
                 {entry.views.map((v, i) => (
                   <span key={v.label}>
                     {i > 0 && ' · '}
-                    <a className="link accent" href={v.href}>
+                    <ViewA className="link accent" href={v.href} out={outside(all, entry, v.href, refused)}>
                       open {v.label}
-                    </a>
+                    </ViewA>
                   </span>
                 ))}
                 <span className="dim-note">{kept ? ' · checked · the song keeps what it had, which lines up better' : ' · what each step found stays with the song'}</span>
@@ -447,9 +450,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
               {existing.views.map((v, i) => (
                 <span key={v.label}>
                   {i > 0 && ' · '}
-                  <a className="link accent" href={v.href}>
+                  <ViewA className="link accent" href={v.href} out={outside(all, existing, v.href, refused)}>
                     open {v.label}
-                  </a>
+                  </ViewA>
                 </span>
               ))}
             </p>

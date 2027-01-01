@@ -41,7 +41,7 @@ import { audioUrl, beatClock, tempoPoints, type NoteSync, type Track } from '../
 import { earPage, loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type Shown, type SongDetail } from '../lib/songs';
 import { apiFetch, noteRefused, useRefused } from '../lib/session';
 import { RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
-import { ownViews, useOwn, type Own } from '../lib/ownTabs';
+import { outside, ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { useChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useMoreAhead, useRails, useSetupRail, useWholeRail } from './layout';
@@ -1084,7 +1084,7 @@ export function ScoreView({
   const ssId = route.name === 'songsterr' ? route.id : null;
   const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
   const views = useMemo(
-    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), byEar: !!earPage(entry, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
+    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), byEar: !!earPage(entry, off), outside: (h) => outside(kept, entry, h, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
     [title, entry, rel, href, otherOne, kept, off],
   );
   viewHrefs.current = [href, ...[...views.main, ...views.more, ...(entry?.views ?? []), ...(entry?.alsoTabs ?? [])].map((v) => v.href), ...(mine ? [hrefFor.own(mine.id)] : [])];

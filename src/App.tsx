@@ -13,9 +13,9 @@ import VideoNav from './components/VideoNav';
 import VideoPage from './components/VideoPage';
 import VideoTabPage from './components/VideoTabPage';
 import { LEARNING } from './data/library';
-import { useOwn } from './lib/ownTabs';
+import { outside, useOwn } from './lib/ownTabs';
 import { pasteTab } from './lib/pasted';
-import { destinationFor, hrefFor, parseRoute, splitQuery, type Route } from './lib/routes';
+import { destinationFor, hrefFor, parseRoute, samePage, splitQuery, type Route } from './lib/routes';
 import { lastCatalog, loadCatalog, loose, type CatalogEntry } from './lib/songs';
 import { knownPages, ownRows, withOwn, type Known } from './lib/recent';
 import { loadMe, useMe, useRefused, useSession } from './lib/session';
@@ -273,7 +273,10 @@ function Palette({ onClose }: { onClose: () => void }) {
   // What you opened last, then the ones you added, then the catalog's songs (the learning list only when the server can't be reached).
   const known = useMemo(() => {
     const all = songs ?? LEARNING.map((s) => ({ id: s.title, title: s.title, artist: s.artist, views: s.views }));
-    return knownPages([...ownRows(own, all), ...withOwn(all, own, refused)], getRecent());
+    // (Only what opens here: a tab that can't be read, of a song whose chords can, would only lead to those.)
+    const here = withOwn(all, own, refused).map((s) => ({ ...s, views: s.views.filter((v) => !outside(own, s, v.href, refused)) }));
+    const gone = (r: { href: string }) => all.some((s) => s.views.some((v) => samePage(v.href, r.href)) && outside(own, s, r.href, refused));
+    return knownPages([...ownRows(own, all), ...here], getRecent().filter((r) => !gone(r)));
   }, [songs, own, refused]);
 
   const items = useMemo(() => {

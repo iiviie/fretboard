@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ownAt, ownViews, useOwn } from '../lib/ownTabs';
+import { outside, ownAt, ownViews, useOwn } from '../lib/ownTabs';
 import { hrefFor, parseRoute, samePage, sourceHref } from '../lib/routes';
 import { useRefused } from '../lib/session';
 import { refusedWords, SITE_NAME, type Site } from '../lib/sites';
@@ -62,7 +62,7 @@ export default function Missing({ source, href, label, opened, why, asking, retr
   const artist = entry?.artist ?? named?.artist ?? '';
   const rel = useRelated(artist, title);
   const [all, refused] = [useOwn(), useRefused()];
-  const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(all, entry, refused), byEar: !!earPage(entry, refused), current: { href, label } }), [title, entry, rel, href, label, all, refused]);
+  const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(all, entry, refused), byEar: !!earPage(entry, refused), outside: (h) => outside(all, entry, h, refused), current: { href, label } }), [title, entry, rel, href, label, all, refused]);
   const other = insteadOf(views, href, /isn’t answering$/.test(why), refused, (h) => !!entry && (!!ownAt(all, [entry], h, refused) || h === earPage(entry, refused)));
   return (
     <div className={`screen song ${label === 'full tab' ? 'score' : compact ? `compact ${compact}` : ''} missing`}>
@@ -102,7 +102,7 @@ export function Closed({ site, href, label, entry, named, broken }: { site: Site
   const artist = entry?.artist ?? named?.artist ?? '';
   const rel = useRelated(artist, title);
   const [all, refused] = [useOwn(), useRefused()];
-  const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(all, entry, refused), byEar: !!earPage(entry, refused), current: { href, label } }), [title, entry, rel, href, label, all, refused]);
+  const views = useMemo(() => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(all, entry, refused), byEar: !!earPage(entry, refused), outside: (h) => outside(all, entry, h, refused), current: { href, label } }), [title, entry, rel, href, label, all, refused]);
   const other = insteadOf(views, href, false, refused, (h) => !!entry && (!!ownAt(all, [entry], h, refused) || h === earPage(entry, refused)));
   const there = sourceHref(href);
   const names = { ...(entry ? { song: entry.id } : {}), ...(title ? { title } : {}), ...(artist ? { artist } : {}) };
