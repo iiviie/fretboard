@@ -309,7 +309,8 @@ while it is off starts none for such a song. How the song is made, and how good 
 - **A tab that can't be read** leads to these chords as it does for any song: by an Ultimate Guitar address, which names its song, and by a Songsterr link
   pasted into a search field (its own page knows only a number). A tab the visitor adds to such a song has the song's recording beside it.
 - **Walked whole on one machine** (2027-01-01: `wrangler dev` with the switch on, the real runner, five songs asked for on the pages): three from a file, two by their names alone,
-  3 to 6 minutes each on an M1 Pro. With the switch off again they stay and play, and no new one is taken. The container has made none yet.
+  3 to 6 minutes each on an M1 Pro; on 2027-01-02 again with the rules as they are, and beside them a riff song (refused), another song's file under a
+  wrong name (refused by its length), a stranger's tab for one of the five (kept out, its chords stayed) and two songs taken away (their recordings with them). With the switch off again they stay and play, and no new one is taken. The container has made none yet.
 - **On a machine of one's own**, for a local queue: `uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py .cache/ear-models`
   once, then the runner with `NEW_SONGS_BY_EAR=on`.
 
