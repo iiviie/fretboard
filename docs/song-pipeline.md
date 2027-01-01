@@ -250,7 +250,7 @@ A song asked for by its names alone has no sheet and no tab to line up (docs/dep
 
 **The recording** has to be surely the song, because nothing else will tell. The search and its filters are the ordinary ones ("Choosing the recording"); on top of them, somebody else's upload is taken only at the
 length the song's sources agree on (two of them at least, or its official upload), or at the length of an upload of the artist's own that the search found, also where that one can't be fetched; never at another edit's, and never when no
-length is known. The artist's own may have any of its known lengths. Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or comes from an account of remixes or covers
+length is known. The artist's own may have any of its known lengths, unless another of theirs on the same site has one that more releases have (Wish You Were Here came as the 6:10 of a live album before). Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or comes from an account of remixes or covers
 (Tum Hi Ho by its names alone got a DJ's remix, as long as one of two releases, before these last two rules). A cover of the very same length, by a name that hides it, would
 pass. An upload has to name the song, also on the artist's own account (`anotherSong`); in another script that can't be told, and it passes at the song's main length only. LRCLIB's versions count as a source of its length when two agree, and as both sources when three do.
 Without a recording the job ends, and says in a line why and what to add.

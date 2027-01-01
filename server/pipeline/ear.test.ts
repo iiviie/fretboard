@@ -39,6 +39,10 @@ describe('the recording of a song nothing else vouches for', () => {
   it('is the artist’s own at any of its lengths', async () => {
     const a = hit(1, 'artist');
     expect((await choose([a], { [a.url]: 200 })).chosen?.hit.rank).toBe(1);
+    // … unless they have it up on the same site at one that more of its sources give (a live album's take has its bare name too).
+    const b = hit(2, 'artist');
+    expect((await choose([a, b], { [a.url]: 200, [b.url]: 240 })).chosen?.hit.rank).toBe(2);
+    expect((await choose([a, { ...b, source: 'youtube' } as RankedHit], { [a.url]: 200, [b.url]: 240 })).chosen?.hit.rank).toBe(1);
     // … but not at none of them.
     expect((await choose([a], { [a.url]: 300 })).chosen).toBeNull();
   });

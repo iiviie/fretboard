@@ -47,16 +47,21 @@ const MIXED = /\b(?:dj|deejay|remix(?:es|er|ers)?|mashups?|covers?|karaoke|lo-?f
  * from the song; here nothing will, so its names and length have to. Pure.
  *
  * (The search has sorted out covers, live takes, remixes and the like by their titles before: server/sourcePick.ts.
- * The artist's own upload is the song when it has one of its lengths, whichever.)
+ * The artist's own upload is the song when it has one of its lengths, whichever, unless another of theirs has one that more sources give.)
  *
  * Somebody else's has to be as long as an upload of the artist's own that the search found too (`found`: also one that
  * can't be fetched says how long the song is), or else as the length that two at least of the song's sources agree on,
  * or its official upload has. `names`: the artist and title asked for, which may say any of this themselves.
  */
-export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'> & { uploader?: string }, match: { primary?: boolean } | null, versions: KnownVersion[], names = '', found?: { seconds: number; all: RankedHit[] }): string | null {
+export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'> & { uploader?: string; source?: RankedHit['source'] }, match: { primary?: boolean } | null, versions: KnownVersion[], names = '', found?: { seconds: number; all: RankedHit[] }): string | null {
   const other = OTHER_TAKE.exec(h.title)?.[0];
   if (other && !OTHER_TAKE.test(names)) return `its title says that it is another take of the song (“${other.toLowerCase()}”)`;
-  if (h.provenance === 'artist') return null;
+  if (h.provenance === 'artist') {
+    // (A live album's take has the song's bare name too, and a length somebody gave: not before one of theirs, on the same site, at a length that more releases have. Videos don't count: they begin and end as they like.)
+    const said = (s: number) => versions.reduce((n, v) => n + (v.source !== 'youtube' && Math.abs(s / v.durationSec - 1) <= THRESHOLDS.recording.versionTolerance ? v.count : 0), 0);
+    const surer = match && !match.primary && found?.all.some((x) => x !== h && x.provenance === 'artist' && x.source === h.source && x.rank !== null && x.durationSec && !OTHER_TAKE.test(x.title) && said(x.durationSec) > said(found.seconds));
+    return surer ? 'the artist has the song up at a length that more of its releases have' : null;
+  }
   const mixed = MIXED.test(names) ? null : (MIXED.exec(h.title) ?? MIXED.exec(h.uploader ?? ''));
   if (mixed) return `somebody else’s upload, and its title or who put it up says “${mixed[0].toLowerCase()}”`;
   const own = (found?.all ?? []).filter((x) => x.provenance === 'artist' && x.rank !== null && x.durationSec && !OTHER_TAKE.test(x.title));
