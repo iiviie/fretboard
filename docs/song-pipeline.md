@@ -250,14 +250,14 @@ A song asked for by its names alone has no sheet and no tab to line up (docs/dep
 
 **The recording** has to be surely the song, because nothing else will tell. The search and its filters are the ordinary ones ("Choosing the recording"); on top of them, somebody else's upload is taken only at the
 length the song's sources agree on (two of them at least, or its official upload), or at the length of an upload of the artist's own that the search found, also where that one can't be fetched; never at another edit's, and never when no
-length is known. The artist's own may have any of its known lengths, unless another of theirs on the same site has one that more releases have (Wish You Were Here came as the 6:10 of a live album before). Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or comes from an account of remixes or covers
+length is known. The artist's own may have any of its known lengths, unless another of theirs on the same site has one that more releases have (Wish You Were Here came as the 6:10 of a live album before). Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or GarageBand, comes from an account of remixes or covers, or is by a band named after the artist whose title says so ("Echoes Pink Floyd")
 (Tum Hi Ho by its names alone got a DJ's remix, as long as one of two releases, before these last two rules). A cover of the very same length, by a name that hides it, would
 pass. An upload has to name the song, also on the artist's own account (`anotherSong`); in another script that can't be told, and it passes at the song's main length only. LRCLIB's versions count as a source of its length when two agree, and as both sources when three do.
 Without a recording the job ends, and says in a line why and what to add.
 
-**A visitor's own link or file** has to look like the song too (`notAsGiven`): a link's name may not say that it is a cover, a live take, a remix and the like, unless that is what was asked for, and its length has to be
+**A visitor's own link or file** has to look like the song too (`notAsGiven`): a link's name has to be the song's (one in another script can't be read, and passes) and may not say that it is a cover, a live take, a remix and the like, unless that is what was asked for, and its length has to be
 within 8% of one the song is known at, where any is known. A file's name isn't kept, so only its length is checked; what was played to the microphone is taken as it is (`takenAsGiven`: it begins late or ends early), unless it is silent. Another song of about the same length
-under this song's name isn't noticed in a link; of a file the song's words have to be found in it, or its page says that nobody checked. The sound of a file or a take doesn't stay online (docs/deploy.md, "Any song").
+under this song's name isn't noticed then. But unless the song's words are found in a file or in a link that isn't the artist's own upload, its page says that nobody checked that it is this song, and it stands in nobody else's lists. The sound of a file or a take doesn't stay online (docs/deploy.md, "Any song").
 
 **How likely the search finds one: not very.** Of 20 well-known songs asked for by name on 2027-01-01, from a home connection, 9 got a recording, all from SoundCloud: two from the artist, three from a label, four from
 somebody else. One of the nine was an early version of the song, which the rule on titles now refuses, so **8 of 20**. YouTube lists them all and refused every download it was asked for, which is its right; nothing here goes round that.
@@ -284,6 +284,8 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 - where most of the song's chords, on three roots or more, have hardly a third in them, they are power chords; a single third that is hardly heard is the key's;
 - **a third in doubt**, chord by chord: where a chord goes against the key, was heard hardly better than the other one on its root, and has a soft third, it is the one the song has on that root elsewhere, if that one is plain;
   otherwise the third is left out ("G5"). How sure it is there is how sure its root is. An amplifier's overtones, and a string's own, make a soft major third where nobody plays one;
+- a chord of a beat and a half at most that was hardly heard (under 0.6 sure), between two that are the same, is none (`flickers`, read off Zeher: Em7 and Am changed places every half second there). A short one that was heard well stays: One More Time's G is there;
+- a stretch of eight beats or more counted twice as fast as the rest is counted like the rest (`pulse.py`, `one_step`; Hotel California: 27 s of it). On the eleven corrected songs the bar lines are right for 89% now, 80% before: Ilahi has them, 98% right;
 - the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one and at most half of the barre chords are left (power chords are as easy on any fret);
 - **no bars** where hardly anything drums and the count is over 110 (it is as likely the half beats: the slower count is given), or where over a tenth of the bars are of another length. The chords then stand over the words, without beat dots;
 - where a guitar is heard in less than a quarter of the song, the page says that there is almost none.
@@ -328,7 +330,7 @@ Tried and left out, since they changed nothing or did harm: taking away chords o
 | 28 made-up songs | 96.4 / 83.3 / 70.7 | 96.4 / 79.5 / 67.7 |
 
 (The rows of guitarists and made-up songs were measured before the rule on a third in doubt, which moves them by 2 points at most, and the time in chords that would sound wrong by 0.2. On the 11 it costs 1.4: First Love / Late Spring's E is now an E5, for nobody
-can tell it from the wrong F# of Someone Like You. The rule on bars takes them from Ilahi and Hallelujah, where a fifth and a third of the bar lines were wrong.)
+can tell it from the wrong F# of Someone Like You. The rule on bars takes them from Hallelujah, where a third of the bar lines were wrong. The last two rules, of 2027-01-02, leave these numbers where they are, but for 0.1 of a full name on the 11.)
 
 So the gain on the 11 is mostly one song's power chords (Aerials, 12 to 74), one wrong third (Never Too Late) and sevenths; on a new song with ordinary chords expect next to none. It can also do harm: three of the 28 made-up songs
 became power chords wrongly. **About one chord in six to four has the wrong root on recordings nobody corrected, and under half have the full name of what the guitarist meant** (an added note more or less counts as wrong there).
@@ -337,10 +339,11 @@ No listener has passed the lab's exam (docs/sources.md).
 **The tab** is made from the chords and from the guitar's own part (`server/pipeline/tab.ts`, `scripts/ear/tab.py`, `src/lib/earScore.ts`). It is kept inside the chords' `Ear` as `tab`, numbers
 only: the rhythm of each kind of part, and stretches of notes that were surely heard. The page draws it as any other tab, at `#/tab/<song>`.
 
-- **Arranged** bars hold the shape of each chord, struck where the guitar is struck in at least half the bars of that part of the song. The page says "arranged from the chords by a program, not what the guitarist plays".
-  The guitar's starts are heard by basic-pitch (Spotify, Apache-2.0). On 12 takes of chords from GuitarSet, split out of a band, the places struck have an F1 of 0.76; striking every eighth gives 0.75, every beat 0.52. (Counting
-  fainter starts too gives 0.79 there, and in a band's guitar nearly twice the strikes there are.) So on such takes the rhythm is no better than plain eighths; it differs from song to song, which those can't. Where a song's guitar is 20 dB or more under its band there is none to hear, and the rhythm is the band's. Where nobody can tell where a bar begins (Hotel California, since bars have to be surer), one beat's rhythm stands on every beat: a place in a bar that may begin anywhere says nothing, and gave eleven strikes at odd places there. More than two and a half strikes a beat, on average, are somebody's picking or a piano (Someone Like You: sixteen whole chords a bar) and are written as eighths; no guitarist's take above strikes more than 2.25, so its numbers stay.
-  Where bars can't be told, four beats stand for one. Where the listener fails, every beat is struck. So a song with chords has a tab; only one without a beat has none.
+- **Arranged** bars hold the shape of each chord, behind the capo, in one rhythm for the whole song. The page says "arranged from the chords by a program, not what the guitarist plays", and whether the rhythm is the record's or an even strum.
+  The guitar's starts are heard by basic-pitch (Spotify, Apache-2.0). **A rhythm is written down only where it is plain to hear:** the same places struck in at least 65% of the bars, and the others in so many fewer (half of all bars). Of the eleven songs below only Zeher's is.
+  Elsewhere the chord is struck on every eighth, or on every beat where less than half of the places between the beats are struck, or where eighths would be more than 7.5 a second. On 12 takes of chords from GuitarSet, split out of a band, the places struck have an F1 of 0.78; striking every eighth gives 0.77, every beat 0.54.
+  (Until then each part of a song had its own rhythm, 0.76 there. Measured against the records by an inspector, it was no nearer than plain eighths on ten songs of eleven, and harder to play: triplets in One More Time, whose beats are told 30 ms late, and twelve sixteenths a bar in Smells Like Teen Spirit. So small a lateness is taken out now.)
+  Where a song's guitar is 20 dB or more under its band there is none to hear, and the rhythm is the band's. Where nobody can tell where a bar begins, one beat's rhythm stands on every beat, and four beats stand for a bar. Where the listener fails, every beat is struck. So a song with chords has a tab; only one without a beat has none.
 - **Heard** bars hold what was heard, string and fret, and the arranged ones beside them are fainter. **The program as it ships shows none.** basic-pitch hears notes, not strings, and can't tell which of its passages are good:
   of 4-second passages of EGDB where it was at least 0.9 sure, half were good, and in 12 real songs at most 3 passages in 1,000 came that far. A listener that hears strings goes in one place, `hear()` in `scripts/ear/tab.py`,
   with a file that says how far to trust it (`lab/any-tab/trust.py`). The lab's own, which isn't part of this repository, was tried so: from 0.9 on it showed 4 bars of one song and none of the other 11 (100 seconds of each).
@@ -348,10 +351,14 @@ only: the rhythm of each kind of part, and stretches of notes that were surely h
 
 Picking is told from strumming only by a listener that hears strings; until then a picked song is shown strummed. Nobody has played along with these tabs.
 
+**How near they are to the record**, eleven songs made by the real runner (docs/sources.md, "Counted a third time"), measured on their separated parts on 2027-01-02: what the frets sound goes with what the record sounds, bar by bar, by 0.61 to 0.87 (1 is the same notes, a semitone off gives about −0.3).
+Served well: Someone Like You, Wish You Were Here, Hotel California, Tum Se Tum Tak, Zeher, Lag Jaa Gale, Boulevard of Broken Dreams. Plainer than the song: Housewife, One More Time. Hardly a beginner's: Smells Like Teen Spirit (a change every second, and whether its chords are major can't be heard under the distortion) and
+Billie Jean (the F#m stands for a riff). Known to be wrong and left so, since no rule was found that doesn't harm others: G for Em7 in the first bars of Wish You Were Here, the first 10 s of Tum Se Tum Tak, an Ab at 1:30 and 2:50 of Lag Jaa Gale, a few bars of Housewife.
+
 `npm run song -- tab <ear.json>…` makes one for a song whose chords by ear are there already, from the recording and parts in the cache: `<song>.json` and `<song>.txt`, files and nothing else. All eleven of the catalogue got one on
 2027-01-02; none is published. The same file gives the same tab, with one thread or four. It takes 3 to 6 seconds, 5 to 11 CPU seconds and 0.3 to 0.5 GB a song.
 
-**The words** are placed as in "Words by ear", above. When LRCLIB has none, or none goes with the recording, the chords stand in bars.
+**The words** are placed as in "Words by ear", above. The end of a line isn't taken for another line that has the same words ("think you can tell"). When LRCLIB has none, or none goes with the recording, the chords stand in bars.
 
 Three songs went the whole way on 2027-01-01, from a visitor's request to the page's answer, with the Worker's own code as the queue on one machine: Alvvays' "Archie, Marry Me" from a file, Phoebe Bridgers'
 "Motion Sickness" and The Local Train's "Choo Lo" by their names alone. Every line of their words was placed. Nobody has played along with their chords.

@@ -179,10 +179,16 @@ speaker would sound. 6 minutes later it had chords, a tab and all 22 lines of it
 
 With both teams' code joined, the same 60, before and after: the right song first for 44, now **55**; timed words for 56, now 56; a recording with YouTube for 57, now **58**, and seven are other uploads than before (Dilhaara is now Dilhaara, and the plain
 record of Stairway to Heaven and the video of Smells Like Teen Spirit come instead of other mixes of them; Chura Liya Hai Tumne is lost, Yeh Dosti still has none); **from SoundCloud alone 24, now 23**. A tab: none before, and now every song that gets a recording and isn't refused by the listener has an arranged one.
+Later that day the two of those 23 that plainly weren't the record (a tribute band's Wish You Were Here, somebody's own Jessica in GarageBand) were refused by rule: **22 now**, and Wish You Were Here came from another upload instead.
+
+**So on a server, where YouTube refuses, a name alone is enough for 22 of 60**: 3 of 20 recent songs, 11 of 20 old ones, 4 of 10 Hindi and Punjabi, 4 of 10 awkward. 20 of them have their words by the census' count, all a tab. **38 need the visitor's own sound.** At home it is 58 of 60. (Counted, not made, but for the ten below; what SoundCloud answers to Cloudflare nobody knows.)
 
 Ten songs chosen beforehand were typed into the search box, pressed, and made by the real runner on one machine: Zeher, Housewife, Tum Se Tum Tak, Hotel California, Smells Like Teen Spirit, Wish You Were Here, Billie Jean, Lag Ja Gale, Someone Like You, One More Time. All ten have
 chords, their words and an arranged tab, in 4 to 6 minutes each on an M1 Pro. **Nine of the ten recordings came from YouTube**, which answered this home connection that night and refuses servers. Of the eight that are also in the census, SoundCloud alone would have given two, one of them by a tribute band.
 So on a server most of them begin with the visitor's own sound. What the walk mended: Billie Jean was refused at first, Wish You Were Here came as a live take, and where bars can't be told or a piano plays sixteenths the tab was a wall of strikes ([song-pipeline.md](song-pipeline.md)).
+
+Two inspectors then measured those songs against their records and tried to break the site. Mended after them and made again by the same runner: rare chords behind a capo had the wrong frets (five of eleven songs), Hotel California ran at double speed for 27 s and had no bars (now it has, and 118 of its 119 chord changes fall on the first beat),
+One More Time had triplets, four lines stood twice that are sung once, and the rhythms were harder to play than plain eighths and no nearer. What is still wrong: [song-pipeline.md](song-pipeline.md), "How near they are to the record".
 
 ## Ways to a recording
 

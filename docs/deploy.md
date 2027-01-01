@@ -298,8 +298,8 @@ while it is off starts none for such a song. How the song is made, and how good 
 - **Its recording** (`audioUrl`, `audioUpload` or `refresh`, whatever else the request brings) is only for the session whose request by ear was the last to end
   well, or an admin: nothing would tell a worse recording from the one it has. A request that failed, or that was for a tab, gives no such say. Once it has a tab too, only an admin may.
 - **A tab alone** may come from anybody. It is kept if it lines up with the recording the song has (`keepsOld`); if not, the song stays as it is.
-- **What the first visitor gives is what everybody gets.** A link is checked for its name and length, a file for its length only, what was played to the microphone for neither ([song-pipeline.md](song-pipeline.md)); a link's recording becomes the
-  song's public one, and another visitor can't put it right: an admin can.
+- **What the first visitor gives is what everybody gets.** A link is checked for its name (it has to be the song's) and length, a file for its length only, what was played to the microphone for neither ([song-pipeline.md](song-pipeline.md)); a link's recording becomes the
+  song's public one, and where the song's words were found in it another visitor can't put it right: an admin can.
 - **The visitor gives the song** (src/components/GiveSound.tsx), while uploads are on: on its page while it waits (who asked for it) or when no recording was found, they play it to the page's microphone
   or choose a file. It goes the way of any upload (five a day, 60 MB, private bucket, a token for a name) and the request names it: `audioUpload`, and `take: true` for the microphone's. A song of theirs that still waits keeps
   its place in the line and gets the file; one that is being made doesn't (409). The microphone's take is cut to the song and raised in the browser, and refused there under a minute, silent or crackling (src/lib/roomTake.ts).
@@ -307,12 +307,14 @@ while it is off starts none for such a song. How the song is made, and how good 
   nothing is stored there, `audioSrc` is null, and the mixer can't split it. The runner deletes the upload, its own copies and the parts when the job ends, whatever became of it; what the visitor called the file is not kept either.
   The visitor's browser has a copy (IndexedDB, src/lib/ownSound.ts) and plays that; anybody else hears the page's own guitar, and is told why. To line up a tab with such a song, or make it again, a recording has to be given.
   This is for songs by ear alone. A file given together with a flat.io link still becomes the song's public recording.
-- **Nobody checked that it is that song**, when none of its timed words were found in such a file: its entry says `unproved: true`. It is in no list but that of the browser that gave it, its page says so,
+- **Nobody checked that it is that song**, when none of its timed words were found in such a file, or in a link that isn't the artist's own upload (`givenBy`): its entry says `unproved: true`. It is in no list but that of the browser that gave it, both its pages say so,
   and anybody who asks for the song by name has it looked for anew.
 - **Taken away**, by an admin (or `DELETE /api/runner/songs/:id`), such a song goes whole: its chords, its recording and the mixer's file leave the bucket (a cache in front of it may
   hold them for a while: clear it in Cloudflare if that matters), and its id goes to the table `removed` (migration 0006), so that it isn't made again for a visitor; an admin may.
-  Another spelling is another id. A song with a chord sheet is taken away as before: its recording stays.
+  Its id goes there under each of its people too ("Praagya", "Jvstsayin", both), and the search doesn't offer it. Another spelling is another id. A song with a chord sheet is taken away as before: its recording stays.
 
+- **What nothing makes ends by itself**: the daily sweep fails a request by ear that has waited three days, or an hour while `ANY_SONG` is off. A title made of signs alone ("???") isn't taken: all of those would be one song.
+- **The privacy page** tells of the microphone, of songs by ear and of LRCLIB's search only while `ANY_SONG` is on (worker/guess.ts `privacyPage`): so the Worker answers for that page, and for no other.
 - **Most names alone will not be enough.** YouTube refuses servers, and SoundCloud seldom has the song as released
   ([song-pipeline.md](song-pipeline.md) has a count). The job then ends within a minute or two, costs under a cent, and asks for a link or a file;
   a file is the one thing that always works, so turn `ALLOW_UPLOADS` on with this.
