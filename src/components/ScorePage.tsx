@@ -1194,7 +1194,7 @@ export function ScoreView({
   const recordLinks = mine ? {} : { tabUrl: route.name === 'songsterr' ? `https://www.songsterr.com/a/wsa/song-tab-s${route.id}t${score.part ?? 0}` : route.name === 'flat' ? `https://flat.io/score/${route.id}` : undefined };
   // One column: the setup, which says that it's the synth and offers the real recording, is folded away. Its words are here then.
   const synthNote = !wide && !recOn && !asking && wantsRecording(shownState, prefs.sound) && (
-    <SynthNote key="synth" shown={shownState} artist={score.artist} title={ownTitle} links={recordLinks} onLineUp={synced.lineUp} />
+    <SynthNote brief={!!compact} key="synth" shown={shownState} artist={score.artist} title={ownTitle} links={recordLinks} onLineUp={synced.lineUp} />
   );
   const aside = (k: string, text: string, why: string) => (
     <Hint key={k} text={why} side="bottom">
@@ -1205,12 +1205,13 @@ export function ScoreView({
     </Hint>
   );
   const retune = !!ear?.heard?.cents && tuningTo(ear.heard.cents);
+  const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
-    ear && aside('ear', compact ? ear.said.brief : ear.said.said, ear.said.why),
+    ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
-    ear?.heard?.unproved && aside('whose', UNPROVED.said, UNPROVED.why),
+    ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
     retune && aside('tune-to', retune.said, retune.why),
     synthNote,
     partFact,

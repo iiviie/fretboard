@@ -44,15 +44,16 @@ export function StatusNote({ shown, first = false, brief = false }: { shown: Sho
     };
   }, [shown.status, shown.statusShort, brief]);
   if (!shown.status) return null;
+  const said = short && shown.statusShort ? shown.statusShort : shown.status;
   const text = (
     <span ref={ref} className={`status-note ${shown.pending ? 'pulse' : ''}`}>
-      {short && shown.statusShort ? shown.statusShort : shown.status}
+      {said}
     </span>
   );
   return (
     <>
       {!first && ' · '}
-      {shown.statusHint && shown.statusHint !== shown.status ? (
+      {shown.statusHint && shown.statusHint !== said ? (
         <Hint text={shown.statusHint} side="bottom">
           {text}
         </Hint>
@@ -67,8 +68,8 @@ export function StatusNote({ shown, first = false, brief = false }: { shown: Sho
  * "synth · line it up": where the setup is folded away (a phone), its words for a song without a
  * recording. What plays is the synth, and this is the way to the real record; asked for, how far it is.
  */
-export function SynthNote({ shown, artist, title, links, onLineUp }: { shown: Shown; artist: string; title: string; links: { chordsUrl?: string; tabUrl?: string }; onLineUp: (links: { chordsUrl?: string; tabUrl?: string }) => void }) {
-  if (shown.status) return <StatusNote shown={shown} first />;
+export function SynthNote({ shown, artist, title, links, onLineUp, brief }: { shown: Shown; brief?: boolean; artist: string; title: string; links: { chordsUrl?: string; tabUrl?: string }; onLineUp: (links: { chordsUrl?: string; tabUrl?: string }) => void }) {
+  if (shown.status) return <StatusNote shown={shown} first brief={brief} />;
   return (
     <span className="synth-note">
       <Hint text="There is no recording to play with this yet, so a built-in instrument plays what’s written." side="bottom">

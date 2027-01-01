@@ -930,7 +930,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const recordLinks = song.source.kind === 'ug' && viewLabel(song.type) === 'chords' ? { chordsUrl: song.source.url } : {};
   // One column: the setup, which says that it's the synth and offers the real recording, is folded away. Its words are here then.
   const synthNote = !wide && !isTabSong && !useRec && synced.state.kind !== 'loading' && wantsRecording(shownState, prefs.sound) && (
-    <SynthNote key="synth" shown={shownState} artist={artist} title={title} links={recordLinks} onLineUp={synced.lineUp} />
+    <SynthNote brief={!!compact} key="synth" shown={shownState} artist={artist} title={title} links={recordLinks} onLineUp={synced.lineUp} />
   );
   const easier = tip && (
     <button key="easier" className="text-btn easier" onClick={() => set('capo', tip.capo)} aria-label={`Use capo ${tip.capo}: ${tip.shapes.join(' ')}`}>
@@ -961,11 +961,12 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const meterFact = song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`;
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   // (A phone's line has room for the capo beside it only when it is short, and without the capo the shapes are wrong.)
+  const unchecked = !!compact && ear?.heard?.unproved;
   const earFact = ear && (
-    <Hint key="ear" text="Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds." side="bottom">
+    <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
-        {ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
+        {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );
@@ -991,7 +992,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       </span>
     </Hint>
   );
-  const whoseFact = ear?.heard?.unproved && (
+  const whoseFact = ear?.heard?.unproved && !compact && (
     <Hint key="whose" text={UNPROVED.why} side="bottom">
       <span className="by-ear" tabIndex={0}>
         {UNPROVED.said}

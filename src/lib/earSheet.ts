@@ -20,6 +20,8 @@ interface Told {
 /** What both pages say of a song made from a recording somebody gave, when none of its words were found in it. */
 export const UNPROVED = {
   said: 'nobody checked that it is this song',
+  /** In the first words of a phone's line, which ends after them. */
+  brief: 'maybe another song',
   why: 'It was made from a recording a visitor gave, and the song’s words weren’t found in it. So it is called what they called it.',
 };
 

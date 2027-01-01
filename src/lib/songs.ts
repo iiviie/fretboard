@@ -121,6 +121,8 @@ export interface Play {
   sync: unknown | null;
   follow: Follow;
   why: string | null;
+  /** The same in two or three words, where the page that made this up has them. */
+  whyShort?: string;
   unchecked?: boolean;
   preparing?: JobView;
   recording: RecordingVerdict;
@@ -412,7 +414,7 @@ export function shownFor(view: 'chords' | 'tab', s: PageState): Shown {
         // A recording being added (a file dropped here): the request's words; the synth plays meanwhile.
         if (s.request) return { ...NOTHING, status: requestWords(s.request), pending: true, statusHint: 'Lining the song up with the recording you gave; the page follows it by itself when that works.' };
         if (p.recording === 'none' || p.recording === 'fail') return { ...NOTHING, statusHint: p.why, offer: 'add-recording' };
-        return { ...NOTHING, status: p.why ?? 'the recording isn’t here', statusHint: p.why };
+        return { ...NOTHING, status: p.why ?? 'the recording isn’t here', statusShort: p.whyShort ?? null, statusHint: p.why };
       }
       if (p.follow === 'none') {
         const status = p.unchecked

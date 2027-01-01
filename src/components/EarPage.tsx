@@ -130,7 +130,7 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
   const given = useMemo(() => {
     if (!got || !made) return null;
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
-    const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, unchecked: false, preparing: undefined, displayTranspose: 0 };
+    const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };
     return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved } };
   }, [got, made, score, id, again, entry.unproved]);
   const tabGiven = useMemo(() => {
