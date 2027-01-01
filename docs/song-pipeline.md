@@ -295,6 +295,9 @@ No listener has passed the lab's exam (docs/sources.md).
 
 **The words** are placed as in "Words by ear", above. When LRCLIB has none, or none goes with the recording, the chords stand in bars.
 
+Three songs went the whole way on 2027-01-01, from a visitor's request to the page's answer, with the Worker's own code as the queue on one machine: Alvvays' "Archie, Marry Me" from a file, Phoebe Bridgers'
+"Motion Sickness" and The Local Train's "Choo Lo" by their names alone. Every line of their words was placed. Nobody has played along with their chords.
+
 `scripts/ear/test_ear.py` has the rules on songs made of numbers; `server/pipeline/ear.test.ts` the choice of a recording.
 
 ### Overall

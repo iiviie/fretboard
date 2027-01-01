@@ -601,10 +601,11 @@ held to one core ($0.060).
 | the same, 19 minutes | 103 | 62 s | 1.9 GB |
 | hearing the words, 3:17, 2 threads | 193 | 89 s | 1.3 GB |
 | the same, 4 threads | 314 | 73 s | 1.2 GB |
-| placing the words | not measured by itself: a few seconds | | |
+| hearing Hindi words, 3:54, 2 threads | about 470 | 236 s | 1.4 GB |
+| placing the words, 4 and 12 versions of them | | 3 and 8 s | |
 
-One after the other, so the separator's memory stays the highest up to 4 minutes, and 4 GiB is enough. For 4 minutes that is about 260 CPU seconds on that machine. **Guessed** for a container, whose processor may take once to two and a half
-times as many: 0.7 to 1.7 cents more, so **4.5 to 8.6 cents a song** with Mega 53 alone, where one with a sheet or a tab is 3.8 to 6.9. Two thirds of the difference is the words.
+One after the other, so the separator's memory stays the highest up to 4 minutes, and 4 GiB is enough. For 4 minutes that is about 260 CPU seconds on that machine, and about 500 for a song in Hindi. **Guessed** for a container, whose processor may take once to two and a half
+times as many: 0.7 to 1.7 cents more, so **4.5 to 8.6 cents a song** with Mega 53 alone, where one with a sheet or a tab is 3.8 to 6.9; in Hindi 5.1 to 10.1. Nearly all of the difference is the words.
 The image grows by roughly 0.8 GB unpacked (added up from its parts: it hasn't been built since).
 
 **A month, everything in it** (4-minute songs, Zen 4, own cores to shared cores; $5 plan included, less the $0.73 of use it includes, which videos share):
