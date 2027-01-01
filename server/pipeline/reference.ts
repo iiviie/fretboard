@@ -5,6 +5,7 @@
  * are here; the fetching is in resolve.ts.
  */
 import type { ReferenceSource } from './recipe';
+import { people, tidyNames } from '../../src/lib/guess';
 import { THRESHOLDS } from './thresholds';
 
 export const median = (xs: number[]) => {
@@ -190,6 +191,35 @@ export function musicbrainzReference(recs: MbRecording[], artist: string, title:
   return { value: group.length >= 2 ? median(group) : null, values, considered: ok.length, items };
 }
 
+/** A version of a song at LRCLIB: whose, which, on what, how long. */
+export interface LrcRow {
+  artistName?: unknown;
+  trackName?: unknown;
+  albumName?: unknown;
+  duration?: unknown;
+}
+
+/**
+ * How long the song is by the versions LRCLIB has of it, for a song made by ear alone: each is the length of the file
+ * somebody had it as. Only by somebody the song is asked for by, and none that says it is another take.
+ */
+export function lrclibReference(rows: LrcRow[], artist: string, title: string): { value: number | null; items: VersionItem[] } {
+  const asked = people(artist);
+  const seen = new Set<string>();
+  const items: VersionItem[] = [];
+  for (const r of rows) {
+    const [by, name, album] = [r.artistName, r.trackName, r.albumName].map((x) => (typeof x === 'string' ? x : ''));
+    if (typeof r.duration !== 'number' || r.duration <= 90 || !sameTitle(tidyNames({ artist: by, title: name }).title, title)) continue;
+    if (!people(by).some((p) => asked.includes(p)) || (NOT_ORIGINAL.test(`${name} ${album}`) && !NOT_ORIGINAL.test(title))) continue;
+    // (The same file added twice is one.)
+    const one = `${loose(album)}|${Math.round(r.duration)}`;
+    if (!seen.has(one)) items.push({ durationSec: Math.round(r.duration * 10) / 10, kind: 'version', label: album.slice(0, 80) });
+    seen.add(one);
+  }
+  const group = largestCluster(items.map((i) => i.durationSec));
+  return { value: group.length >= 2 ? median(group) : null, items };
+}
+
 /* ---------------- known versions ---------------- */
 
 /** One raw length a source gave: an upload, a MusicBrainz recording. */
@@ -201,7 +231,7 @@ export interface VersionItem {
 
 /** A cut of the song that is known to exist (album, video, the tab's tempo map…). */
 export interface KnownVersion {
-  source: 'songsterr' | 'youtube' | 'musicbrainz';
+  source: 'songsterr' | 'youtube' | 'musicbrainz' | 'lrclib';
   kind: string;
   durationSec: number;
   /** How many items (uploads, recordings) have this length. */
@@ -236,8 +266,10 @@ export function knownVersions(sources: ReferenceSource[], tol: number = THRESHOL
       // counts only beside another upload of the same length, never alone.
       const official = g.filter((x) => /official/.test(x.kind));
       if (s.source === 'youtube' && !official.length && g.length < 2) continue;
+      // At LRCLIB anybody may add a version: two have to say the same, and however many do, they are no more than two sources.
+      if (s.source === 'lrclib' && g.length < 2) continue;
       const kinds = [...new Set((official.length ? official : g).map((x) => x.kind))];
-      out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: g.length, labels: byCount(g.map((x) => x.label).filter(Boolean)).slice(0, 3) });
+      out.push({ source: s.source, kind: kinds.join(' / '), durationSec: Math.round(median(g.map((x) => x.durationSec)) * 10) / 10, count: s.source === 'lrclib' ? Math.min(2, g.length - 1) : g.length, labels: byCount(g.map((x) => x.label).filter(Boolean)).slice(0, 3) });
     }
   }
   return out;

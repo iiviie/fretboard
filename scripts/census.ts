@@ -18,7 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { join, resolve } from 'node:path';
 import { run, trackIdFor, YOUTUBE_FORMAT, YouTubeRefused } from '../server/audio';
 import { notSurely, noRecordingWords } from '../server/pipeline/ear';
-import { chooseRecording, fetchCandidate, probeFile, rankedSearch, type Choice, type ChooseDeps, type RecProbe, type SearchSources } from '../server/pipeline/recording';
+import { anotherSong, chooseRecording, fetchCandidate, probeFile, rankedSearch, type Choice, type ChooseDeps, type RecProbe, type SearchSources } from '../server/pipeline/recording';
 import { knownVersions, primaryVersions, type KnownVersion } from '../server/pipeline/reference';
 import { referenceSources } from '../server/pipeline/resolve';
 import { fetchText, flatScore, lrclibLyrics, lrclibVersions, UA, useSites } from '../server/sources';
@@ -212,7 +212,7 @@ const picked = (c: Choice): Picked | null =>
 
 async function search(f: Found) {
   const { artist, title } = f.names!.use;
-  const sources = await referenceSources(artist, title);
+  const sources = await referenceSources(artist, title, true);
   const unanswered = sources.filter((s) => /failed$/.test(s.what)).map((s) => `${s.source}: ${s.note ?? ''}`);
   const versions = knownVersions(sources);
   await sleep(2500);
@@ -229,7 +229,7 @@ async function search(f: Found) {
     fetch: async (h) => ({ file: String(await wouldFetch(h, kept)), sha256: 'not fetched' }),
     // In tune, as loud as it should be: only the length is known without the file.
     probe: async (file) => ({ durationSec: Number(file), tuningOffsetSemitones: 0, rmsDb: -12, peak: 1, clipFraction: 0, silentFraction: 0, longestInnerSilenceSec: 0 }) satisfies RecProbe,
-    doubt: (h, m, seconds) => notSurely(h, m, versions, `${artist} ${title}`, { seconds, all: found.ranked }),
+    doubt: (h, m, seconds) => anotherSong(h, m, title) ?? notSurely(h, m, versions, `${artist} ${title}`, { seconds, all: found.ranked }),
   };
   const every = await chooseRecording(found.ranked, versions, deps, undefined, { artist, title });
   const sc = await chooseRecording(found.ranked.filter((h) => h.source !== 'youtube'), versions, deps, undefined, { artist, title });
@@ -338,7 +338,7 @@ async function fetchOne(f: Found) {
         return fetchCandidate(f.id, h);
       },
       probe: probeFile(f.id),
-      doubt: (h, m, seconds) => notSurely(h, m, versions, `${artist} ${title}`, { seconds, all: ranked }),
+      doubt: (h, m, seconds) => anotherSong(h, m, title) ?? notSurely(h, m, versions, `${artist} ${title}`, { seconds, all: ranked }),
     },
     undefined,
     { artist, title },

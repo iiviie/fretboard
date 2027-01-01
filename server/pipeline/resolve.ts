@@ -12,12 +12,12 @@ import { readFileSync } from 'node:fs';
 import { installTrack, trackIdFor, YOUTUBE_REFUSED_MESSAGE, YouTubeRefused, type YouTubeSource } from '../audio';
 import { youtubeChannelProvenance } from '../sourcePick';
 import { buildSong } from './build';
-import { chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
+import { anotherSong, chooseRecording, fetchCandidate, ingestRequesterAudio, judgeProbe, probeFile, rankedSearch, recipeRecording, type ChooseDeps, type SearchSources } from './recording';
 import { flatScore, search, songsterrSearch } from '../ug';
 import { cleanSearchQueries, siteOn, songsterrVideoPoints, UA } from '../sources';
 import { getTab, songsterr } from './net';
 import { PIPELINE, tabKey, type Recipe, type RecipeChords, type RecipeRecording, type RecipeTab, type RecordingNone, type ReferenceSource } from './recipe';
-import { knownVersions, loose, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
+import { knownVersions, loose, lrclibReference, musicbrainzReference, referenceOf, type KnownVersion, sameArtist, sameTitle, tempoMapLength, youtubeReference, type MbRecording, type TempoMarker } from './reference';
 import { run, sha256 } from './run';
 import { appChordsPick } from './select';
 import { keyAgreement, soundingProfile } from './sheetKey';
@@ -187,7 +187,9 @@ async function resolveRecording(
       };
     }
     const p = judgeProbe(await probeFile(id)(got.file, got.sha256), got.sha256, versions);
-    const { inTune: _a, sane: _b, couldBeUnlistedCut: _c, secondary: _s, why, ...pr } = p;
+    const { inTune: _a, sane, couldBeUnlistedCut: _c, secondary: _s, why, ...pr } = p;
+    // (By ear alone it would be split first, for many minutes, and nothing heard in it then.)
+    if (keyDeps.doubt && !sane) throw new Error('that recording is silent, or has a long silence in it · give another, or play it louder');
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
     const kc = keyDeps.keyCheck ? await keyDeps.keyCheck({ url: got.url, title: got.title, uploader: got.uploader } as never, got.file, got.sha256).catch(() => null) : null;
     return {
@@ -402,13 +404,28 @@ async function requesterReference(links: string[], log: (s: string) => void): Pr
   return { source: 'youtube', what: `requester link(s): ${items.length} of ${links.length} with a length`, durationSec: items[0]?.durationSec ?? null, values: items.map((i) => i.durationSec), items };
 }
 
-/** Every reference source for the song: Songsterr's tempo map, YouTube metadata, MusicBrainz. */
-export async function referenceSources(artist: string, title: string): Promise<ReferenceSource[]> {
+/** LRCLIB's versions of the song, for their lengths: its words are neither read nor kept here. */
+async function lrclibSource(artist: string, title: string): Promise<ReferenceSource> {
+  const url = `https://lrclib.net/api/search?${new URLSearchParams({ track_name: title, artist_name: artist })}`;
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`LRCLIB returned ${res.status}`);
+    const rows = (await res.json()) as unknown;
+    const r = lrclibReference(Array.isArray(rows) ? rows : [], artist, title);
+    return { source: 'lrclib', what: `LRCLIB: ${r.items.length} version(s) of this title by this artist`, url, durationSec: r.value, values: r.items.map((i) => i.durationSec), items: r.items };
+  } catch (e) {
+    return { source: 'lrclib', what: 'LRCLIB search failed', url, durationSec: null, note: (e as Error).message.slice(0, 200) };
+  }
+}
+
+/** Every reference source for the song: Songsterr's tempo map, YouTube metadata, MusicBrainz; for one made by ear alone LRCLIB too. */
+export async function referenceSources(artist: string, title: string, ear = false): Promise<ReferenceSource[]> {
   const ss = await songsterrMatch(artist, title);
   const sources = await Promise.all([
     ss ? songsterrReference(ss.id).catch((e) => ({ source: 'songsterr', what: `songsterr ${ss.id} failed`, durationSec: null, note: String(e.message) }) as ReferenceSource) : null,
     youtubeSource(artist, title),
     musicbrainzSource(artist, title),
+    ear ? lrclibSource(artist, title) : null,
   ]);
   return sources.filter((s): s is ReferenceSource => !!s);
 }
@@ -431,7 +448,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
   let sources: ReferenceSource[];
   if (fresh('reference')) {
     log('reference: Songsterr, YouTube metadata, MusicBrainz…');
-    sources = await referenceSources(artist, title);
+    sources = await referenceSources(artist, title, !!opts.ear);
   } else sources = old!.reference.sources;
   if (opts.referenceLinks?.length) sources = [...sources.filter((s) => !s.what.startsWith('requester link')), await requesterReference(opts.referenceLinks, log)];
   const ref = referenceOf(sources);
@@ -503,7 +520,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     }
     return null;
   };
-  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m, seconds, all) => notSurely(h, m, versions, `${artist} ${title}`, { seconds, all }) } : { keyCheck, sheetVouch });
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m, seconds, all) => anotherSong(h, m, title) ?? notSurely(h, m, versions, `${artist} ${title}`, { seconds, all }) } : { keyCheck, sheetVouch });
   base.recording = r.recording;
   // A new recording: every repair decided on the old one (a scan shift, a beat grid, a tempo
   // scale, other sheet versions tried) is undone, and the repairs run again on this one.

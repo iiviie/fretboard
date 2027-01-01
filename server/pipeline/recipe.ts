@@ -14,7 +14,7 @@ export const PIPELINE = 5;
 export type ShiftSource = 'sheet' | 'scan' | 'requester';
 
 export interface ReferenceSource {
-  source: 'songsterr' | 'youtube' | 'musicbrainz';
+  source: 'songsterr' | 'youtube' | 'musicbrainz' | 'lrclib';
   /** What was looked at, e.g. "songsterr 3709 tempo map" or "3 official YouTube uploads". */
   what: string;
   url?: string;
@@ -316,7 +316,7 @@ export const RECIPE_SCHEMA: Schema = {
         type: 'array',
         items: obj(
           {
-            source: { enum: ['songsterr', 'youtube', 'musicbrainz'] },
+            source: { enum: ['songsterr', 'youtube', 'musicbrainz', 'lrclib'] },
             what: str,
             url: str,
             durationSec: nullable(num),

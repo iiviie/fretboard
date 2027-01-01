@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loose, otherPerformer, rankCandidates, scoreCandidates, titleRejection } from '../sourcePick';
-import { chooseRecording, judgeProbe, noneMessage, type RecProbe } from './recording';
-import type { KnownVersion } from './reference';
-import { check, gate, overallOf, skipped, stageStatus, type StageReport } from './report';
+import { anotherSong, chooseRecording, judgeProbe, noneMessage, takenAsGiven, type RecProbe } from './recording';
+import { knownVersions, lrclibReference, primaryVersions, type KnownVersion } from './reference';
+import { check, gate, overallOf, skipped, stageStatus, type Report, type StageReport } from './report';
 import { finalizeRecording } from './judge';
 
 // Made-up artists, songs and uploads only.
@@ -403,5 +403,39 @@ describe('official videos', () => {
     expect(y('The Testers - Made Up Song', 'REMASTERED IN HD! Official Music Video for Made Up Song')).toBe(2);
     expect(y('The Testers - Made Up Song (Official Audio)', 'Listen now. Watch the official music video: https://…')).toBe(1);
     expect(y('Made Up Song', 'Provided to YouTube by Made Up Records')).toBe(0);
+  });
+});
+
+describe('a song no sheet vouches for', () => {
+  const says = (title: string, primary = false, asked = T) => anotherSong({ title }, { primary }, asked);
+  it('takes no other song of the artist, however well its length fits', () => {
+    expect(says('The Testers - Quite Another One', true)).toMatch(/doesn’t name the song/);
+    for (const t of ['The Testers - Made Up Song', 'Made Up Songs (Official Audio)', 'MadeUpSong', 'made-up song']) expect(says(t), t).toBeNull();
+    expect(says('Zeher (Official Video)', false, 'Zehar')).toBeNull();
+    expect(says('Live Forever', true, 'Love Forever'), 'half of it').toMatch(/name/);
+  });
+  it('takes one in another script at its main length only, and never somebody else’s', () => {
+    expect(says('केसरिया', true, 'Kesariya')).toBeNull();
+    expect(says('केसरिया', false, 'Kesariya')).toMatch(/name/);
+    expect(says('Made Up Song 커버', true)).toMatch(/somebody else/);
+    expect(says('Made Up Song 弾いてみた', true)).toMatch(/somebody else/);
+  });
+  it('has the lengths LRCLIB’s versions agree on, which alone vouch from three on', () => {
+    const r = (duration: number, albumName = 'An Album', artistName = A, trackName = T) => ({ artistName, trackName, albumName, duration });
+    const src = (rows: unknown[]) => [{ source: 'lrclib' as const, what: '', durationSec: null, ...lrclibReference(rows as never, A, T) }];
+    const two = [r(200), r(201, 'Another')];
+    expect(lrclibReference([...two, r(200), r(320, 'Live at the Hall'), r(150, 'x', 'Cover Band'), r(140, 'x', A, 'Another Song'), { artistName: A }], A, T).items.map((i) => i.durationSec)).toEqual([200, 201]);
+    expect(knownVersions(src([r(200)]))).toEqual([]);
+    expect(knownVersions(src(two))).toMatchObject([{ source: 'lrclib', count: 1 }]);
+    expect(knownVersions(src([...two, r(200.4, 'A Third'), r(199.8, 'A Fourth')]))).toMatchObject([{ count: 2 }]);
+    expect(primaryVersions(knownVersions(src([...two, r(200.4, 'A Third')])))).toHaveLength(1);
+  });
+  it('is made from a visitor’s own recording as they gave it', () => {
+    const report = { overall: { recording: 'fail', blocked: ['chords'] }, stages: { recording: { status: 'fail', message: 'x' } } } as unknown as Report;
+    takenAsGiven(report);
+    expect(report).toMatchObject({ overall: { recording: 'unverified', blocked: [] }, stages: { recording: { status: 'warn' } } });
+    const fine = { overall: { recording: 'ok' }, stages: {} } as unknown as Report;
+    takenAsGiven(fine);
+    expect(fine.overall.recording).toBe('ok');
   });
 });

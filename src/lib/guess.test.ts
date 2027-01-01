@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guessesFrom, plainQuery, readGuesses, splits, tidyNames } from './guess';
+import { guessesFrom, meant, plainQuery, readGuesses, splits, tidyNames } from './guess';
 
 const row = (artistName: string, trackName: string, duration = 259, syncedLyrics: string | null = '[00:01.00] …') => ({ artistName, trackName, duration, syncedLyrics });
 
@@ -54,5 +54,44 @@ describe('what was typed', () => {
   it('comes to the page as names and numbers, whatever was sent', () => {
     expect(readGuesses({ songs: [{ artist: 'A', title: 'B', words: 1, extra: 'x' }, { artist: 'A' }, null] })).toEqual([{ artist: 'A', title: 'B', seconds: null, words: false }]);
     expect(readGuesses(null)).toEqual([]);
+  });
+});
+
+describe('which song is meant', () => {
+  const known = (artist: string, title: string, fame = 30, by = [artist]) => ({ artist, title, by, fame });
+  const asking = (answers: Record<string, unknown[]>) => {
+    const asked: string[] = [];
+    return { asked, ask: async (q: string) => (asked.push(q), answers[q] ?? []) };
+  };
+  it('is asked for once more in the spelling it may have, and both are offered', async () => {
+    const l = asking({ zehar: [row('Another Singer', 'Zehar')], zeher: [row('Somebody & Another', 'Zeher'), row('Somebody', 'Zeher')] });
+    const got = await meant('zehar', l.ask);
+    expect(got.map((g) => `${g.artist} – ${g.title}`).sort()).toEqual(['Another Singer – Zehar', 'Somebody – Zeher']);
+    expect(l.asked).toEqual(['zehar', 'zeher']);
+  });
+  it('is the song people know, when its covers fill the answer', async () => {
+    const covers = Array.from({ length: 20 }, (_, i) => row(`Cover Band ${i % 4}`, 'Paper Lanterns', 100));
+    const l = asking({ 'paper lanterns': covers, 'the hollow pines paper lanterns': [row('The Hollow Pines', 'Paper Lanterns', 200)] });
+    expect((await meant('paper lanterns', l.ask, [known('The Hollow Pines', 'Paper Lanterns')]))[0]).toEqual({ artist: 'The Hollow Pines', title: 'Paper Lanterns', seconds: 200, words: true });
+    expect(l.asked).toHaveLength(2);
+  });
+  it('is spelt as it is, not as it was typed and somebody else typed it too', async () => {
+    const l = asking({ 'papar lanterns': [row('The Hollow Pines', 'Papar Lanterns')], 'the hollow pines paper lanterns': [row('The Hollow Pines', 'Paper Lanterns'), row('The Hollow Pines', 'Paper Lanterns', 260)] });
+    expect((await meant('papar lanterns', l.ask, [known('The Hollow Pines', 'Paper Lanterns')]))[0].title).toBe('Paper Lanterns');
+  });
+  it('asks no more than three times, and fails only when nobody answers', async () => {
+    const l = asking({});
+    expect(await meant('pehla nashaa aaye teer by somebody chords', l.ask)).toEqual([]);
+    expect(l.asked.length).toBeLessThanOrEqual(3);
+    await expect(meant('x', async () => Promise.reject(new Error('no')), [known('A', 'X')])).rejects.toThrow('no');
+  });
+  it('is one song, whoever else a version names, and a remix isn’t it', () => {
+    const got = guessesFrom([row('KK', 'Zara'), row('KK, Somebody', 'Zara'), row('KK', 'Zara (Lofi Flip)')], 'zara');
+    expect(got[0]).toMatchObject({ artist: 'KK', title: 'Zara' });
+    expect(got.filter((g) => g.title === 'Zara')).toHaveLength(1);
+  });
+  it('is found in Latin letters when it was typed in Devanagari', async () => {
+    const l = asking({ kesariya: [row('Somebody', 'Kesariya')] });
+    expect((await meant('केसरिया', l.ask))[0]).toMatchObject({ title: 'Kesariya' });
   });
 });

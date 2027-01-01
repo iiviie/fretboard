@@ -13,15 +13,40 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { downloadTrack, downloadYouTube, isYouTube, run, searchSoundCloud, searchYouTube, TRANSCODE_ARGS, YouTubeRefused, type YouTubeSource } from '../audio';
-import { rankCandidates, scoreCandidates, youtubeChannelProvenance, type RankedHit } from '../sourcePick';
+import { alike, wordsOf } from '../../src/lib/spelling';
+import { loose as folded, rankCandidates, scoreCandidates, youtubeChannelProvenance, type RankedHit } from '../sourcePick';
 import type { CandidateProbe, RecipeRecording, RecordingCandidate, RecordingNone } from './recipe';
-import { round } from './report';
+import { round, type Report } from './report';
 import { matchVersion, primaryVersions, type KnownVersion } from './reference';
 import { probe, PROBES, sha256File } from './run';
 import { THRESHOLDS } from './thresholds';
 
 /** At most this many candidates are downloaded and probed per song. */
 export const MAX_PROBED = 4;
+
+/** Somebody playing or singing the song, said in other scripts than server/sourcePick.ts reads. */
+const COVER_ABROAD = ['커버', '노래방', 'カバー', 'カラオケ', '弾いてみた', '歌ってみた', 'кавер', 'караоке', 'минус', 'कवर', 'कराओके', '翻唱', '翻弹', '伴奏'].map(folded);
+/** How much of a title has to be in an upload's. */
+const SAYS = 0.6;
+
+/**
+ * Why an upload is another song than the one asked for, by its title, or null: for a song that no sheet or tab can vouch
+ * for. The artist's own account has all their songs, so being theirs doesn't make it this one. A title in another
+ * script can't be compared: it passes on the song's main length only.
+ */
+export function anotherSong(h: Pick<RankedHit, 'title'>, match: { primary?: boolean } | null, title: string): string | null {
+  const [there, asked] = [folded(h.title), folded(title)];
+  const cover = COVER_ABROAD.find((w) => there.includes(w) && !asked.includes(w));
+  if (cover) return 'its title says that somebody else plays or sings it';
+  const plain = title.replace(/[([][^)\]]*[)\]]/g, ' ');
+  const words = wordsOf(wordsOf(plain).length ? plain : title);
+  const said = wordsOf(h.title);
+  const has = words.filter((w) => said.some((s) => alike(s, w)) || (w.length > 3 && there.replaceAll(' ', '').includes(folded(w))));
+  if (has.length >= SAYS * words.length || there.replaceAll(' ', '').includes(words.map(folded).join(''))) return null;
+  const script = (s: string) => /\p{Script=Latin}/u.test(s);
+  if (script(h.title) !== script(title) && match?.primary) return null;
+  return 'its title doesn’t name the song';
+}
 
 /** What scripts/probe.py "recording" measures. */
 export interface RecProbe {
@@ -413,6 +438,17 @@ export async function rankedSearch(artist: string, title: string, versions: Know
 }
 
 /* ---------------- the requester's recording ---------------- */
+
+/**
+ * For a song made by ear alone: a visitor's own recording is used as they gave it, however long (what was played in a room
+ * begins late or ends early). That it is the song is for its words to tell (server/cloud/publish.ts). Changes the report.
+ */
+export function takenAsGiven(report: Report): void {
+  if (report.overall.recording !== 'fail') return;
+  report.overall.recording = 'unverified';
+  report.overall.blocked = [];
+  report.stages.recording = { ...report.stages.recording, status: 'warn', message: 'The visitor’s own recording, as long as no version of the song that is known.' };
+}
 
 export { isYouTube };
 

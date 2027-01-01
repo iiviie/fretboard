@@ -1,11 +1,12 @@
 /**
  * Songs asked for by their names alone (docs/deploy.md, "Any song"): whether they are taken here, and which song a few
- * typed words mean (GET /api/guess), by LRCLIB's search. Its answers hold the songs' words: none of them leaves here.
+ * typed words mean (GET /api/guess), by LRCLIB's search and the songs many people know. LRCLIB's answers hold the songs' words: none of them leaves here.
  */
 import { HttpError, siteOn } from '../server/sources';
-import { guessesFrom, plainQuery } from '../src/lib/guess';
+import { meant } from '../src/lib/guess';
 import type { Env } from './env';
 import { error } from './http';
+import { knownSongs } from './knownSongs';
 import { proxy } from './proxy';
 
 /** Where a site's tabs can be searched, a name alone is enough to find one, and the song is lined up as ever. */
@@ -29,10 +30,8 @@ export async function guessRoute(env: Env, u: URL, ctx: ExecutionContext): Promi
   if (!q) return error(400, 'Missing q');
   if (q.length > LONGEST) return error(400, 'that’s too long for a song’s name');
   const load = async () => {
-    let songs = guessesFrom(await lrclib(q), q);
-    const plain = plainQuery(q);
-    if (!songs.length && plain && plain !== q) songs = guessesFrom(await lrclib(plain), q);
+    const songs = await meant(q, lrclib, knownSongs(q));
     return { text: JSON.stringify({ songs }), ttl: songs.length ? DAY : NONE };
   };
-  return proxy({ key: `guess?${new URLSearchParams({ q })}`, ttl: DAY, load }, ctx);
+  return proxy({ key: `guess2?${new URLSearchParams({ q })}`, ttl: DAY, load }, ctx);
 }
