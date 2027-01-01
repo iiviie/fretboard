@@ -289,19 +289,36 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 The parts of a song ("part 1") aren't named on these pages: on two of five songs looked at closely the same part had two names, or two parts one.
 
 **Not sure enough, no page.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does: a song it is less than 0.75 sure of, on average, is refused with a line that says so. Of the 268 songs and takes
-with known chords below, 52 are; they have 27% of their time in chords that would sound wrong, and the other 216 have 14%. All the records heard so far are above it, so it has yet to refuse one.
+with known chords below, 52 are; they have 27% of their time in chords that would sound wrong, and the other 216 have 14%. Of the 25 records heard so far one is under it: Do I Wanna Know?, a riff of single notes (0.71).
+
+**Against the chord sheets** of songs that no rule was made from (their sheets lined up by this pipeline, and never shown to the listener; a sheet can be wrong too):
+
+| root right / with the right third, % of the time | before these rules | now |
+|---|---|---|
+| Stand by Me, Everlong, Hurt, Nobody, 99 Luftballons | 80 to 97 / 80 to 97 | the same |
+| Do I Wanna Know? | 87 / 60 | 87 / 79, a fifth of it without its third, and refused |
+| Someone Like You, Basket Case (the third's rule comes from these two) | 92 / 84, 77 / 69 | 92 / 92, 77 / 77 |
+| Creep, Wonderwall, Fast Car | 97 / 88, 94 / 94, 73 / 72 | the same |
+
+Archie, Marry Me agrees with its sheet for 43% of the time only, and the sheet is the one that is off: where it says A and Em, C natural sounds and the bass plays C.
+
+**Kinds of songs.** Served well: strummed and picked pop, folk and Hindi film songs with a steady beat. Served in a plainer way: a piano song (no bars, and a word that there is no guitar); pop punk and other power-chord songs (thirds left out where nobody can tell; short
+passing chords are missed, and the tempo is no beginner's). Refused when it isn't sure: riffs of single notes. Not tried: metal, rap and dance tracks, jazz, live takes, medleys, and words in languages other than English and Hindi (those mostly end in bars).
 
 Tried and left out, since they changed nothing or did harm: taking away chords of one beat, moving every change onto the beat, bar lines that are harder to move. (Changes are on beats already, and no chord is under 0.8 of one.)
 
 | root / root and kind / full name right, % of the time | raw | tidied |
 |---|---|---|
-| the 11 corrected songs (the rules come from these) | 93.5 / 84.6 / 79.9 | 93.5 / 90.6 / 86.7 |
-| of those, the capo as corrected | 6 | 10 |
+| the 11 corrected songs (the rules come from these) | 93.5 / 84.6 / 79.9 | 93.5 / 89.2 / 85.3 |
+| of those, the capo as corrected | 6 | 9 |
 | **not used for the rules:** 121 takes by guitarists, ordinary chords | 75.7 / 68.3 / 43.7 | 75.7 / 68.5 / 43.9 |
 | 19 takes by guitarists, power chords and riffs | 80.4 / 8.2 / 4.0 | 80.3 / 37.3 / 32.9 |
 | 48 made-up rock songs | 94.4 / 48.0 / 44.6 | 94.7 / 73.3 / 69.7 |
 | seen while the limits were set: 180 takes of GuitarSet | 82.4 / 77.1 / 61.8 | 82.4 / 77.6 / 62.7 |
 | 28 made-up songs | 96.4 / 83.3 / 70.7 | 96.4 / 79.5 / 67.7 |
+
+(The rows of guitarists and made-up songs were measured before the rule on a third in doubt, which moves them by 2 points at most, and the time in chords that would sound wrong by 0.2. On the 11 it costs 1.4: First Love / Late Spring's E is now an E5, for nobody
+can tell it from the wrong F# of Someone Like You. The rule on bars takes them from Ilahi and Hallelujah, where a fifth and a third of the bar lines were wrong.)
 
 So the gain on the 11 is mostly one song's power chords (Aerials, 12 to 74), one wrong third (Never Too Late) and sevenths; on a new song with ordinary chords expect next to none. It can also do harm: three of the 28 made-up songs
 became power chords wrongly. **About one chord in six to four has the wrong root on recordings nobody corrected, and under half have the full name of what the guitarist meant** (an added note more or less counts as wrong there).
