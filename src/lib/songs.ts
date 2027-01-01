@@ -157,7 +157,7 @@ let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
 let jobsKnown = false;
 
 /** A song with nothing but chords by ear has one view: those, at an address of their own (#/chords/<song>). */
-export const withEar = (e: CatalogEntry): CatalogEntry => (e.ear && !e.views.length ? { ...e, views: [{ label: 'chords', href: hrefFor.ear(e.id), from: 'ear' }] } : e);
+export const withEar = (e: CatalogEntry): CatalogEntry => (e.ear && !e.views.some((v) => v.label === 'chords') ? { ...e, views: [{ label: 'chords', href: hrefFor.ear(e.id), from: 'ear' }, ...e.views] } : e);
 
 /** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */
 export function lastCatalog() {

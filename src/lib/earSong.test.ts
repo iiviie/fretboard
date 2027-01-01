@@ -26,6 +26,13 @@ describe('a song with nothing but chords by ear', () => {
     expect(earPage(entry({ views: [sheet] }), OFF)).toBe(sheet.href);
     expect(earPage(entry({ views: [sheet] }), [])).toBeNull();
   });
+  it('keeps its chords beside a tab that somebody added later', () => {
+    const tab = { label: 'tab' as const, href: '#/score/0123456789abcdef01234567', from: 'flat.io' };
+    const both = withEar(entry({ views: [tab] }));
+    expect(both.views.map((v) => v.href)).toEqual(['#/chords/a-b', tab.href]);
+    expect(earPage(both, OFF)).toBe('#/chords/a-b');
+    expect(withEar(both)).toBe(both);
+  });
   it('its address is a song’s id and nothing else, and no site’s', () => {
     expect(parseRoute('#/chords/a-b')).toEqual({ name: 'ear', id: 'a-b' });
     for (const bad of ['#/chords/', '#/chords/A', '#/chords/a/b', '#/chords/%2e']) expect(parseRoute(bad)).toEqual({ name: 'home' });

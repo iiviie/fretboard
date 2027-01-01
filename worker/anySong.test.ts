@@ -173,6 +173,47 @@ describe('the song', () => {
     site.ANY_SONG = 'off';
     expect((await get(`/api/songs/${id}/play?view=ear`)).status).toBe(200);
   });
+  it('keeps its recording whatever else a stranger’s request brings, and whatever became of an earlier one', async () => {
+    const end = async (state: 'done' | 'failed') => {
+      const job = (await claim()).body.job;
+      await runner('POST', `jobs/${job.id}/finish`, { attempts: job.attempts, state, view: { stages: job.view.stages, text: 'x', ...(state === 'failed' ? { error: 'no' } : {}) } });
+    };
+    // It was asked for twice before it could be made: by somebody in vain, then by who had it made.
+    await ask(undefined, 'early');
+    await end('failed');
+    await ask(undefined, 'maker');
+    await end('done');
+    await online();
+    const taken = { status: 400, body: { error: 'this song is here already, with a recording of its own' } };
+    for (const sid of ['stranger', 'early']) {
+      for (const more of [{ audioUrl: SOUND }, { refresh: ['recording'] }, { tabUrl: FLAT, audioUrl: SOUND }, { tabUrl: FLAT, refresh: ['recording'] }]) expect(await ask({ artist, title, ...more }, sid)).toMatchObject(taken);
+      // A tab alone may come from anybody, and gives no say in the recording afterwards, however it ends.
+      for (const state of ['failed', 'done'] as const) {
+        expect((await ask({ artist, title, tabUrl: FLAT }, sid)).status).toBe(202);
+        await end(state);
+        expect(await ask({ artist, title, audioUrl: SOUND }, sid)).toMatchObject(taken);
+      }
+    }
+    expect((await ask({ artist, title, audioUrl: SOUND }, 'maker')).status).toBe(202);
+  });
+  it('is gone with its recording when it is taken away, and isn’t made again for a visitor', async () => {
+    const multi = `multi/${id}.0123456789abcdef.webm`;
+    await site.MEDIA.put(multi, 'x');
+    await online(ONE, { track: { info: { id, duration: 30 }, audioKey: ONE, multiKey: multi } });
+    expect((await runner('DELETE', `songs/${id}`)).status).toBe(200);
+    expect([...site.MEDIA.objects.keys()]).toEqual([]);
+    expect(site.DB.raw.prepare('SELECT * FROM tracks').all()).toEqual([]);
+    for (const body of [{ artist, title }, { artist, title, audioUrl: SOUND }, { artist, title: `${title} (Official Video)` }]) expect(await ask(body)).toMatchObject({ status: 400, body: { field: 'title', error: expect.stringMatching(/taken away/) } });
+    site.ADMIN_EMAILS = 'keeper@example.com';
+    site.DB.raw.exec(`INSERT INTO users (id, google_sub, email, created_at) VALUES ('u', 'g', 'keeper@example.com', 0)`);
+    expect((await call(site, 'POST', '/api/songs', { sid: 'k', uid: 'u', body: { artist, title } })).status).toBe(202);
+  });
+  it('is taken away as ever when it has a chord sheet: its recording stays, and it may be asked for again', async () => {
+    await online(ONE, { detail: { ...detail, chosen: { ...detail.chosen, chords: { url: 'https://example.com' } } } });
+    await runner('DELETE', `songs/${id}`);
+    expect([...site.MEDIA.objects.keys()]).toEqual([ONE]);
+    expect((await ask()).status).toBe(202);
+  });
   it('is taken away whole by an admin', async () => {
     await online();
     site.ADMIN_EMAILS = 'keeper@example.com';

@@ -453,6 +453,15 @@ describe('a request for a song already in the catalog', () => {
     expect(keepsOld(song(), song({ chords: 'unsynced' }))).toMatch(/keeps its checked sheet/);
     expect(keepsOld(song(), song({ recording: 'fail' }))).toMatch(/keeps its own/);
   });
+  it('made by ear alone, it takes a tab that lines up beside the very recording its chords were heard on, and no other', () => {
+    const alone = { recipe: recipe({ chords: null, tab: null }), report: report({ chords: 'none', tab: 'none' }) };
+    const withTab = (o: object = {}, r: Partial<Recipe> = {}) => song({ chords: 'none', ...o }, { chords: null, ...r });
+    expect(keepsOld(alone, withTab())).toBeNull();
+    expect(keepsOld(alone, withTab({ tab: 'unsynced' }))).toBe('that tab isn’t lined up · the song keeps its chords by ear');
+    expect(keepsOld(alone, withTab({}, { recording: { ...recipe().recording!, sha256: 'f'.repeat(64) } }))).toMatch(/keeps its own/);
+    // Made again by ear, by who had it made: it may.
+    expect(keepsOld(alone, { recipe: recipe({ chords: null, tab: null, recording: { ...recipe().recording!, sha256: 'f'.repeat(64) } }), report: alone.report })).toBeNull();
+  });
   it('never switches a checked part or sheet that lines up for another that also does', () => {
     expect(keepsOld(song(), song({}, { tab: { ...recipe().tab!, partIndex: 0, partName: 'Vocals' } }))).toBe('vocals lines up too · the song keeps lead guitar as its checked tab');
     expect(keepsOld(song(), song({}, { chords: { ...recipe().chords!, url: 'https://tabs.ultimate-guitar.com/tab/x/y-chords-2' } }))).toMatch(/keeps its checked sheet/);

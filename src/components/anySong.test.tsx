@@ -189,10 +189,37 @@ describe('its page', () => {
     await page.settle();
     expect(page.text()).toBe(`(the chords of Paper Lanterns at #/chords/${ID})`);
   });
-  it('goes to the song’s own page when it has a sheet or a tab', async () => {
-    site.songs = [song({ views: [{ label: 'tab', href: '#/score/abc', from: 'flat.io' }] })];
+  it('says nothing of a song that isn’t here while the list with it is still on its way', async () => {
+    site.jobs = [job()];
+    site.job = job({ state: 'done', song: ID });
+    const answers = globalThis.fetch;
+    let lists = 0;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url !== '/api/songs' || !lists++) return answers(url, init);
+      [site.songs, site.jobs] = [[song()], []];
+      await new Promise((ok) => setTimeout(ok, 80));
+      return answers(url, init);
+    });
+    const said = new Set<string>();
     await open('song');
-    expect(location.hash).toBe('#/score/abc');
+    for (let i = 0; i < 20; i++) {
+      said.add(page.text());
+      await page.settle(10);
+    }
+    expect([...said].filter((s) => /isn’t here/.test(s))).toEqual([]);
+    expect(page.text()).toContain('the chords of Paper Lanterns');
+  });
+  it('goes to the song’s own page when it has a sheet, and stays beside a tab', async () => {
+    const tab = { label: 'tab', href: '#/score/abc', from: 'flat.io' };
+    site.songs = [song({ views: [tab] })];
+    await open('song');
+    expect([location.hash, page.text()]).toEqual(['', `(the chords of Paper Lanterns at #/chords/${ID})`]);
+    await page.close();
+    page = await drawnRoot();
+    const sheet = '#/tab?url=https%3A%2F%2Ftabs.ultimate-guitar.com%2Ftab%2Fa%2Fb-chords-1';
+    site.songs = [song({ views: [{ label: 'chords', href: sheet, from: 'ultimate guitar' }, tab] })];
+    await open('song');
+    expect(location.hash).toBe(sheet);
   });
   it('a song that isn’t there, or was taken away: says so, and where to look', async () => {
     await open('song');

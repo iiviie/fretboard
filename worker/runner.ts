@@ -16,6 +16,7 @@ import { ApiError, error, json, jsonText, readJson } from './http';
 import { claim, endJob, jobRow, LEASE_MS, releaseJob, runnerView, SONG_KINDS, type JobRow, type Kind } from './jobs';
 import { TAB_MAX } from './videoTab';
 import { fileKey, finishVideo, giveUpVideo, isReadersVideo, mayRead, readTooLong } from './videos';
+import { removeSong } from './songs';
 
 /** Media keys: content-hashed, so a key's bytes never change (served immutable). */
 export const MEDIA_KEY = /^(audio\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.m4a|multi\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.webm)$/;
@@ -442,7 +443,7 @@ export async function runnerApi(req: Request, env: Env, path: string, by: Runner
     return json({ ok: true, plays: rows.length });
   }
   if (sm && m === 'DELETE') {
-    await env.DB.batch(['DELETE FROM plays WHERE song_id = ?', 'DELETE FROM recipes WHERE song_id = ?', 'DELETE FROM songs WHERE id = ?'].map((q) => env.DB.prepare(q).bind(sm[1])));
+    await removeSong(env, sm[1], now);
     return json({ ok: true });
   }
 

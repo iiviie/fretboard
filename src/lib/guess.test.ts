@@ -21,6 +21,20 @@ describe('a song’s names', () => {
     expect(t('Ray Charles', 'Georgia on My Mind')).toBe('Ray Charles | Georgia on My Mind');
     expect(t('The Buggles', 'Video Killed the Radio Star')).toBe('The Buggles | Video Killed the Radio Star');
   });
+  it('are not taken for noise because of one such word in them', () => {
+    const t = (artist: string, title: string) => Object.values(tidyNames({ artist, title })).join(' | ');
+    expect(t('The Buggles', 'Buggles - Video Killed the Radio Star')).toBe('The Buggles | Video Killed the Radio Star');
+    expect(t('Lana', 'Lana Del Rey - Video Games')).toBe('Lana | Lana Del Rey - Video Games');
+    expect(t('10 Ft. Ganja Plant', 'Rhythm')).toBe('10 Ft. Ganja Plant | Rhythm');
+    expect(t('Oasis', 'Oasis - Wonderwall - 2014 Remaster - Official HD Video')).toBe('Oasis | Wonderwall');
+  });
+  it('are read at once, however many spaces somebody wrote', () => {
+    const wide = ' '.repeat(50_000);
+    const began = performance.now();
+    expect(tidyNames({ artist: `a${wide}b`, title: `c${wide}` })).toEqual({ artist: 'a b', title: 'c' });
+    guessesFrom([row(`a${wide}b`, `c${wide}`), row('('.repeat(50_000), 'c')], 'c');
+    expect(performance.now() - began).toBeLessThan(1000);
+  });
 });
 
 describe('what was typed', () => {
@@ -30,6 +44,13 @@ describe('what was typed', () => {
     expect(first).toEqual({ artist: 'Oasis', title: 'Wonderwall', seconds: 259, words: true });
     expect(others).toEqual([]);
     expect(guessesFrom(rows, 'Wonderwall by Oasis chords')[0]).toEqual(first);
+  });
+  it('is never a name with a broken letter, nor "Artist Song" by "Artist Song"; a name one letter off stands beside the other spelling', () => {
+    expect(guessesFrom([row('Oasis', 'Wonderwal\ufffd'), row('Oasis', 'Wonderwal')], 'wonderwal oasis').map((g) => g.title)).toEqual(['Wonderwal']);
+    expect(guessesFrom([row('radiohead  creep', 'radiohead  creep'), row('radiohead creep', 'radiohead creep'), row('Radiohead', 'Creep')], 'creep').map((g) => `${g.title} by ${g.artist}`)).toEqual(['Creep by Radiohead']);
+    expect(guessesFrom([row('Bad Company', 'Bad Company')], 'bad company')).toHaveLength(1);
+    const many = Array.from({ length: 10 }, () => row('Queen', 'Bohemian Rapsody'));
+    expect(guessesFrom([...many, row('Queen', 'Bohemian Rhapsody'), row('Queen', 'Killer Queen')], 'bohemian rapsody').map((g) => g.title)).toEqual(['Bohemian Rapsody', 'Bohemian Rhapsody']);
   });
   it('says when its words aren’t known, and never offers a song without the words typed', () => {
     expect(guessesFrom([row('A', 'Song', 100, null)], 'song')).toEqual([{ artist: 'A', title: 'Song', seconds: 100, words: false }]);
