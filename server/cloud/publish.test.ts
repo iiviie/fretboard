@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Recipe } from '../pipeline/recipe';
 import type { RunnerClient } from './client';
-import { mediaKey, playKeys, publish, soundOf, stripLocalPaths, viewOf } from './publish';
+import { givenBy, mediaKey, playKeys, publish, soundOf, stripLocalPaths, viewOf } from './publish';
 import { A_FILE, IN_A_ROOM } from '../songs/common';
 import { newJob } from '../songs/jobs';
 
@@ -49,6 +49,17 @@ describe('soundOf', () => {
     expect(soundOf(song(IN_A_ROOM, { name: IN_A_ROOM, sha256 }), ear)).toEqual({ of: sha256, take: true });
     expect(soundOf(song('A - B'), ear)).toBeNull();
     expect(soundOf(song(A_FILE, { name: A_FILE, sha256 }), null)).toBeNull();
+  });
+});
+
+describe('givenBy', () => {
+  it('is the visitor for a file and for a link, unless the link is the artist’s own upload', () => {
+    const by = (recording: object | null) => givenBy({ recipe: recipe({ recording: recording as unknown as Recipe['recording'] }) });
+    expect(by({ provenance: 'requester', requesterFile: { name: A_FILE, sha256: 'x' } })).toBe('visitor');
+    expect(by({ provenance: 'requester' })).toBe('visitor');
+    expect(by({ provenance: 'requester', youtube: { channelProvenance: 'third-party' } })).toBe('visitor');
+    expect(by({ provenance: 'requester', youtube: { channelProvenance: 'artist' } })).toBe('search');
+    for (const provenance of ['artist', 'third-party']) expect(by({ provenance })).toBe('search');
   });
 });
 

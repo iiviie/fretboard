@@ -17,7 +17,7 @@ import { useWait } from './SongState';
 import { useSongs } from './useSongs';
 import { outside, useOwn } from '../lib/ownTabs';
 import { useMe, useRefused } from '../lib/session';
-import { gaveSound, keepSound } from '../lib/ownSound';
+import { gave, gaveSound, keepSound } from '../lib/ownSound';
 import { refusedWords } from '../lib/sites';
 import { siteOf } from '../lib/routes';
 import { onTouch } from '../lib/touch';
@@ -199,6 +199,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
         if (r.job) {
           rememberJob(r.job);
           // (Made by ear, its sound isn't kept online: the page plays this browser's copy.)
+          if (r.job.ear && body.audioUrl) gave(r.job.songId);
           if (r.job.ear && sound) await keepSound(r.job.songId, sound, sound.name, false);
           location.hash = jobHref(r.job);
         } else if (r.song) {

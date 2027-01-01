@@ -8,7 +8,7 @@ import { audio } from '../lib/audio';
 import { keepSound, soundGiven } from '../lib/ownSound';
 import { micProblem, record, type Recording } from '../lib/retuneRecorder';
 import { encodeWav } from '../lib/retuneWav';
-import { judgeTake, MOST_SEC } from '../lib/roomTake';
+import { judgeTake, MOST_SEC, plainRate } from '../lib/roomTake';
 import { useMe } from '../lib/session';
 import { rememberJob, requestSong, uploadAudio, type JobView } from '../lib/songs';
 
@@ -73,9 +73,10 @@ export default function GiveSound({ job, able, busy, asked }: { job: JobView; ab
     setDoing({ what: 'opening' });
     const all = await r.stop();
     if (!live.current) return;
-    const t = judgeTake(all, r.sampleRate);
+    const { samples, rate } = plainRate(all, r.sampleRate);
+    const t = judgeTake(samples, rate);
     if (!t.ok) return setError(t.why), setDoing({ what: 'nothing' });
-    await send(new File([encodeWav(t.samples, r.sampleRate, 's16')], 'played in a room.wav', { type: 'audio/wav' }), true);
+    await send(new File([encodeWav(t.samples, rate, 's16')], 'played in a room.wav', { type: 'audio/wav' }), true);
   };
   const hear = async () => {
     setError(null);
@@ -143,7 +144,8 @@ export default function GiveSound({ job, able, busy, asked }: { job: JobView; ab
           </>
         )}
       </p>
-      <p className="req-note dim-note" aria-live="polite">
+      {/* (Not read out while it listens: that would be heard too.) */}
+      <p className="req-note dim-note" aria-live={hearing ? 'off' : 'polite'}>
         {error ? (
           <span className="req-bad">{error}</span>
         ) : hearing ? (

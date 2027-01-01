@@ -21,7 +21,8 @@ import { primaryVersions, type KnownVersion } from './reference';
 import { THRESHOLDS } from './thresholds';
 import { loose, titleRejection, type RankedHit } from '../sourcePick';
 import type { RecordingNone } from './recipe';
-import { IN_A_ROOM } from '../songs/common';
+import { A_FILE, IN_A_ROOM } from '../songs/common';
+import { anotherSong } from './recording';
 
 /** Who hears a new song: what is stored with its chords. The number goes up when its answers may change. */
 export const NEW_LISTENER = 'scripts-ear 2 (ChordMini, Beat This!), tidied by fixed rules, looked at by nobody';
@@ -82,8 +83,8 @@ const GIVEN = 'that recording ';
 /**
  * Why a recording a visitor gave can't stand for the song, or null when it may. What they give becomes this song's page
  * for everybody, so its own name may not say that it is a cover, a live take or another mix (unless that is what was asked
- * for), nor may its length be far from every length the song is known at. Pure. (Another song of the same length under
- * the right name isn't noticed: docs/song-pipeline.md, "A song by ear alone".)
+ * for), a link's has to name the song, and its length may not be far from every length the song is known at. Pure. (Another song of the
+ * same length under the right name isn't noticed here: its page says that nobody checked, when none of the song's words are in it. server/cloud/publish.ts.)
  */
 export function notAsGiven(given: { title: string; seconds: number }, versions: KnownVersion[], song: { artist: string; title: string }): string | null {
   // (Played in a room: it begins late or ends early, and has no name of its own. Its words tell whether it is the song: server/cloud/publish.ts.)
@@ -92,6 +93,8 @@ export function notAsGiven(given: { title: string; seconds: number }, versions: 
   // ("A x B" is two artists here, and a vinyl rip is the song.)
   const other = said && !/^mashup: "x"|vinyl/.test(said) ? /"(.+)"$/.exec(said)?.[1] : OTHER_TAKE.test(`${song.artist} ${song.title}`) ? null : OTHER_TAKE.exec(given.title)?.[0].toLowerCase();
   if (other) return `${GIVEN}says “${other}” in its name · give the song as released, or ask for it under that name`;
+  // (A file's name isn't kept. A name in another script than the song's can't be read here.)
+  if (given.title !== A_FILE && anotherSong(given, { primary: true }, song.title)) return `${GIVEN}doesn’t name the song · give a link that does, or a file`;
   const off = Math.min(...versions.map((v) => Math.abs(given.seconds / v.durationSec - 1)));
   if (!versions.length || off <= THRESHOLDS.recording.unlistedCutMax) return null;
   // (The length to tell is the one most of its sources give, not whatever edit happens to be nearest.)

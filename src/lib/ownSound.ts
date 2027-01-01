@@ -52,10 +52,15 @@ async function sha256(file: Blob): Promise<string> {
   return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Keeps the sound given for a song. Never fails: at worst it is there until the page closes, or not at all. */
-export async function keepSound(song: string, file: Blob, name: string, take: boolean): Promise<void> {
+/** This browser gave that song its recording: a file, a take or a link. */
+export function gave(song: string): void {
   const mine = load<string[]>('asked', []).filter((x) => x !== song);
   save('asked', [song, ...mine].slice(0, 200));
+}
+
+/** Keeps the sound given for a song. Never fails: at worst it is there until the page closes, or not at all. */
+export async function keepSound(song: string, file: Blob, name: string, take: boolean): Promise<void> {
+  gave(song);
   try {
     const k: Kept = { id: song, file, of: await sha256(file), take, name, at: Date.now() };
     here.set(song, k);
@@ -94,5 +99,5 @@ export async function soundHere(song: string, of: string): Promise<string | null
   return url;
 }
 
-/** Whether this browser gave the sound for that song. */
+/** Whether this browser gave that song its recording. */
 export const gaveSound = (song: string): boolean => load<string[]>('asked', []).includes(song);

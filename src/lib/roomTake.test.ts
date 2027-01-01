@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeTake } from './roomTake';
+import { judgeTake, MOST_SEC, plainRate } from './roomTake';
 
 const RATE = 8000;
 /** Seconds of a tone this loud, one piece after the other. */
@@ -16,6 +16,15 @@ describe('a song played in the room', () => {
     const loud = judgeTake(sound([70, 0.95]), RATE);
     expect(quiet.ok && peak(quiet.samples)).toBeCloseTo(0.9, 2);
     expect(loud.ok && peak(loud.samples)).toBeCloseTo(0.95, 2);
+  });
+  it('fits into one upload at whatever rate the sound card gives', () => {
+    for (const rate of [44_100, 48_000, 88_200, 96_000, 192_000]) {
+      const r = plainRate(new Float32Array(rate), rate);
+      expect(r.samples.length, String(rate)).toBe(r.rate);
+      expect(2 * r.rate * MOST_SEC).toBeLessThanOrEqual(60 * 1024 * 1024);
+      expect(r.rate).toBeGreaterThanOrEqual(44_100);
+    }
+    expect([...plainRate(Float32Array.from([1, 0, 0.5, 0.5]), 96_000).samples]).toEqual([0.5, 0.5]);
   });
   it('is refused in words when it is too short, silent or crackles', () => {
     const why = (x: Float32Array) => { const t = judgeTake(x, RATE); return t.ok ? '' : t.why; };

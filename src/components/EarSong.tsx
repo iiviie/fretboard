@@ -69,21 +69,22 @@ function Making({ job, asked }: { job: JobView; asked: (j: JobView) => void }) {
   return (
     <div className="page request making">
       <h1 className="label">chords and a tab by ear, may be wrong in places</h1>
+      {/* (Only what becomes of the song is read out: a clock that runs while the microphone listens would be in what it hears.) */}
       <section className="req-job" aria-live="polite">
         <p className="req-song">
           <span className="row-title">{job.title}</span> <span className="row-sub">{job.artist}</span>
         </p>
         <JobStages job={job} />
         <p className="req-end">{failed ? <span className="req-bad">couldn’t be finished · {job.error}</span> : `${given && job.state === 'queued' ? 'it has your recording · ' : ''}${waitLine(job)}`}</p>
-        {(give || (busy && uploads)) && <GiveSound job={job} able={give} busy={setBusy} asked={(j) => (setGaveTo(j.id), asked(j))} />}
-        {failed && (
-          <p className="req-note">
-            <a className={give ? 'link' : 'link accent'} href={hrefFor.request({ job: job.id, focus: 'audio' })}>
-              {give ? 'try its names again, or give a link' : 'try again, or give a recording of it'}
-            </a>
-          </p>
-        )}
       </section>
+      {(give || (busy && uploads)) && <GiveSound job={job} able={give} busy={setBusy} asked={(j) => (setGaveTo(j.id), asked(j))} />}
+      {failed && (
+        <p className="req-note">
+          <a className={give ? 'link' : 'link accent'} href={hrefFor.request({ job: job.id, focus: 'audio' })}>
+            {give ? 'try its names again, or give a link' : 'try again, or give a recording of it'}
+          </a>
+        </p>
+      )}
     </div>
   );
 }

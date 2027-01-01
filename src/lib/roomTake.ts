@@ -8,6 +8,19 @@
 export const LEAST_SEC = 60;
 /** The microphone stops by itself: 16-bit at 48 kHz, this is as much as one upload may be (60 MB). */
 export const MOST_SEC = 10 * 60;
+const MOST_RATE = 48_000;
+/** Some sound cards give 96 or 192 thousand samples a second, too many for a song to fit: then every two or four of them are one. */
+export function plainRate(x: Float32Array, rate: number): { samples: Float32Array; rate: number } {
+  const n = Math.ceil(rate / MOST_RATE);
+  if (n <= 1) return { samples: x, rate };
+  const samples = new Float32Array(Math.floor(x.length / n));
+  for (let i = 0; i < samples.length; i++) {
+    let sum = 0;
+    for (let k = 0; k < n; k++) sum += x[i * n + k];
+    samples[i] = sum / n;
+  }
+  return { samples, rate: rate / n };
+}
 /** Louder than this at its loud places, or nothing can be heard in it (−50 dB under the most there is). */
 const QUIET = 10 ** (-50 / 20);
 /** More of it than this at the ceiling crackles. */

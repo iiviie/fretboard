@@ -1,6 +1,6 @@
 import './bareRoot';
 import { describe, expect, it } from 'vitest';
-import { keepSound } from '../lib/ownSound';
+import { gave, keepSound } from '../lib/ownSound';
 import type { CatalogEntry } from '../lib/songs';
 import { listed } from './useSongs';
 
@@ -10,5 +10,10 @@ describe('the lists', () => {
     expect(listed(songs).map((s) => s.id)).toEqual(['a-b']);
     await keepSound('c-d', new Blob(['x']), 'song.mp3', false);
     expect(listed(songs).map((s) => s.id)).toEqual(['a-b', 'c-d']);
+    // (By a link as well.)
+    const linked = [{ id: 'e-f', unproved: true }] as CatalogEntry[];
+    expect(listed(linked)).toEqual([]);
+    gave('e-f');
+    expect(listed(linked)).toEqual(linked);
   });
 });

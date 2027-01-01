@@ -195,6 +195,12 @@ export function soundOf(song: Pick<Song, 'recipe'>, ear: Ear | null): NonNullabl
   return ear && r?.requesterFile ? { of: r.requesterFile.sha256, ...(r.title === IN_A_ROOM ? { take: true as const } : {}) } : null;
 }
 
+/** Whose word it is that a recording is the song: a visitor's, who gave a file, a take or a link that isn't the artist's own upload; or what the search went by. */
+export function givenBy(song: Pick<Song, 'recipe'>): 'visitor' | 'search' {
+  const r = song.recipe.recording;
+  return r?.requesterFile || (r?.provenance === 'requester' && r.youtube?.channelProvenance !== 'artist') ? 'visitor' : 'search';
+}
+
 export interface Computed {
   song: Omit<SongPut, 'track'>;
   track: TrackPut | null;
@@ -274,8 +280,8 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
     track = notKept ? { info: { ...info, notKept }, audioKey: ear!.audio, multiKey: null } : { info, audioKey: m.audio?.key ?? null, multiKey: multi?.key ?? null };
     if (notKept) notes.push('its sound is the visitor’s own: not put online');
   }
-  // Nothing tells that it is the song when none of its words were found in it: then it isn't shown in the lists (src/components/useSongs.ts).
-  const unproved = notKept && !ear!.words ? { unproved: true } : {};
+  // Nothing tells that what a visitor gave is the song when none of its words were found in it: then it isn't shown in the lists (src/components/useSongs.ts).
+  const unproved = ear && !ear.words && givenBy(song) === 'visitor' ? { unproved: true } : {};
   const out: Computed['song'] = { entry: { ...entryOf(song.recipe, song.report), ...unproved }, detail: detailOf(song.recipe, song.report), trackId, plays, ...(ear ? { ear } : {}), recipe: song.report ? song.recipe : null, report: song.report };
   const s = stripLocalPaths(out);
   const t = stripLocalPaths(track);

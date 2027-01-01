@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { heardSong } from '../../src/lib/earMade';
 import { earFrom } from '../../src/lib/ear';
 import type { RankedHit } from '../sourcePick';
-import { IN_A_ROOM } from '../songs/common';
+import { A_FILE, IN_A_ROOM } from '../songs/common';
 import { howSure, notAsGiven, canHear, earLines, NEW_LISTENER, noRecordingWords, notSurely } from './ear';
 import { chooseRecording, type ChooseDeps, type RecProbe } from './recording';
 import type { KnownVersion } from './reference';
@@ -86,16 +86,25 @@ describe('the recording of a song nothing else vouches for', () => {
 describe('a recording the visitor gives', () => {
   const given = (title: string, seconds: number, asked = { artist: 'The Hollow Pines', title: 'Paper Lanterns' }, known = versions) => notAsGiven({ title, seconds }, known, asked);
   it('is taken at about a length the song is known at, or when none is known, whatever the file is called', () => {
-    for (const name of ['Paper Lanterns', 'track 04.mp3', 'The Hollow Pines x Somebody - Paper Lanterns', 'Paper Lanterns (Official Video)', 'vinyl rip']) expect(given(name, 240), name).toBeNull();
-    for (const s of [200, 203, 250]) expect(given('a', s)).toBeNull();
-    expect(given('a', 999, undefined, [])).toBeNull();
+    for (const name of ['Paper Lanterns', A_FILE, 'The Hollow Pines x Somebody - Paper Lanterns', 'Paper Lanterns (Official Video)', 'Paper Lanterns vinyl rip']) expect(given(name, 240), name).toBeNull();
+    for (const s of [200, 203, 250]) expect(given(A_FILE, s)).toBeNull();
+    expect(given(A_FILE, 999, undefined, [])).toBeNull();
     expect(given(IN_A_ROOM, 120)).toBeNull();
   });
   it('is refused, in words, when it is far from all of them, or says itself that it is something else', () => {
-    expect(given('a', 400)).toBe('that recording lasts 6:40, and the song 4:01 · give the song as released');
+    expect(given(A_FILE, 400)).toBe('that recording lasts 6:40, and the song 4:01 · give the song as released');
     for (const name of ['Paper Lanterns (Live at the Barn)', 'Paper Lanterns cover by me', 'Paper Lanterns karaoke', 'Paper Lanterns (Early Version)', 'Paper Lanterns slowed']) expect(given(name, 240), name).toMatch(/^that recording says “/);
     expect(given('Paper Lanterns (Live at the Barn)', 240, { artist: 'The Hollow Pines', title: 'Paper Lanterns (Live)' })).toBeNull();
-    expect(noRecordingWords({ message: given('a', 400)!, candidatesConsidered: [] }, true)).toBe(given('a', 400));
+    expect(noRecordingWords({ message: given(A_FILE, 400)!, candidatesConsidered: [] }, true)).toBe(given(A_FILE, 400));
+  });
+});
+
+describe('a link the visitor gives', () => {
+  const named = (title: string, song = 'Paper Lanterns', known = versions) => notAsGiven({ title, seconds: 240 }, known, { artist: 'The Hollow Pines', title: song });
+  it('has to name the song, as far as its name can be read', () => {
+    for (const name of ['Somebody - A Quite Different Song', 'The Hollow Pines - Full Album', 'track 04']) for (const known of [versions, []]) expect(named(name, undefined, known), name).toMatch(/^that recording doesn’t name the song/);
+    for (const name of ['The Hollow Pines - Paper Lanterns', 'PAPER LANTERNS (Lyric Video)']) expect(named(name), name).toBeNull();
+    expect(named('काग़ज़ की लालटेन')).toBeNull();
   });
 });
 
