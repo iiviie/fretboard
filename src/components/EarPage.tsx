@@ -88,7 +88,7 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
     if (!ear.words) return setWords(null);
     const ctl = new AbortController();
     const late = setTimeout(() => setWords((w) => w ?? null), PATIENCE);
-    songWords({ id: trackId, duration: seconds! }, artist, title, ctl.signal)
+    songWords({ id: trackId, duration: seconds! }, artist, title, ctl.signal, ear.words.id)
       .then((r) => wordsOf(r?.lines ?? null, ear), () => null)
       .then((w) => {
         if (ctl.signal.aborted) return;

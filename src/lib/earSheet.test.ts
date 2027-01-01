@@ -114,6 +114,21 @@ describe('with words', () => {
   });
 });
 
+describe('with words placed line by line', () => {
+  const lines = [{ start: 1, end: 3, text: 'one line' }, { start: 3, end: 5, text: 'not sung here' }, { start: 60, end: 63, text: 'much later on that other cut' }];
+  const w: Ear['words'] = { lines: 3, first: 1, shift: 1, id: 5, at: [[0, 2, 4], [2, 9, 13], [0, 20, 22.5]] };
+  it('each is where it is sung: one that isn’t is left out, one sung again is said again', () => {
+    const got = wordsOf(lines, { words: w, seconds: 50 })!;
+    expect(got.map((l) => [l.start, l.end, l.words.map((x) => x.text).join(' ')])).toEqual([[2, 4, 'one line'], [9, 13, 'much later on that other cut'], [20, 22.5, 'one line']]);
+    const page = earSheet(earOf(heardSong()), got);
+    expect(drawn(page.sections).filter((l) => /line|later/.test(l))).toHaveLength(3);
+    follows(page);
+  });
+  it('none of another version’s', () => {
+    expect(wordsOf([...lines, lines[2]], { words: w, seconds: 50 })).toBeNull();
+  });
+});
+
 describe('the song of them', () => {
   const { song, sync } = earSong(earOf(heardSong()), { id: 'a-b', title: 'Paper Lanterns', artist: 'The Hollow Pines', sheet: '#/tab?url=x' }, null);
   it('says it is by ear, with the capo and the key of its shapes', () => {

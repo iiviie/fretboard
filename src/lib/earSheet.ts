@@ -208,7 +208,8 @@ function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
 export function wordsOf(lines: RawSyncedLine[] | null, ear: Pick<Ear, 'words' | 'seconds'>): LyricLine[] | null {
   const w = ear.words;
   if (!lines || !w || lines.length !== w.lines || Math.abs(lines[0].start - w.first) > 0.05) return null;
-  const out = lrcToLyricLines(sung(lines), { offsetSec: w.shift, scale: 1 }).filter((l) => l.start < ear.seconds);
+  // Placed one by one, each line has its own beginning and end; else all are moved alike.
+  const out = (w.at ? lrcToLyricLines(w.at.map(([n, start, end]) => ({ start, end, text: lines[n].text }))) : lrcToLyricLines(sung(lines), { offsetSec: w.shift, scale: 1 })).filter((l) => l.start < ear.seconds);
   return out.length > 1 ? out : null;
 }
 

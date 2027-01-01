@@ -7,7 +7,9 @@ and one that can't be placed surely is left out too. The words are read, never g
 
 in:  {"vocals": "…/vocals.flac", "heard": "heard.json", "lines": [{"start", "text"}, …]}
 out: {"at": [[line, begins, ends], …] in the order they are sung, "sung": [lines placed], "left": {"line": "why"},
-      "runs": [[first line, last line, shift, lines, heard], …], "score", "voiced": the share of the singing under the lines}
+      "runs": [[first line, last line, shift, lines, heard], …], "score", "voiced": the share of the singing under the lines,
+      "uneven": how far neighbours are off from the times they have to each other, the median}
+With "versions": [lines, …] in place of "lines", a list of these.
 """
 import json
 import re
@@ -312,7 +314,7 @@ def again(voice, lines, passes, at, length):
             if s < 0.75 or not e or any(a - 0.6 * length[i] < e[0] < b - 0.1 for a, b in ends):
                 continue
             by = sum(any(s2 >= 0.6 and abs(t2 - e[0]) <= 1.2 for s2, t2, _ in heard_at(l[2], *p)) for p in passes)
-            if by >= min(2, len(passes)) and voice.share(e[0], e[0] + length[i]) >= 0.6:
+            if by >= min(2, len(passes)) and voice.share(e[0], e[0] + length[i] / 2) >= 0.6:
                 out.append((s, len(l[2]), i, e[0], to))
     got = []
     for _, _, i, t, to in sorted(out, reverse=True):
@@ -329,7 +331,7 @@ def run(ask, voice=None):
     lines = sorted(((i, l["start"], "".join(fold(w) for w in l["text"].split())) for i, l in enumerate(ask["lines"])), key=lambda l: l[1])
     lines = [l for l in lines if l[2]]
     if len(lines) < 2:
-        return {"at": [], "sung": [], "again": [], "left": {}, "runs": [], "score": 0.0, "voiced": 0.0}
+        return {"at": [], "sung": [], "again": [], "left": {}, "runs": [], "score": 0.0, "voiced": 0.0, "uneven": 0.0}
     path, found, length, score = place(voice, passes, lines)
     at, left, runs = settle(voice, lines, path, found, length)
     extra = again(voice, lines, passes, at, length)
@@ -355,9 +357,18 @@ def run(ask, voice=None):
         "left": left,
         "runs": runs,
         "score": round(score / len(lines), 2),
+        "uneven": round(float(np.median(np.abs(np.diff([t - lines[i][1] for i, t, _ in at])))), 2) if len(at) > 2 else 0.0,
         "voiced": round(float((cover & voice.on).sum() / max(1, voice.on.sum())), 2),
     }
 
 
+def main(ask):
+    """One version of the words ("lines"), or several ("versions"): then a list."""
+    if "versions" not in ask:
+        return run(ask)
+    voice = Voice(ask["vocals"])
+    return [run({**ask, "lines": v}, voice) for v in ask["versions"]]
+
+
 if __name__ == "__main__":
-    json.dump(run(json.load(sys.stdin)), sys.stdout)
+    json.dump(main(json.load(sys.stdin)), sys.stdout)

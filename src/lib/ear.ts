@@ -40,7 +40,21 @@ export interface Ear {
    * the first begins), and the seconds they have to be moved by, measured on its voice part
    * (scripts/words_shift.py). Null when none do for certain: the chords then stand in bars.
    */
-  words: { lines: number; first: number; shift: number } | null;
+  words: EarWords | null;
+}
+
+export interface EarWords {
+  lines: number;
+  first: number;
+  shift: number;
+  /** Which of LRCLIB's versions of the song they are, by its number there; without it, the one the app's lyrics route picks. */
+  id?: number;
+  /**
+   * Where each line is sung, when they were placed one by one (scripts/words_place.py): [its number among the version's
+   * lines, when it begins, when it ends], in the order they are sung. A line that isn't sung on this recording isn't
+   * here, one sung again is here again. The shift then says nothing (but for where most of them went).
+   */
+  at?: [line: number, t: number, end: number][];
 }
 
 /** A chord the listener is less sure of than this is a gap on the page, not a guess. */
@@ -68,6 +82,27 @@ function sounds(shape: string, fret: number, chord: string): boolean {
   const [s, c] = [parseChord(shape)!, parseChord(chord)!];
   const same = (a: number, b: number) => mod12(a + fret) === mod12(b);
   return same(s.root, c.root) && same(s.bass ?? s.root, c.bass ?? c.root) && s.intervals.join() === c.intervals.join();
+}
+
+const whole = (v: unknown, what: string, min: number, max: number): number => (Number.isInteger(v) ? num(v, what, min, max) : bad(`${what} is not a whole number`));
+
+/** Which words go with a recording that lasts until `to`, and where: numbers, and nothing else. */
+function wordsIn(w: Obj, to: number): EarWords {
+  const lines = num(w.lines, 'lines of words', 2, 2000);
+  const placed = w.at !== undefined;
+  // (Lines placed one by one may have gone further than one shift for all of them is believed.)
+  const reach = placed ? 7200 : 15;
+  const out: EarWords = { lines, first: num(w.first, 'the first line’s time', 0, 7200), shift: num(w.shift, 'the words’ shift', -reach, reach) };
+  if (w.id !== undefined) out.id = whole(w.id, 'the version of the words', 1, Number.MAX_SAFE_INTEGER);
+  if (!placed) return out;
+  out.at = list(w.at, 'the lines’ places', 4000).map((x) => {
+    const a = list(x, 'a line’s place', 3);
+    const t = num(a[1], 'a line’s time', 0, to);
+    return [whole(a[0], 'a line’s number', 0, lines - 1), t, num(a[2], 'a line’s end', t, to)];
+  });
+  if (out.at.length < 2) bad('hardly a line of words has a place');
+  if (!out.at.every((a, i) => !i || (a[1] > out.at![i - 1][1] && a[1] >= out.at![i - 1][2] - 0.01))) bad('the lines of words don’t go forward');
+  return out;
 }
 
 /** Chords by ear as they are kept: what is known of them and nothing else, or an error in words. */
@@ -104,7 +139,7 @@ export function readEar(v: unknown): Ear {
     };
   });
   const w = o.words === null ? null : obj(o.words, 'which words go with them');
-  const words = w && { lines: num(w.lines, 'lines of words', 2, 2000), first: num(w.first, 'the first line’s time', 0, 7200), shift: num(w.shift, 'the words’ shift', -15, 15) };
+  const words = w && wordsIn(w, to);
   return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words };
 }
 

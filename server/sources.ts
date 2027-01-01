@@ -443,6 +443,8 @@ export interface LrcLineRaw {
 
 export interface LrcResult {
   source: 'lrclib';
+  /** The version's number at LRCLIB. */
+  id?: number;
   matched: string;
   durationSec: number | null;
   lines: LrcLineRaw[];
@@ -483,6 +485,47 @@ const normWords = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+const fetchLrc = async (url: string): Promise<any> => {
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+  if (!res.ok) return null;
+  return res.json();
+};
+const numbered = (x: any) => (Number.isInteger(x?.id) ? { id: x.id as number } : {});
+const versionOf = (x: any, durationSec?: number | null): LrcResult | null => {
+  const lines = x?.syncedLyrics ? parseLrc(String(x.syncedLyrics), durationSec ?? (Number(x.duration) || null)) : [];
+  return lines.length < 2 ? null : { source: 'lrclib', ...numbered(x), matched: `${x.artistName ?? ''} – ${x.trackName ?? ''}`, durationSec: typeof x.duration === 'number' ? x.duration : null, lines };
+};
+
+/** The version a lyrics request names, if it does: a whole number. */
+export const versionAsked = (v: string | null): number | null => (v !== null && /^[1-9]\d{0,11}$/.test(v) ? Number(v) : null);
+
+/** One of LRCLIB's versions of a song, by its number there. */
+export async function lrclibVersion(id: number, durationSec?: number | null): Promise<LrcResult | null> {
+  return cached(`lrclib#${id}|${durationSec ? Math.round(durationSec) : ''}`, async () => versionOf(await fetchLrc(`https://lrclib.net/api/get/${id}`), durationSec));
+}
+
+/**
+ * Every version of a song LRCLIB has with times, whatever its length, one of each that say the same: for placing them on
+ * a recording that is another cut (server/pipeline/lyricsPlace.ts). Only those by the song's own artist, with its title.
+ */
+export async function lrclibVersions(artist: string, song: string, durationSec?: number | null): Promise<LrcResult[]> {
+  const words = (s: string) => new Set(normWords(s).split(' ').filter(Boolean));
+  const [a, t] = [words(artist), words(song)];
+  const found = new Map<string, LrcResult>();
+  for (const q of [new URLSearchParams({ track_name: song, artist_name: artist }), new URLSearchParams({ q: `${artist} ${song}` })]) {
+    const arr = await fetchLrc(`https://lrclib.net/api/search?${q}`).catch(() => null);
+    for (const x of Array.isArray(arr) ? arr : []) {
+      const [xa, xt] = [words(String(x?.artistName ?? '')), words(String(x?.trackName ?? ''))];
+      if (![...a].every((w) => xa.has(w) || xt.has(w)) || ![...t].every((w) => xt.has(w))) continue;
+      const v = versionOf(x, durationSec);
+      const key = v && v.lines.map((l) => `${l.start.toFixed(1)} ${l.text}`).join('\n');
+      const had = key && found.get(key);
+      if (v?.id && key && (!had || v.id < had.id!)) found.set(key, v);
+    }
+  }
+  return [...found.values()].sort((x, y) => x.id! - y.id!);
+}
+
 /**
  * Fetch time-synced lyrics live from LRCLIB (lrclib.net, open-source REST API, zero scraping).
  * Never stored in the repo; duration-checked against the recording when known.
@@ -493,11 +536,6 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
   if (!s0) return null;
   const durKey = durationSec && Number.isFinite(durationSec) ? Math.round(durationSec) : '';
   return cached(`lrclib:${a0.toLowerCase()}|${s0.toLowerCase()}|${durKey}`, async () => {
-    const fetchLrc = async (url: string): Promise<any> => {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
-      if (!res.ok) return null;
-      return res.json();
-    };
     const okDur = (cand: any) => !durationSec || !cand?.duration || Math.abs(Number(cand.duration) - durationSec) <= 14;
     /** How far a version's length is from the recording's (0 when either isn't known). */
     const off = (dur: unknown) => (durationSec && typeof dur === 'number' ? Math.abs(dur - durationSec) : 0);
@@ -517,6 +555,7 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
         if (lines.length >= 2) {
           const found: LrcResult = {
             source: 'lrclib' as const,
+            ...numbered(exact),
             matched: `${exact.artistName ?? cleanA} – ${exact.trackName ?? cleanS}`,
             durationSec: typeof exact.duration === 'number' ? exact.duration : null,
             lines,
@@ -562,6 +601,7 @@ export async function lrclibLyrics(artist: string, song: string, durationSec?: n
         if (lines.length >= 2) {
           return {
             source: 'lrclib' as const,
+            ...numbered(best.cand),
             matched: `${best.cand.artistName ?? ''} – ${best.cand.trackName ?? ''}`.replace(/^\s*–\s*|\s*–\s*$/g, ''),
             durationSec: typeof best.cand.duration === 'number' ? best.cand.duration : null,
             lines,

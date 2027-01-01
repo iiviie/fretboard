@@ -13,7 +13,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { basename, dirname, join } from 'node:path';
 import { EAR_SURE, earFrom, type Ear } from '../../src/lib/ear';
 import { audioFile, CACHE, fileSha256, run, runPython, trackInfo } from '../audio';
-import { wordsGo, type VoiceShift } from '../pipeline/lyricsAlign';
+import { LINES_ENOUGH, measurable, wordsGo, type VoiceShift } from '../pipeline/lyricsAlign';
+import { placeSong } from '../pipeline/lyricsPlace';
 import { SONGS } from '../pipeline/song';
 import { readSong } from '../songs/catalog';
 import { plainError } from '../songs/common';
@@ -55,18 +56,32 @@ function asListed(file: string, bytes: Buffer): boolean {
   return readFileSync(list, 'utf8').split('\n').some((l) => l.startsWith(sha) && basename(l.trim()) === basename(file));
 }
 
+/**
+ * The song's words on its recording. Line by line, by what is heard in its voice part, which also holds where they jump or
+ * some aren't sung; where that can't be done, all moved alike, if the voice comes in at them so.
+ */
 async function wordsHere(id: string, log: Log): Promise<Ear['words']> {
   const [recipe, track] = [readSong(SONGS, id)?.recipe, trackInfo(id)];
   const voice = join(CACHE, 'stems/htdemucs_6s', id, 'vocals.flac');
   if (!recipe || !track || !existsSync(voice)) return log('  words: none (the recipe or the voice part isn’t here to check them with)'), null;
-  const found = await lrclibLyrics(recipe.canonical.artist, recipe.canonical.title, track.duration);
+  const { artist, title } = recipe.canonical;
+  try {
+    const { words, told } = await placeSong({ id, artist, title, seconds: track.duration }, voice);
+    log(`  words, line by line: ${told}`);
+    if (words) return words;
+  } catch (e) {
+    log(`  words, line by line: not placed (${plainError(e)})`);
+  }
+  const found = await lrclibLyrics(artist, title, track.duration);
   if (!found || found.lines.length < 2) return log('  words: none found'), null;
-  const starts = found.lines.filter((l) => /[\p{L}\p{N}]/u.test(l.text)).map((l) => l.start);
+  // (Lines of a longer cut that lie past the end say nothing, and the page leaves them out.)
+  const starts = measurable(found.lines, track.duration);
+  if (starts.length < Math.min(LINES_ENOUGH, found.lines.length)) return log('  words: too few lines before the recording ends'), null;
   const m = JSON.parse(await runPython('audio', ['scripts/words_shift.py'], JSON.stringify({ vocals: voice, starts }), 120_000)) as VoiceShift;
   const shift = wordsGo(m);
   const told = `${found.lines.length} lines, the voice rises ${m.lift} dB at them when moved by ${m.shift} s (elsewhere ${m.next} at most; the halves say ${m.halves.join(' and ')})`;
   log(`  words: ${shift === null ? 'not sure they go with this recording, so bars' : 'go with it'} · ${told}`);
-  return shift === null ? null : { lines: found.lines.length, first: found.lines[0].start, shift };
+  return shift === null ? null : { lines: found.lines.length, first: found.lines[0].start, shift, ...(found.id ? { id: found.id } : {}) };
 }
 
 /** How long a recording is, measured. (What is kept beside it is often a rounded figure.) */

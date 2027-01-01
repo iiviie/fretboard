@@ -36,6 +36,23 @@ describe('chords by ear, as they are kept', () => {
     expect(() => readEar(undefined)).toThrow('the song is missing');
   });
 
+  it('keep where each line of words is sung, as numbers: a version, and the lines in the order they are sung', () => {
+    const words = { lines: 9, first: 4.2, shift: 31, id: 1234567, at: [[0, 4, 6.5], [2, 7, 9], [0, 12, 14]] as [number, number, number][] };
+    const ear = earFrom(heardSong(), AUDIO, 'made up 1', { ...words, heard: 'la la la' } as never);
+    expect(ear.words).toEqual(words);
+    expect(readEar(JSON.parse(JSON.stringify(ear)))).toEqual(ear);
+    const but = (more: object) => () => readEar({ ...ear, words: { ...words, ...more } });
+    expect(but({ at: [[0, 4, 6], ['la', 7, 9]] })).toThrow('a line’s number is not a whole number');
+    expect(but({ at: [[0, 4, 6], [1, 7, 9, 'la la']] })).toThrow('a line’s place is not a list of 3');
+    expect(but({ at: [[0, 4, 6], [9, 7, 9]] })).toThrow('a line’s number');
+    expect(but({ at: [[0, 4, 6], [1, 5, 9]] })).toThrow('don’t go forward');
+    expect(but({ at: [[0, 4, 3], [1, 5, 9]] })).toThrow('a line’s end');
+    expect(but({ at: [[0, 4, 6]] })).toThrow('hardly a line');
+    expect(but({ id: 1.5 })).toThrow('the version');
+    // One shift for all is believed only so far.
+    expect(but({ at: undefined })).toThrow('the words’ shift');
+  });
+
   it('keep no parts where bars can’t be told', () => {
     const ear = earFrom({ ...heardSong(), bar: null }, AUDIO, 'made up 1');
     expect([ear.bar, ear.bars, ear.sections]).toEqual([null, [], []]);

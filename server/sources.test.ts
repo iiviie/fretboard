@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Score } from '../src/lib/flat';
-import { cleanSearchQueries, extractSongImageVideoId, lrclibLyrics, parseLrc, parseSongsterrVideoPoints } from './sources';
+import { cleanSearchQueries, extractSongImageVideoId, lrclibLyrics, lrclibVersion, lrclibVersions, parseLrc, parseSongsterrVideoPoints, versionAsked } from './sources';
 import { videoPointsToNoteSync } from './pipeline/build';
 
 describe('cleanSearchQueries', () => {
@@ -93,6 +93,14 @@ describe('lrclibLyrics', () => {
     const r = await lrclibLyrics('Some Band', 'Some Song', 290);
     expect(r?.durationSec).toBe(287);
     expect(r?.lines[0].start).toBe(34.95);
+  });
+  it('has every version of the song by its own artist, one of each that say the same, and any of them by its number', async () => {
+    const [a, b] = [{ id: 7, ...version(303, '00:41.12') }, { id: 9, ...version(287, '00:34.95') }];
+    answers(b, [b, { ...a, id: 8 }, a, { ...a, id: 3, artistName: 'Someone Else' }, { id: 4, ...version(287, '00:10.00'), trackName: 'Another' }, { id: 5, artistName: 'Some Band', trackName: 'Some Song' }]);
+    expect((await lrclibVersions('Some Band', 'Some Song', 290)).map((v) => [v.id, v.durationSec])).toEqual([[7, 303], [9, 287]]);
+    expect(await lrclibVersion(9, 290)).toMatchObject({ id: 9, source: 'lrclib', lines: [{ start: 34.95 }, { start: 60 }] });
+    expect(vi.mocked(fetch).mock.lastCall![0]).toBe('https://lrclib.net/api/get/9');
+    expect(['12', '0', '-1', '1.5', 'x', '', null].map(versionAsked)).toEqual([12, null, null, null, null, null, null]);
   });
   it('keeps the exact lookup’s when the search has none closer', async () => {
     answers(version(303, '00:41.12'), [version(306, '00:44.00')]);

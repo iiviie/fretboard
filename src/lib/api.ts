@@ -56,9 +56,10 @@ export interface SyncedLyricsResponse {
   lines: { start: number; end: number; text: string }[];
 }
 
-/** Live time-synced lyrics from LRCLIB (matched to artist, title and recording duration). */
-export const fetchLyrics = (artist: string, song: string, duration?: number | null, signal?: AbortSignal) => {
+/** Live time-synced lyrics from LRCLIB (matched to artist, title and recording duration; or the version with this number there). */
+export const fetchLyrics = (artist: string, song: string, duration?: number | null, signal?: AbortSignal, version?: number) => {
   const qs = new URLSearchParams({ artist, song });
+  if (version) qs.set('version', String(version));
   if (duration && Number.isFinite(duration)) qs.set('duration', String(Math.round(duration)));
   return get<SyncedLyricsResponse>(`/api/lyrics?${qs.toString()}`, signal);
 };
