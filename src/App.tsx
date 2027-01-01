@@ -13,6 +13,7 @@ import SongPage from './components/SongPage';
 import VideoNav from './components/VideoNav';
 import VideoPage from './components/VideoPage';
 import VideoTabPage from './components/VideoTabPage';
+import { listed } from './components/useSongs';
 import { LEARNING } from './data/library';
 import { outside, useOwn } from './lib/ownTabs';
 import { pasteTab } from './lib/pasted';
@@ -266,9 +267,9 @@ function Palette({ onClose }: { onClose: () => void }) {
   const [touch] = useState(onTouch);
 
   const { videos, anySong } = useMe();
-  const [songs, setSongs] = useState<CatalogEntry[] | null>(() => lastCatalog()?.songs ?? null);
+  const [songs, setSongs] = useState<CatalogEntry[] | null>(() => (lastCatalog() ? listed(lastCatalog()!.songs) : null));
   useEffect(() => {
-    loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
+    loadCatalog().then((c) => setSongs(listed(c.songs)), () => setSongs(null));
   }, []);
   const own = useOwn();
   const refused = useRefused();

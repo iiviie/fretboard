@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { viewWord } from '../lib/songViews';
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
@@ -15,6 +15,7 @@ import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
 import { ViewA } from './SongHeader';
+import { listed } from './useSongs';
 
 /** The catalog, asked again every few seconds while a request is being worked on. */
 function useCatalog() {
@@ -46,7 +47,8 @@ function useCatalog() {
       end();
     };
   }, [nonce]);
-  return { cat, offline, reload: () => setNonce((n) => n + 1) };
+  const shown = useMemo(() => cat && { ...cat, songs: listed(cat.songs) }, [cat]);
+  return { cat: shown, offline, reload: () => setNonce((n) => n + 1) };
 }
 
 /** How many rows of a scrolling list are below its visible part. */
