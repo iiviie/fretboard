@@ -23,7 +23,7 @@ async function choose(hits: RankedHit[], lengths: Record<string, number>, known 
   const deps: ChooseDeps = {
     fetch: async (h) => ({ file: h.url, sha256: 'a'.repeat(64) }),
     probe: async (f) => sound(lengths[f]),
-    doubt: (h, m) => notSurely(h, m, known),
+    doubt: (h, m, seconds, all) => notSurely(h, m, known, '', { seconds, all }),
   };
   return chooseRecording(hits, known, deps);
 }
@@ -47,11 +47,26 @@ describe('the recording of a song nothing else vouches for', () => {
     for (const t of ['Landslide', 'Landslide (2018 Remaster)', 'Take On Me']) expect(take(t), t).toBeNull();
     expect(take('Landslide (Early Version)', 'Landslide (Early Version)')).toBeNull();
   });
-  it('is nobody’s upload when no length of the song is known, but the artist’s', async () => {
-    const [a, b] = [hit(1, 'third-party'), hit(2, 'artist')];
+  it('is nobody’s upload when nothing says how long the song is, but the artist’s', async () => {
+    const [a, b] = [hit(1, 'third-party'), { ...hit(2, 'artist'), durationSec: null } as RankedHit];
     const c = await choose([a, b], { [a.url]: 240, [b.url]: 240 }, []);
     expect(c.candidates[0].decision).toMatch(/no known length/);
     expect(c.chosen?.hit.rank).toBe(2);
+  });
+  it('is no disc jockey’s, nor from an account of remixes (the song asked for says so itself: then it may be)', () => {
+    const by = (title: string, uploader: string, names = 'The Hollow Pines Paper Lanterns') => notSurely({ provenance: 'third-party', title, uploader }, { primary: true }, versions, names);
+    expect(by('Paper Lanterns (Dreamy Nights) - DJ Somebody', 'somebody')).toMatch(/“dj”/);
+    expect(by('Paper Lanterns', 'The Hollow Pines (Remixes)')).toMatch(/“remixes”/);
+    expect(by('Paper Lanterns', 'Djamila')).toBeNull();
+    expect(by('DJ Pines - Paper Lanterns', 'somebody', 'DJ Pines Paper Lanterns')).toBeNull();
+  });
+  it('is somebody else’s only at a length that more than one source gives, or that the artist’s own upload has', async () => {
+    // (Two releases of two lengths: neither is agreed on. The artist's own can't be fetched, but it says how long the song is.)
+    const split: KnownVersion[] = [237, 262].map((durationSec) => ({ source: 'musicbrainz', kind: 'recording', durationSec, count: 1, labels: [] }));
+    const [own, a, b] = [{ ...hit(1, 'artist'), durationSec: 263 } as RankedHit, hit(2, 'third-party'), hit(3, 'third-party')];
+    expect((await choose([a], { [a.url]: 237 }, split)).candidates[0].decision).toMatch(/don’t agree/);
+    const c = await choose([own, a, b], { [own.url]: NaN, [a.url]: 237, [b.url]: 262.7 }, split);
+    expect(c.chosen?.hit.rank).toBe(3);
   });
 });
 

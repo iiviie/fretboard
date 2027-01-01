@@ -140,6 +140,20 @@ describe('the form', () => {
     await page.click('try again');
     expect(sent).toEqual([{ artist: 'The Hollow Pines', title: 'Paper Lantern', audioUrl: 'https://soundcloud.com/a/b', refresh: ['recording'] }]);
   });
+  it('after a search that found no recording: blames none that was given, and a file can be chosen', async () => {
+    site.me = { ...on, uploads: true };
+    site.job = job({ state: 'failed', error: 'no recording that is surely this song was found · add a link to one or an audio file', stages: { ...job().stages, recording: { state: 'failed', line: '' } }, request: { refresh: [] } });
+    await open('request', { job: '0123456789abcdef' });
+    expect(page.text()).toContain('recording couldn’t be done');
+    expect(page.text()).not.toContain('this one couldn’t be used');
+    expect(page.text()).toContain('choose a file');
+    await page.close();
+    page = await drawnRoot();
+    // One that was given and wouldn't do is said to be so, and the file can still be chosen.
+    site.job = { ...(site.job as object), request: { refresh: [], audioUrl: 'https://soundcloud.com/a/b' } } as never;
+    await open('request', { job: '0123456789abcdef' });
+    expect(page.text()).toMatch(/this one couldn’t be used · see above · or choose a file/);
+  });
 });
 
 describe('its page', () => {

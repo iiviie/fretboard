@@ -16,7 +16,8 @@ import { lrclibLyrics } from '../sources';
 import type { BuildOptions } from './build';
 import { LINES_ENOUGH, measurable, wordsGo, type VoiceShift } from './lyricsAlign';
 import { placeSong } from './lyricsPlace';
-import type { KnownVersion } from './reference';
+import { primaryVersions, type KnownVersion } from './reference';
+import { THRESHOLDS } from './thresholds';
 import type { RankedHit } from '../sourcePick';
 import type { RecordingNone } from './recipe';
 
@@ -36,19 +37,32 @@ export const earFile = (id: string, cache = CACHE) => join(cache, 'ear', `${id}.
 /** Takes of a song beside the one everybody knows, by the same people and often as long: with a sheet its chords may still fit, or not. */
 const OTHER_TAKE = /\b(?:(?:early|alternate|alternative|original|first|rough|demo|stripped|orchestral|piano|string|studio outtake|different) (?:version|take|mix|cut)|demos?|out-?takes?|take \d+|rehearsals?|re-?recorded|unreleased|soundcheck)\b/i;
 
+/** A disc jockey's, or an account that says it puts up other things than songs as released. (A title's own "remix" is out before: server/sourcePick.ts.) */
+const MIXED = /\b(?:dj|deejay|remix(?:es|er|ers)?|mashups?|covers?|karaoke|lo-?fi|slowed|reverb|nightcore|bootlegs?|edits)\b/i;
+
 /**
  * Why this upload isn't surely the song, or null when it is. With a sheet or a tab, its chords tell another performance
  * from the song; here nothing will, so its names and length have to. Pure.
  *
  * (The search has sorted out covers, live takes, remixes and the like by their titles before: server/sourcePick.ts.
  * The artist's own upload is the song when it has one of its lengths, whichever.)
+ *
+ * Somebody else's has to be as long as an upload of the artist's own that the search found too (`found`: also one that
+ * can't be fetched says how long the song is), or else as the length that two at least of the song's sources agree on,
+ * or its official upload has. `names`: the artist and title asked for, which may say any of this themselves.
  */
-export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'>, match: { primary?: boolean } | null, versions: KnownVersion[], title = ''): string | null {
+export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'> & { uploader?: string }, match: { primary?: boolean } | null, versions: KnownVersion[], names = '', found?: { seconds: number; all: RankedHit[] }): string | null {
   const other = OTHER_TAKE.exec(h.title)?.[0];
-  if (other && !OTHER_TAKE.test(title)) return `its title says that it is another take of the song (“${other.toLowerCase()}”)`;
+  if (other && !OTHER_TAKE.test(names)) return `its title says that it is another take of the song (“${other.toLowerCase()}”)`;
   if (h.provenance === 'artist') return null;
+  const mixed = MIXED.test(names) ? null : (MIXED.exec(h.title) ?? MIXED.exec(h.uploader ?? ''));
+  if (mixed) return `somebody else’s upload, and its title or who put it up says “${mixed[0].toLowerCase()}”`;
+  const own = (found?.all ?? []).filter((x) => x.provenance === 'artist' && x.rank !== null && x.durationSec && !OTHER_TAKE.test(x.title));
+  if (found && own.some((x) => Math.abs(found.seconds / x.durationSec! - 1) <= THRESHOLDS.recording.versionTolerance)) return null;
   if (!versions.length || !match) return 'somebody else’s upload, and no known length of the song to check it by';
-  return match.primary ? null : 'somebody else’s upload, as long as another edit of the song than the one its sources agree on';
+  if (!match.primary) return 'somebody else’s upload, as long as another edit of the song than the one its sources agree on';
+  const agreed = primaryVersions(versions);
+  return agreed.reduce((n, v) => n + v.count, 0) >= 2 || agreed.some((v) => v.source === 'youtube' && /official/.test(v.kind)) ? null : 'somebody else’s upload, and the song’s sources don’t agree on how long it is';
 }
 
 /** Why no recording was taken, for the visitor who asked, and what they can do. Pure. */

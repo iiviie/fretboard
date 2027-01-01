@@ -249,7 +249,9 @@ A song asked for by its names alone has no sheet and no tab to line up (docs/dep
 (`requestSong(…, { ear: true })`, `server/pipeline/ear.ts`). Ultimate Guitar and Songsterr aren't asked, also where they may be. Off unless `NEW_SONGS_BY_EAR` is `on`.
 
 **The recording** has to be surely the song, because nothing else will tell. The search and its filters are the ordinary ones ("Choosing the recording"); on top of them, somebody else's upload is taken only at the
-length the song's sources agree on, never at another edit's, and never when no length is known. The artist's own may have any of its known lengths. Nobody's is taken whose title says it is another take (an early version, a demo). A cover of the very same length, by a name that hides it, would
+length the song's sources agree on (two of them at least, or its official upload), or at the length of an upload of the artist's own that the search found, also where that one can't be fetched; never at another edit's, and never when no
+length is known. The artist's own may have any of its known lengths. Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or comes from an account of remixes or covers
+(Tum Hi Ho by its names alone got a DJ's remix, as long as one of two releases, before these last two rules). A cover of the very same length, by a name that hides it, would
 pass. Without a recording the job ends, and says in a line why and what to add. A visitor's own link or file is used as asked.
 
 **How likely the search finds one: not very.** Of 20 well-known songs asked for by name on 2027-01-01, from a home connection, 9 got a recording, all from SoundCloud: two from the artist, three from a label, four from

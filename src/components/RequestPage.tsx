@@ -242,11 +242,22 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
   const field = (f: Field) => {
     const isAudio = f === 'audioUrl';
-    // A finished request's failure about this field is said here too (until something is tried again).
-    const jobErr = failed && !problems.length && fieldOfError(job?.error) === f ? shortError(job!.error!) : null;
-    const err = problems.find((p) => p.field === f || (isAudio && p.field === 'audioUpload'))?.error ?? (isAudio && upload?.error ? upload.error : null) ?? jobErr;
     // A finished request's fields that wouldn't help: quiet, and out of the tab order.
     const off = !lit(f);
+    // A finished request's failure about this field is said here too (until something is tried again).
+    // (None when it was the search that found no recording: nothing given here was wrong.)
+    const given = !job?.ear || !isAudio || !!(job.request?.audioUrl || job.request?.audioUpload);
+    const jobErr = failed && given && !problems.length && fieldOfError(job?.error) === f ? shortError(job!.error!) : null;
+    const chooser = isAudio && uploads && !upload && !off ? (
+      <span id="req-audio-help" className="req-help">
+        or{' '}
+        <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>
+          choose a file
+        </button>
+        <span className="by-key">, or drop one here</span> · 20 s – 20 min, up to 60 MB
+      </span>
+    ) : null;
+    const err = problems.find((p) => p.field === f || (isAudio && p.field === 'audioUpload'))?.error ?? (isAudio && upload?.error ? upload.error : null) ?? jobErr;
     const errId = `req-err-${f}`;
     return (
       <label key={f} className={`req-row ${off ? 'quiet' : ''} ${err ? 'bad' : ''} ${isAudio && dragging ? 'drop' : ''}`}>
@@ -275,15 +286,10 @@ export default function RequestPage({ params }: { params: Record<string, string>
           />
         )}
         <span className="req-err" id={errId} role={err ? 'alert' : undefined}>
-          {err ?? (isAudio && uploads && !upload && !off ? (
-            <span id="req-audio-help" className="req-help">
-              or{' '}
-              <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>
-                choose a file
-              </button>
-              <span className="by-key">, or drop one here</span> · 20 s – 20 min, up to 60 MB
-            </span>
-          ) : f === 'tabUrl' && needsLink ? (
+          {err}
+          {/* (What failed by ear is mended with a file as often as not: the way to give one stays beside the words.) */}
+          {err && job?.ear && chooser && <> · {chooser}</>}
+          {err ? null : chooser ?? (f === 'tabUrl' && needsLink ? (
             <span className="req-help req-why">Ultimate Guitar and Songsterr don’t let Fretboard read their tabs, so a new song needs a flat.io one</span>
           ) : f === 'tabUrl' && byEar && (!job || job.ear) ? (
             <span className="req-help req-why">without one, the chords are worked out by ear from the recording</span>

@@ -96,7 +96,7 @@ export interface ChooseDeps {
   /** Another version of the sheet that sounds in the key this shift gives, if any (it then vouches for the key). */
   sheetVouch?(shift: number): Promise<string | null>;
   /** Why a file that passed isn't surely the song, if it isn't: for a song that no sheet or tab can vouch for (./ear.ts). */
-  doubt?(h: RankedHit, match: { primary?: boolean } | null): string | null;
+  doubt?(h: RankedHit, match: { primary?: boolean } | null, seconds: number, all: RankedHit[]): string | null;
   log?(s: string): void;
 }
 
@@ -200,7 +200,7 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
       c.decision = `probe failed: ${j.why}`;
       continue;
     }
-    const doubt = deps.doubt?.(h, pr.matchedVersion ?? null);
+    const doubt = deps.doubt?.(h, pr.matchedVersion ?? null, pr.durationSec, ranked);
     if (doubt) {
       c.decision = `not taken: ${doubt}`;
       continue;
