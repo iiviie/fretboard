@@ -3776,7 +3776,8 @@ button.step-val {
 
 /* A song's names as somebody typed them: one endless word is broken, and the page stays as wide as the phone. */
 .making,
-.meant {
+.meant,
+.results {
   overflow-wrap: anywhere;
 }
 

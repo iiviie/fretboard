@@ -89,7 +89,8 @@ export function notAsGiven(given: { title: string; seconds: number }, versions: 
   if (other) return `${GIVEN}says “${other}” in its name · give the song as released, or ask for it under that name`;
   const off = Math.min(...versions.map((v) => Math.abs(given.seconds / v.durationSec - 1)));
   if (!versions.length || off <= THRESHOLDS.recording.unlistedCutMax) return null;
-  const near = versions.reduce((a, b) => (Math.abs(given.seconds - b.durationSec) < Math.abs(given.seconds - a.durationSec) ? b : a));
+  // (The length to tell is the one most of its sources give, not whatever edit happens to be nearest.)
+  const near = primaryVersions(versions).reduce((a, b) => (Math.abs(given.seconds - b.durationSec) < Math.abs(given.seconds - a.durationSec) ? b : a));
   return `${GIVEN}lasts ${clock(given.seconds)}, and the song ${clock(near.durationSec)} · give the song as released`;
 }
 
