@@ -17,15 +17,27 @@ interface Told {
   unsure?: true;
 }
 
+/** What both pages say of a song made from a recording somebody gave, when none of its words were found in it. */
+export const UNPROVED = {
+  said: 'nobody checked that it is this song',
+  why: 'It was made from a recording a visitor gave, and the song’s words weren’t found in it. So it is called what they called it.',
+};
+
+/** A chord as it is played behind a capo at that fret: its easy shape where one was chosen, else the chord that many frets lower. */
+export function behindCapo(ear: Pick<Ear, 'key' | 'capo'>, fret: number): (chord: string) => string {
+  if (!fret) return (c) => c;
+  const key = parseKey(ear.key);
+  const flats = prefersFlats(key && transposeKey(key, -fret));
+  const shapes = fret === ear.capo?.fret ? ear.capo.shapes : {};
+  return (c) => shapes[c] ?? normalizeSymbol(transposeChord(c, -fret, flats));
+}
+
 /**
  * What is told, moment by moment, from the first chord on: each chord as it is played with the capo, and REST
  * where none sounds or the listener was less than half sure.
  */
 export function told(ear: Ear): Told[] {
-  const fret = ear.capo?.fret ?? 0;
-  const key = parseKey(ear.key);
-  const flats = prefersFlats(key && transposeKey(key, -fret));
-  const written = (c: string) => (!fret ? c : (ear.capo!.shapes[c] ?? normalizeSymbol(transposeChord(c, -fret, flats))));
+  const written = behindCapo(ear, ear.capo?.fret ?? 0);
   const out: Told[] = [];
   const say = (t: number, name: string, sure = 1) => {
     const last = out[out.length - 1];

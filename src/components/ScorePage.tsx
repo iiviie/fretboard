@@ -5,7 +5,7 @@ import { scoreFromFlat, soundingMidi, type Score, type ScoreEvent } from '../lib
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey, type Key } from '../lib/music';
-import { tuningTo } from '../lib/earSheet';
+import { tuningTo, UNPROVED } from '../lib/earSheet';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor, parseRoute, samePage } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
@@ -330,7 +330,8 @@ export function ScoreView({
   // While this part lines up (half a minute the first time), the tape stays a tape: on the bar
   // times of a part of the same song already lined up (parts share their bars), else on the
   // notation's own tempo, without the recording's chords and words until the real times come.
-  const timing = sync ?? borrowed?.sync ?? null;
+  // (A song by ear whose sound isn't kept has its beats all the same: its chords and words stand where they come.)
+  const timing = sync ?? borrowed?.sync ?? (ear && !track ? (ear.play.sync as NoteSync | undefined) ?? null : null);
 
   // Beat ⇄ second map through every placed note and bar line.
   const clock = useMemo(() => {
@@ -1204,14 +1205,17 @@ export function ScoreView({
     </Hint>
   );
   const retune = !!ear?.heard?.cents && tuningTo(ear.heard.cents);
+  const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
     ear && aside('ear', compact ? ear.said.brief : ear.said.said, ear.said.why),
+    // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
+    !!ear && capoFact,
+    ear?.heard?.unproved && aside('whose', UNPROVED.said, UNPROVED.why),
     retune && aside('tune-to', retune.said, retune.why),
     synthNote,
     partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
-    // The frets are counted from it: without it they sound in another key.
-    !!score.capo && `capo ${score.capo}`,
+    !ear && capoFact,
     useRec && timing ? `${Math.round(sheet?.sync.tempo ?? 60 / timing.secondsPerBeat)} bpm` : `${bpm} bpm`,
     useRec && shownState.meta,
     lyricSyncFact,

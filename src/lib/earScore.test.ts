@@ -44,8 +44,8 @@ describe('the tab of a song made by ear alone', () => {
     expect(s.score.measures[1].events.map((e) => [e.t, !!e.faint, ...e.notes.map((n) => `${n.string}:${n.fret}`)])).toEqual([[4, false, '2:2', '3:1'], [5, false, '3:0']]);
     expect(s.sync.times.filter((t) => t >= 3 && t < 5)).toEqual([3.01, 3.52]);
     expect(s.score.measures[0].events.every((e) => e.faint)).toBe(true);
-    expect([tabSaid(s, 'guitar').said, tabSaid(make(), 'guitar').said]).toEqual([expect.stringContaining('fainter bars arranged'), expect.stringContaining('not what the guitarist plays')]);
-    expect([tabSaid(make(), 'guitar').said, tabSaid(make(), 'guitar', true).said].map((t) => /many chords may be wrong/.test(t))).toEqual([false, true]);
+    expect([tabSaid(s, tab()).said, tabSaid(make(), tab()).said]).toEqual([expect.stringContaining('fainter bars arranged'), expect.stringContaining('not what the guitarist plays')]);
+    expect([tabSaid(make(), tab()).said, tabSaid(make(), tab(), true).said].map((t) => /many chords may be wrong/.test(t))).toEqual([false, true]);
   });
   it('rests where no chord is told, and follows a bar with a beat more', () => {
     const gap = make(earFrom(heardOf('A | N | E? | D'), ear.audio, 'x'));
@@ -60,6 +60,20 @@ describe('the tab of a song made by ear alone', () => {
     expect(earBars(e)).toMatchObject({ known: false, per: 4, bars: [1, 3, 5, 7, 9] });
     expect(make(e).made.slice(0, 4)).toEqual(Array(4).fill('arranged'));
     expect(earScore({ ...e, beats: [] }, tab(), of)).toBeNull();
+  });
+  it('says whose the rhythm is, and that an even strum is nobody’s', () => {
+    const why = (hits: number[], grid: 2 | 3 | 4 = 2, from: EarTab['from'] = 'guitar') => tabSaid(make(), tab({ from, rhythm: [{ kind: null, grid, hits, way: 'strum' }] })).why;
+    for (const [hits, grid] of [[[0, 2, 4, 6], 2], [[0, 1, 2, 3, 4, 5, 6, 7], 2], [[0, 2, 4, 6, 8, 10, 12, 14], 4]] as [number[], 2 | 4][]) expect(why(hits, grid), String(hits)).toMatch(/even one, not the rhythm/);
+    for (const hits of [[0, 6, 12], [1, 3, 5, 7]]) expect(why(hits, hits[1] === 6 ? 4 : 2)).toMatch(/the guitar is mostly struck in/);
+    expect(why([0, 6, 12], 4, 'band')).toMatch(/band’s/);
+    expect(tabSaid(make(), tab({ rhythm: [] })).why).toMatch(/even one/);
+  });
+  it('plays a chord heard for a moment behind the capo too, where it has no easy shape of its own', () => {
+    // C#7 among chords with a capo on 2 is a B7 there: struck as C#7 it would sound as D#7.
+    const e: Ear = { ...ear, chords: ear.chords.map((c, i) => (i === 1 ? { ...c, chord: 'C#7' } : c)) };
+    expect(e.capo!.shapes).not.toHaveProperty('C#7');
+    const s = make(e);
+    expect(new Set(s.score.measures[1].events[0].notes.map((n) => soundingMidi(s.score, n) % 12))).toEqual(new Set([1, 5, 8, 11]));
   });
   it('has a rhythm also where none was heard, and the same one every time', () => {
     const plain = make(ear, tab({ rhythm: [] }));

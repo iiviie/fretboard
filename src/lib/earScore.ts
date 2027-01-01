@@ -5,6 +5,7 @@
  * Pure and fixed: the same in, the same out.
  */
 import { EAR_SURE, type Ear, type EarTab } from './ear';
+import { behindCapo } from './earSheet';
 import type { Score, ScoreEvent, ScoreNote } from './flat';
 import type { NoteSync } from './track';
 import { voicingsFor, type Shape } from './voicings';
@@ -68,7 +69,8 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
   const told = earBars(ear);
   if (!told) return null;
   const { beats } = ear;
-  const shapes = tab.capo && tab.capo === ear.capo?.fret ? ear.capo.shapes : {};
+  // (A chord heard for a moment only has no shape of its own in ear.capo: it is worked out, or it would sound higher by the capo's frets.)
+  const written = behindCapo(ear, tab.capo);
   const chordAt = (t: number) => ear.chords.find((c) => c.t <= t + NEAR && t + NEAR < c.end && c.chord !== 'N' && c.sure >= EAR_SURE);
 
   /** What was heard in a bar, each strike on the nearest sixteenth of it, and at its own moment. */
@@ -94,7 +96,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
       const c = chordAt(time);
       // (A new chord is struck on the beat it comes on, whatever the pattern says.)
       const turns = !!c && c.chord !== before && k % r.grid === 0;
-      const shape = c && (r.hits.includes(k) || turns) ? voicingsFor(shapes[c.chord] ?? c.chord)[0] : undefined;
+      const shape = c && (r.hits.includes(k) || turns) ? voicingsFor(written(c.chord))[0] : undefined;
       if (!shape) continue;
       before = c!.chord;
       const on = shape.frets.flatMap((fret, string) => (fret < 0 ? [] : [note(string, fret)]));
@@ -154,8 +156,10 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
 }
 
 /** What the page says of how the tab came about: short (a phone's line), whole, and why. */
-export function tabSaid({ made }: Pick<EarScore, 'made'>, from: EarTab['from'], unsure = false): { brief: string; said: string; why: string } {
-  const rhythm = from === 'band' ? 'The rhythm is the band’s: there is hardly a guitar on the recording.' : 'The rhythm is the one heard in that part of the song.';
+export function tabSaid({ made }: Pick<EarScore, 'made'>, { from, rhythm: heard }: Pick<EarTab, 'from' | 'rhythm'>, unsure = false): { brief: string; said: string; why: string } {
+  // (Every beat, or every half of one: what is written where no rhythm was plain to hear. scripts/ear/tab.py, pattern.)
+  const even = heard.every(({ grid, hits, way }) => way === 'strum' && hits.every((h, i) => h === i * hits[1]) && [1, 2].includes(grid / hits[1]));
+  const rhythm = even ? 'The strum is an even one, not the rhythm of the recording.' : from === 'band' ? 'The rhythm is the band’s: there is hardly a guitar on the recording.' : 'The rhythm is the one the guitar is mostly struck in.';
   if (!made.includes('heard'))
     return {
       brief: unsure ? 'arranged, chords unsure' : 'arranged from the chords',
