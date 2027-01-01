@@ -119,7 +119,7 @@ its public scores that it puts out for programs (`flat.io/sitemaps/scores.xml`, 
 with notes in half of the bars; nobody has compared those tabs with the records.
 
 **Twelve were then fetched for real**, of all four kinds, Zeher among them (the artist's own upload, 187 s, as released): all twelve came at the first try and were as long as said, ten from YouTube, which
-refused none of them that evening from this connection, and two from SoundCloud. One is another recording than the famous one: Группа крови, from an earlier album, 0.41 semitone off.
+refused none of them that evening from this connection, and two from SoundCloud. One is another recording than the famous one: Группа крови, as long as the version on the album Последний герой, 0.41 semitone off concert pitch.
 
 ## Why the others have none
 
