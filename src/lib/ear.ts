@@ -20,8 +20,10 @@ export interface Ear {
   by: 'ear';
   /** Which listener heard it, and its version. */
   listener: string;
-  /** The recording it was heard on, by its key online: it goes with no other one. */
+  /** The recording it was heard on, by its key online: it goes with no other one. Empty for chords `written` down. */
   audio: string;
+  /** Nobody heard them by program: people wrote them down (src/lib/oldHits.ts), as the metre says, which is another than `bar.beats` to four where that is counted in threes. */
+  written?: { metre: string };
   seconds: number;
   key: string | null;
   /** The fret that leaves the most open shapes, and the shape for each chord there. */
@@ -34,7 +36,7 @@ export interface Ear {
   bars: number[];
   chords: EarChord[];
   /** The parts of the song, those of one kind alike: `size` bars, played `times` times from `t` on. */
-  sections: { kind: string; t: number; end: number; size: number; times: number }[];
+  sections: { kind: string; t: number; end: number; size: number; times: number; /** What they who wrote it down call it, and when its lines begin. */ name?: string; lines?: number[] }[];
   /**
    * Which words with times go with this recording (LRCLIB's: not kept here, only how many lines they have and when
    * the first begins), and the seconds they have to be moved by, measured on its voice part
@@ -166,12 +168,12 @@ function tabIn(o: Obj, to: number): EarTab {
   return { v: 1, by, capo: whole(o.capo, 'the tab’s capo', 0, 11), from, heard, rhythm };
 }
 
-/** Chords by ear as they are kept: what is known of them and nothing else, or an error in words. */
-export function readEar(v: unknown): Ear {
+/** Chords by ear as they are kept: what is known of them and nothing else, or an error in words. `written`: they are people's, and go with no recording online. */
+export function readEar(v: unknown, written?: Ear['written']): Ear {
   const o = obj(v, 'the song');
   if (o.v !== 1 || o.by !== 'ear') bad('they don’t say so');
   const listener = typeof o.listener === 'string' && LISTENER.test(o.listener) ? o.listener : bad('the listener isn’t named');
-  const audio = typeof o.audio === 'string' && AUDIO.test(o.audio) ? o.audio : bad('the recording isn’t named');
+  const audio = written ? '' : typeof o.audio === 'string' && AUDIO.test(o.audio) ? o.audio : bad('the recording isn’t named');
   const seconds = num(o.seconds, 'seconds', 1, 7200);
   const to = seconds + 1;
   const key = o.key === null ? null : typeof o.key === 'string' && parseKey(o.key) ? o.key : bad('the key');
@@ -197,6 +199,8 @@ export function readEar(v: unknown): Ear {
       end: num(s.end, 'a section’s end', t, to),
       size: num(s.size, 'a section’s bars', 1, 2000),
       times: num(s.times, 'a section’s rounds', 1, 2000),
+      ...(written && typeof s.name === 'string' && /^[a-z-]{1,20}$/.test(s.name) ? { name: s.name } : {}),
+      ...(written && s.lines !== undefined ? { lines: rising(s.lines, 'a section’s lines', to) } : {}),
     };
   });
   const w = o.words === null ? null : obj(o.words, 'which words go with them');
@@ -207,7 +211,7 @@ export function readEar(v: unknown): Ear {
   if (o.unnamed !== undefined) more.unnamed = o.unnamed === true || bad('whether its parts have names');
   if (o.unsure !== undefined) more.unsure = o.unsure === true || bad('how sure it is');
   if (o.tab !== undefined) more.tab = tabIn(obj(o.tab, 'the tab'), to);
-  return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words, ...more };
+  return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words, ...more, ...(written ? { written } : {}) };
 }
 
 /** What the listener wrote (lab/ear-chords' JSON for one song), as it is kept: `audio`, the recording it heard, `listener`, who it is, and the words that go with it. */
