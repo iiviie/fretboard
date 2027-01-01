@@ -92,15 +92,19 @@ class Ear(unittest.TestCase):
         chroma = np.full((int(16 * BEAT * D.FPS) + 1, 12), 0.01)
         chroma[:, [9, 4]] = 1.0
         r = {'key': 0, 'S': np.eye(16), 'E': E, 'grid': np.arange(17) * BEAT, 'long': np.ones(16)}
-        p, bare = mend.doubtful({'chroma_h': chroma}, r, path, mend.SET)
+        p, bare, either = mend.doubtful({'chroma_h': chroma}, r, path, mend.SET)
         self.assertEqual((p[4:8].tolist(), bare.any()), ([D.MIN + 9] * 4, False))
         # With no plain one anywhere, its third isn't claimed.
         alone = np.where(path == D.MIN + 9, C, path)
-        p, bare = mend.doubtful({'chroma_h': chroma}, r, alone, mend.SET)
+        p, bare, either = mend.doubtful({'chroma_h': chroma}, r, alone, mend.SET)
         self.assertEqual((p.tolist(), bare.nonzero()[0].tolist()), (alone.tolist(), [4, 5, 6, 7]))
+        # How sure it is there is how sure its root is, whichever the third.
+        w = mend.by_root([{'from': 4, 'to': 8, 'class': 9, 'raw': 0.6}, {'from': 8, 'to': 12, 'class': C, 'raw': 0.4}], E, either)
+        self.assertGreater(w[0]['raw'], 0.95)
+        self.assertEqual(w[1]['raw'], 0.4)
         # One whose third sounds is what it is, in the key or not.
         chroma[:, 1] = 0.8
-        p, bare = mend.doubtful({'chroma_h': chroma}, r, path, mend.SET)
+        p, bare, either = mend.doubtful({'chroma_h': chroma}, r, path, mend.SET)
         self.assertEqual((p.tolist(), bare.any()), (path.tolist(), False))
 
     def test_a_count_nobody_beats_is_taken_slow_and_without_bars(self):

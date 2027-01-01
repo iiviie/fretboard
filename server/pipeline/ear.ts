@@ -146,8 +146,8 @@ const LISTEN_MS = 2 * 3600_000;
 
 /**
  * A song its listener is less sure of than this, all through, gets no page. Chord by chord its sureness says little, but of a
- * whole song it does: of 268 songs and takes with known chords the 52 below it have twice the wrong chords of the others
- * (docs/song-pipeline.md, "A song by ear alone"). The 17 records heard so far are all at 0.81 or more.
+ * whole song it does: of 268 songs and takes with known chords the 46 below it have twice the wrong chords of the others
+ * (docs/song-pipeline.md, "A song by ear alone"). Of 25 records heard so far 24 are at 0.81 or more.
  */
 const SURELY = 0.75;
 /** How sure the listener is of a song: of each chord, for as long as it sounds. Pure. */

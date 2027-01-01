@@ -103,12 +103,12 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         r['path'] = mend.agree(r['path'], r['E'], rounds, M)
         heard = mend.thirds(d, r['path'], r['grid'], M)
         bare = mend.bare_roots(heard, M) if 'chroma_h' in d else set()  # (a voice beside it would hide what the guitars leave out)
-        open_ = np.zeros(len(r['path']), bool)
+        open_ = either = np.zeros(len(r['path']), bool)
         if not bare:
             r['path'] = mend.keys_third(r['path'], heard, r['key'], M)
-            r['path'], open_ = mend.doubtful(d, r, r['path'], M)
+            r['path'], open_, either = mend.doubtful(d, r, r['path'], M)
         r['edges'] = D.refine(r['joined'], r['grid'], r['path'], P['push'])
-        w = mend.same_names(D.words(d, r, P), r['E'], rounds, M)
+        w = mend.same_names(mend.by_root(D.words(d, r, P), r['E'], either), r['E'], rounds, M)
         for o in w:
             if o['class'] < 24 and (o['class'] % 12 in bare or open_[o['from']:o['to']].mean() > 0.5):
                 o['chord'] = (o['chord'][0], '5', o['chord'][0])

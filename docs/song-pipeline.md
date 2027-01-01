@@ -283,7 +283,7 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 - the rounds of a part have the same chord in the same place, unless one is plainly heard otherwise; and the same name for it ("F#" and "F#7" are one of the two);
 - where most of the song's chords, on three roots or more, have hardly a third in them, they are power chords; a single third that is hardly heard is the key's;
 - **a third in doubt**, chord by chord: where a chord goes against the key, was heard hardly better than the other one on its root, and has a soft third, it is the one the song has on that root elsewhere, if that one is plain;
-  otherwise the third is left out ("G5"). An amplifier's overtones, and a string's own, make a soft major third where nobody plays one;
+  otherwise the third is left out ("G5"). How sure it is there is how sure its root is. An amplifier's overtones, and a string's own, make a soft major third where nobody plays one;
 - the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one and at most half of the barre chords are left (power chords are as easy on any fret);
 - **no bars** where hardly anything drums and the count is over 110 (it is as likely the half beats: the slower count is given), or where over a tenth of the bars are of another length. The chords then stand over the words, without beat dots;
 - where a guitar is heard in less than a quarter of the song, the page says that there is almost none.
@@ -291,7 +291,7 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 The parts of a song ("part 1") aren't named on these pages: on two of five songs looked at closely the same part had two names, or two parts one.
 
 **Not sure enough, no page.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does: a song it is less than 0.75 sure of, on average, is refused with a line that says so. Of the 268 songs and takes
-with known chords below, 52 are; they have 27% of their time in chords that would sound wrong, and the other 216 have 14%. Of the 25 records heard so far one is under it: Do I Wanna Know?, a riff of single notes (0.71).
+with known chords below, 46 are; they have 27% of their time in chords that would sound wrong, and the other 222 have 14%. Of the 25 records heard so far one is under it: Do I Wanna Know?, a riff of single notes (0.72).
 
 **Against the chord sheets** of songs that no rule was made from (their sheets lined up by this pipeline, and never shown to the listener; a sheet can be wrong too):
 
