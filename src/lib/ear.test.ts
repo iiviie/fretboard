@@ -43,7 +43,9 @@ describe('chords by ear, as they are kept', () => {
     expect(readEar(JSON.parse(JSON.stringify(ear)))).toEqual(ear);
     const but = (more: object) => () => readEar({ ...ear, words: { ...words, ...more } });
     expect(but({ at: [[0, 4, 6], ['la', 7, 9]] })).toThrow('a line’s number is not a whole number');
-    expect(but({ at: [[0, 4, 6], [1, 7, 9, 'la la']] })).toThrow('a line’s place is not a list of 3');
+    expect(but({ at: [[0, 4, 6], [1, 7, 9, 'la la']] })).toThrow('a line’s words is not a list of 200');
+    expect(but({ at: [[0, 4, 6, [4, 5.5]], [1, 7, 9]] })().words!.at).toEqual([[0, 4, 6, [4, 5.5]], [1, 7, 9]]);
+    for (const times of [[5, 4.5], [4, 6.5], [], ['la']]) expect(but({ at: [[0, 4, 6, times], [1, 7, 9]] })).toThrow(/a word’s time|a line’s words/);
     expect(but({ at: [[0, 4, 6], [9, 7, 9]] })).toThrow('a line’s number');
     expect(but({ at: [[0, 4, 6], [1, 5, 9]] })).toThrow('don’t go forward');
     expect(but({ at: [[0, 4, 3], [1, 5, 9]] })).toThrow('a line’s end');
@@ -51,6 +53,15 @@ describe('chords by ear, as they are kept', () => {
     expect(but({ id: 1.5 })).toThrow('the version');
     // One shift for all is believed only so far.
     expect(but({ at: undefined })).toThrow('the words’ shift');
+  });
+
+  it('keep how far the recording is from normal tuning, where that can be heard, and that it has no guitar', () => {
+    const kept = (more: object) => earFrom({ ...heardSong(), ...more }, AUDIO, 'made up 1');
+    expect(kept({ centsOff: 49, noGuitar: true })).toMatchObject({ cents: 49, noGuitar: true });
+    expect(readEar(JSON.parse(JSON.stringify(kept({ centsOff: 49 }))))).toEqual(kept({ centsOff: 49 }));
+    for (const more of [{}, { centsOff: -1 }]) expect(Object.keys(kept(more))).not.toContain('cents');
+    expect(() => kept({ centsOff: 80 })).toThrow('normal tuning');
+    expect(() => kept({ noGuitar: 'la la' })).toThrow('a guitar');
   });
 
   it('keep no parts where bars can’t be told', () => {

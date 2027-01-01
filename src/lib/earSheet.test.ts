@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { earFrom, type Ear } from './ear';
 import { heardOf, heardSong, type Heard } from './earMade';
-import { earSheet, earSong, wordsOf } from './earSheet';
-import { chordSequence, sungAt, type Section } from './sheet';
+import { earSheet, earSong, syllables, wordsOf } from './earSheet';
+import { chordSequence, sungAt, type ChordAt, type Section } from './sheet';
 import { indexAt } from './track';
 
 const earOf = (h: Heard) => earFrom(h, 'audio/a-b.0123456789abcdef.m4a', 'made up 1');
@@ -87,7 +87,7 @@ describe('with words', () => {
       '',
       '| G | C | D | G |',
       '',
-      'Em          C  –',
+      'Em             C   –',
       'Carry me home',
     ]);
     expect(follows(page).map(([t]) => t)).toEqual([1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 24, 25]);
@@ -111,6 +111,34 @@ describe('with words', () => {
     expect(wordsOf(null, { words: w, seconds })).toBeNull();
     expect(wordsOf(lines.slice(0, 2), { words: w, seconds })).toBeNull();
     expect(wordsOf(lines.map((l) => ({ ...l, start: l.start + 6 })), { words: w, seconds })).toBeNull();
+  });
+});
+
+describe('while one word is held', () => {
+  const line = (text: string, ...at: number[]) => wordsOf([{ start: 1, end: 9, text }, { start: 20, end: 21, text: 'the end' }], { words: { lines: 2, first: 1, shift: 0, at: [[0, 1, 9, at], [1, 20, 21]] }, seconds: 100 });
+  const top = (rows: string, text: string, ...at: number[]) => drawn(earSheet(earOf(heardOf(rows)), line(text, ...at)).sections).slice(0, 2);
+  it('the chords stand over its syllables, and in spaces after it: no word is pulled apart', () => {
+    expect(top('A | D | E | A | N', 'so high now', 1, 2.9, 8.9)).toEqual(['G  C     D   G', 'so high         now']);
+    expect(top('A | D | E | A | N', 'remember it', 1, 8.9)).toEqual(['G C  D    G', 'remember     it']);
+  });
+  it('each word is where it was heard, not where its length would put it', () => {
+    expect(top('A | D | N', 'one two three four', 1, 1.3, 1.6, 3)[0]).toBe('G             C     –');
+    // Another number of words than the line has: they aren't this line's.
+    expect(line('one two', 1, 2, 3)![0].words[1].t).toBe(5);
+  });
+  it('syllables are told well enough', () => {
+    const cut = (w: string) => syllables(w).map((a, i, all) => w.slice(a, all[i + 1])).join('-');
+    expect(['home', 'river', 'lanterns', 'little', 'called', 'wanted', 'mother', 'alone,', 'places', 'hmm', 'नदी'].map(cut)).toEqual(['home', 'ri-ver', 'lan-terns', 'lit-tle', 'called', 'wan-ted', 'mo-ther', 'a-lone,', 'pla-ces', 'hmm', 'नदी']);
+  });
+});
+
+describe('a chord it is less sure of', () => {
+  it('says so, wherever it stands', () => {
+    const h = heardOf('A | D | E | A');
+    h.chords[1].sure = 0.55;
+    const chords = (w: Parameters<typeof earSheet>[1]) => earSheet(earOf(h), w).sections.flatMap((s) => s.lines.flatMap((l): ChordAt[] => ('chords' in l ? l.chords : []))).map((c) => c.chord + (c.unsure ? '?' : ''));
+    expect(chords(null)).toEqual(['G', 'C?', 'D', 'G']);
+    expect(chords(words([1, 4, 'one line'], [5, 8, 'another line']))).toEqual(['G', 'C?', 'D', 'G']);
   });
 });
 

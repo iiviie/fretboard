@@ -6,9 +6,10 @@ shift until the evidence for another is worth a jump. A line that isn't sung is 
 and one that can't be placed surely is left out too. The words are read, never given back: only numbers come out.
 
 in:  {"vocals": "…/vocals.flac", "heard": "heard.json", "lines": [{"start", "text"}, …]}
-out: {"at": [[line, begins, ends], …] in the order they are sung, "sung": [lines placed], "left": {"line": "why"},
+out: {"at": [[line, begins, ends, [when each of its words begins, …]], …] in the order they are sung, "sung": [lines placed], "left": {"line": "why"},
       "runs": [[first line, last line, shift, lines, heard], …], "score", "voiced": the share of the singing under the lines,
-      "uneven": how far neighbours are off from the times they have to each other, the median}
+      "uneven": how far neighbours are off from the times they have to each other, the median,
+      "timed": the share of the words whose own moment was heard}
 With "versions": [lines, …] in place of "lines", a list of these.
 """
 import json
@@ -188,6 +189,86 @@ class Voice:
         return (last + 1) * DT
 
 
+# ---- the words in a line ----
+
+
+def begins(tokens, words, t, to):
+    """When each of a line's words begins as one pass heard it between two moments: [(when, until) or None for each]."""
+    h, whose = [], []
+    for w in sorted(words, key=lambda w: w["t"]):
+        if t <= w["t"] < to:
+            f = fold(w["w"])
+            h += f
+            whose += [(w["t"] + (w["end"] - w["t"]) * i / len(f), w["end"]) for i in range(len(f))]
+    q = [(k, i, c) for k, w in enumerate(tokens) for i, c in enumerate(w)]
+    out = [None] * len(tokens)
+    if not h or not q:
+        return out
+    n, m = len(q), len(h)
+    S = np.zeros((n + 1, m + 1))
+    for i in range(n + 1):
+        for j in range(m + 1):
+            if i and j:
+                S[i, j] = max(S[i - 1, j - 1] + SAME[ord(q[i - 1][2]) - 97][ord(h[j - 1]) - 97], S[i - 1, j] - GAP, S[i, j - 1] - GAP)
+            elif i or j:
+                S[i, j] = -GAP * (i + j)
+    met = {}
+    i, j = n, m
+    while i and j:
+        good = SAME[ord(q[i - 1][2]) - 97][ord(h[j - 1]) - 97]
+        if S[i, j] == S[i - 1, j - 1] + good:
+            i, j = i - 1, j - 1
+            if good > 0:
+                met.setdefault(q[i][0], []).append((q[i][1], good, j))
+        elif S[i, j] == S[i - 1, j] - GAP:
+            i -= 1
+        else:
+            j -= 1
+    for k, hits in met.items():
+        at, _, j = min(hits)
+        # (Its first letter or the one after has to be there, and most of it.)
+        if at <= 1 and sum(g for _, g, _ in hits) >= 0.6 * len(tokens[k]):
+            out[k] = (whose[j - at][0] if j >= at else whose[j][0], whose[max(x[2] for x in hits)][1])
+    return out
+
+
+def word_times(text, t, end, nxt, passes):
+    """
+    When each word of a line placed at `t` begins, and when the line ends. A word two passes heard at the same time is
+    there; those between two such words share the time by their length. `nxt`: when the next line begins. The line goes
+    on until its last word, if that was heard later than the voice seemed to stop.
+    """
+    words = text.split()
+    tokens = [fold(w) for w in words]
+    ways = [begins(tokens, p, t - 0.7, min(nxt - 0.1, t + 25)) for p in passes]
+    sure = []
+    for k in range(1, len(words)):
+        got = [w[k] for w in ways if w[k]]
+        mid = float(np.median([g[0] for g in got])) if got else 0
+        near = [g for g in got if abs(g[0] - mid) <= 0.4]
+        if len(near) >= min(2, len(passes)) and np.median([g[0] for g in near]) < nxt - 0.1:
+            sure.append((k, float(np.median([g[0] for g in near])), float(np.median([g[1] for g in near]))))
+    # The longest row of them that goes forward, each at least a bit after the one before.
+    best = []
+    for i, (k, at, _) in enumerate(sure):
+        before = max((b for b, s in zip(best, sure) if at - s[1] >= 0.07 * (k - s[0])), key=len, default=[])
+        best.append(before + [i] if at - t >= 0.07 * k else before)
+    row = [sure[i] for i in max(best, key=len, default=[])]
+    if row and row[-1][0] >= len(words) - 2:
+        k, began, until = row[-1]
+        end = max(end, min(max(until, began + 0.4), began + 2.5) if k == len(words) - 1 else began + 0.6)
+    end = min(nxt, max(end, t + 0.4, row[-1][1] + 0.1 if row else 0))
+    weight = [max(2, len(re.sub(r"\W", "", w))) for w in words]
+    at = [0.0] * len(words)
+    marks = [(0, t)] + [(k, a) for k, a, _ in row] + [(len(words), end)]
+    for (a, ta), (b, tb) in zip(marks, marks[1:]):
+        whole, done = sum(weight[a:b]), 0
+        for k in range(a, b):
+            at[k] = ta + (tb - ta) * done / whole
+            done += weight[k]
+    return [round(float(x), 2) for x in at], round(float(end), 2), len(row)
+
+
 # ---- the lines in their order ----
 
 
@@ -358,8 +439,15 @@ def run(ask, voice=None):
         # (Singing that stops for a breath goes on: not before the line's last word was heard, or it could all be sung.)
         end = max(voice.until(t, min(nxt, t + 12)), t + 0.05 * lines[i][3], to if to and to < t + 12 else 0)
         out.append([lines[i][0], round(t, 2), round(max(min(nxt, t + 0.4), min(nxt, end)), 2)])
+    said = [[w for w in p if voice.share(w["t"] - 0.1, w["end"] + 0.1) >= 0.25] for p in heard["passes"]]
+    timed = 0
+    for k, line in enumerate(out):
+        text = ask["lines"][line[0]]["text"]
+        times, line[2], sure = word_times(text, line[1], line[2], out[k + 1][1] if k + 1 < len(out) else voice.seconds, said)
+        line.append(times)
+        timed += sure + 1
     cover = np.zeros(voice.n, bool)
-    for _, a, b in out:
+    for _, a, b, _ in out:
         cover[int(a / DT) : int(b / DT)] = True
     return {
         "at": out,
@@ -369,6 +457,7 @@ def run(ask, voice=None):
         "runs": runs,
         "score": round(score / len(lines), 2),
         "uneven": round(float(np.median(np.abs(np.diff([t - lines[i][1] for i, t, _ in at])))), 2) if len(at) > 2 else 0.0,
+        "timed": round(timed / max(1, sum(len(a[3]) for a in out)), 2),
         "voiced": round(float((cover & voice.on).sum() / max(1, voice.on.sum())), 2),
     }
 

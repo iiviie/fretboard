@@ -106,7 +106,7 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
     if (!got || !made) return null;
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
-    return { song: id, play, again };
+    return { song: id, play, again, heard: got.ear };
   }, [got, made, id, again]);
 
   if (none) return <>{instead()}</>;

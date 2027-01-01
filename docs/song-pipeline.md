@@ -233,6 +233,9 @@ for (`/api/lyrics?version=`).
 - **Heard.** Whisper's small model (MIT) hears the voice part three times with its windows moved (`scripts/words_hear.py`, `scripts/requirements-words.txt`). What it heard stays in `.cache/heard`.
 - **Placed.** `scripts/words_place.py` finds the best way to lay the lines along the recording, in their order: what was heard says which line, the voice coming in says when, and lines keep the times they have to
   each other until another shift is worth a jump. Letters are compared as they sound, Devanagari and Latin alike. A line in a writing it can't read goes by its neighbours.
+- **Word by word.** In a line that has its place, a word that two of the three passes heard at the same moment (0.4 s) begins there; the
+  words between two such share the time by their length. A line goes on until its last word, also where the voice stops in between. The
+  page puts each chord over the word or syllable sung then, or in a space after a word that is held.
 - **Left out**: lines not sung, lines of a stretch where hardly any was heard, and lines nobody heard unless they stand between ones that were. **Said again**: lines heard clearly twice where none stands.
 - **Which version.** All of LRCLIB's by the song's artist are tried; the one with most of the singing under its lines is taken, then the one as long as the recording. None, when less than 60% of the singing is under it.
 - **Otherwise** the one shift above, without the lines past the recording's end, and else bars.

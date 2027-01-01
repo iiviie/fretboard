@@ -40,6 +40,7 @@
  * change brings the stems file in at the moment the song is at, at its speed, without a gap.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Ear } from '../lib/ear';
 import { audio } from '../lib/audio';
 import { Backoff, jobPoll, pause, poll } from '../lib/poll';
 import * as M from '../lib/stems';
@@ -70,6 +71,8 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 /** A page of chords by ear: what the song plays, with the times of these chords in it, and how to have both looked up again. */
 export interface EarView {
   play: Play;
+  /** What is known of the recording besides (src/lib/ear.ts): how far it is from normal tuning, and that it has no guitar. */
+  heard?: Pick<Ear, 'cents' | 'noGuitar'>;
   again: () => void;
 }
 

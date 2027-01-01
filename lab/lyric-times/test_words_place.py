@@ -57,6 +57,31 @@ def test_one_shift_though_the_recogniser_is_seconds_off():
     agrees(place([(l["start"] + 6, l["text"]) for l in lines], lines, late=0.9), [(i, l["start"] + 6) for i, l in enumerate(lines)])
 
 
+def test_each_word_has_its_own_moment():
+    # Two words sung at once, then three late: the line's length alone would put them far off.
+    when = [10.0, 10.3, 12.5, 12.9, 13.3]
+    text = "bakodi lumtra vensomir pelgan turesfi"
+    heard = [{"t": t + d, "end": t + d + 0.25, "w": w, "p": 0.9} for d in (0.0,) for t, w in zip(when, text.split())]
+    again = [{**w, "t": w["t"] + 0.1, "end": w["end"] + 0.1} for w in heard]
+    at, end, sure = W.word_times(text, 10.0, 13.5, 20.0, [heard, again])
+    assert sure == 4 and len(at) == 5 and all(abs(a - t) <= 0.11 for a, t in zip(at, when)) and abs(end - 13.75) <= 0.02
+    # A word one pass alone heard isn't sure: it stands between its neighbours.
+    at, _, sure = W.word_times(text, 10.0, 13.5, 20.0, [heard[:2] + heard[3:], again])
+    assert sure == 3 and at[1] < at[2] < at[3]
+    # Nobody heard any: they share the line.
+    at, end, sure = W.word_times(text, 10.0, 13.5, 20.0, [[], []])
+    assert sure == 0 and at == sorted(at) and at[0] == 10.0 and end == 13.5
+
+
+def test_a_line_goes_on_to_its_last_word_though_the_voice_stops_in_between():
+    text = "bakodi lumtra vensomir pelgan turesfi"
+    heard = [{"t": t, "end": t + 1, "w": w, "p": 0.9} for t, w in zip([10.0, 11.5, 17.0, 20.0, 24.0], text.split())]
+    at, end, sure = W.word_times(text, 10.0, 12.6, 30.0, [heard, heard])
+    assert sure == 4 and at[-1] == 24.0 and end == 25.0
+    # Never into the next line.
+    assert W.word_times(text, 10.0, 12.6, 24.3, [heard, heard])[1] <= 24.3
+
+
 def test_a_verse_left_out():
     lines = verse(2)
     gone = lines[14]["start"] - lines[9]["start"]

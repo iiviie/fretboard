@@ -89,7 +89,8 @@ export class PlayAlong {
         this.clock.at(time, () => this.cb.onEnd());
         return false;
       }
-      index = this.from + ((index - this.from) % (seq.length - this.from));
+      // From the top, wherever this run began.
+      index %= seq.length;
     }
     const inChord = s % slotsPerChord;
     const beatInBar = Math.floor(s / spb) % o.beatsPerBar;

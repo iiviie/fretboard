@@ -1242,6 +1242,12 @@ kbd {
   white-space: nowrap;
 }
 
+/* A chord by ear that is less sure than the others: fainter, still easy to read. */
+.ch.unsure:not(.active) {
+  color: color-mix(in srgb, var(--accent-text) 55%, var(--sub));
+  font-weight: 400;
+}
+
 /* Where no chord is told. */
 .ch.rest:not(.active) {
   color: var(--sub);
@@ -5878,6 +5884,13 @@ button.step-val {
   margin: 0 0 -8px;
 }
 
+.compact .tune-to {
+  margin: -6px 0 6px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--sub);
+}
+
 .compact .easier::after {
   inset: -9px 0 -12px;
 }
@@ -5928,7 +5941,7 @@ button.step-val {
 
 /* While the song plays the header is one quiet line; the words keep still under it (useLead). */
 .app:has(.screen.folded) .top,
-.compact.folded .facts-line,
+.compact.folded :is(.facts-line, .tune-to),
 .compact.upright.folded .views {
   display: none;
 }
@@ -6004,7 +6017,7 @@ button.step-val {
   padding-top: 6px;
 }
 
-.compact.adjusting .facts-line,
+.compact.adjusting :is(.facts-line, .tune-to),
 .compact.adjusting .sheet-window,
 .compact.adjusting .focus,
 .compact.adjusting .strum,

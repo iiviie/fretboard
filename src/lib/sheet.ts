@@ -8,6 +8,8 @@ export interface ChordAt {
   col: number;
   /** Sequential id of this chord occurrence in the whole song (for playback). */
   id: number;
+  /** Less sure than the others (chords by ear): it is shown fainter. */
+  unsure?: true;
 }
 
 export type Line =

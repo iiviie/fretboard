@@ -4,7 +4,7 @@
  * route), each chord stands over the word sung then, and a break stands in bars between them; without words
  * the whole song stands in bars, a round that comes back at once written once, "×3".
  */
-import { EAR_SURE, type Ear } from './ear';
+import { EAR_FIRM, EAR_SURE, type Ear } from './ear';
 import { lrcToLyricLines, type LyricLine, type RawSyncedLine } from './lyrics';
 import { normalizeSymbol, parseKey, parseTuning, prefersFlats, transposeChord, transposeKey } from './music';
 import { REST, type ChordAt, type Line, type Section } from './sheet';
@@ -14,6 +14,7 @@ import type { ChordTimes } from './track';
 interface Told {
   t: number;
   name: string;
+  unsure?: true;
 }
 
 /**
@@ -26,14 +27,14 @@ export function told(ear: Ear): Told[] {
   const flats = prefersFlats(key && transposeKey(key, -fret));
   const written = (c: string) => (!fret ? c : (ear.capo!.shapes[c] ?? normalizeSymbol(transposeChord(c, -fret, flats))));
   const out: Told[] = [];
-  const say = (t: number, name: string) => {
+  const say = (t: number, name: string, sure = 1) => {
     const last = out[out.length - 1];
-    if (last ? last.name !== name : name !== REST) out.push({ t, name });
+    if (last ? last.name !== name : name !== REST) out.push({ t, name, ...(name !== REST && sure < EAR_FIRM ? { unsure: true } : {}) });
   };
   let end = 0;
   for (const c of ear.chords) {
     if (c.t - end > 0.05) say(end, REST);
-    say(c.t, c.chord === 'N' || c.sure < EAR_SURE ? REST : written(c.chord));
+    say(c.t, c.chord === 'N' || c.sure < EAR_SURE ? REST : written(c.chord), c.sure);
     end = c.end;
   }
   return out;
@@ -74,7 +75,7 @@ class Bars {
     const t = this.at[i];
     let on: Told | null = null;
     for (const c of this.chords) if (c.t <= t + this.early) on = c;
-    return on && (on.t >= t - this.early ? on : { t, name: on.name });
+    return on && (on.t >= t - this.early ? on : { ...on, t });
   }
   /** What is played in a bar: the chord at its beginning, said again when it is held, and the changes after it. */
   in(i: number): Told[] {
@@ -118,7 +119,7 @@ class Writer {
   private time = (t: number) => this.changes.push(Math.round(Math.max(t, (this.changes[this.changes.length - 1] ?? -1) + 0.01) * 1000) / 1000);
   chord(c: Told, col: number): ChordAt {
     this.time(c.t);
-    return { chord: c.name, col, id: this.id++ };
+    return { chord: c.name, col, id: this.id++, ...(c.unsure && { unsure: c.unsure }) };
   }
   /** Bars `from` to `to` of one part, a round a line; a round played again at once is the same line, "×2". */
   rows(bars: Bars, part: Part, from: number, to: number): Line[] {
@@ -151,45 +152,69 @@ class Writer {
     }
     return out;
   }
-  /** A line of words with the chords that belong to it: before its first word, over the words, after the last. */
+  /**
+   * A line of words with the chords that belong to it: before its first word, over the words, after the last. One that
+   * comes while a word is held stands over the syllable sung then, or in a space after the word: no word is pulled apart
+   * into letters.
+   */
   words(line: LyricLine, chords: Told[], snap: number): Line {
+    const sung: [number, number] = [line.start, line.end];
     const early = chords.filter((c) => c.t < line.start - snap);
+    // Where each of the others stands: over a letter of a word, or after the word (-1: after it, and after any other there).
+    const spots: { k: number; letter: number }[] = [];
+    for (const c of chords.slice(early.length)) {
+      const was = spots[spots.length - 1];
+      let spot = c.t > line.end + 0.15 ? { k: line.words.length, letter: -1 } : this.over(line, c.t);
+      // No two in one place, and none before the one it follows: the next syllable, or after the word.
+      if (was && (spot.k < was.k || (spot.k === was.k && spot.letter >= 0 && spot.letter <= was.letter) || (spot.k === was.k && was.letter < 0)))
+        spot = { k: was.k, letter: (was.letter >= 0 && syllables(line.words[was.k].text).find((x) => x > was.letter)) || -1 };
+      spots.push(spot);
+    }
     let text = '    '.repeat(early.length);
-    const at = line.words.map((w) => {
-      const col = text.length;
+    const cols = early.map((_, i) => i * 4);
+    /** Room for a chord where no word is. */
+    const room = () => {
+      cols.push(text.length + 1);
+      text += '    ';
+    };
+    line.words.forEach((w, k) => {
+      const at = text.length;
       text += `${w.text} `;
-      return col;
+      for (const s of spots) if (s.k === k && s.letter >= 0) cols.push(at + s.letter);
+      for (const s of spots) if (s.k === k && s.letter < 0) room();
     });
-    text = text.trimEnd();
-    if (!chords.length) return { kind: 'lyric', text, t: line.start, sung: [line.start, line.end] };
-    let last = -1;
-    const placed = chords.map((c, i) => {
-      let col: number;
-      if (i < early.length) col = i * 4;
-      else if (c.t > line.end + 0.15) {
-        col = Math.max(text.length, last + 1) + 2;
-        text = text.padEnd(col + 2);
-      } else {
-        col = this.over(line, at, c.t);
-        // Two over one word: the second goes on to the next word, or stands a letter on.
-        if (col <= last) col = at.find((x) => x > last) ?? last + 1;
-      }
-      last = col;
-      return this.chord(c, col);
-    });
-    return { kind: 'pair', chords: placed, lyric: text, sung: [line.start, line.end] };
+    for (const s of spots) if (s.k === line.words.length) room();
+    if (!chords.length) return { kind: 'lyric', text: text.trimEnd(), t: line.start, sung };
+    const last = spots[spots.length - 1];
+    return { kind: 'pair', chords: chords.map((c, i) => this.chord(c, cols[i])), lyric: last && last.letter < 0 && last.k >= line.words.length - 1 ? text : text.trimEnd(), sung };
   }
-  /** The letter being sung at a moment: the beginning of the word nearest to it, or a place inside one that is held long. */
-  private over(line: LyricLine, at: number[], t: number): number {
+  /** The letter being sung at a moment: the beginning of the word nearest to it, or of a syllable inside one that is held long; -1 after that word. */
+  private over(line: LyricLine, t: number): { k: number; letter: number } {
     let k = 0;
     while (k + 1 < line.words.length && line.words[k + 1].t <= t) k++;
     const [from, to] = [line.words[k].t, line.words[k + 1]?.t ?? line.end];
     const next = k + 1 < line.words.length;
-    if (t - from <= 0.6 && (t - from <= to - t || !next)) return at[k];
-    if (next && to - t <= 0.6) return at[k + 1];
-    const size = line.words[k].text.length;
-    return at[k] + (size < 2 ? size : Math.min(size - 1, Math.max(1, Math.round((size * (t - from)) / Math.max(0.01, to - from)))));
+    if (t - from <= 0.6 && (t - from <= to - t || !next)) return { k, letter: 0 };
+    if (next && to - t <= 0.6) return { k: k + 1, letter: 0 };
+    const parts = syllables(line.words[k].text);
+    const i = Math.min(parts.length - 1, Math.max(1, Math.floor((parts.length * (t - from)) / Math.max(0.01, to - from))));
+    return { k, letter: parts[i] || -1 };
   }
+}
+
+/** Where a word's syllables begin, near enough to put a chord over one: each vowel with the consonant before it. A word in another writing is one. */
+export function syllables(word: string): number[] {
+  const low = word.toLowerCase();
+  const sounds = [...low.matchAll(/[aeiouyà-æè-ïò-öù-ÿ]+/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
+  // "home", "lives", "called": the last e isn't sung.
+  const [, before, more] = /([^aeiouy]{1,2})e([sd]?)[^a-z]*$/.exec(low) ?? [];
+  const said = /^[^l]l$/.test(before) || (more === 's' && /([szcgx]|[sc]h)$/.test(before)) || (more === 'd' && /[td]$/.test(before));
+  if (sounds.length > 1 && before && !said) sounds.pop();
+  return sounds.map((v, i) => {
+    if (!i) return 0;
+    const between = word.slice(sounds[i - 1].end, v.at);
+    return v.at - (/(?:[tscpgw]h|[bcdfgkpt][lr]|qu)$/i.test(between) ? 2 : Math.min(1, between.length));
+  }).concat(sounds.length ? [] : [0]);
 }
 
 /**
@@ -208,8 +233,11 @@ function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
 export function wordsOf(lines: RawSyncedLine[] | null, ear: Pick<Ear, 'words' | 'seconds'>): LyricLine[] | null {
   const w = ear.words;
   if (!lines || !w || lines.length !== w.lines || Math.abs(lines[0].start - w.first) > 0.05) return null;
-  // Placed one by one, each line has its own beginning and end; else all are moved alike.
-  const out = (w.at ? lrcToLyricLines(w.at.map(([n, start, end]) => ({ start, end, text: lines[n].text }))) : lrcToLyricLines(sung(lines), { offsetSec: w.shift, scale: 1 })).filter((l) => l.start < ear.seconds);
+  // Placed one by one, each line has its own beginning and end, and its words theirs; else all are moved alike.
+  const placed = w.at?.flatMap(([n, start, end, words]) =>
+    lrcToLyricLines([{ start, end, text: lines[n].text }]).map((l) => (words?.length === l.words.length ? { ...l, words: l.words.map((x, i) => ({ ...x, t: words[i] })) } : l)),
+  );
+  const out = (placed ?? lrcToLyricLines(sung(lines), { offsetSec: w.shift, scale: 1 })).filter((l) => l.start < ear.seconds);
   return out.length > 1 ? out : null;
 }
 
@@ -282,6 +310,15 @@ export function earSheet(ear: Ear, words: LyricLine[] | null): { sections: Secti
   }
   for (const s of sections) while (s.lines[s.lines.length - 1]?.kind === 'blank') s.lines.pop();
   return { sections: sections.filter((s) => s.lines.length), changes: w.changes };
+}
+
+/** What to do about a recording that isn't in normal tuning: in a few words, and why. */
+export function tuningTo(cents: number): { said: string; why: string } {
+  const [way, off, by] = [cents > 0 ? 'up' : 'down', cents > 0 ? 'above' : 'below', Math.abs(Math.round(cents))];
+  return {
+    said: `tune ${way} ${by >= 40 ? 'a quarter tone' : `${by} cents`} to match the recording`,
+    why: `The recording is ${by} cents ${off} normal tuning. To play along, tune every string ${way} by that much (on a tuner: A = ${Math.round(440 * 2 ** (cents / 1200))} Hz instead of 440), then put the capo on. The chords are the same.`,
+  };
 }
 
 /** The page's song, and the times it follows the recording by. `sheet`: the page of the sheet it stands in for. */

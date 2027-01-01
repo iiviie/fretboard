@@ -1,4 +1,4 @@
-import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { governing, type Spot } from '../lib/lyricSeek';
 import { layoutPair, REST, type ChordAt, type Line, type Section } from '../lib/sheet';
@@ -50,6 +50,13 @@ function letters(text: string) {
 function Sheet(props: Props) {
   const { sections, display, activeId, onChord } = props;
   const [hover, setHover] = useState<{ name: string; at: DOMRect } | null>(null);
+  // The card is placed once: when the sheet moves under a resting mouse, it goes.
+  useEffect(() => {
+    if (!hover) return;
+    const gone = () => setHover(null);
+    window.addEventListener('scroll', gone, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', gone, { capture: true });
+  }, [hover]);
   const click = useClickNotDrag();
   const { onLyric, onSection, spots } = props;
   let tabIndex = 0;
@@ -63,7 +70,7 @@ function Sheet(props: Props) {
     return (
       <button
         type="button"
-        className={`ch ${extra} ${c.chord === REST ? 'rest' : ''} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
+        className={`ch ${extra} ${c.chord === REST ? 'rest' : ''} ${c.unsure ? 'unsure' : ''} ${activeId === c.id ? (props.live ? 'active' : 'cued') : ''}`}
         aria-label={c.chord === REST ? 'no chord' : undefined}
         data-chord-id={c.id}
         tabIndex={stop ? 0 : -1}

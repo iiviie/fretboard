@@ -14,7 +14,8 @@ import { lrclibVersions, type LrcResult } from '../sources';
 
 /** What scripts/words_place.py says of one version. */
 export interface Placed {
-  at: [number, number, number][];
+  /** As EarWords has them, the words' own times with them. */
+  at: [number, number, number, number[]?][];
   /** The lines that are sung, each once. */
   sung: number[];
   /** Stretches of lines with one shift: [first, last, shift, lines, those clearly heard]. */

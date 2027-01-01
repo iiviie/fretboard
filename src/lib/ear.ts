@@ -11,7 +11,7 @@ export interface EarChord {
   end: number;
   /** As it sounds, with no capo taken off; "N" where none sounds. */
   chord: string;
-  /** How sure the listener is of it, 0 to 1. */
+  /** How sure the listener is of it, 0 to 1: under EAR_SURE it isn't shown, under EAR_FIRM it is shown fainter. */
   sure: number;
 }
 
@@ -41,6 +41,10 @@ export interface Ear {
    * (scripts/words_shift.py). Null when none do for certain: the chords then stand in bars.
    */
   words: EarWords | null;
+  /** How many cents the recording is above normal tuning (440), where that is enough to be heard: a guitar has to be tuned to it. */
+  cents?: number;
+  /** The recording has little or no guitar: the chords are what one could play to it. */
+  noGuitar?: true;
 }
 
 export interface EarWords {
@@ -52,13 +56,18 @@ export interface EarWords {
   /**
    * Where each line is sung, when they were placed one by one (scripts/words_place.py): [its number among the version's
    * lines, when it begins, when it ends], in the order they are sung. A line that isn't sung on this recording isn't
-   * here, one sung again is here again. The shift then says nothing (but for where most of them went).
+   * here, one sung again is here again. The shift then says nothing (but for where most of them went). Last, where it
+   * was worked out, when each of the line's words begins.
    */
-  at?: [line: number, t: number, end: number][];
+  at?: [line: number, t: number, end: number, words?: number[]][];
 }
 
 /** A chord the listener is less sure of than this is a gap on the page, not a guess. */
 export const EAR_SURE = 0.5;
+/** …and one less sure than this is fainter than the others. */
+export const EAR_FIRM = 0.6;
+/** Nobody hears a recording that is less than this off from a guitar in tune. */
+const CENTS = 15;
 
 /** The key of a recording online: audio/<track>.<sha256-16>.m4a */
 const AUDIO = /^audio\/[a-z0-9-]{1,100}\.[0-9a-f]{16}\.m4a$/;
@@ -96,9 +105,14 @@ function wordsIn(w: Obj, to: number): EarWords {
   if (w.id !== undefined) out.id = whole(w.id, 'the version of the words', 1, Number.MAX_SAFE_INTEGER);
   if (!placed) return out;
   out.at = list(w.at, 'the lines’ places', 4000).map((x) => {
-    const a = list(x, 'a line’s place', 3);
+    const a = list(x, 'a line’s place', 4);
     const t = num(a[1], 'a line’s time', 0, to);
-    return [whole(a[0], 'a line’s number', 0, lines - 1), t, num(a[2], 'a line’s end', t, to)];
+    const end = num(a[2], 'a line’s end', t, to);
+    const line = whole(a[0], 'a line’s number', 0, lines - 1);
+    if (a[3] === undefined) return [line, t, end];
+    const words = list(a[3], 'a line’s words', 200).map((w) => num(w, 'a word’s time', t, end));
+    if (!words.length || !words.every((w, i) => !i || w >= words[i - 1])) bad('a line’s words don’t go forward');
+    return [line, t, end, words];
   });
   if (out.at.length < 2) bad('hardly a line of words has a place');
   if (!out.at.every((a, i) => !i || (a[1] > out.at![i - 1][1] && a[1] >= out.at![i - 1][2] - 0.01))) bad('the lines of words don’t go forward');
@@ -140,7 +154,10 @@ export function readEar(v: unknown): Ear {
   });
   const w = o.words === null ? null : obj(o.words, 'which words go with them');
   const words = w && wordsIn(w, to);
-  return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words };
+  const more: Pick<Ear, 'cents' | 'noGuitar'> = {};
+  if (o.cents !== undefined) more.cents = num(o.cents, 'how far off normal tuning', -50, 50);
+  if (o.noGuitar !== undefined) more.noGuitar = o.noGuitar === true || bad('whether there is a guitar');
+  return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words, ...more };
 }
 
 /** What the listener wrote (lab/ear-chords' JSON for one song), as it is kept: `audio`, the recording it heard, `listener`, who it is, and the words that go with it. */
@@ -150,5 +167,6 @@ export function earFrom(heard: unknown, audio: string, listener: string, words: 
   const bars = h.bar ? list(h.bars, 'bars', 20_000).map((b) => obj(b, 'a bar').t) : [];
   // (A part's rounds begin at its `bar`; a bar left over before the song's first one is no part of it.)
   const sections = h.bar ? list(h.sections, 'sections', 500).map((x) => obj(x, 'a section')).map((s) => ({ ...s, t: bars[s.bar as number] ?? s.t })) : [];
-  return readEar({ ...h, v: 1, by: 'ear', listener, audio, capo: h.capo ?? null, bars, sections, words });
+  const cents = typeof h.centsOff === 'number' && Math.abs(h.centsOff) >= CENTS ? h.centsOff : undefined;
+  return readEar({ ...h, cents, v: 1, by: 'ear', listener, audio, capo: h.capo ?? null, bars, sections, words });
 }

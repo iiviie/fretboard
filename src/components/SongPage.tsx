@@ -5,6 +5,7 @@ import { fetchTab } from '../lib/api';
 import { audio, hushStrings, strum } from '../lib/audio';
 import { leaveFloor, takeFloor } from '../lib/floor';
 import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
+import { tuningTo } from '../lib/earSheet';
 import { PlayAlong } from '../lib/practice';
 import { hrefFor, samePage, siteOf, sourceHref } from '../lib/routes';
 import { chordSequence, REST, sungAt, type ChordAt, type Line, type Section } from '../lib/sheet';
@@ -513,6 +514,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
 
   // Synth guitar over backing: strums the exact chords on screen locked to rec.now(), so you hear the
   // sheet's chords in pitch with the real band (once the recording's own guitar can be silenced).
+  const cents = ear?.heard?.cents ?? 0;
   const synthGuitarOn = synthGuitar && rec.stems.active && !rec.stems.loading;
 
   // Follow the recording: chord, beat and strum slot, re-rendering only when one changes.
@@ -540,7 +542,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       setSlot(sl >= 0 && shownState.beats ? sl : null);
 
       if (synthGuitarOn && idx >= 0) {
-        const notes = seqNotes.current[idx]?.notes;
+        // (At the recording's own pitch, where that isn't a guitar's in normal tuning.)
+        const notes = seqNotes.current[idx]?.notes.map((m) => m + cents / 100);
         const prev = lastStrummed.current;
         if (notes?.length) {
           if (pattern && shownState.beats && sl >= 0 && (sl !== prev.slot || p.beat !== prev.beat || idx !== prev.idx)) {
@@ -554,7 +557,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
         }
       }
     }
-  }, [sync, rec, phase, song.sections, song.beatsPerBar, pattern, shownState.beats, synthGuitarOn]);
+  }, [sync, rec, phase, song.sections, song.beatsPerBar, pattern, shownState.beats, synthGuitarOn, cents]);
   useFrames(useRec && rec.playing, followRecording);
 
   const [playingTab, setPlayingTab] = useState<number | null>(null);
@@ -958,15 +961,32 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   // (A phone's line has room for the capo beside it only when it is short, and without the capo the shapes are wrong.)
   const earFact = ear && (
-    <Hint key="ear" text="Worked out from the recording by programs, not from anyone’s sheet. A dash is where it isn’t sure, or where no chord sounds." side="bottom">
+    <Hint key="ear" text="Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds." side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
         {compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );
+  const retune = cents !== 0 && tuningTo(cents);
+  const tuneFact = retune && (
+    <Hint key="tune-to" text={retune.why} side="bottom">
+      <span className="by-ear" tabIndex={0}>
+        {retune.said}
+      </span>
+    </Hint>
+  );
+  const bareFact = ear?.heard?.noGuitar && (
+    <Hint key="bare" text="The recording has little or no guitar to hear. These are chords a guitar can play to it, from its bass, keys and voices." side="bottom">
+      <span className="by-ear" tabIndex={0}>
+        almost no guitar on the recording
+      </span>
+    </Hint>
+  );
   const facts = [
     earFact,
+    tuneFact,
+    bareFact,
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     railFolded && `capo ${capo || 'none'}`,
     synthNote,
@@ -1024,6 +1044,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   ].filter(Boolean);
   // …all of them, on as many lines as they take, under the settings (which say the key and the capo).
   const allFacts = [
+    tuneFact,
+    bareFact,
     tempoFact,
     meterFact,
     strings !== 'E A D G B E' && `tuning ${strings}`,
@@ -1396,6 +1418,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
           </button>
         )}
         </div>
+        {/* (A line of its own on a phone, where the one above has no room for it: without it every chord sounds wrong to the recording.) */}
+        {compact && tuneFact && <p className="tune-to">{tuneFact}</p>}
         {!wide && !compact && tip && !more && (
           <div className="suggest inline">
             <span>
