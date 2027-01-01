@@ -198,7 +198,7 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
       expect(all()).toBe(before);
       return said.at(-1);
     };
-    expect(await why(() => E.earCmd([files], (l) => void said.push(l), () => client, { words: how.words }))).toMatch(/left alone: its chords weren’t checked one by one, and new songs get none yet/);
+    expect(await why(() => E.earCmd([files], (l) => void said.push(l), () => client, { words: how.words }))).toMatch(/left alone: it isn’t among the songs that may have chords by ear, and new songs get none yet/);
     writeFileSync(join(files, 'SHA256.txt'), `${'0'.repeat(64)}  ${id}.json\n`);
     expect(await why(() => ear(files))).toMatch(/isn’t the file that SHA256.txt lists/);
     rmSync(join(files, 'SHA256.txt'));
@@ -254,7 +254,8 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
 
   it('new songs get none: the switch is off', () => {
     expect(E.NEW_SONGS_BY_EAR).toBe(false);
-    expect(E.CHECKED).toHaveLength(7);
+    // The eleven of the catalog, four of them by the owner's decision alone.
+    expect(E.CHECKED).toHaveLength(11);
   });
 
   it('words go with a recording only where the voice says so clearly, the same all through', async () => {

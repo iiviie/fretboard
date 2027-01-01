@@ -67,26 +67,30 @@ may be left to the hand, one that is wrong shouldn't follow. Out of step for fou
 
 ## Chords by ear
 
-For a few songs of the catalog the chords are worked out from the song's own recording by a program: no sheet goes in, no
-language model, and the same recording gives the same chords (`lab/ear-chords`; the listener used is on the branch `ear-chords-b`, run
-`--without lvc`: ChordMini and Beat This! only, because nobody has answered yet whether the weights of the ISMIR 2019 networks may be used).
+For the songs of the catalog the chords are worked out from the song's own recording; no sheet goes in. A program listens first, and the same
+recording gives it the same chords (`lab/ear-chords`; the listener is on the branch `ear-chords-b`, run `--without lvc`: ChordMini and Beat This! only,
+because nobody has answered yet whether the weights of the ISMIR 2019 networks may be used). Since 2027-01-01 each song was then corrected by Claude, a
+language model, part by part: it measured the separated parts, made the rounds of a part agree, and used what it knows of harmony and of these songs.
+That step isn't deterministic, its "sure" numbers are judgements, and nobody has played along with the result.
 
 **Where they stand.** At the song's normal address, only while the site of its sheet is off, and after a visitor's own sheet, which
-comes first. The page is the ordinary chords page. It says "chords by ear", and on hover or tap that a program worked them out and some may
-be wrong; the links to the sheet and to "add your own" stay in the setup. A song without them has the page it had.
+comes first. The page is the ordinary chords page. It says "chords by ear, may be wrong in places" (on a phone "by ear, may be wrong", so that the capo fits beside it), and on hover or tap how they were made; the links to the sheet and to "add your own" stay in the setup. A song without them has the page it had.
 
 **What is shown.** A chord the listener is less than half sure of is a gap, a dash, never a guess (`EAR_SURE`, src/lib/ear.ts). The capo is
 the listener's too: the fret that leaves the most open shapes.
 
 **Their words** come from the app's own lyrics route (LRCLIB) at each visit, like a tab's; none are kept. LRCLIB's times are often those of
-another version of the song, and then every chord would stand over the wrong word. So when the chords are published, the times are held
-against the voice part of the split (`scripts/words_shift.py`: does the voice come in where the lines begin, and with what shift?). What is kept is that shift, how
-many lines there were and when the first began. When it isn't clear, or LRCLIB answers with other lines later, the chords stand in
+another version of the song, and then every chord would stand over the wrong word. So before the chords are published, each line is placed where it
+is heard in the voice part of the split ([song-pipeline.md](song-pipeline.md), "Words by ear"). What is kept is numbers: which of LRCLIB's versions it is, how many lines it
+has, when the first began, and where each is sung. When it isn't clear, or LRCLIB answers with other lines later, the chords stand in
 bars, four to a line (two on a phone where a chord's name needs the room), a round that comes back at once written once with "×3".
 
-**New songs get none.** `NEW_SONGS_BY_EAR` in `server/cloud/ear.ts` is off, and the command takes only the songs in `CHECKED`, each looked at on
-its own. Neither listener reached every mark that was written down beforehand (`lab/ear-chords/judge`). Before the switch is turned on, one must,
-on songs nobody has opened until then; and the pipeline has no step for it yet.
+**Which songs have them.** All eleven of the catalog. Seven were let through by the exam (`lab/ear-chords/judge`) as the program heard them; American Wedding,
+Hallelujah, Aerials and Iss Tarah never passed it, and are shown because the owner decided on 2027-01-01 that every song shows its chords with its words,
+as good as can be made and said to be by ear. The corrected files haven't been through the exam, none of the eleven.
+
+**New songs get none.** `NEW_SONGS_BY_EAR` in `server/cloud/ear.ts` is off, and the command takes only the songs in `CHECKED`. No listener has reached every mark
+that was written down beforehand, on songs nobody had opened until then; and the pipeline has no step for it yet.
 
 # The research of 2026-11-23
 

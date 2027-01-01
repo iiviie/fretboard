@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { catalogPoll, jobPoll, poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
-import { jobStatus, lastJobs, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
+import { earPage, jobStatus, lastJobs, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
 import { Hint } from './Controls';
 import { useWait } from './SongState';
 import { useMe, useRefused } from '../lib/session';
@@ -431,6 +431,14 @@ export default function RequestPage({ params }: { params: Record<string, string>
           {known && !existing && (
             <p className="req-note req-known">
               {shut ? `already in your songs · ${refusedWords(shut)} So it can’t be lined up again` : knownLine(known.note)}
+              {earPage(known, refused) && (
+                <>
+                  {' · '}
+                  <a className="link" href={earPage(known, refused)!}>
+                    read the chords
+                  </a>
+                </>
+              )}
             </p>
           )}
           {existing && (

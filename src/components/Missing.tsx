@@ -155,6 +155,7 @@ export function Closed({ site, href, label, entry, named, broken }: { site: Site
           )}
           <p className="missing-why">{refusedWords(site)}</p>
           <p className="missing-do">
+            {other && instead(other)}
             {there && (
               <a className="link" href={there} target="_blank" rel="noreferrer">
                 open it on {SITE_NAME[site]} ↗
@@ -163,7 +164,6 @@ export function Closed({ site, href, label, entry, named, broken }: { site: Site
             <a className="link" href={hrefFor.add(names)}>
               {over ? ADD_WORDS : 'add your own'}
             </a>
-            {other && instead(other)}
           </p>
           {track && (
             <div className="setup">

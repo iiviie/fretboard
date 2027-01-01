@@ -7,7 +7,7 @@ import { catalogPoll, poll } from '../lib/poll';
 import { nameOf, openedIds, ownRows, recentSongs, withOwn } from '../lib/recent';
 import { useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
-import { dismissJob, filterSongs, lastCatalog, loadCatalog, orderSongs, removeSongById, type CatalogEntry, type JobView } from '../lib/songs';
+import { dismissJob, filterSongs, lastCatalog, loadCatalog, orderSongs, removeSongById, rowNote, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe, useRefused } from '../lib/session';
 import { getRecent, type SongRef } from '../lib/storage';
 import { onTouch } from '../lib/touch';
@@ -308,7 +308,7 @@ export default function Home() {
                 <span className="row-title">{s.title}</span>
                 <span className="row-sub">{s.artist}</span>
               </a>
-              <Note text={s.job ? (jobState(s.job) === 'running' ? 'request running' : 'request waiting') : s.note} hint={s.note ? NOTE_HINTS[s.note] : undefined} pending={jobState(s.job) === 'running'} />
+              <Note text={s.job ? (jobState(s.job) === 'running' ? 'request running' : 'request waiting') : rowNote(s, refused)} hint={NOTE_HINTS[rowNote(s, refused) ?? '']} pending={jobState(s.job) === 'running'} />
               <span className="row-views">
                 {s.views.map((v) => (
                   <a key={v.label} href={v.href}>

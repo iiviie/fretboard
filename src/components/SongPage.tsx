@@ -956,11 +956,12 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const shiftFact = above > 0 ? `capo ${song.capo + above} matches the recording` : above < 0 ? `the recording is ${-above} lower` : baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`;
   const meterFact = song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`;
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
+  // (A phone's line has room for the capo beside it only when it is short, and without the capo the shapes are wrong.)
   const earFact = ear && (
-    <Hint key="ear" text="A program worked these chords out from the recording, and some may be wrong. A dash is where it isn’t sure, or where no chord sounds." side="bottom">
+    <Hint key="ear" text="Worked out from the recording by programs, not from anyone’s sheet. A dash is where it isn’t sure, or where no chord sounds." side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
-        chords by ear
+        {compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );

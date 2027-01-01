@@ -82,6 +82,14 @@ describe('keys and theory', () => {
 });
 
 describe('voicings', () => {
+  it('a power chord is root, fifth and octave, wherever it is', () => {
+    const first = (c: string) => voicingsFor(c)[0];
+    const frets = (c: string) => first(c).frets.map((f) => (f < 0 ? 'x' : f)).join('');
+    expect(['E5', 'F5', 'G5', 'Ab5', 'A5', 'Bb5', 'C5', 'D5', 'Eb5'].map(frets)).toEqual(['022xxx', '133xxx', '355xxx', '466xxx', 'x022xx', 'x133xx', 'x355xx', 'xx023x', 'x688xx']);
+    expect(first('F5').fingers.join('')).toBe('134000');
+    expect(voicingsFor('G5', [67, 60, 64, 69]).every((s) => s.frets.length === 4)).toBe(true);
+  });
+
   const pcsOf = (frets: number[]) => new Set(shapeNotes({ frets, fingers: [], barre: null }).map((m) => m % 12));
 
   it('uses the open shapes beginners know', () => {

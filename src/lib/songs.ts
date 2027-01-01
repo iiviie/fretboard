@@ -270,12 +270,17 @@ export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string
   return e ? { entry: e, pinned: false } : null;
 }
 
+type Viewed = { ear?: boolean; views: { label: string; href: string }[] };
+
 /** Where a song's chords by ear stand: at the address of its chord sheet, while the site of that can't be read. */
-export function earPage(e: Pick<CatalogEntry, 'ear' | 'views'> | null, refused: readonly Site[]): string | null {
+export function earPage(e: Viewed | null, refused: readonly Site[]): string | null {
   const v = e?.ear ? e.views.find((x) => x.label === 'chords') : undefined;
   const site = v && siteOf(v.href);
   return site && refused.includes(site) ? v.href : null;
 }
+
+/** What a song's row says of it. That its sheet or tab isn't lined up says nothing while neither can be read and its chords by ear follow the recording. */
+export const rowNote = (e: Viewed & { note: string | null }, refused: readonly Site[]): string | null => (earPage(e, refused) && /not lined up$/.test(e.note ?? '') ? null : e.note);
 
 /* ---------------- verdict → what the page does and says ---------------- */
 

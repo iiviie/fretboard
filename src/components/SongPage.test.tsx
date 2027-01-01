@@ -32,7 +32,7 @@ const { song, sync } = earSong(earFrom(heardOf('A | Bbmaj7 | A | D', [], { A: 'G
 
 it('the keyboard reaches “chords by ear”, for what is said behind it', () => {
   const html = renderToStaticMarkup(<SongView song={song} href="#/tab?url=x" ear={{ song: 'a-b', play: { sync } as Play, again() {} }} />);
-  expect(html).toMatch(/<span[^>]*tabindex="0"[^>]*>chords by ear</);
+  expect(html).toMatch(/<span[^>]*tabindex="0"[^>]*>chords by ear, may be wrong in places</);
 });
 
 it('a line of bars says how long its longest name is, as it is shown (styles.css gives the bars their room)', () => {

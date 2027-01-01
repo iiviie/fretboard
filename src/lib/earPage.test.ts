@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { hrefFor } from './routes';
 import { songViews, insteadOf } from './songViews';
-import { earPage, matchPage, type CatalogEntry } from './songs';
+import { earPage, matchPage, rowNote, type CatalogEntry } from './songs';
 import { pulseInBars } from './track';
 
 const url = 'https://tabs.ultimate-guitar.com/tab/the-hollow-pines/paper-lanterns-chords-1';
@@ -17,6 +17,13 @@ describe('chords by ear stand at the address of the chord sheet', () => {
     expect(earPage({ ...entry, ear: undefined }, ['ug'])).toBeNull();
     expect(earPage({ ...entry, views: entry.views.slice(1) }, ['ug'])).toBeNull();
     expect(earPage(null, ['ug'])).toBeNull();
+  });
+
+  it('follow the recording, so a row doesn’t say that the sheet isn’t lined up', () => {
+    expect(rowNote({ ...entry, note: 'not lined up' }, ['ug', 'songsterr'])).toBeNull();
+    expect(rowNote({ ...entry, note: 'tab not lined up' }, [])).toBe('tab not lined up');
+    expect(rowNote({ ...entry, note: 'recording looks wrong' }, ['ug'])).toBe('recording looks wrong');
+    expect(rowNote({ ...entry, ear: undefined, note: 'not lined up' }, ['ug'])).toBe('not lined up');
   });
 
   it('are the song’s whatever it is called', () => {

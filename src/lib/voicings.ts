@@ -76,7 +76,7 @@ export function voicingsFor(symbol: string, tuning: number[] = STANDARD, limit =
   const cacheKey = key + '@' + tuning.join(',');
   const hit = searchCache.get(cacheKey);
   if (hit) return hit;
-  const found = search(chord, tuning, limit + 2);
+  const found = [...powers(chord, tuning), ...search(chord, tuning, limit + 2)];
   const open = isStandard(tuning) ? OPEN[key] : undefined;
   const list = open ? [open, ...found.filter((f) => f.frets.join() !== open.frets.join())] : found;
   const result = list.slice(0, limit);
@@ -94,6 +94,25 @@ export function shapeFromUG(a: any, strings = 6): Shape | null {
     ? { fret: cap.fret, from: strings - 1 - cap.lastString, to: strings - 1 - cap.startString }
     : null;
   return { frets, fingers, barre };
+}
+
+/**
+ * A power chord as it is played: root, fifth and octave on three strings beside each other, the others silent. The
+ * lowest on the two low strings comes first, before it only one with the open third string from below (D5), after it
+ * that string's others. None for other chords, nor on fewer than six strings.
+ */
+function powers(chord: Chord, tuning: number[]): Shape[] {
+  if (tuning.length < 6 || chord.bass !== null || chord.intervals.join() !== '0,7') return [];
+  return [0, 1, 2]
+    .flatMap((low) => {
+      const root = mod12(chord.root - tuning[low]);
+      const at = [0, 7, 12].map((up, i) => tuning[low] + root + up - tuning[low + i]);
+      if (at.some((f) => f < 0 || f > root + 3)) return [];
+      const frets = tuning.map((_, i) => at[i - low] ?? -1);
+      return [{ shape: withFingers(frets), order: low === 2 ? (root ? 20 : -1) : root }];
+    })
+    .sort((a, b) => a.order - b.order)
+    .map((x) => (x.shape.fingers.includes(3) && Math.min(...x.shape.frets.filter((f) => f >= 0)) > 0 ? { ...x.shape, fingers: x.shape.fingers.map((f) => (f > 1 ? f + 1 : f)) } : x.shape));
 }
 
 function search(chord: Chord, tuning: number[], keep: number): Shape[] {

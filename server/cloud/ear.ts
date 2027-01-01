@@ -32,7 +32,14 @@ import { mediaKey, type Log } from './publish';
  */
 export const NEW_SONGS_BY_EAR = false;
 
-/** While that is off: the songs whose chords by ear were checked one by one (lab/ear-chords/judge/catalogue.py). */
+/**
+ * While that is off: the songs that may have chords by ear, which is the whole catalogue of 2027-01-01.
+ *
+ * Seven were let through by the exam (lab/ear-chords/judge/catalogue.py), as the listener first heard them. The last
+ * four never passed it. The owner decided on 2027-01-01 that every song shows its chords with its words all the same, as
+ * good as can be made, and says that they are by ear. All eleven were corrected after that (LISTENER); no file as it is
+ * now has been through the exam.
+ */
 export const CHECKED: readonly string[] = [
   'arijit-singh-ilahi',
   'billie-eilish-wildflower',
@@ -41,10 +48,19 @@ export const CHECKED: readonly string[] = [
   'nirvana-the-man-who-sold-the-world',
   'oasis-wonderwall',
   'three-days-grace-never-too-late',
+  // Held back by the exam, shown because the owner asked for them:
+  'chaar-diwaari-iss-tarah',
+  'frank-ocean-american-wedding',
+  'jeff-buckley-hallelujah',
+  'system-of-a-down-aerials',
 ];
 
-/** Who heard them: lab/ear-chords/recogniser on the branch ear-chords-b, as `listen.py --without lvc`. */
-export const LISTENER = 'ear-chords-b deb608a, ChordMini and Beat This!';
+/**
+ * Who heard them: lab/ear-chords/recogniser on the branch ear-chords-b, as `listen.py --without lvc`, and then Claude, a
+ * language model, which went through each song part by part with measurements of its separated parts and what it knows
+ * of harmony (and of the songs). No sheet was looked at, and nobody has played along.
+ */
+export const LISTENER = 'ear-chords-b deb608a (ChordMini, Beat This!), then corrected by an AI with measurements';
 
 /** The files named, or a folder's. */
 export function earFiles(args: string[]): string[] {
@@ -109,7 +125,7 @@ export const wordsFrom = (folder: string, now: typeof wordsHere = wordsHere): ty
 /** What would be stored for a song: its file, checked, and tied to the recording it was heard on, which has to be here. */
 export async function earOf(file: string, log: Log, how: How = {}): Promise<{ id: string; ear: Ear }> {
   const id = basename(file, '.json');
-  if (!(how.may ?? ((x) => NEW_SONGS_BY_EAR || CHECKED.includes(x)))(id)) throw new Error('its chords weren’t checked one by one, and new songs get none yet (CHECKED and NEW_SONGS_BY_EAR, server/cloud/ear.ts)');
+  if (!(how.may ?? ((x) => NEW_SONGS_BY_EAR || CHECKED.includes(x)))(id)) throw new Error('it isn’t among the songs that may have chords by ear, and new songs get none yet (CHECKED and NEW_SONGS_BY_EAR, server/cloud/ear.ts)');
   const bytes = readFileSync(file);
   if (!asListed(file, bytes)) throw new Error('it isn’t the file that SHA256.txt lists');
   const heard = JSON.parse(bytes.toString('utf8')) as { seconds?: unknown };
