@@ -73,7 +73,7 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 export interface EarView {
   play: Play;
   /** What is known of the recording besides (src/lib/ear.ts): how far it is from normal tuning, and that it has no guitar. */
-  heard?: Pick<Ear, 'cents' | 'noGuitar'> & {
+  heard?: Pick<Ear, 'cents' | 'noGuitar' | 'unsure'> & {
     /** It was played to a microphone in a room. */
     take?: boolean;
     /** Nothing tells that it is the song it is called. */

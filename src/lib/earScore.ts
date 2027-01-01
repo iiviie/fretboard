@@ -154,12 +154,12 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
 }
 
 /** What the page says of how the tab came about: short (a phone's line), whole, and why. */
-export function tabSaid({ made }: Pick<EarScore, 'made'>, from: EarTab['from']): { brief: string; said: string; why: string } {
+export function tabSaid({ made }: Pick<EarScore, 'made'>, from: EarTab['from'], unsure = false): { brief: string; said: string; why: string } {
   const rhythm = from === 'band' ? 'The rhythm is the band’s: there is hardly a guitar on the recording.' : 'The rhythm is the one heard in that part of the song.';
   if (!made.includes('heard'))
     return {
-      brief: 'arranged from the chords',
-      said: 'arranged from the chords by a program, not what the guitarist plays',
+      brief: unsure ? 'arranged, chords unsure' : 'arranged from the chords',
+      said: `arranged from the chords by a program, not what the guitarist plays${unsure ? ' · many chords may be wrong' : ''}`,
       why: `A program struck the shape of each chord it heard. ${rhythm} It is a way to play the song, not what the guitarist on the recording plays, and where a chord is wrong, so is this.`,
     };
   return {

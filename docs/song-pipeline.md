@@ -290,22 +290,30 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 
 The parts of a song ("part 1") aren't named on these pages: on two of five songs looked at closely the same part had two names, or two parts one.
 
-**Not sure enough, no page.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does: a song it is less than 0.75 sure of, on average, is refused with a line that says so. Of the 268 songs and takes
-with known chords below, 46 are; they have 27% of their time in chords that would sound wrong, and the other 222 have 14%. Of the 25 records heard so far one is under it: Do I Wanna Know?, a riff of single notes (0.72).
+**Not sure enough.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does. Of the 268 songs and takes with known chords below:
+
+| its sureness, on average | songs | root right | time in chords that would sound wrong |
+|---|---|---|---|
+| 0.8 and more | 189 | 89% | 12% |
+| 0.75 to 0.8 | 33 | 78% | 24% |
+| 0.6 to 0.75 | 44 | 75% | 26% |
+| under 0.6 | 2 | 57% | 43% |
+
+So under 0.8 the song's pages say that many chords may be wrong, and only under 0.6 is it refused. (For a day everything under 0.75 was; that took Billie Jean, 0.69, its words and its tab away, and it is no worse than what was let through just above.)
 
 **Against the chord sheets** of songs that no rule was made from (their sheets lined up by this pipeline, and never shown to the listener; a sheet can be wrong too):
 
 | root right / with the right third, % of the time | before these rules | now |
 |---|---|---|
 | Stand by Me, Everlong, Hurt, Nobody, 99 Luftballons | 80 to 97 / 80 to 97 | the same |
-| Do I Wanna Know? | 87 / 60 | 87 / 79, a fifth of it without its third, and refused |
+| Do I Wanna Know? | 87 / 60 | 87 / 79, a fifth of it without its third, and said to be unsure |
 | Someone Like You, Basket Case (the third's rule comes from these two) | 92 / 84, 77 / 69 | 92 / 92, 77 / 77 |
 | Creep, Wonderwall, Fast Car | 97 / 88, 94 / 94, 73 / 72 | the same |
 
 Archie, Marry Me agrees with its sheet for 43% of the time only, and the sheet is the one that is off: where it says A and Em, C natural sounds and the bass plays C.
 
 **Kinds of songs.** Served well: strummed and picked pop, folk and Hindi film songs with a steady beat. Served in a plainer way: a piano song (no bars, and a word that there is no guitar); pop punk and other power-chord songs (thirds left out where nobody can tell; short
-passing chords are missed, and the tempo is no beginner's). Refused when it isn't sure: riffs of single notes. Not tried: metal, rap and dance tracks, jazz, live takes, medleys, and words in languages other than English and Hindi (those mostly end in bars).
+passing chords are missed, and the tempo is no beginner's). Shown as unsure: riffs of single notes and sparse grooves (Do I Wanna Know?, Billie Jean). Not tried: metal, rap and dance tracks, jazz, live takes, medleys, and words in languages other than English and Hindi (those mostly end in bars).
 
 Tried and left out, since they changed nothing or did harm: taking away chords of one beat, moving every change onto the beat, bar lines that are harder to move. (Changes are on beats already, and no chord is under 0.8 of one.)
 

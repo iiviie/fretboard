@@ -47,6 +47,8 @@ export interface Ear {
   noGuitar?: true;
   /** Nobody looked over which parts of it are alike: the page doesn't name them. */
   unnamed?: true;
+  /** All through, its chords were hard to tell (server/pipeline/ear.ts): the page says that many may be wrong. */
+  unsure?: true;
   /** What its tab is made from, with the chords (src/lib/earScore.ts); without it the song has no page for one. */
   tab?: EarTab;
 }
@@ -199,10 +201,11 @@ export function readEar(v: unknown): Ear {
   });
   const w = o.words === null ? null : obj(o.words, 'which words go with them');
   const words = w && wordsIn(w, to);
-  const more: Pick<Ear, 'cents' | 'noGuitar' | 'unnamed' | 'tab'> = {};
+  const more: Pick<Ear, 'cents' | 'noGuitar' | 'unnamed' | 'unsure' | 'tab'> = {};
   if (o.cents !== undefined) more.cents = num(o.cents, 'how far off normal tuning', -50, 50);
   if (o.noGuitar !== undefined) more.noGuitar = o.noGuitar === true || bad('whether there is a guitar');
   if (o.unnamed !== undefined) more.unnamed = o.unnamed === true || bad('whether its parts have names');
+  if (o.unsure !== undefined) more.unsure = o.unsure === true || bad('how sure it is');
   if (o.tab !== undefined) more.tab = tabIn(obj(o.tab, 'the tab'), to);
   return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words, ...more };
 }

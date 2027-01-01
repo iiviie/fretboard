@@ -74,7 +74,7 @@ language model, part by part: it measured the separated parts, made the rounds o
 That step isn't deterministic, its "sure" numbers are judgements, and nobody has played along with the result.
 
 **Where they stand.** At the song's normal address, only while the site of its sheet is off, and after a visitor's own sheet, which
-comes first. The page is the ordinary chords page. It says "chords by ear, may be wrong in places" (on a phone "by ear, may be wrong", so that the capo fits beside it), and on hover or tap how they were made; the links to the sheet and to "add your own" stay in the setup. A song without them has the page it had.
+comes first. The page is the ordinary chords page. It says "chords by ear, may be wrong in places" (on a phone "by ear, may be wrong", so that the capo fits beside it), or that many may be, where the song was hard to hear, and on hover or tap how they were made; the links to the sheet and to "add your own" stay in the setup. A song without them has the page it had.
 
 **What is shown.** A chord the listener is less than half sure of is a gap, a dash, never a guess (`EAR_SURE`, src/lib/ear.ts). The capo is
 the listener's too: the fret that leaves the most open shapes.

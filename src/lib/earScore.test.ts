@@ -45,6 +45,7 @@ describe('the tab of a song made by ear alone', () => {
     expect(s.sync.times.filter((t) => t >= 3 && t < 5)).toEqual([3.01, 3.52]);
     expect(s.score.measures[0].events.every((e) => e.faint)).toBe(true);
     expect([tabSaid(s, 'guitar').said, tabSaid(make(), 'guitar').said]).toEqual([expect.stringContaining('fainter bars arranged'), expect.stringContaining('not what the guitarist plays')]);
+    expect([tabSaid(make(), 'guitar').said, tabSaid(make(), 'guitar', true).said].map((t) => /many chords may be wrong/.test(t))).toEqual([false, true]);
   });
   it('rests where no chord is told, and follows a bar with a beat more', () => {
     const gap = make(earFrom(heardOf('A | N | E? | D'), ear.audio, 'x'));

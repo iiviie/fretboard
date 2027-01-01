@@ -39,7 +39,8 @@ it('a recording that isn’t in normal tuning says what to do about it, and one 
   const html = (heard: object) => renderToStaticMarkup(<SongView song={song} href="#/tab?url=x" ear={{ song: 'a-b', play: { sync } as Play, again() {}, heard }} />);
   expect(html({ cents: 49 })).toContain('tune up a quarter tone to match the recording');
   expect(html({ cents: -20, noGuitar: true })).toMatch(/tune down 20 cents to match.*almost no guitar on the recording/);
-  expect(html({})).not.toMatch(/tune (up|down)|almost no guitar/);
+  expect(html({})).not.toMatch(/tune (up|down)|almost no guitar|many may be wrong/);
+  expect(html({ unsure: true })).toContain('so many may be wrong');
   expect(tuningTo(49).why).toContain('A = 453 Hz');
 });
 

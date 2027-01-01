@@ -135,7 +135,7 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
   }, [got, made, score, id, again, entry.unproved]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;
-    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab.from) };
+    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab.from, ear.unsure) };
   }, [given, made, score, ear, words]);
 
   if (none) return <>{instead()}</>;

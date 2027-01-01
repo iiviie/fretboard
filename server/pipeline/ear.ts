@@ -146,11 +146,13 @@ export async function wordsOn(song: Sung, voice: string, say: Say): Promise<Ear[
 const LISTEN_MS = 2 * 3600_000;
 
 /**
- * A song its listener is less sure of than this, all through, gets no page. Chord by chord its sureness says little, but of a
- * whole song it does: of 268 songs and takes with known chords the 46 below it have twice the wrong chords of the others
- * (docs/song-pipeline.md, "A song by ear alone"). Of 25 records heard so far 24 are at 0.81 or more.
+ * How sure of a song, all through, its listener has to be: under HARDLY it gets no page, under SURELY its page says that many chords
+ * may be wrong. Chord by chord its sureness says little, but of a whole song it does: of 268 songs and takes with known chords the 189
+ * from 0.8 up have 12% of their time in chords that would sound wrong, the 77 from 0.6 to 0.8 have 25%, wherever between, and the two under it 43%
+ * (docs/song-pipeline.md, "A song by ear alone").
  */
-const SURELY = 0.75;
+const SURELY = 0.8;
+const HARDLY = 0.6;
 /** How sure the listener is of a song: of each chord, for as long as it sounds. Pure. */
 export function howSure(ear: Pick<Ear, 'chords'>): number {
   const told = ear.chords.filter((c) => c.chord !== 'N');
@@ -198,7 +200,8 @@ export async function hearSong(song: Omit<Sung, 'seconds'>, log: Say, onStage: B
   }
   const sure = howSure(ear);
   log(`sure of it: ${sure.toFixed(2)}`);
-  if (sure < SURELY) throw new Error(UNSURE);
+  if (sure < HARDLY) throw new Error(UNSURE);
+  if (sure < SURELY) ear.unsure = true;
   say('tab')('making the tab…');
   const tab = await tabOf(ear, { guitar: stem6File(id, 'guitar'), band }, say('tab'));
   say('words')('placing the words…');

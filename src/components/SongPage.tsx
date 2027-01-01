@@ -965,7 +965,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     <Hint key="ear" text="Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds." side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
-        {compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
+        {ear.heard?.unsure ? (compact ? 'by ear, often wrong' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );
