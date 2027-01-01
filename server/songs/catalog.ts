@@ -457,6 +457,12 @@ const recordingOk = (v: RecordingVerdict) => v === 'ok' || v === 'ok-unlisted-cu
 export function keepsOld(prev: Song, next: { recipe: Recipe; report: Report }): string | null {
   const was = verdictsOf(prev.recipe, prev.report);
   const now = verdictsOf(next.recipe, next.report);
+  // Made by ear alone, and this is a tab for it: beside the recording its chords were heard on, or not at all.
+  if (!prev.recipe.chords && !prev.recipe.tab && (next.recipe.chords || next.recipe.tab)) {
+    if (!usable(now.chords) && !usable(now.tab)) return `that ${next.recipe.tab ? 'tab' : 'sheet'} isn’t lined up · the song keeps its chords by ear`;
+    // (A visitor's own sound isn't kept, so there is none to stand beside: the tab brings its recording.)
+    if (!prev.recipe.recording?.requesterFile && (!next.recipe.recording || next.recipe.recording.sha256 !== prev.recipe.recording?.sha256)) return 'that goes with another recording · the song keeps its own';
+  }
   if (recordingOk(was.recording) && !recordingOk(now.recording)) return 'the recording found isn’t usable · the song keeps its own';
   for (const k of ['chords', 'tab'] as const) {
     if (usable(was[k]) && !usable(now[k])) {

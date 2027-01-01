@@ -29,6 +29,7 @@ UNSUNG = 2.0  # what a line left out costs
 WORDS = 7.0  # a line of some length heard whole
 ENTRY = 1.5  # the voice coming in clearly, for each 8 dB
 GAP = 0.45
+EDGE = 4  # lines at either end of a run that may be taken by the voice alone
 
 # ---- words as they sound, whatever they are written in ----
 
@@ -380,12 +381,24 @@ def settle(voice, lines, path, found, length):
         # A line nobody heard may not be sung at all, unless the voice comes in for it right beside one that was; or it is
         # between such lines that kept their distance, and there is singing: then it can't be far off.
         good = [g[2] >= 0.5 or (g[3] and by(got[max(0, k - 2) : k + 3])) for k, g in enumerate(got)]
+        # The first and last lines of a long run stand between no two others. What a recogniser misses there (singing that is soft, or
+        # held) is sung all the same if the voice comes in at the very time they have, or goes on into it, and stays for as long as they take.
+        edge = [False] * len(got)
+        if clear >= 8 and clear >= 0.5 * len(r):
+            first, last = (next(k for k in ks if good[k]) for ks in (range(len(got)), range(len(got) - 1, -1, -1)))
+            for side in (range(first - 1, max(-1, first - 1 - EDGE), -1), range(last + 1, min(len(got), last + 1 + EDGE))):
+                for k in side:
+                    i, t, _, came, _ = got[k]
+                    there = came or voice.share(max(0, t - 0.6), t + 0.4) >= 0.8
+                    if not there or abs(r[k][1] - r[first][1]) > 0.5 and abs(r[k][1] - r[last][1]) > 0.5 or voice.share(t, t + length[i]) < 0.6:
+                        break
+                    edge[k] = True
         for k, (i, t, h, e, to) in enumerate(got):
             if not sure:
                 left[lines[i][0]] = "its run isn't sure"
                 continue
             between = 0 < k < len(got) - 1 and by(got[max(0, k - 4) : k]) and (good[k + 1] or by(got[k + 1 : k + 5])) and max(abs(r[k + d][1] - r[k][1]) for d in (-1, 1)) <= 0.5
-            if not good[k] and not (between and voice.share(t, t + length[i]) >= 0.5):
+            if not good[k] and not edge[k] and not (between and voice.share(t, t + length[i]) >= 0.5):
                 left[lines[i][0]] = "not heard"
                 continue
             at.append([i, t, to])

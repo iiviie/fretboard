@@ -178,19 +178,35 @@ const NO_MORE_BY_EAR = 'songs can’t be made by ear here right now';
 
 /**
  * Whether a request is for a song by ear alone: one that names no sheet and no tab, for a new song where such songs are
- * taken, or for one that is here with nothing else. Or why it can't be: only who asked for such a song (or an
- * admin) may have it made again, since nothing would tell a worse recording from the one it has. One that came from
- * somebody's own recording, which nothing tells to be this song (`unproved`), is in nobody's way.
+ * taken, or for one that has no chord sheet and no tab. Or why it can't be: the recording of a song that was made so is
+ * only for who had it made (or an admin) to change, whatever else the request brings, since nothing would tell a worse
+ * one from the one it has. Who had it made: whose request by ear was the last to end well. One that failed, or that
+ * was for a tab, gives no say in it. One that came from somebody's own recording, which nothing tells to be this song
+ * (`unproved`), is in nobody's way.
  */
-async function byEar(env: Env, who: Who, r: SongRequest, id: string, song: Pinned | null, unproved: boolean): Promise<boolean | Response> {
-  if (r.chordsUrl || r.tabUrl || (song && (song.chords || song.tab))) return false;
-  if (!song) return anySongOn(env);
+async function byEar(env: Env, who: Who, r: SongRequest, id: string, song: Pinned | null, { unproved, notKept }: { unproved: boolean; notKept: boolean }): Promise<boolean | Response> {
+  const links = !!(r.chordsUrl || r.tabUrl);
+  if (!song) return !links && anySongOn(env);
+  if (song.chords) return false;
+  const made = await env.DB.prepare(`SELECT 1 FROM plays WHERE song_id = ? AND key = 'ear'`).bind(id).first();
+  if (!made && song.tab) return false;
   const field = r.audioUpload ? 'audioUpload' : r.audioUrl ? 'audioUrl' : 'refresh';
   const no = (error: string) => json({ error, field, errors: [{ field, error }] }, 400);
-  if (!anySongOn(env)) return no(NO_MORE_BY_EAR);
-  const theirs = unproved || !!who.sid && !!(await env.DB.prepare(`SELECT 1 FROM jobs WHERE target = ? AND kind = 'request' AND sid = ?`).bind(id, who.sid).first());
-  return theirs || (await isAdmin(env, who)) ? true : no('this song is here already, with a recording of its own');
+  // (A tab alone is anybody's to give: it is lined up with the recording the song has, or kept out.)
+  if (links && !r.audioUpload && !r.audioUrl && !r.refresh.length) return false;
+  // (Where the sound it was heard in isn't kept, a tab brings the recording to line it up with; the two stay only if they fit.)
+  if (links && notKept && !song.tab) return false;
+  // (Once a tab stands beside it too, another recording would leave one of the two behind: an admin's to decide.)
+  const last = who.sid && !song.tab ? await env.DB.prepare(`SELECT sid FROM jobs WHERE target = ? AND kind = 'request' AND state = 'done' AND json_extract(request, '$.ear') ORDER BY ended_at DESC LIMIT 1`).bind(id).first<{ sid: string | null }>() : null;
+  const theirs = (unproved && !song.tab) || (last && last.sid === who.sid);
+  if (!theirs && !(await isAdmin(env, who))) return no('this song is here already, with a recording of its own');
+  if (links || song.tab) return false;
+  return anySongOn(env) ? true : no(NO_MORE_BY_EAR);
 }
+
+/** A song made by ear alone that was taken away stays away: only an admin may have it made again. */
+const wasRemoved = async (env: Env, who: Who, id: string) => !!(await env.DB.prepare('SELECT 1 FROM removed WHERE song_id = ?').bind(id).first()) && !(await isAdmin(env, who));
+const STAYS_AWAY = 'this song was taken away from here, and isn’t made again';
 
 /**
  * POST /api/songs: the local rules (validate, existing, join, 409, queue cap) plus a daily limit per
@@ -224,9 +240,10 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
     r.refresh = ['reference', 'recording'];
   }
   const pinned = song ? ((song.chosen ? JSON.parse(song.chosen) : { chords: null, tab: null }) as Pinned) : null;
-  const ear = await byEar(env, who, r, id, pinned, !!song?.unproved);
+  const ear = await byEar(env, who, r, id, pinned, { unproved: !!song?.unproved, notKept: !!song?.notKept });
   if (ear instanceof Response) return ear;
   if (ear) r.ear = true;
+  if (!song && anySongOn(env) && (await wasRemoved(env, who, id))) return json({ error: STAYS_AWAY, field: 'title', errors: [{ field: 'title', error: STAYS_AWAY }] }, 400);
   const alone = song?.notKept && !r.audioUrl && !r.audioUpload && !r.refresh.includes('recording');
   const trouble = ear ? null : alone ? { field: 'audioUrl', error: 'the recording this song was heard in isn’t kept, so nothing can be made of it again · give a recording too' } : siteTrouble(r, pinned);
   if (trouble) return json({ error: trouble.error, field: trouble.field, errors: [{ field: trouble.field, error: trouble.error }] }, 400);
@@ -297,8 +314,27 @@ export async function removeRoute(env: Env, who: Who, id: string): Promise<Respo
   if (!(await env.DB.prepare('SELECT 1 FROM songs WHERE id = ?').bind(id).first())) return error(404, 'that song isn’t in your songs');
   if (await env.DB.prepare(`SELECT 1 FROM jobs WHERE target = ? AND state IN ('queued', 'running')`).bind(id).first())
     return error(409, 'it’s being worked on · remove it when that ends');
-  await env.DB.batch(['DELETE FROM plays WHERE song_id = ?', 'DELETE FROM recipes WHERE song_id = ?', 'DELETE FROM songs WHERE id = ?'].map((q) => env.DB.prepare(q).bind(id)));
+  await removeSong(env, id);
   return json({ ok: true });
+}
+
+/**
+ * Takes a song away. One that was made by ear alone (it has no chord sheet) goes whole: its recording and the parts of it
+ * may be a visitor's file, so they leave the public bucket too, and its id is kept so that nobody asks for it again at once.
+ */
+export async function removeSong(env: Env, id: string, now = Date.now()): Promise<void> {
+  const track = await env.DB.prepare(
+    `SELECT t.id, t.audio_key, t.multi_key FROM songs s JOIN tracks t ON t.id = s.track_id
+     WHERE s.id = ?1 AND json_type(s.detail, '$.chosen.chords') IS NOT 'object' AND EXISTS (SELECT 1 FROM plays WHERE song_id = ?1 AND key = 'ear')
+       AND NOT EXISTS (SELECT 1 FROM songs o WHERE o.track_id = t.id AND o.id <> ?1)`,
+  )
+    .bind(id)
+    .first<{ id: string; audio_key: string; multi_key: string | null }>();
+  await env.DB.batch([
+    ...['DELETE FROM plays WHERE song_id = ?', 'DELETE FROM recipes WHERE song_id = ?', 'DELETE FROM songs WHERE id = ?'].map((q) => env.DB.prepare(q).bind(id)),
+    ...(track ? [env.DB.prepare('DELETE FROM tracks WHERE id = ?').bind(track.id), env.DB.prepare('INSERT INTO removed (song_id, at) VALUES (?, ?) ON CONFLICT (song_id) DO UPDATE SET at = excluded.at').bind(id, now)] : []),
+  ]);
+  if (track) await env.MEDIA.delete([track.audio_key, track.multi_key].filter((k): k is string => !!k));
 }
 
 /** A display name for an uploaded file (server/songs/common.ts's displayName: only ever shown, never a path). */

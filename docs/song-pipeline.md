@@ -253,7 +253,11 @@ length the song's sources agree on (two of them at least, or its official upload
 length is known. The artist's own may have any of its known lengths. Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or comes from an account of remixes or covers
 (Tum Hi Ho by its names alone got a DJ's remix, as long as one of two releases, before these last two rules). A cover of the very same length, by a name that hides it, would
 pass. An upload has to name the song, also on the artist's own account (`anotherSong`); in another script that can't be told, and it passes at the song's main length only. LRCLIB's versions count as a source of its length when two agree, and as both sources when three do.
-Without a recording the job ends, and says in a line why and what to add. A visitor's own link is used as asked if it passes the checks; their own file, or what they played to the microphone, also when no version is as long (`takenAsGiven`), unless it is silent. Its sound doesn't stay online (docs/deploy.md, "Any song").
+Without a recording the job ends, and says in a line why and what to add.
+
+**A visitor's own link or file** has to look like the song too (`notAsGiven`): a link's name may not say that it is a cover, a live take, a remix and the like, unless that is what was asked for, and its length has to be
+within 8% of one the song is known at, where any is known. A file's name isn't kept, so only its length is checked; what was played to the microphone is taken as it is (`takenAsGiven`: it begins late or ends early), unless it is silent. Another song of about the same length
+under this song's name isn't noticed in a link; of a file the song's words have to be found in it, or its page says that nobody checked. The sound of a file or a take doesn't stay online (docs/deploy.md, "Any song").
 
 **How likely the search finds one: not very.** Of 20 well-known songs asked for by name on 2027-01-01, from a home connection, 9 got a recording, all from SoundCloud: two from the artist, three from a label, four from
 somebody else. One of the nine was an early version of the song, which the rule on titles now refuses, so **8 of 20**. YouTube lists them all and refused every download it was asked for, which is its right; nothing here goes round that.
@@ -278,19 +282,45 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 
 - the rounds of a part have the same chord in the same place, unless one is plainly heard otherwise; and the same name for it ("F#" and "F#7" are one of the two);
 - where most of the song's chords, on three roots or more, have hardly a third in them, they are power chords; a single third that is hardly heard is the key's;
-- the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one.
+- **a third in doubt**, chord by chord: where a chord goes against the key, was heard hardly better than the other one on its root, and has a soft third, it is the one the song has on that root elsewhere, if that one is plain;
+  otherwise the third is left out ("G5"). An amplifier's overtones, and a string's own, make a soft major third where nobody plays one;
+- the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one and at most half of the barre chords are left (power chords are as easy on any fret);
+- **no bars** where hardly anything drums and the count is over 110 (it is as likely the half beats: the slower count is given), or where over a tenth of the bars are of another length. The chords then stand over the words, without beat dots;
+- where a guitar is heard in less than a quarter of the song, the page says that there is almost none.
+
+The parts of a song ("part 1") aren't named on these pages: on two of five songs looked at closely the same part had two names, or two parts one.
+
+**Not sure enough, no page.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does: a song it is less than 0.75 sure of, on average, is refused with a line that says so. Of the 268 songs and takes
+with known chords below, 52 are; they have 27% of their time in chords that would sound wrong, and the other 216 have 14%. Of the 25 records heard so far one is under it: Do I Wanna Know?, a riff of single notes (0.71).
+
+**Against the chord sheets** of songs that no rule was made from (their sheets lined up by this pipeline, and never shown to the listener; a sheet can be wrong too):
+
+| root right / with the right third, % of the time | before these rules | now |
+|---|---|---|
+| Stand by Me, Everlong, Hurt, Nobody, 99 Luftballons | 80 to 97 / 80 to 97 | the same |
+| Do I Wanna Know? | 87 / 60 | 87 / 79, a fifth of it without its third, and refused |
+| Someone Like You, Basket Case (the third's rule comes from these two) | 92 / 84, 77 / 69 | 92 / 92, 77 / 77 |
+| Creep, Wonderwall, Fast Car | 97 / 88, 94 / 94, 73 / 72 | the same |
+
+Archie, Marry Me agrees with its sheet for 43% of the time only, and the sheet is the one that is off: where it says A and Em, C natural sounds and the bass plays C.
+
+**Kinds of songs.** Served well: strummed and picked pop, folk and Hindi film songs with a steady beat. Served in a plainer way: a piano song (no bars, and a word that there is no guitar); pop punk and other power-chord songs (thirds left out where nobody can tell; short
+passing chords are missed, and the tempo is no beginner's). Refused when it isn't sure: riffs of single notes. Not tried: metal, rap and dance tracks, jazz, live takes, medleys, and words in languages other than English and Hindi (those mostly end in bars).
 
 Tried and left out, since they changed nothing or did harm: taking away chords of one beat, moving every change onto the beat, bar lines that are harder to move. (Changes are on beats already, and no chord is under 0.8 of one.)
 
 | root / root and kind / full name right, % of the time | raw | tidied |
 |---|---|---|
-| the 11 corrected songs (the rules come from these) | 93.5 / 84.6 / 79.9 | 93.5 / 90.6 / 86.7 |
-| of those, the capo as corrected | 6 | 10 |
+| the 11 corrected songs (the rules come from these) | 93.5 / 84.6 / 79.9 | 93.5 / 89.2 / 85.3 |
+| of those, the capo as corrected | 6 | 9 |
 | **not used for the rules:** 121 takes by guitarists, ordinary chords | 75.7 / 68.3 / 43.7 | 75.7 / 68.5 / 43.9 |
 | 19 takes by guitarists, power chords and riffs | 80.4 / 8.2 / 4.0 | 80.3 / 37.3 / 32.9 |
 | 48 made-up rock songs | 94.4 / 48.0 / 44.6 | 94.7 / 73.3 / 69.7 |
 | seen while the limits were set: 180 takes of GuitarSet | 82.4 / 77.1 / 61.8 | 82.4 / 77.6 / 62.7 |
 | 28 made-up songs | 96.4 / 83.3 / 70.7 | 96.4 / 79.5 / 67.7 |
+
+(The rows of guitarists and made-up songs were measured before the rule on a third in doubt, which moves them by 2 points at most, and the time in chords that would sound wrong by 0.2. On the 11 it costs 1.4: First Love / Late Spring's E is now an E5, for nobody
+can tell it from the wrong F# of Someone Like You. The rule on bars takes them from Ilahi and Hallelujah, where a fifth and a third of the bar lines were wrong.)
 
 So the gain on the 11 is mostly one song's power chords (Aerials, 12 to 74), one wrong third (Never Too Late) and sevenths; on a new song with ordinary chords expect next to none. It can also do harm: three of the 28 made-up songs
 became power chords wrongly. **About one chord in six to four has the wrong root on recordings nobody corrected, and under half have the full name of what the guitarist meant** (an added note more or less counts as wrong there).

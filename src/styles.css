@@ -3774,6 +3774,12 @@ button.step-val {
   align-items: baseline;
 }
 
+/* A song's names as somebody typed them: one endless word is broken, and the page stays as wide as the phone. */
+.making,
+.meant {
+  overflow-wrap: anywhere;
+}
+
 /* The five stages: dim while waiting, lit while working, plain when done. */
 .stages {
   list-style: none;

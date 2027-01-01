@@ -109,6 +109,17 @@ def test_lines_past_the_end_or_over_silence_are_left_out():
     agrees(r, [(i, l["start"]) for i, l in enumerate(lines[:16])])
 
 
+def test_first_and_last_lines_nobody_heard_are_there_where_the_voice_is():
+    lines = verse(6, twins=False)
+    sung = [(l["start"], l["text"]) for l in lines]
+    voice, heard = sing(sung, lines[-1]["start"] + 9)
+    heard["passes"] = [[w for w in p if lines[2]["start"] - 1 < w["t"] < lines[-2]["start"] - 1] for p in heard["passes"]]
+    agrees(W.run({"heard": heard, "lines": lines}, voice), [(i, l["start"]) for i, l in enumerate(lines)])
+    # … and not where it is silent.
+    voice, heard = sing(sung[2:-2], lines[-1]["start"] + 9)
+    agrees(W.run({"heard": heard, "lines": lines}, voice), [(i, l["start"]) for i, l in enumerate(lines)][2:-2])
+
+
 def test_hindi_is_matched_in_either_writing():
     assert W.fold("पानी") == W.fold("paani") and W.fold("ज़मीन") == W.fold("zameen")
     lines = [{"start": 10.0 + 5 * i, "text": t} for i, t in enumerate(["paani ki dukaan mein", "lakdi ka darwaza", "peeli gaadi sadak par", "kagaz ki naav", "mez par kitaab"])]

@@ -95,7 +95,7 @@ interface Part {
 
 /**
  * The song's parts. Those that come back later carry a name, "part 1", where such parts make up half of the
- * song or more; in one that hardly comes back to anything, names would say nothing.
+ * song or more; in one that hardly comes back to anything, names would say nothing. None where nobody looked them over (`unnamed`).
  */
 function partsOf(ear: Ear, bars: Bars): Part[] {
   const nearest = (t: number) => bars.at.reduce((best, x, i) => (i < bars.count && Math.abs(x - t) < Math.abs(bars.at[best] - t) ? i : best), 0);
@@ -104,7 +104,7 @@ function partsOf(ear: Ear, bars: Bars): Part[] {
   const share = found.reduce((sum, s) => sum + (again(s.kind) ? s.size * s.times : 0), 0) / Math.max(1, bars.count);
   const names = new Map<string, string>();
   const out: Part[] = found.map((s) => {
-    if (share >= 0.5 && again(s.kind) && !names.has(s.kind)) names.set(s.kind, `part ${names.size + 1}`);
+    if (!ear.unnamed && share >= 0.5 && again(s.kind) && !names.has(s.kind)) names.set(s.kind, `part ${names.size + 1}`);
     return { label: names.get(s.kind) ?? null, from: nearest(s.t), size: s.size > 16 ? 4 : s.size };
   });
   // What comes before the first part, from the bar the first chord is in: silence isn't counted.

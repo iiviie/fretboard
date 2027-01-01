@@ -85,6 +85,8 @@ export async function placeSong(song: { id: string; artist: string; title: strin
   if (!best) return { words: null, told: `none of ${versions.length} versions goes with it` };
   const { version, placed: p } = best;
   const twice = p.at.length - p.sung.length;
-  const told = `${p.sung.length} of ${version.lines.length} lines placed${twice ? `, ${twice} sung again` : ''}, in ${p.runs.length} stretch${p.runs.length > 1 ? 'es' : ''}; ${Math.round(100 * p.voiced)}% of the singing is under them (LRCLIB ${version.id}, of ${versions.length} versions)`;
+  // (A line that is only a sign for music isn't sung, and isn't missed.)
+  const worded = version.lines.filter((l) => /\p{L}/u.test(l.text)).length;
+  const told = `${p.sung.length} of ${worded} lines placed${p.sung.length < worded ? `, ${worded - p.sung.length} LEFT OUT` : ''}${twice ? `, ${twice} sung again` : ''}, in ${p.runs.length} stretch${p.runs.length > 1 ? 'es' : ''}; ${Math.round(100 * p.voiced)}% of the singing is under them (LRCLIB ${version.id}, of ${versions.length} versions)`;
   return { words: placedWords(version, p), told };
 }

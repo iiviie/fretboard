@@ -40,6 +40,13 @@ describe('a song with nothing but chords by ear', () => {
     expect([samePage('#/tab/a', '#/tab/a'), samePage('#/tab/a', '#/tab/b'), samePage('#/tab/a', '#/chords/a')]).toEqual([true, false, false]);
     expect(recentSongs([], [{ href: '#/tab/a-b', title: 'B', artist: 'A', type: 'tab' }] as SongRef[])).toEqual([]);
   });
+  it('keeps its chords beside a tab that somebody added later', () => {
+    const tab = { label: 'tab' as const, href: '#/score/0123456789abcdef01234567', from: 'flat.io' };
+    const both = withEar(entry({ views: [tab] }));
+    expect(both.views.map((v) => v.href)).toEqual(['#/chords/a-b', tab.href]);
+    expect(earPage(both, OFF)).toBe('#/chords/a-b');
+    expect(withEar(both)).toBe(both);
+  });
   it('its address is a song’s id and nothing else, and no site’s', () => {
     expect(parseRoute('#/chords/a-b')).toEqual({ name: 'ear', id: 'a-b' });
     for (const bad of ['#/chords/', '#/chords/A', '#/chords/a/b', '#/chords/%2e']) expect(parseRoute(bad)).toEqual({ name: 'home' });

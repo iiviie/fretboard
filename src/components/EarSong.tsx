@@ -18,6 +18,8 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
   const [cat, setCat] = useState(lastCatalog);
   /** Whether the server has said what there is now. (What is known from an earlier visit may be old.) */
   const [asked, setAsked] = useState<'not yet' | 'yes' | 'no answer'>('not yet');
+  /** …and whether it was asked since the song was done: only then does a list without it mean that it isn't here. */
+  const [since, setSince] = useState(false);
   const [again, setAgain] = useState(0);
   const entry = cat?.songs.find((s) => s.id === id) ?? null;
   const found = cat?.jobs.find((j) => j.songId === id)?.id ?? null;
@@ -30,7 +32,7 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
   useEffect(() => {
     let live = true;
     loadCatalog(true).then(
-      (c) => live && (setCat(c), setAsked('yes')),
+      (c) => live && (setCat(c), setAsked('yes'), setSince(!!done)),
       () => live && setAsked('no answer'),
     );
     return () => void (live = false);
@@ -49,7 +51,7 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
   if (entry && page) return <EarPage key={id} entry={entry} href={page} tab={tab} instead={() => <NotHere id={id} />} />;
   if (job && !done) return <Making key={job.songId} job={job} asked={(j) => (setJobId(j.id), setAgain((n) => n + 1))} />;
   if (asked === 'no answer') return <NotHere id={id} retry={() => (setAsked('not yet'), setAgain((n) => n + 1))} />;
-  if (asked === 'yes' && !entry && (!jobId || error || done)) return <NotHere id={id} />;
+  if (asked === 'yes' && !entry && ((!jobId && !found) || error || (done && since))) return <NotHere id={id} />;
   return <ScreenSkeleton chordRail={!tab} />;
 }
 
@@ -90,7 +92,7 @@ function Making({ job, asked }: { job: JobView; asked: (j: JobView) => void }) {
 function NotHere({ id, retry }: { id: string; retry?: () => void }) {
   const words = id.startsWith('t-') ? '' : id.replace(/-/g, ' ');
   return (
-    <div className="page">
+    <div className="page making">
       <p className="note">{retry ? 'Fretboard isn’t answering just now.' : 'That song isn’t here.'}</p>
       <p className="note">
         {retry ? (

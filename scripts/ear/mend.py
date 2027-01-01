@@ -24,6 +24,9 @@ SET = {
     'more': 1.6,        # what a name with a note more weighs against the plain one: what one round hears the others may have missed
     'bare': 0.33,       # a root whose third is softer than this beside root and fifth is played bare
     'faint': 0.22,      # one softer than this, in a song that isn't of power chords, is the key's own
+    'lead': 3.0,        # a chord heard less than this better than the other one on its root (a log) is in doubt
+    'plain': 3.5,       # and one heard better by this is plainly itself
+    'soft': {D.MAJ: 0.4, D.MIN: 0.2},  # a third softer than this, beside root and fifth, may be nobody's
     'power': 0.75,      # the share of the time on such roots that makes a song of power chords
     'several': 3,       # and how many such roots at least
     'worth': 0.2,       # of the time more in open shapes, for a capo
@@ -97,15 +100,51 @@ def bare_roots(heard, P):
 def keys_third(path, heard, key, P):
     """Where a root's third is hardly heard in the whole song, it is the key's, not one that an amplifier's overtones make."""
     p = path.copy()
-    scale = {(key + i) % 12 for i in ((0, 2, 3, 5, 7, 8, 10) if key >= 12 else (0, 2, 4, 5, 7, 9, 11))}
+    of = in_key(key)
     for root, (x, _) in heard.items():
-        minor, major = (root + 3) % 12 in scale, (root + 4) % 12 in scale
-        if x < P['faint'] and root in scale and minor != major:
-            p[(path < 24) & (path % 12 == root)] = root + (D.MIN if minor else D.MAJ)
+        if x < P['faint'] and root in of:
+            p[(path < 24) & (path % 12 == root)] = root + of[root]
     return p
 
 
-def capo(time_of, P):
+def in_key(key):
+    """{root: the kind of chord, D.MAJ or D.MIN, whose third is the key's}: the roots of its scale where one third is and the other isn't."""
+    scale = {(key + i) % 12 for i in ((0, 2, 3, 5, 7, 8, 10) if key >= 12 else (0, 2, 4, 5, 7, 9, 11))}
+    out = {}
+    for root in scale:
+        minor, major = (root + 3) % 12 in scale, (root + 4) % 12 in scale
+        if minor != major:
+            out[root] = D.MIN if minor else D.MAJ
+    return out
+
+
+def doubtful(d, r, path, P):
+    """
+    Chord by chord, a third that goes against the key and was hardly heard: major and minor came out nearly alike there, and the third
+    is soft (an amplifier's overtones and a string's own make a soft major third where nobody plays one; they make no minor one).
+    Where the song has the same root with the key's third, plainly heard, it is that chord here too. Otherwise nobody can
+    tell, and it is a major chord that isn't claimed. → (path, beats whose chord is to be named without its third)
+    """
+    p, bare = path.copy(), np.zeros(len(path), bool)
+    of = in_key(r['key'])
+    x = r['S'] @ D.per_beat(np.asarray(d['chroma_h' if 'chroma_h' in d else 'chroma_w'], float), r['grid'])
+    parts = [(a, b, c % 12, c // 12 * 12, float((r['E'][a:b, c] - r['E'][a:b, c % 12 + D.MIN - c // 12 * 12]).mean())) for a, b, c in D.stretches(path) if c < 24]
+    clear = {root for root in of if sum(r['long'][a:b].sum() for a, b, o, kind, lead in parts if o == root and kind == of[root] and lead >= P['plain']) >= 2}
+    for a, b, root, kind, lead in parts:
+        if of.get(root, kind) == kind or lead >= P['lead']:
+            continue
+        v = np.roll(x[a:b].mean(0), -root)
+        soft = v[3 if kind == D.MIN else 4] / ((v[0] + v[7]) / 2 + 1e-9)
+        if soft >= P['soft'][kind]:
+            continue
+        if root in clear:
+            p[a:b] = root + of[root]
+        elif kind == D.MAJ:
+            bare[a:b] = True
+    return p, bare
+
+
+def capo(time_of, P, key=None):
     """{chord: seconds} → as tidy.capo, but every chord weighs as long as it sounds. Fret 0 where a capo isn't worth it."""
     total = sum(time_of.values())
     if not total:
@@ -113,11 +152,15 @@ def capo(time_of, P):
     ways = []
     for at in range(8):
         shapes = {c: T.shape_at(c, at) for c in time_of}
-        easy = sum(t for c, t in time_of.items() if T.easy(shapes[c])) / total
+        easy = sum(t for c, t in time_of.items() if c[1] == '5' or T.easy(shapes[c])) / total  # (a power chord is as easy on any fret)
         ways.append((easy - P['high'] * at, at, easy, shapes))
     best = max(ways, key=lambda w: (round(w[0], 6), -w[1]))
-    if best[2] - ways[0][2] < P['worth']:
+    # Worth its while: a good deal more of the song in open shapes, and no more than half of the barre chords left.
+    if best[2] - ways[0][2] < P['worth'] or 1 - best[2] > 0.5 * (1 - ways[0][2]):
         best = ways[0]
+    if key is not None:  # (spelt as in the key of the shapes: G#, not Ab, beside E and A)
+        names = T.names_in((key % 12 - best[1]) % 12, key >= 12)
+        best = (*best[:3], {c: T.spell(((c[0] - best[1]) % 12, c[1], (c[2] - best[1]) % 12), names) for c in time_of})
     return {'capo': best[1], 'easy': round(best[2], 3), 'shapes': best[3]}
 
 

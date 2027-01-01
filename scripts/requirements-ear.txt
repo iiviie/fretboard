@@ -1,7 +1,7 @@
 # What hears a song's chords and words (scripts/ear/listen.py, scripts/words_hear.py), on top of requirements-audio.txt:
-# into the same Python, whose versions stay as they are.
+# into the same Python, whose versions stay as they are. Without av (PyAV), which faster-whisper names: scripts/words_hear.py says why.
+# So it has to be installed as it stands (--no-deps), as container/songs/Dockerfile does.
 anyio==4.17.0
-av==19.2.0
 click==8.5.1
 coloredlogs==15.0.2
 ctranslate2==4.9.5

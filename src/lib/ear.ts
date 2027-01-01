@@ -45,6 +45,8 @@ export interface Ear {
   cents?: number;
   /** The recording has little or no guitar: the chords are what one could play to it. */
   noGuitar?: true;
+  /** Nobody looked over which parts of it are alike: the page doesn't name them. */
+  unnamed?: true;
   /** What its tab is made from, with the chords (src/lib/earScore.ts); without it the song has no page for one. */
   tab?: EarTab;
 }
@@ -197,9 +199,10 @@ export function readEar(v: unknown): Ear {
   });
   const w = o.words === null ? null : obj(o.words, 'which words go with them');
   const words = w && wordsIn(w, to);
-  const more: Pick<Ear, 'cents' | 'noGuitar' | 'tab'> = {};
+  const more: Pick<Ear, 'cents' | 'noGuitar' | 'unnamed' | 'tab'> = {};
   if (o.cents !== undefined) more.cents = num(o.cents, 'how far off normal tuning', -50, 50);
   if (o.noGuitar !== undefined) more.noGuitar = o.noGuitar === true || bad('whether there is a guitar');
+  if (o.unnamed !== undefined) more.unnamed = o.unnamed === true || bad('whether its parts have names');
   if (o.tab !== undefined) more.tab = tabIn(obj(o.tab, 'the tab'), to);
   return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words, ...more };
 }

@@ -162,13 +162,11 @@ let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
 let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
 let jobsKnown = false;
 
-/** What a song has by ear besides its other views: its chords, where it has no other view (#/chords/<song>), and the tab made from them (#/tab/<song>), after the tab of a site. */
+/** What a song has by ear besides its other views: its chords, where it has no chord sheet (#/chords/<song>), and the tab made from them (#/tab/<song>), after the tab of a site. */
 export function withEar(e: CatalogEntry): CatalogEntry {
-  const views: SongView[] = [
-    ...(e.ear && !e.views.length ? [{ label: 'chords' as const, href: hrefFor.ear(e.id), from: 'ear' }] : []),
-    ...(e.ear && e.earTab && !e.views.some((v) => v.href === hrefFor.earTab(e.id)) ? [{ label: 'tab' as const, href: hrefFor.earTab(e.id), from: 'ear' }] : []),
-  ];
-  return views.length ? { ...e, views: [...e.views, ...views] } : e;
+  const chords: SongView[] = e.ear && !e.views.some((v) => v.label === 'chords') ? [{ label: 'chords', href: hrefFor.ear(e.id), from: 'ear' }] : [];
+  const tab: SongView[] = e.ear && e.earTab && !e.views.some((v) => v.href === hrefFor.earTab(e.id)) ? [{ label: 'tab', href: hrefFor.earTab(e.id), from: 'ear' }] : [];
+  return chords.length || tab.length ? { ...e, views: [...chords, ...e.views, ...tab] } : e;
 }
 
 /** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */

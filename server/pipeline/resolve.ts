@@ -26,7 +26,7 @@ import { songFromUG } from '../../src/lib/song';
 import { chordSyncRequest } from '../../src/lib/track';
 import { matchSong } from '../../src/lib/sheetMatch';
 import { declaredShift } from './sheetShift';
-import { notSurely } from './ear';
+import { notAsGiven, notSurely } from './ear';
 import { toolVersions } from './tools';
 
 export interface ResolveOptions {
@@ -168,7 +168,7 @@ async function resolveRecording(
   checkContent: ChooseDeps['content'],
   log: (s: string) => void,
   linkName?: string,
-  keyDeps: Pick<ChooseDeps, 'keyCheck' | 'sheetVouch' | 'doubt'> = {},
+  keyDeps: Pick<ChooseDeps, 'keyCheck' | 'sheetVouch' | 'doubt'> & { given?: (got: { title: string; seconds: number }) => string | null } = {},
 ): Promise<{ recording: RecipeRecording | null; none?: RecordingNone }> {
   const song = { artist, title };
   if (link) {
@@ -190,6 +190,8 @@ async function resolveRecording(
     const { inTune: _a, sane, couldBeUnlistedCut: _c, secondary: _s, why, ...pr } = p;
     // (By ear alone it would be split first, for many minutes, and nothing heard in it then.)
     if (keyDeps.doubt && !sane) throw new Error('that recording is silent, or has a long silence in it · give another, or play it louder');
+    const not = keyDeps.given?.({ title: got.title, seconds: pr.durationSec });
+    if (not) return { recording: null, none: { message: not, candidatesConsidered: [{ title: got.title, uploader: got.uploader, url: got.url, durationSec: got.durationSec, score: 0, chosen: false, rank: null, probe: pr, decision: `not used: ${not}` }] } };
     await installTrack(id, got.file, { duration: got.durationSec ?? pr.durationSec, ...song, source: { title: got.title, uploader: got.uploader, url: got.url } });
     const kc = keyDeps.keyCheck ? await keyDeps.keyCheck({ url: got.url, title: got.title, uploader: got.uploader } as never, got.file, got.sha256).catch(() => null) : null;
     return {
@@ -520,7 +522,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     }
     return null;
   };
-  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m, seconds, all) => anotherSong(h, m, title) ?? notSurely(h, m, versions, `${artist} ${title}`, { seconds, all }) } : { keyCheck, sheetVouch });
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m, seconds, all) => anotherSong(h, m, title) ?? notSurely(h, m, versions, `${artist} ${title}`, { seconds, all }), given: (got) => notAsGiven(got, versions, { artist, title }) } : { keyCheck, sheetVouch });
   base.recording = r.recording;
   // A new recording: every repair decided on the old one (a scan shift, a beat grid, a tempo
   // scale, other sheet versions tried) is undone, and the repairs run again on this one.

@@ -65,7 +65,7 @@ runner opens with ffmpeg, so they stay off while the runner is a personal machin
 "Songs without a Mac" is made for opening them. When off, /api/me says
 `uploads: false`, the request page offers links only, and both upload and request routes refuse a file.
 
-## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql, 0003_videos.sql, 0004_recipes.sql)
+## D1 schema (worker/migrations/0001_init.sql, 0002_limits.sql, 0003_videos.sql, 0004_recipes.sql, 0006_removed.sql)
 
 ```sql
 songs   (id TEXT PK, entry TEXT, detail TEXT, track_id TEXT, updated_at INTEGER)
@@ -89,6 +89,7 @@ usage   (month TEXT PK, cpu_sec, gb_sec, disk_gb_sec, jobs)   -- what containers
          -- 2026-12 for videos, songs:2026-12 for songs
 recipes (song_id TEXT PK, recipe TEXT, report TEXT, updated_at INTEGER)
          -- the song's data/songs files, for the next job; read only by a runner
+removed (song_id TEXT PK, at INTEGER)   -- songs made by ear alone that were taken away ("Any song")
 ```
 
 `entry` is `entryOf(recipe, report)`; `detail` is `detailOf(recipe, report)` (no `job`, no `checks`:
@@ -292,10 +293,13 @@ while it is off starts none for such a song. How the song is made, and how good 
   A flat.io link makes it an ordinary request.
 - **The page** is `#/chords/<song id>` from the moment it is asked for: its place in the queue, its stages (`reference`, `recording`, `stems`, `chords`, `tab`, `words`),
   why it couldn't be made and what to do, then the chords. Its tab is at `#/tab/<song id>`. In `GET /api/songs` it is an entry with `views: []`, `ear: true` and, with a tab, `earTab: true`;
-  the app gives it its two views (src/lib/songs.ts `withEar`), so that lists, search and removal treat it as any other. A tab added later gives it
-  views, and its old address leads there.
-- **Made again** (`audioUrl`, `audioUpload` or `refresh` for a song that is here so): only for the session that asked for it, or an admin. Nothing would
-  tell a worse recording from the one it has.
+  the app gives it its two views (src/lib/songs.ts `withEar`), so that lists, search and removal treat it as any other. A tab from a site added later
+  stands beside them; a chord sheet takes the chords' place.
+- **Its recording** (`audioUrl`, `audioUpload` or `refresh`, whatever else the request brings) is only for the session whose request by ear was the last to end
+  well, or an admin: nothing would tell a worse recording from the one it has. A request that failed, or that was for a tab, gives no such say. Once it has a tab too, only an admin may.
+- **A tab alone** may come from anybody. It is kept if it lines up with the recording the song has (`keepsOld`); if not, the song stays as it is.
+- **What the first visitor gives is what everybody gets.** A link is checked for its name and length, a file for its length only, what was played to the microphone for neither ([song-pipeline.md](song-pipeline.md)); a link's recording becomes the
+  song's public one, and another visitor can't put it right: an admin can.
 - **The visitor gives the song** (src/components/GiveSound.tsx), while uploads are on: on its page while it waits (who asked for it) or when no recording was found, they play it to the page's microphone
   or choose a file. It goes the way of any upload (five a day, 60 MB, private bucket, a token for a name) and the request names it: `audioUpload`, and `take: true` for the microphone's. A song of theirs that still waits keeps
   its place in the line and gets the file; one that is being made doesn't (409). The microphone's take is cut to the song and raised in the browser, and refused there under a minute, silent or crackling (src/lib/roomTake.ts).
@@ -305,10 +309,17 @@ while it is off starts none for such a song. How the song is made, and how good 
   This is for songs by ear alone. A file given together with a flat.io link still becomes the song's public recording.
 - **Nobody checked that it is that song**, when none of its timed words were found in such a file: its entry says `unproved: true`. It is in no list but that of the browser that gave it, its page says so,
   and anybody who asks for the song by name has it looked for anew.
+- **Taken away**, by an admin (or `DELETE /api/runner/songs/:id`), such a song goes whole: its chords, its recording and the mixer's file leave the bucket (a cache in front of it may
+  hold them for a while: clear it in Cloudflare if that matters), and its id goes to the table `removed` (migration 0006), so that it isn't made again for a visitor; an admin may.
+  Another spelling is another id. A song with a chord sheet is taken away as before: its recording stays.
 
 - **Most names alone will not be enough.** YouTube refuses servers, and SoundCloud seldom has the song as released
   ([song-pipeline.md](song-pipeline.md) has a count). The job then ends within a minute or two, costs under a cent, and asks for a link or a file;
   a file is the one thing that always works, so turn `ALLOW_UPLOADS` on with this.
+- **A tab that can't be read** leads to these chords as it does for any song: by an Ultimate Guitar address, which names its song, and by a Songsterr link
+  pasted into a search field (its own page knows only a number). A tab the visitor adds to such a song has the song's recording beside it.
+- **Walked whole on one machine** (2027-01-01: `wrangler dev` with the switch on, the real runner, five songs asked for on the pages): three from a file, two by their names alone,
+  3 to 6 minutes each on an M1 Pro. With the switch off again they stay and play, and no new one is taken. The container has made none yet.
 - **On a machine of one's own**, for a local queue: `uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py .cache/ear-models`
   once, then the runner with `NEW_SONGS_BY_EAR=on`.
 
@@ -470,7 +481,7 @@ the aligner's Python with scripts/requirements-audio.txt; yt-dlp; an ffmpeg buil
 formats an upload may have, and no network; and htdemucs-rs at a pinned commit with the weights of its
 separator (MIT), fetched from where its README says, converted in the build and
 checked against their sha256; and what hears chords and words (scripts/ear, scripts/requirements-ear.txt: 33 MB of networks
-made into ONNX in the build, and Whisper small, 484 MB, all MIT but basic-pitch's, Apache-2.0), checked the same way. Everything is pinned and nothing is installed at run time. There is no PyTorch:
+made into ONNX in the build, and Whisper small, 484 MB, all MIT but basic-pitch's, Apache-2.0; what runs them: scripts/ear/licences), checked the same way. Everything is pinned and nothing is installed at run time. There is no PyTorch:
 the Demucs environment (scripts/requirements-demucs.txt) is needed only where Demucs does the splitting
 (`FRETBOARD_SEPARATOR=demucs`). librosa's compiled functions are in the image too (container/songs/warm.py).
 
