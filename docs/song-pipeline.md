@@ -365,6 +365,33 @@ Three songs went the whole way on 2027-01-01, from a visitor's request to the pa
 
 `scripts/ear/test_ear.py` has the rules on songs made of numbers; `server/pipeline/ear.test.ts` the choice of a recording.
 
+### Old hits
+
+The 739 songs of McGill's Billboard set ([sources.md](sources.md), "Old hits") don't go through this pipeline: there is no recording, so nothing is lined up and no gate is asked. Two commands make them, from files somebody
+downloads from McGill by hand (`annotations_salami_chords` and the index):
+
+```
+npx vite-node -c scripts/song.config.ts scripts/old-hits-words.ts <McGill-Billboard> <index.csv> <a folder outside the repo>   # LRCLIB, one question at a time → data/old-hits-words.json
+npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard> <index.csv>                                     # → public/old-hits/
+```
+
+- **Which songs.** 890 entries are 739 songs: the same song at two places in the charts is one. Names are the index's, with the apostrophes it lost put back.
+- **Times.** They wrote down when each line of bars begins. Its seconds are shared among its bars by their length, which gives the tempo of the lines around it within about 3% for 96 of 100 lines. Told apart by that tempo: a chord held
+  longer than its bar (132 lines), a pause (105), a last line cut by the fade (208) or ringing on (133). 132 lines go a fourth slower or faster than those around them and stay as written. Inside a line the times are worked out, not heard.
+- **Bars.** Every metre they wrote, and single bars of another one. 12/8, 9/8 and 6/8 are counted in threes (4, 3 and 2 beats). A bar of 3/8 in a song of quarter notes is a beat and a half long and shows two beats.
+- **Parts** have the names they gave them; a line of theirs is a line on the page.
+- **Chords** have the names guitarists write. 3.5% of the time the page's name says less or more than theirs: mostly a bare bass note (shown as a power chord), elevenths, thirteenths and added notes no common shape has. "No chord" is a dash.
+- **Capo** by the rule of songs by ear. Nobody wrote down a tuning, so none is given; whether a record is off pitch isn't known either.
+- **Words.** A version of LRCLIB's counts when it is within 3 s as long as the recording, 90 of 100 of its lines begin where a voice is marked, lines fill 80 of 100 of the singing, the voice's entries have a line within 1.5 s (the middle one)
+  and the first is within 2.5 s. Tried on the first 292 songs: of words put 3 s off on purpose about 96 of 100 are turned away, of words 2 s off about 70, of another song's words 98.5. Words are never moved to fit: the marks found the right
+  way to move them no oftener than a wrong one. Nobody has listened to any of it: words may be a second or two off the chords.
+
+**What the page does** (`src/lib/oldHits.ts`, `hitEar`): the file becomes what a song by ear has, so chords page, tab and player are the same ones. With no recording the page's guitar plays, each chord for as long as in the song. A visitor can
+give a sound file of their own ("your file" under sound, or dropped on the page). It stays in that browser (`src/components/playFile.tsx`); the page listens for where the chords start in it (`src/lib/findStart.ts`, within 20 s) and says so when they aren't
+the ones in the file; "starts" moves them by tenths of a second. On the catalog's eleven recordings, with their own chords, it found the start within 0.1 s each time and turned another song's chords away each time.
+
+`src/lib/oldHits.test.ts` goes through every file: bars of the right length, rising times, every chord drawn, and every shape on sheet and tab sounding the chord it is named for.
+
 ### Overall
 
 - `chords` and `tab` (one verdict each):

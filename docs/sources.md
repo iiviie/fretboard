@@ -95,6 +95,28 @@ that was written down beforehand, on songs nobody had opened until then. The pip
 heard, tidied up by fixed rules and published, and nobody looks at it before. It is less good than the eleven, which were corrected one by one. It gets a tab made from those chords too (`#/tab/<song>`), which says that it is arranged and not what the guitarist plays;
 no tab site has a part in it. The eleven have none on the site.
 
+## Old hits
+
+739 songs of the American charts from 1958 to 1991 have chords and a tab with no recording, no tab site and no program that listens: people at McGill University listened to
+the records and wrote down the chords, bar by bar, with the time of each line, the parts of the song and where somebody sings (the McGill Billboard set, version 2.0).
+
+**Licence.** CC0, read on their own page on 2027-01-02: "legally under a CC0 license", with the wish that whoever uses it in public cites their paper. The page names the licence
+and doesn't link to its text. The paper: John Ashley Burgoyne, Jonathan Wild and Ichiro Fujinaga, "An Expert Ground Truth Set for Audio Chord Recognition and Music Analysis", in Proceedings of the 12th International Society for Music Information Retrieval Conference, ed. Anssi Klapuri and Colby Leider (Miami, FL, 2011), pp. 633–38. The set: <https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/>.
+Every page of such a song links there and names the authors in its hint; the licence notes have it too (`scripts/ear/licences/README.md`).
+
+**Where they stand.** At `#/chords/<song>` and `#/tab/<song>`, where songs by ear are. They are found by typing: on home, on the search page and in ⌘K, in any order of the words and spelt
+nearly right. They are in no list until somebody has opened one (then it is among "opened lately", like any other). They need neither `ANY_SONG` nor `NEW_SONGS_BY_EAR`.
+
+**What the page says.** "chords written down by people at McGill University", on a phone "chords by McGill University"; of the tab "arranged by a program from chords people at McGill University wrote
+down" (phone: "arranged, chords by McGill"). The tab is each chord's shape struck in a plain strum of the song's metre: a way to play the song, not what the guitarist on the record plays.
+
+**Whose page wins.** The address of a song is made from its names, the same way for all. A song that is in the catalog, under that address or under the same names, is the catalog's: the old hit isn't offered and its address
+leads there. So a song made by ear later, asked for by a visitor or given a recording takes the place of the old hit without anybody doing anything. That means chords a program heard would replace chords people wrote down; whoever
+switches `ANY_SONG` on may want that the other way round (`inCatalog`, src/lib/oldHits.ts). While such a song is still being made, the old hit is shown.
+
+**Words** come from LRCLIB at each visit, by the number of one version, only for the songs where that version is as long as the recording the chords were written down from and its lines come where a voice is marked:
+@@WORDS@@ The rest stand in bars. How that is decided, and how far to trust it: [song-pipeline.md](song-pipeline.md), "Old hits".
+
 # The census of 2027-01-01: what a song asked for by name gets
 
 60 songs (`scripts/census.songs.json`): 20 released since July 2026 (from Apple's open charts for India, the US and Britain), 20 old rock and pop songs, 10 Hindi and Punjabi classics, 10 awkward ones

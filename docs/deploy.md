@@ -327,6 +327,12 @@ while it is off starts none for such a song. How the song is made, and how good 
 - **On a machine of one's own**, for a local queue: `uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py .cache/ear-models`
   once, then the runner with `NEW_SONGS_BY_EAR=on`.
 
+### Old hits (nothing to switch on)
+
+739 songs whose chords people wrote down ([sources.md](sources.md), "Old hits") are plain files of the site: `public/old-hits/<song>.json` (about 1.5 KB each, 1.0 MB in all) and `index.json` (57 KB, 21 KB packed). They are served
+as static assets, so the Worker doesn't run for them and they cost none of its requests, time or D1. The index is fetched when somebody first types a search, a song's file when its page opens. Their words are the one thing asked of the Worker
+(`/api/lyrics`, as for every song). A name that isn't there gets the app's page (`single-page-application`), which the page reads as "no such song". They go out with the next `cf:deploy`; no migration, no secret, no switch.
+
 ### Trying it locally (`wrangler dev`)
 
 `.dev.vars` (gitignored) holds test values: `TURNSTILE_SECRET=1x0000000000000000000000000000000AA`
