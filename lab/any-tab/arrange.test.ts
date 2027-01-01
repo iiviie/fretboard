@@ -9,7 +9,7 @@ const ear = {
   capo: { fret: 2, shapes: { A: 'G', E: 'D', 'F#m': 'Em', D: 'C' } }, sections: [], words: null,
   chords: ['A', 'E', 'F#m', 'D'].map((chord, i) => ({ t: i * 2, end: i * 2 + 2, chord, sure: 0.9 })),
 } as unknown as Ear;
-const tab: EarTab = { v: 1, heard: [], rhythm: [{ kind: null, grid: 2, hits: [0, 3, 4], way: 'strum' }] };
+const tab: EarTab = { v: 1, capo: 2, heard: [], rhythm: [{ kind: null, grid: 2, hits: [0, 3, 4], way: 'strum' }] };
 const of = { id: 'x', title: '', artist: '' };
 
 describe('the tab of a song made by ear alone', () => {

@@ -15,6 +15,8 @@ const STANDARD = [40, 45, 50, 55, 59, 64];
 /** What the container would keep beside the chords (`Ear`): numbers, no audio, nothing of anybody's tab. */
 export interface EarTab {
   v: 1;
+  /** The capo of this tab: the chords' (Ear.capo), or 0 where notes were heard that lie behind that one. */
+  capo: number;
   /** Stretches where the guitar was heard well enough to show: each note's start and end (s), string (0 = low E), fret from the capo, 0..1 how sure. */
   heard: { t: number; end: number; sure: number; notes: [t: number, off: number, string: number, fret: number, sure: number][] }[];
   /** The rhythm of each kind of part (Ear.sections), null for the rest of the song: the places of the bar that are struck, `grid` to a beat. */
@@ -58,7 +60,8 @@ const pickOf = (shape: Shape, strings: number[] | undefined, k: number) => {
 export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string; artist: string }): EarScore | null {
   const per = ear.bar && ear.bar.sure >= EAR_SURE ? ear.bar.beats : null;
   if (!per || ear.bars.length < 2 || ear.beats.length < 2) return null; // no bars, no tab: the chords page is the honest one
-  const capo = ear.capo?.fret ?? 0;
+  const capo = tab.capo;
+  const shapes = capo && capo === ear.capo?.fret ? ear.capo.shapes : {};
   const measures: Score['measures'] = [];
   const times: number[] = [];
   const made: Made[] = [];
@@ -91,7 +94,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
         const turns = !!c && c.chord !== before && k % r.grid === 0; // a new chord is struck where it comes, whatever the pattern says
         if (!c || (!r.hits.includes(k) && !turns)) continue;
         before = c.chord;
-        const shape = voicingsFor(ear.capo?.shapes[c.chord] ?? c.chord)[0];
+        const shape = voicingsFor(shapes[c.chord] ?? c.chord)[0];
         if (!shape) continue;
         how = 'arranged';
         const on = shape.frets.map((fret, string) => ({ string, fret, tied: false, slide: false })).filter((n) => n.fret >= 0);

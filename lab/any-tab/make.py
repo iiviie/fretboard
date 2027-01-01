@@ -15,6 +15,8 @@ from score import WINDOW, read
 from trust import Ears, chance
 
 SHORTEST = 2  # bars: a shorter stretch between arranged bars would only flicker
+PICKED = 5  # places of a bar, at least, for a chord to be picked string by string
+BEHIND = .03  # with more of the notes than this behind it there is no capo on that guitar, whatever makes the chords easy
 
 
 def heard_runs(ears, model, bars, ends, bar):
@@ -53,33 +55,38 @@ def rhythms(ears, e, bars, ends, per):
         hits = [int(i) for i in np.flatnonzero(share >= rhythm.OFTEN)]
         if len(hits) < 2:
             continue
-        way = 'strum' if np.median([len(x) for x in g]) >= 2.5 else 'pick'
-        r = dict(kind=kind, grid=grid, hits=hits, way=way)
-        if way == 'pick':  # the string struck at each place, counted from the lowest one in use
+        r = dict(kind=kind, grid=grid, hits=hits, way='strum')
+        if np.median([len(x) for x in g]) < 2.5:  # the string struck at each place, counted from the lowest one in use
             k, _ = rhythm.slots_of(np.array([x[0]['t'] for x in g]).clip(bt[0]), bt, grid)
             at = [[min(n['string'] for n in x) for s, x in zip(k, g) if s % (per * grid) == i] or [0] for i in hits]
             mid = [int(np.median(v)) for v in at]
-            r['strings'] = [m - min(mid) for m in mid]
+            if len(hits) >= PICKED and len(set(mid)) >= 3:  # a melody or a riff is no picking: then the chord is struck where the guitar is
+                r |= dict(way='pick', strings=[m - min(mid) for m in mid])
         out.append(r)
     return out
 
 
 def main(heard, ear, model, out, bar=.8):
     e = json.load(open(ear))
-    ears = Ears(read(heard))
     capo = (e.get('capo') or {}).get('fret', 0)
-    if capo and min((n['fret'] for n in ears.notes), default=0) >= capo:
-        ears = Ears(read(heard), capo)
+    z = read(heard)
+    ears = Ears(z)
     if not e.get('bar') or len(e['bars']) < 2:
         return print('its bars are not known: no tab')
     bars, per = [b['t'] for b in e['bars']], e['bar']['beats']
     ends = bars[1:] + [min(ears.seconds, bars[-1] + per * 60 / e['bpm'])]
-    runs, r = heard_runs(ears, json.load(open(model)), bars, ends, bar), rhythms(ears, e, bars, ends, per)
-    low = [n for run in runs for n in run['notes'] if n[3] < capo]
-    for run in runs:  # frets from the capo, as the page counts them; a note behind it is a wrong one
+    model = json.load(open(model))
+    shown = [n for run in heard_runs(ears, model, bars, ends, bar) for n in run['notes']]
+    if capo and shown:
+        if np.mean([N.OPEN[n[2]] + n[3] < N.OPEN[0] + capo or n[3] < capo for n in shown]) > BEHIND and np.mean([m['midi'] < N.OPEN[0] + capo for m in ears.notes]) > BEHIND / 3:
+            capo = 0
+        else:
+            ears = Ears(z, capo)  # the strings again, with none of them open behind it
+    runs, r = heard_runs(ears, model, bars, ends, bar), rhythms(ears, e, bars, ends, per)
+    for run in runs:  # frets from the capo, as the page counts them; a note no string has above it is a wrong one
         run['notes'] = [[t, o, s, f - capo, q] for t, o, s, f, q in run['notes'] if f >= capo]
-    json.dump(dict(v=1, heard=runs, rhythm=r), open(out, 'w'))
-    print(f'{len(bars)} bars, {sum(sum(x["t"] - .01 <= b < x["end"] - .01 for b in bars) for x in runs)} heard, {len(low)} notes behind the capo ·',
+    json.dump(dict(v=1, capo=capo, heard=runs, rhythm=r), open(out, 'w'))
+    print(f'{len(bars)} bars, {sum(sum(x["t"] - .01 <= b < x["end"] - .01 for b in bars) for x in runs)} heard · capo {capo} ·',
           ' | '.join(f'{x["kind"]}: {x["way"]} {x["hits"]}/{x["grid"]}' for x in r))
 
 
