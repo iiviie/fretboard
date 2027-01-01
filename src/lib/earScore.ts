@@ -162,12 +162,12 @@ export function tabSaid({ made }: Pick<EarScore, 'made'>, { from, rhythm: heard 
   const rhythm = even ? 'The strum is an even one, not the rhythm of the recording.' : from === 'band' ? 'The rhythm is the band’s: there is hardly a guitar on the recording.' : 'The rhythm is the one the guitar is mostly struck in.';
   if (!made.includes('heard'))
     return {
-      brief: unsure ? 'arranged, chords unsure' : 'arranged from the chords',
+      brief: unsure ? 'arranged, chords unsure' : 'arranged from chords',
       said: `arranged from the chords by a program, not what the guitarist plays${unsure ? ' · many chords may be wrong' : ''}`,
       why: `A program struck the shape of each chord it heard. ${rhythm} It is a way to play the song, not what the guitarist on the recording plays, and where a chord is wrong, so is this.`,
     };
   return {
-    brief: 'partly heard, else arranged',
+    brief: 'heard and arranged',
     said: 'fainter bars arranged from the chords, the others as a program heard them',
     why: `In the clear bars a program wrote down what it heard the guitar play, and it may be wrong. The fainter ones are an arrangement: the shape of each chord, not what the guitarist plays. ${rhythm}`,
   };

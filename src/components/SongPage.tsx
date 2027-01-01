@@ -1037,6 +1037,13 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       {easier && !synthNote && <> {easier}</>}
     </Fragment>
   );
+  // On its side the line is folded away, and the player says what nothing else does: that they are by ear, and the capo they are counted from.
+  const sideFact = compact === 'side' && folded && ear && (
+    <span>
+      {earFact}
+      {!!capo && ` · capo ${capo}`}
+    </span>
+  );
   const phoneFacts = [
     earFact,
     // (Straight after it, the capo: the shapes are wrong without it, and a narrow line cuts its end.)
@@ -1506,13 +1513,13 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
           useRec ? (
             <>
               {/* (Here on its side, where the facts are folded away.) */}
-              {compact === 'side' && folded && earFact}
+              {sideFact}
               <MixTag stems={rec.stems} onReal={() => set('synthGuitar', false)} />
               <Rate rate={rec.rate} onRate={rec.setRate} />
             </>
           ) : (
             <>
-              {compact === 'side' && folded && earFact}
+              {sideFact}
               {compact === 'side' && synthNote}
               <Tempo bpm={bpm} guess={prefs.bpm == null && bpmGuess} source={prefs.bpm == null ? tempoHint(songTempo) : 'You set it.'} onBpm={(b) => set('bpm', Math.max(30, Math.min(240, b)))} />
             </>
