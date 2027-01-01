@@ -43,7 +43,7 @@ export default function Meant({ q, songs, pick }: { q: string; songs: CatalogEnt
   return (
     <section className="list meant" aria-label="Which song">
       <p className="note">
-        {pick ? (known ? 'is it one of these?' : 'which is the artist?') : !list.length ? 'Fretboard can work its chords out by ear from a recording. It needs the artist and the title.' : known ? `Fretboard can work its chords out by ear, in ${EAR_WAIT}. Which one is it?` : `Fretboard can work its chords out by ear, in ${EAR_WAIT}. Which is the artist?`}
+        {pick ? (known ? list.length > 1 ? 'is it one of these?' : 'is it this one?' : 'which is the artist?') : !list.length ? 'Fretboard can work its chords out by ear from a recording. It needs the artist and the title.' : known ? `Fretboard can work its chords out by ear, in ${EAR_WAIT}. ${list.length > 1 ? 'Which one is it?' : 'Is it this one?'}` : `Fretboard can work its chords out by ear, in ${EAR_WAIT}. Which is the artist?`}
       </p>
       {list.map((g) => {
         const here = songs.find((s) => loose(s.artist) === loose(g.artist) && loose(s.title) === loose(g.title));
@@ -67,7 +67,7 @@ export default function Meant({ q, songs, pick }: { q: string; songs: CatalogEnt
             <span className={`row-note ${asking === g ? 'pulse-soft' : ''}`}>{here ? 'here already' : asking === g ? 'asking…' : known && !g.words ? 'its words aren’t known' : ''}</span>
             {!pick && !here && (
               <span className="row-views">
-                <button type="button" className="text-btn" onClick={() => choose(g)} disabled={!!asking} tabIndex={-1} aria-hidden="true">
+                <button type="button" className="text-btn link accent" onClick={() => choose(g)} disabled={!!asking} tabIndex={-1} aria-hidden="true">
                   get its chords
                 </button>
               </span>
@@ -83,7 +83,7 @@ export default function Meant({ q, songs, pick }: { q: string; songs: CatalogEnt
       {!pick && (
         <p className="links">
           <a className="link" href={hrefFor.request({ ...(artist ? { artist } : {}), title })}>
-            {list.length ? 'none of these? write its names' : 'write its names'}
+            {list.length ? `${list.length > 1 ? 'none of these' : 'not this one'}? write its names` : 'write its names'}
           </a>
         </p>
       )}

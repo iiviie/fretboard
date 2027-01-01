@@ -7,6 +7,8 @@ describe('a song’s names', () => {
   it('lose what uploads and releases add, and keep what makes it another recording', () => {
     const t = (artist: string, title: string) => Object.values(tidyNames({ artist, title })).join(' | ');
     expect(t('Oasis - Topic', 'Oasis - Wonderwall (Official Video)')).toBe('Oasis | Wonderwall');
+    expect(t('Oasis', 'Oasis-Wonderwall')).toBe('Oasis | Wonderwall');
+    expect(t('Oasis', 'Oasis')).toBe('Oasis | Oasis');
     expect(t('Oasis (CD Single)', 'Wonderwall - Remastered 2014')).toBe('Oasis | Wonderwall');
     expect(t('Arijit Singh', 'Tum Hi Ho (From "Aashiqui 2")')).toBe('Arijit Singh | Tum Hi Ho');
     expect(t('Shashwat Singh feat. A & B', 'Tum hi ho (feat. Rahul Shah)')).toBe('Shashwat Singh | Tum hi ho');
@@ -25,8 +27,8 @@ describe('what was typed', () => {
   it('is the song most answers are versions of, its names told apart', () => {
     const rows = [row('Sponsors', 'Wonderwall (OASIS)'), row('Oasis', 'Oasis-Wonderwall'), row('Oasis', 'Wonderwall', 258), row('Oasis', 'Wonderwall - Remastered', 259), row('oasis', 'Wonderwall', 392), row('Oasis', 'Oasis - Wonderwall (Official Video)', 280)];
     const [first, ...others] = guessesFrom(rows, 'oasis wonderwall');
-    expect(first).toEqual({ artist: 'Oasis', title: 'Wonderwall', seconds: 280, words: true });
-    expect(others.length).toBeLessThanOrEqual(2);
+    expect(first).toEqual({ artist: 'Oasis', title: 'Wonderwall', seconds: 259, words: true });
+    expect(others).toEqual([]);
     expect(guessesFrom(rows, 'Wonderwall by Oasis chords')[0]).toEqual(first);
   });
   it('says when its words aren’t known, and never offers a song without the words typed', () => {

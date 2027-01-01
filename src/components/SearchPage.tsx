@@ -176,9 +176,12 @@ function SearchHere({ q }: { q: string }) {
             <a className="link" href={hrefFor.add(known)}>
               {over ? ADD_WORDS : 'add your own'}
             </a>
-            <a className="link" href={hrefFor.request(known)}>
-              request this song
-            </a>
+            {/* (Above, where the song may be asked for by its names.) */}
+            {!(anySong && !found.length) && (
+              <a className="link" href={hrefFor.request(known)}>
+                request this song
+              </a>
+            )}
           </p>
         </section>
       )}

@@ -99,9 +99,9 @@ the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `p
 ## Public API (same paths and shapes the local dev server answers)
 
 Session (no human cookie needed):
-- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, refused, turnstileSiteKey }`
+- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, anySong, refused, turnstileSiteKey }`
   (`videos`: docs/video-tabs.md; `refused`: the sites that aren't read, of `ug`, `songsterr` and `flat`: the pages ask
-  nothing of them and say so).
+  nothing of them and say so; `anySong`: "Any song" below).
   Always 200 (the page reads a 404 as an older local server). The local dev server answers
   `{ human: true, user: null, admin: true, loginEnabled: false, refused, turnstileSiteKey: null }`.
 - `POST /api/session` `{ token }` → Turnstile siteverify (`remoteip` from `CF-Connecting-IP`) → sets
@@ -130,6 +130,8 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   parsing it, so the text may name `track` twice; JSON.parse keeps the last (the overlay).
   With `view=chords` the song's chords by ear come along as `ear`, when it has them and plays the recording they were heard on;
   the song's entry in `GET /api/songs` then says `ear: true`. The page reads them only while its sheet's site is off.
+  `view=ear` → `{ recording, provenance?, offPitch?, sync: null, follow: 'none', why: null, track, ear }`: the chords by ear of any song that has them,
+  404 for one that hasn't. It is the one play of a song with no sheet and no tab.
   `part=<pinned part>` falls back to the `tab` play when no `tab:<n>` is stored for it. Errors in the
   local words: 400 `view is chords or tab` / `part is for the tab` / `part is a whole number, 0 or
   more`; 404 `this tab has no such part` / `this song has no chord sheet` / `this song has no tab`.
@@ -156,6 +158,8 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   counts toward the session's day; the sweep deletes it with the other finished jobs.
 - `DELETE /api/songs/:id` → admin only (403 otherwise; 409 while a job for it runs). Removes the song
   and its plays; its track and media stay.
+- `GET /api/guess?q=` → `{ songs: [{ artist, title, seconds, words }] }`: the likeliest three songs these words mean, from LRCLIB's search (open to
+  programs; asked as `Fretboard/1.0`). None of the songs' words are in the answer or the cache. Kept a day, an empty one an hour. 404 while `ANY_SONG` is off.
 - `GET /api/stems/:track` → `{ state: none|running|ready|error, progress, stems }`, plus
   `multiSrc` (absolute) when ready. Ready when `tracks.multi_key` is set; else the latest stems
   job: queued → running 0, running → its view's `progress`, failed → error with its view's `error`.
@@ -215,13 +219,14 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
 videos has a pass instead, signed with `RUNNER_TOKEN` and good for 12 hours: it opens `claim`, `progress`, `finish`
 and `uploads` for the videos it claimed, and nothing of the catalog (worker/guard.ts).
 
-- `GET /api/runner/version` → `{ api: 3, sites: { ug, songsterr, flat } }`: what this API can do, and which sites may be asked for tabs (booleans). A runner asks before its first claim
+- `GET /api/runner/version` → `{ api: 3, sites: { ug, songsterr, flat }, ear: true }`: what this API can do, and which sites may be asked for tabs (booleans). A runner asks before its first claim
   and doesn't start on an older site (which answers 404), nor on one whose database lacks a migration
   (503, in words). Raise `RUNNER_API` in worker/runner.ts and server/cloud/client.ts together when a
   runner needs something new.
-- `POST /api/runner/claim[?kinds=request,stems,video][&sites=1][&run=<name>]` (without `kinds`: songs only, `request` and `stems`; `run`: the container that asks, kept in `jobs.run`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil }, sites }` or `204`.
+- `POST /api/runner/claim[?kinds=request,stems,video][&sites=1][&ear=1][&run=<name>]` (without `kinds`: songs only, `request` and `stems`; `run`: the container that asks, kept in `jobs.run`) → `200 { job: { id, kind, target, artist, title, request, view, attempts, leaseUntil }, sites }` or `204`.
   `sites=1` says that this runner asks only the sites it is told it may (`sites`, as in `version`). One that doesn't say it is older
   than that and would ask every site, so it gets stems jobs and no `request`: **update the runner with the site**.
+  `ear=1` says that it can make a song by ear alone (`request.ear`, "Any song"): one that doesn't say so gets none of those.
   One UPDATE … RETURNING claims the oldest `queued` job, or a `running` one whose lease ran out;
   lease = now + 10 min, `attempts + 1`, the view's state/startedAt (and text `starting`) set. A job
   claimed a 4th time (give-backs aside, below) is failed instead (`it was tried three times and
@@ -251,7 +256,7 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   `audio_key` / `multi_key` objects are deleted from R2 when they changed (keys are per track).
 - `GET /api/runner/songs/:id` → `{ id, updatedAt, builtAt, recipe, report, track }`, or 404. `recipe` and
   `report` are null for a song put online before 0004, or by an older runner or site since; `builtAt` is there all the same.
-- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, track?, plays: { [key]: body }, recipe?, report?, claim? | unlessBuiltAfter? }`
+- `PUT /api/runner/songs/:id` `{ entry, detail, trackId, track?, plays: { [key]: body }, ear?, recipe?, report?, claim? | unlessBuiltAfter? }`
   (replaces all plays and the recipe and report, and with `track` (as above) its track, in one batch: a page never has one
   recording under the times of another; without recipe and report, none are kept: older ones would describe another result).
   Both PUTs are for somebody: `claim` `{ id, attempts }` is the job they are made under, and `unlessBuiltAfter` the `builtAt` of a
@@ -259,12 +264,13 @@ and `uploads` for the videos it claimed, and nothing of the catalog (worker/guar
   a runner that slept past its lease can't put its song over the next one's. Without either they always write. `entry`, `detail` and each play may be an object or that object already as JSON
   text (stored as is: cheaper for the Worker). Play keys: `chords`, `tab`, `tab:<n>`; a play with
   `preparing` in it is refused. Body ≤ 8 MB.
-  The play `ear` isn't one of them: it stays when the song is put there again, and goes when its recording changes.
+  `ear` (an `Ear`, read field by field: 400) comes with the `track` it was heard on (412 when it names another recording), for a song that has nothing else.
+  Otherwise the play `ear` isn't one of them: it stays when the song is put there again, and goes when its recording changes.
 - `DELETE /api/runner/songs/:id`.
 - `PUT | DELETE /api/runner/songs/:id/words` `{ audio, lyricSync }`: where the song's words belong on that recording, into the stored answers of its tabs and nothing else of it.
 - `GET | PUT | DELETE /api/runner/songs/:id/ear`: the song's chords by ear, and nothing else of it (its `updatedAt` stays too).
   GET → `{ audio, chords, ear }`: the recording the song plays, whether it has a page for chords, and what is there now or null. PUT takes an `Ear`, reads it
-  field by field and stores only what it knows: 400 with what is wrong, 409 for a song without that page, 412 when it was heard on another recording. DELETE takes it back.
+  field by field and stores only what it knows: 400 with what is wrong, 409 for a song without that page (one with no views at all needs none), 412 when it was heard on another recording. DELETE takes it back.
 - `GET /api/runner/state` → `{ songs: [{ id, updatedAt }], tracks: [{ id, audioKey, multiKey }] }`.
 
 A daily cron (`17 3 * * *`) deletes finished jobs (dismissed ones included) that ended more than 14
@@ -272,6 +278,23 @@ days ago; removes an upload's file once it has waited a day unused (unless a que
 still names it) and sets its `gone_at`; and deletes upload rows (and any file left) after 14 days.
 The same cron removes the address hashes of videos older than two days, ends a video nobody read within a day, removes any video file left in the bucket for two days, tabs
 after 180 days and the rows of failed or removed videos after 14 (worker/videos.ts, `sweepVideos`).
+
+### Any song (the var `ANY_SONG`)
+
+Off unless it says `on`. On, and while neither Ultimate Guitar nor Songsterr is read, a song is taken by its artist and title alone, and gets a page of
+chords by ear over its words: no sheet, no tab. **Turn it on only where the container of "Songs without a Mac" runs** (`MAKE_SONGS`), with an image that
+claims `ear=1`: otherwise such requests wait for ever. Turned off again, no new ones are taken; those asked for are still made, those made stay.
+
+- **Asking.** `POST /api/songs` with no `chordsUrl` and no `tabUrl`. The Worker marks the request `ear: true` (a visitor can't), tidies the names
+  (src/lib/guess.ts: "Wonderwall - Remastered 2014" is "Wonderwall"), and the rest is as for any request: one job a song, five a day for a session, eight waiting.
+  Asked for by its names while it is being made, it is joined, whatever recording it was first asked for with.
+  A flat.io link makes it an ordinary request.
+- **The page** is `#/chords/<song id>` from the moment it is asked for: its place in the queue, its stages (`reference`, `recording`, `stems`, `chords`, `words`;
+  `tab` is `skipped`), why it couldn't be made and what to do, then the chords. In `GET /api/songs` it is an entry with `views: []` and `ear: true`;
+  the app gives it its one view (src/lib/songs.ts `withEar`), so that lists, search and removal treat it as any other. A tab added later gives it
+  views, and its old address leads there.
+- **Made again** (`audioUrl`, `audioUpload` or `refresh` for a song that is here so): only for the session that asked for it, or an admin. Nothing would
+  tell a worse recording from the one it has.
 
 ### Trying it locally (`wrangler dev`)
 

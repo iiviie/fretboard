@@ -36,7 +36,9 @@ const unbracketed = (s: string) => s.replace(/[([][^)\]]*[)\]]/g, (b) => (noise(
 export function tidyNames(n: Names): Names {
   const artist = unless(n.artist, unbracketed(n.artist).replace(/\s+-\s+topic\s*$/i, '').replace(FEAT, ''));
   let title = unless(n.title, unbracketed(n.title).replace(FEAT, ''));
-  // "Oasis - Wonderwall - Remastered 2014" by Oasis.
+  // "Oasis-Wonderwall" by Oasis, then "Oasis - Wonderwall - Remastered 2014".
+  const own = title.toLowerCase().startsWith(artist.toLowerCase()) ? /^\s*[-–—:]\s*(?=\S)/.exec(title.slice(artist.length)) : null;
+  if (own) title = unless(title, title.slice(artist.length + own[0].length));
   const parts = title.split(/\s+[-–—]\s+/);
   const rest = parts.filter((p) => !noise(p) && key(p) !== key(artist));
   if (parts.length > 1 && rest.length) title = rest.join(' - ');
@@ -56,6 +58,8 @@ const ASKING = new Set(['by', 'chords', 'chord', 'lyrics', 'tab', 'tabs', 'song'
 export const plainQuery = (q: string): string => wordsOf(q).filter((w) => !ASKING.has(w)).join(' ');
 
 const MOST = 3;
+/** One that is this much less likely than the first isn't offered beside it. */
+const FAR = 0.15;
 /** One song among the answers: how it is spelt, by how many; how many versions, and their lengths; how much of its names was typed. */
 interface Counted {
   spelt: Map<string, { n: number; names: Names }>;
@@ -86,8 +90,10 @@ export function guessesFrom(rows: unknown, q: string): Guess[] {
     s.words ||= typeof r.syncedLyrics === 'string' && !!r.syncedLyrics;
     songs.set(id, s);
   }
-  return [...songs.values()]
-    .sort((a, b) => b.n * b.fits ** 2 - a.n * a.fits ** 2)
+  const score = (s: Counted) => s.n * s.fits ** 2;
+  const list = [...songs.values()].sort((a, b) => score(b) - score(a));
+  return list
+    .filter((s) => score(s) >= FAR * score(list[0]))
     .slice(0, MOST)
     .map((s) => ({
       ...[...s.spelt.values()].sort((a, b) => b.n - a.n)[0].names,
