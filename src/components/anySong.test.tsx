@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogEntry, JobView } from '../lib/songs';
 
 vi.mock('./SongPage', () => ({ ScreenSkeleton: () => '(waiting)' }));
-vi.mock('./EarPage', () => ({ default: (p: { entry: CatalogEntry; href: string }) => `(the chords of ${p.entry.title} at ${p.href})` }));
+vi.mock('./EarPage', () => ({ default: (p: { entry: CatalogEntry; href: string; tab?: boolean }) => `(the ${p.tab ? 'tab' : 'chords'} of ${p.entry.title} at ${p.href})` }));
 
 const ID = 'the-hollow-pines-paper-lanterns';
 const song = (o: object = {}) => ({ id: ID, artist: 'The Hollow Pines', title: 'Paper Lanterns', views: [], ear: true, note: null, job: null, addedAt: '2027-01-01', verdicts: { chords: 'none', tab: 'none', recording: 'ok', stems: 'ok' }, ...o });
 const wait = { state: 'waiting', line: '' };
-const job = (o: object = {}): JobView => ({ id: '0123456789abcdef', kind: 'request', songId: ID, artist: 'The Hollow Pines', title: 'Paper Lanterns', state: 'queued', createdAt: 1, ear: true, stages: { reference: wait, recording: wait, stems: wait, chords: wait, tab: { state: 'skipped', line: '' }, words: wait }, text: 'waiting to start', position: 0, song: null, ...o }) as unknown as JobView;
+const job = (o: object = {}): JobView => ({ id: '0123456789abcdef', kind: 'request', songId: ID, artist: 'The Hollow Pines', title: 'Paper Lanterns', state: 'queued', createdAt: 1, ear: true, stages: { reference: wait, recording: wait, stems: wait, chords: wait, tab: wait, words: wait }, text: 'waiting to start', position: 0, song: null, ...o }) as unknown as JobView;
 
 let page: Awaited<ReturnType<typeof drawnRoot>>;
 /** What the server says; what it was sent. */
@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 /** Opens a page the way the app does, once the server has said who this is. */
-async function open(what: 'search' | 'request' | 'song', p: string | Record<string, string> = ID) {
+async function open(what: 'search' | 'request' | 'song' | 'tab', p: string | Record<string, string> = ID) {
   await (await import('../lib/session')).loadMe();
   if (what === 'search') {
     const { default: SearchPage } = await import('./SearchPage');
@@ -58,7 +58,7 @@ async function open(what: 'search' | 'request' | 'song', p: string | Record<stri
     await page.show(<RequestPage params={p as Record<string, string>} />);
   } else {
     const { default: EarSong } = await import('./EarSong');
-    await page.show(<EarSong id={p as string} />);
+    await page.show(<EarSong id={p as string} tab={what === 'tab'} />);
   }
   await page.settle();
   await page.settle();
@@ -188,6 +188,16 @@ describe('its page', () => {
     await open('song');
     await page.settle();
     expect(page.text()).toBe(`(the chords of Paper Lanterns at #/chords/${ID})`);
+  });
+  it('has its tab at an address of its own, and its chords there when it has none', async () => {
+    site.songs = [song({ earTab: true })];
+    await open('tab');
+    expect(page.text()).toBe(`(the tab of Paper Lanterns at #/tab/${ID})`);
+    await page.close();
+    page = await drawnRoot();
+    site.songs = [song()];
+    await open('tab');
+    expect(location.hash).toBe(`#/chords/${ID}`);
   });
   it('goes to the song’s own page when it has a sheet or a tab', async () => {
     site.songs = [song({ views: [{ label: 'tab', href: '#/score/abc', from: 'flat.io' }] })];

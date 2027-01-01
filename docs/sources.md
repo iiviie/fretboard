@@ -92,7 +92,8 @@ normal tuning (Hallelujah, 49 above), the page says how far to tune the strings;
 
 **New songs get none, until it is switched on.** `NEW_SONGS_BY_EAR` (server/cloud/ear.ts, a variable of that name) is off, and the command takes only the songs in `CHECKED`. No listener has reached every mark
 that was written down beforehand, on songs nobody had opened until then. The pipeline has the step since 2027-01-01 ([song-pipeline.md](song-pipeline.md), "A song by ear alone"): on, a song asked for by its names alone is
-heard, tidied up by fixed rules and published, and nobody looks at it before. It is less good than the eleven, which were corrected one by one.
+heard, tidied up by fixed rules and published, and nobody looks at it before. It is less good than the eleven, which were corrected one by one. It gets a tab made from those chords too (`#/tab/<song>`), which says that it is arranged and not what the guitarist plays;
+no tab site has a part in it. The eleven have none on the site.
 
 # The census of 2027-01-01: what a song asked for by name gets
 

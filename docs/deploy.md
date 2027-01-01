@@ -94,7 +94,7 @@ recipes (song_id TEXT PK, recipe TEXT, report TEXT, updated_at INTEGER)
 `entry` is `entryOf(recipe, report)`; `detail` is `detailOf(recipe, report)` (no `job`, no `checks`:
 the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `plays.body` is
 `play()`'s answer, never one with `preparing` in it. The play `ear` is another thing: the song's chords by ear
-(`Ear`, src/lib/ear.ts; docs/sources.md says what they are), which name the recording they were heard on. It needs no migration.
+(`Ear`, src/lib/ear.ts; docs/sources.md says what they are), with what its tab is made from (`tab`) when there is one, which name the recording they were heard on. It needs no migration.
 
 ## Public API (same paths and shapes the local dev server answers)
 
@@ -129,7 +129,7 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
   Plays are served as stored text: `job`, `checks` and `track` are appended as extra keys without
   parsing it, so the text may name `track` twice; JSON.parse keeps the last (the overlay).
   With `view=chords` the song's chords by ear come along as `ear`, when it has them and plays the recording they were heard on;
-  the song's entry in `GET /api/songs` then says `ear: true`. The page reads them only while its sheet's site is off.
+  the song's entry in `GET /api/songs` then says `ear: true`, and `earTab: true` when a tab was made from them. The page reads them only while its sheet's site is off.
   `view=ear` → `{ recording, provenance?, offPitch?, sync: null, follow: 'none', why: null, track, ear }`: the chords by ear of any song that has them,
   404 for one that hasn't. It is the one play of a song with no sheet and no tab.
   `part=<pinned part>` falls back to the `tab` play when no `tab:<n>` is stored for it. Errors in the
@@ -282,7 +282,7 @@ after 180 days and the rows of failed or removed videos after 14 (worker/videos.
 ### Any song (the var `ANY_SONG`)
 
 Off unless it says `on`. On, and while neither Ultimate Guitar nor Songsterr is read, a song is taken by its artist and title alone, and gets a page of
-chords by ear over its words: no sheet, no tab. **Turn it on only where the container of "Songs without a Mac" runs** (`MAKE_SONGS`), with an image that
+chords by ear over its words, and one of a tab made from those: nobody's sheet, nobody's tab. **Turn it on only where the container of "Songs without a Mac" runs** (`MAKE_SONGS`), with an image that
 claims `ear=1`: otherwise such requests wait for ever. That takes `NEW_SONGS_BY_EAR` = `on` in wrangler.songs.jsonc, first; the starter hands it to its containers, and
 while it is off starts none for such a song. How the song is made, and how good it gets: [song-pipeline.md](song-pipeline.md), "A song by ear alone". Turned off again, no new ones are taken; those asked for are still made, those made stay.
 
@@ -290,9 +290,9 @@ while it is off starts none for such a song. How the song is made, and how good 
   (src/lib/guess.ts: "Wonderwall - Remastered 2014" is "Wonderwall"), and the rest is as for any request: one job a song, five a day for a session, eight waiting.
   Asked for by its names while it is being made, it is joined, whatever recording it was first asked for with.
   A flat.io link makes it an ordinary request.
-- **The page** is `#/chords/<song id>` from the moment it is asked for: its place in the queue, its stages (`reference`, `recording`, `stems`, `chords`, `words`;
-  `tab` is `skipped`), why it couldn't be made and what to do, then the chords. In `GET /api/songs` it is an entry with `views: []` and `ear: true`;
-  the app gives it its one view (src/lib/songs.ts `withEar`), so that lists, search and removal treat it as any other. A tab added later gives it
+- **The page** is `#/chords/<song id>` from the moment it is asked for: its place in the queue, its stages (`reference`, `recording`, `stems`, `chords`, `tab`, `words`),
+  why it couldn't be made and what to do, then the chords. Its tab is at `#/tab/<song id>`. In `GET /api/songs` it is an entry with `views: []`, `ear: true` and, with a tab, `earTab: true`;
+  the app gives it its two views (src/lib/songs.ts `withEar`), so that lists, search and removal treat it as any other. A tab added later gives it
   views, and its old address leads there.
 - **Made again** (`audioUrl`, `audioUpload` or `refresh` for a song that is here so): only for the session that asked for it, or an admin. Nothing would
   tell a worse recording from the one it has.
@@ -461,7 +461,7 @@ the aligner's Python with scripts/requirements-audio.txt; yt-dlp; an ffmpeg buil
 formats an upload may have, and no network; and htdemucs-rs at a pinned commit with the weights of its
 separator (MIT), fetched from where its README says, converted in the build and
 checked against their sha256; and what hears chords and words (scripts/ear, scripts/requirements-ear.txt: 33 MB of networks
-made into ONNX in the build, and Whisper small, 484 MB, all MIT), checked the same way. Everything is pinned and nothing is installed at run time. There is no PyTorch:
+made into ONNX in the build, and Whisper small, 484 MB, all MIT but basic-pitch's, Apache-2.0), checked the same way. Everything is pinned and nothing is installed at run time. There is no PyTorch:
 the Demucs environment (scripts/requirements-demucs.txt) is needed only where Demucs does the splitting
 (`FRETBOARD_SEPARATOR=demucs`). librosa's compiled functions are in the image too (container/songs/warm.py).
 
@@ -599,13 +599,14 @@ held to one core ($0.060).
 |---|---|---|---|
 | hearing the chords, 11 songs of 3 to 6 minutes | 22 to 40 | 14 to 32 s | 1.1 to 1.4 GB |
 | the same, 19 minutes | 103 | 62 s | 1.9 GB |
+| the tab's rhythm, 11 songs of 3 to 6 minutes | 5 to 11 | 3 to 6 s | 0.3 to 0.5 GB |
 | hearing the words, 3:17, 2 threads | 193 | 89 s | 1.3 GB |
 | the same, 4 threads | 314 | 73 s | 1.2 GB |
 | hearing Hindi words, 3:54, 2 threads | about 470 | 236 s | 1.4 GB |
 | placing the words, 4 and 12 versions of them | | 3 and 8 s | |
 
 One after the other, so the separator's memory stays the highest up to 4 minutes, and 4 GiB is enough. For 4 minutes that is about 260 CPU seconds on that machine, and about 500 for a song in Hindi. **Guessed** for a container, whose processor may take once to two and a half
-times as many: 0.7 to 1.7 cents more, so **4.5 to 8.6 cents a song** with Mega 53 alone, where one with a sheet or a tab is 3.8 to 6.9; in Hindi 5.1 to 10.1. Nearly all of the difference is the words.
+times as many: 0.7 to 1.7 cents more, so **4.5 to 8.6 cents a song** with Mega 53 alone, where one with a sheet or a tab is 3.8 to 6.9; in Hindi 5.1 to 10.1. Nearly all of the difference is the words; the tab is under a tenth of a cent of it.
 The image grows by roughly 0.8 GB unpacked (added up from its parts: it hasn't been built since).
 
 **A month, everything in it** (4-minute songs, Zen 4, own cores to shared cores; $5 plan included, less the $0.73 of use it includes, which videos share):

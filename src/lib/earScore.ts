@@ -163,7 +163,7 @@ export function tabSaid({ made }: Pick<EarScore, 'made'>, from: EarTab['from']):
       why: `A program struck the shape of each chord it heard. ${rhythm} It is a way to play the song, not what the guitarist on the recording plays, and where a chord is wrong, so is this.`,
     };
   return {
-    brief: 'partly heard, may be wrong',
+    brief: 'partly heard, else arranged',
     said: 'fainter bars arranged from the chords, the others as a program heard them',
     why: `In the clear bars a program wrote down what it heard the guitar play, and it may be wrong. The fainter ones are an arrangement: the shape of each chord, not what the guitarist plays. ${rhythm}`,
   };

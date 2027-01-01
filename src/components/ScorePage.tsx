@@ -1223,9 +1223,9 @@ export function ScoreView({
       </Hint>
     ),
   ].filter(Boolean);
-  /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording, or that the synth plays it. */
+  /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording (one made from it is all of it), or that the synth plays it. */
   const leastFact =
-    useRec && clock ? (
+    ear && useRec ? null : useRec && clock ? (
       <>
         {!flat && <span className="phone-hide">in the recording </span>}
         {fmt(clock.start)}–{fmt(clock.end)}

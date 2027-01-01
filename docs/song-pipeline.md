@@ -245,7 +245,7 @@ they aren't sung; of 742 with a stretch twice, 63 of the second rounds' lines we
 
 ### A song by ear alone
 
-A song asked for by its names alone has no sheet and no tab to line up (docs/deploy.md, "Any song"). Its job is another one: `reference`, `recording`, `stems`, `chords`, `words`
+A song asked for by its names alone has no sheet and no tab to line up (docs/deploy.md, "Any song"). Its job is another one: `reference`, `recording`, `stems`, `chords`, `tab`, `words`
 (`requestSong(…, { ear: true })`, `server/pipeline/ear.ts`). Ultimate Guitar and Songsterr aren't asked, also where they may be. Off unless `NEW_SONGS_BY_EAR` is `on`.
 
 **The recording** has to be surely the song, because nothing else will tell. The search and its filters are the ordinary ones ("Choosing the recording"); on top of them, somebody else's upload is taken only at the
@@ -294,6 +294,23 @@ Tried and left out, since they changed nothing or did harm: taking away chords o
 So the gain on the 11 is mostly one song's power chords (Aerials, 12 to 74), one wrong third (Never Too Late) and sevenths; on a new song with ordinary chords expect next to none. It can also do harm: three of the 28 made-up songs
 became power chords wrongly. **About one chord in six to four has the wrong root on recordings nobody corrected, and under half have the full name of what the guitarist meant** (an added note more or less counts as wrong there).
 No listener has passed the lab's exam (docs/sources.md).
+
+**The tab** is made from the chords and from the guitar's own part (`server/pipeline/tab.ts`, `scripts/ear/tab.py`, `src/lib/earScore.ts`). It is kept inside the chords' `Ear` as `tab`, numbers
+only: the rhythm of each kind of part, and stretches of notes that were surely heard. The page draws it as any other tab, at `#/tab/<song>`.
+
+- **Arranged** bars hold the shape of each chord, struck where the guitar is struck in at least half the bars of that part of the song. The page says "arranged from the chords by a program, not what the guitarist plays".
+  The guitar's starts are heard by basic-pitch (Spotify, Apache-2.0). On 12 takes of chords from GuitarSet, split out of a band, the places struck have an F1 of 0.76; striking every eighth gives 0.75, every beat 0.52. (Counting
+  fainter starts too gives 0.79 there, and in a band's guitar nearly twice the strikes there are.) So on such takes the rhythm is no better than plain eighths; it differs from song to song, which those can't. Where a song's guitar is 20 dB or more under its band there is none to hear, and the rhythm is the band's.
+  Where bars can't be told, four beats stand for one. Where the listener fails, every beat is struck. So a song with chords has a tab; only one without a beat has none.
+- **Heard** bars hold what was heard, string and fret, and the arranged ones beside them are fainter. **The program as it ships shows none.** basic-pitch hears notes, not strings, and can't tell which of its passages are good:
+  of 4-second passages of EGDB where it was at least 0.9 sure, half were good, and in 12 real songs at most 3 passages in 1,000 came that far. A listener that hears strings goes in one place, `hear()` in `scripts/ear/tab.py`,
+  with a file that says how far to trust it (`lab/any-tab/trust.py`). The lab's own, which isn't part of this repository, was tried so: from 0.9 on it showed 4 bars of one song and none of the other 11 (100 seconds of each).
+  At 0.5 it would show a quarter of the passages, and be wrong in many.
+
+Picking is told from strumming only by a listener that hears strings; until then a picked song is shown strummed. Nobody has played along with these tabs.
+
+`npm run song -- tab <ear.json>…` makes one for a song whose chords by ear are there already, from the recording and parts in the cache: `<song>.json` and `<song>.txt`, files and nothing else. All eleven of the catalogue got one on
+2027-01-02; none is published. The same file gives the same tab, with one thread or four. It takes 3 to 6 seconds, 5 to 11 CPU seconds and 0.3 to 0.5 GB a song.
 
 **The words** are placed as in "Words by ear", above. When LRCLIB has none, or none goes with the recording, the chords stand in bars.
 
