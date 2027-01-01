@@ -5,6 +5,7 @@
  *   entry  = entryOf(recipe, report)              (GET /api/songs, one song)
  *   detail = detailOf(recipe, report)             (GET /api/songs/:id, without job / checks)
  *   plays  = play() for chords, tab and tab:<n>, and tab@<tab>[:<n>] for each other tab   (GET /api/songs/:id/play?view=…[&part=n][&tab=…])
+ *   ear    = the chords by ear of a song that has neither sheet nor tab, with its recording (src/lib/ear.ts)
  *
  * A play that says `preparing` means the song's cache has to be filled first: that build job runs
  * through the local supervisor (server/songs/routes.ts starts it in this process), and the play is
@@ -24,6 +25,7 @@ import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
 import { pinnedTrackReady, gatedChords, gatedTab, partOnGrid } from '../songs/pinned';
 import { promoting } from '../songs/promote';
 import { jobView, play, prepareWith, type Play, type PlayDeps } from '../songs/routes';
+import { earHere } from '../songs/ear';
 import type { CloudState, JobClaim, RunnerClient, SongPut, TrackPut } from './client';
 import { newer } from './restore';
 
@@ -222,7 +224,10 @@ export async function computePlays(id: string, log: Log, deps: PlayDeps = playDe
 export async function computeSong(id: string, log: Log, deps: PlayDeps = playDeps): Promise<Computed> {
   const notes: string[] = [];
   let { song, plays } = await computePlays(id, log, deps);
-  const trackId = Object.values(plays).find((p) => p.track)?.track?.id ?? null;
+  // (A song that has a sheet or a tab gets its chords by ear by a command of their own: ./ear.ts.)
+  const ear = Object.keys(plays).length || !(await pinnedTrackReady(song.recipe)) ? null : earHere(song.recipe);
+  if (!Object.keys(plays).length && !ear) throw new Error('there is nothing of this song to show: no sheet, no tab, and no chords heard in its recording');
+  const trackId = ear ? id : (Object.values(plays).find((p) => p.track)?.track?.id ?? null);
   if (trackId) {
     if (stemStatus(trackId).state !== 'ready') {
       log(`  ${id}: splitting the recording for the mixer (Demucs, a minute or a few)`);
@@ -254,7 +259,7 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
     if (multi) media.push(multi);
     track = { info, audioKey: m.audio?.key ?? null, multiKey: multi?.key ?? null };
   }
-  const out: Computed['song'] = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, recipe: song.report ? song.recipe : null, report: song.report };
+  const out: Computed['song'] = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, ...(ear ? { ear } : {}), recipe: song.report ? song.recipe : null, report: song.report };
   const s = stripLocalPaths(out);
   const t = stripLocalPaths(track);
   if (s.stripped + t.stripped) notes.push(`${s.stripped + t.stripped} local path(s) taken out`);
@@ -342,7 +347,7 @@ export async function publish(id: string, o: PublishOptions): Promise<Published>
     }
     check();
     await o.client.putSong(id, { ...c.song, track: c.track }, o.force ? undefined : o.claim ? { claim: o.claim } : { unlessBuiltAfter: here?.report?.builtAt ?? '' });
-    log(`  ${id}: online (${Object.keys(c.song.plays).join(', ')})`);
+    log(`  ${id}: online (${[...Object.keys(c.song.plays), ...(c.song.ear ? ['ear'] : [])].join(', ')})`);
   }
   return { id, plays: Object.keys(c.song.plays), stems: !!c.track?.multiKey, media, notes: c.notes };
 }

@@ -269,6 +269,8 @@ export function fixesOf(rec: Recipe, v: Verdicts): Fix[] {
     if (rec.chords && v.chords === 'unsynced') out.push({ stage: 'chords', needs: 'chords', text: 'another chord sheet might line up · paste an Ultimate Guitar link' });
     if (rec.tab && v.tab === 'unsynced') out.push({ stage: 'tab', needs: 'tab', text: 'another tab might line up · paste a Songsterr or flat.io link' });
   }
+  // (Neither: a song made by ear alone, which lacks nothing.)
+  if (!rec.chords && !rec.tab) return out;
   if (!rec.chords) out.push({ stage: 'chords', needs: 'chords', text: 'no chord sheet found · paste an Ultimate Guitar link' });
   if (!rec.tab) out.push({ stage: 'tab', needs: 'tab', text: 'no tab found · paste a Songsterr or flat.io link' });
   return out;

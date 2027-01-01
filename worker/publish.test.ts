@@ -6,8 +6,10 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ClaimedJob, RunnerClient } from '../server/cloud/client';
+import { earFrom } from '../src/lib/ear';
+import { heardSong } from '../src/lib/earMade';
 import { STEMS_VERSION } from '../src/lib/stems';
 import worker from './index';
 import { call, ctx, RUNNER, testEnv, type TestEnv } from './testkit';
@@ -136,6 +138,51 @@ describe('a runner that comes back after its job was given to another', () => {
     };
     expect(await R.processJob(client, job, quiet)).toBe('lost');
     expect(online()).toMatchObject({ audio: audio('the other recording'), multi: split('the other recording') });
+  });
+});
+
+describe('a song made by ear alone', () => {
+  /** As here(), but with neither sheet nor tab: its chords were heard in `heardOn`. */
+  function heard(recording: string, heardOn = recording) {
+    here('2027-01-01T10:00:00.000Z', recording);
+    const { chords: _c, tab: _t, alsoTabs: _a, ...recipe } = JSON.parse(readFileSync(join(ENV.FRETBOARD_SONGS, `${id}.recipe.json`), 'utf8'));
+    writeFileSync(join(ENV.FRETBOARD_SONGS, `${id}.recipe.json`), JSON.stringify({ ...recipe, chords: null, tab: null }));
+    mkdirSync(join(ENV.FRETBOARD_CACHE, 'ear'), { recursive: true });
+    writeFileSync(join(ENV.FRETBOARD_CACHE, 'ear', `${id}.json`), JSON.stringify(earFrom(heardSong(), audio(heardOn), 'made up 1')));
+  }
+  afterEach(() => rmSync(join(ENV.FRETBOARD_CACHE, 'ear'), { recursive: true, force: true }));
+
+  it('goes online with its chords, its recording and its split in one step', async () => {
+    heard('the recording');
+    expect(await R.processJob(client, await mine(), quiet)).toBe('done');
+    expect(online()).toEqual({ builtAt: '2027-01-01T10:00:00.000Z', audio: audio('the recording'), multi: split('the recording') });
+    const play = await call(site, 'GET', `/api/songs/${id}/play?view=ear`, { sid: 's' });
+    expect(play).toMatchObject({ status: 200, body: { ear: { audio: audio('the recording'), listener: 'made up 1' }, track: { stemsReady: true } } });
+    const detail = JSON.parse((site.DB.raw.prepare('SELECT detail FROM songs').get() as { detail: string }).detail);
+    expect(detail).toMatchObject({ views: [], fixes: [] });
+  });
+  it('doesn’t with chords that were heard in another recording', async () => {
+    heard('the recording', 'another one');
+    expect(await R.processJob(client, await mine(), quiet)).toBe('failed');
+    // (A song with nothing on its page would be worse than none.)
+    expect(online()).toBeNull();
+  });
+  it('and one with a sheet or a tab is put there as ever, whatever was heard here', async () => {
+    heard('the recording');
+    const ear = readFileSync(join(ENV.FRETBOARD_CACHE, 'ear', `${id}.json`));
+    here('2027-01-01T10:00:00.000Z', 'the recording');
+    writeFileSync(join(ENV.FRETBOARD_CACHE, 'ear', `${id}.json`), ear);
+    expect((await P.computeSong(id, quiet)).song).not.toHaveProperty('ear');
+  });
+  it('isn’t taken by a runner where such songs are off', async () => {
+    const job = J.newJob('request', { id, artist: 'Oasis', title: 'Wonderwall' }, { refresh: [], ear: true }, 1, '0123456789abcde0');
+    site.DB.raw.prepare(`INSERT INTO jobs (id, kind, target, state, view, request, created_at, attempts) VALUES (?, 'request', ?, 'queued', ?, ?, 1, 0)`).run(job.id, id, JSON.stringify(job), JSON.stringify(job.request));
+    expect(await client.claim()).toBeNull();
+    const given = (await client.claim(undefined, true))!;
+    expect(given.request).toMatchObject({ ear: true });
+    expect(R.localJobFor(given)).toMatchObject({ ear: true, request: { ear: true }, stages: { tab: { state: 'skipped' } } });
+    // Given to one all the same, it ends in words rather than as a song without chords.
+    expect(await R.processJob(client, given, quiet)).toBe('failed');
   });
 });
 

@@ -22,6 +22,7 @@ import { failJob, newJob, type Job } from '../songs/jobs';
 import { judgeProbe, UPLOAD } from '../songs/upload';
 import { isOutage, isTooLate, PATIENCE_MS, RunnerApiError, type ClaimedJob, type JobClaim, type RunnerClient } from './client';
 import { decide, keptOld, localJobId, shouldSend } from './decide';
+import { hearsNewSongs } from './ear';
 import { ensureMixer, kick, localJobs, mediaOf, MIXER_MAX_SEC, publish, stripLocalPaths, viewOf, type Log } from './publish';
 import { bringRecording, bringSong, keepsAnother, newer, NO_RECIPE } from './restore';
 
@@ -148,6 +149,7 @@ export function localJobFor(job: ClaimedJob, now = Date.now()): Job {
     ...(r.tabUrl ? { tabUrl: r.tabUrl } : {}),
     ...(r.audioUrl ? { audioUrl: r.audioUrl } : {}),
     ...(r.audioUpload ? { audioUpload: r.audioUpload } : {}),
+    ...(r.ear ? { ear: true as const } : {}),
     refresh: (r.refresh ?? []) as NonNullable<Job['request']>['refresh'],
   };
   const createdAt = job.view ? createdAtOf(job) : now;
@@ -175,6 +177,7 @@ async function processRequest(client: RunnerClient, job: ClaimedJob, log: Log, n
       return 'failed';
     };
     const r = job.request;
+    if (r?.ear && !hearsNewSongs()) return refused('songs can’t be made by ear here right now');
     const keepsRecording = !r?.audioUrl && !token && !(r?.refresh ?? []).includes('recording');
     if (!(await bringSong(client, target, await client.song(target), keepsRecording, log))) return refused(NO_RECIPE);
     if (token) {
@@ -400,7 +403,7 @@ export async function loop(client: RunnerClient, log: Log, o: LoopOptions) {
     try {
       if (!checked) await client.checkVersion();
       checked = true;
-      job = await client.claim();
+      job = await client.claim(undefined, hearsNewSongs());
     } catch (e) {
       if (e instanceof RunnerApiError && [401, 403, 426].includes(e.status)) throw e;
       checked = false;

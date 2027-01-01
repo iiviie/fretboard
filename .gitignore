@@ -9,5 +9,6 @@ test-results
 .cache/
 tsconfig.tsbuildinfo
 scripts/__pycache__/
+scripts/ear/__pycache__/
 .wrangler/
 .dev.vars

@@ -33,6 +33,8 @@ export interface MakerEnv {
   SONG_DISK_MB?: string;
   SONG_THREADS?: string;
   SONG_MAX_MIN?: string;
+  /** "on": the containers make songs by ear alone too (server/cloud/ear.ts). Off, they aren't started for one: none would take it. */
+  NEW_SONGS_BY_EAR?: string;
 }
 
 const MIN = 60_000;
@@ -49,6 +51,7 @@ const NEXT = [0, 5, 6];
 export const SONGS_FULL = 'that’s all the songs that can be made this month · it starts again on the 1st';
 
 const on = (env: MakerEnv) => env.MAKE_SONGS === 'on';
+const byEar = (env: MakerEnv) => env.NEW_SONGS_BY_EAR === 'on';
 const sizeOf = (env: MakerEnv): Size => ({
   vcpu: varNumber(env.SONG_VCPU, 4, 0.0625, 8),
   memGb: varNumber(env.SONG_MEM_MIB, 4096, 256, 24_576) / 1024,
@@ -63,7 +66,7 @@ const maxMinutes = (env: MakerEnv) => varNumber(env.SONG_MAX_MIN, 180, 1, 720);
 export async function freeSongs(env: MakerEnv, now: number): Promise<number> {
   const r = await env.DB.prepare(
     `SELECT count(DISTINCT target) AS free FROM jobs WHERE kind <> 'video' AND (state = 'queued' OR (state = 'running' AND lease_until < ?1))
-       AND target NOT IN (SELECT target FROM jobs WHERE state = 'running' AND lease_until >= ?1)`,
+       AND target NOT IN (SELECT target FROM jobs WHERE state = 'running' AND lease_until >= ?1)${byEar(env) ? '' : ` AND NOT (kind = 'request' AND coalesce(json_extract(request, '$.ear'), 0))`}`,
   )
     .bind(now)
     .first<{ free: number }>();
@@ -244,7 +247,7 @@ export class SongMaker {
         instance: { vcpu: size.vcpu, memoryMib: Math.round(size.memGb * 1024), diskMb: Math.round(size.diskGb * 1000) },
         // It fetches the recording and the tabs.
         enableInternet: true,
-        env: { FRETBOARD_API: env.APP_ORIGIN, FRETBOARD_RUNNER_TOKEN: env.RUNNER_TOKEN, FRETBOARD_RUN: run.id, FRETBOARD_HTDEMUCS_THREADS: String(threadsOf(env)), FRETBOARD_JOB_MINUTES: String(maxMinutes(env)) },
+        env: { FRETBOARD_API: env.APP_ORIGIN, FRETBOARD_RUNNER_TOKEN: env.RUNNER_TOKEN, FRETBOARD_RUN: run.id, FRETBOARD_HTDEMUCS_THREADS: String(threadsOf(env)), FRETBOARD_JOB_MINUTES: String(maxMinutes(env)), NEW_SONGS_BY_EAR: byEar(env) ? 'on' : 'off' },
       });
     } catch (e) {
       console.error('[maker] could not start', e);

@@ -83,7 +83,7 @@ export interface ClaimedJob {
   artist: string;
   title: string;
   /** A request's links (audioUpload: the upload's token). */
-  request: { chordsUrl?: string; tabUrl?: string; audioUrl?: string; audioUpload?: string; refresh?: string[] } | null;
+  request: { chordsUrl?: string; tabUrl?: string; audioUrl?: string; audioUpload?: string; refresh?: string[]; /** No sheet and no tab: chords by ear. */ ear?: true } | null;
   view: Record<string, unknown> | null;
   attempts: number;
 }
@@ -135,6 +135,8 @@ export interface SongPut {
   /** Its track, stored in the same step. */
   track: TrackPut | null;
   plays: Record<string, unknown>;
+  /** A song made by ear alone: its chords, stored in the same step. */
+  ear?: Ear;
   /** The song's recipe and report, for the next job (never shown to a page); both null for a song that was never built. */
   recipe: unknown;
   report: unknown;
@@ -282,10 +284,11 @@ export class RunnerClient {
   /**
    * The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none.
    * `run`: the name a container was started with. The site's settings come with every job, so one that is
-   * switched off while this runner runs isn't asked for the next song either.
+   * switched off while this runner runs isn't asked for the next song either. `ear`: it can make a song by ear
+   * alone; one that doesn't say so is never handed one.
    */
-  async claim(run?: string): Promise<ClaimedJob | null> {
-    const got = await this.answer<{ job?: ClaimedJob | null; sites?: unknown }>('POST', `/api/runner/claim?sites=1${run ? `&run=${encodeURIComponent(run)}` : ''}`);
+  async claim(run?: string, ear = false): Promise<ClaimedJob | null> {
+    const got = await this.answer<{ job?: ClaimedJob | null; sites?: unknown }>('POST', `/api/runner/claim?sites=1${run ? `&run=${encodeURIComponent(run)}` : ''}${ear ? '&ear=1' : ''}`);
     askOnly(got?.sites);
     return got?.job ?? null;
   }

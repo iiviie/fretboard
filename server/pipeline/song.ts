@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { trackIdFor } from '../audio';
 import { buildSong, type BuildOptions } from './build';
 import { PIPELINE, validateRecipe, type Recipe } from './recipe';
+import { hearSong, noRecordingWords } from './ear';
 import { repairSong } from './repair';
 import type { Report } from './report';
 import { resolveSong, type RefreshPart, type ResolveOptions } from './resolve';
@@ -88,6 +89,9 @@ export interface RequestOptions extends Omit<ResolveOptions, 'existing' | 'log' 
  * Request a song: resolve (keeping an existing recipe's pins unless refreshed), repair, validate,
  * build; then write recipe and report (unless dryRun). Nothing is written if any step fails.
  * `onStage(stage, line)`: progress, by stage (reference, recording, stems, chords, tab).
+ *
+ * `opts.ear`: with no sheet and no tab. Its chords are heard in the recording instead and kept beside the song
+ * (./ear.ts earFile); without a recording or without chords there is no song, and it says why.
  */
 export async function requestSong(artist: string, title: string, opts: RequestOptions = {}, log: Log = () => {}, onStage?: OnStage): Promise<{ recipe: Recipe; report: Report }> {
   const id = trackIdFor(artist, title);
@@ -101,13 +105,21 @@ export async function requestSong(artist: string, title: string, opts: RequestOp
   const parts: RefreshPart[] = ['reference', 'recording', 'chords', 'tab'];
   const refresh = (opts.refresh ?? []).includes('all') ? parts : ((opts.refresh ?? []) as RefreshPart[]);
   const recipe = await resolveSong(artist, title, { ...opts, existing, refresh, log, onStage });
+  if (opts.ear && !recipe.recording) {
+    for (const c of recipe.recordingNone?.candidatesConsidered ?? []) log(`  "${c.title}" (${c.uploader}): ${c.decision ?? c.rejected ?? 'not tried'}`);
+    throw new Error(noRecordingWords(recipe.recordingNone, !!opts.audio));
+  }
   // The song's own chord sheet stays unless the chords are chosen again: a recording-only refresh
   // never swaps it for another version (Iss Tarah's 6168377 became 6186683 that way).
   await repairSong(recipe, log, onStage, { keepSheet: keepsSheet(existing, refresh, recipe) });
   recipe.tools = await toolVersions(id);
   const v = validateRecipe(recipe);
   if (!v.ok) throw new Error(`resolve made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
-  const report = await buildSong(recipe, log, { onStage });
+  const report = await buildSong(recipe, log, { onStage, ...(opts.ear ? { only: ['reference', 'recording', 'stems'] } : {}) });
+  if (opts.ear) {
+    if (report.overall.recording === 'fail') throw new Error('the recording found doesn’t pass for this song · add a link to one or an audio file');
+    await hearSong({ id, artist, title }, log, onStage);
+  }
   if (!opts.dryRun) writeSong(recipe, report);
   return { recipe, report };
 }

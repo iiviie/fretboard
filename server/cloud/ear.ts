@@ -15,22 +15,26 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { EAR_SURE, earFrom, type Ear } from '../../src/lib/ear';
-import { audioFile, CACHE, fileSha256, run, runPython, trackInfo } from '../audio';
-import { LINES_ENOUGH, measurable, wordsGo, type VoiceShift } from '../pipeline/lyricsAlign';
-import { placeSong } from '../pipeline/lyricsPlace';
+import { audioFile, CACHE, fileSha256, run, trackInfo } from '../audio';
+import { canHear, wordsOn } from '../pipeline/ear';
 import { SONGS } from '../pipeline/song';
 import { readSong } from '../songs/catalog';
 import { plainError } from '../songs/common';
 import { EAR_HERE } from '../songs/ear';
-import { lrclibLyrics } from '../sources';
 import type { RunnerClient } from './client';
 import { mediaKey, type Log } from './publish';
 
 /**
- * New songs get no chords by ear. Before this is turned on, a listener must have reached every mark that was
- * written down beforehand, on songs nobody had opened until then (lab/ear-chords/judge/MARKS.txt). None has yet.
+ * Whether new songs get chords by ear: the one place that says it, off unless the variable of this name is "on".
+ * (In production the starter of the containers hands it on: wrangler.songs.jsonc.)
+ *
+ * No listener has reached every mark that was written down beforehand, on songs nobody had opened until then
+ * (lab/ear-chords/judge/MARKS.txt): docs/song-pipeline.md, "A song by ear alone", says how good these are.
  */
-export const NEW_SONGS_BY_EAR = false;
+export const NEW_SONGS_BY_EAR = process.env.NEW_SONGS_BY_EAR === 'on';
+
+/** Whether this runner takes a song that is to be made by ear alone: switched on, and what hears them is here. */
+export const hearsNewSongs = () => NEW_SONGS_BY_EAR && canHear();
 
 /**
  * While that is off: the songs that may have chords by ear, which is the whole catalogue of 2027-01-01.
@@ -75,32 +79,13 @@ function asListed(file: string, bytes: Buffer): boolean {
   return readFileSync(list, 'utf8').split('\n').some((l) => l.startsWith(sha) && basename(l.trim()) === basename(file));
 }
 
-/**
- * The song's words on its recording. Line by line, by what is heard in its voice part, which also holds where they jump or
- * some aren't sung; where that can't be done, all moved alike, if the voice comes in at them so.
- */
+/** The song's words on its recording, by its voice part here (server/pipeline/ear.ts). */
 async function wordsHere(id: string, log: Log): Promise<Ear['words']> {
   const [recipe, track] = [readSong(SONGS, id)?.recipe, trackInfo(id)];
   const voice = join(CACHE, 'stems/htdemucs_6s', id, 'vocals.flac');
   if (!recipe || !track || !existsSync(voice)) return log('  words: none (the recipe or the voice part isn’t here to check them with)'), null;
   const { artist, title } = recipe.canonical;
-  try {
-    const { words, told } = await placeSong({ id, artist, title, seconds: track.duration }, voice);
-    log(`  words, line by line: ${told}`);
-    if (words) return words;
-  } catch (e) {
-    log(`  words, line by line: not placed (${plainError(e)})`);
-  }
-  const found = await lrclibLyrics(artist, title, track.duration);
-  if (!found || found.lines.length < 2) return log('  words: none found'), null;
-  // (Lines of a longer cut that lie past the end say nothing, and the page leaves them out.)
-  const starts = measurable(found.lines, track.duration);
-  if (starts.length < Math.min(LINES_ENOUGH, found.lines.length)) return log('  words: too few lines before the recording ends'), null;
-  const m = JSON.parse(await runPython('audio', ['scripts/words_shift.py'], JSON.stringify({ vocals: voice, starts }), 120_000)) as VoiceShift;
-  const shift = wordsGo(m);
-  const told = `${found.lines.length} lines, the voice rises ${m.lift} dB at them when moved by ${m.shift} s (elsewhere ${m.next} at most; the halves say ${m.halves.join(' and ')})`;
-  log(`  words: ${shift === null ? 'not sure they go with this recording, so bars' : 'go with it'} · ${told}`);
-  return shift === null ? null : { lines: found.lines.length, first: found.lines[0].start, shift, ...(found.id ? { id: found.id } : {}) };
+  return wordsOn({ id, artist, title, seconds: track.duration }, voice, (line) => log(`  ${line}`));
 }
 
 /** How long a recording is, measured. (What is kept beside it is often a rounded figure.) */

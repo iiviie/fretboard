@@ -67,4 +67,13 @@ with tempfile.TemporaryDirectory() as d:
     ask('sync', {'kind': 'notes', 'audio': f('mix.wav'), 'other': f('harm.wav'), 'melody': 'instrument', 'notes': notes, 'bpm': bpm, 'beatsPerBar': 4})
     ask('sync', {'kind': 'notes', 'audio': f('mix.wav'), 'other': f('harm.wav'), 'vocals': f('voice.wav'), 'notes': notes, 'bpm': bpm, 'beatsPerBar': 4})
     ask('probe', {'kind': 'tabcheck', 'beatTimes': [1 + b * BEAT for b in range(beats)], 'drums': f('drums.wav'), 'drumBeats': list(range(beats)), 'kickBeats': list(range(0, beats, 2)), 'snareBeats': list(range(1, beats, 2)), 'harmonic': f('harm.wav'), 'pitched': [[b, 1, [48 + p for p in CHORDS[b // 4 % 4]], False] for b in range(beats)], 'shifts': [-4, 4], 'scales': [0.98, 1.02]})
+    # A song by ear: the listener with its networks, and what places the words (the recogniser itself compiles nothing).
+    os.mkdir(f('parts'))
+    save(f('parts/harmonic.wav'), harm)
+    save(f('parts/bass.wav'), harm)
+    subprocess.run([sys.executable, 'scripts/ear/listen.py', f('heard.json'), '--audio', f('mix.wav'), '--parts', f('parts'), '--models', os.environ['FRETBOARD_EAR_MODELS']], check=True)
+    said = [{'t': 1 + k * 0.8, 'end': 1.6 + k * 0.8, 'w': w, 'p': 0.9} for k, w in enumerate('one two three four five six seven eight nine ten'.split() * 2)]
+    lines = [{'start': 1 + 4 * k, 'text': t} for k, t in enumerate(['one two three four five', 'six seven eight nine ten'] * 2)]
+    ask('words_shift', {'vocals': f('voice.wav'), 'starts': [1 + 4 * k for k in range(5)]})
+    ask('words_place', {'vocals': f('voice.wav'), 'heard': {'passes': [said] * 3}, 'versions': [lines]})
     ask('align_lyrics', {'vocals': f('voice.wav'), 'lines': [{'start': 1 + 4 * k, 'end': 4 + 4 * k} for k in range(5)]})

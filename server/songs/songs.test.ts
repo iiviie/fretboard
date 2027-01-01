@@ -208,6 +208,18 @@ describe('a job’s stages', () => {
     expect(j.stages.tab.state).toBe('active');
   });
 
+  it('of a song by ear: no tab on the way, and its words after its chords', () => {
+    let j = activate(newJob('request', song, { refresh: [], ear: true }, 1), 'reference');
+    for (const [stage, line] of [['recording', 'finding a recording: YouTube and SoundCloud search…'], ['stems', 'stems…'], ['chords', 'hearing the chords…']] as const) j = forward(j, stage, line);
+    expect(j).toMatchObject({ text: 'hearing the chords', stages: { stems: { state: 'done' }, chords: { state: 'active' }, tab: { state: 'skipped' } } });
+    j = forward(j, 'tab', 'tab…');
+    expect(j.stages.tab.state).toBe('skipped');
+    j = forward(j, 'words', 'placing the words…');
+    expect(j).toMatchObject({ text: 'placing the words', stages: { chords: { state: 'done' }, words: { state: 'active' } } });
+    // (Any other job has no such stage.)
+    expect(forward(activate(newJob('request', song, { refresh: [] }, 1), 'stems'), 'words', 'x').stages.words).toBeUndefined();
+  });
+
   it('ends done with every line, or failed with the active stage marked', () => {
     const j = activate(newJob('request', song, { refresh: [] }, 1), 'recording');
     const f = failJob(j, 9, 'no recording');

@@ -96,6 +96,33 @@ SUMS
 SH
 FROM weights-${SEPARATOR} AS weights
 
+# ---- what hears a song's chords and words by ear (scripts/ear, scripts/words_hear.py), all MIT ----
+# The chord and beat networks from their makers' repositories at fixed commits, every file checked by its hash and written
+# as ONNX (models.py compares its answers with the network's own); the speech recogniser as it is published. 33 and 484 MB.
+FROM convert AS ear
+COPY scripts/ear/models.py scripts/ear/requirements-models.txt /ear/
+RUN <<'SH'
+set -eu
+uv venv -q --python 3.11.17 /tmp/py
+# (PyTorch for a processor alone: the one on PyPI brings two gigabytes for graphics cards.)
+grep -vE '^torch(audio)?==' /ear/requirements-models.txt > /tmp/rest.txt
+uv pip install -q --python /tmp/py/bin/python --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 torchaudio==2.9.1
+uv pip install -q --python /tmp/py/bin/python -r /tmp/rest.txt
+/tmp/py/bin/python /ear/models.py /opt/ear/chords
+rm -rf /opt/ear/chords/fetched
+mkdir -p /opt/ear/words && cd /opt/ear/words
+from=https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120
+for f in config.json model.bin tokenizer.json vocabulary.txt; do curl -sSfL --retry 5 --retry-all-errors -o $f $from/$f; done
+sha256sum -c <<'SUMS'
+b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828  config.json
+3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671  model.bin
+fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab  tokenizer.json
+34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913  vocabulary.txt
+SUMS
+rm -rf /tmp/*
+ls -lR /opt/ear
+SH
+
 # ---- ffmpeg: only what a song needs ----
 # It opens files strangers upload, so it is built with the audio formats an upload may have (server/
 # songs/upload.ts) and the ones this app writes, and nothing else: no network, no video, no devices.
@@ -122,13 +149,15 @@ FROM ${DEBIAN} AS python
 COPY --from=uv /uv /usr/local/bin/uv
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV UV_NO_CACHE=1 UV_PYTHON_INSTALL_DIR=/opt/python UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
-COPY scripts/requirements-audio.txt container/songs/requirements-ytdlp.txt /req/
+COPY scripts/requirements-audio.txt scripts/requirements-ear.txt container/songs/requirements-ytdlp.txt /req/
 RUN <<'SH'
 set -eu
 for v in audio ytdlp; do
   uv venv -q --python 3.11.17 /opt/$v
   uv pip install -q --python /opt/$v/bin/python --no-deps --only-binary :all: -r /req/requirements-$v.txt
 done
+# What hears chords and words, into the aligner's Python: its versions of what both use stay.
+uv pip install -q --python /opt/audio/bin/python --no-deps --only-binary :all: -r /req/requirements-ear.txt
 # Test suites and what only a desktop Python uses.
 find /opt/audio /opt/ytdlp -type d \( -name tests -o -name test \) -path '*/site-packages/*' -prune -exec rm -rf {} +
 cd /opt/python/*/lib && rm -rf python3.11/test python3.11/idlelib python3.11/tkinter python3.11/ensurepip python3.11/turtledemo tcl* tk* itcl* thread* libtcl* libtk*
@@ -161,6 +190,7 @@ ARG SEPARATOR
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 libatomic1 libopus0 && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --create-home --home-dir /work song
 COPY --from=weights /weights /opt/weights
+COPY --from=ear /opt/ear /opt/ear
 COPY --from=python /opt /opt
 COPY --from=ffmpeg /out/usr/local/bin/ /usr/local/bin/
 COPY --from=separator /out/ /usr/local/bin/
@@ -170,6 +200,7 @@ RUN ln -s /opt/ytdlp/bin/yt-dlp /usr/local/bin/yt-dlp && echo '--js-runtimes nod
  && mkdir -p /work/songs /work/tmp && chown -R song:song /work
 WORKDIR /app
 COPY scripts/*.py scripts/requirements-*.txt scripts/
+COPY scripts/ear scripts/ear
 COPY --from=private /out/ js/
 COPY --from=app /out/ js/
 # Work, caches and temporary files go to /work, the only place its user can write; all of it goes
@@ -179,6 +210,7 @@ ENV HOME=/work TMPDIR=/work/tmp FRETBOARD_PRIVATE=/app/js/private.node \
     FRETBOARD_CACHE=/work/cache FRETBOARD_SONGS=/work/songs \
     FRETBOARD_BUNDLES=/app/js FRETBOARD_NODE=/usr/local/bin/node FRETBOARD_PYTHON=/opt/audio/bin/python \
     FRETBOARD_SEPARATOR=${SEPARATOR} FRETBOARD_HTDEMUCS_RS=/usr/local/bin/htdemucs-rs FRETBOARD_HTDEMUCS_WEIGHTS=/opt/weights FRETBOARD_HTDEMUCS_THREADS=2 \
+    FRETBOARD_EAR_MODELS=/opt/ear/chords FRETBOARD_WORDS_PYTHON=/opt/audio/bin/python FRETBOARD_WORDS_MODEL=/opt/ear/words \
     FRETBOARD_JOB_MINUTES=180 FRETBOARD_TAB_MAX_SEC=660 \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 \
     NUMBA_CACHE_DIR=/work/numba NUMBA_CPU_NAME=generic NUMBA_CPU_FEATURES=

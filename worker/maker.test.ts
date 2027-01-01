@@ -81,7 +81,7 @@ describe('starting a container for a song', () => {
         image: 'registry/fretboard-songs@sha256:1',
         instance: { vcpu: 4, memoryMib: 4096, diskMb: 8000 },
         enableInternet: true,
-        env: { FRETBOARD_API: 'https://app.example', FRETBOARD_RUNNER_TOKEN: RUNNER, FRETBOARD_RUN: expect.stringMatching(/^[\w-]{36}$/), FRETBOARD_HTDEMUCS_THREADS: '2', FRETBOARD_JOB_MINUTES: '180' },
+        env: { FRETBOARD_API: 'https://app.example', FRETBOARD_RUNNER_TOKEN: RUNNER, FRETBOARD_RUN: expect.stringMatching(/^[\w-]{36}$/), FRETBOARD_HTDEMUCS_THREADS: '2', FRETBOARD_JOB_MINUTES: '180', NEW_SONGS_BY_EAR: 'off' },
       },
     ]);
     // While it starts, and while it works: no other for the same job.
@@ -105,6 +105,18 @@ describe('starting a container for a song', () => {
     expect([...objects.keys()].sort()).toEqual(['maker-0', 'maker-1', 'maker-2']);
     await minute();
     expect(starts()).toBe(3);
+  });
+
+  it('a song by ear alone starts one only where they are made, and it is told so', async () => {
+    const { site, env, objects, minute, starts } = world();
+    Object.assign(site, { ANY_SONG: 'on', READ_ULTIMATE_GUITAR: 'off', READ_SONGSTERR: 'off' });
+    await ask(site);
+    await minute(3);
+    expect([await freeSongs(env, now), starts()]).toEqual([0, 0]);
+    env.NEW_SONGS_BY_EAR = 'on';
+    expect(await freeSongs(env, now)).toBe(1);
+    await minute();
+    expect(objects.get('maker-0')!.starts.at(-1)!.env).toMatchObject({ NEW_SONGS_BY_EAR: 'on' });
   });
 
   it('a claim and the line agree about what is free', async () => {

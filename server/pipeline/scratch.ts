@@ -14,7 +14,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, r
 import { join } from 'node:path';
 import { CACHE, fileSha256, STEM_FOLDERS, trackIdFor } from '../audio';
 import { scriptCommand, toolEnv } from '../proc';
+import type { Ear } from '../../src/lib/ear';
 import type { BuildOptions } from './build';
+import { earFile } from './ear';
 import type { Recipe } from './recipe';
 import type { Report } from './report';
 import { SONGS, writeSong, type RequestOptions } from './song';
@@ -38,7 +40,7 @@ export async function requestSongScratch(
   opts: RequestOptions = {},
   log: (s: string) => void = () => {},
   onStage?: BuildOptions['onStage'],
-): Promise<{ scratch: Scratch; recipe: Recipe; report: Report }> {
+): Promise<{ scratch: Scratch; recipe: Recipe; report: Report; ear: Ear | null }> {
   const id = trackIdFor(artist, title);
   const scratch: Scratch = { dir: join(CACHE, 'scratch', `${id}-${randomBytes(6).toString('hex')}`), id };
   mkdirSync(cacheOf(scratch), { recursive: true });
@@ -81,7 +83,8 @@ export async function requestSongScratch(
     });
     const recipe = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.recipe.json`), 'utf8')) as Recipe;
     const report = JSON.parse(readFileSync(join(songsOf(scratch), `${id}.report.json`), 'utf8')) as Report;
-    return { scratch, recipe, report };
+    const heard = earFile(id, cacheOf(scratch));
+    return { scratch, recipe, report, ear: existsSync(heard) ? (JSON.parse(readFileSync(heard, 'utf8')) as Ear) : null };
   } catch (e) {
     discardSong(scratch);
     throw e;
@@ -155,6 +158,12 @@ export function promoteSong(scratch: Scratch, roots: { cache?: string; songs?: s
   mkdirSync(join(live, 'sync'), { recursive: true });
   for (const f of readdirSync(join(live, 'sync')).filter(mine)) rmSync(join(live, 'sync', f), { force: true });
   if (existsSync(join(from, 'sync'))) for (const f of readdirSync(join(from, 'sync')).filter(mine)) renameSync(join(from, 'sync', f), join(live, 'sync', f));
+  // Its chords by ear, if it was heard. (Older ones stay: they name the recording they go with.)
+  const heard = earFile(id, from);
+  if (existsSync(heard)) {
+    mkdirSync(join(live, 'ear'), { recursive: true });
+    renameSync(heard, earFile(id, live));
+  }
   writeSong(recipe, report, songs);
   discardSong(scratch);
   return { recipe, report };

@@ -26,6 +26,7 @@ import { songFromUG } from '../../src/lib/song';
 import { chordSyncRequest } from '../../src/lib/track';
 import { matchSong } from '../../src/lib/sheetMatch';
 import { declaredShift } from './sheetShift';
+import { notSurely } from './ear';
 import { toolVersions } from './tools';
 
 export interface ResolveOptions {
@@ -41,10 +42,12 @@ export interface ResolveOptions {
    */
   referenceLinks?: string[];
   /** Each line of progress with the stage it belongs to (reference, recording, stems, chords, tab). */
-  onStage?: (stage: 'reference' | 'recording' | 'stems' | 'chords' | 'tab', line: string) => void;
+  onStage?: (stage: 'reference' | 'recording' | 'stems' | 'chords' | 'tab' | 'words', line: string) => void;
   /** The song's current recipe, whose pins are kept unless refreshed. */
   existing?: Recipe | null;
   refresh?: RefreshPart[];
+  /** No sheet and no tab: the song's chords are heard in its recording (./ear.ts), so that one has to be surely the song's. */
+  ear?: boolean;
   log?: (s: string) => void;
 }
 
@@ -165,7 +168,7 @@ async function resolveRecording(
   checkContent: ChooseDeps['content'],
   log: (s: string) => void,
   linkName?: string,
-  keyDeps: Pick<ChooseDeps, 'keyCheck' | 'sheetVouch'> = {},
+  keyDeps: Pick<ChooseDeps, 'keyCheck' | 'sheetVouch' | 'doubt'> = {},
 ): Promise<{ recording: RecipeRecording | null; none?: RecordingNone }> {
   const song = { artist, title };
   if (link) {
@@ -433,12 +436,13 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
   if (opts.referenceLinks?.length) sources = [...sources.filter((s) => !s.what.startsWith('requester link')), await requesterReference(opts.referenceLinks, log)];
   const ref = referenceOf(sources);
   const versions = knownVersions(sources);
-  log('chords…');
+  const { ear } = opts;
+  if (!ear) log('chords…');
   // What an unread site's sheet or tab was pinned as stays: it can't be looked for again.
-  const chords = opts.chords || fresh('chords') ? ((await resolveChords(artist, title, opts.chords)) ?? (siteOn('ug') ? null : old?.chords ?? null)) : old!.chords;
-  log('tab…');
-  const tab = opts.tab || fresh('tab') ? ((await resolveTab(artist, title, opts.tab)) ?? (siteOn('songsterr') ? null : old?.tab ?? null)) : old!.tab;
-  const alsoTabs = fresh('tab') ? await resolveAlsoTabs(artist, title, tab, old?.alsoTabs) : (old?.alsoTabs ?? []);
+  const chords = ear ? null : opts.chords || fresh('chords') ? ((await resolveChords(artist, title, opts.chords)) ?? (siteOn('ug') ? null : old?.chords ?? null)) : old!.chords;
+  if (!ear) log('tab…');
+  const tab = ear ? null : opts.tab || fresh('tab') ? ((await resolveTab(artist, title, opts.tab)) ?? (siteOn('songsterr') ? null : old?.tab ?? null)) : old!.tab;
+  const alsoTabs = ear ? [] : fresh('tab') ? await resolveAlsoTabs(artist, title, tab, old?.alsoTabs) : (old?.alsoTabs ?? []);
   const tools = await toolVersions(id);
   const base: Recipe = {
     pipeline: PIPELINE,
@@ -499,7 +503,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     }
     return null;
   };
-  const r = await resolveRecording(id, artist, title, versions, opts.audio, checkContent, recLog, opts.audioName, { keyCheck, sheetVouch });
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m) => notSurely(h, m, versions) } : { keyCheck, sheetVouch });
   base.recording = r.recording;
   // A new recording: every repair decided on the old one (a scan shift, a beat grid, a tempo
   // scale, other sheet versions tried) is undone, and the repairs run again on this one.

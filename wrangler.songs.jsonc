@@ -30,7 +30,10 @@
     "SONG_MEM_MIB": "4096",
     "SONG_DISK_MB": "8000",
     "SONG_THREADS": "2",
-    "SONG_MAX_MIN": "180"
+    "SONG_MAX_MIN": "180",
+    // "on": songs asked for by their names alone are made too, by ear (docs/deploy.md, "Any song"). Turn it on before
+    // the site's ANY_SONG, and off after it: what is asked for meanwhile waits.
+    "NEW_SONGS_BY_EAR": "off"
   },
   "containers": [
     {

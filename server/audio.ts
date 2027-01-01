@@ -40,7 +40,10 @@ for (const d of [AUDIO, SYNC]) mkdirSync(d, { recursive: true });
 export const PYTHON = '3.11.17';
 export const AUDIO_REQUIREMENTS = 'scripts/requirements-audio.txt';
 export const DEMUCS_REQUIREMENTS = 'scripts/requirements-demucs.txt';
+export const EAR_REQUIREMENTS = 'scripts/requirements-ear.txt';
 export const PY = ['run', '--quiet', '--python', PYTHON, '--with-requirements', AUDIO_REQUIREMENTS, 'python'];
+/** The same with what hears chords (scripts/requirements-ear.txt): one Python, so a container needs only that. */
+const EAR_ENV = [...PY.slice(0, -1), '--with-requirements', EAR_REQUIREMENTS, 'python'];
 /** uv arguments for Demucs' Python environment, up to `python` (scripts/requirements-demucs.txt). */
 export const DEMUCS_ENV = ['run', '--quiet', '--python', PYTHON, '--with-requirements', DEMUCS_REQUIREMENTS, 'python'];
 /**
@@ -60,9 +63,9 @@ const DEMUCS = ['scripts/demucs_seeded.py', String(DEMUCS_SEED)];
  * packages the first time; or the interpreter that already has them, where one is baked in
  * (FRETBOARD_PYTHON, FRETBOARD_DEMUCS_PYTHON: container/songs/Dockerfile), with no network.
  */
-export function pythonCommand(which: 'audio' | 'demucs', args: string[], env: NodeJS.ProcessEnv = process.env): { cmd: string; args: string[] } {
-  const baked = which === 'audio' ? env.FRETBOARD_PYTHON : env.FRETBOARD_DEMUCS_PYTHON;
-  return baked ? { cmd: baked, args } : { cmd: 'uv', args: [...(which === 'audio' ? PY : DEMUCS_ENV), ...args] };
+export function pythonCommand(which: 'audio' | 'demucs' | 'ear', args: string[], env: NodeJS.ProcessEnv = process.env): { cmd: string; args: string[] } {
+  const baked = which === 'demucs' ? env.FRETBOARD_DEMUCS_PYTHON : env.FRETBOARD_PYTHON;
+  return baked ? { cmd: baked, args } : { cmd: 'uv', args: [...{ audio: PY, demucs: DEMUCS_ENV, ear: EAR_ENV }[which], ...args] };
 }
 
 let onOutOfMemory: (why: string) => void = () => {};
@@ -74,7 +77,7 @@ let onOutOfMemory: (why: string) => void = () => {};
 export const whenOutOfMemory = (fn: (why: string) => void) => void (onOutOfMemory = fn);
 
 /** `run` for one of our Python scripts. */
-export function runPython(which: 'audio' | 'demucs', args: string[], input?: string, timeout?: number, opts?: RunOpts): Promise<string> {
+export function runPython(which: 'audio' | 'demucs' | 'ear', args: string[], input?: string, timeout?: number, opts?: RunOpts): Promise<string> {
   const c = pythonCommand(which, args);
   return run(c.cmd, c.args, input, timeout, opts);
 }

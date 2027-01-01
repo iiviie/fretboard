@@ -93,7 +93,7 @@ export interface BuildOptions {
   /** Only these stages (the others are skipped). */
   only?: StageName[];
   /** Called as each stage starts, and with every progress line inside it (for a job's progress). */
-  onStage?: (stage: StageName, line: string) => void;
+  onStage?: (stage: StageName | 'words', line: string) => void;
 }
 
 /* ---------------- reference ---------------- */
@@ -856,7 +856,8 @@ export async function buildSong(recipe: Recipe, log: Log = () => {}, opts: Build
   await step('stems', haveAudio && !opts.audio, 'No recording to split.', () => stemsStage(ctx));
   // Reconcile LRCLIB vocal timing against the isolated vocals stem (detects intro offsets, covers,
   // or mismatched/instrumental cuts without storing any lyric text in the report).
-  if (haveAudio && !opts.audio && stages.stems.status !== 'skipped' && stages.stems.status !== 'fail') {
+  // (What is made by ear alone has its words placed after this: ./ear.ts.)
+  if (haveAudio && (recipe.chords || recipe.tab) && !opts.audio && stages.stems.status !== 'skipped' && stages.stems.status !== 'fail') {
     const lyricSync = await measureLyricSync(voiceFile(id), recipe.canonical.artist, recipe.canonical.title, ctx.durationSec).catch(() => null);
     if (lyricSync) keepLyricSync(stages.recording, lyricSync);
   }

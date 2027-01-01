@@ -14,7 +14,8 @@ import { promoteLocked } from './promote';
 import type { RefreshPart } from '../pipeline/resolve';
 import { detailOf, keepsOld, readSong, stageLines, verdictsOf, worseVerdicts } from './catalog';
 import { plainError, uploadFile } from './common';
-import { activate, failJob, finish, jobsDir, JobStore, progressText, STAGES, type Job, type StageName } from './jobs';
+import { earLines } from '../pipeline/ear';
+import { activate, EAR_STAGES, failJob, finish, jobsDir, JobStore, progressText, STAGES, type Job, type StageName } from './jobs';
 
 /**
  * Stage progress from the pipeline's onStage, kept moving forward only: the repairs and the final
@@ -22,11 +23,12 @@ import { activate, failJob, finish, jobsDir, JobStore, progressText, STAGES, typ
  * still choosing the recording. Those lines change the progress text, not the lit stage.
  */
 export function forward(job: Job, stage: StageName, line: string): Job {
-  const at = STAGES.findIndex((s) => job.stages[s].state === 'active');
-  const to = (STAGES as readonly StageName[]).indexOf(stage);
-  const reachedStems = at >= STAGES.indexOf('stems');
-  const may = to > at && (to <= STAGES.indexOf('stems') || reachedStems);
-  const text = progressText(line) ?? (may ? STAGE_TEXT[stage] : null);
+  const order: readonly StageName[] = job.ear ? EAR_STAGES : STAGES;
+  const at = order.findIndex((s) => job.stages[s]?.state === 'active');
+  const to = order.indexOf(stage);
+  const reachedStems = at >= order.indexOf('stems');
+  const may = to > at && (to <= order.indexOf('stems') || reachedStems);
+  const text = progressText(line) ?? (may ? (job.ear && stage === 'chords' ? 'hearing the chords' : STAGE_TEXT[stage]) : null);
   const j = may ? activate(job, stage) : job;
   return text ? { ...j, text } : j;
 }
@@ -54,7 +56,7 @@ async function main(jobId: string) {
     lastWrite = Date.now();
   };
   const save = (j: Job, force = true) => {
-    const changedStage = STAGES.some((s) => j.stages[s].state !== job!.stages[s].state);
+    const changedStage = ([...STAGES, 'words'] as const).some((s) => j.stages[s]?.state !== job!.stages[s]?.state);
     job = j;
     // Progress text alone is written at most ~3 times a second (the last one always lands); anything else at once.
     if (force || changedStage || Date.now() - lastWrite > 300) flush();
@@ -118,7 +120,7 @@ async function main(jobId: string) {
     const upload = r.audioUpload ? uploadFile(r.audioUpload) : null;
     if (r.audioUpload && !upload) throw new Error('the uploaded file is gone (uploads are kept 14 days) · drop it again');
     // In a scratch space: the live song (its recording, stems, alignments) is untouched while this runs.
-    const { scratch, recipe, report } = await requestSongScratch(
+    const { scratch, recipe, report, ear } = await requestSongScratch(
       job.artist,
       job.title,
       {
@@ -127,6 +129,7 @@ async function main(jobId: string) {
         audio: upload?.file ?? r.audioUrl,
         audioName: upload?.name,
         refresh: r.refresh as RefreshPart[],
+        ...(r.ear ? { ear: true } : {}),
       },
       logLine,
       onStage,
@@ -140,7 +143,7 @@ async function main(jobId: string) {
       save({ ...finish(job, Date.now(), d.verdicts, stageLines(recipe, report), []), notes: [...(job.notes ?? []), kept] });
       return;
     }
-    if (!recipe.chords && !recipe.tab) {
+    if (!recipe.chords && !recipe.tab && !ear) {
       discardSong(scratch);
       const lines = stageLines(recipe, report);
       save(failJob(finish(job, Date.now(), verdictsOf(recipe, report), lines, []), Date.now(), 'no chord sheet or tab found · paste a link to one'));
@@ -149,7 +152,8 @@ async function main(jobId: string) {
     promoteLocked(scratch);
     logLine('promoted to the live song');
     const detail = detailOf(recipe, report);
-    save(finish(job, Date.now(), detail.verdicts, stageLines(recipe, report), detail.fixes));
+    const lines = stageLines(recipe, report);
+    save(finish(job, Date.now(), detail.verdicts, ear ? { reference: lines.reference, recording: lines.recording, stems: lines.stems, ...earLines(ear) } : lines, detail.fixes));
   } catch (e) {
     logLine('failed:');
     console.error(e instanceof Error ? e.stack ?? e.message : e);

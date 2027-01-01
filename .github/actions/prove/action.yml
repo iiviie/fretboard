@@ -60,7 +60,7 @@ runs:
           for p in guitar bass drums voice none; do ff -i song/parts/$p.wav song/parts/$p.flac; ff -i song/parts/$p.wav -af adelay=1024S:all=1 song/parts/late-$p.flac; done
         esac
         rm -f song/parts/*.wav
-        case "$WHAT" in *sources*)
+        case "$WHAT" in *sources*|*ear*)
           # As sites stream it: YouTube's Opus in WebM and its fragmented m4a, SoundCloud's fMP4 and mp3 lists, a plain list of MPEG-TS.
           mkdir -p song/stream/hls-ts song/stream/hls-fmp4 song/stream/hls-mp3 && cd song/stream
           ff -i ../song.wav -c:a libopus -b:a 160k opus.webm

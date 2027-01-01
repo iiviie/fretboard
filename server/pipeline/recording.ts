@@ -95,6 +95,8 @@ export interface ChooseDeps {
   keyCheck?(h: RankedHit, file: string, sha256: string): Promise<KeyCheck | null>;
   /** Another version of the sheet that sounds in the key this shift gives, if any (it then vouches for the key). */
   sheetVouch?(shift: number): Promise<string | null>;
+  /** Why a file that passed isn't surely the song, if it isn't: for a song that no sheet or tab can vouch for (./ear.ts). */
+  doubt?(h: RankedHit, match: { primary?: boolean } | null): string | null;
   log?(s: string): void;
 }
 
@@ -196,6 +198,11 @@ export async function chooseRecording(ranked: RankedHit[], versions: KnownVersio
     tried.push({ i, file: got.file, j });
     if (!j.passes) {
       c.decision = `probe failed: ${j.why}`;
+      continue;
+    }
+    const doubt = deps.doubt?.(h, pr.matchedVersion ?? null);
+    if (doubt) {
+      c.decision = `not taken: ${doubt}`;
       continue;
     }
     // The key against the sheet's: a clear disagreement means another performance (a cover in

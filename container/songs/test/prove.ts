@@ -17,6 +17,8 @@
  *   sources   a recording by search and by link: yt-dlp and ffmpeg of the image on every way such
  *             sites stream (SoundCloud and a plain site stood in for)
  *   outage    the site gone twice for more than a minute at the end of a job
+ *   ear       a song by its names alone, with no site of tabs to ask: its recording searched for, its chords heard and
+ *             published, against what was really played
  *   long      a recording near the longest one that is taken
  *   cost      one song, its CPU and memory by stage; COST names the machine sizes to measure
  *   score     one song: how far off its chords and bars are, for the separator settings in COST
@@ -255,6 +257,42 @@ async function proveSong() {
   await follows('the song that stayed');
   const strays = [...new Set(s.calls.map((c) => c.split('/')[0]))].filter((h) => !HOSTS.includes(h));
   check('nothing else was asked', strays.length === 0, strays);
+}
+
+/** How much of the song's time the published chords have right: the root, and the whole name. */
+function heardRight(chords: { t: number; end: number; chord: string }[]) {
+  const named = (x: string) => /^([A-G][#b]?)(.*)$/.exec(x)?.slice(1) ?? ['', ''];
+  const pitch = (x: string) => (x ? ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[x[0]]! + (x[1] === '#' ? 1 : x[1] === 'b' ? 11 : 0)) % 12 : -1);
+  let [all, root, whole] = [0, 0, 0];
+  const last = truth.chords.at(-1)!;
+  for (let t = truth.chords[0].t; t < last.t + 1; t += 0.05) {
+    const [r, k] = named(truth.chords.filter((c) => c.t <= t).at(-1)!.sounding);
+    const [hr, hk] = named(chords.find((c) => c.t <= t && t < c.end)?.chord ?? '');
+    all++;
+    if (pitch(r) !== pitch(hr)) continue;
+    root++;
+    if (k === hk) whole++;
+  }
+  return { root: +(root / all).toFixed(3), whole: +(whole / all).toFixed(3) };
+}
+
+async function proveEar() {
+  Object.assign(q.env, { ANY_SONG: 'on', READ_ULTIMATE_GUITAR: 'off', READ_SONGSTERR: 'off' });
+  const asked = await q.page('POST', '/api/songs', song);
+  check('a visitor asks for a song by its names alone', asked.status === 202 && asked.body.job.ear === true, { status: asked.status, job: asked.body.job ?? asked.body });
+  const off = await start();
+  check('a container that isn’t told to make such songs leaves it', off.code === 3 && job(asked.body.job.id).attempts === 0, off.code);
+  // (YouTube isn't stood in for: only SoundCloud answers here.)
+  const r = await start({ NEW_SONGS_BY_EAR: 'on', FRETBOARD_YOUTUBE: 'off' });
+  const j = JSON.parse(job(asked.body.job.id).view);
+  check('one start found its recording, heard it and ended with 0', r.code === 0 && j.state === 'done', { code: r.code, state: j.state, error: j.error, stages: j.stages });
+  used('a song by ear', r);
+  const p = (await q.page('GET', `/api/songs/${id}/play?view=ear`)).body;
+  const right = heardRight(p.ear?.chords ?? []);
+  check('most of its chords are the ones that were played', right.root >= 0.8 && right.whole >= 0.7, right);
+  check('no words are made up for it', p.ear?.words === null, p.ear?.words);
+  const asks = s.calls.filter((c) => /ultimate-guitar|songsterr|cloudfront/.test(c));
+  check('no site of tabs was asked', asks.length === 0, asks);
 }
 
 /** Runs `sh -c` in a running container, as its user. */
@@ -533,6 +571,7 @@ try {
   if (what.includes('song')) await proveSong();
   if (what.includes('stop')) await proveStop();
   if (what.includes('killed')) await proveKilled();
+  if (what.includes('ear')) await proveEar();
   if (what.includes('sources')) await proveSources();
   if (what.includes('outage')) await proveOutage();
   if (what.includes('long')) await proveLong();

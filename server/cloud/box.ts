@@ -24,6 +24,7 @@ import { TOO_BIG } from '../songs/common';
 import { failJob, killWorker, STAGES, type Job } from '../songs/jobs';
 import { PATIENCE_MS, RunnerApiError, type ClaimedJob, type RunnerClient } from './client';
 import { localJobId } from './decide';
+import { hearsNewSongs } from './ear';
 import { Meter } from './meter';
 import { localJobs, type Log } from './publish';
 import { failedView, processJob, type JobNow, type Outcome } from './runner';
@@ -88,7 +89,7 @@ function forget(job: ClaimedJob) {
   store.remove(id);
 }
 
-const activeStage = (j: Job | null) => (j && STAGES.find((s) => j.stages[s].state === 'active')) ?? 'start';
+const activeStage = (j: Job | null) => (j && ([...STAGES, 'words'] as const).find((s) => j.stages[s]?.state === 'active')) ?? 'start';
 
 /** The end of a failed job's own log: a container's disk goes with it, so it is said here. */
 function sayLog(job: ClaimedJob, log: Log, lines = 40) {
@@ -130,7 +131,7 @@ export async function oneJob(client: RunnerClient, log: Log, o: BoxOptions = {})
     let job: ClaimedJob | null;
     try {
       await client.checkVersion();
-      job = await client.claim(process.env.FRETBOARD_RUN);
+      job = await client.claim(process.env.FRETBOARD_RUN, hearsNewSongs());
     } catch (e) {
       log(`couldn’t claim a job: ${e instanceof Error ? e.message : String(e)}`);
       return EXIT.error;

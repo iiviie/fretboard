@@ -1,0 +1,29 @@
+# What hears a song's chords and words (scripts/ear/listen.py, scripts/words_hear.py), on top of requirements-audio.txt:
+# into the same Python, whose versions stay as they are.
+anyio==4.17.0
+av==19.2.0
+click==8.5.1
+coloredlogs==15.0.2
+ctranslate2==4.9.5
+faster-whisper==1.2.1
+filelock==4.7.0
+flatbuffers==26.12.11
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.2
+httpcore2==2.18.4
+httpx2==2.18.4
+huggingface-hub==2.9.0
+humanfriendly==10.1
+idna==3.20
+mpmath==1.3.0
+numpy==2.4.6
+onnxruntime==1.23.2
+packaging==26.3
+protobuf==7.37.1
+pyyaml==6.0.5
+sympy==1.14.0
+tokenizers==0.23.3
+tqdm==4.70.2
+truststore==0.10.5
+typing-extensions==4.16.0

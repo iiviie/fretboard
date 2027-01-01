@@ -32,6 +32,7 @@ function setup() {
   put(join(live, 'mix', id, 'v2-abc.m4a'), 'old mix');
   put(join(live, 'sync', `${id}-chords-1111.json`), 'old chords');
   put(join(live, 'sync', `another-song-chords-2222.json`), 'other song');
+  put(join(live, 'ear', `${id}.json`), 'old ear');
   put(join(live, 'pipeline', id, 'recording-1.json'), 'old probe');
   put(join(songs, `${id}.recipe.json`), '{"old":"recipe"}');
   const s: Scratch = { dir: join(live, 'scratch', `${id}-x`), id };
@@ -71,9 +72,17 @@ describe('scratch requests', () => {
     expect(existsSync(join(live, 'mix', id))).toBe(false);
     expect(readdirSync(join(live, 'sync')).sort()).toEqual(['another-song-chords-2222.json', `${id}-chords-3333.json`]);
     expect(readdirSync(join(live, 'pipeline', id))).toEqual(['recording-2.json']);
+    // It wasn't heard: what was heard of it before stays, and says itself which recording it goes with.
+    expect(readFileSync(join(live, 'ear', `${id}.json`), 'utf8')).toBe('old ear');
     expect(JSON.parse(readFileSync(join(songs, `${id}.recipe.json`), 'utf8'))).toMatchObject({ new: 'recipe' });
     expect(JSON.parse(readFileSync(join(songs, `${id}.report.json`), 'utf8'))).toMatchObject({ new: 'report' });
     expect(existsSync(s.dir)).toBe(false);
+  });
+  it('take its chords by ear along', () => {
+    const { live, songs, id, s } = setup();
+    put(join(s.dir, 'cache', 'ear', `${id}.json`), 'new ear');
+    promoteSong(s, { cache: live, songs });
+    expect(readFileSync(join(live, 'ear', `${id}.json`), 'utf8')).toBe('new ear');
   });
   it('seeds a scratch cache with copies of the live song when the recording is kept', async () => {
     const { seedScratch } = await import('./scratch');
