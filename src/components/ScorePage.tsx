@@ -47,6 +47,8 @@ import { useChordSheet, type ChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useMoreAhead, useRails, useSetupRail, useWholeRail } from './layout';
 import Missing, { refusal } from './Missing';
+import { People } from './People';
+import { FileRows } from './playFile';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { useFrames, useRecording, useSongSync, type EarView } from './recording';
 import type { SyncedLyricsResponse } from '../lib/api';
@@ -273,10 +275,12 @@ export function ScoreView({
   const artist = entry?.artist ?? score.artist;
   const shownState = held?.shown ?? synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
-  const dragging = useSongDrop(mine, synced.entry, synced.addRecording);
+  const hit = ear?.hit;
+  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file.give);
   const [detail, setDetail] = useState<SongDetail | null>(null);
   useEffect(() => {
-    if (!entry) return setDetail(null);
+    // (The server knows nothing of an old hit.)
+    if (!entry || hit) return setDetail(null);
     const ctl = new AbortController();
     songDetail(entry.id, ctl.signal).then(setDetail, () => {});
     return () => ctl.abort();
@@ -290,7 +294,7 @@ export function ScoreView({
     ...(handoff.current && { sound: handoff.current.sound, ...(handoff.current.bpm !== null && { bpm: handoff.current.bpm }) }),
   }));
   useEffect(() => saveSongPrefs('flat:' + score.id, prefs), [score.id, prefs]);
-  useEffect(() => pushRecent({ href, title, artist, type: 'tab' }), [href, title, artist]);
+  useEffect(() => pushRecent({ href, title, artist, type: 'tab', ...(hit ? { hit: true as const } : {}) }), [href, title, artist, !hit]); // eslint-disable-line react-hooks/exhaustive-deps
   const [layout, setLayoutState] = useState<TabLayout>(() => load<TabLayout>('tabLayout', 'tape'));
   const setLayout = (l: TabLayout) => {
     save('tabLayout', l);
@@ -1099,7 +1103,7 @@ export function ScoreView({
 
   // The song's set of views, as on its chords and tab pages: this transcription is its "full tab"
   // (or, for one of its other transcriptions, what that adds: "acoustic").
-  const rel = useRelated(mine ? null : artist, title);
+  const rel = useRelated(mine || hit ? null : artist, title);
   const [kept, off] = [useOwn(), useRefused()];
   const ssId = route.name === 'songsterr' ? route.id : null;
   const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
@@ -1208,7 +1212,7 @@ export function ScoreView({
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
-    ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
+    hit ? <People key="ear" tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
@@ -1220,7 +1224,7 @@ export function ScoreView({
     useRec && timing ? `${Math.round(sheet?.sync.tempo ?? 60 / timing.secondsPerBeat)} bpm` : `${bpm} bpm`,
     useRec && shownState.meta,
     lyricSyncFact,
-    (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
+    score.metre ? score.metre !== '4/4' && score.metre : (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     score.jumps && (
       <Hint key="jumps" text="This tab has a D.C., D.S. or coda. It is shown and played as it is written, without going back, so the song itself is longer." side="bottom">
@@ -1395,6 +1399,7 @@ export function ScoreView({
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
           <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={setSound} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
+        {hit && <FileRows file={hit.file} />}
         {recRows && !synthPlaying && <Mixer stems={rec.stems} waiting={!recOn} />}
         {useRec && rec.stems.active && (
           <Row
@@ -1421,7 +1426,7 @@ export function ScoreView({
           <YoursLink id={mine.id} />
         ) : ear ? (
           <Hint text="A tab you have, in place of this one. It is kept in this browser and nowhere else." side="right">
-            <a className="link" href={hrefFor.add({ song: ear.song, title, artist })}>
+            <a className="link" href={hrefFor.add({ ...(hit ? {} : { song: ear.song }), title, artist })}>
               add your own
             </a>
           </Hint>

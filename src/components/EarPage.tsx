@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EAR_SURE, readEar, type Ear } from '../lib/ear';
+import { hitEar, moved, type OldHit } from '../lib/oldHits';
 import { earScore, tabSaid } from '../lib/earScore';
 import { earSong, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
@@ -16,6 +17,7 @@ import type { Track } from '../lib/track';
 import { soundHere } from '../lib/ownSound';
 import { songWords } from '../lib/words';
 import Missing, { refusal } from './Missing';
+import { usePlayedFile } from './playFile';
 import { ScoreView } from './ScorePage';
 import { ScreenSkeleton, SongView } from './SongPage';
 
@@ -50,6 +52,12 @@ async function withSound(got: Got): Promise<Got> {
   const audioSrc = await soundHere(track.id, track.notKept.of).catch(() => null);
   return { ...got, play: { ...play, track: audioSrc ? { ...track, audioSrc } : null } };
 }
+/** An old hit has all it is made of in its file: nothing is asked of the server but its words. */
+function hitGot(id: string, hit: OldHit): Got {
+  const track: Track = { id, duration: hit.seconds, source: { title: hit.title, uploader: '', url: '' }, stems: [] };
+  return { track, ear: hitEar(hit), play: { track: null, sync: null, follow: 'synced', why: null, recording: 'ok' } };
+}
+const NO_SOUND = 'no recording here · the guitar plays it';
 const NOT_KEPT = 'its recording isn’t kept · the guitar here plays it';
 
 /** A tab that turns out to hold nothing: the song's chords, in this page's place. */
@@ -59,10 +67,11 @@ function ToChords({ id }: { id: string }) {
 }
 
 /** `instead`: the page there is when the song has none after all. */
-export default function EarPage({ entry, href, tab = false, instead }: { entry: CatalogEntry; href: string; tab?: boolean; instead: () => ReactNode }) {
+export default function EarPage({ entry, href, tab = false, hit, instead }: { entry: CatalogEntry; href: string; tab?: boolean; /** It is one of the old hits, and this its file (src/lib/oldHits.ts). */ hit?: OldHit; instead: () => ReactNode }) {
   const { id, title, artist } = entry;
   const view = ['ear', 'earTab'].includes(parseRoute(href).name) ? 'ear' : 'chords';
-  const [got, setGot] = useState<Got | null>(null);
+  const [got, setGot] = useState<Got | null>(() => (hit ? hitGot(id, hit) : null));
+  const file = usePlayedFile(id, hit && got ? got.ear : null);
   const [none, setNone] = useState(false);
   /** Why there was no answer, while there are no chords to show. */
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +81,7 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
   const shown = useRef(false);
   shown.current = !!got;
   useEffect(() => {
+    if (hit) return;
     const ctl = new AbortController();
     const over = () => ctl.signal.aborted;
     const later = new Backoff(5000);
@@ -104,7 +114,8 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
 
   /** Undefined until it is known whether there are any. */
   const [words, setWords] = useState<LyricLine[] | null>();
-  const ear = got?.ear;
+  const [by, long] = [file.now?.by ?? 0, file.now?.seconds];
+  const ear = useMemo(() => (got && hit && long ? moved(got.ear, by, long) : got?.ear), [got, hit, by, long]);
   const [trackId, seconds] = [got?.track.id, got?.track.duration];
   useEffect(() => {
     if (!ear || !trackId) return;
@@ -129,10 +140,15 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
   const score = useMemo(() => (tab && ear?.tab ? earScore(ear, ear.tab, { id, title, artist }) : null), [tab, ear, id, title, artist]);
   const given = useMemo(() => {
     if (!got || !made) return null;
+    if (hit) {
+      const own: Track | null = file.now && { ...got.track, id: `${id}-${file.now.of.slice(0, 8)}`, duration: file.now.seconds, audioSrc: file.now.src, own: true };
+      const play: Play = { ...got.play, track: own, sync: score?.sync ?? made.sync, why: own ? null : NO_SOUND, whyShort: 'no recording here' };
+      return { song: id, play, again, heard: {}, hit: { entry, file } };
+    }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };
     return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved } };
-  }, [got, made, score, id, again, entry.unproved]);
+  }, [got, made, score, id, again, entry, hit, file]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;
     return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab, ear.unsure) };

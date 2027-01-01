@@ -232,12 +232,13 @@ export function useWait(): string {
  * anything else is a tab, and goes to the page that reads it in this browser. On a tab the visitor added
  * (`mine`) nothing is ever sent.
  */
-export function useSongDrop(mine: { song: string | null } | undefined, entry: { id: string; title: string; artist: string } | null, onRecording: (f: File) => void): string | null {
+export function useSongDrop(mine: { song: string | null } | undefined, entry: { id: string; title: string; artist: string } | null, onRecording: (f: File) => void, here?: (f: File) => void): string | null {
   const { uploads } = useMe();
   // Where the site takes no recordings, none is sent to it in vain.
-  const page = { own: !!mine, catalog: !!entry && uploads };
-  const over = useFileDrop(true, (f) => (dropDoes(f, page) === 'recording' ? onRecording(f) : addDropped(f, entry ? { song: entry.id, title: entry.title, artist: entry.artist } : {})));
-  return !over ? null : page.catalog && !page.own ? DROP_WORDS : ADD_WORDS;
+  // (`here`: a song whose sound is played from the visitor's own file, which goes nowhere.)
+  const page = { own: !!mine, catalog: !!entry && (uploads || !!here) };
+  const over = useFileDrop(true, (f) => (dropDoes(f, page) === 'recording' ? (here ?? onRecording)(f) : addDropped(f, entry ? { ...(here ? {} : { song: entry.id }), title: entry.title, artist: entry.artist } : {})));
+  return !over ? null : here ? 'drop the song to play along with it' : page.catalog && !page.own ? DROP_WORDS : ADD_WORDS;
 }
 
 /** What the status slot says while a file is dragged over a catalog song's page. */

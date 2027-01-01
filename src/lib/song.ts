@@ -33,6 +33,8 @@ export interface Song {
   /** Nothing on the page said a tempo: `bpm` is a guess (the page asks /api/related for the song's own). */
   bpmGuess?: boolean;
   beatsPerBar: number;
+  /** As it is written, where that isn't so many quarter notes: "12/8". */
+  metre?: string;
   difficulty: string;
   rating: number;
   votes: number;

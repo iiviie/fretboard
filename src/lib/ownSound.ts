@@ -61,6 +61,9 @@ export function gave(song: string): void {
 /** Keeps the sound given for a song. Never fails: at worst it is there until the page closes, or not at all. */
 export async function keepSound(song: string, file: Blob, name: string, take: boolean): Promise<void> {
   gave(song);
+  await store(song, file, name, take);
+}
+async function store(song: string, file: Blob, name: string, take: boolean): Promise<void> {
   try {
     const k: Kept = { id: song, file, of: await sha256(file), take, name, at: Date.now() };
     here.set(song, k);
@@ -97,6 +100,20 @@ export async function soundHere(song: string, of: string): Promise<string | null
   const url = URL.createObjectURL(k.file);
   urls.set(of, url);
   return url;
+}
+
+/** The visitor's file of a song whose chords need none (src/lib/oldHits.ts), to play along with: kept here, sent nowhere. */
+export const keepFile = (song: string, file: File): Promise<void> => store(song, file, file.name, false);
+export async function fileHere(song: string): Promise<{ file: Blob; of: string; src: string } | null> {
+  const k = await kept(song).catch(() => null);
+  const src = k && (await soundHere(song, k.of));
+  return k && src ? { file: k.file, of: k.of, src } : null;
+}
+export async function dropFile(song: string): Promise<void> {
+  const k = here.get(song);
+  here.delete(song);
+  if (k && urls.has(k.of)) URL.revokeObjectURL(urls.get(k.of)!), urls.delete(k.of);
+  await tx('readwrite', (s) => void s.delete(song)).catch(() => {});
 }
 
 /** Whether this browser gave that song its recording. */

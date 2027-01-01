@@ -27,6 +27,8 @@ import ChordDiagram from './ChordDiagram';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Stepper, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useLead, useMoreAhead, useRails, useSetupRail, useWholeRail, useWholeRows, type Rails } from './layout';
 import Missing, { refusal } from './Missing';
+import { People } from './People';
+import { FileRows } from './playFile';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync, type EarView } from './recording';
@@ -165,6 +167,13 @@ const leftAt = new VisitMap<number>('chord');
 /** Facts on a line, a dot between them. */
 const dotted = (facts: React.ReactNode[]) => facts.map((f, i) => <Fragment key={i}>{i > 0 && ' · '}{f}</Fragment>);
 
+/** How many beats each chord lasts, and on which beat of its bar it comes. */
+function lengthsOf({ changes, beats, bars = [] }: ChordTimes): { beats: number; beat: number }[] {
+  const at = changes.map((t) => (t === null ? 0 : indexAt(beats, t + 0.05)));
+  const first = bars.map((t) => indexAt(beats, t + 0.02));
+  return at.map((b, i) => ({ beats: Math.max(1, (at[i + 1] ?? beats.length - 1) - b), beat: Math.max(0, b - (first.filter((x) => x <= b).pop() ?? b)) }));
+}
+
 const noop = () => {};
 
 /** What to do beside a recording that nothing follows; shorter where a phone's player has little room for it. */
@@ -284,7 +293,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   );
   const shownState = synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
-  const dragging = useSongDrop(mine, synced.entry, synced.addRecording);
+  const hit = ear?.hit;
+  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file.give);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   // The visitor's own sheet, heard in the recording this much above what it says (−6…5): its capo was left out, or its tuning.
@@ -295,8 +305,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const title = synced.entry?.title ?? song.title;
   const artist = synced.entry?.artist ?? song.artist;
   useEffect(
-    () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(transposeKey(song.key, song.capo)) : undefined }),
-    [href, song, title, artist],
+    () => pushRecent({ href, title, artist, type: viewLabel(song.type), key: song.key ? keyName(transposeKey(song.key, song.capo)) : undefined, ...(hit ? { hit: true as const } : {}) }),
+    [href, song, title, artist, !hit], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [synthPlaying, setSynthPlaying] = useState(false);
   // The recording plays (the default when there is one); the page follows it only when it was lined up and checked.
@@ -347,7 +357,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const [beat, setBeat] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
   const engine = useRef<PlayAlong | null>(null);
-  const seqNotes = useRef<{ notes: number[] }[]>([]);
+  const seqNotes = useRef<{ notes: number[]; beats?: number; beat?: number }[]>([]);
   /** Whether there is a recording is still being looked up: Play waits for the answer (a request can take minutes, and the synth plays meanwhile). */
   const recordLoading = prefs.sound === 'recording' && !useRec && !synthPlaying && synced.state.kind === 'loading';
   const [pendingPlay, setPendingPlay] = useState(false);
@@ -361,13 +371,15 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   // What the sheet's cursor treats as playing: the recording moves it only when it follows.
   const following = free ? false : playing;
 
+  // (Without a recording an old hit is played by the page's guitar alone: then each chord lasts as long as in the song, unless told otherwise.)
+  const lasting = useMemo(() => (hit && prefs.beatsPerChord === null ? lengthsOf(ear!.play.sync as ChordTimes) : []), [ear?.play.sync, !hit, prefs.beatsPerChord]); // eslint-disable-line react-hooks/exhaustive-deps
   seqNotes.current = useMemo(
     () =>
-      sequence.map((c) => {
+      sequence.map((c, i) => {
         const s = shapeFor(display(c.chord));
-        return { notes: s ? shapeNotes(s, song.tuning).map((m) => m + capo + above) : [] };
+        return { notes: s ? shapeNotes(s, song.tuning).map((m) => m + capo + above) : [], ...lasting[i] };
       }),
-    [sequence, shapeFor, display, song.tuning, capo, above],
+    [sequence, shapeFor, display, song.tuning, capo, above, lasting],
   );
 
   const opts = {
@@ -958,11 +970,13 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     );
   const metaFact = useRec && sync && shownState.meta;
   const shiftFact = above > 0 ? `capo ${song.capo + above} matches the recording` : above < 0 ? `the recording is ${-above} lower` : baseShift !== 0 && `shifted ${baseShift > 0 ? '+' : ''}${baseShift} to match the recording`;
-  const meterFact = song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`;
+  const meterFact = song.metre ? song.metre !== '4/4' && song.metre : song.beatsPerBar !== 4 && `${song.beatsPerBar}/4`;
   const strings = song.tuningName.trim().replace(/\s+/g, ' ');
   // (A phone's line has room for the capo beside it only when it is short, and without the capo the shapes are wrong.)
   const unchecked = !!compact && ear?.heard?.unproved;
-  const earFact = ear && (
+  const earFact = hit ? (
+    <People key="ear" brief={!!compact} />
+  ) : ear && (
     <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
@@ -1174,7 +1188,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             </a>
           </Hint>}
           <Hint text="A chord sheet you have, in place of these chords. It is kept in this browser and nowhere else." side="right">
-            <a className="link" href={hrefFor.add({ song: ear!.song, title, artist })}>
+            <a className="link" href={hrefFor.add({ ...(hit ? {} : { song: ear!.song }), title, artist })}>
               add your own
             </a>
           </Hint>
@@ -1280,6 +1294,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             render={(k) => (k === 'recording' ? 'record' : 'synth')}
           />
         </Row>
+        {hit && <FileRows file={hit.file} />}
         {recRows && !synthPlaying && <Mixer stems={rec.stems} waiting={!useRec} />}
         {useRec && sync && rec.stems.active && !isTabSong && (
           <Row
@@ -1306,7 +1321,11 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
               <Switch label="Count-in" on={prefs.countIn} onChange={(v) => set('countIn', v)} />
             </Row>
             <Row label="beats each" hint="How long each chord lasts, in beats.">
-              <Seg label="Beats per chord" options={[1, 2, 4, 8] as const} value={beatsPerChord as 4} onChange={(n) => set('beatsPerChord', n)} />
+              {hit ? (
+                <Seg label="Beats per chord" options={['song', 1, 2, 4] as const} value={(prefs.beatsPerChord ?? 'song') as 'song'} onChange={(n) => set('beatsPerChord', n === 'song' ? null : n)} />
+              ) : (
+                <Seg label="Beats per chord" options={[1, 2, 4, 8] as const} value={beatsPerChord as 4} onChange={(n) => set('beatsPerChord', n)} />
+              )}
             </Row>
             <Row label="loop song" hint="Start again from the top when the song ends.">
               <Switch label="Loop song" on={prefs.loop} onChange={(v) => set('loop', v)} />
@@ -1319,7 +1338,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     </div>
   ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isTabSong, mine, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, synthPlaying, beatsPerChord, rails, setupOpen, rec.stems, swipe],
+    [isTabSong, mine, prefs, layout, tip, keyLabel, capo, sameKind, song, synced.track, synced.status, shownState, originalKey, useRec, recRows, synthPlaying, beatsPerChord, rails, setupOpen, rec.stems, swipe, hit?.file],
   );
 
   const adjustRef = useRef<HTMLButtonElement>(null);

@@ -53,7 +53,10 @@ export function knownFit(sheet: OwnSheet, play: Play | null): Goes | null {
 async function hear(url: string, signal: AbortSignal): Promise<Float32Array> {
   const res = await apiFetch(url, { signal });
   if (!res.ok) throw new Error(`the recording answered ${res.status}`);
-  const all = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await res.arrayBuffer());
+  return samplesOf(await res.arrayBuffer());
+}
+export async function samplesOf(bytes: ArrayBuffer): Promise<Float32Array> {
+  const all = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes);
   if (all.sampleRate !== RATE) throw new Error('this browser can’t listen to it');
   const x = all.getChannelData(0).slice();
   for (let c = 1; c < all.numberOfChannels; c++) all.getChannelData(c).forEach((v, i) => (x[i] += v));

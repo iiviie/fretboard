@@ -15,6 +15,7 @@ import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
 import { ViewA } from './SongHeader';
+import { useHits } from './useHits';
 import { listed } from './useSongs';
 
 /** The catalog, asked again every few seconds while a request is being worked on. */
@@ -227,8 +228,11 @@ export default function Home() {
   };
   const among = !tight ? [] : q.trim() ? others : onTouch() ? few(others) : others.filter((s) => s.note === 'yours');
   // Typing filters the list (Enter still searches further).
-  const songs = filterSongs(orderSongs([...all, ...among], opened), q);
+  const mineHere = filterSongs(orderSongs([...all, ...among], opened), q);
   const recent = tight ? [] : few(filterSongs(others, q));
+  // The old hits are in no list: they come when they are typed.
+  const hits = useHits(q, cat?.songs ?? null, 5);
+  const songs: typeof mineHere = [...mineHere, ...(hits ?? []).filter((h) => ![...mineHere, ...recent].some((s) => nameOf(s) === nameOf(h)))];
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
   const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
@@ -320,7 +324,7 @@ export default function Home() {
                   </ViewA>
                 ))}
               </span>
-              {!s.job && cat && admin && !s.id.startsWith('recent:') ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
+              {!s.job && cat && admin && !s.id.startsWith('recent:') && !hits?.includes(s as CatalogEntry) ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (

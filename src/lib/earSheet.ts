@@ -105,6 +105,8 @@ interface Part {
   /** Its first bar, and how many bars a round has. */
   from: number;
   size: number;
+  /** The bars its lines begin with, where somebody wrote it down in lines. */
+  lines?: number[];
 }
 
 /**
@@ -119,7 +121,7 @@ function partsOf(ear: Ear, bars: Bars): Part[] {
   const names = new Map<string, string>();
   const out: Part[] = found.map((s) => {
     if (!ear.unnamed && share >= 0.5 && again(s.kind) && !names.has(s.kind)) names.set(s.kind, `part ${names.size + 1}`);
-    return { label: names.get(s.kind) ?? null, from: nearest(s.t), size: s.size > 16 ? 4 : s.size };
+    return { label: s.name ?? names.get(s.kind) ?? null, from: nearest(s.t), size: s.size > 16 ? 4 : s.size, ...(s.lines ? { lines: s.lines.map(nearest) } : {}) };
   });
   // What comes before the first part, from the bar the first chord is in: silence isn't counted.
   const begins = Math.max(0, Array.from({ length: bars.count }, (_, i) => i).findIndex((i) => bars.in(i).length));
@@ -140,7 +142,8 @@ class Writer {
     const out: Line[] = [];
     let was = '';
     for (let a = from; a < to; ) {
-      const b = Math.min(to, part.from + (Math.floor((a - part.from) / part.size) + 1) * part.size);
+      const own = part.lines?.find((l) => l > a);
+      const b = Math.min(to, own ?? (part.lines ? to : part.from + (Math.floor((a - part.from) / part.size) + 1) * part.size));
       const round = Array.from({ length: b - a }, (_, i) => bars.in(a + i)).filter((x) => x.length);
       a = b;
       if (!round.length) continue;
@@ -354,6 +357,7 @@ export function earSong(ear: Ear, song: { id: string; title: string; artist: str
       tuning: parseTuning(undefined),
       bpm: Math.round(ear.bpm),
       beatsPerBar: ear.bar?.beats ?? 4,
+      ...(ear.written ? { metre: ear.written.metre } : {}),
       difficulty: '',
       rating: 0,
       votes: 0,

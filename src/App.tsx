@@ -13,6 +13,7 @@ import SongPage from './components/SongPage';
 import VideoNav from './components/VideoNav';
 import VideoPage from './components/VideoPage';
 import VideoTabPage from './components/VideoTabPage';
+import { useHits } from './components/useHits';
 import { listed } from './components/useSongs';
 import { LEARNING } from './data/library';
 import { outside, useOwn } from './lib/ownTabs';
@@ -282,9 +283,13 @@ function Palette({ onClose }: { onClose: () => void }) {
     return knownPages([...ownRows(own, all), ...here], getRecent().filter((r) => !gone(r)));
   }, [songs, own, refused]);
 
+  const found = useHits(q, songs, 5);
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const local = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
+    const mineHere = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
+    // (Old hits, when looked for: one line each, its chords. Its page leads to the tab.)
+    const old: Known[] = (found ?? []).filter((s) => !mineHere.some((i) => s.views.some((v) => samePage(v.href, i.href)))).map((s) => ({ title: s.title, sub: `${s.artist} · chords, tab`, href: s.views[0].href }));
+    const local = [...mineHere.slice(0, 7), ...old].slice(0, 7);
     const go = destinationFor(q, refused.includes('songsterr') ? songs ?? [] : []);
     const search: Known[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
     // Not in the catalog: ask for it to be lined up (the request form, prefilled).
@@ -306,7 +311,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     if (t && touch) return [...search, ...local.slice(0, 7), ...pages, ...request];
     // What you already know comes first (the app's own pages too, once their names are typed); a fresh search, then a request, last.
     return t.length > 2 ? [...local.slice(0, 7), ...pages, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...pages];
-  }, [q, known, songs, refused, touch, videos.on, anySong]);
+  }, [q, known, songs, found, refused, touch, videos.on, anySong]);
 
   // The field takes the focus at once (while a phone still counts the tap that opened it: its keys come
   // up), and hands it back when the box closes over the same page.

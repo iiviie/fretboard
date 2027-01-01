@@ -116,7 +116,7 @@ function tonesAt(x: Float32Array, times: (number | null)[], i: number): [number,
 /* ---------------- does the sheet go with it ---------------- */
 
 /** How alike two sets of twelve are, −1…1, whatever sounds everywhere (drums, a crowd) left out. */
-function alike(a: number[], b: number[]): number {
+export function alike(a: number[], b: number[]): number {
   const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / 12;
   const [ma, mb] = [mean(a), mean(b)];
   let [ab, aa, bb] = [0, 0, 0];
@@ -130,7 +130,7 @@ function alike(a: number[], b: number[]): number {
 }
 
 /** A chord's notes as they are listened for (weighted as the aligner does: scripts/sync.py). */
-function template({ pcs, bass }: Notes, shift: number): number[] {
+export function template({ pcs, bass }: Notes, shift: number): number[] {
   const t = new Array<number>(12).fill(0);
   pcs.forEach((pc, i) => (t[mod12(pc + shift)] += i < 3 ? 1 : 0.6));
   t[mod12(bass + shift)] += 0.5;

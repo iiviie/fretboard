@@ -34,7 +34,8 @@ export class PlayAlong {
   private countIn = true;
 
   constructor(
-    private sequence: () => { notes: number[] }[],
+    /** `beats`: how long it lasts, where the song says (else all last `beatsPerChord`), `beat`: on which beat of its bar it comes. */
+    private sequence: () => { notes: number[]; beats?: number; beat?: number }[],
     public opts: PracticeOptions,
     private cb: PracticeCallbacks,
   ) {
@@ -82,6 +83,7 @@ export class PlayAlong {
     }
 
     const s = step - countSlots;
+    if (seq[this.from]?.beats) return this.inTime(seq, s, spb, time);
     const slotsPerChord = o.beatsPerChord * spb;
     let index = this.from + Math.floor(s / slotsPerChord);
     if (index >= seq.length) {
@@ -104,6 +106,35 @@ export class PlayAlong {
       const stroke = o.strokes[patternSlot] ?? '-';
       if (stroke !== '-') strum(seq[index].notes, time, stroke, 0.3, 60 / o.bpm * 2);
     }
+    if (o.click && slotInBeat === 0) click(time, beatInBar === 0);
+    if (o.drums) this.drums(beatInBar, slotInBeat, spb, time);
+  }
+
+  /** Each chord as long as the song has it. */
+  private inTime(seq: { notes: number[]; beats?: number; beat?: number }[], s: number, spb: number, time: number): boolean | void {
+    const o = this.opts;
+    const long = (i: number) => Math.max(1, Math.round((seq[i].beats ?? o.beatsPerChord) * spb));
+    let index = this.from;
+    let left = s;
+    while (left >= long(index)) {
+      left -= long(index);
+      if (++index < seq.length) continue;
+      if (!o.loop) {
+        this.clock.at(time, () => this.cb.onEnd());
+        return false;
+      }
+      index = 0;
+    }
+    const slotInBeat = left % spb;
+    const beatInBar = ((seq[index].beat ?? 0) + Math.floor(left / spb)) % o.beatsPerBar;
+    // (From the bar's beginning, wherever the run began; a pattern of two bars goes by the run.)
+    const inBar = beatInBar * spb + slotInBeat;
+    const slot = (o.strokes.length > o.beatsPerBar * spb ? s : inBar) % Math.max(1, o.strokes.length);
+    if (left === 0) this.clock.at(time, () => this.cb.onChord(index));
+    this.clock.at(time, () => this.cb.onSlot(slot, beatInBar));
+    const stroke = o.strokes[slot] ?? '-';
+    // (A chord that comes where the pattern is silent is struck all the same.)
+    if (o.strum && (stroke !== '-' || left === 0)) strum(seq[index].notes, time, stroke === '-' ? 'D' : stroke, 0.3, (60 / o.bpm) * 2);
     if (o.click && slotInBeat === 0) click(time, beatInBar === 0);
     if (o.drums) this.drums(beatInBar, slotInBeat, spb, time);
   }

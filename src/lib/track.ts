@@ -27,6 +27,8 @@ export interface Track {
   multiSrc?: string | null;
   /** The recording was a visitor's own and isn't online: `of` is the sha256 of the file they sent (src/lib/ownSound.ts has theirs), `take` that it was played to a microphone. */
   notKept?: { of: string; take?: true };
+  /** The visitor's own file, which only this browser has: nothing of it is asked of the server. */
+  own?: true;
 }
 
 /** What a page of chords follows the recording by. */
@@ -102,6 +104,8 @@ async function json<T>(res: Response): Promise<T> {
 
 /** What the last track lookup said about each track's stems, so the player can pick its source at once. */
 export const stemsKnownReady = new Map<string, boolean>();
+/** The tracks that are only in this browser: never split. */
+export const stemsNever = new Set<string>();
 
 /** The mixer's stems: status, or start splitting them (returns at once; poll the status). */
 export const stemStatus = (id: string, signal?: AbortSignal) => apiFetch(`/api/stems/${id}`, { signal }).then((r) => json<StemStatus>(r));

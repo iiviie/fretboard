@@ -125,3 +125,97 @@ export function hitEar(hit: OldHit): Ear {
   );
   return ear;
 }
+
+/** The same song on a recording that starts `by` seconds later, and is `seconds` long. */
+export function moved(ear: Ear, by: number, seconds: number): Ear {
+  const at = (t: number) => ms(t + by);
+  return {
+    ...ear,
+    seconds,
+    beats: ear.beats.map(at),
+    bars: ear.bars.map(at),
+    chords: ear.chords.map((c) => ({ ...c, t: at(c.t), end: at(c.end) })),
+    sections: ear.sections.map((s) => ({ ...s, t: at(s.t), end: at(s.end), ...(s.lines ? { lines: s.lines.map(at) } : {}) })),
+    words: ear.words && { ...ear.words, shift: ms(ear.words.shift + by) },
+  };
+}
+
+/* ---------------- finding one ---------------- */
+
+/** A line of public/old-hits/index.json: `also`, other names it goes by. */
+export type HitRow = [id: string, title: string, artist: string, year: number, also?: string];
+
+/** A file of the site. (A name that isn't there answers with the app's own page, which is no JSON.) */
+const file = async <T>(name: string): Promise<T> => {
+  const res = await fetch(`/old-hits/${name}.json`);
+  if (!res.ok) throw Object.assign(new Error('couldn’t be fetched just now'), { status: res.status });
+  return (await res.json()) as T;
+};
+let index: Promise<HitRow[]> | null = null;
+/** All of them by name, asked for once a visit and only when something is looked for. None while they can't be had. */
+export const hitIndex = (): Promise<HitRow[]> =>
+  (index ??= file<HitRow[]>('index').catch(() => {
+    index = null;
+    return [];
+  }));
+export const loadHit = (id: string) => file<OldHit>(id);
+
+/** Said beside a song's name, and nothing of it. */
+const ASIDE = new Set(['the', 'a', 'an', 'and', 'by', 'of', 'chords', 'chord', 'tab', 'tabs', 'guitar', 'song', 'lyrics']);
+/** How well a typed word is this one: whole, its beginning, or a slip of it; 0 when it isn't. */
+function goes(typed: string, word: string, last: boolean): number {
+  if (typed === word) return 3;
+  if ((last || typed.length > 3) && word.startsWith(typed)) return 2;
+  return alike(typed, word) || (Math.min(typed.length, word.length) > 5 && apart(typed, word, 1) <= 1) || (typed.length > 3 && word.length > 3 && sound(typed) === sound(word) && apart(typed, word, 1) <= 1) ? 1 : 0;
+}
+
+/** The songs these words may mean, the likeliest first: every word is in a title or a name, in any order, spelt so or nearly. */
+export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
+  const all = wordsOf(q.replace(/&/g, ' '));
+  const words = all.length > 1 ? all.filter((w) => !ASIDE.has(w)) : all;
+  if (!words.length || words.join('').length < 2) return [];
+  const found: { row: HitRow; score: number }[] = [];
+  for (const row of rows) {
+    const title = wordsOf(row[1]);
+    const rest = [...wordsOf(row[2]), ...wordsOf(row[4] ?? '')];
+    let score = 0;
+    const fits = words.every((w, i) => {
+      const last = i === words.length - 1;
+      const [inTitle, beside] = [title, rest].map((list) => list.reduce((best, x) => Math.max(best, goes(w, x, last)), 0));
+      score += Math.max(inTitle * 1.1, beside);
+      return inTitle + beside > 0;
+    });
+    // (Of titles with the word in them, the one that is nothing else comes first.)
+    if (fits) found.push({ row, score: score / words.length + words.filter((w) => title.includes(w)).length / Math.max(title.length, words.length) });
+  }
+  return found.sort((a, b) => b.score - a.score || a.row[1].localeCompare(b.row[1])).slice(0, most).map((f) => f.row);
+}
+
+/** One as the lists and pages take a song: its chords and its tab, at the addresses songs by ear have. */
+export const entryOf = ([id, title, artist]: HitRow): CatalogEntry => ({
+  id,
+  title,
+  artist,
+  views: [
+    { label: 'chords', href: hrefFor.ear(id), from: 'people' },
+    { label: 'tab', href: hrefFor.earTab(id), from: 'people' },
+  ],
+  ear: true,
+  earTab: true,
+  verdicts: { chords: 'synced', tab: 'synced', recording: 'none', stems: 'none' },
+  note: null,
+  addedAt: '',
+  job: null,
+});
+
+const same = (s: string) => wordsOf(s.replace(/\([^)]*\)/g, ' ')).filter((w) => w !== 'the' && w !== 'and').join('');
+/** The catalog's song of the same name, where it has one: its page is the better one, and the only one shown. */
+export const inCatalog = <T extends { id: string; title: string; artist: string }>([id, title, artist]: HitRow, songs: T[]): T | undefined => songs.find((s) => s.id === id || (same(s.title) === same(title) && same(s.artist) === same(artist)));
+export const notIn = (rows: HitRow[], songs: { id: string; title: string; artist: string }[]): HitRow[] => rows.filter((r) => !inCatalog(r, songs));
+
+/** What the pages say of where the chords are from. The link is their own page. */
+export const PEOPLE = {
+  href: 'https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/',
+  why: 'People at McGill University listened to the record and wrote down its chords, bars and parts, for the Billboard set (Burgoyne, Wild and Fujinaga, ISMIR 2011; free for any use). The bars of a line share its time evenly, and a few rare chords have plainer names here.',
+  arranged: 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what the guitarist on the record plays.',
+};

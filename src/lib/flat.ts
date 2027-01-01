@@ -68,6 +68,8 @@ export interface Score {
   bpm: number;
   beatsPerBar: number;
   beatType: number;
+  /** As it is written, where its beats aren't those: "12/8", counted in four. */
+  metre?: string;
   /** MIDI numbers, low string first. */
   tuning: number[];
   /** Frets are counted from this one (a capo): everything sounds this many semitones higher. */

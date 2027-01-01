@@ -41,6 +41,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Ear } from '../lib/ear';
+import type { PlayedFile } from './playFile';
 import { audio } from '../lib/audio';
 import { Backoff, jobPoll, pause, poll } from '../lib/poll';
 import * as M from '../lib/stems';
@@ -51,7 +52,7 @@ import { knownFit, listenFor, type OwnSheet } from '../lib/ownFit';
 import { nameGains, STEMS, type Levels, type Mix, type PresetName, type Stem, type StemState } from '../lib/stems';
 import { jobFor, jobStatus, loadCatalog, loose, matchPage, playFor, tabKeyOf, rememberJob, recordingRequest, requestSong, shownFor, songDetail, uploadAudio, type CatalogEntry, type JobView, type PageSource, type PageState, type Play } from '../lib/songs';
 import { parseRoute } from '../lib/routes';
-import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemStatus, trackIdOf, trackTitle } from '../lib/track';
+import { crossOriginUrl, multiUrl, rememberTrack, splitStems, stemsKnownReady, stemsNever, stemStatus, trackIdOf, trackTitle } from '../lib/track';
 import { VisitMap } from '../lib/visit';
 
 export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
@@ -80,6 +81,8 @@ export interface EarView {
     unproved?: boolean;
   };
   again: () => void;
+  /** It is none of the catalog's (src/lib/oldHits.ts): the song as the lists have it, and the visitor's own file of it. */
+  hit?: { entry: CatalogEntry; file: PlayedFile };
 }
 
 /** What a check of an unchecked part or sheet found, this session, by page. */
@@ -131,6 +134,11 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
       setState({ kind: 'off' });
       // A page with nothing to follow (a text tab) is still a view of its song: its name and the other views are the catalog's.
       if (source.kind !== 'other') loadCatalog().then((cat) => alive() && setMatch(matchPage(cat.songs, source, artist, title)), () => {});
+      return () => ctl.abort();
+    }
+    if (ear?.hit) {
+      setMatch({ entry: ear.hit.entry, pinned: true });
+      setState({ kind: 'checked', play: ear.play });
       return () => ctl.abort();
     }
     const again = answered.current === page;
@@ -241,6 +249,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
   const play = state.kind === 'checked' ? state.play : state.kind === 'own' && state.goes?.follows ? state.play : null;
   const track = play?.track ?? (state.kind === 'unchecked' ? state.track ?? null : state.kind === 'own' ? state.play?.track ?? null : null);
   if (track) {
+    if (track.own) stemsNever.add(track.id);
     stemsKnownReady.set(track.id, !!track.stemsReady);
     // Where its media is (the CDN on the public site), before the player asks.
     rememberTrack(track);
@@ -310,7 +319,8 @@ interface Status {
 }
 const initialStatus = (id: string | null): Status => {
   const ready = !!id && !!stemsKnownReady.get(id);
-  return { id, state: ready ? 'ready' : 'none', progress: ready ? 1 : 0, error: null, known: ready };
+  const never = !!id && stemsNever.has(id);
+  return { id, state: ready ? 'ready' : 'none', progress: ready ? 1 : 0, error: null, known: ready || never, never };
 };
 
 /** The parts at these levels, put together in the browser, as a file. */
@@ -340,7 +350,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
   // Ask once per track (a split may be running from another tab), then every second while it runs (slower while it doesn't move).
   const running = status.state === 'running';
   useEffect(() => {
-    if (!trackId || (status.state === 'ready' && !running)) return;
+    if (!trackId || stemsNever.has(trackId) || (status.state === 'ready' && !running)) return;
     const ctl = new AbortController();
     // A failed ask still settles the question (as "not split"), so the mix row's placeholder goes.
     const settle = () => setStatus((s) => (s.id === trackId && !s.known ? { ...s, known: true } : s));

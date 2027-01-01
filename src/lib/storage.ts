@@ -35,6 +35,8 @@ export interface SongRef {
   artist: string;
   type: string;
   key?: string;
+  /** One of the old hits (src/lib/oldHits.ts): it has its page though no list of the server's has the song. */
+  hit?: true;
 }
 
 export function pushRecent(ref: SongRef) {

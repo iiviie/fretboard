@@ -85,10 +85,10 @@ export function songViews(o: ViewsInput): ViewSet {
   const more: ViewLink[] = [];
 
   const chords = entry.get('chords')?.href ?? (ug.has('chords') ? hrefFor.ug(ug.get('chords')!) : null);
-  if (chords) main.push({ label: 'chords', href: chords, hint: o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
+  if (chords) main.push({ label: 'chords', href: chords, hint: entry.get('chords')?.from === 'people' ? 'Chords people at McGill University wrote down.' : o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
   // A catalog song's own "tab" is the UG text tab only when it isn't a transcription.
   const tab = entry.get('tab')?.href ?? (ug.has('tab') ? hrefFor.ug(ug.get('tab')!) : null);
-  if (tab) main.push({ label: 'tab', href: tab, hint: parseRoute(tab).name === 'earTab' ? EAR_TAB_HINT : UG_HINT.tab });
+  if (tab) main.push({ label: 'tab', href: tab, hint: entry.get('tab')?.from === 'people' ? 'A tab a program arranged from the chords.' : parseRoute(tab).name === 'earTab' ? EAR_TAB_HINT : UG_HINT.tab });
   const full = entry.get('full tab');
   if (full) main.push({ label: 'full tab', href: full.href, hint: full.from === 'flat.io' ? 'A full transcription on flat.io, in real rhythm.' : FULL_HINT });
   else if (o.songsterr) main.push({ label: 'full tab', href: hrefFor.songsterr(o.songsterr.id), hint: o.songsterr.machine ? MACHINE_HINT : FULL_HINT });

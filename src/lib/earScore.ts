@@ -144,6 +144,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
       bpm: Math.round(ear.bpm),
       beatsPerBar: told.per,
       beatType: 4,
+      ...(ear.written ? { metre: ear.written.metre } : {}),
       tuning: STANDARD,
       ...(tab.capo ? { capo: tab.capo } : {}),
       measures,

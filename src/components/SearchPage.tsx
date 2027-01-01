@@ -14,6 +14,7 @@ import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
 import Meant from './Meant';
 import { ViewA, ViewLinks } from './SongHeader';
+import { useHits } from './useHits';
 import { useSongs } from './useSongs';
 
 export function compact(n: number) {
@@ -113,6 +114,8 @@ function SearchHere({ q }: { q: string }) {
     const list = withOwn(songs ?? [], all, refused);
     return filterSongs([...ownRows(all, list), ...list], q);
   }, [songs, all, refused, q]);
+  const hits = useHits(q, songs);
+  const shown = [...found, ...(hits ?? [])];
   const named = splitQuery(q);
   const known = { ...(named.artist ? { artist: named.artist } : {}), title: named.title };
   const words = encodeURIComponent(q.trim());
@@ -139,11 +142,11 @@ function SearchHere({ q }: { q: string }) {
           spellCheck={false}
         />
       </form>
-      {!songs && <p className="note pulse">searching…</p>}
-      {songs && !found.length && <p className="note">nothing in your songs matches “{q}”</p>}
-      {found.length > 0 && (
+      {(!songs || (!hits && !found.length)) && <p className="note pulse">searching…</p>}
+      {songs && hits && !shown.length && <p className="note">nothing in your songs matches “{q}”</p>}
+      {shown.length > 0 && (
         <section className="list">
-          {found.map((s) => (
+          {shown.map((s) => (
             <div key={s.id} className="row">
               <a className="row-main" href={s.views[0]?.href ?? '#/'}>
                 <span className="row-title">{s.title}</span>
@@ -160,7 +163,7 @@ function SearchHere({ q }: { q: string }) {
           ))}
         </section>
       )}
-      {songs && anySong && !found.length && <Meant q={q} songs={songs} />}
+      {songs && hits && anySong && !shown.length && <Meant q={q} songs={songs} />}
       {songs && (
         <section className="elsewhere">
           <p className="note">{refused.includes('songsterr') ? 'Fretboard can’t search Ultimate Guitar or Songsterr.' : 'Fretboard can’t search Ultimate Guitar.'}</p>
@@ -177,7 +180,7 @@ function SearchHere({ q }: { q: string }) {
               {over ? ADD_WORDS : 'add your own'}
             </a>
             {/* (Above, where the song may be asked for by its names.) */}
-            {!(anySong && !found.length) && (
+            {!(anySong && !shown.length) && (
               <a className="link" href={hrefFor.request(known)}>
                 request this song
               </a>
