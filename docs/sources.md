@@ -90,8 +90,9 @@ Hallelujah, Aerials and Iss Tarah never passed it, and are shown because the own
 as good as can be made and said to be by ear. The corrected files haven't been through the exam, none of the eleven. A chord the listener is less than 0.6 sure of is fainter on the page, one under 0.5 is a dash. Where the recording is 15 cents or more off
 normal tuning (Hallelujah, 49 above), the page says how far to tune the strings; where it has hardly any guitar (Iss Tarah), it says that too.
 
-**New songs get none.** `NEW_SONGS_BY_EAR` in `server/cloud/ear.ts` is off, and the command takes only the songs in `CHECKED`. No listener has reached every mark
-that was written down beforehand, on songs nobody had opened until then; and the pipeline has no step for it yet.
+**New songs get none, until it is switched on.** `NEW_SONGS_BY_EAR` (server/cloud/ear.ts, a variable of that name) is off, and the command takes only the songs in `CHECKED`. No listener has reached every mark
+that was written down beforehand, on songs nobody had opened until then. The pipeline has the step since 2027-01-01 ([song-pipeline.md](song-pipeline.md), "A song by ear alone"): on, a song asked for by its names alone is
+heard, tidied up by fixed rules and published, and nobody looks at it before. It is less good than the eleven, which were corrected one by one.
 
 # The research of 2026-11-23
 

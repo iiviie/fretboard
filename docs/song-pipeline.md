@@ -243,6 +243,60 @@ for (`/api/lyrics?version=`).
 How well: on six songs one shift fits, with their recordings cut, or a stretch of them played twice, at random places: of 574 lines of the cut ones 10 were missed, 8 were more than a second off and 11 stood where
 they aren't sung; of 742 with a stretch twice, 63 of the second rounds' lines were missed (they are then not shown). On the 11 songs the lines are within about 0.1 s (median) of other people's times for the same words.
 
+### A song by ear alone
+
+A song asked for by its names alone has no sheet and no tab to line up (docs/deploy.md, "Any song"). Its job is another one: `reference`, `recording`, `stems`, `chords`, `words`
+(`requestSong(…, { ear: true })`, `server/pipeline/ear.ts`). Ultimate Guitar and Songsterr aren't asked, also where they may be. Off unless `NEW_SONGS_BY_EAR` is `on`.
+
+**The recording** has to be surely the song, because nothing else will tell. The search and its filters are the ordinary ones ("Choosing the recording"); on top of them, somebody else's upload is taken only at the
+length the song's sources agree on, never at another edit's, and never when no length is known. The artist's own may have any of its known lengths. Nobody's is taken whose title says it is another take (an early version, a demo). A cover of the very same length, by a name that hides it, would
+pass. Without a recording the job ends, and says in a line why and what to add. A visitor's own link or file is used as asked.
+
+**How likely the search finds one: not very.** Of 20 well-known songs asked for by name on 2027-01-01, from a home connection, 9 got a recording, all from SoundCloud: two from the artist, three from a label, four from
+somebody else. One of the nine was an early version of the song, which the rule on titles now refuses, so **8 of 20**. YouTube lists them all and refused every download it was asked for, which is its right; nothing here goes round that.
+From a data centre it can only be worse: YouTube is stricter there, whether SoundCloud answers a Cloudflare address is not known, and a search that is refused finds nothing at all. So a song's page mostly begins
+with a link or a file the visitor brings, and the form asks for one when the search fails.
+
+**The chords** (`scripts/ear`): the lab's listener at commit deb608a, which also made the catalogue's. It hears the recording and its parts without voice and drums with ChordMini's two networks and Beat This!,
+on a processor alone, the same file always alike. `models.py` fetches the networks from their makers at fixed commits, checks every file's sha256 and writes them as ONNX. Left out is the third chord network, of ISMIR 2019,
+because nothing says under what terms its weights may be used. Licences and notices: `scripts/ear/licences`. Why this version and not the lab's later ones:
+
+| root / full name right, share of the time | the 11 corrected songs | 208 songs with known notes |
+|---|---|---|
+| **deb608a** | 92.9 / **79.4** | 85.0 / 23.7 |
+| ac8324f | 93.8 / 74.5 | 86 / 57 (143 of them) |
+| bfd0550, f4e9f9e | 93.7 / 74.4, 93.8 / 73.4 | – |
+
+The corrected songs began as deb608a's answers, so the first column leans its way. The later ones write power chords where the guitars play no third, which the exam's many power-chord and riff songs reward; on
+records they also leave out thirds that are there (Never Too Late by f4e9f9e: 8% of its full names right). Two of them use a network the lab trained itself. deb608a is the simplest to answer for, and what it lacks the tidy-up gives it back in
+part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whole song (Hallelujah: 93 in six, now 63 in four).
+
+**The tidy-up** (`scripts/ear/mend.py`), fixed rules, no song's name in them. They were read off how the 11 songs were corrected on 2027-01-01:
+
+- the rounds of a part have the same chord in the same place, unless one is plainly heard otherwise; and the same name for it ("F#" and "F#7" are one of the two);
+- where most of the song's chords, on three roots or more, have hardly a third in them, they are power chords; a single third that is hardly heard is the key's;
+- the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one.
+
+Tried and left out, since they changed nothing or did harm: taking away chords of one beat, moving every change onto the beat, bar lines that are harder to move. (Changes are on beats already, and no chord is under 0.8 of one.)
+
+| root / root and kind / full name right, % of the time | raw | tidied |
+|---|---|---|
+| the 11 corrected songs (the rules come from these) | 93.5 / 84.6 / 79.9 | 93.5 / 90.6 / 86.7 |
+| of those, the capo as corrected | 6 | 10 |
+| **not used for the rules:** 121 takes by guitarists, ordinary chords | 75.7 / 68.3 / 43.7 | 75.7 / 68.5 / 43.9 |
+| 19 takes by guitarists, power chords and riffs | 80.4 / 8.2 / 4.0 | 80.3 / 37.3 / 32.9 |
+| 48 made-up rock songs | 94.4 / 48.0 / 44.6 | 94.7 / 73.3 / 69.7 |
+| seen while the limits were set: 180 takes of GuitarSet | 82.4 / 77.1 / 61.8 | 82.4 / 77.6 / 62.7 |
+| 28 made-up songs | 96.4 / 83.3 / 70.7 | 96.4 / 79.5 / 67.7 |
+
+So the gain on the 11 is mostly one song's power chords (Aerials, 12 to 74), one wrong third (Never Too Late) and sevenths; on a new song with ordinary chords expect next to none. It can also do harm: three of the 28 made-up songs
+became power chords wrongly. **About one chord in six to four has the wrong root on recordings nobody corrected, and under half have the full name of what the guitarist meant** (an added note more or less counts as wrong there).
+No listener has passed the lab's exam (docs/sources.md).
+
+**The words** are placed as in "Words by ear", above. When LRCLIB has none, or none goes with the recording, the chords stand in bars.
+
+`scripts/ear/test_ear.py` has the rules on songs made of numbers; `server/pipeline/ear.test.ts` the choice of a recording.
+
 ### Overall
 
 - `chords` and `tab` (one verdict each):

@@ -59,7 +59,8 @@ export async function heardIn(id: string, vocals: string, language: string): Pro
   if (existsSync(file)) return file;
   mkdirSync(dir, { recursive: true });
   const part = `${file}.part`;
-  const args = ['scripts/words_hear.py', vocals, part, '--language', language, ...(process.env.FRETBOARD_WORDS_MODEL ? ['--model', process.env.FRETBOARD_WORDS_MODEL] : [])];
+  const { FRETBOARD_WORDS_MODEL: model, FRETBOARD_WORDS_THREADS: threads } = process.env;
+  const args = ['scripts/words_hear.py', vocals, part, '--language', language, ...(model ? ['--model', model] : []), ...(threads ? ['--threads', threads] : [])];
   const baked = process.env.FRETBOARD_WORDS_PYTHON;
   try {
     await run(baked ?? 'uv', baked ? args : ['run', '--quiet', '--python', PYTHON, '--with-requirements', 'scripts/requirements-words.txt', 'python', ...args], undefined, 60 * 60_000);

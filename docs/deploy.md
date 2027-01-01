@@ -283,7 +283,8 @@ after 180 days and the rows of failed or removed videos after 14 (worker/videos.
 
 Off unless it says `on`. On, and while neither Ultimate Guitar nor Songsterr is read, a song is taken by its artist and title alone, and gets a page of
 chords by ear over its words: no sheet, no tab. **Turn it on only where the container of "Songs without a Mac" runs** (`MAKE_SONGS`), with an image that
-claims `ear=1`: otherwise such requests wait for ever. Turned off again, no new ones are taken; those asked for are still made, those made stay.
+claims `ear=1`: otherwise such requests wait for ever. That takes `NEW_SONGS_BY_EAR` = `on` in wrangler.songs.jsonc, first; the starter hands it to its containers, and
+while it is off starts none for such a song. How the song is made, and how good it gets: [song-pipeline.md](song-pipeline.md), "A song by ear alone". Turned off again, no new ones are taken; those asked for are still made, those made stay.
 
 - **Asking.** `POST /api/songs` with no `chordsUrl` and no `tabUrl`. The Worker marks the request `ear: true` (a visitor can't), tidies the names
   (src/lib/guess.ts: "Wonderwall - Remastered 2014" is "Wonderwall"), and the rest is as for any request: one job a song, five a day for a session, eight waiting.
@@ -295,6 +296,12 @@ claims `ear=1`: otherwise such requests wait for ever. Turned off again, no new 
   views, and its old address leads there.
 - **Made again** (`audioUrl`, `audioUpload` or `refresh` for a song that is here so): only for the session that asked for it, or an admin. Nothing would
   tell a worse recording from the one it has.
+
+- **Most names alone will not be enough.** YouTube refuses servers, and SoundCloud seldom has the song as released
+  ([song-pipeline.md](song-pipeline.md) has a count). The job then ends within a minute or two, costs under a cent, and asks for a link or a file;
+  a file is the one thing that always works, so turn `ALLOW_UPLOADS` on with this.
+- **On a machine of one's own**, for a local queue: `uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py .cache/ear-models`
+  once, then the runner with `NEW_SONGS_BY_EAR=on`.
 
 ### Trying it locally (`wrangler dev`)
 
@@ -453,7 +460,8 @@ keep working beside it, on the same queue.
 the aligner's Python with scripts/requirements-audio.txt; yt-dlp; an ffmpeg built with only the audio
 formats an upload may have, and no network; and htdemucs-rs at a pinned commit with the weights of its
 separator (MIT), fetched from where its README says, converted in the build and
-checked against their sha256. Everything is pinned and nothing is installed at run time. There is no PyTorch:
+checked against their sha256; and what hears chords and words (scripts/ear, scripts/requirements-ear.txt: 33 MB of networks
+made into ONNX in the build, and Whisper small, 484 MB, all MIT), checked the same way. Everything is pinned and nothing is installed at run time. There is no PyTorch:
 the Demucs environment (scripts/requirements-demucs.txt) is needed only where Demucs does the splitting
 (`FRETBOARD_SEPARATOR=demucs`). librosa's compiled functions are in the image too (container/songs/warm.py).
 
@@ -494,6 +502,8 @@ stage and by program, and the processor it ran on. When a job fails, the end of 
 | `FRETBOARD_JOB_MINUTES` | 180 | the time limit (a song of 22 minutes, the longest taken, would need about 130 on the slowest processor below with busy neighbours) |
 | `FRETBOARD_JOB_MEMORY_MB` | 92% of what the machine has | the memory limit |
 | `FRETBOARD_TAB_MAX_SEC` | 660 | the longest recording a tab is lined up with: that takes memory by the square of the length (3.0 GB at 10.8 minutes). A longer song gets its chords on the recording, its tab to read, and a line that says why the tab doesn't follow |
+| `NEW_SONGS_BY_EAR` | off | `on`: this start takes songs by ear alone too ("Any song"); given by the starter from its own var |
+| `FRETBOARD_EAR_MODELS`, `FRETBOARD_WORDS_MODEL`, `FRETBOARD_WORDS_THREADS` | as built, 2 | the networks that hear chords and words, and the threads for the words |
 | `FRETBOARD_SEPARATOR` | as built | the separator; only the one built in has its weights |
 | `FRETBOARD_KIMMEGA_FAST`, `FRETBOARD_HTDEMUCS_QUANT` | on, `f32` | its settings, as on the Mac |
 
@@ -583,6 +593,20 @@ Cloudflare doesn't say which of these a container gets. Its latest servers are Z
 neighbours. Measured as whole jobs of 236 s: Granite Rapids both ways one after the other on one machine ($0.0204 and $0.0359), and Zen 4 with the two threads
 held to one core ($0.060).
 
+**A song by ear alone** has nothing to line up, and two steps of its own instead. Measured on an M1 Pro, alone and niced, not yet on x86:
+
+| | CPU seconds | time | memory at most |
+|---|---|---|---|
+| hearing the chords, 11 songs of 3 to 6 minutes | 22 to 40 | 14 to 32 s | 1.1 to 1.4 GB |
+| the same, 19 minutes | 103 | 62 s | 1.9 GB |
+| hearing the words, 3:17, 2 threads | 193 | 89 s | 1.3 GB |
+| the same, 4 threads | 314 | 73 s | 1.2 GB |
+| placing the words | not measured by itself: a few seconds | | |
+
+One after the other, so the separator's memory stays the highest up to 4 minutes, and 4 GiB is enough. For 4 minutes that is about 260 CPU seconds on that machine. **Guessed** for a container, whose processor may take once to two and a half
+times as many: 0.7 to 1.7 cents more, so **4.5 to 8.6 cents a song** with Mega 53 alone, where one with a sheet or a tab is 3.8 to 6.9. Two thirds of the difference is the words.
+The image grows by roughly 0.8 GB unpacked (added up from its parts: it hasn't been built since).
+
 **A month, everything in it** (4-minute songs, Zen 4, own cores to shared cores; $5 plan included, less the $0.73 of use it includes, which videos share):
 
 | | 1,000 songs | 2,000 | 3,000 |
@@ -619,6 +643,7 @@ that reaches nothing else. A push to `song-box` runs, each on a machine of its o
 | song | an upload becomes a published song whose chords and tab are where they were played; a split alone; a changed tab; a refused sheet |
 | killed | worker/maker.ts starts the container by itself; `kill -9` in the middle of the split; a second start once the lease has run out, which finishes the job |
 | sources | the recording found by search and by link, through the image's own yt-dlp: Opus in WebM, m4a whole and fragmented, mp3, and HLS as MPEG-TS, fMP4 and mp3 |
+| ear | a song by its names alone: left alone by a container that isn't told to take it; then found, heard and published, its chords against what was played, and no tab site asked. **Added since; it hasn't run yet** |
 | outage | the site gone twice for 75 s while the result is sent: done all the same, on the first try |
 | stop | told to stop; over its time and its memory limit; out of the machine's memory; an older site; the token out of reach, also when started with root's capabilities, as Cloudflare does |
 | long | 19 minutes in 4 GiB (sources, outage and long use known parts in the separator's place, to stay under an hour) |

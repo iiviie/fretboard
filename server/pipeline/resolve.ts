@@ -503,7 +503,7 @@ export async function resolveSong(artist: string, title: string, opts: ResolveOp
     }
     return null;
   };
-  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m) => notSurely(h, m, versions) } : { keyCheck, sheetVouch });
+  const r = await resolveRecording(id, artist, title, versions, opts.audio, ear ? undefined : checkContent, recLog, opts.audioName, ear ? { doubt: (h, m) => notSurely(h, m, versions, title) } : { keyCheck, sheetVouch });
   base.recording = r.recording;
   // A new recording: every repair decided on the old one (a scan shift, a beat grid, a tempo
   // scale, other sheet versions tried) is undone, and the repairs run again on this one.

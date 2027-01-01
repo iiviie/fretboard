@@ -33,6 +33,9 @@ export const earFile = (id: string, cache = CACHE) => join(cache, 'ear', `${id}.
 
 /* ---------------- the recording ---------------- */
 
+/** Takes of a song beside the one everybody knows, by the same people and often as long: with a sheet its chords may still fit, or not. */
+const OTHER_TAKE = /\b(?:(?:early|alternate|alternative|original|first|rough|demo|stripped|orchestral|piano|string|studio outtake|different) (?:version|take|mix|cut)|demos?|out-?takes?|take \d+|rehearsals?|re-?recorded|unreleased|soundcheck)\b/i;
+
 /**
  * Why this upload isn't surely the song, or null when it is. With a sheet or a tab, its chords tell another performance
  * from the song; here nothing will, so its names and length have to. Pure.
@@ -40,7 +43,9 @@ export const earFile = (id: string, cache = CACHE) => join(cache, 'ear', `${id}.
  * (The search has sorted out covers, live takes, remixes and the like by their titles before: server/sourcePick.ts.
  * The artist's own upload is the song when it has one of its lengths, whichever.)
  */
-export function notSurely(h: Pick<RankedHit, 'provenance'>, match: { primary?: boolean } | null, versions: KnownVersion[]): string | null {
+export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'>, match: { primary?: boolean } | null, versions: KnownVersion[], title = ''): string | null {
+  const other = OTHER_TAKE.exec(h.title)?.[0];
+  if (other && !OTHER_TAKE.test(title)) return `its title says that it is another take of the song (“${other.toLowerCase()}”)`;
   if (h.provenance === 'artist') return null;
   if (!versions.length || !match) return 'somebody else’s upload, and no known length of the song to check it by';
   return match.primary ? null : 'somebody else’s upload, as long as another edit of the song than the one its sources agree on';

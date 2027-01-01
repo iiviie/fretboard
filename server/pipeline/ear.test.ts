@@ -41,6 +41,12 @@ describe('the recording of a song nothing else vouches for', () => {
     // … but not at none of them.
     expect((await choose([a], { [a.url]: 300 })).chosen).toBeNull();
   });
+  it('is not another take of it, whoever put it up, unless that is what was asked for', () => {
+    const take = (title: string, asked = 'Landslide') => notSurely({ provenance: 'artist', title }, { primary: true }, versions, asked);
+    for (const t of ['Landslide (Early Version) [US]', 'Landslide - demo', 'Landslide (Take 4)', 'Landslide [Alternate Mix]']) expect(take(t), t).toMatch(/another take/);
+    for (const t of ['Landslide', 'Landslide (2018 Remaster)', 'Take On Me']) expect(take(t), t).toBeNull();
+    expect(take('Landslide (Early Version)', 'Landslide (Early Version)')).toBeNull();
+  });
   it('is nobody’s upload when no length of the song is known, but the artist’s', async () => {
     const [a, b] = [hit(1, 'third-party'), hit(2, 'artist')];
     const c = await choose([a, b], { [a.url]: 240, [b.url]: 240 }, []);
