@@ -6,9 +6,10 @@ They were read off the eleven songs of the catalogue that were corrected on 2027
   names      and the same name for it: "F#" in one and "F#7" in the next is one of the two
   bare       where a song's chords have no third, they are power chords: none is made up for them
   key's      a third that is hardly heard in the whole song is the key's, not an amplifier's
+  flickers   a chord of a beat that was hardly heard, between two that are the same, is none (read off Zeher on 2027-01-02)
   capo       the fret that leaves most of the song's time in open shapes, if that is plainly more than without one
 
-Tried and left out, because nothing came of it or it did harm: taking away a chord of one beat between two of the same,
+Tried and left out, because nothing came of it or it did harm: taking away every chord of one beat between two of the same,
 moving every change onto the beat, a bar line that is harder to move.
 
 Everything works on beats: decide.listen's `grid`, `E` (how well each of 49 classes was heard on each beat) and `path`.
@@ -29,6 +30,8 @@ SET = {
     'soft': {D.MAJ: 0.4, D.MIN: 0.2},  # a third softer than this, beside root and fifth, may be nobody's
     'power': 0.75,      # the share of the time on such roots that makes a song of power chords
     'several': 3,       # and how many such roots at least
+    'brief': 1.6,       # beats: a chord no longer than this between two that are the same
+    'dim': 0.6,         # and less sure than this was not heard, and the one around it goes on
     'worth': 0.2,       # of the time more in open shapes, for a capo
     'high': 0.02,       # and what each fret costs
 }
@@ -178,6 +181,19 @@ def capo(time_of, P, key=None):
 
 
 PLAIN = ('', 'm', 'dim')
+
+
+def flickers(w, grid, P):
+    """A chord of a beat that was hardly heard, between two that are the same, is none: the one around it goes on. `w`: decide.words' stretches."""
+    beat, out = float(np.median(np.diff(grid))), []
+    for o in w:
+        if len(out) > 1 and o['chord'] and out[-2]['chord'] == o['chord'] and out[-1]['end'] - out[-1]['t'] <= P['brief'] * beat and D.sure(out[-1]['raw']) < P['dim']:
+            out.pop()
+            a = out.pop()
+            x, y = a['end'] - a['t'], o['end'] - o['t']
+            o = {**a, 'end': o['end'], 'to': o['to'], 'raw': (a['raw'] * x + o['raw'] * y) / (x + y)}
+        out.append(o)
+    return out
 
 
 def same_names(w, E, rounds, P):

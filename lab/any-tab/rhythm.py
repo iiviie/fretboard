@@ -14,7 +14,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/ear'))
 import notes as N
-from tab import OFTEN, pattern, slots_of
+from tab import pattern, slots_of
 
 
 def truth_beats(name):
@@ -43,7 +43,7 @@ def main(mix, heard):
                 true[[i for i in k if 0 <= i < len(true)]] = True
                 true = true.reshape(bars, -1)
                 n = per * grid
-                base = {f'heard by {who}': (p[1] >= OFTEN) if p else np.arange(n) % grid == 0}
+                base = {f'heard by {who}': np.isin(np.arange(n), p[1]) if p else np.arange(n) % grid == 0}
                 if who == 'tab':
                     base |= {'every beat': np.arange(n) % grid == 0, 'every eighth': np.arange(n) % max(1, grid // 2) == 0,
                              'D DU UDU': np.isin(np.arange(n), [int(x * grid) for x in (0, 1, 1.5, 2.5, 3, 3.5)])}

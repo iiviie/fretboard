@@ -112,6 +112,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         for o in w:
             if o['class'] < 24 and (o['class'] % 12 in bare or open_[o['from']:o['to']].mean() > 0.5):
                 o['chord'] = (o['chord'][0], '5', o['chord'][0])
+        w = mend.flickers(w, r['grid'], M)
     else:
         r = D.listen(d, P)
         w = D.words(d, r, P)

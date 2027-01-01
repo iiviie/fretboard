@@ -19,16 +19,22 @@ def steady(b):
     return np.array(out)
 
 
-def one_step(logit, found, off=0.12, few=0.08, half=0.67):
+def longest(on):
+    """How many in a row are true, at most."""
+    edge = np.flatnonzero(np.diff(np.concatenate([[0], np.asarray(on, int), [0]])))
+    return int((edge[1::2] - edge[::2]).max(initial=0))
+
+
+def one_step(logit, found, off=0.12, few=0.08, half=0.67, row_of=8):
     """
     The network may count in beats here and in half beats there. Where its steps fall into two sizes, one size is settled for the whole song, the longer
     one unless the beats between are heard in most of it, and the best row of beats of that size is drawn through the song. → beats, or None
-    where the steps are even as they are.
+    where the steps are even as they are: a few odd ones are no matter, but `row_of` in a row at half the size are a stretch counted twice as fast.
     """
     step = np.diff(found)
     near = lambda s: np.abs(step / s - 1) < off
     s = max(step, key=lambda x: (near(x).sum() * 1.0, x))
-    if (~near(s) * step).sum() < few * step.sum() or not 0.2 < s < 2.0:
+    if ((~near(s) * step).sum() < few * step.sum() and longest(near(s / 2)) < row_of) or not 0.2 < s < 2.0:
         return None
     s = float(np.median(step[near(s)]))
     p = 1 / (1 + np.exp(-logit))

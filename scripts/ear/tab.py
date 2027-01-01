@@ -1,5 +1,5 @@
 """
-What a song's tab is made from, beside its chords: the rhythm its guitar is struck in, and the stretches where what it plays was heard surely enough to
+What a song's tab is made from, beside its chords: the rhythm its guitar is struck in where that is plain to hear, and the stretches where what it plays was heard surely enough to
 be written down as heard. Numbers only; src/lib/earScore.ts makes the tab of them. Fixed rules, the same file gives the same answer.
 
     python scripts/ear/tab.py OUT.json --song SONG.json --guitar guitar.flac [--band harmonic.flac] --models MODELS [--maps MAPS.npz --trust TRUST.json --from .9]
@@ -25,7 +25,9 @@ import numpy as np
 import notes as N
 
 NAME = 'scripts-ear-tab 1'
-OFTEN, PLAIN = .5, 1.0  # a place is struck that is struck in half the bars; less than a strike a bar is no rhythm
+OFTEN, CLEAR, PLAIN = .65, .5, 1.0  # a place is struck that is struck in so many of the bars, and the others in so many fewer; less than a strike a bar is no rhythm
+HALVES = .5             # eighths, where no rhythm is plain: when so many of the places between the beats are struck; else each beat
+LATE = .05              # s: beats may be told this much late or early all through
 PICKED = 5              # places of a bar, at least, for a chord to be picked string by string
 FAST = 7.5              # strikes a second nobody keeps up through a song
 DENSE = 2.5             # strikes a beat, in sixteenths: more is picking or keys, and no strum (none of 12 guitarists' takes has over 2.25)
@@ -78,63 +80,61 @@ def slots_of(times, beats, grid):
     return np.round(x).astype(int), np.abs(x - np.round(x))
 
 
+def struck(strikes, beats, per_bar, grid):
+    """[share of bars struck, per place], and how far off the strikes are from the places, in beats: once the beats are moved to where most strikes have them."""
+    bars = (len(beats) - 1) // per_bar
+    beat = float(np.median(np.diff(beats)))
+    at = np.interp(strikes, beats, np.arange(len(beats)))
+    off = at * grid - np.round(at * grid)
+    at = at - np.clip(np.median(off) / grid, -LATE / beat, LATE / beat)
+    k = np.round(at * grid).astype(int)
+    hit = np.zeros(bars * per_bar * grid)
+    hit[k[(k >= 0) & (k < len(hit))]] = 1
+    return hit.reshape(bars, -1).mean(0), float(np.abs(at * grid - k).mean() / grid)
+
+
 def pattern(strikes, beats, first, per_bar, grids=(2, 4, 3)):
-    """strikes: seconds. beats: seconds, `first` the index of the first bar's beat. → (grid, [share of bars struck, per slot], sure) or None when there is hardly a strike."""
-    beats = np.asarray(beats)[first:]
+    """
+    strikes: seconds. beats: seconds, `first` the index of the first bar's beat. → (grid, [places struck]) or None when there is hardly a strike.
+    A rhythm is written down only where it is plain: the same places struck in most bars and the others in few. Elsewhere what was heard is no nearer to the
+    record than plain eighths, and harder to play (docs/song-pipeline.md, "The tab"): then eighths, or each beat where little is struck between them.
+    """
+    beats = np.asarray(beats, float)[first:]
     bars = (len(beats) - 1) // per_bar
     s = np.array([t for t in strikes if beats[0] - .05 <= t < beats[bars * per_bar] - .05]) if bars > 0 else np.array([])
     if bars < 1 or len(s) < PLAIN * bars:
         return None
-    best = None
-    for g in grids:
-        k, off = slots_of(np.maximum(s, beats[0]), beats, g)
-        # a finer grid is nearer to anything: it has to be so by more than that
-        miss = off.mean() / g + {2: 0, 4: .012, 3: .03}[g]
-        n = per_bar * g
-        hit = np.zeros((bars, n))
-        for i in k:
-            if 0 <= i < bars * n:
-                hit[i // n, i % n] = 1
-        if best is None or miss < best[0]:
-            best = miss, g, hit
-    _, g, hit = best
-    share = hit.mean(0)
-    agree = np.mean([np.mean(h == (share >= OFTEN)) for h in hit])
-    return g, share, float(agree)
+    # (A finer grid is nearer to anything: it has to be so by more than that.)
+    share, _, g = min(((*struck(s, beats, per_bar, g), g) for g in grids), key=lambda x: x[1] + {2: 0, 4: .012, 3: .03}[x[2]])
+    on = share >= OFTEN
+    a_beat, second = on.sum() / per_bar, 1 / float(np.median(np.diff(beats)))
+    if on.sum() > 1 and not on.all() and share[on].mean() - share[~on].mean() >= CLEAR and a_beat <= DENSE and a_beat * second <= FAST:
+        return g, [int(i) for i in np.flatnonzero(on)]
+    eighths = 2 * second <= FAST and struck(s, beats, per_bar, 2)[0][1::2].mean() >= HALVES
+    return 2, list(range(0, per_bar * 2, 1 if eighths else 2))
 
 
 def rhythms(notes, song, strings):
-    """The rhythm of each kind of part, and of the song as a whole (kind None) for what is in none. `strings`: they were heard, so picking can be told from strumming."""
-    groups, out = N.chords(notes), []
-    ends = ends_of(song)
+    """The rhythm of the song, one for all of it (from part to part it changed for no gain). `strings`: they were heard, so picking can be told from strumming."""
+    groups = N.chords(notes)
     per = song['per'] if song.get('known', True) else 1  # a place in a bar that may begin anywhere is no place: then one beat's rhythm, on every beat
-    for kind in sorted({s['kind'] for s in song['sections']}) + [None]:
-        best = None
-        for a, b in [(s['t'], s['end']) for s in song['sections'] if s['kind'] == kind] if kind else [(song['bars'][0], ends[-1])]:
-            g = [x for x in groups if a - .05 <= x[0]['t'] < b - .05]
-            bt = [t for t in song['beats'] if a - .05 <= t <= b + .05]
-            p = pattern([x[0]['t'] for x in g], bt, 0, per) if len(bt) > per else None
-            if p and (best is None or p[2] > best[0][2]):  # the round that is played most alike
-                best = p, g, bt
-        if not best:
-            continue
-        (grid, share, _), g, bt = best
-        hits = [int(i) for i in np.flatnonzero(share >= OFTEN)]
-        if grid == 4 and (len(hits) / per > DENSE or len(hits) / per * song['bpm'] / 60 > FAST):
-            grid, hits = 2, sorted({h // 2 for h in hits if h % 2 == 0})
-        if per < song['per']:
-            hits = [b * grid + h for b in range(song['per']) for h in hits]
-        if len(hits) < 2:
-            continue
-        r = dict(kind=kind, grid=grid, hits=hits, way='strum')
-        if strings and per == song['per'] and np.median([len(x) for x in g]) < 2.5:  # the string struck at each place, counted from the lowest one in use
-            k, _ = slots_of(np.array([x[0]['t'] for x in g]).clip(bt[0]), bt, grid)
-            at = [[min(n['string'] for n in x) for s, x in zip(k, g) if s % (per * grid) == i] or [0] for i in hits]
-            mid = [int(np.median(v)) for v in at]
-            if len(hits) >= PICKED and len(set(mid)) >= 3:  # a melody or a riff is no picking: then the chord is struck where the guitar is
-                r |= dict(way='pick', strings=[m - min(mid) for m in mid])
-        out.append(r)
-    return out
+    a, b = song['bars'][0], ends_of(song)[-1]
+    g = [x for x in groups if a - .05 <= x[0]['t'] < b - .05]
+    bt = [t for t in song['beats'] if a - .05 <= t <= b + .05]
+    p = pattern([x[0]['t'] for x in g], bt, 0, per) if len(bt) > per else None
+    if not p:
+        return []
+    grid, hits = p
+    if per < song['per']:
+        hits = [b * grid + h for b in range(song['per']) for h in hits]
+    r = dict(kind=None, grid=grid, hits=hits, way='strum')
+    if strings and per == song['per'] and np.median([len(x) for x in g]) < 2.5:  # the string struck at each place, counted from the lowest one in use
+        k, _ = slots_of(np.array([x[0]['t'] for x in g]).clip(bt[0]), bt, grid)
+        at = [[min(n['string'] for n in x) for s, x in zip(k, g) if s % (per * grid) == i] or [0] for i in hits]
+        mid = [int(np.median(v)) for v in at]
+        if len(hits) >= PICKED and len(set(mid)) >= 3:  # a melody or a riff is no picking: then the chord is struck where the guitar is
+            r |= dict(way='pick', strings=[m - min(mid) for m in mid])
+    return [r]
 
 
 def ends_of(song):

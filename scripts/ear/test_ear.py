@@ -119,6 +119,21 @@ class Ear(unittest.TestCase):
         self.assertTrue(L.counted(list(range(0, 80, 4)), np.arange(81.0)))
         self.assertFalse(L.counted([0, 4, 7, 11, 16, 20, 23, 27, 32], np.arange(81.0)))
 
+    def test_a_stretch_counted_twice_as_fast_is_counted_like_the_rest(self):
+        d = heard(ROUND * 12)
+        for b in range(40, 52):  # six seconds with the half beats too: under a tenth of the song
+            d['beat'][int((b + .5) * BEAT * 50), 0] = 4
+        o = L.tell(d)
+        self.assertLess(np.abs(np.diff(o['beats']) - BEAT).max(), .1)
+        self.assertEqual(o['bar']['beats'], 4)
+
+    def test_a_beat_hardly_heard_between_two_alike_is_no_chord(self):
+        grid = np.arange(13) * BEAT
+        w = lambda raw, long=1: [dict(t=a * BEAT, end=b * BEAT, **{'from': a, 'to': b}, chord=c, raw=r) for a, b, c, r in ((0, 4, 'Em', .9), (4, 4 + long, 'Am', raw), (4 + long, 12, 'Em', .9))]
+        self.assertEqual([(o['chord'], o['from'], o['to'], o['end']) for o in mend.flickers(w(.02), grid, mend.SET)], [('Em', 0, 12, 6.0)])
+        for plain in (w(.95), w(.02, 2)):  # heard well, or longer: it is there
+            self.assertEqual(mend.flickers(plain, grid, mend.SET), plain)
+
     def test_rounds_agree_unless_one_is_plainly_otherwise(self):
         path = np.array([C, C, G, G] * 3)
         path[6] = AM
@@ -170,11 +185,25 @@ class Tab(unittest.TestCase):
     def strums(self, places, a=0, b=8):
         return [(2 * i + p / 4, 2 * i + p / 4 + .2, s, f) for i in range(a, b) for p in places for s, f in self.SHAPE]
 
-    def test_each_part_has_the_rhythm_that_comes_back_in_its_bars(self):
+    def rhythm(self, notes, song=None):
+        return [(x['kind'], x['grid'], x['hits'], x['way']) for x in tab.tell(song or self.SONG, maps(notes, 16, False), 'guitar')['rhythm']]
+
+    def test_the_song_has_the_rhythm_that_comes_back_in_its_bars(self):
         once = [(3.25, 3.4, 5, 7)]  # struck once: not of the pattern
-        o = tab.tell(self.SONG, maps(self.strums((0, 3, 4, 7), 0, 4) + self.strums((0, 4), 4) + once, 16, False), 'guitar')
-        self.assertEqual({r['kind']: (r['grid'], r['hits'], r['way']) for r in o['rhythm'][:2]}, {'A': (2, [0, 3, 4, 7], 'strum'), 'B': (2, [0, 4], 'strum')})
+        o = tab.tell(self.SONG, maps(self.strums((0, 3, 4, 7)) + once, 16, False), 'guitar')
+        self.assertEqual(self.rhythm(self.strums((0, 3, 4, 7)) + once), [(None, 2, [0, 3, 4, 7], 'strum')])
         self.assertEqual((o['heard'], o['capo']), ([], 0))
+
+    def test_one_that_isnt_plain_is_eighths_or_each_beat(self):
+        # Another one in every bar; then one with next to nothing between the beats.
+        some = [(0, 1, 3, 4, 5, 7), (0, 2, 3, 5, 6, 7), (1, 2, 4, 5, 7), (0, 1, 2, 4, 6, 7)]
+        self.assertEqual(self.rhythm([x for i in range(8) for x in self.strums(some[i % 4], i, i + 1)]), [(None, 2, list(range(8)), 'strum')])
+        few = [(0, 3), (2, 4), (4, 7), (0, 6)]
+        self.assertEqual(self.rhythm([x for i in range(8) for x in self.strums(few[i % 4], i, i + 1)]), [(None, 2, [0, 2, 4, 6], 'strum')])
+
+    def test_beats_told_late_make_no_triplets(self):
+        late = [(t - .04, o - .04, s, f) for t, o, s, f in self.strums((1, 3, 5, 7))]
+        self.assertEqual(self.rhythm(late), [(None, 2, [1, 3, 5, 7], 'strum')])
 
     def test_where_bars_cant_be_told_every_beat_is_struck_alike(self):
         unknown = {**self.SONG, 'known': False, 'sections': []}
@@ -188,7 +217,7 @@ class Tab(unittest.TestCase):
     def test_nobody_strums_faster_than_a_hand_can(self):
         quick = {**self.SONG, 'bpm': 240, 'beats': [i / 4 for i in range(65)], 'bars': [float(i) for i in range(16)], 'sections': []}
         r = tab.rhythms([dict(t=i / 16, off=i / 16 + .05, midi=60, conf=.9, string=3, fret=5) for i in range(256)], quick, False)
-        self.assertEqual((r[0]['grid'], r[0]['hits']), (2, list(range(8))))
+        self.assertEqual((r[0]['grid'], r[0]['hits']), (2, [0, 2, 4, 6]))
 
     def test_a_piano_s_sixteenths_are_no_strum(self):
         r = tab.tell(self.SONG, maps([(i / 8, i / 8 + .1, s, f) for i in range(128) for s, f in self.SHAPE], 16, False), 'band')['rhythm']
