@@ -4,7 +4,7 @@
  */
 import type { Env } from './env';
 import { useSites } from '../server/sources';
-import { guessRoute } from './guess';
+import { guessRoute, privacyPage } from './guess';
 import { refuseOrigin, whoRuns } from './guard';
 import { ApiError, error } from './http';
 import { audioRoute, devMedia, stemsGet, stemsPost } from './media';
@@ -36,6 +36,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     }
     return devMedia(req, env, key);
   }
+  if (/^\/privacy(\.html)?$/.test(p)) return privacyPage(req, env);
   if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
 
   if (p.startsWith('/api/runner/')) {

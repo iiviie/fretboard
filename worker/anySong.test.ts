@@ -1,10 +1,13 @@
 /** A song asked for by its names alone: asked, made by a runner that can, put online with its chords by ear and nothing else, taken away. */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMemoryCache, useSites } from '../server/sources';
 import { trackIdFor } from '../server/trackId';
 import { earFrom } from '../src/lib/ear';
 import { heardSong } from '../src/lib/earMade';
+import { sweep } from './cron';
 import type { Env } from './env';
+import worker from './index';
 import { REQUESTS_PER_DAY } from './songs';
 import { call, testEnv, type TestEnv } from './testkit';
 
@@ -216,6 +219,26 @@ describe('the song', () => {
     site.DB.raw.exec(`INSERT INTO users (id, google_sub, email, created_at) VALUES ('u', 'g', 'keeper@example.com', 0)`);
     expect((await call(site, 'POST', '/api/songs', { sid: 'k', uid: 'u', body: { artist, title } })).status).toBe(202);
   });
+  it('stays away whichever of its people it is asked for by, and isn’t offered by the search', async () => {
+    const two = 'The Hollow Pines & Mara Quill';
+    const put = async (by: string) => {
+      const at = trackIdFor(by, title);
+      const k = `audio/${at}.0123456789abcdef.m4a`;
+      await site.MEDIA.put(k, 'x');
+      return runner('PUT', `songs/${at}`, { ...songOf(k), entry: { ...entry, id: at, artist: by }, detail: { ...detail, id: at, artist: by }, trackId: at, track: { info: { id: at, duration: 30 }, audioKey: k, multiKey: null }, ear: earOf(k) }).then((r) => (expect(r.status).toBe(200), at));
+    };
+    const away = { status: 400, body: { error: expect.stringMatching(/taken away/) } };
+    await runner('DELETE', `songs/${await put(two)}`);
+    for (const by of [two, 'Mara Quill', 'Hollow Pines']) expect(await ask({ artist: by, title }), by).toMatchObject(away);
+    expect((await ask({ artist: 'Mara Quill', title: 'Another' })).status).toBe(202);
+    on();
+    await runner('DELETE', `songs/${await put(artist)}`);
+    expect(await ask({ artist: two, title })).toMatchObject(away);
+    useMemoryCache(false);
+    vi.stubGlobal('caches', { default: { match: async () => undefined, put: async () => {} } });
+    vi.stubGlobal('fetch', async () => Response.json([{ artistName: two, trackName: title, duration: 200 }, { artistName: 'Somebody Else', trackName: title, duration: 180 }]));
+    expect((await get('/api/guess?q=paper%20lanterns')).body.songs).toMatchObject([{ artist: 'Somebody Else' }]);
+  });
   it('is taken away as ever when it has a chord sheet: its recording stays, and it may be asked for again', async () => {
     await online(ONE, { detail: { ...detail, chosen: { ...detail.chosen, chords: { url: 'https://example.com' } } } });
     await runner('DELETE', `songs/${id}`);
@@ -230,6 +253,43 @@ describe('the song', () => {
     expect((await call(site, 'DELETE', `/api/songs/${id}`, { sid: 's', uid: 'u' })).status).toBe(200);
     for (const t of ['songs', 'plays', 'recipes']) expect(site.DB.raw.prepare(`SELECT * FROM ${t}`).all()).toEqual([]);
     expect((await get(`/api/songs/${id}/play?view=ear`)).status).toBe(404);
+  });
+});
+
+describe('a request nothing comes of', () => {
+  it('is no song when its title is signs alone: all of those would be one', async () => {
+    for (const t of ['???', '💀']) expect(await ask({ artist: '!!!', title: t })).toMatchObject({ status: 400, body: { field: 'title', error: expect.stringMatching(/letter or a number/) } });
+    expect((await ask({ artist: '!!!', title: '99' })).status).toBe(202);
+  });
+  it('ends by itself after three days, or an hour after such songs aren’t taken any more', async () => {
+    const H = 3600_000;
+    await ask();
+    await ask({ artist, title: 'With a tab', tabUrl: FLAT });
+    const asked = Date.now();
+    await sweep(site, asked + 71 * H);
+    expect(jobs().map((j) => j.state)).toEqual(['queued', 'queued']);
+    site.ANY_SONG = 'off';
+    await sweep(site, asked + 30 * 60_000);
+    expect(jobs()[0].state).toBe('queued');
+    await sweep(site, asked + 2 * H);
+    expect(jobs().map((j) => j.state)).toEqual(['failed', 'queued']);
+    expect((await get(`/api/songs/jobs/${jobs()[0].id}`)).body).toMatchObject({ state: 'failed', error: expect.stringMatching(/ask for it again later/) });
+  });
+});
+
+describe('the privacy page', () => {
+  it('tells of songs by ear only where they can be asked for', async () => {
+    const page = readFileSync('public/privacy.html', 'utf8');
+    const read = async (over: Partial<Env>, path = '/privacy') => {
+      on({ ...over, ASSETS: { fetch: async () => new Response(page, { headers: { 'Content-Type': 'text/html', ETag: 'x' } }) } as unknown as Env['ASSETS'] });
+      return (await worker.fetch(new Request(`https://app.example${path}`), site, {} as never)).text();
+    };
+    expect(await read({})).toBe(page);
+    for (const path of ['/privacy', '/privacy.html']) {
+      const off = await read({ ANY_SONG: 'off' }, path);
+      expect(off).not.toMatch(/microphone|LRCLIB|by ear|any-song/);
+      expect(off).toMatch(/are stored so the song can be built[\s\S]*Removing your data[\s\S]*<\/html>/);
+    }
   });
 });
 

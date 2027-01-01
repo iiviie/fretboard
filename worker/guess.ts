@@ -3,14 +3,25 @@
  * typed words mean (GET /api/guess), by LRCLIB's search and the songs many people know. LRCLIB's answers hold the songs' words: none of them leaves here.
  */
 import { HttpError, siteOn } from '../server/sources';
-import { meant } from '../src/lib/guess';
+import { meant, type Guess } from '../src/lib/guess';
 import type { Env } from './env';
-import { error } from './http';
+import { error, json } from './http';
 import { knownSongs } from './knownSongs';
 import { proxy } from './proxy';
+import { takenAway } from './songs';
 
 /** Where a site's tabs can be searched, a name alone is enough to find one, and the song is lined up as ever. */
 export const anySongOn = (env: Pick<Env, 'ANY_SONG'>) => env.ANY_SONG === 'on' && !siteOn('ug') && !siteOn('songsterr');
+
+/** The privacy page says what songs by ear keep only where they can be asked for (its parts between these marks). */
+export async function privacyPage(req: Request, env: Env): Promise<Response> {
+  // (Without what the browser has of it: that may be the page as it was before the switch.)
+  const res = await env.ASSETS.fetch(new Request(req.url, { method: req.method }));
+  if (anySongOn(env) || res.status !== 200 || !/html/.test(res.headers.get('Content-Type') ?? '')) return res;
+  const headers = new Headers(res.headers);
+  for (const h of ['Content-Length', 'ETag']) headers.delete(h);
+  return new Response((await res.text()).replace(/<!--any-song-->[\s\S]*?<!--\/any-song-->/g, ''), { headers });
+}
 
 const DAY = 24 * 3600;
 /** An empty answer may be a song added tomorrow. */
@@ -33,5 +44,10 @@ export async function guessRoute(env: Env, u: URL, ctx: ExecutionContext): Promi
     const songs = await meant(q, lrclib, knownSongs(q));
     return { text: JSON.stringify({ songs }), ttl: songs.length ? DAY : NONE };
   };
-  return proxy({ key: `guess2?${new URLSearchParams({ q })}`, ttl: DAY, load }, ctx);
+  const res = await proxy({ key: `guess2?${new URLSearchParams({ q })}`, ttl: DAY, load }, ctx);
+  if (!res.ok) return res;
+  // (Asked each time, past the answer kept for a day: a song that was taken away isn't offered, since asking for it could only be refused.)
+  const { songs } = (await res.clone().json()) as { songs: Guess[] };
+  const gone = await takenAway(env, songs);
+  return gone.size ? json({ songs: songs.filter((s) => !gone.has(s)) }) : res;
 }
