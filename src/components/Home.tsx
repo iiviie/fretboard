@@ -255,9 +255,9 @@ export default function Home() {
 
   const over = useTabDrop();
 
+  const to = destinationFor(q, refused.includes('songsterr') ? cat?.songs ?? [] : []);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const to = destinationFor(q);
     if (to) location.hash = to;
   };
 
@@ -336,7 +336,7 @@ export default function Home() {
               <span className="row-sub">
                 nothing in your songs matches<span className="by-key"> · {web ? 'enter searches the web' : anySong ? 'enter looks for it' : 'enter says where to look'}</span>
               </span>
-              <a className="link accent by-touch search-web" href={destinationFor(q) ?? '#/'}>
+              <a className="link accent by-touch search-web" href={to ?? '#/'}>
                 {web ? 'search the web for' : anySong ? 'look for' : 'look elsewhere for'} “{q.trim()}”
               </a>
             </div>

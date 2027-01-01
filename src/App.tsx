@@ -284,7 +284,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
     const local = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;
-    const go = destinationFor(q);
+    const go = destinationFor(q, refused.includes('songsterr') ? songs ?? [] : []);
     const search: Known[] = go ? [{ title: go.startsWith('#/search') ? `search “${q.trim()}”` : 'open link', sub: '', href: go }] : [];
     // Not in the catalog: ask for it to be lined up (the request form, prefilled).
     const named = splitQuery(q);
@@ -305,7 +305,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     if (t && touch) return [...search, ...local.slice(0, 7), ...pages, ...request];
     // What you already know comes first (the app's own pages too, once their names are typed); a fresh search, then a request, last.
     return t.length > 2 ? [...local.slice(0, 7), ...pages, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...pages];
-  }, [q, known, songs, touch, videos.on, anySong]);
+  }, [q, known, songs, refused, touch, videos.on, anySong]);
 
   // The field takes the focus at once (while a phone still counts the tap that opened it: its keys come
   // up), and hands it back when the box closes over the same page.

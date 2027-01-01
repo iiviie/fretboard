@@ -86,14 +86,21 @@ export function sourceHref(href: string): string | null {
   return r.name === 'flat' ? `https://flat.io/score/${r.id}` : null;
 }
 
-/** Search box input → where to go. A pasted UG or flat.io link opens directly. */
-export function destinationFor(input: string): string | null {
+/**
+ * Search box input → where to go. A pasted UG or flat.io link opens directly.
+ * `songs`: given while Songsterr can't be read. A link to a tab there says its song by name ("…/artist-title-tab-s1"),
+ * and of one that has its chords by ear and nothing else, that page opens: the tab's own couldn't tell which song it is.
+ */
+export function destinationFor(input: string, songs: { id: string; views: { href: string }[] }[] = []): string | null {
   const q = input.trim();
   if (!q) return null;
   if (isUgUrl(q)) return hrefFor.ug(normalizeUgUrl(q));
   const flat = parseFlatUrl(q);
   if (flat) return hrefFor.flat(flat.id, flat.key);
   const ss = /songsterr\.com\/.*-s(\d+)(?:t(\d+))?/.exec(q);
+  const named = ss && /([a-z0-9-]+)-tab-s\d+/i.exec(q)?.[1].toLowerCase();
+  const ear = named && songs.find((s) => s.id === named)?.views.find((v) => parseRoute(v.href).name === 'ear');
+  if (ear) return ear.href;
   if (ss) return hrefFor.songsterr(Number(ss[1]), ss[2] ? Number(ss[2]) : undefined);
   return hrefFor.search(q);
 }

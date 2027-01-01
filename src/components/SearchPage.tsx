@@ -119,7 +119,7 @@ function SearchHere({ q }: { q: string }) {
   const over = useTabDrop(known);
   const go = (e: FormEvent) => {
     e.preventDefault();
-    const to = destinationFor(typed);
+    const to = destinationFor(typed, refused.includes('songsterr') ? songs ?? [] : []);
     if (to) location.hash = to;
   };
   return (
