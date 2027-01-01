@@ -3886,6 +3886,29 @@ button.step-val {
 .give-clock {
   font-variant-numeric: tabular-nums;
 }
+/* A phone on its side: how far it is, and beside it the way to give it, all in sight. */
+@media (max-height: 500px) and (min-width: 640px) {
+  .page.making:has(.give-sound) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 2rem;
+    padding-bottom: 0;
+  }
+  .page.making:has(.give-sound) > h1 {
+    grid-column: 1 / -1;
+  }
+  .page.making:has(.give-sound) > .req-job {
+    grid-row: 2 / 4;
+  }
+  .page.making:has(.give-sound) > :is(.give-sound, .req-note) {
+    grid-column: 2;
+    margin-top: 0;
+  }
+  .page.making:has(.give-sound) .st {
+    height: 25px;
+  }
+}
 
 /* The form: a name on the left, a bare underline to write on. */
 .req-form {

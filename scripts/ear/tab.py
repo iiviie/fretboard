@@ -24,7 +24,7 @@ import numpy as np
 
 import notes as N
 
-NAME = 'scripts-ear-tab 1'
+NAME = 'scripts-ear-tab 2'
 OFTEN, CLEAR, PLAIN = .65, .5, 1.0  # a place is struck that is struck in so many of the bars, and the others in so many fewer; less than a strike a bar is no rhythm
 HALVES = .5             # eighths, where no rhythm is plain: when so many of the places between the beats are struck; else each beat
 LATE = .05              # s: beats may be told this much late or early all through

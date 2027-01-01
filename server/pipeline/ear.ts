@@ -25,7 +25,7 @@ import { A_FILE, IN_A_ROOM } from '../songs/common';
 import { anotherSong } from './recording';
 
 /** Who hears a new song: what is stored with its chords. The number goes up when its answers may change. */
-export const NEW_LISTENER = 'scripts-ear 2 (ChordMini, Beat This!), tidied by fixed rules, looked at by nobody';
+export const NEW_LISTENER = 'scripts-ear 3 (ChordMini, Beat This!), tidied by fixed rules, looked at by nobody';
 
 /** Where scripts/ear/models.py put the listener's networks (33 MB, never committed). Without the one that hears notes a tab has the plainest rhythm (./tab.ts). */
 export const earModels = (env: NodeJS.ProcessEnv = process.env) => resolve(env.FRETBOARD_EAR_MODELS || '.cache/ear-models');
@@ -41,7 +41,15 @@ export const earFile = (id: string, cache = CACHE) => join(cache, 'ear', `${id}.
 const OTHER_TAKE = /\b(?:(?:early|alternate|alternative|original|first|rough|demo|stripped|orchestral|piano|string|studio outtake|different) (?:version|take|mix|cut)|demos?|out-?takes?|take \d+|rehearsals?|re-?recorded|unreleased|soundcheck|(?<=[([])(?:[\w']+ )+mix(?=\s*[)\]]))\b/i;
 
 /** A disc jockey's, or an account that says it puts up other things than songs as released. (A title's own "remix" is out before: server/sourcePick.ts.) */
-const MIXED = /\b(?:dj|deejay|remix(?:es|er|ers)?|mashups?|covers?|karaoke|lo-?fi|slowed|reverb|nightcore|bootlegs?|edits)\b/i;
+const MIXED = /\b(?:dj|deejay|remix(?:es|er|ers)?|mashups?|covers?|karaoke|lo-?fi|slowed|reverb|nightcore|bootlegs?|edits|garage ?band)\b/i;
+
+/** A band that plays somebody's songs under a name with theirs in it ("Echoes Pink Floyd"), when it put this up and the title says so too. Null for an account of the artist's or about them. */
+function bandOf(h: { title: string; uploader?: string }, names: string): string | null {
+  const by = loose(h.uploader ?? '').split(' ');
+  const asked = `${loose(names)} `;
+  const rest = by.length < 2 ? null : asked.startsWith(`${by.slice(1).join(' ')} `) ? by[0] : asked.startsWith(`${by.slice(0, -1).join(' ')} `) ? by[by.length - 1] : null;
+  return rest && !/^(?:the|officials?|music|band|vevo|topic|channel|records?|lyrics?|videos?|songs?|fans?|tv|hd)$/.test(rest) && !asked.includes(` ${rest} `) && ` ${loose(h.title)} `.includes(` ${by.join(' ')} `) ? h.uploader! : null;
+}
 
 /**
  * Why this upload isn't surely the song, or null when it is. With a sheet or a tab, its chords tell another performance
@@ -65,6 +73,8 @@ export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'> & { uploade
   }
   const mixed = MIXED.test(names) ? null : (MIXED.exec(h.title) ?? MIXED.exec(h.uploader ?? ''));
   if (mixed) return `somebody else’s upload, and its title or who put it up says “${mixed[0].toLowerCase()}”`;
+  const band = bandOf(h, names);
+  if (band) return `its title says that “${band}” plays it`;
   const own = (found?.all ?? []).filter((x) => x.provenance === 'artist' && x.rank !== null && x.durationSec && !OTHER_TAKE.test(x.title));
   if (found && own.some((x) => Math.abs(found.seconds / x.durationSec! - 1) <= THRESHOLDS.recording.versionTolerance)) return null;
   // The length only other people's uploads have, when the artist's own of just this name has another: theirs is the song's.

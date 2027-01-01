@@ -71,6 +71,11 @@ describe('the recording of a song nothing else vouches for', () => {
     expect(by('Paper Lanterns (Dreamy Nights) - DJ Somebody', 'somebody')).toMatch(/“dj”/);
     expect(by('Paper Lanterns', 'The Hollow Pines (Remixes)')).toMatch(/“remixes”/);
     expect(by('Paper Lanterns', 'Djamila')).toBeNull();
+    expect(by('Paper Lanterns (GarageBand)', 'somebody')).toMatch(/“garageband”/);
+    // A band named after them, when the title says it is theirs; not an account about the artist, nor one the song itself names.
+    expect(by('Paper Lanterns - Echoes The Hollow Pines', 'Echoes The Hollow Pines')).toMatch(/“Echoes The Hollow Pines” plays it/);
+    expect(by('Paper Lanterns', 'Echoes The Hollow Pines')).toBeNull();
+    for (const who of ['The Hollow Pines Official', 'The Hollow Pines Lanterns']) expect(by(`Paper Lanterns - ${who}`, who), who).toBeNull();
     expect(by('DJ Pines - Paper Lanterns', 'somebody', 'DJ Pines Paper Lanterns')).toBeNull();
   });
   it('is somebody else’s only at a length that more than one source gives, or that the artist’s own upload has', async () => {
