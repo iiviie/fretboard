@@ -81,6 +81,38 @@ class Ear(unittest.TestCase):
         self.assertEqual(p.tolist(), [C] * 4 + [F] * 4 + [G] * 4)
         self.assertEqual(mend.keys_third(path, {**loud, F: (0.5, 20.0)}, 0, mend.SET).tolist(), path.tolist())
 
+    def test_a_third_in_doubt_is_the_one_heard_elsewhere_or_left_out(self):
+        # In C: an A major that is hardly told from A minor, beside an A minor that is plain.
+        path = np.array([C] * 4 + [9] * 4 + [D.MIN + 9] * 4 + [G] * 4)
+        E = np.full((16, 49), -9.0)
+        E[np.arange(16), path] = -0.1
+        E[4:8, D.MIN + 9] = -1.5
+        chroma = np.full((int(16 * BEAT * D.FPS) + 1, 12), 0.01)
+        chroma[:, [9, 4]] = 1.0
+        r = {'key': 0, 'S': np.eye(16), 'E': E, 'grid': np.arange(17) * BEAT, 'long': np.ones(16)}
+        p, bare = mend.doubtful({'chroma_h': chroma}, r, path, mend.SET)
+        self.assertEqual((p[4:8].tolist(), bare.any()), ([D.MIN + 9] * 4, False))
+        # With no plain one anywhere, its third isn't claimed.
+        alone = np.where(path == D.MIN + 9, C, path)
+        p, bare = mend.doubtful({'chroma_h': chroma}, r, alone, mend.SET)
+        self.assertEqual((p.tolist(), bare.nonzero()[0].tolist()), (alone.tolist(), [4, 5, 6, 7]))
+        # One whose third sounds is what it is, in the key or not.
+        chroma[:, 1] = 0.8
+        p, bare = mend.doubtful({'chroma_h': chroma}, r, path, mend.SET)
+        self.assertEqual((p.tolist(), bare.any()), (path.tolist(), False))
+
+    def test_a_count_nobody_beats_is_taken_slow_and_without_bars(self):
+        d = {**heard(ROUND * 6), 'there': {'drums': 0.0, 'guitar': 0.1}}
+        o = L.tell(d)
+        self.assertEqual((o['bpm'], o['bar'], o.get('bars'), o['noGuitar']), (60, None, None, True))
+        self.assertTrue(np.allclose(np.diff(o['beats']), 2 * BEAT))
+        o = L.tell({**d, 'there': {'drums': 0.6, 'guitar': 0.9}})
+        self.assertEqual((o['bpm'], o['bar']['beats'], 'noGuitar' in o), (120, 4, False))
+
+    def test_bars_of_many_lengths_are_no_bars(self):
+        self.assertTrue(L.counted(list(range(0, 80, 4)), np.arange(81.0)))
+        self.assertFalse(L.counted([0, 4, 7, 11, 16, 20, 23, 27, 32], np.arange(81.0)))
+
     def test_rounds_agree_unless_one_is_plainly_otherwise(self):
         path = np.array([C, C, G, G] * 3)
         path[6] = AM
@@ -101,6 +133,11 @@ class Ear(unittest.TestCase):
         self.assertEqual(mend.capo({(0, '', 0): 60.0, (7, '', 7): 60.0}, mend.SET)['capo'], 0)
         high = mend.capo({(1, '', 1): 60.0, (8, '', 8): 60.0, (10, 'm', 10): 60.0, (6, '', 6): 60.0}, mend.SET)
         self.assertEqual((high['capo'], high['shapes'][(1, '', 1)]), (6, 'G'))  # G, D, Em and C, all open; on 1 the F isn't
+        # G, B, C and Cm: on 3 a barre chord is still left for half as long as on none, so none.
+        creep = {(7, '', 7): 56.0, (11, '', 11): 52.0, (0, '', 0): 56.0, (0, 'm', 0): 49.0}
+        self.assertEqual(mend.capo(creep, mend.SET, 7)['capo'], 0)
+        # Spelt as in the key of the shapes.
+        self.assertEqual(mend.capo({(11, '', 11): 9.0, (4, '', 4): 90.0, (9, '', 9): 90.0, (8, '', 8): 9.0}, mend.SET, 4)['shapes'][(8, '', 8)], 'G#')
         # A chord of a second says nothing beside four minutes of others.
         self.assertEqual(mend.capo({(0, '', 0): 120.0, (7, '', 7): 120.0, (1, '', 1): 1.0, (8, '', 8): 1.0}, mend.SET)['capo'], 0)
 

@@ -7,7 +7,7 @@ PARTS_FOLDER holds the recording's separated parts, bass.*, guitar.*, piano.* an
 it the recording is heard alone. MODELS is where models.py put its files. The same file gives the same answer.
 --raw: as it was heard, without the tidy-up (mend.py). docs/song-pipeline.md, "Chords by ear", says what it is made of and how good it is.
 
-OUT: {version, seconds, key, keyAhead, centsOff, bpm, beats, bar, chords: [{t, end, chord, sure}], bars, sections, kinds, capo}; src/lib/ear.ts
+OUT: {version, seconds, key, keyAhead, centsOff, bpm, beats, bar, chords: [{t, end, chord, sure}], bars, sections, kinds, capo, noGuitar?}; src/lib/ear.ts
 (earFrom) reads it. Chords are as they sound, no capo taken off; "N" is no chord.
 """
 import argparse
@@ -29,6 +29,11 @@ from pulse import pulse
 PARTS = ('bass', 'guitar', 'piano', 'other', 'harmonic')
 NEAR = (-2, -1, 1, 2)
 LEAST = 10.0  # a shorter recording is no song, s
+ALL = (*PARTS[:4], 'vocals', 'drums')
+THERE = 0.01   # a part is heard where it has this share of everything's power
+NO_GUITAR, NO_DRUMS = 0.25, 0.05  # a part heard in less of the song than this is as good as not there
+FAST = 110     # without drums, a count faster than this is likely twice the song's own
+ODD = 0.1      # where more of the bars than this are longer or shorter than the others, the count isn't known
 
 
 def hear(audio, parts, ears):
@@ -61,6 +66,33 @@ def hear(audio, parts, ears):
     return {k: v.astype(np.float16) if isinstance(v, np.ndarray) and v.ndim == 2 else v for k, v in d.items()}
 
 
+def presence(parts):
+    """{part: the share of the song in which it is heard at all}, half a second at a time; None without the six parts. `parts`: {name: file}."""
+    if not all(parts.get(p) for p in ALL):
+        return None
+    loud = {}
+    for p in ALL:
+        y = H.load(parts[p])
+        n = len(y) // (H.SR // 2)
+        loud[p] = (y[:n * (H.SR // 2)].reshape(n, -1) ** 2).mean(1)
+    n = min(map(len, loud.values()))
+    total = sum(v[:n] for v in loud.values())
+    on = total > 0.01 * np.percentile(total, 90)
+    return {p: round(float((v[:n][on] > THERE * total[on]).mean()), 2) for p, v in loud.items()} if on.any() else None
+
+
+def half_time(p):
+    """The same pulse counted half as fast: every other beat, those that more bars begin on."""
+    odd = np.mean([i % 2 for i in p['first']]) > 0.5 if len(p['first']) else 0
+    return {**p, 'beats': p['beats'][int(odd)::2], 'bpm': p['bpm'] / 2}
+
+
+def counted(edge, grid):
+    """Whether the bars go on evenly: where many are of another length than the usual one, the count was lost."""
+    long = np.diff([grid[e] for e in edge])[1:-1]
+    return not len(long) or float((np.abs(long / np.median(long) - 1) > 0.15).mean()) <= ODD
+
+
 def tell(d, P=D.PARAMS, M=mend.SET):
     """The song as it is written down: one dict, ready for JSON. `M`: the rules of the tidy-up, or None for what was heard as it was heard."""
     if 'beat' in d:
@@ -71,12 +103,14 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         r['path'] = mend.agree(r['path'], r['E'], rounds, M)
         heard = mend.thirds(d, r['path'], r['grid'], M)
         bare = mend.bare_roots(heard, M) if 'chroma_h' in d else set()  # (a voice beside it would hide what the guitars leave out)
+        open_ = np.zeros(len(r['path']), bool)
         if not bare:
             r['path'] = mend.keys_third(r['path'], heard, r['key'], M)
+            r['path'], open_ = mend.doubtful(d, r, r['path'], M)
         r['edges'] = D.refine(r['joined'], r['grid'], r['path'], P['push'])
         w = mend.same_names(D.words(d, r, P), r['E'], rounds, M)
         for o in w:
-            if o['class'] < 24 and o['class'] % 12 in bare:
+            if o['class'] < 24 and (o['class'] % 12 in bare or open_[o['from']:o['to']].mean() > 0.5):
                 o['chord'] = (o['chord'][0], '5', o['chord'][0])
     else:
         r = D.listen(d, P)
@@ -86,6 +120,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
     said = np.sort(r['fit'])[::-1]
     p = d.get('pulse')
     beats = r['grid']
+    there = d.get('there') or {}
     chords = []
     for o in w:
         name = T.spell(o['chord'], names)
@@ -102,7 +137,14 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         'chords': chords,
     }
     whole = p and p['size'] and p['sure'] >= P['trust']
+    whole = whole and counted(D.bars_of(r['place']) or [], r['grid'])
+    if p and there.get('drums', 1) < NO_DRUMS and p['bpm'] > FAST:
+        # Nobody beats the time: what was counted is as likely the half beats, and then the bars are half bars. No bars, and the slower count.
+        slow, whole = half_time(p), False
+        out.update(bpm=round(slow['bpm'], 1), beats=[round(float(x), 3) for x in slow['beats']])
     out['bar'] = {'beats': p['size'], 'sure': p['sure']} if whole else None
+    if there.get('guitar', 1) < NO_GUITAR:
+        out['noGuitar'] = True
     # Bars, and the parts of the song that come back.
     edge = D.bars_of(r['place']) if whole else None
     if edge:
@@ -125,7 +167,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         if o['chord']:
             time_of[o['chord']] = time_of.get(o['chord'], 0) + o['end'] - o['t']
     time_of = {k: t for k, t in time_of.items() if t >= 0.02 * sum(time_of.values())}
-    c = mend.capo(time_of, M) if M else T.capo(list(time_of))
+    c = mend.capo(time_of, M, r['key']) if M else T.capo(list(time_of))
     if c:
         out['capo'] = {'fret': c['capo'], 'easy': c['easy'], 'shapes': {T.spell(k, names): v for k, v in c['shapes'].items()}}
     return out
@@ -140,9 +182,11 @@ def main():
     p.add_argument('--threads', type=int, default=2)
     p.add_argument('--raw', action='store_true')
     a = p.parse_args()
-    parts = {n: f for n in PARTS for f in sorted(glob.glob(f'{glob.escape(a.parts)}/{n}.*'))} if a.parts else {}
+    parts = {n: f for n in (*PARTS, *ALL[4:]) for f in sorted(glob.glob(f'{glob.escape(a.parts)}/{n}.*'))} if a.parts else {}
     t0 = time.time()
-    o = tell(hear(a.audio, parts, H.Ears(a.models, a.threads)), M=None if a.raw else mend.SET)
+    d = hear(a.audio, parts, H.Ears(a.models, a.threads))
+    d['there'] = presence(parts)
+    o = tell(d, M=None if a.raw else mend.SET)
     with open(a.out + '.part', 'w') as f:
         json.dump(o, f)
     os.replace(a.out + '.part', a.out)
