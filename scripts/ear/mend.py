@@ -123,9 +123,10 @@ def doubtful(d, r, path, P):
     Chord by chord, a third that goes against the key and was hardly heard: major and minor came out nearly alike there, and the third
     is soft (an amplifier's overtones and a string's own make a soft major third where nobody plays one; they make no minor one).
     Where the song has the same root with the key's third, plainly heard, it is that chord here too. Otherwise nobody can
-    tell, and it is a major chord that isn't claimed. → (path, beats whose chord is to be named without its third)
+    tell, and it is a major chord that isn't claimed. → (path, beats whose chord is to be named without its third, beats where
+    either third will do: how sure the chord is there is how sure its root is)
     """
-    p, bare = path.copy(), np.zeros(len(path), bool)
+    p, bare, either = path.copy(), np.zeros(len(path), bool), np.zeros(len(path), bool)
     of = in_key(r['key'])
     x = r['S'] @ D.per_beat(np.asarray(d['chroma_h' if 'chroma_h' in d else 'chroma_w'], float), r['grid'])
     parts = [(a, b, c % 12, c // 12 * 12, float((r['E'][a:b, c] - r['E'][a:b, c % 12 + D.MIN - c // 12 * 12]).mean())) for a, b, c in D.stretches(path) if c < 24]
@@ -139,9 +140,21 @@ def doubtful(d, r, path, P):
             continue
         if root in clear:
             p[a:b] = root + of[root]
+            either[a:b] = True
         elif kind == D.MAJ:
-            bare[a:b] = True
-    return p, bare
+            bare[a:b] = either[a:b] = True
+    return p, bare, either
+
+
+def by_root(w, E, either):
+    """How clearly the chords of these beats were heard, major and minor together. `w`: decide.words' stretches, changed in place."""
+    p = np.exp(E - E.max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    for o in w:
+        a, b, root = o['from'], o['to'], o['class'] % 12
+        if o['class'] < 24 and either[a:b].mean() > 0.5:
+            o['raw'] = float((p[a:b, root + D.MAJ] + p[a:b, root + D.MIN]).mean())
+    return w
 
 
 def capo(time_of, P, key=None):
