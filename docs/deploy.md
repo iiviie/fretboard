@@ -300,6 +300,11 @@ while it is off starts none for such a song. How the song is made, and how good 
 - **Most names alone will not be enough.** YouTube refuses servers, and SoundCloud seldom has the song as released
   ([song-pipeline.md](song-pipeline.md) has a count). The job then ends within a minute or two, costs under a cent, and asks for a link or a file;
   a file is the one thing that always works, so turn `ALLOW_UPLOADS` on with this.
+- **A tab that can't be read** leads to these chords as it does for any song: by an Ultimate Guitar address, which names its song, and by a Songsterr link
+  pasted into a search field (its own page knows only a number). A tab the visitor adds to such a song has the song's recording beside it.
+- **Walked whole on one machine** (2027-01-01: `wrangler dev` with the switch on, the real runner, five songs asked for on the pages): three from a file, two by their names alone,
+  3 to 6 minutes each on an M1 Pro. Two of them show what to expect: a rock song of power chords came out as full chords, some with the wrong third, and a piano
+  song's E over G# as C#m. With the switch off again they stay and play, and no new one is taken. The container has made none yet.
 - **On a machine of one's own**, for a local queue: `uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py .cache/ear-models`
   once, then the runner with `NEW_SONGS_BY_EAR=on`.
 
