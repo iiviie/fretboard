@@ -25,7 +25,7 @@ it('a song whose guitar can’t be listened to has its chords on every beat, and
 
 it('the rhythm is read on the bars the page draws', async () => {
   const { gridOf } = await import('./tab');
-  expect(gridOf(ear)).toMatchObject({ per: 4, bars: ear.bars, capo: 2, sections: [{ kind: 'A' }] });
+  expect(gridOf(ear)).toMatchObject({ per: 4, known: true, bars: ear.bars, capo: 2, sections: [{ kind: 'A' }] });
   // Where bars can't be told, no part of the song begins at one.
-  expect(gridOf({ ...ear, bar: null, bars: [] })).toMatchObject({ per: 4, sections: [] });
+  expect(gridOf({ ...ear, bar: null, bars: [] })).toMatchObject({ per: 4, known: false, sections: [] });
 });

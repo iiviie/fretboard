@@ -4,7 +4,8 @@ be written down as heard. Numbers only; src/lib/earScore.ts makes the tab of the
 
     python scripts/ear/tab.py OUT.json --song SONG.json --guitar guitar.flac [--band harmonic.flac] --models MODELS [--maps MAPS.npz --trust TRUST.json --from .9]
 
-SONG.json: {seconds, bpm, beats, per, bars, sections, capo}, times in seconds, `per` beats a bar (server/pipeline/tab.ts writes it). --band: everything but
+SONG.json: {seconds, bpm, beats, per, bars, known, sections, capo}, times in seconds, `per` beats a bar (server/pipeline/tab.ts writes it; where `known` is false nobody
+could tell where a bar begins, and the bars are only beats counted in fours). --band: everything but
 voice and drums, whose rhythm is taken where there is hardly a guitar.
 
 THE LISTENER IS IN ONE PLACE, hear(): basic-pitch (Apache-2.0), which hears notes but not strings. It is good enough for a rhythm and not for a tab:
@@ -104,7 +105,8 @@ def pattern(strikes, beats, first, per_bar, grids=(2, 4, 3)):
 def rhythms(notes, song, strings):
     """The rhythm of each kind of part, and of the song as a whole (kind None) for what is in none. `strings`: they were heard, so picking can be told from strumming."""
     groups, out = N.chords(notes), []
-    per, ends = song['per'], ends_of(song)
+    ends = ends_of(song)
+    per = song['per'] if song.get('known', True) else 1  # a place in a bar that may begin anywhere is no place: then one beat's rhythm, on every beat
     for kind in sorted({s['kind'] for s in song['sections']}) + [None]:
         best = None
         for a, b in [(s['t'], s['end']) for s in song['sections'] if s['kind'] == kind] if kind else [(song['bars'][0], ends[-1])]:
@@ -119,10 +121,12 @@ def rhythms(notes, song, strings):
         hits = [int(i) for i in np.flatnonzero(share >= OFTEN)]
         if grid == 4 and len(hits) / per * song['bpm'] / 60 > FAST:
             grid, hits = 2, sorted({h // 2 for h in hits if h % 2 == 0})
+        if per < song['per']:
+            hits = [b * grid + h for b in range(song['per']) for h in hits]
         if len(hits) < 2:
             continue
         r = dict(kind=kind, grid=grid, hits=hits, way='strum')
-        if strings and np.median([len(x) for x in g]) < 2.5:  # the string struck at each place, counted from the lowest one in use
+        if strings and per == song['per'] and np.median([len(x) for x in g]) < 2.5:  # the string struck at each place, counted from the lowest one in use
             k, _ = slots_of(np.array([x[0]['t'] for x in g]).clip(bt[0]), bt, grid)
             at = [[min(n['string'] for n in x) for s, x in zip(k, g) if s % (per * grid) == i] or [0] for i in hits]
             mid = [int(np.median(v)) for v in at]

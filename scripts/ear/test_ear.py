@@ -176,6 +176,12 @@ class Tab(unittest.TestCase):
         self.assertEqual({r['kind']: (r['grid'], r['hits'], r['way']) for r in o['rhythm'][:2]}, {'A': (2, [0, 3, 4, 7], 'strum'), 'B': (2, [0, 4], 'strum')})
         self.assertEqual((o['heard'], o['capo']), ([], 0))
 
+    def test_where_bars_cant_be_told_every_beat_is_struck_alike(self):
+        unknown = {**self.SONG, 'known': False, 'sections': []}
+        for places, hits in (((0, 2, 4, 6, 7), [0, 2, 4, 6]), (range(8), list(range(8)))):  # once in four beats is not every beat's
+            r = tab.tell(unknown, maps(self.strums(places), 16, False), 'guitar')['rhythm']
+            self.assertEqual([(x['kind'], x['grid'], x['hits'], x['way']) for x in r], [(None, 2, hits, 'strum')])
+
     def test_silence_has_no_rhythm(self):
         self.assertEqual(tab.tell(self.SONG, maps([], 16, False), 'guitar')['rhythm'], [])
 
