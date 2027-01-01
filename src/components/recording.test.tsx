@@ -66,3 +66,17 @@ it('follows by the times that came with the chords on the page, at once', async 
   await page.show(<Page ear={{ play: play('second'), again }} />);
   expect(now.sync?.v).toBe('second');
 });
+
+it('has the visitor’s own sheet of a song made by ear alone beside the song’s recording', async () => {
+  jobs = [];
+  const asked: string[] = [];
+  const answer = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (/\/play\?/.test(url) ? (asked.push(url), /view=ear/.test(url) ? Response.json(play('ear')) : Response.json({ error: 'no' }, { status: 404 })) : answer(url, init)));
+  await loadCatalog(true);
+  let own!: ReturnType<typeof useSongSync<{ v: string }>>;
+  const Mine = () => ((own = useSongSync<{ v: string }>({ kind: 'own', song: id }, 'chords', entry.artist, entry.title)), null);
+  await page.show(<Mine />);
+  await page.wait(0);
+  expect(asked).toHaveLength(1);
+  expect(own.track?.id).toBe(id);
+});
