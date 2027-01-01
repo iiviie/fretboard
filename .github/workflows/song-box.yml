@@ -68,11 +68,12 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Every tool runs with no network at all
         run: |
+          # (PyAV isn't in the image on purpose: scripts/words_hear.py puts an empty module in its place, and so does this.)
           docker run --rm --network none --entrypoint /bin/sh fretboard-songs -ec '
             id; node --version; yt-dlp --version; ffmpeg -version | head -1; htdemucs-rs --help >/dev/null 2>&1 || htdemucs-rs 2>&1 | head -3
             echo "{\"kind\":\"versions\"}" | $FRETBOARD_PYTHON scripts/probe.py
             $FRETBOARD_PYTHON scripts/ear/listen.py --help >/dev/null; ls scripts/ear/licences
-            $FRETBOARD_WORDS_PYTHON -c "import os; from faster_whisper import WhisperModel; WhisperModel(os.environ[\"FRETBOARD_WORDS_MODEL\"], device=\"cpu\", compute_type=\"int8\")"'
+            $FRETBOARD_WORDS_PYTHON -c "import os, sys, types; sys.modules[\"av\"] = types.ModuleType(\"av\"); from faster_whisper import WhisperModel; WhisperModel(os.environ[\"FRETBOARD_WORDS_MODEL\"], device=\"cpu\", compute_type=\"int8\")"'
       - name: Every kind of file an upload may be
         timeout-minutes: 5
         run: |
