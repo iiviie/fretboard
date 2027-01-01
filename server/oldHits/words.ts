@@ -3,7 +3,7 @@
  * a version counts when it is as long as the recording the chords were written down from, and its lines come where the annotators marked a voice. Only
  * numbers leave here: the version's id, how many lines it has, when the first one comes (src/lib/ear.ts, EarWords).
  *
- * The times are never moved. Tried on good words put 2 to 6 s off, the marks (one a line of bars) found the way back no oftener than they led astray, so words
+ * The times are never moved. Tried on good words put 2 to 6 s off, the marks (one a line of bars) found the way back hardly oftener than they led astray, so words
  * that don't agree as they are get no place at all.
  */
 import type { EarWords } from '../../src/lib/ear';
