@@ -114,7 +114,7 @@ function SearchHere({ q }: { q: string }) {
     const list = withOwn(songs ?? [], all, refused);
     return filterSongs([...ownRows(all, list), ...list], q);
   }, [songs, all, refused, q]);
-  const hits = useHits(q, songs);
+  const hits = useHits(q, songs, 40);
   const shown = [...found, ...(hits ?? [])];
   const named = splitQuery(q);
   const known = { ...(named.artist ? { artist: named.artist } : {}), title: named.title };

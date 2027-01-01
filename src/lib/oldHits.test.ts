@@ -24,6 +24,10 @@ describe('looking for an old hit', () => {
     expect(first('comme together beatles')).toBe('the-beatles-come-together');
     expect(first('simon garfunkle mrs robinson')).toBe('simon-garfunkel-mrs-robinson');
   });
+  it('finds two words typed as one', () => {
+    expect(first('wake me up before you gogo wham')).toBe('wham-wake-me-up-before-you-go-go');
+    expect(first('honeyhoney')).toBe('abba-honey-honey');
+  });
   it('finds nothing for what isn’t there, nor for a letter', () => {
     for (const q of ['oasis wonderwall', 'zeher', 'hotel xylophone', 'a', '']) expect(searchHits(rows, q), q).toEqual([]);
   });
