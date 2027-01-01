@@ -118,6 +118,9 @@ Most recent songs were typed with their artist. By the title alone, rightly spel
 its public scores that it puts out for programs (`flat.io/sitemaps/scores.xml`, 616,794 of them), and at most 8 scores a song were asked about and 4 read, so a tab may have been missed. "About the whole song" is 0.7 to 1.4 of its length,
 with notes in half of the bars; nobody has compared those tabs with the records.
 
+**Twelve were then fetched for real**, of all four kinds, Zeher among them (the artist's own upload, 187 s, as released): all twelve came at the first try and were as long as said, ten from YouTube, which
+refused none of them that evening from this connection, and two from SoundCloud. One is another recording than the famous one: Группа крови, from an earlier album, 0.41 semitone off.
+
 ## Why the others have none
 
 | What is missing | Songs | Why |
