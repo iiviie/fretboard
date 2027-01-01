@@ -252,7 +252,10 @@ A song asked for by its names alone has no sheet and no tab to line up (docs/dep
 length the song's sources agree on (two of them at least, or its official upload), or at the length of an upload of the artist's own that the search found, also where that one can't be fetched; never at another edit's, and never when no
 length is known. The artist's own may have any of its known lengths. Nobody's is taken whose title says it is another take (an early version, a demo), nor somebody else's that names a DJ or comes from an account of remixes or covers
 (Tum Hi Ho by its names alone got a DJ's remix, as long as one of two releases, before these last two rules). A cover of the very same length, by a name that hides it, would
-pass. Without a recording the job ends, and says in a line why and what to add. A visitor's own link or file is used as asked.
+pass. Without a recording the job ends, and says in a line why and what to add.
+
+**A visitor's own link or file** becomes the song's page for everybody, so it has to look like the song too (`notAsGiven`): its name may not say that it is a cover, a live take, a remix and the like, unless that is what was asked for, and its length has to be
+within 8% of one the song is known at, where any is known. That is all that is checked. Another song of about the same length under this song's name isn't noticed.
 
 **How likely the search finds one: not very.** Of 20 well-known songs asked for by name on 2027-01-01, from a home connection, 9 got a recording, all from SoundCloud: two from the artist, three from a label, four from
 somebody else. One of the nine was an early version of the song, which the rule on titles now refuses, so **8 of 20**. YouTube lists them all and refused every download it was asked for, which is its right; nothing here goes round that.
@@ -277,7 +280,16 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 
 - the rounds of a part have the same chord in the same place, unless one is plainly heard otherwise; and the same name for it ("F#" and "F#7" are one of the two);
 - where most of the song's chords, on three roots or more, have hardly a third in them, they are power chords; a single third that is hardly heard is the key's;
-- the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one.
+- **a third in doubt**, chord by chord: where a chord goes against the key, was heard hardly better than the other one on its root, and has a soft third, it is the one the song has on that root elsewhere, if that one is plain;
+  otherwise the third is left out ("G5"). An amplifier's overtones, and a string's own, make a soft major third where nobody plays one;
+- the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one and at most half of the barre chords are left (power chords are as easy on any fret);
+- **no bars** where hardly anything drums and the count is over 110 (it is as likely the half beats: the slower count is given), or where over a tenth of the bars are of another length. The chords then stand over the words, without beat dots;
+- where a guitar is heard in less than a quarter of the song, the page says that there is almost none.
+
+The parts of a song ("part 1") aren't named on these pages: on two of five songs looked at closely the same part had two names, or two parts one.
+
+**Not sure enough, no page.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does: a song it is less than 0.75 sure of, on average, is refused with a line that says so. Of the 268 songs and takes
+with known chords below, 52 are; they have 27% of their time in chords that would sound wrong, and the other 216 have 14%. All the records heard so far are above it, so it has yet to refuse one.
 
 Tried and left out, since they changed nothing or did harm: taking away chords of one beat, moving every change onto the beat, bar lines that are harder to move. (Changes are on beats already, and no chord is under 0.8 of one.)
 

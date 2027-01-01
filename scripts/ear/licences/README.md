@@ -10,3 +10,7 @@ notices beside this file go with it wherever it goes (they are in the image: con
 
 Left out on purpose: the chord recogniser of ISMIR 2019 (music-x-lab), which the lab listened with too. Its code is MIT,
 but nothing says under what terms its weights may be used.
+
+Also left out: PyAV, which faster-whisper names to open sound files. Its ready-made package holds x264 and x265, under the GPL, and nothing here opens a file
+with it: scripts/words_hear.py puts an empty module in its place, and the image installs scripts/requirements-ear.txt as it stands, without it.
+(`uv` on a Mac of one's own fetches it all the same, as faster-whisper asks; that copy goes nowhere.)
