@@ -190,6 +190,10 @@ class Tab(unittest.TestCase):
         r = tab.rhythms([dict(t=i / 16, off=i / 16 + .05, midi=60, conf=.9, string=3, fret=5) for i in range(256)], quick, False)
         self.assertEqual((r[0]['grid'], r[0]['hits']), (2, list(range(8))))
 
+    def test_a_piano_s_sixteenths_are_no_strum(self):
+        r = tab.tell(self.SONG, maps([(i / 8, i / 8 + .1, s, f) for i in range(128) for s, f in self.SHAPE], 16, False), 'band')['rhythm']
+        self.assertEqual({(x['grid'], len(x['hits'])) for x in r}, {(2, 8)})
+
     def test_picking_is_told_only_by_a_listener_that_hears_strings(self):
         picked = [(2 * i + p / 4, 2 * i + p / 4 + .2, *self.SHAPE[k]) for i in range(8) for p, k in enumerate((0, 1, 2, 3, 2, 1, 2, 3))]
         r = tab.tell(self.SONG, maps(picked, 16), 'guitar')['rhythm'][0]

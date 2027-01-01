@@ -28,6 +28,7 @@ NAME = 'scripts-ear-tab 1'
 OFTEN, PLAIN = .5, 1.0  # a place is struck that is struck in half the bars; less than a strike a bar is no rhythm
 PICKED = 5              # places of a bar, at least, for a chord to be picked string by string
 FAST = 7.5              # strikes a second nobody keeps up through a song
+DENSE = 2.5             # strikes a beat, in sixteenths: more is picking or keys, and no strum (none of 12 guitarists' takes has over 2.25)
 QUIET = -20.0           # dB under the band: what is left in the guitar's part is no guitar
 WINDOW, SHORTEST, BEHIND = 4.0, 2, .03
 
@@ -119,7 +120,7 @@ def rhythms(notes, song, strings):
             continue
         (grid, share, _), g, bt = best
         hits = [int(i) for i in np.flatnonzero(share >= OFTEN)]
-        if grid == 4 and len(hits) / per * song['bpm'] / 60 > FAST:
+        if grid == 4 and (len(hits) / per > DENSE or len(hits) / per * song['bpm'] / 60 > FAST):
             grid, hits = 2, sorted({h // 2 for h in hits if h % 2 == 0})
         if per < song['per']:
             hits = [b * grid + h for b in range(song['per']) for h in hits]
