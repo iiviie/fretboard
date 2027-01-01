@@ -236,10 +236,13 @@ describe('a new request with an upload', () => {
     const { audioFile } = await import('../audio');
     const { candidateDir } = await import('../pipeline/recording');
     const [token, target] = ['d'.repeat(64), 'made-up-runner-test'];
-    const here = [join(UPLOADS, `${token}.wav`), join(UPLOADS, `${token}.json`), audioFile(target).file, join(candidateDir(target), 'requester-0.m4a')];
+    const { CACHE } = await import('../audio');
+    const scratch = join(CACHE, 'scratch', `${target}-0123456789ab`);
+    const here = [join(scratch, 'x.m4a'), join(UPLOADS, `${token}.wav`), join(UPLOADS, `${token}.json`), audioFile(target).file, join(candidateDir(target), 'requester-0.m4a')];
     for (const ear of [false, true]) {
       mkdirSync(candidateDir(target), { recursive: true });
       mkdirSync(UPLOADS, { recursive: true });
+      mkdirSync(scratch, { recursive: true });
       for (const f of here) writeFileSync(f, '{}');
       P.localJobs().write(local({ state: 'failed', error: 'no', endedAt: 5 }));
       const { client } = fakeClient();

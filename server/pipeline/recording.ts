@@ -34,10 +34,13 @@ const SAYS = 0.6;
  * for. The artist's own account has all their songs, so being theirs doesn't make it this one. A title in another
  * script can't be compared: it passes on the song's main length only.
  */
-export function anotherSong(h: Pick<RankedHit, 'title'>, match: { primary?: boolean } | null, title: string): string | null {
+export function anotherSong(h: Pick<RankedHit, 'title'> & { uploader?: string; provenance?: RankedHit['provenance'] }, match: { primary?: boolean } | null, title: string): string | null {
   const [there, asked] = [folded(h.title), folded(title)];
   const cover = COVER_ABROAD.find((w) => there.includes(w) && !asked.includes(w));
   if (cover) return 'its title says that somebody else plays or sings it';
+  // "The song (Somebody)", put up by Somebody: theirs, as a DJ's is.
+  const by = folded(h.uploader ?? '').replaceAll(' ', '');
+  if (h.provenance !== 'artist' && by.length > 2 && (h.title.match(/[([][^)\]]*[)\]]/g) ?? []).some((b) => folded(b).replaceAll(' ', '').includes(by))) return 'its title names who put it up beside the song';
   const plain = title.replace(/[([][^)\]]*[)\]]/g, ' ');
   const words = wordsOf(wordsOf(plain).length ? plain : title);
   const said = wordsOf(h.title);

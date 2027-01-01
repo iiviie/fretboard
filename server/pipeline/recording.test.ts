@@ -420,6 +420,12 @@ describe('a song no sheet vouches for', () => {
     expect(says('Made Up Song 커버', true)).toMatch(/somebody else/);
     expect(says('Made Up Song 弾いてみた', true)).toMatch(/somebody else/);
   });
+  it('takes none that names who put it up beside the song, unless that is the artist', () => {
+    const by = (uploader: string, provenance: 'artist' | 'third-party') => anotherSong({ title: `${A} - ${T} (${uploader})`, uploader, provenance } as never, { primary: true }, T);
+    expect(by('SlapDash', 'third-party')).toMatch(/who put it up/);
+    expect(by(A, 'artist')).toBeNull();
+    expect(anotherSong({ title: `${T} (Official Audio)`, uploader: 'SlapDash', provenance: 'third-party' } as never, { primary: true }, T)).toBeNull();
+  });
   it('has the lengths LRCLIB’s versions agree on, which alone vouch from three on', () => {
     const r = (duration: number, albumName = 'An Album', artistName = A, trackName = T) => ({ artistName, trackName, albumName, duration });
     const src = (rows: unknown[]) => [{ source: 'lrclib' as const, what: '', durationSec: null, ...lrclibReference(rows as never, A, T) }];

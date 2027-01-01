@@ -1039,6 +1039,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   );
   const phoneFacts = [
     earFact,
+    roomFact,
+    whoseFact,
     !looking && phoneStatus,
     // (On its side the line is folded away too: the player says it.)
     compact !== 'side' && synthNote,
