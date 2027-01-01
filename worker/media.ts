@@ -20,7 +20,7 @@ const DAY = 24 * 3600_000;
 export async function audioRoute(env: Env, rest: string): Promise<Response> {
   const [id, stem, more] = rest.split('/');
   if (!isTrackId(id ?? '') || more !== undefined || (stem !== undefined && stem !== 'multi')) return error(404, 'Unknown track');
-  const t = await env.DB.prepare('SELECT audio_key, multi_key FROM tracks WHERE id = ?').bind(id).first<{ audio_key: string; multi_key: string | null }>();
+  const t = await env.DB.prepare(`SELECT audio_key, multi_key FROM tracks WHERE id = ? AND json_type(info, '$.notKept') IS NULL`).bind(id).first<{ audio_key: string; multi_key: string | null }>();
   const key = t && (stem === 'multi' ? t.multi_key : t.audio_key);
   if (!key) return error(404, stem === 'multi' ? 'the stems aren’t split yet' : 'Unknown track');
   return new Response(null, { status: 302, headers: { Location: mediaUrl(env, key), 'Cache-Control': 'no-store' } });
@@ -47,7 +47,7 @@ async function status(env: Env, id: string) {
   ]);
   const t = track.results[0] as { info: string; multi_key: string | null } | undefined;
   const multi = t?.multi_key ?? null;
-  return { track: t ?? null, status: stemStatusOf(multi, (job.results[0] as { state: JobRow['state']; view: string }) ?? null, multi ? mediaUrl(env, multi) : null) };
+  return { track: t ?? null, kept: !t || !(JSON.parse(t.info) as { notKept?: unknown }).notKept, status: stemStatusOf(multi, (job.results[0] as { state: JobRow['state']; view: string }) ?? null, multi ? mediaUrl(env, multi) : null) };
 }
 
 /** GET /api/stems/:track */
@@ -55,7 +55,7 @@ export async function stemsGet(env: Env, id: string): Promise<Response> {
   if (!isTrackId(id)) return error(400, 'Bad track');
   const s = await status(env, id);
   if (!s.track) return error(404, 'Unknown track');
-  return json(s.status);
+  return json(s.kept ? s.status : { ...s.status, never: true });
 }
 
 /** POST /api/stems/:track: queues a split (once; one that failed is queued again, SPLIT_FAILURES times a day). */
@@ -63,6 +63,7 @@ export async function stemsPost(env: Env, id: string, sid: string | null, uid: s
   if (!isTrackId(id)) return error(400, 'Bad track');
   const s = await status(env, id);
   if (!s.track) return error(404, 'Unknown track');
+  if (!s.kept) return error(409, 'this recording isn’t kept here, so it can’t be split');
   if (s.status.state === 'ready' || s.status.state === 'running') return json(s.status);
   const active = (await env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE}`).all<JobRow>()).results;
   if (waiting(active.map(queueJob)) >= QUEUE_CAP) return error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);

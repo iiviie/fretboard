@@ -984,8 +984,24 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       </span>
     </Hint>
   );
+  const roomFact = ear?.heard?.take && (
+    <Hint key="room" text="A visitor played the song to a microphone, and the chords were heard in that. Echo and noise make more of them wrong than a file would." side="bottom">
+      <span className="by-ear" tabIndex={0}>
+        heard in a room
+      </span>
+    </Hint>
+  );
+  const whoseFact = ear?.heard?.unproved && (
+    <Hint key="whose" text="It was made from a recording a visitor gave, and the song’s words weren’t found in it. So it is called what they called it." side="bottom">
+      <span className="by-ear" tabIndex={0}>
+        nobody checked that it is this song
+      </span>
+    </Hint>
+  );
   const facts = [
     earFact,
+    roomFact,
+    whoseFact,
     tuneFact,
     bareFact,
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,

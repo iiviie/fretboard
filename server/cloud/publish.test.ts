@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Recipe } from '../pipeline/recipe';
 import type { RunnerClient } from './client';
-import { mediaKey, playKeys, publish, stripLocalPaths, viewOf } from './publish';
+import { mediaKey, playKeys, publish, soundOf, stripLocalPaths, viewOf } from './publish';
+import { A_FILE, IN_A_ROOM } from '../songs/common';
 import { newJob } from '../songs/jobs';
 
 const recipe = (over: Partial<Recipe>): Recipe => ({ canonical: { id: 'a-b', artist: 'A', title: 'B' }, chords: null, tab: null, ...over }) as unknown as Recipe;
@@ -36,6 +37,18 @@ describe('mediaKey', () => {
   });
   it('refuses anything that isn’t a hash', () => {
     expect(() => mediaKey('audio', 'x', 'nope')).toThrow();
+  });
+});
+
+describe('soundOf', () => {
+  const sha256 = '0123456789abcdef'.repeat(4);
+  const song = (title: string, requesterFile?: object) => ({ recipe: recipe({ recording: { title, ...(requesterFile ? { requesterFile } : {}) } as unknown as Recipe['recording'] }) });
+  const ear = {} as never;
+  it('a visitor’s own sound stays off the site when the song is by ear alone, and only then', () => {
+    expect(soundOf(song(A_FILE, { name: A_FILE, sha256 }), ear)).toEqual({ of: sha256 });
+    expect(soundOf(song(IN_A_ROOM, { name: IN_A_ROOM, sha256 }), ear)).toEqual({ of: sha256, take: true });
+    expect(soundOf(song('A - B'), ear)).toBeNull();
+    expect(soundOf(song(A_FILE, { name: A_FILE, sha256 }), null)).toBeNull();
   });
 });
 

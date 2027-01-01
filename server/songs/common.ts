@@ -5,6 +5,10 @@ import { CACHE } from '../audio';
 
 export const UPLOADS = join(CACHE, 'uploads');
 
+/** What a visitor's sound is called, where it isn't kept: played to the page's microphone, or a file. */
+export const IN_A_ROOM = 'played in a room';
+export const A_FILE = 'a visitor’s file';
+
 /** A display name for an uploaded file: only ever shown and stored as text, never used as a path. */
 export function displayName(raw: string | undefined | null): string {
   const s = (raw ?? '')

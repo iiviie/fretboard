@@ -13,7 +13,7 @@ import { rebuildSong, SONGS, writeSong } from '../pipeline/song';
 import { promoteLocked } from './promote';
 import type { RefreshPart } from '../pipeline/resolve';
 import { detailOf, keepsOld, readSong, stageLines, verdictsOf, worseVerdicts } from './catalog';
-import { plainError, uploadFile } from './common';
+import { A_FILE, IN_A_ROOM, plainError, uploadFile } from './common';
 import { earLines } from '../pipeline/ear';
 import { activate, EAR_STAGES, failJob, finish, jobsDir, JobStore, progressText, STAGES, type Job, type StageName } from './jobs';
 
@@ -130,7 +130,8 @@ async function main(jobId: string) {
         chords: r.chordsUrl,
         tab: r.tabUrl,
         audio: upload?.file ?? r.audioUrl,
-        audioName: upload?.name,
+        // (Of a song made by ear alone the sound isn't kept online, nor what the visitor called the file: server/cloud/publish.ts.)
+        audioName: upload && r.ear ? (r.take ? IN_A_ROOM : A_FILE) : upload?.name,
         refresh: r.refresh as RefreshPart[],
         ...(r.ear ? { ear: true } : {}),
       },

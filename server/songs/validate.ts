@@ -24,6 +24,8 @@ export interface SongRequest {
   /** An upload token (POST /api/songs/uploads): the sha256 of the stored file. */
   audioUpload?: string;
   refresh: Refreshable[];
+  /** The file (`audioUpload`) is the song as it was played in a room, taken with the page's microphone. */
+  take?: true;
   /**
    * Chords by ear are wanted, with no sheet and no tab (so no link to one either). Never the visitor's to say:
    * the Worker sets it, where such songs are made (worker/songs.ts).
@@ -122,7 +124,7 @@ export function validateRequest(body: unknown): Validated {
   const add = (x: Invalid) => errors.push({ field: x.field, error: x.error });
   if (!body || typeof body !== 'object' || Array.isArray(body)) return add(bad('body', 'expected a JSON object')), fail();
   const b = body as Record<string, unknown>;
-  const known = ['artist', 'title', 'chordsUrl', 'tabUrl', 'audioUrl', 'audioUpload', 'refresh'];
+  const known = ['artist', 'title', 'chordsUrl', 'tabUrl', 'audioUrl', 'audioUpload', 'take', 'refresh'];
   for (const k of Object.keys(b)) if (!known.includes(k)) add(bad(k.slice(0, 40), `unknown field "${k.slice(0, 40)}"`));
   const artist = cleanName(b.artist, 'artist');
   if (!artist.ok) add(artist);
@@ -164,6 +166,11 @@ export function validateRequest(body: unknown): Validated {
     if (typeof b.audioUpload !== 'string' || !/^[0-9a-f]{64}$/.test(b.audioUpload)) add(bad('audioUpload', 'that upload is not one this server made'));
     else if (out.audioUrl) add(bad('audioUpload', 'give either a recording link or a file, not both'));
     else out.audioUpload = b.audioUpload;
+  }
+
+  if (b.take !== undefined) {
+    if (b.take !== true || !out.audioUpload) add(bad('take', 'take goes with a file'));
+    else out.take = true;
   }
 
   if (b.refresh !== undefined) {

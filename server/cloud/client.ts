@@ -83,7 +83,7 @@ export interface ClaimedJob {
   artist: string;
   title: string;
   /** A request's links (audioUpload: the upload's token). */
-  request: { chordsUrl?: string; tabUrl?: string; audioUrl?: string; audioUpload?: string; refresh?: string[]; /** No sheet and no tab: chords by ear. */ ear?: true } | null;
+  request: { chordsUrl?: string; tabUrl?: string; audioUrl?: string; audioUpload?: string; /** …which is the song as played in a room. */ take?: true; refresh?: string[]; /** No sheet and no tab: chords by ear. */ ear?: true } | null;
   view: Record<string, unknown> | null;
   attempts: number;
 }

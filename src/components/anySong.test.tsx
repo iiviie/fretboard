@@ -175,6 +175,12 @@ describe('its page', () => {
     expect(page.text()).toContain('couldn’t be finished · no recording of it was found');
     expect(await page.click('try again')).toBe('#/request?job=0123456789abcdef&focus=audio');
   });
+  it('is known here still when the browser was closed since', async () => {
+    (await import('../lib/songs')).rememberJob(job());
+    site.job = job({ state: 'failed', error: 'no recording of it was found' });
+    await open('song');
+    expect(page.text()).toContain('couldn’t be finished · no recording of it was found');
+  });
   it('becomes the song’s chords when they are made', async () => {
     site.jobs = [job()];
     site.job = job({ state: 'done', song: ID });
@@ -218,5 +224,104 @@ describe('its page', () => {
     site.songs = [song()];
     await page.click('try again');
     expect(page.text()).toContain('the chords of Paper Lanterns');
+  });
+});
+
+describe('giving the song yourself', () => {
+  const failed = () => job({ state: 'failed', error: 'no recording that is surely this song was found · add a link to one or an audio file', request: { refresh: [] } });
+  const mic = vi.hoisted(() => ({ secs: 90, loud: 0.3, no: false, cancelled: 0 }));
+  vi.mock('../lib/audio', () => ({ audio: () => ({}) }));
+  vi.mock('../lib/retuneRecorder', () => ({
+    micProblem: () => 'the microphone isn’t allowed here',
+    record: async () => {
+      if (mic.no) throw new Error('no');
+      return { sampleRate: 8000, frames: 8000, takePeak: () => ({ peak: mic.loud, full: false }), cancel: () => void mic.cancelled++, stop: async () => Float32Array.from({ length: mic.secs * 8000 }, (_, i) => mic.loud * Math.sin(i * 0.3)) };
+    },
+  }));
+  let up: { name: string; file: File }[];
+  beforeEach(() => {
+    Object.assign(mic, { secs: 90, loud: 0.3, no: false, cancelled: 0 });
+    up = [];
+    site.me = { ...on, uploads: true };
+    vi.stubGlobal('XMLHttpRequest', class {
+      upload = {};
+      status = 200;
+      responseText = JSON.stringify({ upload: 'c'.repeat(64), name: 'x', durationSec: 90 });
+      url = '';
+      onload = () => {};
+      open(_: string, url: string) { this.url = url; }
+      setRequestHeader() {}
+      send(file: File) { up.push({ name: new URL(this.url, 'https://x').searchParams.get('name')!, file }); setTimeout(() => this.onload()); }
+    });
+  });
+
+  it('is offered where a recording is what it lacks: what is played to the microphone is sent, and the song made from it', async () => {
+    site.jobs = [failed()];
+    site.job = failed();
+    await open('song');
+    expect(page.text()).toContain('play it to the microphone choose a file');
+    expect(page.text()).toContain('The sound is deleted once its chords are made');
+    await page.click('play it to the microphone');
+    expect(page.text()).toContain('the song is over 0:00 cancel');
+    site.post = () => [202, { job: job({ id: 'fedcba9876543210', request: { refresh: [], audioUpload: true } }) }];
+    site.job = job({ id: 'fedcba9876543210', request: { refresh: [], audioUpload: true } });
+    await page.click('the song is over');
+    await page.settle(50);
+    expect(up.map((u) => u.name)).toEqual(['played in a room.wav']);
+    expect(sent).toEqual([{ artist: 'The Hollow Pines', title: 'Paper Lanterns', audioUpload: 'c'.repeat(64), take: true }]);
+    await page.settle(50);
+    expect(page.text()).toContain('it has your recording · ');
+    expect(page.text()).not.toContain('play it to the microphone');
+    // This browser has it still, and knows it for the one the song is heard in.
+    const { soundGiven, gaveSound, soundHere } = await import('../lib/ownSound');
+    expect(await soundGiven(ID)).toMatchObject({ take: true });
+    expect([gaveSound(ID), gaveSound('another')]).toEqual([true, false]);
+    expect(await soundHere(ID, '0'.repeat(64))).toBeNull();
+  });
+  it('sends nothing that is of no use, and says why; nor when it is called off', async () => {
+    site.jobs = [failed()];
+    site.job = failed();
+    await open('song');
+    mic.secs = 20;
+    await page.click('play it to the microphone');
+    await page.click('the song is over');
+    expect(page.text()).toContain('that was under a minute');
+    await page.click('play it to the microphone');
+    await page.click('cancel');
+    expect(mic.cancelled).toBe(1);
+    mic.no = true;
+    await page.click('play it to the microphone');
+    expect(page.text()).toContain('the microphone isn’t allowed here');
+    expect([up, sent]).toEqual([[], []]);
+  });
+  it('can be done while it waits, by who asked for it', async () => {
+    site.jobs = [job()];
+    site.job = job({ request: { refresh: [] } });
+    await open('song');
+    expect(page.text()).not.toContain('microphone');
+    await page.close();
+    page = await drawnRoot();
+    site.job = job({ yours: true, request: { refresh: [] } });
+    await open('song');
+    expect(page.text()).toContain('Then it needn’t be looked for.');
+    // Begun meanwhile: what they played is kept, and said to be.
+    await page.click('play it to the microphone');
+    site.post = () => [409, { error: 'a request for this song is already running · try again when it ends' }];
+    await page.click('the song is over');
+    await page.settle(50);
+    expect(page.text()).toContain('yours is kept here, to send if nothing is found');
+  });
+  it('isn’t offered where it is of no help, or no file is taken', async () => {
+    for (const [me, j] of [
+      [{ ...on, uploads: false }, failed()],
+      [{ ...on, uploads: true }, job({ state: 'failed', error: 'it was stopped', request: { refresh: [] } })],
+      [{ ...on, uploads: true }, job({ state: 'running', request: { refresh: [] } })],
+    ] as const) {
+      [site.me, site.jobs, site.job] = [me, [j], j];
+      await open('song');
+      expect(page.text()).not.toContain('microphone');
+      await page.close();
+      page = await drawnRoot();
+    }
   });
 });

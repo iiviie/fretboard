@@ -25,6 +25,8 @@ export interface Track {
   audioSrc?: string | null;
   /** The mixer's multichannel stems file on the CDN, once split. */
   multiSrc?: string | null;
+  /** The recording was a visitor's own and isn't online: `of` is the sha256 of the file they sent (src/lib/ownSound.ts has theirs), `take` that it was played to a microphone. */
+  notKept?: { of: string; take?: true };
 }
 
 /** What a page of chords follows the recording by. */

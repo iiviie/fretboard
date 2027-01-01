@@ -9,6 +9,7 @@ import { trackIdFor } from '../audio';
 import { buildSong, type BuildOptions } from './build';
 import { PIPELINE, validateRecipe, type Recipe } from './recipe';
 import { hearSong, noRecordingWords } from './ear';
+import { takenAsGiven } from './recording';
 import { repairSong } from './repair';
 import type { Report } from './report';
 import { resolveSong, type RefreshPart, type ResolveOptions } from './resolve';
@@ -117,6 +118,7 @@ export async function requestSong(artist: string, title: string, opts: RequestOp
   if (!v.ok) throw new Error(`resolve made an invalid recipe:\n  ${v.errors.join('\n  ')}`);
   const report = await buildSong(recipe, log, { onStage, ...(opts.ear ? { only: ['reference', 'recording', 'stems'] } : {}) });
   if (opts.ear) {
+    if (recipe.recording?.requesterFile) takenAsGiven(report);
     if (report.overall.recording === 'fail') throw new Error('the recording found doesn’t pass for this song · add a link to one or an audio file');
     await hearSong({ id, artist, title }, log, onStage);
   }

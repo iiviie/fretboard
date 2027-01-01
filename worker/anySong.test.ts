@@ -233,3 +233,66 @@ describe('which song is meant', () => {
     expect((await call(site, 'GET', '/api/guess?q=x')).status).toBe(401);
   });
 });
+
+describe('a visitor’s own sound', () => {
+  const [FILE, TAKE] = ['a'.repeat(64), 'b'.repeat(64)];
+  const files = (over: Partial<Env> = {}) => {
+    on({ ALLOW_UPLOADS: 'on', ...over });
+    for (const t of [FILE, TAKE]) site.DB.raw.prepare('INSERT INTO uploads (token, sid, name, bytes, created_at) VALUES (?, ?, ?, ?, ?)').run(t, 's', 'my song.mp3', 9, Date.now());
+  };
+  const notKept = { of: FILE };
+  const put = (more: object = {}, info: object = {}) => runner('PUT', `songs/${id}`, songOf(ONE, { track: { info: { id, duration: 30, notKept, ...info }, audioKey: ONE, multiKey: null }, ...more }));
+
+  it('is given to a song that still waits, which keeps its place in the line', async () => {
+    files();
+    const first = (await ask()).body.job.id;
+    await ask({ artist, title: 'Another' }, 'other');
+    expect(await ask({ artist, title, audioUpload: TAKE, take: true })).toMatchObject({ status: 202, body: { joined: true, job: { id: first, position: 0, request: { audioUpload: true } } } });
+    expect(jobs().map((j) => JSON.parse(j.request))).toEqual([{ audioUpload: TAKE, take: true, refresh: [], ear: true }, { refresh: [], ear: true }]);
+    expect((await get(`/api/songs/jobs/${first}`)).body.yours).toBe(true);
+    expect((await get(`/api/songs/jobs/${first}`, 'other')).body).not.toHaveProperty('yours');
+    // Somebody else's song isn't theirs to change, nor one that is being made.
+    expect((await ask({ artist, title: 'Another', audioUpload: FILE })).status).toBe(409);
+    await claim();
+    expect((await ask({ artist, title, audioUpload: FILE })).status).toBe(409);
+    expect(jobs()).toHaveLength(2);
+  });
+  it('is a take only as a file, and goes nowhere while the switch or the uploads are off', async () => {
+    files();
+    for (const body of [{ take: true }, { take: true, audioUrl: SOUND }, { take: 'yes', audioUpload: FILE }]) expect(await ask({ artist, title, ...body })).toMatchObject({ status: 400, body: { field: 'take' } });
+    for (const over of [{ ANY_SONG: 'off' }, { ALLOW_UPLOADS: 'off' }]) {
+      files(over);
+      expect((await ask({ artist, title, audioUpload: FILE, take: true })).status).toBe(400);
+      expect(jobs()).toEqual([]);
+    }
+  });
+  it('isn’t online: the song plays without it, and can’t be split', async () => {
+    files();
+    expect((await put()).status).toBe(200);
+    expect((await get(`/api/songs/${id}/play?view=ear`)).body).toMatchObject({ track: { id, notKept, audioSrc: null, multiSrc: null, stemsReady: false }, ear: earOf() });
+    expect((await get(`/api/audio/${id}`)).status).toBe(404);
+    expect((await get(`/api/stems/${id}`)).body).toMatchObject({ never: true });
+    expect((await call(site, 'POST', `/api/stems/${id}`, { sid: 's' })).status).toBe(409);
+    expect((await put({ track: { info: { id, notKept }, audioKey: ONE, multiKey: `multi/${id}.0123456789abcdef.webm` } })).status).toBe(400);
+    // Nothing can be lined up with a sound that is gone: a tab comes with a recording.
+    expect(await ask({ artist, title, tabUrl: FLAT }, 'other')).toMatchObject({ status: 400, body: { field: 'audioUrl' } });
+    expect((await ask({ artist, title, tabUrl: FLAT, audioUrl: SOUND }, 'other')).status).toBe(202);
+  });
+  it('that nothing tells to be the song keeps nobody else from having it made', async () => {
+    files();
+    await ask({ artist, title, audioUpload: FILE });
+    const job = (await claim()).body.job;
+    await put({ entry: { ...entry, unproved: true } });
+    await runner('POST', `jobs/${job.id}/finish`, { attempts: job.attempts, state: 'done', view: { stages: job.view.stages, text: 'done' } });
+    expect((await get('/api/songs')).body.songs).toMatchObject([{ id, unproved: true }]);
+    expect((await ask()).body).toEqual({ song: id, existing: true });
+    expect((await ask(undefined, 'other')).body.job).toMatchObject({ songId: id, ear: true });
+    expect((await claim()).body.job.request).toEqual({ refresh: ['reference', 'recording'], ear: true });
+  });
+  it('is no reason to make a proved one again', async () => {
+    files();
+    await put();
+    expect((await ask(undefined, 'other')).body).toEqual({ song: id, existing: true });
+    expect((await ask({ artist, title, audioUpload: FILE }, 'other')).status).toBe(400);
+  });
+});

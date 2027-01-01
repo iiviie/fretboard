@@ -66,7 +66,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (p === '/api/songs/uploads' && m === 'POST') return uploadRoute(req, env, who, u);
   const jm = /^\/api\/songs\/jobs\/([^/]+)$/.exec(p);
   if (jm) {
-    if (m === 'GET') return jobRoute(env, jm[1]);
+    if (m === 'GET') return jobRoute(env, jm[1], who.sid);
     if (m === 'DELETE') return dismissRoute(env, who, jm[1]);
   }
   const sm = /^\/api\/songs\/([^/]+)(\/play)?$/.exec(p);

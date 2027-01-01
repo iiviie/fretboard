@@ -20,7 +20,9 @@ import { audioFile, CACHE, fileSha256, startStems, stemStatus, trackInfo, type T
 import { tabKey } from '../pipeline/recipe';
 import { SONGS } from '../pipeline/song';
 import { detailOf, entryOf, readSong, usable, type Song } from '../songs/catalog';
-import { LOCAL_ROOTS } from '../songs/common';
+import { IN_A_ROOM, LOCAL_ROOTS } from '../songs/common';
+import type { Ear } from '../../src/lib/ear';
+import type { Track } from '../../src/lib/track';
 import { jobsDir, JobStore, pump, spawnWorker, type Job } from '../songs/jobs';
 import { pinnedTrackReady, gatedChords, gatedTab, partOnGrid } from '../songs/pinned';
 import { promoting } from '../songs/promote';
@@ -183,6 +185,16 @@ export async function mediaOf(track: string): Promise<{ audio: Media | null; mul
 
 /* ---------------- what a song is online ---------------- */
 
+/**
+ * A song made by ear from a visitor's own file, or from what they played to the page's microphone: its sound doesn't go
+ * online, only what was heard in it. The track says so, and which file it was, so that the visitor's browser
+ * knows its own copy. Null for any other song: its recording is online beside it.
+ */
+export function soundOf(song: Pick<Song, 'recipe'>, ear: Ear | null): NonNullable<Track['notKept']> | null {
+  const r = song.recipe.recording;
+  return ear && r?.requesterFile ? { of: r.requesterFile.sha256, ...(r.title === IN_A_ROOM ? { take: true as const } : {}) } : null;
+}
+
 export interface Computed {
   song: Omit<SongPut, 'track'>;
   track: TrackPut | null;
@@ -227,8 +239,9 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
   // (A song that has a sheet or a tab gets its chords by ear by a command of their own: ./ear.ts.)
   const ear = Object.keys(plays).length || !(await pinnedTrackReady(song.recipe)) ? null : earHere(song.recipe);
   if (!Object.keys(plays).length && !ear) throw new Error('there is nothing of this song to show: no sheet, no tab, and no chords heard in its recording');
+  const notKept = soundOf(song, ear);
   const trackId = ear ? id : (Object.values(plays).find((p) => p.track)?.track?.id ?? null);
-  if (trackId) {
+  if (trackId && !notKept) {
     if (stemStatus(trackId).state !== 'ready') {
       log(`  ${id}: splitting the recording for the mixer (Demucs, a minute or a few)`);
       let shown = -1;
@@ -241,7 +254,7 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
       // The plays carry the track's stemsReady: computed again now that it may have changed.
       ({ song, plays } = await computePlays(id, log, deps));
     }
-  } else if (song.recipe.recording) {
+  } else if (song.recipe.recording && !notKept) {
     notes.push('its recording isn’t the one the recipe pins (nothing follows); published without audio');
   }
   // A view the report says follows, but whose play here doesn't: worth saying (an unsynced verdict is the report's own).
@@ -252,14 +265,18 @@ export async function computeSong(id: string, log: Log, deps: PlayDeps = playDep
   const media: Media[] = [];
   if (trackId) {
     const info: TrackInfo | null = trackInfo(trackId);
-    const m = await mediaOf(trackId);
+    const m = notKept ? { audio: null, multi: null } : await mediaOf(trackId);
     const multi = m.multi && uploadable(m.multi) ? m.multi : null;
     if (m.multi && !multi) notes.push(`the mixer’s split is ${Math.round(m.multi.bytes / 1024 / 1024)} MB, more than the cloud takes; published without it`);
     if (m.audio) media.push(m.audio);
     if (multi) media.push(multi);
-    track = { info, audioKey: m.audio?.key ?? null, multiKey: multi?.key ?? null };
+    // (The key names what was heard; nothing is there.)
+    track = notKept ? { info: { ...info, notKept }, audioKey: ear!.audio, multiKey: null } : { info, audioKey: m.audio?.key ?? null, multiKey: multi?.key ?? null };
+    if (notKept) notes.push('its sound is the visitor’s own: not put online');
   }
-  const out: Computed['song'] = { entry: entryOf(song.recipe, song.report), detail: detailOf(song.recipe, song.report), trackId, plays, ...(ear ? { ear } : {}), recipe: song.report ? song.recipe : null, report: song.report };
+  // Nothing tells that it is the song when none of its words were found in it: then it isn't shown in the lists (src/components/useSongs.ts).
+  const unproved = notKept && !ear!.words ? { unproved: true } : {};
+  const out: Computed['song'] = { entry: { ...entryOf(song.recipe, song.report), ...unproved }, detail: detailOf(song.recipe, song.report), trackId, plays, ...(ear ? { ear } : {}), recipe: song.report ? song.recipe : null, report: song.report };
   const s = stripLocalPaths(out);
   const t = stripLocalPaths(track);
   if (s.stripped + t.stripped) notes.push(`${s.stripped + t.stripped} local path(s) taken out`);

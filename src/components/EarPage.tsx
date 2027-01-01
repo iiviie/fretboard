@@ -13,6 +13,7 @@ import { Backoff, pause } from '../lib/poll';
 import { hrefFor, parseRoute, samePage, siteOf } from '../lib/routes';
 import { playFor, type CatalogEntry, type Play } from '../lib/songs';
 import type { Track } from '../lib/track';
+import { soundHere } from '../lib/ownSound';
 import { songWords } from '../lib/words';
 import Missing, { refusal } from './Missing';
 import { ScoreView } from './ScorePage';
@@ -42,6 +43,15 @@ function chordsIn(play: Play): Got | null {
   }
 }
 
+/** A recording that isn't kept online plays from the visitor's own copy, where this is the browser that gave it; else the page plays the chords itself. */
+async function withSound(got: Got): Promise<Got> {
+  const { track, play } = got;
+  if (!track.notKept) return got;
+  const audioSrc = await soundHere(track.id, track.notKept.of).catch(() => null);
+  return { ...got, play: { ...play, track: audioSrc ? { ...track, audioSrc } : null } };
+}
+const NOT_KEPT = 'its recording isn’t kept · the guitar here plays it';
+
 /** A tab that turns out to hold nothing: the song's chords, in this page's place. */
 function ToChords({ id }: { id: string }) {
   useEffect(() => location.replace(hrefFor.ear(id)), [id]);
@@ -69,7 +79,8 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
       setAsking(true);
       for (let tries = 0; !over(); tries++) {
         try {
-          const now = chordsIn(await playFor(id, view, undefined, ctl.signal));
+          const found = chordsIn(await playFor(id, view, undefined, ctl.signal));
+          const now = found && (await withSound(found));
           if (over()) return;
           setAsking(false);
           setError(null);
@@ -119,9 +130,9 @@ export default function EarPage({ entry, href, tab = false, instead }: { entry: 
   const given = useMemo(() => {
     if (!got || !made) return null;
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
-    const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
-    return { song: id, play, again, heard: got.ear };
-  }, [got, made, score, id, again]);
+    const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, unchecked: false, preparing: undefined, displayTranspose: 0 };
+    return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved } };
+  }, [got, made, score, id, again, entry.unproved]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;
     return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab.from) };

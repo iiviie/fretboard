@@ -117,7 +117,10 @@ async function trackIn(env: Env, id: string, v: unknown): Promise<TrackIn> {
   if (multiKey !== null && (typeof multiKey !== 'string' || !multiKey.startsWith('multi/') || !MEDIA_KEY.test(multiKey) || keyTrack(multiKey) !== id))
     throw new ApiError(400, 'multiKey must be multi/<this track>.<sha256-16>.webm or null');
   const info = storedJson(b.info, 'info');
-  const [a, mu] = await Promise.all([env.MEDIA.head(audioKey), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
+  // A visitor's own sound isn't kept (server/cloud/publish.ts soundOf): its key only names what was heard.
+  const notKept = !!(JSON.parse(info) as { notKept?: unknown } | null)?.notKept;
+  if (notKept && multiKey !== null) throw new ApiError(400, 'a recording that isn’t kept has no parts');
+  const [a, mu] = await Promise.all([notKept ? true : env.MEDIA.head(audioKey), multiKey ? env.MEDIA.head(multiKey) : Promise.resolve(true)]);
   if (!a || !mu) throw new ApiError(409, 'upload the media first (PUT /api/runner/media/<key>)');
   return { id, info, audioKey, multiKey };
 }

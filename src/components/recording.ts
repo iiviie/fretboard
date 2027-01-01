@@ -73,7 +73,12 @@ export type SyncStatus = 'finding' | 'syncing' | 'ready' | 'none';
 export interface EarView {
   play: Play;
   /** What is known of the recording besides (src/lib/ear.ts): how far it is from normal tuning, and that it has no guitar. */
-  heard?: Pick<Ear, 'cents' | 'noGuitar'>;
+  heard?: Pick<Ear, 'cents' | 'noGuitar'> & {
+    /** It was played to a microphone in a room. */
+    take?: boolean;
+    /** Nothing tells that it is the song it is called. */
+    unproved?: boolean;
+  };
   again: () => void;
 }
 
@@ -266,6 +271,8 @@ export interface Stems {
   known: boolean;
   progress: number;
   error: string | null;
+  /** The recording isn't kept online, so there is nothing to split. */
+  never: boolean;
   split: () => void;
   active: boolean;
   /** Split, but the parts can't be changed here: this browser can't play the file, or it couldn't be loaded. */
@@ -299,6 +306,7 @@ interface Status {
   error: string | null;
   /** The server has said (or the track lookup told us) what state the split is in. */
   known: boolean;
+  never?: boolean;
 }
 const initialStatus = (id: string | null): Status => {
   const ready = !!id && !!stemsKnownReady.get(id);
@@ -322,9 +330,9 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
   mixRef.current = mix;
 
   const apply = useCallback(
-    (st: { state: StemState; progress: number; error?: string }) => {
+    (st: { state: StemState; progress: number; error?: string; never?: true }) => {
       if (st.state === 'ready') stemsKnownReady.set(trackId!, true);
-      setStatus({ id: trackId, state: st.state, progress: st.progress, error: st.error ?? null, known: true });
+      setStatus({ id: trackId, state: st.state, progress: st.progress, error: st.error ?? null, known: true, never: !!st.never });
     },
     [trackId],
   );
@@ -394,6 +402,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
       known: status.known,
       progress: status.progress,
       error: status.error,
+      never: !!status.never,
       split,
       stems: STEMS,
       mix,
@@ -409,7 +418,7 @@ export function useStems(trackId: string | null, live?: { current: ((g: Levels) 
       // A silent mix has no file.
       saveMix: ready && trackId && !M.isSilent(mix) ? () => saveMixAs(trackId, M.gains(mix)) : null,
     }),
-    [status.state, status.known, status.progress, status.error, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
+    [status.state, status.known, status.progress, status.error, status.never, split, mix, toggle, setLevel, preview, solo, preset, ready, trackId],
   );
 }
 

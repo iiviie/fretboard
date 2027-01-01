@@ -35,6 +35,8 @@ export interface CatalogEntry {
   ear?: boolean;
   /** …and a tab made from them (src/lib/earScore.ts), at an address of its own. */
   earTab?: boolean;
+  /** Made from a visitor's own recording, and nothing tells that it is this song: in nobody's list but theirs. */
+  unproved?: boolean;
   verdicts: Verdicts;
   note: string | null;
   /** When it was added (ISO). */
@@ -88,6 +90,8 @@ export interface JobView {
   stages: Record<(typeof STAGES)[number], Stage> & { words?: Stage };
   /** The song is made by ear: chords worked out from its recording, a tab made from those, nobody's sheet or tab. */
   ear?: true;
+  /** Asked for from here (of a song by ear): its recording can still be given while it waits. */
+  yours?: true;
   text: string;
   position: number;
   verdicts?: Verdicts;
@@ -212,6 +216,8 @@ export interface RequestBody {
   tabUrl?: string;
   audioUrl?: string;
   audioUpload?: string;
+  /** The file was played to the page's microphone. */
+  take?: true;
   refresh?: string[];
 }
 export const requestSong = (b: RequestBody) =>
@@ -465,15 +471,15 @@ export function requestHref(o: { artist: string; title: string; chordsUrl?: stri
 /* ---------------- jobs this browser started (re-attach after a reload) ---------------- */
 
 const KEY = 'fretboard.jobs';
-export function rememberJob(j: { id: string; artist: string; title: string }) {
+export function rememberJob(j: { id: string; artist: string; title: string; songId?: string }) {
   try {
     const all = recentJobs().filter((x) => x.id !== j.id);
-    localStorage.setItem(KEY, JSON.stringify([{ id: j.id, artist: j.artist, title: j.title, at: Date.now() }, ...all].slice(0, 12)));
+    localStorage.setItem(KEY, JSON.stringify([{ id: j.id, artist: j.artist, title: j.title, songId: j.songId, at: Date.now() }, ...all].slice(0, 12)));
   } catch {
     /* storage off */
   }
 }
-export function recentJobs(): { id: string; artist: string; title: string; at: number }[] {
+export function recentJobs(): { id: string; artist: string; title: string; songId?: string; at: number }[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '[]');
     return Array.isArray(v) ? v.filter((x) => x && typeof x.id === 'string' && /^[0-9a-f]{16}$/.test(x.id)) : [];

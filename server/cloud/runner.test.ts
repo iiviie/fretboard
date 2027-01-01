@@ -2,7 +2,7 @@
  * What the runner does with a claimed request given the local job (decide), and the restart cases
  * end to end against a fake runner API and a temporary local job store.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -230,6 +230,22 @@ describe('a new request with an upload', () => {
     expect(calls.find((c) => c.fn === 'deleteUpload')?.args[0]).toBe('e'.repeat(64));
     // No local job was made for it.
     expect(P.localJobs().read('feedfacefeedface')).toBeNull();
+  });
+  it('of a song by ear alone: no sound of it stays on this machine, whatever became of the song', async () => {
+    const { UPLOADS } = await import('../songs/common');
+    const { audioFile } = await import('../audio');
+    const { candidateDir } = await import('../pipeline/recording');
+    const [token, target] = ['d'.repeat(64), 'made-up-runner-test'];
+    const here = [join(UPLOADS, `${token}.wav`), join(UPLOADS, `${token}.json`), audioFile(target).file, join(candidateDir(target), 'requester-0.m4a')];
+    for (const ear of [false, true]) {
+      mkdirSync(candidateDir(target), { recursive: true });
+      mkdirSync(UPLOADS, { recursive: true });
+      for (const f of here) writeFileSync(f, '{}');
+      P.localJobs().write(local({ state: 'failed', error: 'no', endedAt: 5 }));
+      const { client } = fakeClient();
+      await R.processJob(client, claimed({ target, request: { refresh: [], audioUpload: token, ...(ear ? { ear: true as const } : {}) } }), quiet);
+      expect(here.map((f) => existsSync(f))).toEqual(here.map(() => !ear));
+    }
   });
 });
 

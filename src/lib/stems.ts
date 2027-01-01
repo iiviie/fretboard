@@ -27,6 +27,8 @@ export interface StemStatus {
   progress: number;
   stems: Stem[];
   error?: string;
+  /** It can't be split: the recording isn't kept there. */
+  never?: true;
 }
 
 /** Highest gain the mix API accepts. No boost: unity is the original, and nothing can clip. */

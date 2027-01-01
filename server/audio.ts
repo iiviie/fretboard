@@ -510,6 +510,13 @@ function hashFile(path: string): Promise<string> {
  * one it replaces: the 4- and 6-stem splits, rendered mixes and aligner results (their cache keys
  * name the track's file, not its contents). The same file again changes nothing.
  */
+/** Deletes a track's sound from this machine: the recording, its parts and its mixes. What was heard in it stays. */
+export function forgetSound(id: string): void {
+  if (!isTrackId(id)) throw new AudioError(400, 'Bad track');
+  for (const d of [...STEM_FOLDERS.map((f) => join(CACHE, 'stems', f, id)), join(MIXES, id)]) rmSync(d, { recursive: true, force: true });
+  for (const f of [`${id}.m4a`, `${id}.json`]) rmSync(join(AUDIO, f), { force: true });
+}
+
 export async function installTrack(id: string, file: string, meta: { duration: number | null; artist?: string; title?: string; source: { title: string; uploader: string; url: string } }): Promise<TrackInfo> {
   const dest = join(AUDIO, `${id}.m4a`);
   const same = existsSync(dest) && (await fileSha256(dest)) === (await fileSha256(file));

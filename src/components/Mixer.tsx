@@ -31,6 +31,8 @@ export const MIX_KEYS = ' 1–5 switch vocals, drums, bass, guitar, other; 0 pla
  */
 export function Mixer({ stems, waiting = false }: { stems: Stems; waiting?: boolean }) {
   if (!stems.known) return <MixPending />;
+  // A recording that isn't kept online can't be split there.
+  if (stems.never) return null;
   if (stems.state !== 'ready') return <SplitRow stems={stems} />;
   if (stems.failed && !waiting) return <FailedRow stems={stems} />;
   const name = stems.mixName;

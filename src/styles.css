@@ -3864,6 +3864,22 @@ button.step-val {
   color: var(--text);
 }
 
+/* On the page of a song that lacks a recording: the visitor gives it (components/GiveSound.tsx). */
+.give-sound {
+  margin-top: 1.25rem;
+  max-width: 34rem;
+}
+.give-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  margin: 0.35rem 0;
+}
+.give-clock {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The form: a name on the left, a bare underline to write on. */
 .req-form {
   margin-top: 28px;

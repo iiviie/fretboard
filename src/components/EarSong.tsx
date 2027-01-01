@@ -3,12 +3,14 @@
  * made, how far that is; if they couldn't be, why and what to do; then its chords page (EarPage).
  */
 import { useEffect, useState } from 'react';
-import { useRefused } from '../lib/session';
+import { useMe, useRefused } from '../lib/session';
 import { hrefFor, samePage } from '../lib/routes';
-import { earPage, lastCatalog, loadCatalog, type JobView } from '../lib/songs';
+import { earPage, lastCatalog, recentJobs, loadCatalog, type JobView } from '../lib/songs';
 import { setTitle } from '../lib/title';
 import EarPage from './EarPage';
+import GiveSound from './GiveSound';
 import { JobStages, useJob, waitLine } from './JobStages';
+import { fieldOfError } from './RequestPage';
 import { ScreenSkeleton } from './SongPage';
 
 export default function EarSong({ id, tab = false }: { id: string; tab?: boolean }) {
@@ -20,7 +22,8 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
   const entry = cat?.songs.find((s) => s.id === id) ?? null;
   const found = cat?.jobs.find((j) => j.songId === id)?.id ?? null;
   // Followed to its end, also when it fails for somebody else, and the list says nothing of it any more.
-  const [jobId, setJobId] = useState(found);
+  // (The server lists one that failed only until the browser is closed: this one still knows what it asked for.)
+  const [jobId, setJobId] = useState(() => found ?? recentJobs().find((j) => j.songId === id)?.id ?? null);
   useEffect(() => void (found && setJobId(found)), [found]);
   const { job, error } = useJob(entry ? null : jobId);
   const done = job?.state === 'done';
@@ -44,14 +47,22 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
 
   if (elsewhere) return <ScreenSkeleton chordRail={!tab} />;
   if (entry && page) return <EarPage key={id} entry={entry} href={page} tab={tab} instead={() => <NotHere id={id} />} />;
-  if (job && !done) return <Making job={job} />;
+  if (job && !done) return <Making key={job.songId} job={job} asked={(j) => (setJobId(j.id), setAgain((n) => n + 1))} />;
   if (asked === 'no answer') return <NotHere id={id} retry={() => (setAsked('not yet'), setAgain((n) => n + 1))} />;
   if (asked === 'yes' && !entry && (!jobId || error || done)) return <NotHere id={id} />;
   return <ScreenSkeleton chordRail={!tab} />;
 }
 
-function Making({ job }: { job: JobView }) {
+function Making({ job, asked }: { job: JobView; asked: (j: JobView) => void }) {
   const failed = job.state === 'failed';
+  const { uploads } = useMe();
+  /** The job that was just given a recording: it says so itself when it is asked about next. */
+  const [gaveTo, setGaveTo] = useState<string | null>(null);
+  const given = !!job.request?.audioUpload || gaveTo === job.id;
+  /** They are playing it, or it is on its way: nothing that becomes of the song meanwhile takes that from them. */
+  const [busy, setBusy] = useState(false);
+  // Where a recording is what it lacks; or, asked for from here, while it still waits and has none.
+  const give = !uploads ? false : failed ? given || fieldOfError(job.error) === 'audioUrl' : job.state === 'queued' && !given && !job.request?.audioUrl && !!job.yours;
   useEffect(() => setTitle(job.title, job.artist, 'chords'), [job.title, job.artist]);
   return (
     <div className="page request making">
@@ -61,11 +72,12 @@ function Making({ job }: { job: JobView }) {
           <span className="row-title">{job.title}</span> <span className="row-sub">{job.artist}</span>
         </p>
         <JobStages job={job} />
-        <p className="req-end">{failed ? <span className="req-bad">couldn’t be finished · {job.error}</span> : waitLine(job)}</p>
+        <p className="req-end">{failed ? <span className="req-bad">couldn’t be finished · {job.error}</span> : `${given && job.state === 'queued' ? 'it has your recording · ' : ''}${waitLine(job)}`}</p>
+        {(give || (busy && uploads)) && <GiveSound job={job} able={give} busy={setBusy} asked={(j) => (setGaveTo(j.id), asked(j))} />}
         {failed && (
           <p className="req-note">
-            <a className="link accent" href={hrefFor.request({ job: job.id, focus: 'audio' })}>
-              try again, or give a recording of it
+            <a className={give ? 'link' : 'link accent'} href={hrefFor.request({ job: job.id, focus: 'audio' })}>
+              {give ? 'try its names again, or give a link' : 'try again, or give a recording of it'}
             </a>
           </p>
         )}

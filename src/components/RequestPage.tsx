@@ -17,6 +17,7 @@ import { useWait } from './SongState';
 import { useSongs } from './useSongs';
 import { outside, useOwn } from '../lib/ownTabs';
 import { useMe, useRefused } from '../lib/session';
+import { gaveSound, keepSound } from '../lib/ownSound';
 import { refusedWords } from '../lib/sites';
 import { siteOf } from '../lib/routes';
 import { onTouch } from '../lib/touch';
@@ -89,6 +90,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
   const setProblem = (p: { field?: string; error: string } | null) => setProblems(p ? [p] : []);
   const problem = problems.find((p) => !p.field) ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
+  const given = useRef<File | null>(null);
   // The server may have file uploads switched off: then only links are offered.
   const { uploads, anySong } = useMe();
   // A field for a site that doesn't let itself be read could only be refused; and with nowhere to look for
@@ -127,6 +129,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
 
   /* ---------- an audio file dropped anywhere on the page ---------- */
   const take = useCallback((file: File) => {
+    given.current = file;
     setUpload({ name: file.name, progress: 0 });
     setValues((v) => ({ ...v, audioUrl: '' }));
     uploadAudio(file, (p) => setUpload((u) => (u ? { ...u, progress: p } : u))).then(
@@ -190,10 +193,13 @@ export default function RequestPage({ params }: { params: Record<string, string>
         return all.length ? { refresh: all } : {};
       })(),
     };
+    const sound = upload?.token ? given.current : null;
     requestSong(body)
       .then(async (r) => {
         if (r.job) {
           rememberJob(r.job);
+          // (Made by ear, its sound isn't kept online: the page plays this browser's copy.)
+          if (r.job.ear && sound) await keepSound(r.job.songId, sound, sound.name, false);
           location.hash = jobHref(r.job);
         } else if (r.song) {
           const c = await loadCatalog(true);
@@ -222,7 +228,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
   useEffect(() => {
     if (job) return setKnown(null);
     const t = setTimeout(() => {
-      loadCatalog().then((c) => setKnown(c.songs.find((s) => loose(s.artist) === loose(values.artist) && loose(s.title) === loose(values.title)) ?? null), () => {});
+      loadCatalog().then((c) => setKnown(c.songs.find((s) => (!s.unproved || gaveSound(s.id)) && loose(s.artist) === loose(values.artist) && loose(s.title) === loose(values.title)) ?? null), () => {});
     }, 250);
     return () => clearTimeout(t);
   }, [values.artist, values.title, job]);
@@ -257,7 +263,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
         <button type="button" className="text-btn req-choose" onClick={(e) => (e.preventDefault(), fileInput.current?.click())}>
           choose a file
         </button>
-        <span className="by-key">, or drop one here</span> · 20 s – 20 min, up to 60 MB
+        <span className="by-key">, or drop one here</span> · 20 s – 20 min, up to 60 MB{byEar && ' · deleted once its chords are made'}
       </span>
     ) : null;
     const err = problems.find((p) => p.field === f || (isAudio && p.field === 'audioUpload'))?.error ?? (isAudio && upload?.error ? upload.error : null) ?? jobErr;

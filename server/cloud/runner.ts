@@ -14,7 +14,8 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { run, stemStatus, trackInfo } from '../audio';
+import { forgetSound, run, stemStatus, trackInfo } from '../audio';
+import { candidateDir } from '../pipeline/recording';
 import { SONGS } from '../pipeline/song';
 import { readSong } from '../songs/catalog';
 import { displayName, plainError, UPLOADS, uploadFile } from '../songs/common';
@@ -149,6 +150,7 @@ export function localJobFor(job: ClaimedJob, now = Date.now()): Job {
     ...(r.tabUrl ? { tabUrl: r.tabUrl } : {}),
     ...(r.audioUrl ? { audioUrl: r.audioUrl } : {}),
     ...(r.audioUpload ? { audioUpload: r.audioUpload } : {}),
+    ...(r.take ? { take: true as const } : {}),
     ...(r.ear ? { ear: true as const } : {}),
     refresh: (r.refresh ?? []) as NonNullable<Job['request']>['refresh'],
   };
@@ -341,6 +343,13 @@ export async function processJob(client: RunnerClient, job: ClaimedJob, log: Log
       () => log(`  cloud upload removed`),
       (e) => log(`  cloud upload not removed: ${e instanceof Error ? e.message : String(e)}`),
     );
+  // Of a song made by ear from it nothing keeps a visitor's sound (publish.ts soundOf): this machine neither.
+  const up = token && job.request?.ear && (end === 'done' || end === 'failed') ? uploadFile(token) : null;
+  if (up) {
+    for (const f of [up.file, join(UPLOADS, `${token}.json`), candidateDir(job.target)]) rmSync(f, { recursive: true, force: true });
+    forgetSound(job.target);
+    log('  its sound deleted here');
+  }
   return end;
 }
 
