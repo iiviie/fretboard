@@ -1,6 +1,7 @@
 /** Where a song's chords by ear stand, and how the page is told apart from any other. The song is made up. */
 import { describe, expect, it } from 'vitest';
 import { hrefFor } from './routes';
+import { outside, type Own } from './ownTabs';
 import { songViews, insteadOf } from './songViews';
 import { earPage, matchPage, rowNote, type CatalogEntry } from './songs';
 import { pulseInBars } from './track';
@@ -50,5 +51,23 @@ describe('pulseInBars', () => {
   });
   it('before the first bar, counts back from it', () => {
     expect([0, 0.5, 1].map((t) => pulseInBars(beats, [1, 3], 4, t).beat)).toEqual([2, 3, 0]);
+  });
+});
+
+describe('a tab that can’t be read, of a song whose chords can', () => {
+  const OFF = ['ug', 'songsterr'] as const;
+  const there = 'https://www.songsterr.com/a/wsa/song-tab-s1t0';
+  const mine = { id: 'a000000000000001', title: 'x', artist: 'y', song: entry.id, view: 'tab', kind: 'text', name: '', addedAt: 1 } as Own;
+  it('leads to the site that has it', () => {
+    expect(outside([], entry, tab, OFF)).toBe(there);
+    const set = songViews({ title: entry.title, entry, ug: [], songsterr: null, outside: (h) => outside([], entry, h, OFF), current: { href: chords, label: 'chords' } });
+    expect(set.main.map((v) => [v.label, v.href, v.out])).toEqual([['chords', chords, undefined], ['full tab', tab, there]]);
+  });
+  it('but opens here where it can be read, or the visitor’s own stands, or there are no chords to read instead', () => {
+    expect(outside([], entry, chords, OFF)).toBeNull();
+    expect(outside([], entry, tab, ['ug'])).toBeNull();
+    expect(outside([mine], entry, tab, OFF)).toBeNull();
+    expect(outside(null, entry, tab, OFF)).toBeNull();
+    expect(outside([], { ...entry, ear: undefined }, tab, OFF)).toBeNull();
   });
 });

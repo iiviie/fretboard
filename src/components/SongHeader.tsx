@@ -4,6 +4,21 @@ import { setTitle } from '../lib/title';
 import { Chevron, Hint } from './Controls';
 import { railKeys, useCompact } from './layout';
 
+/** A way to a view: its page here, or (`out`) the site that has it and doesn't let it be read here. */
+export function ViewA({ href, out, on, className, children }: { href: string; out?: string | null; on?: boolean; className?: string; children: React.ReactNode }) {
+  if (out)
+    return (
+      <a href={out} target="_blank" rel="noreferrer" className={className}>
+        {children}&nbsp;↗
+      </a>
+    );
+  return (
+    <a href={href} className={on ? 'on' : className} aria-current={on ? 'page' : undefined}>
+      {children}
+    </a>
+  );
+}
+
 /**
  * A song's views as plain words, the one on screen lit: chords · tab · full tab, then a quiet
  * "more ⌄" (the version picker's select and chevron) listing bass, ukulele and other
@@ -16,9 +31,9 @@ export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { vi
     <>
       {views.main.map((v) => (
         <Hint key={`${v.label}|${v.href}`} text={v.hint} side={side}>
-          <a href={v.href} className={v.href === current ? 'on' : undefined} aria-current={v.href === current ? 'page' : undefined}>
+          <ViewA href={v.href} out={v.out} on={v.href === current}>
             {v.label}
-          </a>
+          </ViewA>
         </Hint>
       ))}
       {views.more.length > 0 && (
@@ -28,13 +43,18 @@ export function ViewLinks({ views, current, side = 'bottom', minimum = 2 }: { vi
             <span className="more-word" aria-hidden="true">
               more
             </span>
-            <select className="select" value="" onChange={(e) => e.target.value && (location.hash = e.target.value.replace(/^#/, ''))} aria-label="More views">
+            <select className="select" value="" onChange={(e) => {
+                const v = views.more.find((x) => x.href === e.target.value);
+                if (v?.out) open(v.out, '_blank', 'noopener');
+                else if (v) location.hash = v.href.replace(/^#/, '');
+              }} aria-label="More views">
               <option value="" disabled hidden>
                 more
               </option>
               {views.more.map((v) => (
                 <option key={v.href} value={v.href}>
                   {v.menu ?? v.label}
+                  {v.out && ' ↗'}
                 </option>
               ))}
             </select>

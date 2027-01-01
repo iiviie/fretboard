@@ -5,7 +5,7 @@ import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
 import { catalogPoll, poll } from '../lib/poll';
 import { nameOf, openedIds, ownRows, recentSongs, withOwn } from '../lib/recent';
-import { useOwn } from '../lib/ownTabs';
+import { outside, useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
 import { dismissJob, filterSongs, jobHref, lastCatalog, loadCatalog, orderSongs, removeSongById, rowNote, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe, useRefused } from '../lib/session';
@@ -14,6 +14,7 @@ import { onTouch } from '../lib/touch';
 import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
+import { ViewA } from './SongHeader';
 
 /** The catalog, asked again every few seconds while a request is being worked on. */
 function useCatalog() {
@@ -312,9 +313,9 @@ export default function Home() {
               <Note text={s.job ? (jobState(s.job) === 'running' ? 'request running' : 'request waiting') : rowNote(s, refused)} hint={NOTE_HINTS[rowNote(s, refused) ?? '']} pending={jobState(s.job) === 'running'} />
               <span className="row-views">
                 {s.views.map((v) => (
-                  <a key={v.label} href={v.href}>
+                  <ViewA key={v.label} href={v.href} out={outside(mine, s, v.href, refused)}>
                     {viewWord(v)}
-                  </a>
+                  </ViewA>
                 ))}
               </span>
               {!s.job && cat && admin && !s.id.startsWith('recent:') ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}

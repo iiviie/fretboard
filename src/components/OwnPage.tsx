@@ -116,5 +116,13 @@ export function ClosedPage({ route }: { route: Extract<Route, { name: 'ug' | 'so
   // Its own chords by ear, where it has them.
   const ear = entry && earPage(entry, refused);
   if (ear && samePage(ear, href)) return <EarPage key={entry.id} entry={entry} href={href} instead={closed} />;
+  // A tab that can't be read, of a song whose chords can: the chords, not a page that leads nowhere.
+  if (ear) return <Onward to={ear} />;
   return closed();
+}
+
+/** Another page in this one's place: Back doesn't return here. */
+function Onward({ to }: { to: string }) {
+  useEffect(() => location.replace(to), [to]);
+  return <ScreenSkeleton chordRail />;
 }

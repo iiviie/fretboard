@@ -6,7 +6,8 @@
  */
 import { useSyncExternalStore } from 'react';
 import { short, type OwnData, type OwnKind } from './ownFile';
-import { hrefFor, samePage, siteOf } from './routes';
+import { hrefFor, samePage, siteOf, sourceHref } from './routes';
+import { earPage } from './songs';
 import type { Site } from './sites';
 import { forgetPage, forgetSong, renamePage } from './storage';
 
@@ -244,6 +245,17 @@ export function ownAt(all: Own[] | null, songs: { id: string; views: ViewOf[] }[
     if (v) return ownFor(all, s.id, v.label === 'chords' ? 'chords' : 'tab');
   }
   return null;
+}
+
+/**
+ * Where a view of a song leads when its page here could only say that its site doesn't let itself be read: to
+ * that site. Only for a song whose chords can be read here meanwhile (earPage), and never where the visitor's
+ * own tab stands. Null: it opens here. (`all` null: what the visitor added isn't known yet.)
+ */
+export function outside(all: Own[] | null, song: { id: string; ear?: boolean; views: ViewOf[] } | null, href: string, refused: readonly Site[]): string | null {
+  const ear = earPage(song, refused);
+  if (!all || !song || !ear || samePage(ear, href) || !refuses(href, refused) || ownAt(all, [song], href, refused)) return null;
+  return sourceHref(href);
 }
 
 /** What a kept tab is called among a song's views: a file has every note in time, so it is a "full tab". */
