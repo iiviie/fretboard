@@ -407,7 +407,8 @@ def settle(voice, lines, path, found, length):
 
 def again(voice, lines, passes, at, length):
     """Lines sung once more where no line stands: heard clearly by two passes, and the voice comes in there."""
-    ends = [(t, voice.until(t, t + 12)) for _, t, _ in at]
+    # (A line goes on until its last word, past a breath: one that ends as another does would be heard in it a second time.)
+    ends = [(t, max(voice.until(t, t + 12), to if to and to < t + 12 else 0)) for _, t, to in at]
     out = []
     for i, l in enumerate(lines):
         if len(l[2]) < 8:
@@ -415,6 +416,9 @@ def again(voice, lines, passes, at, length):
         for s, t, to in (c for p in passes for c in heard_at(l[2], *p)):
             e = voice.entry(t, 1.0)
             if s < 0.75 or not e or any(a - 0.6 * length[i] < e[0] < b - 0.1 for a, b in ends):
+                continue
+            # (Nobody sings a line again before it is over: that is the same singing.)
+            if any(j == i and abs(a - e[0]) < length[i] for j, a, _ in at):
                 continue
             by = sum(any(s2 >= 0.6 and abs(t2 - e[0]) <= 1.2 for s2, t2, _ in heard_at(l[2], *p)) for p in passes)
             if by >= min(2, len(passes)) and voice.share(e[0], e[0] + length[i] / 2) >= 0.6:

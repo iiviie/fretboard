@@ -57,6 +57,24 @@ def test_one_shift_though_the_recogniser_is_seconds_off():
     agrees(place([(l["start"] + 6, l["text"]) for l in lines], lines, late=0.9), [(i, l["start"] + 6) for i, l in enumerate(lines)])
 
 
+def test_the_end_of_a_line_is_no_other_line():
+    """"So you think you can tell" ends as a line of its own does, "think you can tell"; where the singer breathes in it, that one isn't sung there too."""
+    lines = verse(1, twins=False)
+    tail = " ".join(lines[3]["text"].split()[2:])
+    lines[20]["text"] = tail
+    song = [(l["start"], l["text"]) for l in lines]
+    v, heard = sing(song, 200)
+    a = int((lines[3]["start"] + 1.2 - 0.6) * SR)
+    # A breath before those words: longer than what ends a line by its sound alone.
+    x = np.random.default_rng(5).normal(0, 1e-3, int(200 * SR)).astype(np.float32)
+    for t, _ in song:
+        k = int(t * SR)
+        x[k : k + 3 * SR] += np.random.default_rng(k).normal(0, 0.1, 3 * SR)
+    x[a : a + int(0.6 * SR)] = 0
+    v.hear(x)
+    agrees(W.run({"heard": heard, "lines": lines}, v), [(i, l["start"]) for i, l in enumerate(lines)])
+
+
 def test_each_word_has_its_own_moment():
     # Two words sung at once, then three late: the line's length alone would put them far off.
     when = [10.0, 10.3, 12.5, 12.9, 13.3]
