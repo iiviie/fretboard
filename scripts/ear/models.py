@@ -4,7 +4,8 @@ and written as ONNX files, so that listening needs no PyTorch.
 
     uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py FOLDER
 
-FOLDER gets btc.onnx, two.onnx (ChordMini's two networks) and beats_small0.onnx (Beat This!, the small one): 33 MB.
+FOLDER gets btc.onnx, two.onnx (ChordMini's two networks), beats_small0.onnx (Beat This!, the small one) and notes.onnx (basic-pitch, as its
+makers publish it): 33 MB. --notes: only the last, which needs no PyTorch.
 None of them is committed. Licences: licences/README.md.
 """
 import hashlib
@@ -12,10 +13,14 @@ import os
 import sys
 import urllib.request
 
-import numpy as np
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
+NOTES_ONLY = __name__ == '__main__' and '--notes' in sys.argv
+if not NOTES_ONLY:
+    import numpy as np
+    import torch
+    import torch.nn as nn
+else:
+    class nn:
+        Module = object
 
 MINI = ('ptnghia-j/ChordMini', 'aa6e3a8d7b017f082fd2aaff9329d5c26af49c03')
 CODE = {
@@ -30,6 +35,9 @@ WEIGHTS = {
     'checkpoints/btc_model_best.pth': 'e0a12ca6d881f81e01dfb459b4836ec7dac8d8f87b0170a412b5807256b3a1fc',
     'checkpoints/2e1d_model_best.pth': 'ecc3de5e7b5b4affdd8e903106e11c24440631e5f43cf22d2a5975b3f160229a',
 }
+
+PITCH = ('spotify/basic-pitch', 'fa5997af0a8210982619003269994a1be25eddf3')
+NOTES = ('basic_pitch/saved_models/icassp_2022/nmp.onnx', '2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec')
 
 LIKE = 1e-3  # how far an ONNX file's answer may be from its network's, on made-up numbers
 
@@ -110,10 +118,18 @@ def beats(folder):
         yield f'beats_{name}', Beats(net.eval()).eval(), torch.rand(1, 1500, 128) * 4
 
 
+def notes(folder):
+    """An ONNX file already: fetched, checked, and put where the others are"""
+    import shutil
+    shutil.copyfile(fetch(PITCH, NOTES[0], f'{folder}/fetched/basic_pitch', NOTES[1]), f'{folder}/notes.onnx')
+    print('notes', f'{os.path.getsize(folder + "/notes.onnx") / 1e6:.1f} MB', 'sha256', NOTES[1][:16])
+
+
 def main(folder):
     import onnxruntime
     torch.backends.mha.set_fastpath_enabled(False)  # its fused attention has no ONNX name
     os.makedirs(folder, exist_ok=True)
+    notes(folder)
     for made in (mini, beats):
         for name, net, x in made(folder):
             out = f'{folder}/{name}.onnx'
@@ -131,4 +147,4 @@ def main(folder):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    (notes if NOTES_ONLY else main)(next(a for a in sys.argv[1:] if not a.startswith('--')))

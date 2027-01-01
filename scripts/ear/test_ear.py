@@ -13,6 +13,8 @@ import numpy as np
 import decide as D
 import listen as L
 import mend
+import notes as N
+import tab
 import tidy as T
 
 C, F, G, AM = 0, 5, 7, D.MIN + 9
@@ -103,6 +105,69 @@ class Ear(unittest.TestCase):
         self.assertEqual((high['capo'], high['shapes'][(1, '', 1)]), (6, 'G'))  # G, D, Em and C, all open; on 1 the F isn't
         # A chord of a second says nothing beside four minutes of others.
         self.assertEqual(mend.capo({(0, '', 0): 120.0, (7, '', 7): 120.0, (1, '', 1): 1.0, (8, '', 8): 1.0}, mend.SET)['capo'], 0)
+
+
+def maps(notes, seconds, strings=True):
+    """What a listener would say of these notes: (t, off, string, fret)"""
+    T = int(seconds * N.FPS)
+    m = dict(onset=np.zeros((T, 88)), note=np.zeros((T, 88)), string=np.zeros((T, 6, 24)) if strings else None, bar=.5, by='made up')
+    for t, off, s, f in notes:
+        i, j, p = round(t * N.FPS), round(off * N.FPS), N.OPEN[s] + f - 21
+        m['onset'][i, p] = .95
+        m['note'][i:j, p] = .9
+        if strings:
+            m['string'][i:j, 5 - s, f + 1] = .95
+    return m
+
+
+class Tab(unittest.TestCase):
+    BARS = 8
+    SONG = dict(seconds=16.0, bpm=120, beats=[i / 2 for i in range(33)], per=4, bars=[2.0 * i for i in range(8)], sections=[dict(kind='A', t=0.0, end=8.0), dict(kind='B', t=8.0, end=16.0)], capo=0)
+    SHAPE = [(0, 3), (1, 2), (2, 0), (3, 0)]
+    SURE = dict(mean=[0.0] * 11, spread=[1.0] * 11, weights=[0.0] * 11 + [5.0])
+
+    def strums(self, places, a=0, b=8):
+        return [(2 * i + p / 4, 2 * i + p / 4 + .2, s, f) for i in range(a, b) for p in places for s, f in self.SHAPE]
+
+    def test_each_part_has_the_rhythm_that_comes_back_in_its_bars(self):
+        once = [(3.25, 3.4, 5, 7)]  # struck once: not of the pattern
+        o = tab.tell(self.SONG, maps(self.strums((0, 3, 4, 7), 0, 4) + self.strums((0, 4), 4) + once, 16, False), 'guitar')
+        self.assertEqual({r['kind']: (r['grid'], r['hits'], r['way']) for r in o['rhythm'][:2]}, {'A': (2, [0, 3, 4, 7], 'strum'), 'B': (2, [0, 4], 'strum')})
+        self.assertEqual((o['heard'], o['capo']), ([], 0))
+
+    def test_silence_has_no_rhythm(self):
+        self.assertEqual(tab.tell(self.SONG, maps([], 16, False), 'guitar')['rhythm'], [])
+
+    def test_nobody_strums_faster_than_a_hand_can(self):
+        quick = {**self.SONG, 'bpm': 240, 'beats': [i / 4 for i in range(65)], 'bars': [float(i) for i in range(16)], 'sections': []}
+        r = tab.rhythms([dict(t=i / 16, off=i / 16 + .05, midi=60, conf=.9, string=3, fret=5) for i in range(256)], quick, False)
+        self.assertEqual((r[0]['grid'], r[0]['hits']), (2, list(range(8))))
+
+    def test_picking_is_told_only_by_a_listener_that_hears_strings(self):
+        picked = [(2 * i + p / 4, 2 * i + p / 4 + .2, *self.SHAPE[k]) for i in range(8) for p, k in enumerate((0, 1, 2, 3, 2, 1, 2, 3))]
+        r = tab.tell(self.SONG, maps(picked, 16), 'guitar')['rhythm'][0]
+        self.assertEqual((r['way'], r['strings']), ('pick', [0, 1, 2, 3, 2, 1, 2, 3]))
+        self.assertEqual(tab.tell(self.SONG, maps(picked, 16, False), 'guitar')['rhythm'][0]['way'], 'strum')
+
+    def test_heard_bars_need_strings_trust_and_a_guitar(self):
+        notes, loud = self.strums((0, 2, 4, 6)), np.full(1600, .1)
+        o = tab.tell(self.SONG, maps(notes, 16), 'guitar', loud, self.SURE)
+        self.assertEqual([(r['t'], r['end']) for r in o['heard']], [(0.0, 16.0)])
+        self.assertEqual(sorted({(s, f) for *_, s, f, _ in o['heard'][0]['notes']}), self.SHAPE)
+        for m, source, trust in ((maps(notes, 16, False), 'guitar', self.SURE), (maps(notes, 16), 'band', self.SURE), (maps(notes, 16), 'guitar', None)):
+            self.assertEqual(tab.tell(self.SONG, m, source, loud, trust)['heard'], [])
+        unsure = {**self.SURE, 'weights': [0.0] * 11 + [1.0]}
+        self.assertEqual(tab.tell(self.SONG, maps(notes, 16), 'guitar', loud, unsure)['heard'], [])
+
+    def test_a_capo_stays_where_nothing_is_heard_behind_it(self):
+        loud, song = np.full(1600, .1), {**self.SONG, 'capo': 2}
+        up = [(t, o, s, f + 2) for t, o, s, f in self.strums((0, 2, 4, 6))]
+        o = tab.tell(song, maps(up, 16), 'guitar', loud, self.SURE)
+        self.assertEqual((o['capo'], sorted({(s, f) for *_, s, f, _ in o['heard'][0]['notes']})), (2, self.SHAPE))
+        # A low open E can't be played with one on: then there is none.
+        low = self.strums((0, 2, 4, 6)) + [(2 * i + .5 * k, 2 * i + .5 * k + .2, 0, 0) for i in range(8) for k in range(1, 4, 2)]
+        low = [n for n in low if not (n[2:] == (0, 3) and n[0] % 1 == .5)]
+        self.assertEqual(tab.tell(song, maps(low, 16), 'guitar', loud, self.SURE)['capo'], 0)
 
 
 if __name__ == '__main__':

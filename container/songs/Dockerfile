@@ -96,9 +96,9 @@ SUMS
 SH
 FROM weights-${SEPARATOR} AS weights
 
-# ---- what hears a song's chords and words by ear (scripts/ear, scripts/words_hear.py), all MIT ----
-# The chord and beat networks from their makers' repositories at fixed commits, every file checked by its hash and written
-# as ONNX (models.py compares its answers with the network's own); the speech recogniser as it is published. 33 and 484 MB.
+# ---- what hears a song's chords, the rhythm of its tab and its words (scripts/ear, scripts/words_hear.py), MIT and Apache-2.0 ----
+# The chord, beat and note networks from their makers' repositories at fixed commits, every file checked by its hash and written
+# as ONNX, where it isn't that already (models.py compares its answers with the network's own); the speech recogniser as it is published. 33 and 484 MB.
 FROM convert AS ear
 COPY scripts/ear/models.py scripts/ear/requirements-models.txt /ear/
 RUN <<'SH'

@@ -9,7 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-import notes as N
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/ear'))
+import notes as N  # noqa: E402
 
 WINDOW, GOOD = 4.0, .8
 
