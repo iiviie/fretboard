@@ -18,11 +18,11 @@ import { LINES_ENOUGH, measurable, wordsGo, type VoiceShift } from './lyricsAlig
 import { placeSong } from './lyricsPlace';
 import { primaryVersions, type KnownVersion } from './reference';
 import { THRESHOLDS } from './thresholds';
-import type { RankedHit } from '../sourcePick';
+import { titleRejection, type RankedHit } from '../sourcePick';
 import type { RecordingNone } from './recipe';
 
 /** Who hears a new song: what is stored with its chords. The number goes up when its answers may change. */
-export const NEW_LISTENER = 'scripts-ear 1 (ChordMini, Beat This!), tidied by fixed rules, looked at by nobody';
+export const NEW_LISTENER = 'scripts-ear 2 (ChordMini, Beat This!), tidied by fixed rules, looked at by nobody';
 
 /** Where scripts/ear/models.py put the listener's networks (33 MB, never committed). */
 export const earModels = (env: NodeJS.ProcessEnv = process.env) => resolve(env.FRETBOARD_EAR_MODELS || '.cache/ear-models');
@@ -65,8 +65,29 @@ export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'> & { uploade
   return agreed.reduce((n, v) => n + v.count, 0) >= 2 || agreed.some((v) => v.source === 'youtube' && /official/.test(v.kind)) ? null : 'somebody else’s upload, and the song’s sources don’t agree on how long it is';
 }
 
+const clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+const GIVEN = 'that recording ';
+
+/**
+ * Why a recording a visitor gave can't stand for the song, or null when it may. What they give becomes this song's page
+ * for everybody, so its own name may not say that it is a cover, a live take or another mix (unless that is what was asked
+ * for), nor may its length be far from every length the song is known at. Pure. (Another song of the same length under
+ * the right name isn't noticed: docs/song-pipeline.md, "A song by ear alone".)
+ */
+export function notAsGiven(given: { title: string; seconds: number }, versions: KnownVersion[], song: { artist: string; title: string }): string | null {
+  const said = titleRejection(given.title, song.artist, song.title);
+  // ("A x B" is two artists here, and a vinyl rip is the song.)
+  const other = said && !/^mashup: "x"|vinyl/.test(said) ? /"(.+)"$/.exec(said)?.[1] : OTHER_TAKE.test(`${song.artist} ${song.title}`) ? null : OTHER_TAKE.exec(given.title)?.[0].toLowerCase();
+  if (other) return `${GIVEN}says “${other}” in its name · give the song as released, or ask for it under that name`;
+  const off = Math.min(...versions.map((v) => Math.abs(given.seconds / v.durationSec - 1)));
+  if (!versions.length || off <= THRESHOLDS.recording.unlistedCutMax) return null;
+  const near = versions.reduce((a, b) => (Math.abs(given.seconds - b.durationSec) < Math.abs(given.seconds - a.durationSec) ? b : a));
+  return `${GIVEN}lasts ${clock(given.seconds)}, and the song ${clock(near.durationSec)} · give the song as released`;
+}
+
 /** Why no recording was taken, for the visitor who asked, and what they can do. Pure. */
 export function noRecordingWords(none: RecordingNone | undefined, given: boolean): string {
+  if (given && none?.message.startsWith(GIVEN)) return none.message;
   const refused = none?.sources?.youtube === 'refused' || (none?.candidatesConsidered ?? []).some((c) => /YouTube is refusing/.test(c.decision ?? ''));
   if (given) return refused ? 'YouTube doesn’t let this server fetch that video · add a SoundCloud link or an audio file' : 'that recording couldn’t be used · add another link or an audio file';
   if (refused) return 'YouTube doesn’t let this server fetch it, and nothing on SoundCloud is surely this song · add a SoundCloud link or an audio file';
@@ -115,6 +136,20 @@ export async function wordsOn(song: Sung, voice: string, say: Say): Promise<Ear[
 /** How long the listener may take: two hours is far over what the longest song needs on a slow machine. */
 const LISTEN_MS = 2 * 3600_000;
 
+/**
+ * A song its listener is less sure of than this, all through, gets no page. Chord by chord its sureness says little, but of a
+ * whole song it does: of 268 songs and takes with known chords the 52 below it have twice the wrong chords of the others
+ * (docs/song-pipeline.md, "A song by ear alone"). The 17 records heard so far are all at 0.81 or more.
+ */
+const SURELY = 0.75;
+/** How sure the listener is of a song: of each chord, for as long as it sounds. Pure. */
+export function howSure(ear: Pick<Ear, 'chords'>): number {
+  const told = ear.chords.filter((c) => c.chord !== 'N');
+  const long = told.reduce((n, c) => n + c.end - c.t, 0);
+  return long ? told.reduce((n, c) => n + (c.end - c.t) * c.sure, 0) / long : 0;
+}
+const UNSURE = 'its chords can’t be told surely enough from that recording, so there is no page of them';
+
 /** The listener on one recording: its own JSON. `parts`: the folder with its separated parts. */
 export async function listen(audio: string, parts: string, say: Say = () => {}): Promise<Record<string, unknown>> {
   if (!canHear()) throw new Error('what hears chords isn’t on this machine (FRETBOARD_EAR_MODELS, scripts/ear/models.py)');
@@ -141,7 +176,8 @@ export async function hearSong(song: Omit<Sung, 'seconds'>, log: Say, onStage: B
   if (!existsSync(voice)) throw new Error('the recording couldn’t be split into its parts, and its chords are heard in those');
   const say = (stage: 'chords' | 'words') => (line: string) => (log(line), onStage(stage, line));
   say('chords')('hearing the chords…');
-  const heard = await listen(file, dirname(await ensureHarmonic(id)), say('chords'));
+  // (Which parts of a song are alike is told well enough to break its lines, not to name them.)
+  const heard = { ...(await listen(file, dirname(await ensureHarmonic(id)), say('chords'))), unnamed: true };
   const audio = `audio/${id}.${(await fileSha256(file)).slice(0, 16)}.m4a`;
   let ear: Ear;
   try {
@@ -150,6 +186,9 @@ export async function hearSong(song: Omit<Sung, 'seconds'>, log: Say, onStage: B
     log((e as Error).message);
     throw new Error('no chords could be heard in that recording clearly enough to show');
   }
+  const sure = howSure(ear);
+  log(`sure of it: ${sure.toFixed(2)}`);
+  if (sure < SURELY) throw new Error(UNSURE);
   say('words')('placing the words…');
   const words = await wordsOn({ ...song, seconds: ear.seconds }, voice, say('words')).catch((e) => (log(`words: none (${(e as Error).message.slice(0, 200)})`), null));
   if (words) ear = earFrom(heard, audio, NEW_LISTENER, words);

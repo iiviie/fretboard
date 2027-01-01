@@ -15,9 +15,16 @@ out: {"passes": [[{"t", "end", "w", "p"}, …], …]}
 import argparse
 import json
 import subprocess
+import sys
+import types
 
 import numpy as np
-from faster_whisper import WhisperModel
+
+# faster-whisper asks for PyAV to open sound files, which is never done here (ffmpeg gives plain samples), and whose ready-made
+# package brings x264 and x265 along, under the GPL. So it isn't installed in the image (scripts/requirements-ear.txt), and an
+# empty module stands in for it, here as there.
+sys.modules["av"] = types.ModuleType("av")
+from faster_whisper import WhisperModel  # noqa: E402
 
 SR = 16000
 ask = argparse.ArgumentParser()
