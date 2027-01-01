@@ -7,7 +7,7 @@ import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { openOwn, type Opened } from '../lib/ownFile';
 import { own, ownAt, ownWord, useOwn, type Own } from '../lib/ownTabs';
 import { nameOf } from '../lib/recent';
-import { hrefFor, samePage, siteOf, type Route } from '../lib/routes';
+import { hrefFor, parseRoute, samePage, siteOf, type Route } from '../lib/routes';
 import { useRefused } from '../lib/session';
 import { earPage, matchPage, type CatalogEntry } from '../lib/songs';
 import { viewWord } from '../lib/songViews';
@@ -116,13 +116,16 @@ export function ClosedPage({ route }: { route: Extract<Route, { name: 'ug' | 'so
   // Its own chords by ear, where it has them.
   const ear = entry && earPage(entry, refused);
   if (ear && samePage(ear, href)) return <EarPage key={entry.id} entry={entry} href={href} instead={closed} />;
-  // A tab that can't be read, of a song whose chords can: the chords, not a page that leads nowhere.
-  if (ear) return <Onward to={ear} />;
+  // A tab that can't be read, of a song whose chords can: the tab made from those, else the chords, not a page that
+  // leads nowhere. (Either one's header has the way to the full tab on its own site.)
+  const arranged = view === 'tab' && !['bass', 'ukulele'].includes(label) ? entry?.views.find((v) => parseRoute(v.href).name === 'earTab') : undefined;
+  if (ear) return <Onward to={arranged?.href ?? ear} />;
   return closed();
 }
 
 /** Another page in this one's place: Back doesn't return here. */
 function Onward({ to }: { to: string }) {
+  const rail = parseRoute(to).name !== 'earTab';
   useEffect(() => location.replace(to), [to]);
-  return <ScreenSkeleton chordRail />;
+  return <ScreenSkeleton chordRail={rail} />;
 }

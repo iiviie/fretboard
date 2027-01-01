@@ -34,6 +34,16 @@ describe('the tab of a song made by ear alone', () => {
     const at = make(ear, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 1], way: 'strum' }] })).score.measures[2].events.filter((e) => !e.rest).map((e) => e.t - 8);
     expect(at).toEqual([0, 0.5, 2]);
   });
+  it('strikes one that comes between two beats there, and one just after a beat on it', () => {
+    const turn = (t: number) => {
+      const e = { ...ear, chords: ear.chords.map((c) => (c.end === 3 ? { ...c, end: t } : c.t === 3 ? { ...c, t } : c)) };
+      const s = make(e, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 2, 4, 6], way: 'strum' }] }));
+      // The E that comes at `t` rather than at 3 s: where it is struck first, its root on the lowest string but one or two.
+      const first = s.score.measures.flatMap((m) => m.events).filter((x) => !x.rest).findIndex((x) => x.notes.map((n) => soundingMidi(s.score, n) % 12).includes(8));
+      return s.sync.times[first];
+    };
+    expect([turn(3), turn(3.09), turn(3.25), turn(3.5)]).toEqual([3, 3, 3.25, 3.5]);
+  });
   it('picks one string at a time where the guitar does', () => {
     const s = make(ear, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 1, 2, 3], way: 'pick', strings: [0, 2, 3, 9] }] }));
     expect(s.score.measures[0].events.map((e) => e.notes.map((n) => n.string))).toEqual([[0], [2], [3], [5]]);

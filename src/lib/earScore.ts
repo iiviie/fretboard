@@ -71,7 +71,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
   const { beats } = ear;
   // (A chord heard for a moment only has no shape of its own in ear.capo: it is worked out, or it would sound higher by the capo's frets.)
   const written = behindCapo(ear, tab.capo);
-  const chordAt = (t: number) => ear.chords.find((c) => c.t <= t + NEAR && t + NEAR < c.end && c.chord !== 'N' && c.sure >= EAR_SURE);
+  const chordAt = (t: number, near: number) => ear.chords.find((c) => c.t <= t + near && t + near < c.end && c.chord !== 'N' && c.sure >= EAR_SURE);
 
   /** What was heard in a bar, each strike on the nearest sixteenth of it, and at its own moment. */
   const asHeard = (notes: EarTab['heard'][number]['notes'], from: number, to: number, b0: number): Struck[] => {
@@ -93,9 +93,10 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
     let before = '';
     for (let k = 0; k < long * r.grid; k++) {
       const time = timeAt(beats, b0 + k / r.grid);
-      const c = chordAt(time);
-      // (A new chord is struck on the beat it comes on, whatever the pattern says.)
-      const turns = !!c && c.chord !== before && k % r.grid === 0;
+      // (One that comes just after this place, and well before the next, is struck here: played by a free hand, a change is seldom right on the beat.)
+      const c = chordAt(time, Math.max(NEAR, 0.4 * (timeAt(beats, b0 + (k + 1) / r.grid) - time)));
+      // (A new chord is struck where it comes, on a beat or halfway to the next, whatever the pattern says.)
+      const turns = !!c && c.chord !== before && (k % r.grid === 0 || k % r.grid === r.grid / 2);
       const shape = c && (r.hits.includes(k) || turns) ? voicingsFor(written(c.chord))[0] : undefined;
       if (!shape) continue;
       before = c!.chord;

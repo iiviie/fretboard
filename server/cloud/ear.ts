@@ -160,9 +160,11 @@ async function put(file: string, o: Todo): Promise<string> {
   if (!online) throw new Error('that song isn’t online');
   if (!online.chords) throw new Error('the song online has no page for its chords');
   if (online.audio !== ear.audio) throw new Error(`the song online plays another recording (${online.audio ?? 'none'})`);
-  if (same(online.ear, ear)) return 'online already, the very same';
+  // (A tab made from them stays while they do: server/cloud/earTabs.ts.)
+  const tab = online.ear?.tab;
+  if (same(online.ear && { ...online.ear, tab: undefined }, ear)) return `online already, the very same${tab ? ', with a tab made from them' : ''}`;
   if (!o.dry) await o.client.putEar(id, ear);
-  return `${o.dry ? 'would be ' : ''}${online.ear ? `put in place of ${online.ear.chords.length} by ${online.ear.listener}` : 'added'}; nothing else of the song changes`;
+  return `${o.dry ? 'would be ' : ''}${online.ear ? `put in place of ${online.ear.chords.length} by ${online.ear.listener}` : 'added'}${tab ? '; the tab made from the old ones goes with them: make it again (npm run song -- tab)' : ''}; nothing else of the song changes`;
 }
 
 async function off(id: string, o: Todo): Promise<string> {

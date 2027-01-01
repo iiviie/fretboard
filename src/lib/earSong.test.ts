@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { knownPages, recentSongs } from './recent';
 import { hrefFor, parseRoute, samePage, siteOf } from './routes';
 import { earPage, jobHref, matchPage, rowNote, withEar, type CatalogEntry } from './songs';
-import { songViews } from './songViews';
+import { inOrder, songViews } from './songViews';
 import type { SongRef } from './storage';
 
 const entry = (o: Partial<CatalogEntry> = {}): CatalogEntry => ({ id: 'a-b', artist: 'A', title: 'B', views: [], ear: true, verdicts: { chords: 'none', tab: 'none', recording: 'ok', stems: 'ok' }, note: null, addedAt: '2027-01-01', job: null, ...o });
@@ -35,6 +35,17 @@ describe('a song with nothing but chords by ear', () => {
     expect(main[1].hint).toMatch(/a program made/);
     const full = { label: 'tab' as const, href: '#/songsterr/7', from: 'songsterr' };
     expect(songViews({ title: 'B', entry: withEar(entry({ views: [sheet, full], earTab: true })), ug: [], songsterr: null }).main.map((v) => v.label)).toEqual(['chords', 'tab', 'full tab']);
+    // One that opens here is the song's real tab, and stays the first.
+    const flat = { label: 'tab' as const, href: '#/score/0123456789abcdef01234567', from: 'flat.io' };
+    const real = withEar(entry({ views: [sheet, flat], earTab: true }));
+    const shown = songViews({ title: 'B', entry: real, ug: [], songsterr: null, byEar: true }).main;
+    expect(shown.map((v) => [v.label, v.href])).toEqual([['chords', sheet.href], ['full tab', flat.href], ['tab', '#/tab/a-b']]);
+    // A row of a list has the same order as the song's header; the entry itself keeps its own tab first.
+    expect(inOrder(real.views).map((v) => v.href)).toEqual(shown.map((v) => v.href));
+    const away = withEar(entry({ views: [sheet, full], earTab: true }));
+    expect(away.views.find((v) => v.label === 'tab')).toBe(full);
+    expect(inOrder(away.views).map((v) => v.href)).toEqual([sheet.href, '#/tab/a-b', full.href]);
+    expect(inOrder(both.views)).toBe(both.views);
     expect(parseRoute('#/tab/a-b')).toEqual({ name: 'earTab', id: 'a-b' });
     expect(parseRoute('#/tab?url=x')).toEqual({ name: 'ug', url: 'x' });
     expect([samePage('#/tab/a', '#/tab/a'), samePage('#/tab/a', '#/tab/b'), samePage('#/tab/a', '#/chords/a')]).toEqual([true, false, false]);

@@ -8,7 +8,7 @@ import { ownRows, withOwn } from '../lib/recent';
 import { outside, useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
 import { useMe, useRefused } from '../lib/session';
-import { viewWord } from '../lib/songViews';
+import { inOrder, viewWord } from '../lib/songViews';
 import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
@@ -150,7 +150,7 @@ function SearchHere({ q }: { q: string }) {
                 <span className="row-sub">{s.artist}</span>
               </a>
               <span className="row-views">
-                {s.views.map((v) => (
+                {inOrder(s.views).map((v) => (
                   <ViewA key={v.label + v.href} href={v.href} out={outside(all, s, v.href, refused)}>
                     {viewWord(v)}
                   </ViewA>

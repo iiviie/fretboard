@@ -35,6 +35,13 @@ it('goes on to the chords, in its own place in the history', async () => {
   expect(on).toBe('waiting');
 });
 
+it('goes on to the tab made from the chords, where there is one', async () => {
+  const s = song(true);
+  songs = [{ ...s, views: [...s.views, { label: 'tab', href: '#/tab/a', from: 'ear' }] }];
+  await tab(1);
+  expect(went.mock.calls).toEqual([['#/tab/a']]);
+});
+
 it('stays where there are no chords to read, or the song isn’t known', async () => {
   songs = [song()];
   await tab(1);

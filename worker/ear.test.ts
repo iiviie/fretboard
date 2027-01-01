@@ -269,3 +269,82 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
     expect(wordsGo({ shift: null, lift: null, next: null, halves: [] })).toBeNull();
   });
 });
+
+describe('a tab made from them', () => {
+  const made: Ear = { ...earOf(), tab: { v: 1, by: 'made up 1', capo: 2, from: 'guitar', heard: [], rhythm: [{ kind: null, grid: 2, hits: [0, 2, 4, 6], way: 'strum' }] } };
+  const dir = mkdtempSync(join(tmpdir(), 'ear-tabs-'));
+  const file = join(dir, `${id}.json`);
+  let T: typeof import('../server/cloud/earTabs');
+  let client: RunnerClient;
+  let said: string[];
+  /** Answers in the site's place, when it is another version than this one. */
+  let older: (r: Request) => Request | Promise<Request>;
+  const tabs = (...args: string[]) => T.earTabsCmd(args, (l) => void said.push(l), () => client);
+  const stored = () => JSON.parse((site.DB.raw.prepare(`SELECT body FROM plays WHERE key = 'ear'`).get() as { body: string }).body) as Ear;
+  beforeAll(async () => void (T = await import('../server/cloud/earTabs')));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  beforeEach(async () => {
+    const { RunnerClient } = await import('../server/cloud/client');
+    writeFileSync(file, JSON.stringify(made));
+    await runner('PUT', `songs/${id}/ear`, earOf());
+    [said, older] = [[], (r) => r];
+    client = new RunnerClient({
+      base: 'https://app.example',
+      token: RUNNER,
+      sleep: async () => {},
+      fetch: (async (url: string, init: RequestInit) => {
+        const headers = new Headers(init.headers);
+        if (typeof init.body === 'string') headers.set('content-length', String(new TextEncoder().encode(init.body).length));
+        return worker.fetch(await older(new Request(url, { ...init, headers })), site, ctx);
+      }) as unknown as typeof fetch,
+    });
+  });
+
+  it('is put beside the very same chords, once, and taken back alone', async () => {
+    const before = all();
+    expect(await tabs(dir, '--dry')).toBe(true);
+    expect([all(), said[0]]).toEqual([before, `${id}: tab would be added (made up 1); the chords stay as they are`]);
+    expect(await tabs(dir)).toBe(true);
+    expect(stored()).toEqual(made);
+    expect((await call(site, 'GET', '/api/songs', { sid: 's' })).body.songs[0]).toMatchObject({ ear: true, earTab: true });
+    await tabs(file);
+    expect(said.at(-1)).toBe(`${id}: online already, the very same`);
+    expect(await tabs('--off', '--all', '--dry')).toBe(true);
+    expect(stored().tab).toBeDefined();
+    expect(await tabs('--off', '--all')).toBe(true);
+    // To the letter: the row, and everything beside it.
+    expect(all()).toBe(before);
+    await tabs('--off', id);
+    expect(said.at(-1)).toBe(`${id}: has no tab made from its chords`);
+  });
+  it('is left alone where the chords online are others, by the field', async () => {
+    await runner('PUT', `songs/${id}/ear`, { ...earOf(), bpm: 121, cents: 20 });
+    const before = all();
+    expect(await tabs(dir)).toBe(false);
+    expect(said.at(-1)).toMatch(/left alone: the chords online aren’t those the tab was made from \(bpm, cents\)/);
+    await runner('DELETE', `songs/${id}/ear`);
+    expect(await tabs(dir)).toBe(false);
+    expect(said.at(-1)).toMatch(/has no chords by ear/);
+    await runner('PUT', `songs/${id}/ear`, { ...earOf(), bpm: 121, cents: 20 });
+    expect(all()).toBe(before);
+    writeFileSync(file, JSON.stringify(earOf()));
+    expect(await tabs(dir)).toBe(false);
+    expect(said.at(-1)).toMatch(/no tab in this file/);
+  });
+  it('says so when the site is older and dropped it', async () => {
+    older = async (r) => {
+      if (r.method !== 'PUT') return r;
+      const { tab: _, ...rest } = (await r.json()) as Ear;
+      const body = JSON.stringify(rest);
+      const headers = new Headers(r.headers);
+      headers.set('content-length', String(new TextEncoder().encode(body).length));
+      return new Request(r.url, { method: 'PUT', headers, body });
+    };
+    expect(await tabs(dir)).toBe(false);
+    expect(said.at(-1)).toMatch(/left alone: the site is older than these tabs and dropped this one; its chords are as they were/);
+    expect(stored()).toEqual(earOf());
+  });
+  it('wants to be told what to do', async () => {
+    for (const args of [[], ['--all'], ['--off'], ['--off', '--all', id], [dir, '--out']]) await expect(tabs(...args)).rejects.toThrow('ear-tabs <folder');
+  });
+});
