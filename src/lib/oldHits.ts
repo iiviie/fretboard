@@ -154,7 +154,7 @@ const file = async <T>(name: string): Promise<T> => {
 let index: Promise<HitRow[]> | null = null;
 /** All of them by name, asked for once a visit and only when something is looked for. None while they can't be had. */
 export const hitIndex = (): Promise<HitRow[]> =>
-  (index ??= file<HitRow[]>('index').catch(() => {
+  (index ??= file<HitRow[]>('index').then((all) => (Array.isArray(all) ? all : [])).catch(() => {
     index = null;
     return [];
   }));

@@ -1,10 +1,10 @@
 /**
  * Makes the old hits' files (src/lib/oldHits.ts; docs/song-pipeline.md, "Old hits") from McGill University's Billboard set:
  *
- *   npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard folder> <billboard-2.0-index.csv> [words.json]
+ *   npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard folder> <billboard-2.0-index.csv>
  *
- * Both are at https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/ (CC0). words.json: which of LRCLIB's versions goes with each song and when it
- * is sung, as scripts/old-hits-words.ts writes it: numbers only. The same in, the same files out. Nothing is asked of anybody.
+ * Both are at https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/ (CC0). Which of LRCLIB's versions goes with each song is
+ * read from data/old-hits-words.json, as scripts/old-hits-words.ts writes it: numbers only. The same in, the same files out. Nothing is asked of anybody.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -16,7 +16,7 @@ import type { EarWords } from '../src/lib/ear';
 import type { HitRow } from '../src/lib/oldHits';
 import { wordsOf } from '../src/lib/spelling';
 
-const [folder, indexFile, wordsFile] = process.argv.slice(2).filter((a) => !a.startsWith('-'));
+const [folder, indexFile] = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 if (!folder || !indexFile) throw new Error('say where the annotations and their index are');
 const OUT = resolve(import.meta.dirname, '../public/old-hits');
 
@@ -32,7 +32,8 @@ for (const d of readdirSync(folder).filter((d) => /^\d+$/.test(d)).sort()) {
   else songs.set(key, { row, text: readFileSync(join(folder, d, 'salami_chords.txt'), 'utf8'), entries: 1 });
 }
 
-const words: Record<string, EarWords> = wordsFile && existsSync(wordsFile) ? JSON.parse(readFileSync(wordsFile, 'utf8')) : {};
+const wordsFile = resolve(import.meta.dirname, '../data/old-hits-words.json');
+const words: Record<string, EarWords> = existsSync(wordsFile) ? JSON.parse(readFileSync(wordsFile, 'utf8')) : {};
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const rows: HitRow[] = [];

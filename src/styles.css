@@ -127,6 +127,16 @@ select:focus-visible {
 }
 
 /* (In the facts line, which cuts what stands out of it: the ring is on its letters' edge.) */
+/* The visitor's own file (components/playFile.tsx): as large as the rows it stands among. */
+.sgroup-rows .file-btn,
+.sgroup-rows .file-problem {
+  font-size: 12px;
+}
+
+.by-ear .people {
+  font-size: inherit;
+}
+
 .by-ear:focus-visible {
   outline: 1.5px solid var(--accent);
   outline-offset: -1.5px;

@@ -1,0 +1,108 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { behindCapo, earSong } from './earSheet';
+import { earScore } from './earScore';
+import { mod12, parseChord } from './music';
+import { entryOf, hitEar, inCatalog, moved, notIn, searchHits, type HitRow, type OldHit } from './oldHits';
+import { shapeNotes, voicingsFor } from './voicings';
+
+const DIR = resolve(import.meta.dirname, '../../public/old-hits');
+const json = <T>(name: string) => JSON.parse(readFileSync(join(DIR, `${name}.json`), 'utf8')) as T;
+const rows = json<HitRow[]>('index');
+const STANDARD = [40, 45, 50, 55, 59, 64];
+
+describe('looking for an old hit', () => {
+  const first = (q: string) => searchHits(rows, q)[0]?.[0];
+  it('finds it by its names in any order', () => {
+    for (const q of ['space oddity', 'bowie space oddity', 'oddity david bowie', 'Space Oddity by David Bowie chords']) expect(first(q), q).toBe('david-bowie-space-oddity');
+    expect(first('mrs robinson')).toBe('simon-garfunkel-mrs-robinson');
+    expect(first('u2 with or without you')).toBe('u2-with-or-without-you');
+  });
+  it('finds it spelt nearly right', () => {
+    expect(first('creedance bad moon risin')).toBe('creedence-clearwater-revival-bad-moon-rising');
+    expect(first('comme together beatles')).toBe('the-beatles-come-together');
+    expect(first('simon garfunkle mrs robinson')).toBe('simon-garfunkel-mrs-robinson');
+  });
+  it('finds nothing for what isn’t there, nor for a letter', () => {
+    for (const q of ['oasis wonderwall', 'zeher', 'hotel xylophone', 'a', '']) expect(searchHits(rows, q), q).toEqual([]);
+  });
+  it('leaves a song of the catalog to the catalog, whatever its address', () => {
+    const row = rows.find((r) => r[0] === 'david-bowie-space-oddity')!;
+    const theirs = { ...entryOf(row), id: 'bowie-space-oddity', title: 'Space Oddity (2015 Remaster)' };
+    expect(inCatalog(row, [theirs])).toBe(theirs);
+    expect(notIn([row], [theirs])).toEqual([]);
+    expect(notIn([row], [{ ...theirs, artist: 'Somebody Else' }])).toEqual([row]);
+  });
+});
+
+/** Every file there is: what the page makes of it. */
+describe('every old hit', () => {
+  const files = readdirSync(DIR).filter((f) => f !== 'index.json').map((f) => f.replace(/\.json$/, ''));
+  it('is in the index once, and the other way round', () => {
+    expect(rows.map((r) => r[0]).sort()).toEqual([...files].sort());
+    expect(new Set(files).size).toBe(files.length);
+  });
+  it('has nothing in it but numbers and names', () => {
+    for (const id of files) {
+      const h = json<OldHit>(id);
+      expect(Object.keys(h).sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
+      if (h.words) expect(Object.entries(h.words).every(([k, v]) => ['lines', 'first', 'shift', 'id'].includes(k) && typeof v === 'number'), id).toBe(true);
+    }
+  });
+  it('has bars of the right length, rising times, and chords that can be drawn and sound as they are called, on the sheet and in the tab', () => {
+    const wrong: string[] = [];
+    for (const id of files) {
+      const h = json<OldHit>(id);
+      const no = (why: string) => wrong.push(`${id}: ${why}`);
+      const ear = hitEar(h);
+      for (const list of [ear.beats, ear.bars]) if (list.some((t, i) => i && !(t > list[i - 1]))) no('times that don’t rise');
+      if (ear.chords.some((c, i) => !(c.end > c.t) || (i && c.t < ear.chords[i - 1].end - 0.002))) no('chords over each other');
+      // As many beats from bar to bar as the file says.
+      const counts = h.lines.flatMap(([t, , text]) => text.split('|').map((b, i) => ({ t, i, n: Number(/^\(([\d.]+)\)/.exec(b)?.[1] ?? h.beats) })));
+      const at = new Map(ear.bars.map((b, i) => [b, i]));
+      for (const c of counts) {
+        const bar = at.get(Math.round(c.t * 1000) / 1000);
+        if (bar === undefined) { no(`no bar at ${c.t}`); continue; }
+        const [from, to] = [ear.bars[bar + c.i], ear.bars[bar + c.i + 1] ?? Infinity];
+        const n = ear.beats.filter((b) => b >= from && b < to).length;
+        if (to < Infinity && n !== Math.max(1, Math.round(c.n))) no(`a bar of ${n}, not ${c.n}`);
+      }
+      const capo = h.capo?.fret ?? 0;
+      const shape = behindCapo(ear, capo);
+      const pcs = new Map<string, Set<number>>();
+      for (const name of new Set(ear.chords.map((c) => c.chord))) {
+        if (name === 'N') continue;
+        const p = parseChord(name);
+        const v = voicingsFor(shape(name))[0];
+        if (!p || !v) { no(`no shape for ${name}`); continue; }
+        const want = new Set([...p.intervals.map((i) => mod12(p.root + i)), p.bass ?? p.root]);
+        pcs.set(name, want);
+        const sounds = shapeNotes(v, STANDARD).map((m) => mod12(m + capo));
+        if (sounds.some((s) => !want.has(s)) || !sounds.includes(p.root)) no(`${name} drawn as ${shape(name)} sounds ${sounds}`);
+      }
+      const s = earScore(ear, ear.tab!, { id, title: h.title, artist: h.artist });
+      if (!s) { no('no tab'); continue; }
+      for (const m of s.score.measures) {
+        if (Math.abs(m.events.reduce((n, e) => n + e.dur, 0) - m.beats) > 1e-6) no(`bar ${m.number} of the tab isn’t full`);
+        for (const e of m.events) {
+          if (!e.notes.length) continue;
+          const sounds = new Set(e.notes.map((n) => mod12(STANDARD[n.string] + n.fret + capo)));
+          // (Struck in the time of some chord of that bar.)
+          const [from, to] = [ear.bars[m.index] - 0.1, (ear.bars[m.index + 1] ?? ear.seconds) + 0.1];
+          const near = ear.chords.filter((c) => c.chord !== 'N' && c.end > from && c.t < to);
+          if (!near.some((c) => [...sounds].every((x) => pcs.get(c.chord)?.has(x)))) no(`bar ${m.number} of the tab sounds ${[...sounds]}`);
+        }
+      }
+      const sheet = earSong(ear, { id, title: h.title, artist: h.artist, sheet: null }, null);
+      if (sheet.sync.changes.some((t, i) => t !== null && i && t < (sheet.sync.changes[i - 1] ?? 0))) no('a sheet whose chords go back');
+    }
+    expect(wrong.slice(0, 20)).toEqual([]);
+  }, 120_000);
+  it('can be moved to where a file starts', () => {
+    const ear = hitEar(json<OldHit>('u2-with-or-without-you'));
+    const to = moved(ear, -3, 290);
+    expect([to.seconds, to.chords[5].t, to.bars[9]]).toEqual([290, expect.closeTo(ear.chords[5].t - 3, 3), expect.closeTo(ear.bars[9] - 3, 3)]);
+    expect(earScore(to, to.tab!, { id: 'x', title: '', artist: '' })).not.toBeNull();
+  });
+});

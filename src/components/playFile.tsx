@@ -116,11 +116,11 @@ export function FileRows({ file }: { file: PlayedFile }) {
             listening…
           </span>
         ) : now ? (
-          <button type="button" className="text-btn" onClick={file.takeOut}>
+          <button type="button" className="text-btn file-btn" onClick={file.takeOut}>
             take it out
           </button>
         ) : (
-          <button type="button" className="text-btn" onClick={() => input.current?.click()}>
+          <button type="button" className="text-btn file-btn" onClick={() => input.current?.click()}>
             choose
           </button>
         )}
@@ -143,7 +143,7 @@ export function FileRows({ file }: { file: PlayedFile }) {
           {problem.anyway && (
             <>
               {' · '}
-              <button type="button" className="text-btn" onClick={problem.anyway}>
+              <button type="button" className="text-btn file-btn" onClick={problem.anyway}>
                 play it anyway
               </button>
             </>

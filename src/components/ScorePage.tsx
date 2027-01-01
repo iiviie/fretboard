@@ -1549,7 +1549,7 @@ export function ScoreView({
           loop={tapeLoop}
           chords={chords}
           chordLane={chordLane}
-          wordsLane={chordsKnown || lrcComing}
+          wordsLane={hit ? hit.words : chordsKnown || lrcComing}
           onChord={seekTime}
           onWord={seekTime}
           end={clock ? rec.duration : 0}

@@ -82,7 +82,7 @@ export interface EarView {
   };
   again: () => void;
   /** It is none of the catalog's (src/lib/oldHits.ts): the song as the lists have it, and the visitor's own file of it. */
-  hit?: { entry: CatalogEntry; file: PlayedFile };
+  hit?: { entry: CatalogEntry; file: PlayedFile; words: boolean };
 }
 
 /** What a check of an unchecked part or sheet found, this session, by page. */
