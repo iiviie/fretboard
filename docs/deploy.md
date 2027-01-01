@@ -631,7 +631,7 @@ held to one core ($0.060).
 
 One after the other, so the separator's memory stays the highest up to 4 minutes, and 4 GiB is enough. For 4 minutes that is about 260 CPU seconds on that machine, and about 500 for a song in Hindi. **Guessed** for a container, whose processor may take once to two and a half
 times as many: 0.7 to 1.7 cents more, so **4.5 to 8.6 cents a song** with Mega 53 alone, where one with a sheet or a tab is 3.8 to 6.9; in Hindi 5.1 to 10.1. Nearly all of the difference is the words; the tab is under a tenth of a cent of it.
-The image grows by roughly 0.8 GB unpacked (added up from its parts: it hasn't been built since).
+The image grows by roughly 0.8 GB unpacked (added up from its parts, not measured).
 
 **A month, everything in it** (4-minute songs, Zen 4, own cores to shared cores; $5 plan included, less the $0.73 of use it includes, which videos share):
 
@@ -669,7 +669,7 @@ that reaches nothing else. A push to `song-box` runs, each on a machine of its o
 | song | an upload becomes a published song whose chords and tab are where they were played; a split alone; a changed tab; a refused sheet |
 | killed | worker/maker.ts starts the container by itself; `kill -9` in the middle of the split; a second start once the lease has run out, which finishes the job |
 | sources | the recording found by search and by link, through the image's own yt-dlp: Opus in WebM, m4a whole and fragmented, mp3, and HLS as MPEG-TS, fMP4 and mp3 |
-| ear | a song by its names alone: left alone by a container that isn't told to take it; then found, heard and published, its chords against what was played, and no tab site asked. **Added since; it hasn't run yet** |
+| ear | a song by its names alone: left alone by a container that isn't told to take it; then found, heard and published, its chords against what was played, and no tab site asked. **Added since; passed on 2027-01-01, before the tab's listener was put into the image** |
 | outage | the site gone twice for 75 s while the result is sent: done all the same, on the first try |
 | stop | told to stop; over its time and its memory limit; out of the machine's memory; an older site; the token out of reach, also when started with root's capabilities, as Cloudflare does |
 | long | 19 minutes in 4 GiB (sources, outage and long use known parts in the separator's place, to stay under an hour) |
