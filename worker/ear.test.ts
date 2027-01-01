@@ -159,6 +159,18 @@ describe.skipIf(!hasFfmpeg)('the command', () => {
     expect(JSON.parse(readFileSync(join(out, `${id}.json`), 'utf8'))).toEqual(earFrom(heardSong(), key(sha), E.LISTENER));
   });
 
+  it('goes with the words as they were placed before, by numbers alone', async () => {
+    const [folder, words] = [join(dir, 'placed'), { lines: 9, first: 4.2, shift: 1.2, id: 77, at: [[0, 5.4, 8], [2, 9, 12]] }];
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${id}.json`), JSON.stringify({ ...words, heard: 'la la la' }));
+    expect(await ear(files, '--words', folder)).toBe(true);
+    expect(stored()!.words).toEqual(words);
+    writeFileSync(join(folder, `${id}.json`), JSON.stringify({ ...words, at: [[0, 5.4, 8], ['la la', 9, 12]] }));
+    expect(await ear(files, '--words', folder)).toBe(false);
+    expect(said.at(-1)).toMatch(/left alone.*a line’s number/);
+    await expect(ear(files, '--words')).rejects.toThrow('which folder');
+  });
+
   it('puts them there, once; a later listener’s in their place; and takes them back', async () => {
     const before = all();
     expect(await ear(files)).toBe(true);

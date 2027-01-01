@@ -1,9 +1,12 @@
 /**
  * Chords by ear (src/lib/ear.ts) for songs that are online already, and nothing else of those songs
  * (docs/deploy.md, "Chords by ear"):
- *   npm run runner -- ear <folder | song.json>… [--dry] [--out <folder>]   put them there; --dry says what would change and writes it down
+ *   npm run runner -- ear <folder | song.json>… [--dry] [--out <folder>] [--words <folder>]   put them there; --dry says what would change and writes it down
  *   npm run runner -- ear <folder | song.json>… --here [--dry]             for this machine's own server only
  *   npm run runner -- ear --off <song>… | --all [--dry] [--here]           take them back
+ *
+ * --words: a folder with what was found of the songs' words before, <song>.json, as it is kept (EarWords): numbers only.
+ * Without it, or without the song in it, they are placed now, which takes some minutes a song the first time.
  *
  * A file is what the listener wrote for one song (lab/ear-chords), named after the song's id. Beside a
  * SHA256.txt, only the files it lists as they are.
@@ -93,6 +96,16 @@ interface How {
   words?: (id: string, log: Log) => Promise<Ear['words']>;
 }
 
+/** The songs' words as they were placed before, from a folder; one that isn't in it is placed now. */
+export const wordsFrom = (folder: string, now: typeof wordsHere = wordsHere): typeof wordsHere => async (id, log) => {
+  const file = join(folder, `${id}.json`);
+  if (!existsSync(file)) return now(id, log);
+  const words = JSON.parse(readFileSync(file, 'utf8')) as Ear['words'];
+  log(`  words: as in ${basename(folder)}/${id}.json${words ? `, ${words.at?.length ?? words.lines} lines` : ': none'}`);
+  // (Checked field by field with the rest: earFrom.)
+  return words;
+};
+
 /** What would be stored for a song: its file, checked, and tied to the recording it was heard on, which has to be here. */
 export async function earOf(file: string, log: Log, how: How = {}): Promise<{ id: string; ear: Ear }> {
   const id = basename(file, '.json');
@@ -172,10 +185,15 @@ const allHere = () => (existsSync(EAR_HERE) ? readdirSync(EAR_HERE).filter((f) =
 export async function earCmd(args: string[], log: Log, client: () => RunnerClient | null, how: How = {}): Promise<boolean> {
   const flag = (f: string) => args.includes(f);
   const at = args.indexOf('--out');
-  const names = args.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1));
+  const from = args.indexOf('--words');
+  const names = args.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1) && (from < 0 || i !== from + 1));
+  if (from >= 0) {
+    if (!args[from + 1] || !existsSync(args[from + 1])) throw new Error('--words: which folder?');
+    how = { ...how, words: wordsFrom(args[from + 1]) };
+  }
   const o: Todo = { log, dry: flag('--dry'), here: flag('--here'), out: at >= 0 ? args[at + 1] : join(CACHE, 'publish-dry', 'ear'), how };
   const outless = at >= 0 && (!args[at + 1] || args[at + 1].startsWith('--'));
-  if (outless || (!names.length && !(flag('--off') && flag('--all')))) throw new Error('ear <folder | song.json>… [--dry] [--out <folder>] [--here], or ear --off <song>… | --all [--dry] [--here]');
+  if (outless || (!names.length && !(flag('--off') && flag('--all')))) throw new Error('ear <folder | song.json>… [--dry] [--out <folder>] [--words <folder>] [--here], or ear --off <song>… | --all [--dry] [--here]');
   if (!o.here) o.client = client() ?? undefined;
   if (!o.client && !o.here && (!o.dry || flag('--off'))) throw new Error('there is no runner token here (.env.runner)');
   const todo: [string, () => Promise<string>][] = flag('--off')

@@ -158,6 +158,10 @@ describe('upstream cache keys', () => {
   });
   it('refuse a related ask without an artist and a song', () => {
     expect(key('/api/related?artist=Eagles')).toBe(400);
+    // One version of a song's words by its number, whoever asks; what is no number is not one.
+    expect(key('/api/lyrics?artist=A&song=B&duration=200.4&version=77')).toBe(key('/api/lyrics?artist=C&song=D&duration=200&version=77'));
+    expect(key('/api/lyrics?artist=A&song=B&version=77')).not.toBe(key('/api/lyrics?artist=A&song=B'));
+    expect(key('/api/lyrics?artist=A&song=B&version=x')).toBe(key('/api/lyrics?artist=A&song=B'));
     expect(key('/api/related?song=Hotel%20California')).toBe(400);
     expect(key(`/api/related?artist=a&song=${'x'.repeat(201)}`)).toBe(400);
   });

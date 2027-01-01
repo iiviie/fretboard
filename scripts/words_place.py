@@ -70,6 +70,11 @@ def fold(word):
     return re.sub(r"(.)\1+", r"\1", s)
 
 
+def size(text):
+    """How many letters a line has to be sung; a sign of Chinese or Japanese is a syllable."""
+    return sum(2 if "\u3040" <= c <= "\u9fff" or "\uac00" <= c <= "\ud7a3" else 1 for c in text if c.isalpha())
+
+
 def same(a, b):
     """How alike two letters sound: 1 the same, below zero not."""
     v = "aeiouy"
@@ -187,18 +192,19 @@ class Voice:
 
 
 def place(voice, passes, lines):
-    """`lines`: [(number, start, folded text)], by their starts."""
+    """`lines`: [(number, start, folded text, how long it is)], by their starts."""
     starts = np.array([l[1] for l in lines])
     n = len(lines)
     gaps = np.append(np.diff(starts), 4.0)
-    usual = np.median(gaps / np.array([max(6, len(l[2])) for l in lines]))
-    length = np.clip(np.minimum(gaps, 1.5 * usual * np.array([max(6, len(l[2])) for l in lines])), 0.5, 9)
+    sizes = np.array([max(6, l[3]) for l in lines])
+    usual = np.median(gaps / sizes)
+    length = np.clip(np.minimum(gaps, 1.5 * usual * sizes), 0.5, 9)
     reach = max(voice.seconds, starts[-1])
     shifts = np.arange(-reach, reach + STEP / 2, STEP)
     each = [[heard_at(l[2], *p) for p in passes] for l in lines]
     found = [[c for of in ways for c in of] for ways in each]
     E = np.zeros((n, len(shifts)))
-    for i, (_, s0, text) in enumerate(lines):
+    for i, (_, s0, text, _) in enumerate(lines):
         t = s0 + shifts
         k = np.clip((t / DT).astype(int), 0, voice.n - 1)
         rise = np.clip(voice.rise[k] / 8, -1, 1.5)
@@ -242,7 +248,7 @@ def place(voice, passes, lines):
             if i - k > 14:
                 continue
             for d in range(-near, near + 1):
-                if starts[i] - starts[k] + d * STEP < 0.3:
+                if starts[i] - starts[k] + d * STEP < max(0.3, min(0.5 * length[k], starts[i] - starts[k])):
                     continue
                 pen = lost + (0 if d == 0 else 0.3 + 2.5 * abs(d) * STEP)
                 a, b = max(0, d), min(len(shifts), len(shifts) + d)
@@ -289,13 +295,16 @@ def settle(voice, lines, path, found, length):
         told.append([lines[r[0][0]][0], lines[r[-1][0]][0], round(float(np.median([s for _, s in r])), 2), len(r), clear])
         # A run stands on words heard: two lines of it at least, and a third of them (a lone line has to be heard well).
         sure = clear >= max(2, 0.3 * len(r)) or (len(r) == 1 and got[0][2] >= 0.75 and len(lines[r[0][0]][2]) >= 10)
+        by = lambda some: any(g[2] >= 0.5 for g in some)
+        # A line nobody heard may not be sung at all, unless the voice comes in for it right beside one that was; or it is
+        # between such lines that kept their distance, and there is singing: then it can't be far off.
+        good = [g[2] >= 0.5 or (g[3] and by(got[max(0, k - 2) : k + 3])) for k, g in enumerate(got)]
         for k, (i, t, h, e, to) in enumerate(got):
             if not sure:
                 left[lines[i][0]] = "its run isn't sure"
                 continue
-            # A line nobody heard, with none heard beside it, may not be sung at all.
-            beside = any(g[2] >= 0.5 for g in got[max(0, k - 2) : k + 3])
-            if h < 0.5 and not (e and beside) and not (beside and voice.share(t, t + length[i]) >= 0.5):
+            between = 0 < k < len(got) - 1 and by(got[max(0, k - 4) : k]) and (good[k + 1] or by(got[k + 1 : k + 5])) and max(abs(r[k + d][1] - r[k][1]) for d in (-1, 1)) <= 0.5
+            if not good[k] and not (between and voice.share(t, t + length[i]) >= 0.5):
                 left[lines[i][0]] = "not heard"
                 continue
             at.append([i, t, to])
@@ -328,9 +337,10 @@ def run(ask, voice=None):
     heard = ask["heard"] if isinstance(ask["heard"], dict) else json.load(open(ask["heard"]))
     # (What is heard where nobody sings was made up by the recogniser.)
     passes = [stream([w for w in p if voice.share(w["t"] - 0.1, w["end"] + 0.1) >= 0.25]) for p in heard["passes"]]
-    lines = sorted(((i, l["start"], "".join(fold(w) for w in l["text"].split())) for i, l in enumerate(ask["lines"])), key=lambda l: l[1])
-    lines = [l for l in lines if l[2]]
-    if len(lines) < 2:
+    lines = sorted(((i, l["start"], "".join(fold(w) for w in l["text"].split()), size(l["text"])) for i, l in enumerate(ask["lines"])), key=lambda l: l[1])
+    # (A line in a writing that isn't read here, one in Japanese in an English song say, goes by its neighbours and the voice.)
+    lines = [l for l in lines if l[3]]
+    if sum(1 for l in lines if l[2]) < 2:
         return {"at": [], "sung": [], "again": [], "left": {}, "runs": [], "score": 0.0, "voiced": 0.0, "uneven": 0.0}
     path, found, length, score = place(voice, passes, lines)
     at, left, runs = settle(voice, lines, path, found, length)
@@ -345,7 +355,8 @@ def run(ask, voice=None):
         nxt = at[k + 1][1] if k + 1 < len(at) else voice.seconds
         if out and t - out[-1][1] < 0.3:
             continue
-        end = voice.until(t, min(nxt, t + 12))
+        # (Singing that stops for a breath goes on: not before the line's last word was heard, or it could all be sung.)
+        end = max(voice.until(t, min(nxt, t + 12)), t + 0.05 * lines[i][3], to if to and to < t + 12 else 0)
         out.append([lines[i][0], round(t, 2), round(max(min(nxt, t + 0.4), min(nxt, end)), 2)])
     cover = np.zeros(voice.n, bool)
     for _, a, b in out:

@@ -215,7 +215,7 @@ Compared in constant time; with no `RUNNER_TOKEN` set every runner call is refus
 videos has a pass instead, signed with `RUNNER_TOKEN` and good for 12 hours: it opens `claim`, `progress`, `finish`
 and `uploads` for the videos it claimed, and nothing of the catalog (worker/guard.ts).
 
-- `GET /api/runner/version` → `{ api: 2, sites: { ug, songsterr, flat } }`: what this API can do, and which sites may be asked for tabs (booleans). A runner asks before its first claim
+- `GET /api/runner/version` → `{ api: 3, sites: { ug, songsterr, flat } }`: what this API can do, and which sites may be asked for tabs (booleans). A runner asks before its first claim
   and doesn't start on an older site (which answers 404), nor on one whose database lacks a migration
   (503, in words). Raise `RUNNER_API` in worker/runner.ts and server/cloud/client.ts together when a
   runner needs something new.
@@ -408,7 +408,8 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   beside a `SHA256.txt` it has to be the one listed there. A song is left alone, with the reason, unless it is in `CHECKED`, its recording is on this machine (`.cache/audio`)
   and as long as the one that was heard, and the song online plays that very file. The dry run only reads, and writes what would be stored to `--out`
   (else `.cache/publish-dry/ear`); without a runner token it doesn't ask the site and says so. It needs the voice part of the split
-  (`.cache/stems/htdemucs_6s/<id>`) to tell whether the words go with the recording; without it the chords stand in bars.
+  (`.cache/stems/htdemucs_6s/<id>`) to place the song's words, line by line ([song-pipeline.md](song-pipeline.md), "Words by ear"); without it the chords stand in bars.
+  `--words <folder>` takes them as they were placed before, `<id>.json`, and places only those that aren't in it. (Runner API 3: an older site would keep only the shift, and the page would show them wrong.)
   `--off <id>` takes them back, and the song is as it was before. `--here` puts them in `.cache/ear` for this machine's own server, and `--off <id> --here` takes them from there; with `--dry` too, neither changes anything.
 - **Words** (server/cloud/words.ts): where LRCLIB's lines belong on the recording ([song-pipeline.md](song-pipeline.md), "Words"). A song built from now on has it in its
   plays. One that is online already, whose tab's site is off, can't be built or published again: `npm run song -- words <id>…` measures it here and writes it into the

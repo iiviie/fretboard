@@ -68,7 +68,7 @@ export class RunnerApiError extends Error {
 export const isOutage = (e: unknown): boolean => e instanceof RunnerApiError && (e.status === 0 || e.status === 426 || e.status >= 500);
 
 /** The runner API this runner was written against (worker/runner.ts RUNNER_API). */
-export const RUNNER_API = 2;
+export const RUNNER_API = 3;
 
 /** How long a runner that holds a job keeps trying to reach the site: less than the job's lease (10 minutes). */
 export const PATIENCE_MS = 8 * 60_000;

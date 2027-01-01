@@ -224,6 +224,22 @@ keeps it as the recording stage's `lyricSync`; the tab page moves the words by i
 Of the 11 songs with a recording here, eight are placed, all within 0.1 s of where the voice begins (median). Ilahi and Hallelujah are refused because LRCLIB's version is another edit. Wicked Game is refused
 too (its best two shifts are 1.6 dB apart): with its sheet the page is right, without it 2 s late. Measured with `lab/lyric-times`.
 
+### Words by ear
+
+The page of chords by ear has no sheet, so its words come from LRCLIB alone, and a shift for all of them alike can't hold where the recording is another cut or the tempo is free. There each line gets its own
+place (`server/pipeline/lyricsPlace.ts`), kept in the song's `ear` as `words.at`: `[line, begins, ends]`, numbers only, beside the number of LRCLIB's version (`words.id`), which the page then asks
+for (`/api/lyrics?version=`).
+
+- **Heard.** Whisper's small model (MIT) hears the voice part three times with its windows moved (`scripts/words_hear.py`, `scripts/requirements-words.txt`). What it heard stays in `.cache/heard`.
+- **Placed.** `scripts/words_place.py` finds the best way to lay the lines along the recording, in their order: what was heard says which line, the voice coming in says when, and lines keep the times they have to
+  each other until another shift is worth a jump. Letters are compared as they sound, Devanagari and Latin alike. A line in a writing it can't read goes by its neighbours.
+- **Left out**: lines not sung, lines of a stretch where hardly any was heard, and lines nobody heard unless they stand between ones that were. **Said again**: lines heard clearly twice where none stands.
+- **Which version.** All of LRCLIB's by the song's artist are tried; the one with most of the singing under its lines is taken, then the one as long as the recording. None, when less than 60% of the singing is under it.
+- **Otherwise** the one shift above, without the lines past the recording's end, and else bars.
+
+How well: on six songs one shift fits, with their recordings cut, or a stretch of them played twice, at random places: of 574 lines of the cut ones 10 were missed, 8 were more than a second off and 11 stood where
+they aren't sung; of 742 with a stretch twice, 63 of the second rounds' lines were missed (they are then not shown). On the 11 songs the lines are within about 0.1 s (median) of other people's times for the same words.
+
 ### Overall
 
 - `chords` and `tab` (one verdict each):

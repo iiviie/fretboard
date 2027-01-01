@@ -34,7 +34,7 @@ const PLAY_KEY = /^(chords|tab(@(songsterr|flat):[A-Za-z0-9_-]{1,64})?(:\d{1,3})
  * What this API can do: a runner asks before its first claim and doesn't start on an older one
  * (server/cloud/client.ts). 2: give a job back, read a song and its recipe, a track and media.
  */
-export const RUNNER_API = 2;
+export const RUNNER_API = 3;
 
 export const mediaType = (key: string) => (key.endsWith('.m4a') ? 'audio/mp4' : 'audio/webm');
 
