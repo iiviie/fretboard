@@ -4,9 +4,11 @@
  * server/songs/routes.ts; the answers are stored text with a few fields added, never re-derived.
  */
 import { newJob, QUEUE_CAP, waiting } from '../server/songs/jobState';
-import { asksForChange, requestKey, siteTrouble, validateRequest, type Pinned } from '../server/songs/validate';
+import { asksForChange, requestKey, siteTrouble, validateRequest, type Pinned, type SongRequest } from '../server/songs/validate';
 import { trackIdFor } from '../server/trackId';
+import { tidyNames } from '../src/lib/guess';
 import { uploadsOn, type Env } from './env';
+import { anySongOn } from './guess';
 import { refuseType } from './guard';
 import { ApiError, error, json, jsonText, randomHex, readJson, withFields, withText } from './http';
 import { catalogJobs, checksOf, jobRow, jobView, pendingRequest, queueJob, SONGS_ACTIVE, toJob, type JobRow } from './jobs';
@@ -94,8 +96,24 @@ export function playKey(view: string | null, part: string | null, tab: string | 
   return { ok: true, key: `${prefix}:${Number(part)}`, part: Number(part) };
 }
 
+/** GET /api/songs/:id/play?view=ear: the song's chords by ear and the recording they were heard on, whatever other views it has. */
+async function earPlay(env: Env, id: string): Promise<Response> {
+  const r = await env.DB.prepare(
+    `SELECT json_extract(s.detail, '$.verdicts.recording') AS recording, json_extract(s.detail, '$.provenance') AS provenance, json_extract(s.detail, '$.offPitch') AS off, p.body AS ear, t.info, t.audio_key, t.multi_key
+     FROM songs s LEFT JOIN tracks t ON t.id = s.track_id LEFT JOIN plays p ON p.song_id = s.id AND p.key = 'ear' AND json_extract(p.body, '$.audio') = t.audio_key
+     WHERE s.id = ?`,
+  )
+    .bind(id)
+    .first<TrackRow & { recording: string | null; provenance: string | null; off: number | null; ear: string | null }>();
+  if (!r) return error(404, 'that song isn’t in the catalog');
+  if (!r.ear) return error(404, 'this song has no chords by ear');
+  const play = { recording: r.recording ?? 'unverified', sync: null, follow: 'none', why: null, ...(r.provenance ? { provenance: JSON.parse(r.provenance) } : {}), ...(r.off ? { offPitch: true } : {}), track: trackOverlay(env, r) };
+  return jsonText(withText(JSON.stringify(play), 'ear', r.ear));
+}
+
 /** GET /api/songs/:id/play?view=…[&part=n] */
 export async function playRoute(env: Env, id: string, u: URL): Promise<Response> {
+  if (u.searchParams.get('view') === 'ear') return earPlay(env, id);
   const tabQ = u.searchParams.get('tab') || null;
   // The song's own tab, named as a page names it: its plain stored plays.
   const own = tabQ ? ((await env.DB.prepare(`SELECT json_extract(detail, '$.chosen.tab.source') || ':' || json_extract(detail, '$.chosen.tab.id') AS own FROM songs WHERE id = ?`).bind(id).first<{ own: string | null }>())?.own ?? null) : null;
@@ -130,13 +148,14 @@ export async function playRoute(env: Env, id: string, u: URL): Promise<Response>
 /**
  * Why a new request can't be queued now, in the local order: a pending request for the song (the
  * same one is joined, a different one waits), this session's day, the queue's cap. Null: it can.
+ * `anyWay`: whatever recording the one that is pending has will do, so it is joined too.
  */
-function refusal(activeRows: JobRow[], mine: number, id: string, key: string, inCatalog: boolean): Response | null {
+function refusal(activeRows: JobRow[], mine: number, id: string, key: string, inCatalog: boolean, anyWay = false): Response | null {
   const all = activeRows.map(queueJob);
   const pendingRow = activeRows.find((j) => j.target === id && j.kind === 'request');
   // The same request again joins it; a different one waits until it ends (its links are never dropped silently).
   if (pendingRow) {
-    if (pendingRow.request_key === key) return json({ job: jobView(toJob(pendingRow), all, inCatalog), joined: true }, 202);
+    if (pendingRow.request_key === key || anyWay) return json({ job: jobView(toJob(pendingRow), all, inCatalog), joined: true }, 202);
     return json({ error: 'a request for this song is already running · try again when it ends', job: pendingRow.id }, 409);
   }
   if (mine >= REQUESTS_PER_DAY) return error(429, `that’s ${REQUESTS_PER_DAY} songs asked for from here today · ask again tomorrow`);
@@ -153,6 +172,23 @@ async function queueNow(env: Env, sid: string | null, now: number) {
   return { activeRows: active.results as JobRow[], mine: (mine.results[0] as { n: number } | undefined)?.n ?? 0 };
 }
 
+const NO_MORE_BY_EAR = 'songs can’t be made by ear here right now';
+
+/**
+ * Whether a request is for a song by ear alone: one that names no sheet and no tab, for a new song where such songs are
+ * taken, or for one that is here with nothing else. Or why it can't be: only who asked for such a song (or an
+ * admin) may have it made again, since nothing would tell a worse recording from the one it has.
+ */
+async function byEar(env: Env, who: Who, r: SongRequest, id: string, song: Pinned | null): Promise<boolean | Response> {
+  if (r.chordsUrl || r.tabUrl || (song && (song.chords || song.tab))) return false;
+  if (!song) return anySongOn(env);
+  const field = r.audioUpload ? 'audioUpload' : r.audioUrl ? 'audioUrl' : 'refresh';
+  const no = (error: string) => json({ error, field, errors: [{ field, error }] }, 400);
+  if (!anySongOn(env)) return no(NO_MORE_BY_EAR);
+  const theirs = !!who.sid && !!(await env.DB.prepare(`SELECT 1 FROM jobs WHERE target = ? AND kind = 'request' AND sid = ?`).bind(id, who.sid).first());
+  return theirs || (await isAdmin(env, who)) ? true : no('this song is here already, with a recording of its own');
+}
+
 /**
  * POST /api/songs: the local rules (validate, existing, join, 409, queue cap) plus a daily limit per
  * session. The checks are read first for their answers, and made again by the INSERT itself (one
@@ -165,18 +201,31 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
   const v = validateRequest(await readJson(req));
   if (!v.ok) return json({ error: v.error, field: v.field, errors: v.errors }, 400);
   const r = v.value;
-  const id = trackIdFor(r.artist, r.title);
-  const existing = await env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title, json_extract(detail, '$.chosen') AS chosen FROM songs WHERE id = ?`)
-    .bind(id)
-    .first<{ artist: string | null; title: string | null; chosen: string | null }>();
+  let id = trackIdFor(r.artist, r.title);
+  const songAt = (at: string) =>
+    env.DB.prepare(`SELECT json_extract(detail, '$.artist') AS artist, json_extract(detail, '$.title') AS title, json_extract(detail, '$.chosen') AS chosen FROM songs WHERE id = ?`)
+      .bind(at)
+      .first<{ artist: string | null; title: string | null; chosen: string | null }>();
+  let existing = await songAt(id);
+  // By its names alone one new song comes in many spellings: "Wonderwall - Remastered 2014" is "Wonderwall".
+  if (!existing && anySongOn(env) && !r.chordsUrl && !r.tabUrl) {
+    Object.assign(r, tidyNames(r));
+    const tidied = trackIdFor(r.artist, r.title);
+    if (tidied !== id) existing = await songAt((id = tidied));
+  }
   const song = existing ?? undefined;
   if (song && !asksForChange(r)) return json({ song: id, existing: true });
-  const trouble = siteTrouble(r, song ? ((song.chosen ? JSON.parse(song.chosen) : { chords: null, tab: null }) as Pinned) : null);
+  const pinned = song ? ((song.chosen ? JSON.parse(song.chosen) : { chords: null, tab: null }) as Pinned) : null;
+  const ear = await byEar(env, who, r, id, pinned);
+  if (ear instanceof Response) return ear;
+  if (ear) r.ear = true;
+  const trouble = ear ? null : siteTrouble(r, pinned);
   if (trouble) return json({ error: trouble.error, field: trouble.field, errors: [{ field: trouble.field, error: trouble.error }] }, 400);
   const { artist, title, ...request } = r;
   const key = requestKey(request);
   const q = await queueNow(env, who.sid, now);
-  const no2 = refusal(q.activeRows, q.mine, id, key, !!song);
+  const anyWay = ear && !asksForChange(r);
+  const no2 = refusal(q.activeRows, q.mine, id, key, !!song, anyWay);
   if (no2) return no2;
   if (request.audioUpload && !uploadsOn(env)) return json({ error: UPLOADS_OFF, field: 'audioUpload', errors: [{ field: 'audioUpload', error: UPLOADS_OFF }] }, 400);
   if (request.audioUpload && !(await env.DB.prepare('SELECT 1 FROM uploads WHERE token = ? AND gone_at IS NULL').bind(request.audioUpload).first()))
@@ -197,7 +246,7 @@ export async function requestRoute(req: Request, env: Env, who: Who, now = Date.
   if (!put.meta.changes) {
     // Another request got in first: say why as the checks above would have.
     const again = await queueNow(env, who.sid, now);
-    return refusal(again.activeRows, again.mine, id, key, !!song) ?? error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
+    return refusal(again.activeRows, again.mine, id, key, !!song, anyWay) ?? error(429, `${QUEUE_CAP} songs are already waiting · try again in a few minutes`);
   }
   return json({ job: jobView(job, [...q.activeRows.map(queueJob), job], !!song) }, 202);
 }

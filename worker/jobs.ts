@@ -154,9 +154,10 @@ export function checksOf(all: Job[], songId: string) {
  * another runner is working on waits: two at once would put one's recording under the other's times.
  * A video whose reader left it stands behind those that already waited then: one that breaks readers
  * mustn't hold up the rest. `run`: the container that asks (worker/maker.ts), if one does.
+ * `ear`: it can make a song by ear alone; one that can't (or is from before those) is never handed one.
  */
-export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG_KINDS, run: string | null = null): Promise<JobRow | null> {
-  const free = `kind IN (${kinds.map((k) => `'${k}'`).join(', ')}) AND (state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
+export async function claimOne(db: D1Database, now: number, kinds: Kind[] = SONG_KINDS, run: string | null = null, ear = false): Promise<JobRow | null> {
+  const free = `kind IN (${kinds.map((k) => `'${k}'`).join(', ')})${ear ? '' : ` AND NOT (kind = 'request' AND coalesce(json_extract(request, '$.ear'), 0))`} AND (state = 'queued' OR (state = 'running' AND lease_until < ?1))`;
   const row = await db
     .prepare(
       `UPDATE jobs SET state = 'running', started_at = ?1, lease_until = ?2, attempts = attempts + 1, run = ?3,
@@ -189,7 +190,7 @@ export function failedView(r: JobRow, now: number, error: string): string {
 export function waitingView(r: JobRow): string {
   const { startedAt: _s, endedAt: _e, error: _x, ...v } = JSON.parse(r.view);
   if (r.kind !== 'request') return JSON.stringify({ ...v, state: 'queued', progress: 0 });
-  const { request: _r, stages, text, state } = newJob('request', { id: r.target, artist: v.artist, title: v.title }, undefined, r.created_at, r.id);
+  const { request: _r, stages, text, state } = newJob('request', { id: r.target, artist: v.artist, title: v.title }, r.request ? (JSON.parse(r.request) as RequestPart) : undefined, r.created_at, r.id);
   return JSON.stringify({ ...v, stages, text, state });
 }
 
@@ -226,9 +227,9 @@ export type GiveUp = (row: JobRow, view: string) => Promise<unknown>;
  * it may be (not counting give-backs) is failed with plain words instead, and the next is claimed.
  * `giveUp`: how a job ends that has more to end than its row (a video's file goes too).
  */
-export async function claim(db: D1Database, now = Date.now(), kinds: Kind[] = SONG_KINDS, giveUp: GiveUp = (row, view) => endJob(db, row.id, 'failed', view, now, row.attempts), run: string | null = null): Promise<JobRow | null> {
+export async function claim(db: D1Database, now = Date.now(), kinds: Kind[] = SONG_KINDS, giveUp: GiveUp = (row, view) => endJob(db, row.id, 'failed', view, now, row.attempts), run: string | null = null, ear = false): Promise<JobRow | null> {
   for (let i = 0; i < 20; i++) {
-    const row = await claimOne(db, now, kinds, run);
+    const row = await claimOne(db, now, kinds, run, ear);
     if (!row) return null;
     if (row.attempts - Math.min(row.released ?? 0, MAX_RELEASES) <= attemptsOf(row.kind)) return row;
     await giveUp(row, failedView(row, now, gaveUpWords(row.kind)));
@@ -242,6 +243,8 @@ export function runnerView(r: JobRow, view: unknown, state: Job['state'], now: n
   if (!view || typeof view !== 'object' || Array.isArray(view)) throw new Error('view must be an object');
   const { request: _r, pid: _p, ...rest } = view as Record<string, unknown>;
   const out: Record<string, unknown> = { ...rest, id: r.id, kind: r.kind, songId: r.target, state, createdAt: r.created_at };
+  // (What the page shows of it goes by this: a runner that leaves it out changes nothing.)
+  if (r.request && (JSON.parse(r.request) as RequestPart).ear) out.ear = true;
   if (r.started_at != null) out.startedAt = r.started_at;
   if (state === 'done' || state === 'failed') out.endedAt = now;
   return JSON.stringify(out);

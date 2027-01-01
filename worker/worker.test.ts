@@ -332,7 +332,7 @@ describe('the Worker’s routes', () => {
     for (const lack of ['DROP TABLE recipes', 'ALTER TABLE jobs DROP COLUMN run']) {
       const env = testEnv();
       expect((await call(env, 'GET', '/api/runner/version')).status).toBe(401);
-      expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API, sites: { ug: true, songsterr: true, flat: true } } });
+      expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toEqual({ status: 200, body: { api: RUNNER_API, sites: { ug: true, songsterr: true, flat: true }, ear: true } });
       env.DB.raw.exec(lack);
       expect(await call(env, 'GET', '/api/runner/version', { runner: true })).toMatchObject({ status: 503, body: { error: expect.stringMatching(/cf:migrate/) } });
     }

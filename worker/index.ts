@@ -4,6 +4,7 @@
  */
 import type { Env } from './env';
 import { useSites } from '../server/sources';
+import { guessRoute } from './guess';
 import { refuseOrigin, whoRuns } from './guard';
 import { ApiError, error } from './http';
 import { audioRoute, devMedia, stemsGet, stemsPost } from './media';
@@ -61,6 +62,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (m === 'GET') return catalogRoute(env, who);
     if (m === 'POST') return requestRoute(req, env, who);
   }
+  if (p === '/api/guess' && m === 'GET') return guessRoute(env, u, ctx);
   if (p === '/api/songs/uploads' && m === 'POST') return uploadRoute(req, env, who, u);
   const jm = /^\/api\/songs\/jobs\/([^/]+)$/.exec(p);
   if (jm) {

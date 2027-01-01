@@ -38,7 +38,10 @@
     // decline to be read by programs (docs/sources.md): only with their permission.
     "READ_ULTIMATE_GUITAR": "off",
     "READ_SONGSTERR": "off",
-    "READ_FLAT": "on"
+    "READ_FLAT": "on",
+    // A song by its names alone, its chords worked out by ear (docs/deploy.md, "Any song"). "on" only where the
+    // container of wrangler.songs.jsonc makes songs: otherwise they wait for ever.
+    "ANY_SONG": "off"
   },
   // Daily: finished jobs and uploads older than 14 days.
   "triggers": { "crons": ["17 3 * * *"] },

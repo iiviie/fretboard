@@ -40,6 +40,9 @@
     "READ_ULTIMATE_GUITAR": "off",
     "READ_SONGSTERR": "off",
     "READ_FLAT": "on",
+    // A song by its names alone, its chords worked out by ear (docs/deploy.md, "Any song"). "on" only where the
+    // container of wrangler.songs.jsonc makes songs: otherwise they wait for ever.
+    "ANY_SONG": "off",
     // video: the switch, what a month may cost beyond the plan, and how many containers of which size.
     "ALLOW_VIDEOS": "on",
     "VIDEO_BUDGET_USD": "5",

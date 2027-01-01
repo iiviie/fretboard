@@ -19,6 +19,12 @@ export interface Env {
   ALLOW_UPLOADS?: string;
 
   /**
+   * "on" takes a song by its names alone, one no site's tab is given for: its chords are worked out by ear
+   * (docs/deploy.md, "Any song"). Off unless set: such songs are made only where the container of wrangler.songs.jsonc is.
+   */
+  ANY_SONG?: string;
+
+  /**
    * "on" lets Fretboard read that site's tabs (server/sources.ts `useSites`). Ultimate Guitar and
    * Songsterr decline to be read by programs: off unless set. flat.io answers: on unless set.
    */

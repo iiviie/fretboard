@@ -23,7 +23,7 @@ const DAY = 24 * HOUR;
 /** How long an answer missing a source (one that failed this time) is kept. */
 const PARTIAL = 10 * 60;
 
-interface Proxied {
+export interface Proxied {
   /** The cache key's path and query (normalised). */
   key: string;
   ttl: number;
