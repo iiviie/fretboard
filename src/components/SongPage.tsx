@@ -7,7 +7,7 @@ import { leaveFloor, takeFloor } from '../lib/floor';
 import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
 import { PlayAlong } from '../lib/practice';
 import { hrefFor, samePage, siteOf, sourceHref } from '../lib/routes';
-import { chordSequence, REST, type ChordAt, type Line, type Section } from '../lib/sheet';
+import { chordSequence, REST, sungAt, type ChordAt, type Line, type Section } from '../lib/sheet';
 import { displaySections } from '../lib/sheetDisplay';
 import { lastOf, roundOf, sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
 import { chordPlayFrom, cueAgain, END_SLACK, handChords, Scrub } from '../lib/cue';
@@ -517,6 +517,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
 
   // Follow the recording: chord, beat and strum slot, re-rendering only when one changes.
   const last = useRef('');
+  /** The line being sung, where the sheet knows it. */
+  const [sung, setSung] = useState<Line | null>(null);
   const lastStrummed = useRef<{ idx: number; slot: number; beat: number }>({ idx: -1, slot: -1, beat: -1 });
   useEffect(() => {
     if (!rec.playing || !synthGuitarOn) lastStrummed.current = { idx: -1, slot: -1, beat: -1 };
@@ -528,6 +530,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     const idx = indexAt(sync.changes, t);
     const p = sync.bars ? pulseInBars(sync.beats, sync.bars, song.beatsPerBar, t) : pulseAt(sync.beats, phase, song.beatsPerBar, t);
     const sl = pattern ? strumSlot(p, pattern.division, pattern.strokes.length) : -1;
+    setSung(sungAt(song.sections, t));
     const key = `${idx}|${p.beat}|${sl}`;
     if (key !== last.current) {
       last.current = key;
@@ -551,7 +554,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
         }
       }
     }
-  }, [sync, rec, phase, song.beatsPerBar, pattern, shownState.beats, synthGuitarOn]);
+  }, [sync, rec, phase, song.sections, song.beatsPerBar, pattern, shownState.beats, synthGuitarOn]);
   useFrames(useRec && rec.playing, followRecording);
 
   const [playingTab, setPlayingTab] = useState<number | null>(null);
@@ -1412,7 +1415,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       </div>
 
       {layout === 'focus' && !isTabSong ? (
-        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following && !intro} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
+        <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following && !intro} sung={following ? sung : null} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
         <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={following} jumps={jumps} compact={!!compact} onMoved={setMoved}>
           <Sheet
@@ -1421,6 +1424,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             shapeFor={shapeFor}
             activeId={activeId}
             live={following && !intro}
+            sung={following ? sung : null}
             onChord={onChordClick}
             tuning={song.tuning}
             lefty={prefs.lefty}
@@ -1692,6 +1696,7 @@ const FocusSheet = memo(function FocusSheet({
   display,
   shapeFor,
   live,
+  sung,
   onChord,
   lefty,
   tuning,
@@ -1706,6 +1711,7 @@ const FocusSheet = memo(function FocusSheet({
   display: (c: string) => string;
   shapeFor: (c: string) => Shape | undefined;
   live: boolean;
+  sung: Line | null;
   onChord: (c: ChordAt, name: string) => void;
   lefty: boolean;
   tuning: number[];
@@ -1724,7 +1730,9 @@ const FocusSheet = memo(function FocusSheet({
       }
     return out;
   }, [sections]);
-  let at = lines.findIndex((l) => activeId !== null && l.ids.includes(activeId));
+  // The line being sung, where that is known (it may have no chord of its own); else the one with the chord.
+  let at = sung ? lines.findIndex((l) => l.line === sung) : -1;
+  if (at < 0) at = lines.findIndex((l) => activeId !== null && l.ids.includes(activeId));
   if (at < 0) at = 0;
   const from = Math.max(0, at - 1);
   // Only rebuild the window (and re-render the sheet) when the line changes, not every beat.
@@ -1746,6 +1754,7 @@ const FocusSheet = memo(function FocusSheet({
           shapeFor={shapeFor}
           activeId={activeId}
           live={live}
+          sung={sung}
           onChord={onChord}
           tuning={tuning}
           lefty={lefty}

@@ -1059,6 +1059,17 @@ kbd {
   margin: 0 0 0.3em;
 }
 
+/* The line being sung, where the recording says which: in the amber "played" tone, like the words on a tab's page. */
+.line.lyric,
+.line.pair .t {
+  transition: color 0.2s;
+}
+
+.sheet .line.lyric.sung,
+.sheet .line.pair.sung .t {
+  color: var(--accent-text);
+}
+
 .gap {
   height: 0.7em;
 }

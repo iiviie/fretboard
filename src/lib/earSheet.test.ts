@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { earFrom, type Ear } from './ear';
 import { heardOf, heardSong, type Heard } from './earMade';
 import { earSheet, earSong, wordsOf } from './earSheet';
-import { chordSequence, type Section } from './sheet';
+import { chordSequence, sungAt, type Section } from './sheet';
 import { indexAt } from './track';
 
 const earOf = (h: Heard) => earFrom(h, 'audio/a-b.0123456789abcdef.m4a', 'made up 1');
@@ -123,6 +123,14 @@ describe('with words placed line by line', () => {
     const page = earSheet(earOf(heardSong()), got);
     expect(drawn(page.sections).filter((l) => /line|later/.test(l))).toHaveLength(3);
     follows(page);
+  });
+  it('a line lights from when it is sung to a little after, and none where nobody sings', () => {
+    const { sections } = earSheet(earOf(heardSong()), wordsOf(lines, { words: w, seconds: 50 }));
+    const lit = [1, 2, 4.5, 6, 9, 13.5, 21, 30].map((t) => {
+      const l = sungAt(sections, t);
+      return l && (l.kind === 'pair' ? l.lyric : (l as { text: string }).text).trim().slice(0, 4);
+    });
+    expect(lit).toEqual([null, 'one', 'one', null, 'much', 'much', 'one', null].map((x) => x && expect.stringContaining(x)));
   });
   it('none of another version’s', () => {
     expect(wordsOf([...lines, lines[2]], { words: w, seconds: 50 })).toBeNull();

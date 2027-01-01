@@ -161,7 +161,7 @@ class Writer {
       return col;
     });
     text = text.trimEnd();
-    if (!chords.length) return { kind: 'lyric', text, t: line.start };
+    if (!chords.length) return { kind: 'lyric', text, t: line.start, sung: [line.start, line.end] };
     let last = -1;
     const placed = chords.map((c, i) => {
       let col: number;
@@ -177,7 +177,7 @@ class Writer {
       last = col;
       return this.chord(c, col);
     });
-    return { kind: 'pair', chords: placed, lyric: text };
+    return { kind: 'pair', chords: placed, lyric: text, sung: [line.start, line.end] };
   }
   /** The letter being sung at a moment: the beginning of the word nearest to it, or a place inside one that is held long. */
   private over(line: LyricLine, at: number[], t: number): number {

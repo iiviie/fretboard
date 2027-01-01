@@ -11,13 +11,26 @@ export interface ChordAt {
 }
 
 export type Line =
-  | { kind: 'pair'; chords: ChordAt[]; lyric: string }
+  /** `sung`: the seconds it is sung from and until, where they are known of the line itself (src/lib/earSheet.ts). */
+  | { kind: 'pair'; chords: ChordAt[]; lyric: string; sung?: [number, number] }
   /** `bars`: which of its chords begin a bar, where the bars are known (src/lib/earSheet.ts). */
   | { kind: 'chords'; chords: ChordAt[]; repeat: number; note: string; bars?: number[] }
   /** `t`: the second it is sung at, where that is known. */
-  | { kind: 'lyric'; text: string; t?: number }
+  | { kind: 'lyric'; text: string; t?: number; sung?: [number, number] }
   | { kind: 'tab'; lines: string[] }
   | { kind: 'blank' };
+
+/** The line being sung at a moment (and a second after it, if no other has begun); null where nobody sings, or the sheet doesn't say. */
+export function sungAt(sections: { lines: Line[] }[], t: number): Line | null {
+  let on: Line | null = null;
+  for (const s of sections)
+    for (const l of s.lines) {
+      if ((l.kind !== 'pair' && l.kind !== 'lyric') || !l.sung) continue;
+      if (l.sung[0] > t) return on;
+      on = t < l.sung[1] + 1 ? l : null;
+    }
+  return on;
+}
 
 export interface Section {
   label: string | null;

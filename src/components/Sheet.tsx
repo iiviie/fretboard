@@ -23,6 +23,8 @@ interface Props {
   onTabEnd: (index: number) => void;
   /** Extra class per section (the focus layout marks past / now / soon). */
   rowClass?: (index: number) => string;
+  /** The line being sung (src/lib/sheet.ts sungAt): its words light up. */
+  sung?: Line | null;
   /** Where each line sits among the chords (for clicks on its words). */
   spots?: Map<Line, Spot>;
   /** A click on the words: go to the chord governing them (`gov`), or place the line if it has none. */
@@ -91,7 +93,7 @@ function Sheet(props: Props) {
             if (l.kind === 'blank') return <div key={li} className="gap" />;
             if (l.kind === 'lyric')
               return (
-                <p key={li} className="line lyric" onClick={onLyric && ((e) => click.isClick(e) && onLyric(null, l))}>
+                <p key={li} className={`line lyric ${l === props.sung ? 'sung' : ''}`} onClick={onLyric && ((e) => click.isClick(e) && onLyric(null, l))}>
                   {l.text}
                 </p>
               );
@@ -151,7 +153,7 @@ function Sheet(props: Props) {
             const gov = governing(words.flat(), spots?.get(l));
             let k = 0;
             return (
-              <div key={li} className="line pair">
+              <div key={li} className={`line pair ${l === props.sung ? 'sung' : ''}`}>
                 {words.map((w, wi) => (
                   <span key={wi} className="w">
                     {w.map((p, pi) => {
