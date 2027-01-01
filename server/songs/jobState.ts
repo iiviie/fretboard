@@ -7,8 +7,8 @@ import type { Fix, Verdicts } from './catalog';
 import type { SongRequest } from './validate';
 
 export const STAGES = ['reference', 'recording', 'stems', 'chords', 'tab'] as const;
-/** A song made by ear has no tab to line up; its words are placed on the recording instead. */
-export const EAR_STAGES = ['reference', 'recording', 'stems', 'chords', 'words'] as const;
+/** A song made by ear: its tab is made from its chords, and its words are placed on the recording. */
+export const EAR_STAGES = ['reference', 'recording', 'stems', 'chords', 'tab', 'words'] as const;
 export type StageName = (typeof STAGES)[number] | 'words';
 /** Every stage in the order they come: a job has those of its own. */
 const ORDER: readonly StageName[] = [...STAGES, 'words'];
@@ -17,7 +17,7 @@ export interface Stage {
   line: string;
   hint?: string;
 }
-/** The five every job has (by ear, the tab is skipped), and the words of one by ear. */
+/** The five every job has, and the words of one by ear. */
 export type Stages = Record<(typeof STAGES)[number], Stage> & { words?: Stage };
 export type StageState = 'waiting' | 'active' | 'done' | 'failed' | 'skipped';
 export type JobState = 'queued' | 'running' | 'done' | 'failed';
@@ -35,7 +35,7 @@ export interface Job {
   endedAt?: number;
   pid?: number;
   stages: Stages;
-  /** The song is made by ear: no sheet, no tab (src/lib/ear.ts). */
+  /** The song is made by ear: nobody's sheet or tab (src/lib/ear.ts). */
   ear?: true;
   /** The latest progress line, for a status slot. */
   text: string;
@@ -67,7 +67,7 @@ export const isJobId = (s: string) => /^[0-9a-f]{16}$/.test(s);
 
 export function newJob(kind: Job['kind'], song: { id: string; artist: string; title: string }, request: Job['request'], now: number, id = newJobId()): Job {
   const ear = kind === 'request' && !!request?.ear;
-  const stages = Object.fromEntries((ear ? ORDER : STAGES).map((s) => [s, { state: (ear && s === 'tab' ? 'skipped' : 'waiting') as StageState, line: '' }])) as unknown as Stages;
+  const stages = Object.fromEntries((ear ? ORDER : STAGES).map((s) => [s, { state: 'waiting' as StageState, line: '' }])) as unknown as Stages;
   const notes: string[] | undefined = undefined;
   return { id, kind, songId: song.id, artist: song.artist, title: song.title, request, state: 'queued', createdAt: now, stages, ...(ear ? { ear } : {}), text: kind === 'build' ? 'waiting to line it up' : 'waiting to start', ...(notes ? { notes } : {}) };
 }

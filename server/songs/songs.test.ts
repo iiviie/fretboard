@@ -208,14 +208,14 @@ describe('a job’s stages', () => {
     expect(j.stages.tab.state).toBe('active');
   });
 
-  it('of a song by ear: no tab on the way, and its words after its chords', () => {
+  it('of a song by ear: its tab after its chords, and then its words', () => {
     let j = activate(newJob('request', song, { refresh: [], ear: true }, 1), 'reference');
     for (const [stage, line] of [['recording', 'finding a recording: YouTube and SoundCloud search…'], ['stems', 'stems…'], ['chords', 'hearing the chords…']] as const) j = forward(j, stage, line);
-    expect(j).toMatchObject({ text: 'hearing the chords', stages: { stems: { state: 'done' }, chords: { state: 'active' }, tab: { state: 'skipped' } } });
-    j = forward(j, 'tab', 'tab…');
-    expect(j.stages.tab.state).toBe('skipped');
+    expect(j).toMatchObject({ text: 'hearing the chords', stages: { stems: { state: 'done' }, chords: { state: 'active' }, tab: { state: 'waiting' } } });
+    j = forward(j, 'tab', 'making the tab…');
+    expect(j).toMatchObject({ text: 'making the tab', stages: { chords: { state: 'done' }, tab: { state: 'active' } } });
     j = forward(j, 'words', 'placing the words…');
-    expect(j).toMatchObject({ text: 'placing the words', stages: { chords: { state: 'done' }, words: { state: 'active' } } });
+    expect(j).toMatchObject({ text: 'placing the words', stages: { chords: { state: 'done' }, tab: { state: 'done' }, words: { state: 'active' } } });
     // (Any other job has no such stage.)
     expect(forward(activate(newJob('request', song, { refresh: [] }, 1), 'stems'), 'words', 'x').stages.words).toBeUndefined();
   });

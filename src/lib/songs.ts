@@ -33,6 +33,8 @@ export interface CatalogEntry {
   alsoTabs?: SongView[];
   /** It has chords by ear (src/lib/ear.ts): they stand at its chords' address while their site can't be read, and at their own where it has no other view. */
   ear?: boolean;
+  /** …and a tab made from them (src/lib/earScore.ts), at an address of its own. */
+  earTab?: boolean;
   verdicts: Verdicts;
   note: string | null;
   /** When it was added (ISO). */
@@ -67,8 +69,8 @@ export interface SongDetail extends CatalogEntry {
 }
 
 export const STAGES = ['reference', 'recording', 'stems', 'chords', 'tab'] as const;
-/** Those of a song made by ear: no tab, and its words placed on the recording. */
-export const EAR_STAGES = ['reference', 'recording', 'stems', 'chords', 'words'] as const;
+/** Those of a song made by ear: its tab is made from its chords, and its words are placed on the recording. */
+export const EAR_STAGES = ['reference', 'recording', 'stems', 'chords', 'tab', 'words'] as const;
 export type StageName = (typeof STAGES)[number] | 'words';
 export interface Stage {
   state: 'waiting' | 'active' | 'done' | 'failed' | 'skipped';
@@ -84,7 +86,7 @@ export interface JobView {
   state: 'queued' | 'running' | 'done' | 'failed';
   createdAt: number;
   stages: Record<(typeof STAGES)[number], Stage> & { words?: Stage };
-  /** The song is made by ear: chords worked out from its recording, no sheet and no tab. */
+  /** The song is made by ear: chords worked out from its recording, a tab made from those, nobody's sheet or tab. */
   ear?: true;
   text: string;
   position: number;
@@ -156,8 +158,14 @@ let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
 let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
 let jobsKnown = false;
 
-/** A song with nothing but chords by ear has one view: those, at an address of their own (#/chords/<song>). */
-export const withEar = (e: CatalogEntry): CatalogEntry => (e.ear && !e.views.length ? { ...e, views: [{ label: 'chords', href: hrefFor.ear(e.id), from: 'ear' }] } : e);
+/** What a song has by ear besides its other views: its chords, where it has no other view (#/chords/<song>), and the tab made from them (#/tab/<song>), after the tab of a site. */
+export function withEar(e: CatalogEntry): CatalogEntry {
+  const views: SongView[] = [
+    ...(e.ear && !e.views.length ? [{ label: 'chords' as const, href: hrefFor.ear(e.id), from: 'ear' }] : []),
+    ...(e.ear && e.earTab && !e.views.some((v) => v.href === hrefFor.earTab(e.id)) ? [{ label: 'tab' as const, href: hrefFor.earTab(e.id), from: 'ear' }] : []),
+  ];
+  return views.length ? { ...e, views: [...e.views, ...views] } : e;
+}
 
 /** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */
 export function lastCatalog() {

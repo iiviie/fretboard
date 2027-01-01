@@ -1,0 +1,69 @@
+/** The tab made from chords by ear. The songs are made up. */
+import { describe, expect, it } from 'vitest';
+import { earFrom, type Ear, type EarTab } from './ear';
+import { heardOf } from './earMade';
+import { asText, earBars, earScore, tabSaid } from './earScore';
+import { soundingMidi } from './flat';
+
+/** Four bars of two seconds from 1 s on, two beats a second, a capo on 2. */
+const ear = earFrom(heardOf('A | E | F#m D | D'), 'audio/a-b.0123456789abcdef.m4a', 'made up 1');
+const tab = (o: Partial<EarTab> = {}): EarTab => ({ v: 1, by: 'made up 1', capo: 2, from: 'guitar', heard: [], rhythm: [{ kind: null, grid: 2, hits: [0, 3, 4], way: 'strum' }], ...o });
+const of = { id: 'a-b', title: 'B', artist: 'A' };
+const make = (e: Ear = ear, t = tab()) => earScore(e, t, of)!;
+const full = (s: ReturnType<typeof make>) => s.score.measures.every((m) => Math.abs(m.events.reduce((n, e) => n + e.dur, 0) - m.beats) < 1e-9);
+
+describe('the tab of a song made by ear alone', () => {
+  it('strikes each chord’s shape in the rhythm of its part, and says that it is arranged', () => {
+    const s = make();
+    expect(s.made).toEqual(Array(4).fill('arranged'));
+    expect(s.score.measures[0].events.map((e) => [e.t, e.dur])).toEqual([[0, 1.5], [1.5, 0.5], [2, 2]]);
+    expect(s.sync.times.slice(0, 4)).toEqual([1, 1.75, 2, 3]);
+    expect(s.sync.bars).toEqual([1, 3, 5, 7]);
+    // With the capo on, the G shape sounds as the A that was heard.
+    expect(s.score.measures[0].events[0].notes.map((n) => n.fret)).toEqual([3, 2, 0, 0, 0, 3]);
+    expect(new Set(s.score.measures[0].events[0].notes.map((n) => soundingMidi(s.score, n) % 12))).toEqual(new Set([9, 1, 4]));
+    expect(s.score.measures.flatMap((m) => m.events).some((e) => e.faint)).toBe(false);
+  });
+  it('has a time for every strike, going forward, and every bar full', () => {
+    const s = make(ear, tab({ rhythm: [{ kind: null, grid: 3, hits: [0, 2, 3, 5, 8], way: 'strum' }] }));
+    expect(s.sync.times).toHaveLength(s.score.measures.flatMap((m) => m.events).filter((e) => !e.rest).length);
+    expect(s.sync.times.every((t, i, a) => !i || t > a[i - 1])).toBe(true);
+    expect(full(s)).toBe(true);
+  });
+  it('strikes a new chord where it comes, whatever the pattern says', () => {
+    const at = make(ear, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 1], way: 'strum' }] })).score.measures[2].events.filter((e) => !e.rest).map((e) => e.t - 8);
+    expect(at).toEqual([0, 0.5, 2]);
+  });
+  it('picks one string at a time where the guitar does', () => {
+    const s = make(ear, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 1, 2, 3], way: 'pick', strings: [0, 2, 3, 9] }] }));
+    expect(s.score.measures[0].events.map((e) => e.notes.map((n) => n.string))).toEqual([[0], [2], [3], [5]]);
+  });
+  it('shows what was heard where it was, at its own moment, and the rest fainter', () => {
+    const s = make(ear, tab({ heard: [{ t: 3, end: 5, sure: 0.9, notes: [[3.01, 3.4, 2, 2, 0.9], [3.03, 3.4, 3, 1, 0.9], [3.52, 4, 3, 0, 0.9]] }] }));
+    expect(s.made).toEqual(['arranged', 'heard', 'arranged', 'arranged']);
+    expect(s.score.measures[1].events.map((e) => [e.t, !!e.faint, ...e.notes.map((n) => `${n.string}:${n.fret}`)])).toEqual([[4, false, '2:2', '3:1'], [5, false, '3:0']]);
+    expect(s.sync.times.filter((t) => t >= 3 && t < 5)).toEqual([3.01, 3.52]);
+    expect(s.score.measures[0].events.every((e) => e.faint)).toBe(true);
+    expect([tabSaid(s, 'guitar').said, tabSaid(make(), 'guitar').said]).toEqual([expect.stringContaining('fainter bars arranged'), expect.stringContaining('not what the guitarist plays')]);
+  });
+  it('rests where no chord is told, and follows a bar with a beat more', () => {
+    const gap = make(earFrom(heardOf('A | N | E? | D'), ear.audio, 'x'));
+    expect(gap.made).toEqual(['arranged', 'empty', 'empty', 'arranged']);
+    expect(full(gap)).toBe(true);
+    const odd = make({ ...ear, bars: [1, 3.5, 5.5, 7.5] });
+    expect(odd.score.measures.map((m) => [m.start, m.beats])).toEqual([[0, 5], [5, 4], [9, 4], [13, 4]]);
+    expect(full(odd)).toBe(true);
+  });
+  it('is there without bars too: four beats stand for one, from the first chord on', () => {
+    const e = { ...ear, bar: null, bars: [], sections: [], beats: [0, 0.5, ...ear.beats] };
+    expect(earBars(e)).toMatchObject({ known: false, per: 4, bars: [1, 3, 5, 7, 9] });
+    expect(make(e).made.slice(0, 4)).toEqual(Array(4).fill('arranged'));
+    expect(earScore({ ...e, beats: [] }, tab(), of)).toBeNull();
+  });
+  it('has a rhythm also where none was heard, and the same one every time', () => {
+    const plain = make(ear, tab({ rhythm: [] }));
+    expect(plain.score.measures[0].events.map((e) => e.dur)).toEqual([1, 1, 1, 1]);
+    expect(JSON.stringify(make())).toBe(JSON.stringify(make()));
+    expect(asText(plain, 0, 1)).toContain('E|3-------3-------');
+  });
+});

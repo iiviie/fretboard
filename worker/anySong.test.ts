@@ -69,7 +69,7 @@ describe('asking', () => {
   it('takes the names alone, and a recording if there is one', async () => {
     const r = await ask({ artist: ' The  Hollow Pines ', title: 'Paper Lanterns - Remastered 2014' });
     expect(r).toMatchObject({ status: 202, body: { job: { songId: id, artist, title, state: 'queued', ear: true, song: null } } });
-    expect(r.body.job.stages).toMatchObject({ tab: { state: 'skipped' }, words: { state: 'waiting' } });
+    expect(r.body.job.stages).toMatchObject({ tab: { state: 'waiting' }, words: { state: 'waiting' } });
     await ask({ artist, title: 'Another', audioUrl: SOUND });
     expect(jobs().map((j) => JSON.parse(j.request))).toEqual([{ refresh: [], ear: true }, { audioUrl: SOUND, refresh: [], ear: true }]);
   });
@@ -116,7 +116,7 @@ describe('the runner', () => {
     expect((await runner('POST', `jobs/${job.id}/progress`, { attempts, view: { stages, text: 'hearing the chords' } })).status).toBe(200);
     expect((await get(`/api/songs/jobs/${job.id}`, 'anyone')).body).toMatchObject({ state: 'running', ear: true, text: 'hearing the chords', position: 0 });
     await runner('POST', `jobs/${job.id}/release`, { attempts });
-    expect((await get(`/api/songs/jobs/${job.id}`)).body).toMatchObject({ state: 'queued', ear: true, stages: { recording: { state: 'waiting' }, tab: { state: 'skipped' }, words: { state: 'waiting' } } });
+    expect((await get(`/api/songs/jobs/${job.id}`)).body).toMatchObject({ state: 'queued', ear: true, stages: { recording: { state: 'waiting' }, tab: { state: 'waiting' }, words: { state: 'waiting' } } });
     const again = (await claim()).body.job;
     await runner('POST', `jobs/${job.id}/finish`, { attempts: again.attempts, state: 'failed', view: { stages, text: 'x', error: 'no recording of it was found' } });
     expect((await get('/api/songs')).body.jobs).toMatchObject([{ songId: id, state: 'failed', ear: true, error: 'no recording of it was found' }]);
@@ -136,6 +136,14 @@ describe('the song', () => {
     expect((await get(`/api/songs/none/play?view=ear`)).status).toBe(404);
     // Asked for by name again: it is here.
     expect((await ask(undefined, 'other')).body).toEqual({ song: id, existing: true });
+  });
+  it('has a tab in the list when one came with its chords, field by field as they do', async () => {
+    const tab = { v: 1, by: 'made up 1', capo: 2, from: 'guitar', heard: [], rhythm: [{ kind: null, grid: 2, hits: [0, 3], way: 'strum' }] };
+    await site.MEDIA.put(ONE, 'x');
+    expect((await runner('PUT', `songs/${id}`, songOf(ONE, { ear: { ...earOf(), tab: { ...tab, rhythm: 'la la' } } }))).status).toBe(400);
+    expect((await runner('PUT', `songs/${id}`, songOf(ONE, { ear: { ...earOf(), tab: { ...tab, lyrics: 'la la' } } }))).status).toBe(200);
+    expect((await get('/api/songs')).body.songs).toEqual([{ ...entry, job: null, ear: true, earTab: true }]);
+    expect((await get(`/api/songs/${id}/play?view=ear`)).body.ear.tab).toEqual(tab);
   });
   it('is stored whole or not at all', async () => {
     await site.MEDIA.put(ONE, 'x');

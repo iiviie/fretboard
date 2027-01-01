@@ -9,13 +9,14 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { EAR_SURE, earFrom, type Ear } from '../../src/lib/ear';
+import { EAR_SURE, earFrom, readEar, type Ear } from '../../src/lib/ear';
 import { parseChord } from '../../src/lib/music';
 import { audioFile, CACHE, ensureHarmonic, fileSha256, runPython, stem6File } from '../audio';
 import { lrclibLyrics } from '../sources';
 import type { BuildOptions } from './build';
 import { LINES_ENOUGH, measurable, wordsGo, type VoiceShift } from './lyricsAlign';
 import { placeSong } from './lyricsPlace';
+import { tabLine, tabOf } from './tab';
 import { primaryVersions, type KnownVersion } from './reference';
 import { THRESHOLDS } from './thresholds';
 import type { RankedHit } from '../sourcePick';
@@ -24,7 +25,7 @@ import type { RecordingNone } from './recipe';
 /** Who hears a new song: what is stored with its chords. The number goes up when its answers may change. */
 export const NEW_LISTENER = 'scripts-ear 1 (ChordMini, Beat This!), tidied by fixed rules, looked at by nobody';
 
-/** Where scripts/ear/models.py put the listener's networks (33 MB, never committed). */
+/** Where scripts/ear/models.py put the listener's networks (33 MB, never committed). Without the one that hears notes a tab has the plainest rhythm (./tab.ts). */
 export const earModels = (env: NodeJS.ProcessEnv = process.env) => resolve(env.FRETBOARD_EAR_MODELS || '.cache/ear-models');
 /** Whether this machine has what it takes to hear a song. */
 export const canHear = (folder = earModels()) => ['btc', 'two', 'beats_small0'].every((n) => existsSync(join(folder, `${n}.onnx`)));
@@ -139,9 +140,10 @@ export async function hearSong(song: Omit<Sung, 'seconds'>, log: Say, onStage: B
   const { file } = audioFile(id);
   const voice = stem6File(id, 'vocals');
   if (!existsSync(voice)) throw new Error('the recording couldn’t be split into its parts, and its chords are heard in those');
-  const say = (stage: 'chords' | 'words') => (line: string) => (log(line), onStage(stage, line));
+  const say = (stage: 'chords' | 'tab' | 'words') => (line: string) => (log(line), onStage(stage, line));
   say('chords')('hearing the chords…');
-  const heard = await listen(file, dirname(await ensureHarmonic(id)), say('chords'));
+  const band = await ensureHarmonic(id);
+  const heard = await listen(file, dirname(band), say('chords'));
   const audio = `audio/${id}.${(await fileSha256(file)).slice(0, 16)}.m4a`;
   let ear: Ear;
   try {
@@ -150,9 +152,11 @@ export async function hearSong(song: Omit<Sung, 'seconds'>, log: Say, onStage: B
     log((e as Error).message);
     throw new Error('no chords could be heard in that recording clearly enough to show');
   }
+  say('tab')('making the tab…');
+  const tab = await tabOf(ear, { guitar: stem6File(id, 'guitar'), band }, say('tab'));
   say('words')('placing the words…');
   const words = await wordsOn({ ...song, seconds: ear.seconds }, voice, say('words')).catch((e) => (log(`words: none (${(e as Error).message.slice(0, 200)})`), null));
-  if (words) ear = earFrom(heard, audio, NEW_LISTENER, words);
+  ear = readEar({ ...ear, words, ...(tab ? { tab } : {}) });
   const to = earFile(id);
   mkdirSync(dirname(to), { recursive: true });
   writeFileSync(`${to}.part`, JSON.stringify(ear));
@@ -160,13 +164,14 @@ export async function hearSong(song: Omit<Sung, 'seconds'>, log: Say, onStage: B
   return ear;
 }
 
-/** What the request page says of a song that was heard, in its own two lines. Pure. */
-export function earLines(ear: Ear): Record<'chords' | 'words', { state: 'done' | 'skipped'; line: string }> {
+/** What the request page says of a song that was heard, in its own three lines. Pure. */
+export function earLines(ear: Ear): Record<'chords' | 'tab' | 'words', { state: 'done' | 'skipped'; line: string }> {
   const told = ear.chords.filter((c) => parseChord(c.chord) && c.sure >= EAR_SURE);
   const names = new Set(told.map((c) => c.chord)).size;
   const sung = ear.words?.at?.length ?? ear.words?.lines;
   return {
     chords: { state: 'done', line: [`${names} chord${names === 1 ? '' : 's'}`, ear.key ? `key ${ear.key}` : '', ear.capo?.fret ? `capo ${ear.capo.fret}` : ''].filter(Boolean).join(' · ') },
+    tab: tabLine(ear),
     words: sung ? { state: 'done', line: `${sung} lines` } : { state: 'skipped', line: 'none that go with it · the chords stand in bars' },
   };
 }

@@ -180,7 +180,7 @@ describe('a song made by ear alone', () => {
     expect(await client.claim()).toBeNull();
     const given = (await client.claim(undefined, true))!;
     expect(given.request).toMatchObject({ ear: true });
-    expect(R.localJobFor(given)).toMatchObject({ ear: true, request: { ear: true }, stages: { tab: { state: 'skipped' } } });
+    expect(R.localJobFor(given)).toMatchObject({ ear: true, request: { ear: true }, stages: { tab: { state: 'waiting' } } });
     // Given to one all the same, it ends in words rather than as a song without chords.
     expect(await R.processJob(client, given, quiet)).toBe('failed');
   });

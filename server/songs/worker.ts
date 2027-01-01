@@ -28,7 +28,7 @@ export function forward(job: Job, stage: StageName, line: string): Job {
   const to = order.indexOf(stage);
   const reachedStems = at >= order.indexOf('stems');
   const may = to > at && (to <= order.indexOf('stems') || reachedStems);
-  const text = progressText(line) ?? (may ? (job.ear && stage === 'chords' ? 'hearing the chords' : STAGE_TEXT[stage]) : null);
+  const text = progressText(line) ?? (may ? ((job.ear && EAR_TEXT[stage]) || STAGE_TEXT[stage]) : null);
   const j = may ? activate(job, stage) : job;
   return text ? { ...j, text } : j;
 }
@@ -42,6 +42,9 @@ const STAGE_TEXT: Record<StageName, string> = {
   tab: 'lining the tab up',
   words: 'placing the words',
 };
+
+/** …of a song made by ear, where nothing is lined up. */
+const EAR_TEXT: Partial<Record<StageName, string>> = { chords: 'hearing the chords', tab: 'making the tab' };
 
 async function main(jobId: string) {
   const store = new JobStore(jobsDir(CACHE));

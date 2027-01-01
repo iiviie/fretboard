@@ -1,24 +1,30 @@
 /**
  * A catalog song's chords, worked out from its recording by a program (src/lib/ear.ts): at its sheet's address
  * while the site that has the sheet doesn't let itself be read, or at their own (components/EarSong.tsx). The chords page like any other (SongPage), which
- * says that they are by ear. The song's words come from the app's lyrics route, as on its tab's page.
+ * says that they are by ear; or the tab made from them (src/lib/earScore.ts), on the tab page like any other (ScorePage). The song's words come from the app's lyrics route, as on its tab's page.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EAR_SURE, readEar, type Ear } from '../lib/ear';
+import { earScore, tabSaid } from '../lib/earScore';
 import { earSong, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
+import { parseKey } from '../lib/music';
 import { Backoff, pause } from '../lib/poll';
-import { parseRoute, samePage, siteOf } from '../lib/routes';
+import { hrefFor, parseRoute, samePage, siteOf } from '../lib/routes';
 import { playFor, type CatalogEntry, type Play } from '../lib/songs';
 import type { Track } from '../lib/track';
 import { songWords } from '../lib/words';
 import Missing, { refusal } from './Missing';
+import { ScoreView } from './ScorePage';
 import { ScreenSkeleton, SongView } from './SongPage';
 
 /** How long the page waits for the words before the chords stand in bars. (Words that come later take their place.) */
 const PATIENCE = 2500;
 /** An answer that didn't come is asked for again after these waits; only then does the page say so. */
 const AGAIN = [1000, 3000];
+
+/** (Nothing was lined up, so nothing was measured of it.) */
+const NO_MEASURE = { fit: 1, evenlySpread: 1, bestPossible: 1, skipped: 0 };
 
 /** What is known of the song: the chords, and the recording they go with. */
 interface Got {
@@ -36,10 +42,16 @@ function chordsIn(play: Play): Got | null {
   }
 }
 
+/** A tab that turns out to hold nothing: the song's chords, in this page's place. */
+function ToChords({ id }: { id: string }) {
+  useEffect(() => location.replace(hrefFor.ear(id)), [id]);
+  return <ScreenSkeleton chordRail />;
+}
+
 /** `instead`: the page there is when the song has none after all. */
-export default function EarPage({ entry, href, instead }: { entry: CatalogEntry; href: string; instead: () => ReactNode }) {
+export default function EarPage({ entry, href, tab = false, instead }: { entry: CatalogEntry; href: string; tab?: boolean; instead: () => ReactNode }) {
   const { id, title, artist } = entry;
-  const view = parseRoute(href).name === 'ear' ? 'ear' : 'chords';
+  const view = ['ear', 'earTab'].includes(parseRoute(href).name) ? 'ear' : 'chords';
   const [got, setGot] = useState<Got | null>(null);
   const [none, setNone] = useState(false);
   /** Why there was no answer, while there are no chords to show. */
@@ -103,16 +115,22 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
   }, [ear, trackId, seconds, artist, title]);
 
   const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: siteOf(href) ? href : null }, words) : null), [ear, words, id, title, artist, href]);
+  const score = useMemo(() => (tab && ear?.tab ? earScore(ear, ear.tab, { id, title, artist }) : null), [tab, ear, id, title, artist]);
   const given = useMemo(() => {
     if (!got || !made) return null;
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
-    const play: Play = { ...got.play, sync: made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
+    const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
     return { song: id, play, again, heard: got.ear };
-  }, [got, made, id, again]);
+  }, [got, made, score, id, again]);
+  const tabGiven = useMemo(() => {
+    if (!given || !made || !score || !ear?.tab) return null;
+    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab.from) };
+  }, [given, made, score, ear, words]);
 
   if (none) return <>{instead()}</>;
-  if (!got && error) return <Missing source={{ kind: 'ear', song: id }} href={href} label="chords" opened={(r) => samePage(r, href)} why={refusal('Fretboard', error)} asking={asking} retry={again} />;
-  if (!made || !given) return <ScreenSkeleton chordRail />;
+  if (!got && error) return <Missing source={{ kind: 'ear', song: id }} href={href} label={tab ? 'tab' : 'chords'} opened={(r) => samePage(r, href)} why={refusal('Fretboard', error)} asking={asking} retry={again} />;
+  if (!made || !given) return <ScreenSkeleton chordRail={!tab} />;
   // (No key: words that come late take their place on the page there is, whatever the visitor is doing on it.)
+  if (tab) return score && tabGiven ? <ScoreView score={score.score} href={href} known={entry} refused={null} ear={tabGiven} /> : <ToChords id={id} />;
   return <SongView song={made.song} href={href} ear={given} />;
 }

@@ -46,6 +46,8 @@ export interface ScoreEvent {
   type: string;
   dots: number;
   beam?: 'begin' | 'continue' | 'end';
+  /** Drawn fainter: made up to go with the song, where the bars beside it were heard (./earScore.ts). */
+  faint?: true;
 }
 
 export interface ScoreMeasure {

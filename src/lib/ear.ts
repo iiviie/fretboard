@@ -45,6 +45,23 @@ export interface Ear {
   cents?: number;
   /** The recording has little or no guitar: the chords are what one could play to it. */
   noGuitar?: true;
+  /** What its tab is made from, with the chords (src/lib/earScore.ts); without it the song has no page for one. */
+  tab?: EarTab;
+}
+
+/** Of a song's tab, what the chords don't say (scripts/ear/tab.py): numbers, and nothing of anybody's tab. */
+export interface EarTab {
+  v: 1;
+  /** Which program, and its version. */
+  by: string;
+  /** The capo of the tab: the chords', or 0 where notes were heard that lie behind that one. */
+  capo: number;
+  /** Whose rhythm it is: the guitar's, or the whole band's where there is hardly a guitar. */
+  from: 'guitar' | 'band';
+  /** Stretches where the guitar was heard well enough to show: each note's start and end (s), string (0 = low E), fret from the capo, how sure (0 to 1). */
+  heard: { t: number; end: number; sure: number; notes: [t: number, off: number, string: number, fret: number, sure: number][] }[];
+  /** The rhythm of each kind of part (`sections`), null for the rest of the song: the places of the bar that are struck, `grid` to a beat. `strings`, where it is picked: which of the shape's strings, 0 its lowest. */
+  rhythm: { kind: string | null; grid: 2 | 3 | 4; hits: number[]; way: 'strum' | 'pick'; strings?: number[] }[];
 }
 
 export interface EarWords {
@@ -119,6 +136,32 @@ function wordsIn(w: Obj, to: number): EarWords {
   return out;
 }
 
+/** What a tab is made from, field by field. */
+function tabIn(o: Obj, to: number): EarTab {
+  if (o.v !== 1) bad('the tab’s version');
+  const by = typeof o.by === 'string' && LISTENER.test(o.by) ? o.by : bad('who made the tab isn’t said');
+  const from = o.from === 'guitar' || o.from === 'band' ? o.from : bad('whose rhythm the tab has');
+  const heard = list(o.heard, 'the heard stretches', 1000).map((x) => {
+    const h = obj(x, 'a heard stretch');
+    const t = num(h.t, 'a heard stretch’s time', 0, to);
+    const notes = list(h.notes, 'the notes', 20_000).map((y): EarTab['heard'][number]['notes'][number] => {
+      const n = list(y, 'a note', 5);
+      const at = num(n[0], 'a note’s time', 0, to);
+      return [at, num(n[1], 'a note’s end', at, to + 10), whole(n[2], 'a note’s string', 0, 5), whole(n[3], 'a note’s fret', 0, 24), num(n[4], 'how sure a note is', 0, 1)];
+    });
+    return { t, end: num(h.end, 'a heard stretch’s end', t, to), sure: num(h.sure, 'how sure a stretch is', 0, 1), notes };
+  });
+  const rhythm = list(o.rhythm, 'the rhythms', 27).map((x) => {
+    const r = obj(x, 'a rhythm');
+    const grid = r.grid === 2 || r.grid === 3 || r.grid === 4 ? r.grid : bad('a rhythm’s grid');
+    const hits = list(r.hits, 'the strikes', 48).map((h) => whole(h, 'a strike’s place', 0, 47));
+    const way = r.way === 'strum' || r.way === 'pick' ? r.way : bad('how a part is played');
+    const kind = r.kind === null ? null : typeof r.kind === 'string' && /^[A-Z]$/.test(r.kind) ? r.kind : bad('a rhythm’s part');
+    return { kind, grid, hits, way, ...(r.strings === undefined ? {} : { strings: list(r.strings, 'the strings struck', 48).map((s) => whole(s, 'a string struck', 0, 5)) }) } as EarTab['rhythm'][number];
+  });
+  return { v: 1, by, capo: whole(o.capo, 'the tab’s capo', 0, 11), from, heard, rhythm };
+}
+
 /** Chords by ear as they are kept: what is known of them and nothing else, or an error in words. */
 export function readEar(v: unknown): Ear {
   const o = obj(v, 'the song');
@@ -154,9 +197,10 @@ export function readEar(v: unknown): Ear {
   });
   const w = o.words === null ? null : obj(o.words, 'which words go with them');
   const words = w && wordsIn(w, to);
-  const more: Pick<Ear, 'cents' | 'noGuitar'> = {};
+  const more: Pick<Ear, 'cents' | 'noGuitar' | 'tab'> = {};
   if (o.cents !== undefined) more.cents = num(o.cents, 'how far off normal tuning', -50, 50);
   if (o.noGuitar !== undefined) more.noGuitar = o.noGuitar === true || bad('whether there is a guitar');
+  if (o.tab !== undefined) more.tab = tabIn(obj(o.tab, 'the tab'), to);
   return { v: 1, by: 'ear', listener, audio, seconds, key, capo: shapes && { fret, shapes }, bpm: num(o.bpm, 'bpm', 20, 400), beats: rising(o.beats, 'beats', to), bar, bars: rising(o.bars, 'bars', to), chords, sections, words, ...more };
 }
 
@@ -168,5 +212,5 @@ export function earFrom(heard: unknown, audio: string, listener: string, words: 
   // (A part's rounds begin at its `bar`; a bar left over before the song's first one is no part of it.)
   const sections = h.bar ? list(h.sections, 'sections', 500).map((x) => obj(x, 'a section')).map((s) => ({ ...s, t: bars[s.bar as number] ?? s.t })) : [];
   const cents = typeof h.centsOff === 'number' && Math.abs(h.centsOff) >= CENTS ? h.centsOff : undefined;
-  return readEar({ ...h, cents, v: 1, by: 'ear', listener, audio, capo: h.capo ?? null, bars, sections, words });
+  return readEar({ ...h, tab: undefined, cents, v: 1, by: 'ear', listener, audio, capo: h.capo ?? null, bars, sections, words });
 }

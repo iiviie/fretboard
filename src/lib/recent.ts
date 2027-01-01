@@ -23,8 +23,8 @@ const songOf = <T extends Song>(songs: T[], r: SongRef): T | undefined => songs.
 export function recentSongs(songs: Song[], recents: SongRef[], own: Song[] = []): Song[] {
   const out = new Map<string, Song>(own.map((s) => [nameOf(s), { ...s, views: [...s.views] }]));
   for (const r of recents) {
-    // (A page of chords by ear is its catalog song's: without the song it has nothing to show.)
-    if (songOf(songs, r) || r.href.startsWith('#/own/') || r.href.startsWith('#/chords/')) continue;
+    // (A page of chords by ear, or of the tab made from them, is its catalog song's: without the song it has nothing to show.)
+    if (songOf(songs, r) || r.href.startsWith('#/own/') || r.href.startsWith('#/chords/') || r.href.startsWith('#/tab/')) continue;
     const key = nameOf(r);
     const s = out.get(key) ?? { id: `recent:${key}`, artist: r.artist, title: r.title, addedAt: '', note: 'recent', job: null, views: [] };
     const label = viewWord({ label: r.type.toLowerCase().replace(/^tabs$/, 'tab'), href: r.href });

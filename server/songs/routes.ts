@@ -61,6 +61,9 @@ export function jobView(j: Job, all: Job[]) {
   return { ...rest, request: req, position: position(j, all), song: readSong(SONGS, j.songId) ? j.songId : null };
 }
 
+/** What the list says of a song's chords by ear: that there are some, and a tab made from them. */
+const earSays = (ear: ReturnType<typeof earHere>) => (ear ? { ear: true, ...(ear.tab ? { earTab: true } : {}) } : {});
+
 function catalog() {
   const songs = readCatalog(SONGS);
   const all = store.list();
@@ -71,7 +74,7 @@ function catalog() {
     .filter((j) => j.state === 'queued' || j.state === 'running' || (j.state === 'failed' && !ids.has(j.songId)))
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((j) => jobView(j, all));
-  return { songs: songs.map((s) => ({ ...entryOf(s.recipe, s.report), job: pendingFor(all, s.recipe.canonical.id)?.id ?? null, ...(earHere(s.recipe) ? { ear: true } : {}) })), jobs };
+  return { songs: songs.map((s) => ({ ...entryOf(s.recipe, s.report), job: pendingFor(all, s.recipe.canonical.id)?.id ?? null, ...earSays(earHere(s.recipe)) })), jobs };
 }
 
 /* ---------------- what a page plays ---------------- */
@@ -372,6 +375,13 @@ export async function songsApi(req: IncomingMessage, res: ServerResponse, u: URL
         return send(res, 200, { ...detailOf(song.recipe, song.report), job: pendingFor(all, sm[1])?.id ?? null, checks: checksOf(all, sm[1]) }), true;
       }
       const view = u.searchParams.get('view');
+      if (view === 'ear') {
+        // The song's chords by ear (and the tab made from them) with their recording, whatever other views it has.
+        const ear = earHere(song.recipe);
+        if (!ear) return send(res, 404, { error: 'this song has no chords by ear' }), true;
+        const { verdicts, provenance } = detailOf(song.recipe, song.report);
+        return send(res, 200, { recording: verdicts.recording, ...(provenance ? { provenance } : {}), sync: null, follow: 'none', why: null, track: await pinnedTrackReady(song.recipe), ear }), true;
+      }
       if (view !== 'chords' && view !== 'tab') return send(res, 400, { error: 'view is chords or tab' }), true;
       if (view === 'chords' ? !song.recipe.chords : !song.recipe.tab) return send(res, 404, { error: `this song has no ${view === 'chords' ? 'chord sheet' : 'tab'}` }), true;
       // Which of the song's tabs the page shows (tabKey: `flat:<id>`, `songsterr:<id>`); none: its own.

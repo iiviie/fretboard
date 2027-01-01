@@ -71,7 +71,7 @@ function useHiddenRows(ref: React.RefObject<HTMLElement>, key: unknown): number 
   return n;
 }
 
-const DOING_EAR: Record<string, string> = { chords: 'hearing the chords', words: 'placing the words' };
+const DOING_EAR: Record<string, string> = { chords: 'hearing the chords', tab: 'making the tab', words: 'placing the words' };
 const DOING: Record<string, string> = { reference: 'looking it up', recording: 'finding a recording', stems: 'splitting parts', chords: 'lining up chords', tab: 'lining up the tab' };
 /** A request's few words for its row: where it is (the request page says more). */
 export function jobNote(j: JobView): string {

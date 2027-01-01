@@ -140,7 +140,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         if (!m) return setState({ kind: 'off' });
         const theirs = m.entry.views.find((v) => v.label === view) ?? m.entry.views[0];
         // (A song made by ear alone plays by its own name for it: it has no sheet's or tab's.)
-        const plays = theirs && (parseRoute(theirs.href).name === 'ear' ? 'ear' : theirs.label);
+        const plays = theirs && (['ear', 'earTab'].includes(parseRoute(theirs.href).name) ? 'ear' : theirs.label);
         const play = plays ? await playFor(m.entry.id, plays, undefined, ctl.signal).catch(() => null) : null;
         if (!alive()) return;
         if (!sheet || !play || view !== 'chords') return setState({ kind: 'own', entry: m.entry, play });

@@ -81,7 +81,7 @@ export default function App() {
   // html:has(…): that would have every change in a playing song looked over.)
   useLayoutEffect(() => {
     const { classList } = document.documentElement;
-    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr', 'own', 'ear'].includes(route.name) || (route.name === 'video' && !!route.id));
+    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr', 'own', 'ear', 'earTab'].includes(route.name) || (route.name === 'video' && !!route.id));
     classList.toggle('covered', !!over);
   }, [route, over]);
 
@@ -145,7 +145,7 @@ export default function App() {
   const closed = (route.name === 'ug' || route.name === 'flat' || route.name === 'songsterr') && refused.includes(route.name) ? route : null;
   // A transcription's page is wide; the visitor's own is one when it was a file.
   const own = useOwn();
-  const wide = route.name === 'flat' || route.name === 'songsterr' || (route.name === 'own' && own?.find((o) => o.id === route.id)?.kind !== 'text');
+  const wide = route.name === 'flat' || route.name === 'songsterr' || route.name === 'earTab' || (route.name === 'own' && own?.find((o) => o.id === route.id)?.kind !== 'text');
 
   return (
     <div className={`app ${wide ? 'wide' : ''}`}>
@@ -186,7 +186,7 @@ export default function App() {
             {!closed && route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
             {!closed && route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
             {route.name === 'own' && <OwnPage id={route.id} part={route.part} />}
-            {route.name === 'ear' && <EarSong key={route.id} id={route.id} />}
+            {(route.name === 'ear' || route.name === 'earTab') && <EarSong key={route.id} id={route.id} tab={route.name === 'earTab'} />}
             {route.name === 'add' && <AddTab key={trail.id()} params={route.params} />}
           </div>
         )}

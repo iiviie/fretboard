@@ -161,12 +161,12 @@ describe('its page', () => {
     site.jobs = [job({ position: 2 })];
     site.job = job({ position: 2 });
     await open('song');
-    expect(page.text()).toBe('chords by ear, may be wrong in places Paper Lanterns The Hollow Pines song recording parts chords words waiting · 2 songs ahead · then about 20 min · you can leave and come back');
+    expect(page.text()).toBe('chords and a tab by ear, may be wrong in places Paper Lanterns The Hollow Pines song recording parts chords tab words waiting · 2 songs ahead · then about 20 min · you can leave and come back');
     await page.close();
     page = await drawnRoot();
     site.job = job({ state: 'running', stages: { ...job().stages, recording: { state: 'done', line: '4:18' }, stems: { state: 'active', line: '' } }, text: 'splitting · 42%' });
     await open('song');
-    expect(page.text()).toContain('recording 4:18 parts splitting · 42% chords words about 20 min');
+    expect(page.text()).toContain('recording 4:18 parts splitting · 42% chords tab words about 20 min');
   });
   it('says why it couldn’t be made, and what to do', async () => {
     site.jobs = [job({ state: 'failed' })];

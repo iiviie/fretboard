@@ -5,7 +5,7 @@
  * it from what they know (a catalog entry's checked views, UG's best version of each kind, the
  * Songsterr transcription from src/lib/related.ts).
  */
-import { hrefFor, siteOf } from './routes';
+import { hrefFor, parseRoute, siteOf } from './routes';
 import { SITE_NAME, type Site } from './sites';
 
 export interface ViewLink {
@@ -59,6 +59,7 @@ const UG_HINT: Record<string, string> = {
 
 const FULL_HINT = 'Songsterr’s full transcription: every instrument in real rhythm. Choose lead, rhythm, acoustic or bass there.';
 const OWN_HINT = 'The one you added, kept in this browser.';
+const EAR_TAB_HINT = 'A tab a program made from the recording: mostly an arrangement of its chords.';
 const MACHINE_HINT = 'Songsterr’s machine transcription: every instrument in real rhythm, but made by a program, so it may be rough.';
 
 /** Words only, for naming what a transcription's title adds. */
@@ -87,7 +88,7 @@ export function songViews(o: ViewsInput): ViewSet {
   if (chords) main.push({ label: 'chords', href: chords, hint: o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
   // A catalog song's own "tab" is the UG text tab only when it isn't a transcription.
   const tab = entry.get('tab')?.href ?? (ug.has('tab') ? hrefFor.ug(ug.get('tab')!) : null);
-  if (tab) main.push({ label: 'tab', href: tab, hint: UG_HINT.tab });
+  if (tab) main.push({ label: 'tab', href: tab, hint: parseRoute(tab).name === 'earTab' ? EAR_TAB_HINT : UG_HINT.tab });
   const full = entry.get('full tab');
   if (full) main.push({ label: 'full tab', href: full.href, hint: full.from === 'flat.io' ? 'A full transcription on flat.io, in real rhythm.' : FULL_HINT });
   else if (o.songsterr) main.push({ label: 'full tab', href: hrefFor.songsterr(o.songsterr.id), hint: o.songsterr.machine ? MACHINE_HINT : FULL_HINT });

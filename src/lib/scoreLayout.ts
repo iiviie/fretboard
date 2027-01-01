@@ -304,6 +304,8 @@ export interface TapeEvent {
   /** It stops ringing here. */
   end: number;
   notes: TapeNote[];
+  /** Drawn fainter (./flat.ts ScoreEvent). */
+  faint?: true;
   /** Tied notes in it: where each was struck (that number is the one being held). */
   holds: { i: number; string: number }[];
 }
@@ -365,7 +367,7 @@ export function tapeEvents(score: Pick<Score, 'tuning' | 'capo'>, events: ScoreE
         ...(n.slide && next && next.fret !== n.fret ? { slide: { dx: next.dx, up: next.fret > n.fret } } : {}),
       };
     });
-    out.push({ i, t, end: t + ring, notes, holds: [] });
+    out.push({ i, t, end: t + ring, notes, holds: [], ...(e.faint && { faint: e.faint }) });
     nextT = t;
   }
   out.reverse();

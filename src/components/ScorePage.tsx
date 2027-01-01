@@ -4,7 +4,8 @@ import { leaveFloor, takeFloor } from '../lib/floor';
 import { scoreFromFlat, soundingMidi, type Score, type ScoreEvent } from '../lib/flat';
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
-import { keyName, pcName, transposeKey } from '../lib/music';
+import { keyName, pcName, transposeKey, type Key } from '../lib/music';
+import { tuningTo } from '../lib/earSheet';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor, parseRoute, samePage } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
@@ -42,12 +43,12 @@ import { earPage, loadCatalog, matchPage, songDetail, wantsRecording, type Catal
 import { apiFetch, noteRefused, useRefused } from '../lib/session';
 import { RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
 import { outside, ownViews, useOwn, type Own } from '../lib/ownTabs';
-import { useChordSheet } from './chordSheet';
+import { useChordSheet, type ChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
 import { dockTop, pageKey, railKeys, scrollBehavior, useCompact, useDismiss, useMoreAhead, useRails, useSetupRail, useWholeRail } from './layout';
 import Missing, { refusal } from './Missing';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
-import { useFrames, useRecording, useSongSync } from './recording';
+import { useFrames, useRecording, useSongSync, type EarView } from './recording';
 import type { SyncedLyricsResponse } from '../lib/api';
 import { lrcKeyOf, lrcKnown, songWords } from '../lib/words';
 import { lineAt, lyricAt, measuredWith, reconcileLyrics, type LyricLine } from '../lib/lyrics';
@@ -214,12 +215,27 @@ interface LinedUp {
  */
 const linedUp = new Map<string, LinedUp>();
 
+/** The tab of a song's chords by ear (src/lib/earScore.ts): what its page knows beside the score, all from the one answer (./EarPage.tsx). */
+export interface EarTabView extends EarView {
+  /** The catalog song's id. */
+  song: string;
+  /** The same chords as its chords page has them, by the names of the shapes this tab is played in. */
+  sheet: ChordSheet;
+  /** The key it sounds in. */
+  key: Key | null;
+  /** Its words on the recording; null when none go with it. */
+  words: LyricLine[] | null;
+  /** How the tab came about, in words. */
+  said: { brief: string; said: string; why: string };
+}
+
 export function ScoreView({
   score,
   href,
   known,
   refused,
   mine,
+  ear,
 }: {
   score: Score;
   href: string;
@@ -229,13 +245,14 @@ export function ScoreView({
   refused: { part: number | undefined; why: string; asking: boolean; retry: () => void } | null;
   /** The visitor's own (nothing is asked of a server by its name). */
   mine?: Own;
+  ear?: EarTabView;
 }) {
   /* ---------- the recording: only the catalog's checked part follows it, as its build measured ---------- */
   const route = parseRoute(href);
-  const pageSource = mine ? ({ kind: 'own', song: mine.song } as const) : route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
+  const pageSource = ear ? ({ kind: 'ear', song: ear.song } as const) : mine ? ({ kind: 'own', song: mine.song } as const) : route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
   const ownTitle = score.title.replace(/\s+tabs?$/i, '');
-  const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, !mine && route.name === 'songsterr' ? score.part : undefined, !mine || mine.song !== null);
-  const song = score.id.replace(/-\d+$/, '');
+  const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, !mine && route.name === 'songsterr' ? score.part : undefined, !mine || mine.song !== null, undefined, ear);
+  const song = ear ? score.id : score.id.replace(/-\d+$/, '');
   if (synced.sync && synced.track) {
     const l: LinedUp = { track: synced.track, sync: synced.sync, shown: synced.shown, lyricSync: synced.lyricSync };
     linedUp.set(score.id, l);
@@ -360,20 +377,22 @@ export function ScoreView({
 
   /* ---------- the song's chord sheet on the same recording: its words, chords and key ---------- */
   const chordsHref = entry?.views.find((v) => v.label === 'chords')?.href;
-  const { sheet, state: sheetState } = useChordSheet(entry, !!track, (shownState.pending || asking) && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords));
+  const asked = useChordSheet(ear ? null : entry, !!track, (shownState.pending || asking) && !!entry && ['synced', 'synced-beats-unreliable', 'synced-approx'].includes(entry.verdicts.chords));
+  const { sheet, state: sheetState } = ear ? { sheet: ear.sheet, state: 'ready' as const } : asked;
 
   // Live synced lyrics from LRCLIB (reconciled with the chord sheet + recording duration so lyrics
   // lock to actual vocals and still appear on Songsterr tabs with no linked chord sheet).
-  const lrcKey = track && lrcKeyOf(track, artist, title);
+  // (Chords by ear come with their words in place.)
+  const lrcKey = !ear && track && lrcKeyOf(track, artist, title);
   const [lrc, setLrc] = useState<SyncedLyricsResponse | null>(() => (lrcKey && lrcKnown.get(lrcKey)) || null);
   const [lrcAsked, setLrcAsked] = useState(() => !!lrcKey && lrcKnown.has(lrcKey));
   useEffect(() => {
-    if (!track || !title) {
+    if (!track || !title || !lrcKey) {
       setLrc(null);
       return;
     }
-    if (lrcKnown.has(lrcKey!)) {
-      setLrc(lrcKnown.get(lrcKey!)!);
+    if (lrcKnown.has(lrcKey)) {
+      setLrc(lrcKnown.get(lrcKey)!);
       setLrcAsked(true);
       return;
     }
@@ -399,10 +418,10 @@ export function ScoreView({
   // The words without a sheet's header, notes and chord definitions (display only, as on the chords page),
   // reconciled with LRCLIB's vocal-timed lyrics when available.
   const sheetOnlyLyrics = useMemo(() => {
-    if (!sheet) return null;
+    if (!sheet || ear) return null;
     const played = new Set(chordSequence(sheet.song.sections).map((c) => c.id));
     return sheetLyrics(displaySections(sheet.song.sections, played).shown, sheet.sync.changes);
-  }, [sheet]);
+  }, [sheet, !!ear]); // eslint-disable-line react-hooks/exhaustive-deps
   const lyricsInfo = useMemo(() => {
     const ls = lyricSync && measuredWith(lyricSync, lrc?.lines) ? lyricSync : null;
     // If the build detected an instrumental karaoke track or vocals that don't match LRCLIB,
@@ -414,7 +433,7 @@ export function ScoreView({
     });
     return rec.lines.length ? rec : null;
   }, [lrc, sheetOnlyLyrics, sectionAtTime, lyricSync]);
-  const lyrics = lyricsInfo?.lines ?? null;
+  const lyrics = (ear ? ear.words : lyricsInfo?.lines) ?? null;
   // The sheet's chords at sounding pitch (its capo undone, moved to the recording as the chords page
   // moves them, nothing else): the tab is at real pitch.
   const marks = useMemo(() => {
@@ -431,7 +450,7 @@ export function ScoreView({
   // A catalog song's recording and its line-up are on their way: what they'll bring keeps its place from the start.
   const looking = asking || shownState.pending;
   const voiceComing = !!entry && looking && !timing && score.melody !== 'instrument' && prefs.sound === 'recording' && !['none', 'unsynced'].includes(entry.verdicts.tab);
-  const lrcComing = !!entry && !lrc && !lrcAsked && (looking || !!track) && !['none', 'fail'].includes(entry.verdicts.recording);
+  const lrcComing = !ear && !!entry && !lrc && !lrcAsked && (looking || !!track) && !['none', 'fail'].includes(entry.verdicts.recording);
   const wordsKnown = !!marks?.length || (!!chordsHref && sheetComing);
   const chordsKnown = wordsKnown && (!!timing || sheetComing);
   const chordLane = prefs.chords && chordsKnown;
@@ -1084,7 +1103,7 @@ export function ScoreView({
   const ssId = route.name === 'songsterr' ? route.id : null;
   const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
   const views = useMemo(
-    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), byEar: !!earPage(entry, off), outside: (h) => outside(kept, entry, h, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : 'full tab' } }),
+    () => songViews({ title, entry, ug: rel?.views ?? [], songsterr: rel?.songsterr ?? null, own: ownViews(kept, entry, off), byEar: !!earPage(entry, off), outside: (h) => outside(kept, entry, h, off), current: { href, label: otherOne ? otherLabel(otherOne.title, title) : ear ? 'tab' : 'full tab' } }),
     [title, entry, rel, href, otherOne, kept, off],
   );
   viewHrefs.current = [href, ...[...views.main, ...views.more, ...(entry?.views ?? []), ...(entry?.alsoTabs ?? [])].map((v) => v.href), ...(mine ? [hrefFor.own(mine.id)] : [])];
@@ -1140,7 +1159,7 @@ export function ScoreView({
   // Phrased as on the chords page: the key (sounding, from the chord sheet), the tempo, what
   // part/arrangement you're looking at, and the tuning only when it isn't standard.
   const sheetSong = sheet?.song;
-  const key = sheet?.song.key ? transposeKey(sheet.song.key, sheet.sounding) : null;
+  const key = ear ? ear.key : sheet?.song.key ? transposeKey(sheet.song.key, sheet.sounding) : null;
   // Spelled as chord sheets spell tunings (Eb, not D#), as the chords page shows them.
   const tuning = score.tuning.map((m) => pcName(m, true)).join(' ');
   const partFact = score.melody === 'voice'
@@ -1176,7 +1195,18 @@ export function ScoreView({
   const synthNote = !wide && !recOn && !asking && wantsRecording(shownState, prefs.sound) && (
     <SynthNote key="synth" shown={shownState} artist={score.artist} title={ownTitle} links={recordLinks} onLineUp={synced.lineUp} />
   );
+  const aside = (k: string, text: string, why: string) => (
+    <Hint key={k} text={why} side="bottom">
+      {/* (A Tab stop: what the hint says is said nowhere else.) */}
+      <span className="by-ear" tabIndex={0}>
+        {text}
+      </span>
+    </Hint>
+  );
+  const retune = !!ear?.heard?.cents && tuningTo(ear.heard.cents);
   const facts = [
+    ear && aside('ear', compact ? ear.said.brief : ear.said.said, ear.said.why),
+    retune && aside('tune-to', retune.said, retune.why),
     synthNote,
     partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
@@ -1345,7 +1375,7 @@ export function ScoreView({
           </Row>
         )}
         {chordsKnown && (
-          <Row label="chords" hint="The song's chord names above the tab, where each chord really changes in the recording, as written on the chord sheet. Click one to jump there.">
+          <Row label="chords" hint="The song's chord names above the tab, where each chord really changes in the recording, as on its chords page. Click one to jump there.">
             <Switch label="Chord names" on={prefs.chords} onChange={(v) => set('chords', v)} />
           </Row>
         )}
@@ -1384,6 +1414,12 @@ export function ScoreView({
       <div className="setup-links">
         {mine ? (
           <YoursLink id={mine.id} />
+        ) : ear ? (
+          <Hint text="A tab you have, in place of this one. It is kept in this browser and nowhere else." side="right">
+            <a className="link" href={hrefFor.add({ song: ear.song, title, artist })}>
+              add your own
+            </a>
+          </Hint>
         ) : (
           <Hint text={<>This tab on {score.source?.name}{score.arranger && <>, transcribed by {score.arranger}</>}.</>} side="right">
             {/* Named for where it lives ("songsterr ↗", "flat.io ↗"): short enough to keep the links on one line. */}
@@ -1716,7 +1752,7 @@ const TapeNotes = memo(function TapeNotes({ p, left, width, scale, shape, bottom
         const x = scale.x(e.t) - left;
         const ring = scale.x(e.end) - left - x;
         return (
-          <g key={e.i} className="tn" data-ev={e.i}>
+          <g key={e.i} className={e.faint ? 'tn faint' : 'tn'} data-ev={e.i}>
             {e.notes.map((n) => {
               const sy = y(n.string);
               // A tie is the note before it still ringing: its ring runs on, with no head of its own.
@@ -2457,7 +2493,7 @@ function RowSvg({
 
       {placed.map((p, i) => {
         return (
-          <g key={'e' + i} className="ev" data-ev={indexOf.get(p.e)}>
+          <g key={'e' + i} className={p.e.faint ? 'ev faint' : 'ev'} data-ev={indexOf.get(p.e)}>
             {p.e.notes.map((n) => {
               const label = n.tied ? `(${fretText(n)})` : fretText(n);
               const w = label.length * 7.2 + 3;

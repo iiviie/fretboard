@@ -55,6 +55,17 @@ describe('chords by ear, as they are kept', () => {
     expect(but({ at: undefined })).toThrow('the words’ shift');
   });
 
+  it('keep what a tab is made from, as numbers, and nothing that came along', () => {
+    const tab = { v: 1, by: 'made up 1', capo: 2, from: 'guitar', heard: [{ t: 1, end: 5, sure: 0.9, notes: [[1, 1.5, 5, 3, 0.8]] }], rhythm: [{ kind: 'A', grid: 4, hits: [0, 6, 8], way: 'pick', strings: [0, 2, 1] }, { kind: null, grid: 2, hits: [0], way: 'strum' }] };
+    const ear = earFrom(heardSong(), AUDIO, 'made up 1');
+    expect(ear.tab).toBeUndefined();
+    expect(readEar({ ...ear, tab: { ...tab, title: 'la la', rhythm: tab.rhythm.map((r) => ({ ...r, from: 'a site' })) } }).tab).toEqual(tab);
+    const but = (more: object) => () => readEar({ ...ear, tab: { ...tab, ...more } });
+    for (const bad of [{ by: '<b>' }, { capo: 2.5 }, { heard: [{ t: 1, end: 5, sure: 1, notes: [[1, 2, 6, 0, 1]] }] }, { rhythm: [{ kind: 'A', grid: 5, hits: [0], way: 'strum' }] }, { rhythm: [{ kind: 'la', grid: 4, hits: [0], way: 'strum' }] }, { rhythm: [{ kind: 'A', grid: 4, hits: [0], way: 'la' }] }])
+      expect(but(bad), JSON.stringify(bad)).toThrow();
+    expect(() => readEar({ ...ear, tab: 'la la' })).toThrow();
+  });
+
   it('keep how far the recording is from normal tuning, where that can be heard, and that it has no guitar', () => {
     const kept = (more: object) => earFrom({ ...heardSong(), ...more }, AUDIO, 'made up 1');
     expect(kept({ centsOff: 49, noGuitar: true })).toMatchObject({ cents: 49, noGuitar: true });

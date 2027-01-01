@@ -30,7 +30,7 @@ const ACTIVE_COLS = 'id, kind, target, state, sid, uid, request, request_key, vi
 export async function catalogRoute(env: Env, who: Who): Promise<Response> {
   const [songs, requests, active] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title, EXISTS (SELECT 1 FROM plays p JOIN tracks t ON t.id = songs.track_id WHERE p.song_id = songs.id AND p.key = 'ear' AND json_extract(p.body, '$.audio') = t.audio_key) AS ear FROM songs`,
+      `SELECT id, entry, json_extract(entry, '$.artist') AS artist, json_extract(entry, '$.title') AS title, (SELECT iif(json_type(p.body, '$.tab') = 'object', 2, 1) FROM plays p JOIN tracks t ON t.id = songs.track_id WHERE p.song_id = songs.id AND p.key = 'ear' AND json_extract(p.body, '$.audio') = t.audio_key) AS ear FROM songs`,
     ),
     // Only what the catalog can show: requests still queued or running, and this session's failed
     // ones that are their song's latest (not every request of the last 14 days).
@@ -44,12 +44,12 @@ export async function catalogRoute(env: Env, who: Who): Promise<Response> {
     ).bind(who.sid),
     env.DB.prepare(`SELECT id, kind, target, state, created_at FROM jobs WHERE ${SONGS_ACTIVE} ORDER BY created_at, id`),
   ]);
-  const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null; ear: number }[];
+  const rows = songs.results as { id: string; entry: string; artist: string | null; title: string | null; /** 1: it has chords by ear; 2: a tab made from them too. */ ear: number | null }[];
   const activeRows = active.results as JobRow[];
   // The local order: by artist, then title.
   rows.sort((a, b) => String(a.artist ?? '').localeCompare(String(b.artist ?? '')) || String(a.title ?? '').localeCompare(String(b.title ?? '')));
   const ids = new Set(rows.map((r) => r.id));
-  const list = rows.map((r) => withFields(r.entry, { job: pendingRequest(activeRows, r.id)?.id ?? null, ...(r.ear ? { ear: true } : {}) }));
+  const list = rows.map((r) => withFields(r.entry, { job: pendingRequest(activeRows, r.id)?.id ?? null, ...(r.ear ? { ear: true } : {}), ...(r.ear === 2 ? { earTab: true } : {}) }));
   const jobs = catalogJobs(requests.results as JobRow[], activeRows, ids, who.sid);
   return jsonText(`{"songs":[${list.join(',')}],"jobs":${JSON.stringify(jobs)}}`);
 }

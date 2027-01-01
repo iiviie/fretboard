@@ -2,6 +2,7 @@
  * npm run song -- resolve "<artist>" "<title>" [--chords <UG url>] [--tab <songsterr/flat url>] [--audio <url or file>] [--refresh recording,chords,tab,reference|all]
  * npm run song -- build <id>… [--tab-part <n> --out <file>]   (a throwaway variant: another Songsterr part)
  * npm run song -- report [<id>…]
+ * npm run song -- tab <chords by ear.json>… [--out <folder>]   (a tab made from a song's stored chords by ear: files only, ./tab.ts)
  * npm run song -- words <id>… [--out <folder>]   (where a built song's words belong on its recording, and nothing else of it)
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ import { type RefreshPart } from './resolve';
 import { readRecipe, recipeFile, reportFile, requestSong, SONGS, writeAtomic, writeSong } from './song';
 import { compareReports, freshBuild, verifyResult } from './verify';
 import { evalInChild, runEval } from './eval';
+import { tabCmd } from './tab';
 import { toolVersions } from './tools';
 
 export { SONGS };
@@ -140,6 +142,11 @@ export async function main(argv: string[]) {
       if (result === 'differs') bad++;
     }
     if (bad) process.exitCode = 1;
+    return;
+  }
+  if (cmd === 'tab') {
+    if (!pos.length) throw new Error('usage: tab <chords by ear.json>… [--out <folder>] [--maps <file> --trust <file> --from <0 to 1>]');
+    if (!(await tabCmd(pos, opt, log))) process.exitCode = 1;
     return;
   }
   if (cmd === 'words') {

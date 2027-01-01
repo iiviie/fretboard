@@ -94,8 +94,11 @@ describe('without one', () => {
 
 describe('what was heard', () => {
   const ear = (words: never | null = null) => earFrom(heardSong(), 'audio/x.0123456789abcdef.m4a', NEW_LISTENER, words);
-  it('is named by who heard it, and told in two lines', () => {
-    expect(earLines(ear())).toMatchObject({ chords: { state: 'done', line: expect.stringMatching(/^\d+ chords · key /) }, words: { state: 'skipped' } });
+  it('is named by who heard it, and told in three lines', () => {
+    expect(earLines(ear())).toMatchObject({ chords: { state: 'done', line: expect.stringMatching(/^\d+ chords · key /) }, tab: { state: 'skipped' }, words: { state: 'skipped' } });
+    const tab = { v: 1, by: 'made up 1', capo: 2, from: 'guitar', heard: [], rhythm: [] } as const;
+    expect(earLines({ ...ear(), tab: { ...tab, heard: [], rhythm: [] } }).tab).toEqual({ state: 'done', line: 'arranged from the chords' });
+    expect(earLines({ ...ear(), tab: { ...tab, heard: [{ t: 1, end: 5, sure: 0.9, notes: [[1, 2, 0, 3, 0.9]] }], rhythm: [] } }).tab.line).toMatch(/^2 of \d+ bars as heard · the rest arranged$/);
     expect(earLines(ear({ lines: 12, first: 3, shift: 0.2 } as never)).words).toEqual({ state: 'done', line: '12 lines' });
   });
   it('needs its three networks here', () => {

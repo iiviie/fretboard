@@ -2299,6 +2299,13 @@ kbd {
   fill: var(--text);
 }
 
+/* Arranged to go with the song, beside bars as they were heard: fainter, still easy to read. */
+.tn.faint:not(.on) .fret,
+.ev.faint:not(.on) .t-fret {
+  fill: var(--sub);
+  font-weight: 400;
+}
+
 .t-bend path {
   fill: none;
   stroke: var(--text);
