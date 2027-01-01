@@ -111,7 +111,7 @@ export function guessesFrom(rows: unknown, q: string): Guess[] {
     if (names.artist.length > 120 || names.title.length > 120) continue;
     const has = new Set([...wordsOf(names.artist), ...wordsOf(names.title)]);
     if (!typed.length || !typed.every((w) => has.has(w) || track.includes(w) || [...has].some((x) => near(w, x)))) continue;
-    const id = `${key(names.artist)}|${key(names.title)}`;
+    const id = `${bare(names.artist)}|${key(names.title)}`;
     const s: Counted = songs.get(id) ?? { spelt: new Map(), n: 0, secs: [], words: false, fits: [...has].filter((w) => typed.some((x) => near(w, x))).length / has.size };
     const spelling = `${names.artist}|${names.title}`;
     s.spelt.set(spelling, { n: (s.spelt.get(spelling)?.n ?? 0) + 1, names });

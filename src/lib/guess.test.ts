@@ -49,6 +49,7 @@ describe('what was typed', () => {
     expect(guessesFrom([row('Oasis', 'Wonderwal\ufffd'), row('Oasis', 'Wonderwal')], 'wonderwal oasis').map((g) => g.title)).toEqual(['Wonderwal']);
     expect(guessesFrom([row('radiohead  creep', 'radiohead  creep'), row('radiohead creep', 'radiohead creep'), row('Radiohead', 'Creep')], 'creep').map((g) => `${g.title} by ${g.artist}`)).toEqual(['Creep by Radiohead']);
     expect(guessesFrom([row('Bad Company', 'Bad Company')], 'bad company')).toHaveLength(1);
+    expect(guessesFrom([row('The Buggles', 'Radio Star'), row('The Buggles', 'Radio Star'), row('Buggles', 'Radio Star')], 'buggles radio star').map((g) => g.artist)).toEqual(['The Buggles']);
     const many = Array.from({ length: 10 }, () => row('Queen', 'Bohemian Rapsody'));
     expect(guessesFrom([...many, row('Queen', 'Bohemian Rhapsody'), row('Queen', 'Killer Queen')], 'bohemian rapsody').map((g) => g.title)).toEqual(['Bohemian Rapsody', 'Bohemian Rhapsody']);
   });
