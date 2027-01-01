@@ -19,7 +19,7 @@ import { placeSong } from './lyricsPlace';
 import { tabLine, tabOf } from './tab';
 import { primaryVersions, type KnownVersion } from './reference';
 import { THRESHOLDS } from './thresholds';
-import type { RankedHit } from '../sourcePick';
+import { loose, type RankedHit } from '../sourcePick';
 import type { RecordingNone } from './recipe';
 
 /** Who hears a new song: what is stored with its chords. The number goes up when its answers may change. */
@@ -36,7 +36,7 @@ export const earFile = (id: string, cache = CACHE) => join(cache, 'ear', `${id}.
 /* ---------------- the recording ---------------- */
 
 /** Takes of a song beside the one everybody knows, by the same people and often as long: with a sheet its chords may still fit, or not. */
-const OTHER_TAKE = /\b(?:(?:early|alternate|alternative|original|first|rough|demo|stripped|orchestral|piano|string|studio outtake|different) (?:version|take|mix|cut)|demos?|out-?takes?|take \d+|rehearsals?|re-?recorded|unreleased|soundcheck)\b/i;
+const OTHER_TAKE = /\b(?:(?:early|alternate|alternative|original|first|rough|demo|stripped|orchestral|piano|string|studio outtake|different) (?:version|take|mix|cut)|demos?|out-?takes?|take \d+|rehearsals?|re-?recorded|unreleased|soundcheck|(?<=[([])(?:[\w']+ )+mix(?=\s*[)\]]))\b/i;
 
 /** A disc jockey's, or an account that says it puts up other things than songs as released. (A title's own "remix" is out before: server/sourcePick.ts.) */
 const MIXED = /\b(?:dj|deejay|remix(?:es|er|ers)?|mashups?|covers?|karaoke|lo-?fi|slowed|reverb|nightcore|bootlegs?|edits)\b/i;
@@ -60,6 +60,10 @@ export function notSurely(h: Pick<RankedHit, 'provenance' | 'title'> & { uploade
   if (mixed) return `somebody else’s upload, and its title or who put it up says “${mixed[0].toLowerCase()}”`;
   const own = (found?.all ?? []).filter((x) => x.provenance === 'artist' && x.rank !== null && x.durationSec && !OTHER_TAKE.test(x.title));
   if (found && own.some((x) => Math.abs(found.seconds / x.durationSec! - 1) <= THRESHOLDS.recording.versionTolerance)) return null;
+  // The length only other people's uploads have, when the artist's own of just this name has another: theirs is the song's.
+  const named = (found?.all ?? []).filter((x) => x.provenance === 'artist' && (x.durationSec ?? 0) > 90 && loose(x.title) && loose(names).endsWith(loose(x.title)));
+  const only = versions.every((v) => v.source === 'youtube' && !/official/.test(v.kind));
+  if (named.length && only) return 'somebody else’s upload, and the artist’s own is of another length';
   if (!versions.length || !match) return 'somebody else’s upload, and no known length of the song to check it by';
   if (!match.primary) return 'somebody else’s upload, as long as another edit of the song than the one its sources agree on';
   const agreed = primaryVersions(versions);

@@ -158,6 +158,32 @@ Challa, Sweet Home Alabama, Группа крови.
    The scores are their writers' (249 of the 266 asked about say "copyright"), so they can be read live as now, not kept. flat.io's developer pages allow 1,800 requests an hour without a key, while `api.flat.io/robots.txt` shuts out crawlers and its terms ask programs to go no faster than a person: a few per song, never the whole list.
 5. **The recording stays the weakest link on a server**: 24 of 60 at best without YouTube, 20 or fewer that are the record. A visitor's own file is what always works.
 
+## Which song is meant, since 2027-01-02
+
+The first three of these were done without iTunes: its terms let a program ask only to sell what is found there, beside the store's badge. ListenBrainz knows how often a song is played and forgives a wrong letter, but wants to be told whom to write to. Both are the owner's to decide.
+
+- **A list of 12,790 well-known songs** comes with the Worker (`scripts/known_songs.py`, from Wikidata, CC0, 246 KB packed): title, artists and how many languages write about it. Nobody is asked, and it is looked through by sound, so a name may be misspelt.
+  It knows few recent and few Indian songs. (Wikidata's query service is made for programs; its robots.txt shuts crawlers out of it. It was asked about 50 questions for the whole list, and is never asked by the site.)
+- **Another spelling** is asked of LRCLIB when nothing typed is a song for certain: zehar, zeher; aaye, aye; Devanagari in Latin letters. Somebody's song is one song, whoever else its versions name.
+- **Counted again** with the same 60: **55 come first** (44 before), four are offered lower down, one isn't (아일릿). These were looked at while the rules were made, so they flatter. Of 40 others, written down before, 32 came first at the first try and 36 after one more rule, which answers with a song's own spelling instead of the typed one.
+  By the title alone, a recent song still comes first for 15 of 21 only.
+  "zehar" offers Zeher (Praagya) second, after a real song called Zehar.
+
+**Its recording**, searched again for all 60 with the rules on titles and LRCLIB's lengths: 57 with YouTube as before, and now the right ones for Dilhaara, Californication and Kesariya; Lag Ja Gale gets none instead of a wrong one, Yeh Dosti none still, and
+체포하겠어 none this time, because YouTube's answers differed. **From SoundCloud alone 22** (24 before, one of them a guitar cover): no rule finds what isn't there. MusicBrainz was busy for most of it. Nothing was fetched or listened to.
+
+**Zeher, from end to end** (one machine, `wrangler dev`, the real runner): "zehar" typed on a phone-sized page, Zeher pressed, the search made to fail as it does where YouTube refuses, then the song given to the browser's microphone as a computed room with a laptop's
+speaker would sound. 6 minutes later it had chords, a tab and all 22 lines of its words in their places. Its chords had the same root as those heard in the file for 64% of the song. Afterwards no sound of it was in any store, only in that browser.
+
+## Ways to a recording
+
+What was looked at besides the search, on 2027-01-02. "Right" is how long the root was right, against the eleven corrected songs of the catalogue.
+
+- **The visitor's own file** works for every song they have: 94% right. **The song played in their room**, to the page's microphone, works for every song they can play aloud, and the room decides how well: 82% from a small speaker in a furnished room,
+  75% from a laptop's own speaker, 32% from a phone in a noisy kitchen. These rooms were computed, not stood in. Which of them it was can't be told from the sound, so the page says what makes it good, and the song says it was heard in a room.
+- **Not used:** preview clips (Apple, Deezer and Spotify each forbid it in their terms), a browser tab's own sound (no phone can, and streaming sites forbid it), paid services (they want the recording too).
+- **Open:** SoundCloud's terms allow a copy only where the uploader allows downloads, YouTube's allow none, and the pipeline's search asks both. That is the owner's to decide before the switch is turned on.
+
 # The research of 2026-11-23
 
 What follows is what the sites offered then. The Songsterr and Ultimate Guitar parts hold only with `READ_SONGSTERR` or `READ_ULTIMATE_GUITAR` on.

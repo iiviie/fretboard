@@ -159,7 +159,7 @@ Needs the human cookie (401 `{ error: 'please confirm you’re human first', ver
 - `DELETE /api/songs/:id` → admin only (403 otherwise; 409 while a job for it runs). Removes the song
   and its plays; its track and media stay.
 - `GET /api/guess?q=` → `{ songs: [{ artist, title, seconds, words }] }`: the likeliest three songs these words mean, from LRCLIB's search (open to
-  programs; asked as `Fretboard/1.0`). None of the songs' words are in the answer or the cache. Kept a day, an empty one an hour. 404 while `ANY_SONG` is off.
+  programs; asked as `Fretboard/1.0`, three times at most) and a list of well-known songs that comes with the Worker (worker/knownSongs.ts; [sources.md](sources.md), "Which song is meant"). None of the songs' words are in the answer or the cache. Kept a day, an empty one an hour. 404 while `ANY_SONG` is off.
 - `GET /api/stems/:track` → `{ state: none|running|ready|error, progress, stems }`, plus
   `multiSrc` (absolute) when ready. Ready when `tracks.multi_key` is set; else the latest stems
   job: queued → running 0, running → its view's `progress`, failed → error with its view's `error`.
@@ -296,6 +296,15 @@ while it is off starts none for such a song. How the song is made, and how good 
   views, and its old address leads there.
 - **Made again** (`audioUrl`, `audioUpload` or `refresh` for a song that is here so): only for the session that asked for it, or an admin. Nothing would
   tell a worse recording from the one it has.
+- **The visitor gives the song** (src/components/GiveSound.tsx), while uploads are on: on its page while it waits (who asked for it) or when no recording was found, they play it to the page's microphone
+  or choose a file. It goes the way of any upload (five a day, 60 MB, private bucket, a token for a name) and the request names it: `audioUpload`, and `take: true` for the microphone's. A song of theirs that still waits keeps
+  its place in the line and gets the file; one that is being made doesn't (409). The microphone's take is cut to the song and raised in the browser, and refused there under a minute, silent or crackling (src/lib/roomTake.ts).
+- **Its sound is not put online.** A song made by ear from a visitor's own file has `notKept: { of, take? }` in its track (server/cloud/publish.ts `soundOf`): `of` is the sha256 of the file, `audioKey` names what was heard and
+  nothing is stored there, `audioSrc` is null, and the mixer can't split it. The runner deletes the upload, its own copies and the parts when the job ends, whatever became of it; what the visitor called the file is not kept either.
+  The visitor's browser has a copy (IndexedDB, src/lib/ownSound.ts) and plays that; anybody else hears the page's own guitar, and is told why. To line up a tab with such a song, or make it again, a recording has to be given.
+  This is for songs by ear alone. A file given together with a flat.io link still becomes the song's public recording.
+- **Nobody checked that it is that song**, when none of its timed words were found in such a file: its entry says `unproved: true`. It is in no list but that of the browser that gave it, its page says so,
+  and anybody who asks for the song by name has it looked for anew.
 
 - **Most names alone will not be enough.** YouTube refuses servers, and SoundCloud seldom has the song as released
   ([song-pipeline.md](song-pipeline.md) has a count). The job then ends within a minute or two, costs under a cent, and asks for a link or a file;

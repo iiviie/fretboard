@@ -43,9 +43,17 @@ describe('the recording of a song nothing else vouches for', () => {
   });
   it('is not another take of it, whoever put it up, unless that is what was asked for', () => {
     const take = (title: string, asked = 'Landslide') => notSurely({ provenance: 'artist', title }, { primary: true }, versions, asked);
-    for (const t of ['Landslide (Early Version) [US]', 'Landslide - demo', 'Landslide (Take 4)', 'Landslide [Alternate Mix]']) expect(take(t), t).toMatch(/another take/);
+    for (const t of ['Landslide (Early Version) [US]', 'Landslide - demo', 'Landslide (Take 4)', 'Landslide [Alternate Mix]', 'Landslide (Blue Sound Mix)']) expect(take(t), t).toMatch(/another take/);
     for (const t of ['Landslide', 'Landslide (2018 Remaster)', 'Take On Me']) expect(take(t), t).toBeNull();
     expect(take('Landslide (Early Version)', 'Landslide (Early Version)')).toBeNull();
+  });
+  it('is no long upload of two strangers when the artist’s own, which wasn’t tried, is another length', () => {
+    const uploads: KnownVersion[] = [{ source: 'youtube', kind: 'upload', durationSec: 417, count: 2, labels: [] }];
+    const own = { ...hit(1, 'artist'), rank: null, durationSec: 248 } as unknown as RankedHit;
+    const say = (all: RankedHit[], known = uploads) => notSurely(hit(2, 'third-party'), { primary: true }, known, 'The Hollow Pines Paper Lanterns', { seconds: 417, all });
+    expect(say([own])).toMatch(/artist’s own is of another length/);
+    expect(say([{ ...own, title: 'The Hollow Pines speak' } as RankedHit])).toBeNull();
+    expect(say([own], versions)).toBeNull();
   });
   it('is nobody’s upload when nothing says how long the song is, but the artist’s', async () => {
     const [a, b] = [hit(1, 'third-party'), { ...hit(2, 'artist'), durationSec: null } as RankedHit];
