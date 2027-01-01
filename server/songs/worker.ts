@@ -23,7 +23,7 @@ import { activate, failJob, finish, jobsDir, JobStore, progressText, STAGES, typ
  */
 export function forward(job: Job, stage: StageName, line: string): Job {
   const at = STAGES.findIndex((s) => job.stages[s].state === 'active');
-  const to = STAGES.indexOf(stage);
+  const to = (STAGES as readonly StageName[]).indexOf(stage);
   const reachedStems = at >= STAGES.indexOf('stems');
   const may = to > at && (to <= STAGES.indexOf('stems') || reachedStems);
   const text = progressText(line) ?? (may ? STAGE_TEXT[stage] : null);
@@ -38,6 +38,7 @@ const STAGE_TEXT: Record<StageName, string> = {
   stems: 'splitting the recording into parts (a minute or two)',
   chords: 'lining the chords up',
   tab: 'lining the tab up',
+  words: 'placing the words',
 };
 
 async function main(jobId: string) {

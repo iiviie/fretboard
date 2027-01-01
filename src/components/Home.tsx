@@ -70,13 +70,14 @@ function useHiddenRows(ref: React.RefObject<HTMLElement>, key: unknown): number 
   return n;
 }
 
+const DOING_EAR: Record<string, string> = { chords: 'hearing the chords', words: 'placing the words' };
 const DOING: Record<string, string> = { reference: 'looking it up', recording: 'finding a recording', stems: 'splitting parts', chords: 'lining up chords', tab: 'lining up the tab' };
 /** A request's few words for its row: where it is (the request page says more). */
 export function jobNote(j: JobView): string {
   if (j.state === 'queued') return j.position > 0 ? `waiting · ${j.position} ahead` : 'starting';
   if (j.state === 'failed') return 'couldn’t be finished';
-  const active = (Object.keys(j.stages) as (keyof JobView['stages'])[]).find((k) => j.stages[k].state === 'active');
-  return active ? DOING[active] : 'starting';
+  const active = (Object.keys(j.stages) as (keyof JobView['stages'])[]).find((k) => j.stages[k]?.state === 'active');
+  return active ? ((j.ear && DOING_EAR[active]) || DOING[active]) : 'starting';
 }
 
 /** What a song's row says beside it, dim; nothing at all for a song that follows its recording. */

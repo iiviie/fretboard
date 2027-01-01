@@ -24,6 +24,11 @@ export interface SongRequest {
   /** An upload token (POST /api/songs/uploads): the sha256 of the stored file. */
   audioUpload?: string;
   refresh: Refreshable[];
+  /**
+   * Chords by ear are wanted, with no sheet and no tab (so no link to one either). Never the visitor's to say:
+   * the Worker sets it, where such songs are made (worker/songs.ts).
+   */
+  ear?: true;
 }
 
 export type Invalid = { ok: false; field: string; error: string };
@@ -201,7 +206,7 @@ export function siteTrouble(r: SongRequest, song: Pinned | null): Invalid | null
 
 /** The same request, written one way: two requests that are this alike are one request. */
 export function requestKey(r: Omit<SongRequest, 'artist' | 'title'>): string {
-  return JSON.stringify([r.chordsUrl ?? '', r.tabUrl ?? '', r.audioUrl ?? '', r.audioUpload ?? '', [...r.refresh].sort()]);
+  return JSON.stringify([r.chordsUrl ?? '', r.tabUrl ?? '', r.audioUrl ?? '', r.audioUpload ?? '', [...r.refresh].sort(), ...(r.ear ? ['ear'] : [])]);
 }
 
 /** Whether a request asks for anything beyond "this song": a new link, a file, or a part to choose again. */

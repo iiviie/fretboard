@@ -34,7 +34,7 @@ const PLACEHOLDERS: Record<Field, string> = {
   tabUrl: 'songsterr or flat.io link · optional',
   audioUrl: 'youtube or soundcloud link · optional',
 };
-const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab' };
+const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab', words: 'words' };
 /** Which field a request's failure is about, so the form marks it there (its words stay as given). */
 export function fieldOfError(error: string | undefined): Field | null {
   if (!error) return null;

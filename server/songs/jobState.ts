@@ -7,7 +7,18 @@ import type { Fix, Verdicts } from './catalog';
 import type { SongRequest } from './validate';
 
 export const STAGES = ['reference', 'recording', 'stems', 'chords', 'tab'] as const;
-export type StageName = (typeof STAGES)[number];
+/** A song made by ear has no tab to line up; its words are placed on the recording instead. */
+export const EAR_STAGES = ['reference', 'recording', 'stems', 'chords', 'words'] as const;
+export type StageName = (typeof STAGES)[number] | 'words';
+/** Every stage in the order they come: a job has those of its own. */
+const ORDER: readonly StageName[] = [...STAGES, 'words'];
+export interface Stage {
+  state: StageState;
+  line: string;
+  hint?: string;
+}
+/** The five every job has (by ear, the tab is skipped), and the words of one by ear. */
+export type Stages = Record<(typeof STAGES)[number], Stage> & { words?: Stage };
 export type StageState = 'waiting' | 'active' | 'done' | 'failed' | 'skipped';
 export type JobState = 'queued' | 'running' | 'done' | 'failed';
 
@@ -23,7 +34,9 @@ export interface Job {
   startedAt?: number;
   endedAt?: number;
   pid?: number;
-  stages: Record<StageName, { state: StageState; line: string; hint?: string }>;
+  stages: Stages;
+  /** The song is made by ear: no sheet, no tab (src/lib/ear.ts). */
+  ear?: true;
   /** The latest progress line, for a status slot. */
   text: string;
   verdicts?: Verdicts;
@@ -53,19 +66,20 @@ export const newJobId = () => Array.from(crypto.getRandomValues(new Uint8Array(8
 export const isJobId = (s: string) => /^[0-9a-f]{16}$/.test(s);
 
 export function newJob(kind: Job['kind'], song: { id: string; artist: string; title: string }, request: Job['request'], now: number, id = newJobId()): Job {
-  const stages = Object.fromEntries(STAGES.map((s) => [s, { state: 'waiting' as StageState, line: '' }])) as Job['stages'];
+  const ear = kind === 'request' && !!request?.ear;
+  const stages = Object.fromEntries((ear ? ORDER : STAGES).map((s) => [s, { state: (ear && s === 'tab' ? 'skipped' : 'waiting') as StageState, line: '' }])) as unknown as Stages;
   const notes: string[] | undefined = undefined;
-  return { id, kind, songId: song.id, artist: song.artist, title: song.title, request, state: 'queued', createdAt: now, stages, text: kind === 'build' ? 'waiting to line it up' : 'waiting to start', ...(notes ? { notes } : {}) };
+  return { id, kind, songId: song.id, artist: song.artist, title: song.title, request, state: 'queued', createdAt: now, stages, ...(ear ? { ear } : {}), text: kind === 'build' ? 'waiting to line it up' : 'waiting to start', ...(notes ? { notes } : {}) };
 }
 
 /** `name` is now being worked on; whatever was active before it is done. */
 export function activate(job: Job, name: StageName, text?: string): Job {
   const stages = { ...job.stages };
-  const at = STAGES.indexOf(name);
-  for (const s of STAGES) {
-    const i = STAGES.indexOf(s);
-    if (s === name) stages[s] = { ...stages[s], state: 'active' };
-    else if (stages[s].state === 'active' && i < at) stages[s] = { ...stages[s], state: 'done' };
+  const at = ORDER.indexOf(name);
+  for (const s of ORDER) {
+    const was = stages[s];
+    if (s === name) stages[s] = { line: '', ...was, state: 'active' };
+    else if (was?.state === 'active' && ORDER.indexOf(s) < at) stages[s] = { ...was, state: 'done' };
   }
   return { ...job, stages, text: text ?? job.text };
 }
@@ -113,15 +127,21 @@ export function progressText(line: string): string | null {
   return null;
 }
 
-export function finish(job: Job, now: number, verdicts: Verdicts, lines: Partial<Record<StageName, { state: StageState; line: string; hint?: string }>>, fixes: Fix[]): Job {
+export function finish(job: Job, now: number, verdicts: Verdicts, lines: Partial<Record<StageName, Stage>>, fixes: Fix[]): Job {
   const stages = { ...job.stages };
-  for (const s of STAGES) stages[s] = lines[s] ?? (stages[s].state === 'active' ? { ...stages[s], state: 'done' } : stages[s]);
+  for (const s of ORDER) {
+    const now = lines[s] ?? stages[s];
+    if (now) stages[s] = !lines[s] && now.state === 'active' ? { ...now, state: 'done' } : now;
+  }
   return { ...job, state: 'done', endedAt: now, stages, verdicts, fixes, text: 'done' };
 }
 
 export function failJob(job: Job, now: number, error: string): Job {
   const stages = { ...job.stages };
-  for (const s of STAGES) if (stages[s].state === 'active') stages[s] = { ...stages[s], state: 'failed' };
+  for (const s of ORDER) {
+    const was = stages[s];
+    if (was?.state === 'active') stages[s] = { ...was, state: 'failed' };
+  }
   return { ...job, state: 'failed', endedAt: now, stages, error, text: error };
 }
 

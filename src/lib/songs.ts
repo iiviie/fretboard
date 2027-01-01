@@ -67,7 +67,14 @@ export interface SongDetail extends CatalogEntry {
 }
 
 export const STAGES = ['reference', 'recording', 'stems', 'chords', 'tab'] as const;
-export type StageName = (typeof STAGES)[number];
+/** Those of a song made by ear: no tab, and its words placed on the recording. */
+export const EAR_STAGES = ['reference', 'recording', 'stems', 'chords', 'words'] as const;
+export type StageName = (typeof STAGES)[number] | 'words';
+export interface Stage {
+  state: 'waiting' | 'active' | 'done' | 'failed' | 'skipped';
+  line: string;
+  hint?: string;
+}
 export interface JobView {
   id: string;
   kind: 'request' | 'build';
@@ -76,7 +83,9 @@ export interface JobView {
   title: string;
   state: 'queued' | 'running' | 'done' | 'failed';
   createdAt: number;
-  stages: Record<StageName, { state: 'waiting' | 'active' | 'done' | 'failed' | 'skipped'; line: string; hint?: string }>;
+  stages: Record<(typeof STAGES)[number], Stage> & { words?: Stage };
+  /** The song is made by ear: chords worked out from its recording, no sheet and no tab. */
+  ear?: true;
   text: string;
   position: number;
   verdicts?: Verdicts;
