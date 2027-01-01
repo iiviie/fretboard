@@ -173,7 +173,7 @@ The first three of these were done without iTunes: its terms let a program ask o
 체포하겠어 none this time, because YouTube's answers differed. **From SoundCloud alone 22** (24 before, one of them a guitar cover): no rule finds what isn't there. MusicBrainz was busy for most of it. Nothing was fetched or listened to.
 
 **Zeher, from end to end** (one machine, `wrangler dev`, the real runner): "zehar" typed on a phone-sized page, Zeher pressed, the search made to fail as it does where YouTube refuses, then the song given to the browser's microphone as a computed room with a laptop's
-speaker would sound. 6 minutes later it had chords, a tab and all 22 lines of its words in their places. Its chords had the same root as those heard in the file for 64% of the song. Afterwards no sound of it was in any store, only in that browser.
+speaker would sound. 6 minutes later it had chords, a tab and all 22 lines of its words in their places. Its chords had the same root as those heard in the file for 64% of the song. Afterwards the file it was made from was in no store, only in that browser; two that had been sent and never used waited for the daily sweep.
 
 ## Ways to a recording
 
