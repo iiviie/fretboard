@@ -23,7 +23,8 @@ const songOf = <T extends Song>(songs: T[], r: SongRef): T | undefined => songs.
 export function recentSongs(songs: Song[], recents: SongRef[], own: Song[] = []): Song[] {
   const out = new Map<string, Song>(own.map((s) => [nameOf(s), { ...s, views: [...s.views] }]));
   for (const r of recents) {
-    if (songOf(songs, r) || r.href.startsWith('#/own/')) continue;
+    // (A page of chords by ear is its catalog song's: without the song it has nothing to show.)
+    if (songOf(songs, r) || r.href.startsWith('#/own/') || r.href.startsWith('#/chords/')) continue;
     const key = nameOf(r);
     const s = out.get(key) ?? { id: `recent:${key}`, artist: r.artist, title: r.title, addedAt: '', note: 'recent', job: null, views: [] };
     const label = viewWord({ label: r.type.toLowerCase().replace(/^tabs$/, 'tab'), href: r.href });
@@ -77,6 +78,7 @@ export function knownPages(songs: { artist: string; title: string; views: { labe
     const sub = `${r.artist} · ${viewWord({ label: r.type.toLowerCase().replace(/^tabs$/, 'tab'), href: r.href })}`;
     // Saved under an older link for the same song and view: the catalog's own link.
     const page = all.find((i) => i.href === r.href || (i.title === r.title && i.sub === sub)) ?? { title: r.title, sub, href: r.href };
+    if (page.href.startsWith('#/chords/') && !all.includes(page)) continue;
     if (!first.some((i) => i.href === page.href || (i.title === page.title && i.sub === page.sub))) first.push(page);
   }
   return [...first, ...all.filter((i) => !first.includes(i))];

@@ -7,7 +7,7 @@ import { catalogPoll, poll } from '../lib/poll';
 import { nameOf, openedIds, ownRows, recentSongs, withOwn } from '../lib/recent';
 import { useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
-import { dismissJob, filterSongs, lastCatalog, loadCatalog, orderSongs, removeSongById, rowNote, type CatalogEntry, type JobView } from '../lib/songs';
+import { dismissJob, filterSongs, jobHref, lastCatalog, loadCatalog, orderSongs, removeSongById, rowNote, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe, useRefused } from '../lib/session';
 import { getRecent, type SongRef } from '../lib/storage';
 import { onTouch } from '../lib/touch';
@@ -146,14 +146,14 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
     });
   return (
     <div className="row job-row">
-      <a className="row-main" href={hrefFor.request({ job: j.id })}>
+      <a className="row-main" href={jobHref(j)}>
         {/* A request made with a link alone is named by it, without the parts every link has. */}
         <span className="row-title">{j.title.replace(/^https?:\/\/(www\.)?/, '')}</span>
         <span className="row-sub">{j.artist}</span>
       </a>
       <Note text={jobNote(j)} hint={working ? j.text : j.error} pending={j.state === 'running'} />
       <span className="row-views">
-        <a href={hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
+        <a href={working ? jobHref(j) : hrefFor.request({ job: j.id })}>{working ? 'progress' : 'retry'}</a>
       </span>
       {/* In the last column, where a song's "remove" is: the views line up on every row. */}
       {!working ? (
@@ -189,7 +189,7 @@ export default function Home() {
   here.recents = recents;
   const { cat, offline, reload } = useCatalog();
   // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
-  const { admin, videos } = useMe();
+  const { admin, videos, anySong } = useMe();
   // To touch there is no pointing at a row: "edit" at the list's heading brings the "remove"s out, "done" puts them away.
   const [editing, setEditing] = useState(false);
   // The visitor's own tabs: on their song's row, or on one of their own.
@@ -333,10 +333,10 @@ export default function Home() {
           {q.trim() && !songs.length && !jobs.length && (
             <div className="row empty">
               <span className="row-sub">
-                nothing in your songs matches<span className="by-key"> · {web ? 'enter searches the web' : 'enter says where to look'}</span>
+                nothing in your songs matches<span className="by-key"> · {web ? 'enter searches the web' : anySong ? 'enter looks for it' : 'enter says where to look'}</span>
               </span>
               <a className="link accent by-touch search-web" href={destinationFor(q) ?? '#/'}>
-                {web ? 'search the web for' : 'look elsewhere for'} “{q.trim()}”
+                {web ? 'search the web for' : anySong ? 'look for' : 'look elsewhere for'} “{q.trim()}”
               </a>
             </div>
           )}

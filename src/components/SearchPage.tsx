@@ -7,11 +7,12 @@ import { filterSongs, loose } from '../lib/songs';
 import { ownRows, withOwn } from '../lib/recent';
 import { useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
-import { useRefused } from '../lib/session';
+import { useMe, useRefused } from '../lib/session';
 import { viewWord } from '../lib/songViews';
 import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
+import Meant from './Meant';
 import { ViewLinks } from './SongHeader';
 import { useSongs } from './useSongs';
 
@@ -105,6 +106,7 @@ export default function SearchPage({ q }: { q: string }) {
 function SearchHere({ q }: { q: string }) {
   const refused = useRefused();
   const songs = useSongs();
+  const { anySong } = useMe();
   const all = useOwn();
   const [typed, setTyped] = useState(q);
   const found = useMemo(() => {
@@ -158,6 +160,7 @@ function SearchHere({ q }: { q: string }) {
           ))}
         </section>
       )}
+      {songs && anySong && !found.length && <Meant q={q} songs={songs} />}
       {songs && (
         <section className="elsewhere">
           <p className="note">{refused.includes('songsterr') ? 'Fretboard can’t search Ultimate Guitar or Songsterr.' : 'Fretboard can’t search Ultimate Guitar.'}</p>

@@ -1,6 +1,6 @@
 /**
- * A catalog song's chords at their own address, worked out from its recording by a program (src/lib/ear.ts),
- * while the site that has its sheet doesn't let itself be read: the chords page like any other (SongPage), which
+ * A catalog song's chords, worked out from its recording by a program (src/lib/ear.ts): at its sheet's address
+ * while the site that has the sheet doesn't let itself be read, or at their own (components/EarSong.tsx). The chords page like any other (SongPage), which
  * says that they are by ear. The song's words come from the app's lyrics route, as on its tab's page.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -8,7 +8,7 @@ import { EAR_SURE, readEar, type Ear } from '../lib/ear';
 import { earSong, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
 import { Backoff, pause } from '../lib/poll';
-import { samePage } from '../lib/routes';
+import { parseRoute, samePage, siteOf } from '../lib/routes';
 import { playFor, type CatalogEntry, type Play } from '../lib/songs';
 import type { Track } from '../lib/track';
 import { songWords } from '../lib/words';
@@ -39,6 +39,7 @@ function chordsIn(play: Play): Got | null {
 /** `instead`: the page there is when the song has none after all. */
 export default function EarPage({ entry, href, instead }: { entry: CatalogEntry; href: string; instead: () => ReactNode }) {
   const { id, title, artist } = entry;
+  const view = parseRoute(href).name === 'ear' ? 'ear' : 'chords';
   const [got, setGot] = useState<Got | null>(null);
   const [none, setNone] = useState(false);
   /** Why there was no answer, while there are no chords to show. */
@@ -56,7 +57,7 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
       setAsking(true);
       for (let tries = 0; !over(); tries++) {
         try {
-          const now = chordsIn(await playFor(id, 'chords', undefined, ctl.signal));
+          const now = chordsIn(await playFor(id, view, undefined, ctl.signal));
           if (over()) return;
           setAsking(false);
           setError(null);
@@ -76,7 +77,7 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
       }
     })();
     return () => ctl.abort();
-  }, [id, asked]);
+  }, [id, view, asked]);
 
   /** Undefined until it is known whether there are any. */
   const [words, setWords] = useState<LyricLine[] | null>();
@@ -101,8 +102,8 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
     };
   }, [ear, trackId, seconds, artist, title]);
 
-  const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: href }, words) : null), [ear, words, id, title, artist, href]);
-  const view = useMemo(() => {
+  const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: siteOf(href) ? href : null }, words) : null), [ear, words, id, title, artist, href]);
+  const given = useMemo(() => {
     if (!got || !made) return null;
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: null, unchecked: false, preparing: undefined, displayTranspose: 0 };
@@ -111,7 +112,7 @@ export default function EarPage({ entry, href, instead }: { entry: CatalogEntry;
 
   if (none) return <>{instead()}</>;
   if (!got && error) return <Missing source={{ kind: 'ear', song: id }} href={href} label="chords" opened={(r) => samePage(r, href)} why={refusal('Fretboard', error)} asking={asking} retry={again} />;
-  if (!made || !view) return <ScreenSkeleton chordRail />;
+  if (!made || !given) return <ScreenSkeleton chordRail />;
   // (No key: words that come late take their place on the page there is, whatever the visitor is doing on it.)
-  return <SongView song={made.song} href={href} ear={view} />;
+  return <SongView song={made.song} href={href} ear={given} />;
 }

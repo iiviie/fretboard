@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Account from './components/Account';
 import AddTab from './components/AddTab';
+import EarSong from './components/EarSong';
 import Home from './components/Home';
 import HumanCheck from './components/HumanCheck';
 import OwnPage, { ClosedPage } from './components/OwnPage';
@@ -80,7 +81,7 @@ export default function App() {
   // html:has(…): that would have every change in a playing song looked over.)
   useLayoutEffect(() => {
     const { classList } = document.documentElement;
-    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr', 'own'].includes(route.name) || (route.name === 'video' && !!route.id));
+    classList.toggle('one-screen', ['demo', 'ug', 'flat', 'songsterr', 'own', 'ear'].includes(route.name) || (route.name === 'video' && !!route.id));
     classList.toggle('covered', !!over);
   }, [route, over]);
 
@@ -185,6 +186,7 @@ export default function App() {
             {!closed && route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
             {!closed && route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
             {route.name === 'own' && <OwnPage id={route.id} part={route.part} />}
+            {route.name === 'ear' && <EarSong key={route.id} id={route.id} />}
             {route.name === 'add' && <AddTab key={trail.id()} params={route.params} />}
           </div>
         )}
@@ -263,7 +265,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const bg = useRef<HTMLDivElement>(null);
   const [touch] = useState(onTouch);
 
-  const { videos } = useMe();
+  const { videos, anySong } = useMe();
   const [songs, setSongs] = useState<CatalogEntry[] | null>(() => lastCatalog()?.songs ?? null);
   useEffect(() => {
     loadCatalog().then((c) => setSongs(c.songs), () => setSongs(null));
@@ -288,8 +290,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     const request: Known[] = mine
       ? []
       : go?.startsWith('#/search')
-      ? [{ title: `request “${q.trim()}”`, sub: 'line it up · about 5 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
-      : [{ title: 'request a song', sub: 'line it up · about 5 min', href: hrefFor.request() }];
+      ? [{ title: `request “${q.trim()}”`, sub: anySong ? 'its chords, by ear' : 'line it up · about 5 min', href: hrefFor.request({ ...(named.artist ? { artist: named.artist } : {}), title: named.title }) }]
+      : [{ title: 'request a song', sub: anySong ? 'its chords, by ear' : 'line it up · about 5 min', href: hrefFor.request() }];
     // The app's other pages, found by their names (or with nothing typed yet).
     const pages: Known[] = [
       ...(videos.on && (!t || 'video to tab, tab from a video'.includes(t)) ? [{ title: 'video', sub: 'a guitar video’s tab', href: hrefFor.video() }] : []),
@@ -300,7 +302,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     if (t && touch) return [...search, ...local.slice(0, 7), ...pages, ...request];
     // What you already know comes first (the app's own pages too, once their names are typed); a fresh search, then a request, last.
     return t.length > 2 ? [...local.slice(0, 7), ...pages, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...pages];
-  }, [q, known, songs, touch, videos.on]);
+  }, [q, known, songs, touch, videos.on, anySong]);
 
   // The field takes the focus at once (while a phone still counts the tap that opened it: its keys come
   // up), and hands it back when the box closes over the same page.

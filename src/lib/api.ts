@@ -1,3 +1,4 @@
+import { readGuesses } from './guess';
 import { decodeEntities } from './entities';
 import { apiFetch, noteRefused } from './session';
 import type { Related, SongsterrHit } from './related';
@@ -41,6 +42,9 @@ export const findVideo = (q: string, signal?: AbortSignal) =>
   get<{ videoId: string | null }>(`/api/youtube?q=${encodeURIComponent(q)}`, signal);
 
 export { isUgUrl, normalizeUgUrl } from './ugUrl';
+
+/** The songs these words may mean, the likeliest first (only where a song is taken by its names: /api/me `anySong`). */
+export const guessSongs = (q: string, signal?: AbortSignal) => get<unknown>(`/api/guess?q=${encodeURIComponent(q.trim())}`, signal).then(readGuesses);
 
 /** A song's other views and its tempo (server/related.ts). */
 export const fetchRelated = (artist: string, song: string, signal?: AbortSignal) =>

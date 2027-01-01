@@ -1137,13 +1137,13 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
           </a>
         </Hint>
       )}
-      {song.source.kind === 'ear' && song.source.sheet && (
+      {song.source.kind === 'ear' && (
         <>
-          <Hint text={`People’s own chord sheet of this song, on ${SITE_NAME[siteOf(song.source.sheet)!]}.`} side="right">
+          {song.source.sheet && <Hint text={`People’s own chord sheet of this song, on ${SITE_NAME[siteOf(song.source.sheet)!]}.`} side="right">
             <a className="link" href={sourceHref(song.source.sheet)!} target="_blank" rel="noreferrer">
               chord sheet ↗
             </a>
-          </Hint>
+          </Hint>}
           <Hint text="A chord sheet you have, in place of these chords. It is kept in this browser and nowhere else." side="right">
             <a className="link" href={hrefFor.add({ song: ear!.song, title, artist })}>
               add your own

@@ -5,7 +5,7 @@
  */
 import { isAudio } from './pasted';
 import { apiFetch, needHuman, session, wantsHuman } from './session';
-import { siteOf } from './routes';
+import { hrefFor, parseRoute, siteOf } from './routes';
 import type { Site } from './sites';
 import { load, save } from './storage';
 import type { Track } from './track';
@@ -31,7 +31,7 @@ export interface CatalogEntry {
   views: SongView[];
   /** The song's other lined-up tabs: their pages follow the recording as the tab's does. */
   alsoTabs?: SongView[];
-  /** It has chords by ear (src/lib/ear.ts): they stand at its chords' address while their site can't be read. */
+  /** It has chords by ear (src/lib/ear.ts): they stand at its chords' address while their site can't be read, and at their own where it has no other view. */
   ear?: boolean;
   verdicts: Verdicts;
   note: string | null;
@@ -155,6 +155,10 @@ async function json<T>(res: Response): Promise<T> {
 let catalogP: Promise<{ songs: CatalogEntry[]; jobs: JobView[] }> | null = null;
 let catalogNow: { songs: CatalogEntry[]; jobs: JobView[] } | null = null;
 let jobsKnown = false;
+
+/** A song with nothing but chords by ear has one view: those, at an address of their own (#/chords/<song>). */
+export const withEar = (e: CatalogEntry): CatalogEntry => (e.ear && !e.views.length ? { ...e, views: [{ label: 'chords', href: hrefFor.ear(e.id), from: 'ear' }] } : e);
+
 /** The catalog as last answered (its songs from an earlier visit too), to draw a list at once while it's asked again. */
 export function lastCatalog() {
   if (!catalogNow) {
@@ -169,7 +173,7 @@ export const lastJobs = (): JobView[] | null => (jobsKnown ? catalogNow?.jobs ??
 /** The catalog (fetched once; `fresh` asks again, after a request finishes). */
 export function loadCatalog(fresh = false) {
   if (!catalogP || fresh) {
-    catalogP = apiFetch('/api/songs').then((r) => json<{ songs: CatalogEntry[]; jobs: JobView[] }>(r));
+    catalogP = apiFetch('/api/songs').then((r) => json<{ songs: CatalogEntry[]; jobs: JobView[] }>(r)).then((c) => ({ ...c, songs: c.songs.map(withEar) }));
     catalogP.then(
       (c) => {
         catalogNow = c;
@@ -183,7 +187,7 @@ export function loadCatalog(fresh = false) {
 }
 export const songDetail = (id: string, signal?: AbortSignal) => apiFetch(`/api/songs/${id}`, { signal }).then((r) => json<SongDetail & { job: string | null }>(r));
 /** `tab`: which of the song's tabs the page shows (tabKeyOf), so one of its other tabs follows as itself. */
-export const playFor = (id: string, view: 'chords' | 'tab', part?: number, signal?: AbortSignal, tab?: string | null) =>
+export const playFor = (id: string, view: 'chords' | 'tab' | 'ear', part?: number, signal?: AbortSignal, tab?: string | null) =>
   apiFetch(`/api/songs/${id}/play?view=${view}${part !== undefined ? `&part=${part}` : ''}${view === 'tab' && tab ? `&tab=${encodeURIComponent(tab)}` : ''}`, { signal }).then((r) => json<Play>(r));
 /** A tab page's transcription as the server names it (server/pipeline/recipe.ts tabKey): `songsterr:608186`, `flat:<id>`. */
 export const tabKeyOf = (src: PageSource): string | null => (src.kind === 'songsterr' ? `songsterr:${src.id}` : src.kind === 'flat' ? `flat:${src.id}` : null);
@@ -206,6 +210,20 @@ export const requestSong = (b: RequestBody) =>
   apiFetch('/api/songs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) =>
     json<{ job?: JobView; song?: string; existing?: boolean }>(r),
   );
+
+/** Where a request is looked at: a song made by ear has its own page from the start, one that is here already has the request's. */
+export const jobHref = (j: Pick<JobView, 'id' | 'ear' | 'song' | 'songId'>) => (j.ear && !j.song ? hrefFor.ear(j.songId) : hrefFor.request({ job: j.id }));
+
+/** Asks for a song, and says where to go: to what is made of it, or to the song when it is here already. */
+export async function askFor(b: RequestBody): Promise<string> {
+  const r = await requestSong(b);
+  if (r.job) {
+    rememberJob(r.job);
+    return jobHref(r.job);
+  }
+  const c = await loadCatalog(true);
+  return c.songs.find((s) => s.id === r.song)?.views[0]?.href ?? '#/';
+}
 
 /**
  * Send a dropped file (sound only, and only where files are taken); `progress` 0..1 as it goes up. `durationSec` is null when the server
@@ -281,9 +299,10 @@ export function matchPage(songs: CatalogEntry[], src: PageSource, artist: string
 
 type Viewed = { ear?: boolean; views: { label: string; href: string }[] };
 
-/** Where a song's chords by ear stand: at the address of its chord sheet, while the site of that can't be read. */
+/** Where a song's chords by ear stand: at the address of its chord sheet, while the site of that can't be read, or at their own when they are all it has. */
 export function earPage(e: Viewed | null, refused: readonly Site[]): string | null {
   const v = e?.ear ? e.views.find((x) => x.label === 'chords') : undefined;
+  if (v && parseRoute(v.href).name === 'ear') return v.href;
   const site = v && siteOf(v.href);
   return site && refused.includes(site) ? v.href : null;
 }

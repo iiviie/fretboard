@@ -15,6 +15,8 @@ export type Route =
   | { name: 'ug'; url: string }
   | { name: 'flat'; id: string; key?: string }
   | { name: 'songsterr'; id: number; part?: number }
+  /** A song of the catalog by its chords by ear (src/lib/ear.ts), while they are made too: `id` is the song's. */
+  | { name: 'ear'; id: string }
   /** A tab the visitor added, kept in this browser. */
   | { name: 'own'; id: string; part?: number }
   /** Add one, and the ones added: `params` prefill it ("song", "title", "artist"), or name the one to change (`own`). */
@@ -36,6 +38,7 @@ export function parseRoute(hash: string): Route {
     const part = params.get('part');
     return { name: 'songsterr', id: Number(path.slice(11)), part: part === null ? undefined : Number(part) };
   }
+  if (/^\/chords\/[a-z0-9-]{1,100}$/.test(path)) return { name: 'ear', id: path.slice(8) };
   if (path === '/add') return { name: 'add', params: Object.fromEntries(params) };
   if (/^\/own\/[0-9a-f]{16}$/.test(path)) {
     const part = params.get('part');
@@ -53,6 +56,7 @@ export const hrefFor = {
   ug: (url: string) => `#/tab?url=${encodeURIComponent(url)}`,
   flat: (id: string, key?: string) => `#/score/${id}${key ? `?key=${key}` : ''}`,
   songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
+  ear: (song: string) => `#/chords/${song}`,
   own: (id: string, part?: number) => `#/own/${id}${part !== undefined ? `?part=${part}` : ''}`,
   add: (p: Record<string, string> = {}) => `#/add${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
 };
@@ -64,6 +68,7 @@ export function samePage(a: string, b: string): boolean {
   if (x.name === 'flat' && y.name === 'flat') return x.id === y.id;
   if (x.name === 'songsterr' && y.name === 'songsterr') return x.id === y.id;
   if (x.name === 'own' && y.name === 'own') return x.id === y.id;
+  if (x.name === 'ear' && y.name === 'ear') return x.id === y.id;
   return x.name === 'demo' && y.name === 'demo' && x.id === y.id;
 }
 

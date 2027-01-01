@@ -6,11 +6,14 @@
  * back to (#/request?job=<id>).
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { catalogPoll, jobPoll, poll } from '../lib/poll';
+import { catalogPoll, poll } from '../lib/poll';
 import { hrefFor } from '../lib/routes';
-import { earPage, jobStatus, lastJobs, loadCatalog, loose, rememberJob, requestSong, STAGES, uploadAudio, type CatalogEntry, type JobView, type StageName } from '../lib/songs';
+import { earPage, jobHref, lastJobs, loadCatalog, loose, rememberJob, requestSong, uploadAudio, type CatalogEntry, type JobView } from '../lib/songs';
 import { Hint } from './Controls';
+import { EAR_WAIT, JobStages, useJob, waitLine } from './JobStages';
+import Meant from './Meant';
 import { useWait } from './SongState';
+import { useSongs } from './useSongs';
 import { useMe, useRefused } from '../lib/session';
 import { refusedWords } from '../lib/sites';
 import { siteOf } from '../lib/routes';
@@ -34,7 +37,6 @@ const PLACEHOLDERS: Record<Field, string> = {
   tabUrl: 'songsterr or flat.io link · optional',
   audioUrl: 'youtube or soundcloud link · optional',
 };
-const STAGE_WORDS: Record<StageName, string> = { reference: 'song', recording: 'recording', stems: 'parts', chords: 'chords', tab: 'tab', words: 'words' };
 /** Which field a request's failure is about, so the form marks it there (its words stay as given). */
 export function fieldOfError(error: string | undefined): Field | null {
   if (!error) return null;
@@ -61,48 +63,12 @@ function knownLine(note: string | null): string {
   if (note === 'not lined up') return 'already in your songs, not lined up · another sheet or tab might be';
   return 'already in your songs · a link here is tried, and kept only if it lines up better';
 }
+/** It has nothing but its chords by ear. */
+const byItself = (e: CatalogEntry) => e.views[0]?.href === hrefFor.ear(e.id);
 const mmss = (secs: number) => {
   const s = Math.round(secs);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
-
-function useJob(id: string | null) {
-  const [job, setJob] = useState<JobView | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setJob(null);
-    setError(null);
-    if (!id) return;
-    let stop = false;
-    // Not while the page is hidden; slower while nothing changes, a queued job every 15 s at most (src/lib/poll.ts).
-    const end = poll(
-      () =>
-        jobStatus(id).then(
-          (j) => {
-            if (stop) return null;
-            setError(null);
-            setJob(j);
-            if (j.state === 'queued' || j.state === 'running') return jobPoll(j);
-            void loadCatalog(true);
-            return null;
-          },
-          (e: Error & { status?: number }) => {
-            // A lost answer is asked for again, later each time; only a request that isn't there ends it.
-            if (stop) return null;
-            if (e.status !== 404) return { answer: 'lost' };
-            setError(e.message);
-            return null;
-          },
-        ),
-      1500,
-    );
-    return () => {
-      stop = true;
-      end();
-    };
-  }, [id]);
-  return { job, error };
-}
 
 export default function RequestPage({ params }: { params: Record<string, string> }) {
   const jobId = params.job && /^[0-9a-f]{16}$/.test(params.job) ? params.job : null;
@@ -122,13 +88,14 @@ export default function RequestPage({ params }: { params: Record<string, string>
   const problem = problems.find((p) => !p.field) ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
   // The server may have file uploads switched off: then only links are offered.
-  const { uploads } = useMe();
+  const { uploads, anySong } = useMe();
   // A field for a site that doesn't let itself be read could only be refused; and with nowhere to look for
   // a song's chords or tab, a new song needs the link to one.
   const refused = useRefused();
   const shows = (f: Field) => f !== 'chordsUrl' || !refused.includes('ug');
-  const placeholder = (f: Field) => (f !== 'tabUrl' || !refused.includes('songsterr') ? PLACEHOLDERS[f] : refused.includes('ug') ? 'flat.io link' : 'flat.io link · optional');
+  const placeholder = (f: Field) => (f !== 'tabUrl' || !refused.includes('songsterr') ? PLACEHOLDERS[f] : refused.includes('ug') && !anySong ? 'flat.io link' : 'flat.io link · optional');
   const waitWords = useWait();
+  const songs = useSongs();
   const [sending, setSending] = useState(false);
   const [existing, setExisting] = useState<CatalogEntry | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -224,7 +191,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
       .then(async (r) => {
         if (r.job) {
           rememberJob(r.job);
-          location.hash = hrefFor.request({ job: r.job.id });
+          location.hash = jobHref(r.job);
         } else if (r.song) {
           const c = await loadCatalog(true);
           setExisting(c.songs.find((s) => s.id === r.song) ?? null);
@@ -260,7 +227,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
   // Measured, but kept out of the song: it keeps what it had (server: keepsOld).
   /** The site that keeps a song in the list from being lined up again: its sheet or tab is there. */
   const shut = known?.views.map((v) => siteOf(v.href)).find((s) => s && refused.includes(s)) ?? null;
-  const needsLink = refused.includes('ug') && refused.includes('songsterr') && !known && !job;
+  const needsLink = !anySong && refused.includes('ug') && refused.includes('songsterr') && !known && !job;
+  /** As the form stands, the song would be made by ear: its names, and no tab to line up. */
+  const byEar = anySong && !known && !values.tabUrl.trim();
   const kept = (job?.notes ?? []).find((n) => /the song keeps/.test(n)) ?? null;
   // After a finished request, "try with these" waits for something to try.
   const anything = !!(values.chordsUrl.trim() || values.tabUrl.trim() || values.audioUrl.trim() || upload?.token);
@@ -296,7 +265,7 @@ export default function RequestPage({ params }: { params: Record<string, string>
             value={isAudio && dragging ? '' : values[f]}
             placeholder={isAudio && dragging ? 'drop it here' : placeholder(f)}
             onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))}
-            disabled={!!job && (f === 'artist' || f === 'title')}
+            disabled={!!job && !job.ear && (f === 'artist' || f === 'title')}
             spellCheck={false}
             autoComplete="off"
             maxLength={f === 'artist' || f === 'title' ? 120 : 500}
@@ -316,6 +285,8 @@ export default function RequestPage({ params }: { params: Record<string, string>
             </span>
           ) : f === 'tabUrl' && needsLink ? (
             <span className="req-help req-why">Ultimate Guitar and Songsterr don’t let Fretboard read their tabs, so a new song needs a flat.io one</span>
+          ) : f === 'tabUrl' && byEar && (!job || job.ear) ? (
+            <span className="req-help req-why">without one, the chords are worked out by ear from the recording</span>
           ) : '')}
         </span>
       </label>
@@ -331,30 +302,9 @@ export default function RequestPage({ params }: { params: Record<string, string>
           <p className="req-song">
             <span className="row-title">{job.title}</span> <span className="row-sub">{job.artist}</span>
           </p>
-          <ol className="stages">
-            {STAGES.map((s) => {
-              const st = job.stages[s];
-              // (Where the words take two lines, a "·" ends the first rather than starting the second.)
-              const line = (st.line || (st.state === 'active' ? job.text : st.state === 'done' ? 'done' : '')).replace(/ · /g, '\u00a0· ');
-              return (
-                <li key={s} className={`st ${st.state}`}>
-                  <span className="st-name">{STAGE_WORDS[s]}</span>
-                  {st.hint ? (
-                    <Hint text={st.hint} side="bottom">
-                      <span className="st-line">{line}</span>
-                    </Hint>
-                  ) : (
-                    <span className={`st-line ${st.state === 'active' ? 'pulse' : ''}`}>{line}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <JobStages job={job} />
           <p className="req-end">
-            {working &&
-              (job.state === 'queued' && job.position > 0
-                ? `waiting · ${job.position} song${job.position > 1 ? 's' : ''} ahead · ~${(job.position + 1) * 5} min · you can leave and come back`
-                : 'about 5 min · you can leave this page and come back')}
+            {working && waitLine(job)}
             {failed && <span className="req-bad">couldn’t be finished · {job.error}</span>}
             {job.state === 'done' && entry && (
               <>
@@ -410,8 +360,10 @@ export default function RequestPage({ params }: { params: Record<string, string>
               e.target.value = '';
             }}
           />
-          {!job && field('artist')}
-          {!job && field('title')}
+          {/* (A song by ear is found by its names alone: they may be what has to be put right.) */}
+          {(!job || (failed && job.ear)) && field('artist')}
+          {(!job || (failed && job.ear)) && field('title')}
+          {!job && anySong && !values.artist.trim() && <Meant q={values.title} songs={songs ?? []} pick={(n) => setValues((v) => ({ ...v, ...n }))} />}
           {shows('chordsUrl') && field('chordsUrl')}
           {field('tabUrl')}
           {field('audioUrl')}
@@ -426,11 +378,11 @@ export default function RequestPage({ params }: { params: Record<string, string>
                 </button>
               </Hint>
             )}
-            <span className="req-hint" role={problem ? 'alert' : undefined}>{problem ? problem.error : !job ? `${waitWords} · you can leave and come back` : ''}</span>
+            <span className="req-hint" role={problem ? 'alert' : undefined}>{problem ? problem.error : !job ? `${byEar ? EAR_WAIT : waitWords} · you can leave and come back` : ''}</span>
           </div>
           {known && !existing && (
             <p className="req-note req-known">
-              {shut ? `already in your songs · ${refusedWords(shut)} So it can’t be lined up again` : knownLine(known.note)}
+              {shut ? `already in your songs · ${refusedWords(shut)} So it can’t be lined up again` : byItself(known) ? 'already in your songs, its chords by ear · a tab given here is lined up with it' : knownLine(known.note)}
               {earPage(known, refused) && (
                 <>
                   {' · '}
@@ -491,7 +443,7 @@ function Queue() {
       {!list.length && <p className="note">no requests waiting</p>}
       {list.map((j) => (
         <div key={j.id} className="row">
-          <a className="row-main" href={hrefFor.request({ job: j.id })}>
+          <a className="row-main" href={jobHref(j)}>
             <span className="row-title">{j.title}</span>
             <span className="row-sub">{j.artist}</span>
           </a>

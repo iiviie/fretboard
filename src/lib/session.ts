@@ -29,6 +29,8 @@ export interface Me {
   videos: VideosHere;
   /** The sites that don't let Fretboard read their tabs: their pages say so without asking. */
   refused: Site[];
+  /** A song is taken by its names alone: its chords are worked out by ear, and it needs no link to a sheet or a tab. */
+  anySong: boolean;
   turnstileSiteKey: string | null;
 }
 
@@ -54,7 +56,7 @@ export interface Session {
 const NO_VIDEOS: VideosHere = { on: false, maxMb: 95, maxSec: 180, left: null };
 
 /** A server without sessions (an older local server): everyone is a person, nobody signs in. */
-const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: NO_VIDEOS, refused: [], turnstileSiteKey: null };
+const LOCAL: Me = { human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: NO_VIDEOS, refused: [], anySong: false, turnstileSiteKey: null };
 
 function parseVideos(v: unknown): VideosHere {
   const b = (v ?? {}) as Partial<VideosHere>;
@@ -73,6 +75,7 @@ export function parseMe(body: unknown): Me {
     uploads: b.uploads !== false,
     videos: parseVideos(b.videos),
     refused: Array.isArray(b.refused) ? b.refused.filter(isSite) : [],
+    anySong: b.anySong === true,
     turnstileSiteKey: typeof b.turnstileSiteKey === 'string' && b.turnstileSiteKey ? b.turnstileSiteKey : null,
   };
 }
@@ -101,7 +104,7 @@ export const useSession = () => useSyncExternalStore(subscribe, session, session
 /** Who is signed in, and what they may do: for features that care (removing songs, comments). */
 export function useMe() {
   const { me } = useSession();
-  return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true, videos: me ? me.videos : NO_VIDEOS };
+  return { user: me?.user ?? null, admin: !!me?.admin, loginEnabled: !!me?.loginEnabled, uploads: me ? me.uploads : true, videos: me ? me.videos : NO_VIDEOS, anySong: !!me?.anySong };
 }
 
 /** The sites that don't let Fretboard read their tabs: as /api/me said, and as they said since (`noteRefused`). */
