@@ -56,7 +56,7 @@
   {"kind": "awkward", "typed": ["cliffs of dover"], "artists": ["Eric Johnson"], "titles": ["Cliffs of Dover"], "why": "no words", "instrumental": true},
   {"kind": "awkward", "typed": ["sweet home albama"], "artists": ["Lynyrd Skynyrd"], "titles": ["Sweet Home Alabama"], "why": "misspelt"},
   {"kind": "awkward", "typed": ["despasito"], "artists": ["Luis Fonsi", "Daddy Yankee"], "titles": ["Despacito"], "why": "written as it sounds"},
-  {"kind": "awkward", "typed": ["केसरिया"], "artists": ["Arijit Singh", "Pritam", "अरिजीत सिंह", "प्रीतम"], "titles": ["Kesariya", "केसरिया"], "why": "Devanagari"},
+  {"kind": "awkward", "typed": ["केसरिया"], "artists": ["Arijit Singh", "Pritam", "अरिजीत सिंह", "प्रीतम"], "titles": ["Kesariya", "केसरिया"], "why": "Devanagari", "seconds": 268},
   {"kind": "awkward", "typed": ["아일릿 체포하겠어"], "artists": ["아일릿", "ILLIT"], "titles": ["체포하겠어"], "why": "Hangul, recent", "seconds": 182},
   {"kind": "awkward", "typed": ["группа крови кино"], "artists": ["Кино", "Kino"], "titles": ["Группа крови", "Gruppa krovi"], "why": "Cyrillic"}
 ]

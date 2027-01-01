@@ -94,6 +94,66 @@ normal tuning (Hallelujah, 49 above), the page says how far to tune the strings;
 that was written down beforehand, on songs nobody had opened until then. The pipeline has the step since 2027-01-01 ([song-pipeline.md](song-pipeline.md), "A song by ear alone"): on, a song asked for by its names alone is
 heard, tidied up by fixed rules and published, and nobody looks at it before. It is less good than the eleven, which were corrected one by one.
 
+# The census of 2027-01-01: what a song asked for by name gets
+
+60 songs (`scripts/census.songs.json`): 20 released since July 2026 (from Apple's open charts for India, the US and Britain), 20 old rock and pop songs, 10 Hindi and Punjabi classics, 10 awkward ones
+(bare common titles, misspelt, without words, in other scripts). `scripts/census.ts` runs the app's own code for each, one request at a time. The numbers are from one evening and a home connection;
+a data centre gets less, above all from YouTube. Nothing was listened to: whose recording it is was judged by titles, accounts and lengths.
+
+| | recent (20) | old (20) | Hindi, Punjabi (10) | awkward (10) | all (60) |
+|---|---|---|---|---|---|
+| the song meant comes first for the words typed | 19 | 15 | 6 | 4 | **44** |
+| it is offered, but not first | 0 | 2 | 1 | 0 | 3 |
+| timed words at LRCLIB, as the page asks for them | 20 | 20 | 9 | 7 | **56** |
+| a recording is chosen, YouTube's among them | 20 | 19 | 9 | 9 | **57** |
+| a recording is chosen from SoundCloud alone, as where YouTube refuses | 3 | 10 | 5 | 6 | **24** |
+| … put up by the artist | 0 | 0 | 1 | 1 | 2 |
+| a tab the app finds by itself | 0 | 0 | 0 | 0 | **0** |
+| flat.io has a tab with frets of some of the song, by somebody who names the artist | 0 | 15 | 0 | 4 | 19 |
+| … for a guitar with six strings and about the whole song | 0 | 7 | 0 | 3 | **10** |
+
+Most recent songs were typed with their artist. By the title alone, rightly spelt, 13 of 19 came first. "zehar" doesn't find "Zeher" (Praagya): LRCLIB has real songs called "Zehar", and those are offered. "zeher" does.
+
+**How they were counted.** The choice of a recording is the pipeline's, with every candidate asked for and not fetched; a song may still fail when it is. flat.io has no search for programs; the song's names were looked for in the lists of
+its public scores that it puts out for programs (`flat.io/sitemaps/scores.xml`, 616,794 of them), and at most 8 scores a song were asked about and 4 read, so a tab may have been missed. "About the whole song" is 0.7 to 1.4 of its length,
+with notes in half of the bars; nobody has compared those tabs with the records.
+
+## Why the others have none
+
+| What is missing | Songs | Why |
+|---|---|---|
+| the right song first (16) | 9 | covers crowd it out: LRCLIB answers with 20 rows in no order of fame, and the guess takes what most of them are (Nothing Else Matters, Smells Like Teen Spirit, Back in Black, Lag Ja Gale, Pehla Nasha, Chura Liya Hai Tumne; lower down: Sweet Child O' Mine, Californication, Yeh Dosti) |
+| | 2 | a bare common title (Hello, Perfect) |
+| | 3 | another spelling (zehar, sweet home albama, despasito): LRCLIB forgives none |
+| | 2 | another script than LRCLIB has it in (केसरिया; 아일릿, which is ILLIT there) |
+| timed words (4) | 2 | there are none to sing (Jessica, Cliffs of Dover) |
+| | 2 | LRCLIB has them under fuller or other names (Chura Liya Hai Tumne *Jo Dil Ko*, *ILLIT*) |
+| a recording, with YouTube (3) | 3 | uploads are there, but no two sources gave its length, so nobody else's is trusted: Californication (asked for as by "RHCP", a name the guess had offered), Yeh Dosti (MusicBrainz was busy), Kesariya (one source only) |
+| a recording, SoundCloud alone (36) | 23 | the artist's own upload is there as 30 seconds only, and no other is surely the song |
+| | 13 | only remixes, covers, other lengths or nothing |
+| a whole guitar tab at flat.io (50) | 18 | no score has the song's name: 11 recent, 6 Hindi or Punjabi, 1 Korean |
+| | 11 | some do, and none of those asked about names the artist (another song of that name, or nobody said) |
+| | 12 | there are scores of the song, for other instruments, as notes without frets, or a few bars |
+| | 9 | there are frets, for a part of the song, or a bass or ukulele |
+
+**Chosen wrongly.** Dilhaara (OutStation) gets "Dil Ke Apne Paas", another song of theirs: an upload on the artist's own account passes whatever its title, when it is as long as some version of the song.
+Lag Ja Gale got the right 4:08 upload on one run and a 6:57 one by somebody else on the next, when YouTube's answers differed. At least four of SoundCloud's 24 aren't the record: Wish You Were Here (a tribute band), Jessica (somebody's own),
+Chura Liya Hai Tumne (a medley), 체포하겠어 (a guitar cover, which it says in Korean). Others are another cut or mix than the one people know: Sweet Child O' Mine and Creep (the shorter video's), Smells Like Teen Spirit and Stairway to Heaven (other mixes),
+Challa, Sweet Home Alabama, Группа крови.
+
+**MusicBrainz was busy**: three of four requests were answered 503, and the pipeline's six tries weren't always enough. Without its length fewer recordings are trusted.
+
+## What would help most
+
+1. **Ask iTunes' search which song is meant**, beside LRCLIB. The same words typed there (India's shop) gave the right song first for 58 of 60, twice as another take of it (Creep, acoustic; Jessica, live), and a 59th under its English name; "zehar", "hello", "despasito" and "केसरिया" are among them.
+   (The recent songs were taken from Apple's charts, which favours it; for the other 40 that isn't so. MusicBrainz' search did badly: 5 of the 32 it was asked.)
+   It needs no key and takes about 20 requests a minute; its terms are to be read first. It also says how long the released song is, which helps with the next one.
+2. **Take the song's length from there or from LRCLIB**, which has it already. Uploads of just that length were found for Kesariya (268 s), Yeh Dosti (321) and Californication (330), and refused; and Lag Ja Gale (258) wouldn't get the 417 s one.
+3. **A title has to say the song's name**, also on the artist's own account (Dilhaara).
+4. **Look for a tab in flat.io's own list**: a whole guitar tab for about 10 of 60, all of them well-known songs in English, and something for 9 more. None for a recent or a Hindi song: those need a tab made here.
+   The scores are their writers' (249 of the 266 asked about say "copyright"), so they can be read live as now, not kept. flat.io's developer pages allow 1,800 requests an hour without a key, while `api.flat.io/robots.txt` shuts out crawlers and its terms ask programs to go no faster than a person: a few per song, never the whole list.
+5. **The recording stays the weakest link on a server**: 24 of 60 at best without YouTube, 20 or fewer that are the record. A visitor's own file is what always works.
+
 # The research of 2026-11-23
 
 What follows is what the sites offered then. The Songsterr and Ultimate Guitar parts hold only with `READ_SONGSTERR` or `READ_ULTIMATE_GUITAR` on.
