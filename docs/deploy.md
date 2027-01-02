@@ -329,9 +329,9 @@ while it is off starts none for such a song. How the song is made, and how good 
 
 ### Old hits (nothing to switch on)
 
-1270 songs whose chords people wrote down ([sources.md](sources.md), "Old hits") are plain files of the site: `public/old-hits/<song>.json` (about 1.5 KB each, 1.5 MB in all) and `index.json` (103 KB, 38 KB packed). They are served
-as static assets, so the Worker doesn't run for them and they cost none of its requests, time or D1. The index is fetched when somebody first types a search, a song's file when its page opens. Their words are the one thing asked of the Worker
-(`/api/lyrics`, as for every song). A name that isn't in the index is "no such song"; an index or a file that can't be fetched is said to be that, with "try again". They go out with the next `cf:deploy` and need no migration, secret or switch of their own
+1270 songs whose chords people wrote down ([sources.md](sources.md), "Old hits") are plain files of the site: `public/old-hits/<song>.json` (about 1.5 KB each, 1.8 MB in all) and `index.json` (103 KB, 38 KB packed). They are served
+as static assets, so the Worker doesn't run for them and they cost none of its requests, time or D1. The index is fetched when somebody first types a search, a song's file when its page opens. Words from LRCLIB are the one thing asked of the Worker
+(`/api/lyrics`, as for every song); the lead sheets have theirs in the file. A name that isn't in the index is "no such song"; an index or a file that can't be fetched is said to be that, with "try again". They go out with the next `cf:deploy` and need no migration, secret or switch of their own
 (the branch they came on holds migration 0006, which `cf:deploy` asks for: `npm run cf:migrate` first).
 
 ### Trying it locally (`wrangler dev`)

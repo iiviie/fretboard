@@ -8,7 +8,7 @@
  * - the Public Domain Song Anthology's MusicXML files: https://doi.org/10.18130/V3/C4RD06 (CC0)
  *
  * Which of LRCLIB's versions goes with each song is read from data/old-hits-words.json and data/rock-words.json, as scripts/old-hits-words.ts and
- * scripts/rock-words.ts write them: numbers only. The same in, the same files out. Nothing is asked of anybody.
+ * scripts/rock-words.ts write them: numbers only. What is wrong in the sources is put right by data/rock-corrections.json and data/sheet-words.json. The same in, the same files out. Nothing is asked of anybody.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

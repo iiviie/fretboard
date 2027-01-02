@@ -404,12 +404,15 @@ npx vite-node -c scripts/song.config.ts scripts/rock-words.ts <rock_corpus_v2-1>
 npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard> <index.csv> <rock_corpus_v2-1> <rs200.txt> <the anthology's .xml files>
 ```
 
+- **What is wrong in the corpus** is put right in `data/rock-corrections.json`: keys moved by half steps (`by`), the other author's version (`take`), a song left out (`out`), each with the reason and the proof. [rock-keys.md](rock-keys.md) has every song's key and who says so.
 - **Rock Corpus** (`server/oldHits/rock.ts`). Its rules ("Vr: $VP $VP") are put in the place of their names, its numerals read by its own page's rules. Every bar has its time, so nothing is guessed from the tempo; a line has four bars, and is cut where sharing its time evenly would put a bar more than 0.15 s off.
   A beat has one chord, the longer of two: chords pushed off the beat (Kashmir, Paranoid Android) are moved to it.
 - **Their words** (`placeByNotes`, server/oldHits/words.ts). The corpus says when each note is sung, so a version of LRCLIB's is held against those: 85 of 100 of its lines must begin within 0.4 s of a note after a rest, 70 in each third of the song, 25 more than other distances give on the average, and in no third may another distance
   suit 10 of 100 more. All lines may be moved by one distance of up to 2.5 s where 93 of 100 then fit and no distance further off does nearly as well. 65 of the 183 songs have words. Tried on the 72 songs of the corpus that pass: another song's words are taken 1 time in 5,112;
   words moved by 1 s or more are taken again in 17 to 53 of 100, 95 of 100 of those moved back to within 0.5 s; with the second half moved by 2 s 6 of 100, by 4 s 4; with the last third moved by 2 s 15, by 4 s 10. The limits were set on the first 78 songs, these counts are of all.
-- **Anthology** (`server/oldHits/anthology.ts`). MusicXML: bars, repeats and endings played out, the chords over the staff. "D.C. al Fine" (one song) is not followed. The tempo is 96, in eighths by threes 66. No words.
+- **Anthology** (`server/oldHits/anthology.ts`). MusicXML: bars, repeats and endings played out, the chords over the staff. "D.C." and "D.S.", "al Fine" and "al Coda" are followed; a pickup bar is played once. The tempo is 96, in eighths by threes 66.
+- **Its words** (`server/oldHits/sheetWords.ts`). Every syllable has its note, so each chord stands over the syllable it comes with. The second verse is sung the second time round, and so on. Lines are cut at the sheet's own commas, full stops, capitals and rests, by the cheapest way to cut the whole song. What the files spell wrongly is put right in `data/sheet-words.json`, by song; the same table
+  says whose words are left out and why. The making fails if the table names a song that isn't there or a slip that isn't found.
 
 **What the page does** (`src/lib/oldHits.ts`, `hitEar`): the file becomes what a song by ear has, so chords page, tab and player are the same ones. With no recording the page's guitar plays, each chord for as long as in the song. A visitor can
 give a sound file of their own ("your file" under sound, or dropped on the page). It stays in that browser (`src/components/playFile.tsx`); the page listens for where the chords start in it (`src/lib/findStart.ts`, within 20 s) and says so when they aren't

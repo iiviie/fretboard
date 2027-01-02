@@ -14,6 +14,20 @@ const json = <T>(name: string) => JSON.parse(readFileSync(join(DIR, `${name}.jso
 const rows = json<HitRow[]>('index');
 const STANDARD = [40, 45, 50, 55, 59, 64];
 
+describe('what the Rock Corpus has wrong (data/rock-corrections.json)', () => {
+  it('is put right in the files', () => {
+    expect(['michael-jackson-billie-jean', 'the-police-every-breath-you-take', 'bob-dylan-blowin-in-the-wind'].map((id) => json<OldHit>(id).key)).toEqual(['F#m', 'Ab', 'Db']);
+    expect(json<OldHit>('metallica-enter-sandman').lines.some((l) => /B/.test(l[2]))).toBe(true);
+  });
+  it('says why, each time', () => {
+    const table: Record<string, { why: string; by?: number; proof?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../data/rock-corrections.json'), 'utf8'));
+    for (const c of Object.values(table)) {
+      expect(c.why).toBeTruthy();
+      if (c.by) expect(c.proof).toMatch(/https:|acousticbrainz/);
+    }
+  });
+});
+
 describe('looking for an old hit', () => {
   const first = (q: string) => searchHits(rows, q)[0]?.[0];
   it('finds it by its names in any order', () => {
