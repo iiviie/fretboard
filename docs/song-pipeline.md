@@ -285,12 +285,41 @@ part. From ac8324f comes one file, `pulse.py`, which keeps one beat for the whol
 - **a third in doubt**, chord by chord: where a chord goes against the key, was heard hardly better than the other one on its root, and has a soft third, it is the one the song has on that root elsewhere, if that one is plain;
   otherwise the third is left out ("G5"). How sure it is there is how sure its root is. An amplifier's overtones, and a string's own, make a soft major third where nobody plays one;
 - a chord of a beat and a half at most that was hardly heard (under 0.6 sure), between two that are the same, is none (`flickers`, read off Zeher: Em7 and Am changed places every half second there). A short one that was heard well stays: One More Time's G is there;
+- **a root without its chord** (`root_only`): a chord too unsure to be shown (under 0.5) whose root was heard well (0.7 and more) is told as that root and its fifth. Read off One More Time: over one A in the bass the networks say A, A7 and Asus4 by turns, each
+  got a third of the say, and nine bars were empty, on the page and in the tab. Of such stretches in the songs with known chords the root is right 79 to 94% of the time, the chord as it was called only 25%;
+- **breaks** (`faded`): three beats or more in a row in which a chord's own root was hardly heard are cut out of it and are as unsure as they are, mostly a dash. Read off Housewife, where the band stops and the chord before went on. Of beats like that the root is right at most half the time;
+- **thirds that fit no key** (`parallel`): four roots or more whose thirds are soft and go together in no scale, while the roots and fifths do, are power chords (Smells Like Teen Spirit: F5, Bb5, Ab5, Db5, not F, Bb, Ab, Db). A minor key's own major fifth chord doesn't count against it;
+- the key of a song of power chords is the scale of its roots and fifths (`bare_key`; right for 5 of 7 such songs whose scale is known, 2 before);
 - a stretch of eight beats or more counted twice as fast as the rest is counted like the rest (`pulse.py`, `one_step`; Hotel California: 27 s of it). On the eleven corrected songs the bar lines are right for 89% now, 80% before: Ilahi has them, 98% right;
 - the capo is the fret that leaves most of the song's time in open shapes, if that is at least a fifth more than without one and at most half of the barre chords are left (power chords are as easy on any fret);
 - **no bars** where hardly anything drums and the count is over 110 (it is as likely the half beats: the slower count is given), or where over a tenth of the bars are of another length. The chords then stand over the words, without beat dots;
 - where a guitar is heard in less than a quarter of the song, the page says that there is almost none.
 
 The parts of a song ("part 1") aren't named on these pages: on two of five songs looked at closely the same part had two names, or two parts one.
+
+**The four rules of 2027-01-02, measured.** On 476 songs and takes with known chords (guitarists' takes, made-up songs, and 11 records lined up with a person's sheet; most were heard again from kept answers of the networks). A quarter, drawn by name, was looked at once, when the rules were settled.
+"Wrong" is the share of the time in which a chord is shown that would sound wrong; "gap", in which none is shown though one sounds.
+
+| | root | with its kind | wrong | gap |
+|---|---|---|---|---|
+| 347 to work with, before | 83.8 | 60.4 | 16.2 | 4.4 |
+| now | 83.8 | 62.3 | 15.7 | 3.0 |
+| **129 held out, before** | 85.9 | 70.0 | 15.2 | 4.6 |
+| **now** | 85.9 | 69.6 | 14.7 | 2.3 |
+| the 11 corrected songs, before | 93.6 | 89.2 | 4.8 | 4.0 |
+| now | 93.6 | 88.5 | 4.9 | 3.1 |
+
+So the gain is fewer gaps and a few less wrong chords, not better ears. The rule on thirds that fit no key spoke up in 12 of the songs to work with. The kind came out better in all 12, but three of them are half power chords or less, and in one of those the wrong chords rose by 3.5 points (24.8 to 28.3%). Of the held-out ones it spoke up in 7: five came out better, one the same, and one
+made-up song of real major and minor chords became power chords wrongly (its kinds went from 92% right to none). That one song is more than the whole fall of "with its kind" there; the rest is chords that were hidden and are now shown without their third.
+In guitarists' single takes more is shown without its third than before.
+Showing more also shows some wrong chords: they rose by over half a point in 20 of 358 songs (the corrected ones among them) and in 6 of the 129 held out, and fell in 39 and 15. Where a break is now a dash, the tab can have an empty bar it did not have: Zeher has one, at 112 s.
+
+**What they don't mend**, because the networks themselves hear it so: Billie Jean's first 38 s and two other stretches, a bass line that goes from F# to C# and back with no chord over it (27 bars stay empty, and the page says that the song is hard to hear; calling those F#5 would be right half of the time, measured on
+the other songs); Wish You Were Here's first bars (Em7 is heard for one beat, then the open strings of G); the first ten seconds of Tum Se Tum Tak; American Wedding's first 52 s, where all four answers of the networks say that no chord sounds; Iss Tarah from 2:26, where the bass moves every beat and the networks fall out.
+Tried for these and left out, since nothing came of it (0.3 of a point at most, either way): how much a place listens to its other rounds (half to one and a half times as much), not listening to rounds where nothing sounds, or to those that go otherwise right there; taking the song's own third for a root-only chord.
+
+**What the page says.** Where more than half of what is told is power chords, it says "told as power chords", last in the line, after the tuning, the key and the tempo; a phone's chords page begins "by ear, as power chords".
+That is how the chords are told, not what the song is: it would stand on 79 of the 487 songs with known chords, and in 10 of those half or less is really power chords (in five, none). Behind the words it says that some may be major or minor all the same.
 
 **Not sure enough.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does. Of the 268 songs and takes with known chords below:
 
@@ -300,6 +329,8 @@ The parts of a song ("part 1") aren't named on these pages: on two of five songs
 | 0.75 to 0.8 | 33 | 78% | 24% |
 | 0.6 to 0.75 | 44 | 75% | 26% |
 | under 0.6 | 2 | 57% | 43% |
+
+(With the rules of 2027-01-02, over 476 songs: 0.8 and more 362 songs, root right 90%, wrong 11%; 0.75 to 0.8 54, 73%, 27%; 0.6 to 0.75 54, 64%, 30%; under 0.6 6, 39%, 35%. The same limits hold.)
 
 So under 0.8 the song's pages say that many chords may be wrong, and only under 0.6 is it refused. (For a day everything under 0.75 was; that took Billie Jean, 0.69, its words and its tab away, and it is no worse than what was let through just above.)
 
@@ -329,7 +360,7 @@ Tried and left out, since they changed nothing or did harm: taking away chords o
 | seen while the limits were set: 180 takes of GuitarSet | 82.4 / 77.1 / 61.8 | 82.4 / 77.6 / 62.7 |
 | 28 made-up songs | 96.4 / 83.3 / 70.7 | 96.4 / 79.5 / 67.7 |
 
-(The rows of guitarists and made-up songs were measured before the rule on a third in doubt, which moves them by 2 points at most, and the time in chords that would sound wrong by 0.2. On the 11 it costs 1.4: First Love / Late Spring's E is now an E5, for nobody
+(This table is from before the four rules above. The rows of guitarists and made-up songs were measured before the rule on a third in doubt, which moves them by 2 points at most, and the time in chords that would sound wrong by 0.2. On the 11 it costs 1.4: First Love / Late Spring's E is now an E5, for nobody
 can tell it from the wrong F# of Someone Like You. The rule on bars takes them from Hallelujah, where a third of the bar lines were wrong. The last two rules, of 2027-01-02, leave these numbers where they are, but for 0.1 of a full name on the 11.)
 
 So the gain on the 11 is mostly one song's power chords (Aerials, 12 to 74), one wrong third (Never Too Late) and sevenths; on a new song with ordinary chords expect next to none. It can also do harm: three of the 28 made-up songs

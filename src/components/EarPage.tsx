@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { EAR_SURE, readEar, type Ear } from '../lib/ear';
 import { hitEar, hitWords, moved, type OldHit } from '../lib/oldHits';
 import { earScore, tabSaid } from '../lib/earScore';
-import { earSong, wordsOf } from '../lib/earSheet';
+import { earSong, restsOnFifths, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
 import { parseKey } from '../lib/music';
 import { Backoff, pause } from '../lib/poll';
@@ -150,7 +150,7 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };
-    return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved } };
+    return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved, fifths: restsOnFifths(got.ear) } };
   }, [got, made, score, id, again, entry, hit, file]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;

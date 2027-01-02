@@ -5,7 +5,7 @@ import { scoreFromFlat, soundingMidi, type Score, type ScoreEvent } from '../lib
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey, type Key } from '../lib/music';
-import { tuningTo, UNPROVED } from '../lib/earSheet';
+import { FIFTHS, tuningTo, UNPROVED } from '../lib/earSheet';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor, parseRoute, samePage } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
@@ -1212,7 +1212,7 @@ export function ScoreView({
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
-    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
+    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, `${ear.said.why}${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
@@ -1232,6 +1232,8 @@ export function ScoreView({
         <span>jumps not played</span>
       </Hint>
     ),
+    // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
+    ear?.heard?.fifths && aside('fifths', FIFTHS.said, FIFTHS.why),
   ].filter(Boolean);
   /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording (one made from it is all of it), or that the synth plays it. */
   const leastFact =

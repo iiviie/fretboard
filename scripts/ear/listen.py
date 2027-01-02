@@ -33,6 +33,7 @@ ALL = (*PARTS[:4], 'vocals', 'drums')
 THERE = 0.01   # a part is heard where it has this share of everything's power
 NO_GUITAR, NO_DRUMS = 0.25, 0.05  # a part heard in less of the song than this is as good as not there
 FAST = 110     # without drums, a count faster than this is likely twice the song's own
+SHOWN = mend.SET['shown']
 ODD = 0.1      # where more of the bars than this are longer or shorter than the others, the count isn't known
 
 
@@ -102,9 +103,11 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         rounds = mend.rounds_of(r)
         r['path'] = mend.agree(r['path'], r['E'], rounds, M)
         heard = mend.thirds(d, r['path'], r['grid'], M)
-        bare = mend.bare_roots(heard, M) if 'chroma_h' in d else set()  # (a voice beside it would hide what the guitars leave out)
+        bare = mend.bare_roots(heard, M) or mend.parallel(r['path'], r['long'], heard, M) if 'chroma_h' in d else set()  # (a voice beside it would hide what the guitars leave out)
         open_ = either = np.zeros(len(r['path']), bool)
-        if not bare:
+        if bare:
+            r['key'] = mend.bare_key(r['path'], r['long'])
+        else:
             r['path'] = mend.keys_third(r['path'], heard, r['key'], M)
             r['path'], open_, either = mend.doubtful(d, r, r['path'], M)
         r['edges'] = D.refine(r['joined'], r['grid'], r['path'], P['push'])
@@ -112,7 +115,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         for o in w:
             if o['class'] < 24 and (o['class'] % 12 in bare or open_[o['from']:o['to']].mean() > 0.5):
                 o['chord'] = (o['chord'][0], '5', o['chord'][0])
-        w = mend.flickers(w, r['grid'], M)
+        w = mend.faded(mend.root_only(mend.flickers(w, r['grid'], M), r['E'], M), r, M)
     else:
         r = D.listen(d, P)
         w = D.words(d, r, P)
@@ -125,7 +128,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
     chords = []
     for o in w:
         name = T.spell(o['chord'], names)
-        if chords and chords[-1]['chord'] == name:
+        if chords and chords[-1]['chord'] == name and (chords[-1]['sure'] >= SHOWN) == (D.sure(o['raw']) >= SHOWN):
             a, b = chords[-1]['end'] - chords[-1]['t'], o['end'] - o['t']
             chords[-1].update(end=round(o['end'], 3), sure=round((chords[-1]['sure'] * a + D.sure(o['raw']) * b) / (a + b), 2))
         else:

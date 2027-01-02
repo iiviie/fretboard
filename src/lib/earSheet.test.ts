@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { earFrom, type Ear } from './ear';
 import { heardOf, heardSong, type Heard } from './earMade';
-import { earSheet, earSong, syllables, wordsOf } from './earSheet';
+import { earSheet, earSong, restsOnFifths, syllables, wordsOf } from './earSheet';
 import { chordSequence, sungAt, type ChordAt, type Section } from './sheet';
 import { indexAt } from './track';
 
@@ -32,6 +32,15 @@ function follows({ sections, changes }: ReturnType<typeof earSheet>) {
   expect(changes.every((t, i) => !i || t > changes[i - 1])).toBe(true);
   return names.map((n, i) => [changes[i], n]);
 }
+
+it('a song rests on power chords where most of what is told of it is a root and its fifth', () => {
+  const song = (...names: [string, number][]) => ({ chords: names.map(([chord, sure], i) => ({ t: i, end: i + 1, chord, sure })) });
+  expect(restsOnFifths(song(['F5', 0.9], ['Bb5', 0.9], ['Ab', 0.9]))).toBe(true);
+  expect(restsOnFifths(song(['F5', 0.9], ['Bb', 0.9]))).toBe(false);
+  // What isn't shown has no say, nor has a song without chords.
+  expect(restsOnFifths(song(['F5', 0.9], ['Bb', 0.4], ['Ab', 0.3], ['N', 1]))).toBe(true);
+  expect(restsOnFifths(song(['N', 1]))).toBe(false);
+});
 
 describe('without words', () => {
   it('stand in bars as played with the capo, a round that comes back at once written once', () => {
