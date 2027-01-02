@@ -2,12 +2,12 @@
 
 Each of the 183 songs Fretboard has from the Rock Corpus ([sources.md](sources.md)), the key it is shown in, and who besides the corpus says what the record sounds in. Gathered on 1 and 2 January 2027. Nobody listened: no recording was downloaded.
 
-- **measured**: AcousticBrainz (CC0) keeps, for copies of records people own, how strong each third of a half step is over the whole song, and how the copy is tuned. The chords shown here were laid over that at all twelve pitches; what is given is how far the best place lies from the key shown, in half steps, and how well it fits (1 is exactly). Where a copy's sum is spoilt by one false note (F, loud in many of them), that note was left out. A copy can run faster or slower than another; where that matters, its tempo was compared with the corpus's bar times.
+- **measured**: AcousticBrainz (CC0) keeps, for copies of records people own, how strong each third of a half step is over the whole song, and how the copy is tuned. The chords shown here were laid over that at all twelve pitches; what is given is how far the best place lies from the key shown, in half steps, and how well it fits (1 is exactly). Where a copy's sum is spoilt by one false note (F, loud in many of them), that note was left out. A copy can run faster or slower than another; where that matters, its tempo was compared with the corpus's bar times. At first only the first three files of an entry were read. That went wrong once: for Blowin' in the Wind those three are a half step lower than 244 of the other 248, and the song stood in Db for a while. So up to six files of every song were read after that, and many more of the three songs that are moved.
 - **Wikipedia**: what the song's article says. Another name for the same notes (D minor for F) is no difference.
 - **from memory**: no source was found that says it. It is what the program that wrote this table knew, and no proof.
 - **nobody found but the corpus**: its two authors agree with each other, that is all.
 
-What was wrong is put right in `data/rock-corrections.json`, with the reason: three keys (Billie Jean, Every Breath You Take, Blowin' in the Wind), and five songs taken from the corpus's second author (A Day in the Life, California Love, Dream On, Enter Sandman, You've Lost That Lovin' Feelin').
+What was wrong is put right in `data/rock-corrections.json`, with the reason: three keys (Billie Jean, Every Breath You Take, In the Still of the Nite), and five songs taken from the corpus's second author (A Day in the Life, California Love, Dream On, Enter Sandman, You've Lost That Lovin' Feelin').
 
 Of the 32 songs on which the two authors have less than 90 of 100 chords (by time) with the same root, 28 could be measured. The second author's version was taken where they agree on less than 80 and his chords fit the measurement better by more than 0.05. Enter Sandman couldn't be measured; the choice there is from memory of its chorus.
 
@@ -22,11 +22,11 @@ No song was left out. Nearest to that: The Message, You Really Got Me, Everyday 
 | Anarchy in the U.K. | Sex Pistols | C | [measured](https://acousticbrainz.org/1f5d0031-53e0-4050-92dd-4b7657c01d27) 0.3 over it (0.85) |  |
 | Back in Black | AC/DC | E | [measured](https://acousticbrainz.org/ef71afb6-5e51-41df-999b-9e7c7306063a) at that pitch (0.76) |  |
 | Be-Bop-A-Lula | Gene Vincent | E | [measured](https://acousticbrainz.org/cc2196b6-b1ed-4c31-b008-722e0bbd2cfd) 0.1 over it (0.79) |  |
-| Billie Jean | Michael Jackson | F#m | [measured](https://acousticbrainz.org/f980fc14-e29b-481d-ad3a-5ed9b4ab6340) 0.3 over it (0.79); [Wikipedia](https://en.wikipedia.org/wiki/Billie_Jean): F♯ minor | was Gm |
+| Billie Jean | Michael Jackson | F#m | [measured](https://acousticbrainz.org/f980fc14-e29b-481d-ad3a-5ed9b4ab6340) 0.3 over it (0.79); [Wikipedia](https://en.wikipedia.org/wiki/Billie_Jean): F♯ minor | was Gm; 73 of 75 files |
 | Bitter Sweet Symphony | The Verve | E | [measured](https://acousticbrainz.org/2368c9ec-8300-4eb1-b7b7-14362db5401a) at that pitch, another length (0.92) |  |
 | Bizarre Love Triangle | New Order | Bb | [measured](https://acousticbrainz.org/47a12619-bf80-44b2-a396-795d3c6ed379) at that pitch (0.81) |  |
 | Blitzkrieg Bop | The Ramones | A | from memory: A |  |
-| Blowin' in the Wind | Bob Dylan | Db | [measured](https://acousticbrainz.org/00e37446-2e4c-409a-a8a1-ed94f1b01a57) 0.1 under it (0.69) | was D; no copy of it can run fast enough for D |
+| Blowin' in the Wind | Bob Dylan | D | [measured](https://acousticbrainz.org/00e37446-2e4c-409a-a8a1-ed94f1b01a57) 0.2 under it (0.95) | 244 of the entry's 251 files; the first three are a half step lower |
 | Blue Suede Shoes | Carl Perkins | A | from memory: A |  |
 | Blueberry Hill | Fats Domino | B | from memory: B |  |
 | Bo Diddley | Bo Diddley | G | nobody found but the corpus |  |
@@ -75,7 +75,7 @@ No song was left out. Nearest to that: The Message, You Really Got Me, Everyday 
 | Hallelujah | Jeff Buckley | C | [measured](https://acousticbrainz.org/da1308d1-6037-4ba1-b6fc-a643a4201140) at that pitch (0.92) |  |
 | Heartbreak Hotel | Elvis Presley | E | [measured](https://acousticbrainz.org/35a80fe5-10d1-4ab3-94a9-9d21fef795cf) 0.2 under it (0.83) |  |
 | Heroes | David Bowie | D | [Wikipedia](https://en.wikipedia.org/wiki/"Heroes"_%28David_Bowie_song%29): D |  |
-| Hey Jude | The Beatles | F | [measured](https://acousticbrainz.org/2bc34fa0-e20f-4a1a-8a00-c7c672c40a6e) at that pitch (0.82) |  |
+| Hey Jude | The Beatles | F | [measured](https://acousticbrainz.org/2bc34fa0-e20f-4a1a-8a00-c7c672c40a6e?n=1) 0.1 under it (0.88) | the second of the entry's two files, as long as the record; the first is another, short one |
 | Hot Stuff | Donna Summer | Gm | [measured](https://acousticbrainz.org/edade689-702e-4f66-9d0a-6d6af776acf8) at that pitch (0.90) |  |
 | Hotel California | The Eagles | Bm | [Wikipedia](https://en.wikipedia.org/wiki/Hotel_California): B minor |  |
 | Hound Dog | Elvis Presley | C | from memory: C |  |
@@ -96,13 +96,13 @@ No song was left out. Nearest to that: The Message, You Really Got Me, Everyday 
 | Imagine | John Lennon | C | [measured](https://acousticbrainz.org/ec04e3c5-0548-4e73-bfc3-19a26108f302) at that pitch (0.97); [Wikipedia](https://en.wikipedia.org/wiki/Imagine_%28song%29): C major |  |
 | In Bloom | Nirvana | Bb | [measured](https://acousticbrainz.org/e0b34092-01e8-40b9-90c4-80aba2a89bb2) at that pitch (0.85) |  |
 | In My Life | The Beatles | A | [measured](https://acousticbrainz.org/5e7a3a47-3df6-4ae7-a60d-fb212758ad81) at that pitch (0.90) |  |
-| In the Still of the Nite | The Five Satins | Gb | [measured](https://acousticbrainz.org/9130a718-1d01-4ed1-b5b9-fd4717ac0769) 0.6 under it (0.88) | that copy runs 2% slower than the one the corpus was timed by, which so lies 0.3 under Gb |
+| In the Still of the Nite | The Five Satins | F | measured [here](https://acousticbrainz.org/c7202e5c-3e09-485e-ab4d-5cdc5c4c93af) and [here](https://acousticbrainz.org/9130a718-1d01-4ed1-b5b9-fd4717ac0769) 0.3 over it (0.93) | was Gb; 97 of 113 files are nearer to F, 10 lie halfway, 6 are nearer to Gb, as the faster copy was that the corpus was timed by |
 | It's a Man's Man's Man's World | James Brown | Ebm | [measured](https://acousticbrainz.org/0dd84d71-d507-41a8-a404-15e21c830a8e) 0.2 over it (0.85); [Wikipedia](https://en.wikipedia.org/wiki/It's_a_Man's_Man's_Man's_World): E♭ minor |  |
 | Jailhouse Rock | Elvis Presley | Eb | from memory: Eb |  |
 | Johnny B. Goode | Chuck Berry | Bb | [measured](https://acousticbrainz.org/21cc39ba-11a1-4cb3-a00b-ab9048fa6cd3) at that pitch (0.81) |  |
 | Jumpin' Jack Flash | The Rolling Stones | Bb | [measured](https://acousticbrainz.org/26f6d843-2c1f-4751-b6d5-f951b2fe2cd7) 0.5 over it (0.85) | between Bb and B |
 | Kashmir | Led Zeppelin | D | [measured](https://acousticbrainz.org/9c08d02d-5e49-4ef9-b538-dce167adc54a) at that pitch (0.89) |  |
-| Layla | Derek & the Dominos | C | [measured](https://acousticbrainz.org/2f791f8f-079f-4311-9a97-0416192954d4) 0.6 over it (0.81); [Wikipedia](https://en.wikipedia.org/wiki/Layla): D minor, coda C major sped up a little | the coda, two thirds of a half step over C, is nearer to Db; the first part is not measured by itself |
+| Layla | Derek & the Dominos | C | [measured](https://acousticbrainz.org/2f791f8f-079f-4311-9a97-0416192954d4) 0.6 over it (0.81); [Wikipedia](https://en.wikipedia.org/wiki/Layla): D minor, verses C♯ minor, coda C major sped up a little | the coda, two thirds of a half step over C, is nearer to Db; the first part is not measured by itself |
 | Let It Be | The Beatles | C | [measured](https://acousticbrainz.org/0cdc9b5b-b16b-4ff1-9f16-5b4ba76f1c17) at that pitch (0.89) |  |
 | Let's Get It On | Marvin Gaye | Eb | [measured](https://acousticbrainz.org/52a922d8-e994-49d0-8e8f-ea9cd38d40e8) at that pitch (0.82) |  |
 | Let's Stay Together | Al Green | F | [measured](https://acousticbrainz.org/b3384c19-483c-49ae-94d8-ec00ab56a25b) 0.3 under it (0.64) |  |

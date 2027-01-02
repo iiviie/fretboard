@@ -91,6 +91,9 @@
    "ri·vers wet": "riv·er's wet"
   }
  },
+ "Buddy Bolden's Blues": {
+  "out": "as sung by Jelly Roll Morton, who recorded it about 1939; nobody was found who says when these words were first printed"
+ },
  "By the Beautiful Sea": {
   "slips": {
    "a·roll·ing": "a-·roll·ing"
@@ -172,7 +175,7 @@
  },
  "Frère Jacques": {
   "slips": {
-   "Dor·mez vous": "Dor·mez- vous"
+   "Dor·mez vous": "Dor·mez-·vous"
   }
  },
  "Funiculi-Funicula": {
@@ -190,6 +193,11 @@
  "Give My Regards to Broadway": {
   "slips": {
    "For·ty·Sec·ond": "For·ty-·Sec·ond"
+  }
+ },
+ "Go Tell It on the Mountain": {
+  "slips": {
+   "Oh!": ""
   }
  },
  "Hark! The Herald Angels Sing": {
@@ -211,6 +219,9 @@
   "slips": {
    "Mar·gie·rite": "Mar·gue·rite"
   }
+ },
+ "I Hear a Rhapsody": {
+  "out": "written in 1940, too late to be free by its age, and nobody was found who says its copyright was not renewed"
  },
  "I Love You": {
   "slips": {
@@ -273,6 +284,11 @@
    "Lis ten": "Lis·ten"
   }
  },
+ "Look for the Silver Lining": {
+  "slips": {
+   "ap·pears in": ["ap·pears in the blue", 0.313, 0.625]
+  }
+ },
  "Love Will Find a Way": {
   "slips": {
    "tear·dimmed": "tear-·dimmed"
@@ -282,6 +298,9 @@
   "slips": {
    "nav·i·gat·ted": "nav·i·gat·ed"
   }
+ },
+ "Macnamara's Band": {
+  "out": "the words name Latham, Carlson and Bonham among their makers, whose version is of the 1940s"
  },
  "Mademoiselle from Armentières": {
   "slips": {
@@ -372,7 +391,8 @@
  "Rock-A-Bye Baby": {
   "slips": {
    "cra·dle wil": "cra·dle will",
-   "Rock·a·bye": "Rock-·a-·bye"
+   "Rock·a·bye": "Rock-·a-·bye",
+   "willl": "will"
   }
  },
  "Rose Room": {
@@ -403,6 +423,11 @@
  "Silent Night": {
   "slips": {
    "Sleep·in": "Sleep in"
+  }
+ },
+ "Silver Threads Among the Gold": {
+  "slips": {
+   "brow·day;": ["brow to·day;", 0.313]
   }
  },
  "St. James Infirmary": {

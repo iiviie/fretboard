@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { readAnnotation, type Annotation } from '../server/oldHits/annotation';
 import { makersOf, readSheet, titleCase } from '../server/oldHits/anthology';
-import { putRight, smallIn } from '../server/oldHits/sheetWords';
+import { putRight, smallIn, type Right } from '../server/oldHits/sheetWords';
 import { buildHit } from '../server/oldHits/build';
 import { readIndex, sameArtist, sameSong, type IndexRow } from '../server/oldHits/names';
 import { trackIdFor } from '../server/trackId';
@@ -97,7 +97,7 @@ for (const r of rockSongs(rockFolder, rockList)) {
  * The lead sheets' own words (data/sheet-words.json): the slips of the pen in them, and the songs whose words are left out, each with the reason. Every other song with words has them in
  * its file: the whole collection is given away under CC0, its songs chosen as being in the public domain. No other lyrics come into this repository.
  */
-const put: Record<string, { slips?: Record<string, string>; out?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/sheet-words.json'), 'utf8'));
+const put: Record<string, { slips?: Record<string, Right>; out?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/sheet-words.json'), 'utf8'));
 const xml = readdirSync(sheets).filter((x) => x.endsWith('.xml')).sort().map((f) => readFileSync(join(sheets, f), 'utf8'));
 const common = new Set(xml.flatMap((x) => smallIn(readSheet(x).sung)));
 const silent: string[] = [];
@@ -122,7 +122,7 @@ writeFileSync(
 (none)  The McGill Billboard set 2.0, McGill University. CC0.
         https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/
 rock    The Rock Corpus 2.1, Trevor de Clercq and David Temperley. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-        http://rockcorpus.midside.com/  Changed: Roman numerals are chord names, each beat has one chord, parts have plainer names.
+        http://rockcorpus.midside.com/  Changed: Roman numerals are chord names, each beat has one chord, parts have plainer names, three songs are moved down a half step, to where the record sounds.
 sheet   The Public Domain Song Anthology, David Berger and Chuck Israels. CC0 1.0.
         https://doi.org/10.18130/V3/C4RD06
 `,

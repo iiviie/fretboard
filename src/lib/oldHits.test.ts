@@ -16,7 +16,7 @@ const STANDARD = [40, 45, 50, 55, 59, 64];
 
 describe('what the Rock Corpus has wrong (data/rock-corrections.json)', () => {
   it('is put right in the files', () => {
-    expect(['michael-jackson-billie-jean', 'the-police-every-breath-you-take', 'bob-dylan-blowin-in-the-wind'].map((id) => json<OldHit>(id).key)).toEqual(['F#m', 'Ab', 'Db']);
+    expect(['michael-jackson-billie-jean', 'the-police-every-breath-you-take', 'the-five-satins-in-the-still-of-the-nite', 'bob-dylan-blowin-in-the-wind'].map((id) => json<OldHit>(id).key)).toEqual(['F#m', 'Ab', 'F', 'D']);
     expect(json<OldHit>('metallica-enter-sandman').lines.some((l) => /B/.test(l[2]))).toBe(true);
   });
   it('says why, each time', () => {

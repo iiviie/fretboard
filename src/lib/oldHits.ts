@@ -303,7 +303,7 @@ export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
     by: '',
     href: 'http://rockcorpus.midside.com/',
     licence: { name: 'CC BY 4.0', short: 'CC BY', href: 'https://creativecommons.org/licenses/by/4.0/' },
-    why: 'Trevor de Clercq and David Temperley listened to the record and wrote down its chords and when each bar begins, for their Rock Corpus. Changed here: their Roman numerals are chord names, each beat has one chord, and the parts have plainer names.',
+    why: 'Trevor de Clercq and David Temperley listened to the record and wrote down its chords and when each bar begins, for their Rock Corpus. Changed here: their Roman numerals are chord names, each beat has one chord, the parts have plainer names, and three songs are moved down a half step, to where the record sounds.',
   },
   sheet: {
     who: 'Berger and Israels',

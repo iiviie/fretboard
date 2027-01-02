@@ -164,8 +164,17 @@ describe('the words of a lead sheet', () => {
     const said = sing('All', 'the', 'day', 'we', 'wan-', '-dered', 'down', 'the', 'road', 'to', 'see', 'the', 'folk', 'of', 'Ap-', '-ple', 'Hol-', '-low,');
     expect(linesOf(said, 1).map((l) => l[2].replace(/·/g, '')).join(' / ')).toBe('All the day we wandered down the road / to see the folk of Apple Hollow,');
   });
+  it('don’t end a line at "St.", nor at a call in the middle of a sentence', () => {
+    const cut = (...said: string[]) => linesOf(sing(...said), 1).map((l) => l[2].replace(/·/g, ''));
+    expect(cut('I', 'went', 'down', 'to', 'the', 'St.', 'James', 'In-', '-fir-', '-ma-', '-ry.', 'Saw', 'my', 'ba-', '-by', 'there.')).toEqual(['I went down to the St. James Infirmary.', 'Saw my baby there.']);
+    expect(cut('Hel-', '-lo!', 'my', 'ba-', '-by,', 'Hel-', '-lo!', 'my', 'hon-', '-ey,', 'Hel-', '-lo!', 'my', 'rag-', '-time', 'gal.')).toEqual(['Hello! my baby,', 'Hello! my honey,', 'Hello! my ragtime gal.']);
+  });
   it('are put right a syllable for a syllable, and only where the slip is', () => {
     expect(putRight([[0, 2, 'litt·tle one', [0, 1, 1.5]]], { 'litt·tle': 'lit·tle' })[0][2]).toBe('lit·tle one');
+    // Syllables the sheet leaves out, and one too many.
+    expect(putRight([[0, 4, 'my brow·day; Life', [0, 1, 2, 3]]], { 'brow·day;': ['brow to·day;', 0.5] })).toEqual([[0, 4, 'my brow to·day; Life', [0, 1, 1.5, 2, 3]]]);
+    expect(putRight([[0, 4, 'a cloud in', [0, 1, 2]]], { in: ['in the blue', 0.3, 0.6] })).toEqual([[0, 4, 'a cloud in the blue', [0, 1, 2, 2.3, 2.6]]]);
+    expect(putRight([[0, 1, 'sing.', [0]], [1, 2, 'Oh!', [1]]], { 'Oh!': '' })).toEqual([[0, 1, 'sing.', [0]]]);
     expect(() => putRight([[0, 2, 'lit·tle one', [0, 1, 1.5]]], { 'lit·tle': 'small' })).toThrow(/syllables/);
     expect(() => putRight([[0, 1, 'one', [0]]], { two: 'three' })).toThrow(/not in the words/);
   });

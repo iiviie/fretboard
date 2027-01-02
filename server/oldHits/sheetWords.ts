@@ -31,6 +31,8 @@ const ON = new Set("a an the to of in on at by for from with and but or nor as t
 const WIDE = 40;
 const NARROW = 16;
 
+/** A point that ends no sentence. */
+const SHORT = /^["'(]*(St|Mr|Mrs|Dr)\.$/;
 const bare = (w: Pick<Word, 'parts'>) => w.parts.join('').toLowerCase().replace(/^[^\p{L}']+|[^\p{L}]+$/gu, '');
 /** The words a text has written small somewhere: in capitals they are no names. */
 export const smallIn = (lines: SungLine[]): string[] => lines.flatMap((l) => l[2].split(' ').filter((w) => /^["'(]*\p{Ll}/u.test(w)).map((w) => bare({ parts: [w.replace(/·/g, '')] })));
@@ -41,8 +43,10 @@ function ending(words: Word[], i: number, beat: number, small?: Set<string>): nu
   const text = w.parts.join('');
   // ("Oh," belongs to what comes after it.)
   const oh = /^["'(]*(oh|o|and|so|for),$/i.test(text);
-  const sign = /[.!?;:—]["')]*$/.test(text) ? 3.5 : /,["')]*$/.test(text) && !oh ? 1.7 : 0;
   const large = (x: Word) => /^["'(¡¿]*\p{Lu}/u.test(x.parts[0]);
+  // (A call in the middle of a sentence, "Hello! my baby", is a comma's worth.)
+  const call = /[!?]["')]*$/.test(text) && !large(next);
+  const sign = SHORT.test(text) ? 0 : /[.!?;:—]["')]*$/.test(text) && !call ? 3.5 : call || (/,["')]*$/.test(text) && !oh) ? 1.7 : 0;
   const name = ALWAYS.test(next.parts.join('')) || (!!small && !small.has(bare(next)));
   const capital = !large(next) ? 0 : name ? (sign ? 0.5 : 0) : 4;
   // (Two words of a name; a word that leads on.)
@@ -91,18 +95,38 @@ export function linesOf(sung: Sung[], beat: number, small?: Set<string>): SungLi
   return out;
 }
 
-/** The slips of the pen in a song's words put right (data/sheet-words.json): one way of writing for another, a syllable for a syllable. One that isn't in them is an error. */
-export function putRight(lines: SungLine[], slips: Record<string, string>): SungLine[] {
-  const count = (x: string) => x.split(/[· ]/).length;
+/** The right way of writing; where the sheet leaves syllables out, with how long after the last one before them each of them begins, s. */
+export type Right = string | [string, ...number[]];
+/**
+ * The slips of the pen in a song's words put right (data/sheet-words.json): one way of writing for another, a syllable for a syllable. One that isn't in them is an error.
+ * For "" the syllables go, and the line with them if it has no others.
+ */
+export function putRight(lines: SungLine[], slips: Record<string, Right>): SungLine[] {
+  const cut = (x: string) => (x ? x.split(/[· ]/) : []);
   const left = new Set(Object.keys(slips));
   const out = lines.map(([t, end, text, at]): SungLine => {
     let now = ` ${text} `;
-    for (const [from, to] of Object.entries(slips)) {
-      if (count(from) !== count(to)) throw new Error(`not as many syllables: ${from}, ${to}`);
-      if (now.includes(from)) left.delete(from), (now = now.split(from).join(to));
+    let when = at;
+    for (const [from, right] of Object.entries(slips)) {
+      const [to, ...after] = typeof right === 'string' ? [right] : right;
+      const [a, b] = [cut(from), cut(to)];
+      if (b.length && a.length + after.length !== b.length) throw new Error(`not as many syllables: ${from}, ${to}`);
+      if (b.length === a.length) {
+        if (now.includes(from)) left.delete(from), (now = now.split(from).join(to));
+        continue;
+      }
+      // (Whole syllables here, once in a line.)
+      const i = now.indexOf(` ${from} `);
+      if (i < 0) continue;
+      left.delete(from);
+      now = `${now.slice(0, i)} ${to && `${to} `}${now.slice(i + from.length + 2)}`;
+      const n = cut(now.slice(1, i + 1).trim()).length;
+      // (The first that differs is the first that was missing.)
+      const k = b.length ? n + b.findIndex((x, j) => x !== a[j]) : n;
+      when = [...when.slice(0, k), ...after.map((s) => Math.round((when[k - 1] + s) * 1000) / 1000), ...when.slice(b.length ? k : n + a.length)];
     }
-    return [t, end, now.trim(), at];
+    return [when[0] ?? t, end, now.trim(), when];
   });
   if (left.size) throw new Error(`not in the words: ${[...left].join(', ')}`);
-  return out;
+  return out.filter((l) => l[3].length);
 }
