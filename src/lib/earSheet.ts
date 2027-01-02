@@ -268,7 +268,7 @@ export function syllables(word: string): number[] {
  * Lines of words, each as long as it is likely sung. A line's end is known only as the next one's beginning, so one
  * before a pause would be stretched all through it: it is cut to a little over the song's usual pace.
  */
-function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
+export function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
   const real = lines.filter((l) => /[\p{L}\p{N}]/u.test(l.text)).sort((a, b) => a.start - b.start);
   const letters = (l: RawSyncedLine) => l.text.split(/\s+/).reduce((n, w) => n + Math.max(2, w.length), 0);
   const paces = real.map((l) => (l.end - l.start) / letters(l)).sort((a, b) => a - b);
