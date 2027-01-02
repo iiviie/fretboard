@@ -147,11 +147,14 @@ export function readSheet(xml: string): Sheet {
   });
   const many = new Map<string, number>();
   for (const b of measures) many.set(b.metre, (many.get(b.metre) ?? 0) + 1);
-  const most = [...many].sort((a, b) => b[1] - a[1])[0][0];
+  const written = [...many].sort((a, b) => b[1] - a[1])[0][0];
+  // (Three eighths are counted as three.)
+  const eighths = written === '3/8';
+  const most = eighths ? '3/4' : written;
   const beats = beatsOf(most, most);
   const threes = most.endsWith('/8') && Number(most.split('/')[0]) % 3 === 0;
   /** Quarters in one of the song's beats. */
-  const unit = threes && beats !== Number(most.split('/')[0]) / 2 ? 1.5 : 1;
+  const unit = eighths ? 0.5 : threes && beats !== Number(most.split('/')[0]) / 2 ? 1.5 : 1;
   const second = 60 / (threes ? PACE.threes : PACE.even);
   const phrases: Phrase[] = [];
   let t = 0;
@@ -159,7 +162,7 @@ export function readSheet(xml: string): Sheet {
   let room = 0;
   for (const i of played(measures)) {
     const b = measures[i];
-    const whole = beatsOf(b.metre, most);
+    const whole = beatsOf(eighths && b.metre === written ? most : b.metre, most);
     // (Shorter than its metre: the tune's first notes, or what they leave of the last bar.)
     const long = b.long > 0 && b.long / unit < whole - 0.01 ? Math.max(1, Math.round(b.long / unit)) : whole;
     const count = Math.max(1, Math.round(long));
@@ -193,7 +196,7 @@ function nameOf(s: string): string {
 const SMALL = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'of', 'in', 'on', 'at', 'to', 'by', 'for', 'with', 'from', 'o’', "o'", 'de', 'la', 'al', "'til", "'round", "'neath"]);
 /** "WHEN THE SAINTS GO MARCHING IN" → "When the Saints Go Marching In". */
 export function titleCase(s: string): string {
-  const words = s.toLowerCase().split(' ');
+  const words = s.replace(/['‘’](?=YA\b)/g, '').toLowerCase().split(' ');
   return words
     .map((w, i) => (i && i < words.length - 1 && SMALL.has(w) && !/[(:!?.]$/.test(words[i - 1]) ? w : w.replace(/(^|[-(/])(['‘’]?)(\p{L})/gu, (_, a, b, c) => a + b + c.toUpperCase())))
     .join(' ')
@@ -201,10 +204,10 @@ export function titleCase(s: string): string {
 }
 
 /** Who nobody is: where a tune is from. */
-const NOBODY = /\b(folk|song|songs|carol|hymn|spiritual|trad|traditional|anon|anonymous|air|ballad|tune|chanty|shanty|melody|round|dance|unknown|rhyme|reel|lullaby)\b/i;
+const NOBODY = /\b(folk|song|songs|carol|hymn|spiritual|trad|traditional|anon|anonymous|air|ballad|tune|chanty|shanty|melody|round|dance|unknown|rhyme|reel|lullaby|game)\b/i;
 const NATION = /^(african|american|british|english|irish|scottish|scotch|welsh|canadian|french|german|russian|mexican|italian|spanish|australian)$/i;
 /** Who made it: "British Hymn/John Newton" → "John Newton"; "Creamer/Layton" → "Creamer & Layton"; nobody known → "Traditional". */
 export function makersOf(by: string): string {
-  const names = by.split(/\s*\/\s*|,\s*(?!\s*(?:Jr|Sr))/).map((x) => x.trim()).filter((x) => x && !NOBODY.test(x) && !NATION.test(x));
+  const names = by.replace(/\b([A-Z]\.)(?=[A-Z]\.)/g, '$1 ').split(/\s*\/\s*|,\s*(?!\s*(?:Jr|Sr))/).map((x) => x.trim()).filter((x) => x && !NOBODY.test(x) && !NATION.test(x));
   return names.length ? [...new Set(names)].join(' & ').replace(/ and /g, ' & ') : 'Traditional';
 }

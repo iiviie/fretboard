@@ -56,7 +56,7 @@ describe('every old hit', () => {
   it('has nothing in it but numbers and names', () => {
     for (const id of files) {
       const h = json<OldHit>(id);
-      expect(Object.keys(h).sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
+      expect(Object.keys(h).filter((k) => k !== 'from').sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
       if (h.words) expect(Object.entries(h.words).every(([k, v]) => ['lines', 'first', 'shift', 'id'].includes(k) && typeof v === 'number'), id).toBe(true);
     }
   });

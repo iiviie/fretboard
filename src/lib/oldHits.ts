@@ -172,6 +172,8 @@ const ASIDE = new Set(['the', 'a', 'an', 'and', 'by', 'of', 'chords', 'chord', '
 function goes(typed: string, word: string, last: boolean): number {
   if (typed === word) return 3;
   if ((last || typed.length > 3) && word.startsWith(typed)) return 2;
+  // (No slip is longer than two letters: most words are done with here.)
+  if (Math.abs(typed.length - word.length) > 2 || Math.min(typed.length, word.length) < 4) return 0;
   return alike(typed, word) || (Math.min(typed.length, word.length) > 3 && typed.length + word.length > 8 && apart(typed, word, 1) <= 1) || (typed.length > 3 && word.length > 3 && sound(typed) === sound(word) && apart(typed, word, 1) <= 1) ? 1 : 0;
 }
 
@@ -195,12 +197,18 @@ export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
   const words = all.length > 1 ? all.filter((w) => !ASIDE.has(w)) : all;
   if (!words.length || words.join('').length < 2) return [];
   const found: { row: HitRow; score: number }[] = [];
+  // (Most words are in many names: each is compared once a search.)
+  const known = words.map(() => new Map<string, number>());
+  const fit = (i: number, x: string) => {
+    let n = known[i].get(x);
+    if (n === undefined) known[i].set(x, (n = goes(words[i], x, i === words.length - 1)));
+    return n;
+  };
   for (const row of rows) {
     const { title, artist, names } = wordsIn(row);
     let score = 0;
-    const fits = words.every((w, i) => {
-      const last = i === words.length - 1;
-      const [inTitle, beside] = names.map((list) => list.reduce((best, x) => Math.max(best, goes(w, x, last)), 0));
+    const fits = words.every((_, i) => {
+      const [inTitle, beside] = names.map((list) => list.reduce((best, x) => Math.max(best, fit(i, x)), 0));
       score += Math.max(inTitle * 1.1, beside);
       return inTitle + beside > 0;
     });

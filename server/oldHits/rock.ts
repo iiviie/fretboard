@@ -151,7 +151,7 @@ export function sungNotes(mel: string): number[][] {
 /** Bars a line. */
 const LINE = 4;
 /** A bar of a line may begin so far, s, from where an even sharing of the line's time puts it: else the line is broken. */
-const EVEN = 0.08;
+const EVEN = 0.15;
 
 /** The chord each beat has: of two in one beat the longer, or the first. (The page writes one a beat.) */
 function onBeats(chords: string[], beats: number): string[] {
