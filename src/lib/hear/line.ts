@@ -119,7 +119,7 @@ export function lineOf(t: Tools) {
   const subs = new Set<() => void>();
   const tell = () => {
     const on = all.find((x) => atWork(x.stage) && x.stage !== 'waiting') ?? all.find((x) => x.stage === 'waiting');
-    setHearing(on ? `hearing ${on.title || 'your file'}${on.stage === 'hearing' ? ` · ${Math.round(on.part * 100)}%` : ''}` : null);
+    setHearing(on ? `hearing ${on.title || 'your file'}${on.stage === 'hearing' && on.part ? ` · ${Math.round(on.part * 100)}%` : ''}` : null);
     subs.forEach((f) => f());
   };
   const of = (key: number) => all.find((x) => x.key === key);

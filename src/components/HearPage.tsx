@@ -88,7 +88,7 @@ export default function HearPage({ params }: { params: Record<string, string> })
           <span className="req-hint">a minute or so on a computer, a few on a phone</span>
         </div>
       )}
-      {asks && here === false && hear && <p className="req-note">The first time, the programs are fetched: {megabytes('half')} MB, kept in this browser.</p>}
+      {asks && here === false && hear && <p className="req-note">The first time, the programs are fetched: {megabytes('half')} MB, kept in this browser. <a className="link" href="/hear-licences.txt">their licences</a></p>}
       {ready.length > 0 && <p className="req-note">Its words are looked for at LRCLIB by these names and its length, once it has an artist.</p>}
       {busy && <p className="req-note">Leave this page open, and a phone’s screen on, until it is done. You can look around Fretboard meanwhile.</p>}
 
@@ -167,7 +167,7 @@ function One({ x, start }: { x: InLine; start: ((key: number) => void) | null })
                     <span className="st-name">{WORDS[r]}</span>
                     {/* (How far it is isn't read out at every hundredth.) */}
                     <span className="st-line" aria-live="off">
-                      {is === 'done' ? 'done' : !on ? '' : r === 'words' ? 'looking for them' : r === 'fetching' ? `fetching it · ${Math.round(x.part * 100)}%` : x.stage === 'reading' ? 'opening the file' : `listening · ${Math.round(x.part * 100)}%`}
+                      {is === 'done' ? 'done' : !on ? '' : r === 'words' ? 'looking for them' : r === 'fetching' ? `fetching it · ${Math.round(x.part * 100)}%` : x.stage === 'reading' ? 'opening the file' : `listening${x.part ? ` · ${Math.round(x.part * 100)}%` : ''}`}
                     </span>
                   </li>
                 );

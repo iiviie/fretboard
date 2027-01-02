@@ -100,9 +100,9 @@ the Worker adds those from `jobs`). `tracks.info` is the local `TrackInfo`. A `p
 ## Public API (same paths and shapes the local dev server answers)
 
 Session (no human cookie needed):
-- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, anySong, refused, turnstileSiteKey }`
+- `GET /api/me` → `{ human, user: {name, email, picture} | null, admin, loginEnabled, uploads, videos, anySong, hear, refused, turnstileSiteKey }`
   (`videos`: docs/video-tabs.md; `refused`: the sites that aren't read, of `ug`, `songsterr` and `flat`: the pages ask
-  nothing of them and say so; `anySong`: "Any song" below).
+  nothing of them and say so; `anySong`: "Any song" below; `hear`: the folder of the networks, or null, "Songs from your own files").
   Always 200 (the page reads a 404 as an older local server). The local dev server answers
   `{ human: true, user: null, admin: true, loginEnabled: false, refused, turnstileSiteKey: null }`.
 - `POST /api/session` `{ token }` → Turnstile siteverify (`remoteip` from `CF-Connecting-IP`) → sets
@@ -326,6 +326,19 @@ while it is off starts none for such a song. How the song is made, and how good 
   wrong name (refused by its length), a stranger's tab for one of the five (kept out, its chords stayed) and two songs taken away (their recordings with them). With the switch off again they stay and play, and no new one is taken. The container has made none yet.
 - **On a machine of one's own**, for a local queue: `uv run --no-project --python 3.11 --with-requirements scripts/ear/requirements-models.txt python scripts/ear/models.py .cache/ear-models`
   once, then the runner with `NEW_SONGS_BY_EAR=on`.
+
+### Songs from your own files (the vars `HEAR_FILES` and `EAR_NETS`)
+
+A visitor gives a sound file of their own, on home's search, the search page, the add page or `#/hear`; their browser works out its chords and a tab, and keeps both with the file ([song-pipeline.md](song-pipeline.md), "In the browser").
+Nothing of it reaches the Worker but the question for its words (`/api/lyrics`, as for any song). It is off. To switch it on:
+
+1. Make the four networks (`scripts/ear/browser`, the `half` ones; "Putting the networks somewhere" there) and put them in a folder by address: the media bucket, under `ear-nets/` say, or a folder of `dist`. They are 17.7 MB together and never in this repo.
+   `models.ts` has each one's sha256, and the browser takes no other file.
+2. A bucket has to let the page read them: a CORS rule for `GET` from `APP_ORIGIN`. Send them with a long `Cache-Control`; the browser asks for them with `?v=<sha256>`, so a new one is never mistaken for an old one.
+3. `EAR_NETS`: the folder's address with its last slash, `https://…/ear-nets/` or `/ear-nets/` (anything else counts as none). `HEAR_FILES`: `"on"`. Both in `wrangler.jsonc` and `wrangler.video.jsonc`.
+
+`/api/me` then says the address in `hear`, the links show, and the privacy page has its part on it. Off again, no new file is taken; what visitors have stays theirs, and opens.
+onnxruntime's two programs (14.2 and 17.1 MiB) are in `dist/assets` from the build on, switch or no switch; nobody fetches them before hearing a song. The local server reads the same two names from its environment.
 
 ### Old hits (nothing to switch on)
 

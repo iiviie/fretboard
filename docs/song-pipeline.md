@@ -403,9 +403,9 @@ Three songs went the whole way on 2027-01-01, from a visitor's request to the pa
 
 ### In the browser
 
-The same hearing without a server: a visitor's own sound file, heard by the visitor's own browser (`src/lib/hear`). The file goes nowhere; the page fetches the networks and nothing else. No page uses it yet.
+The same hearing without a server: a visitor's own sound file, heard by the visitor's own browser (`src/lib/hear`). The file goes nowhere. The page is `#/hear`, behind a switch that is off ([deploy.md](deploy.md), "Songs from your own files").
 
-**What it is.** `hear.ts` has the browser read the file (`soundOf`, mono at 22050) and starts `worker.ts`, where the rest happens away from the page: `front.ts` makes the spectra, the tuning, the notes and the bass that librosa makes
+**What it is.** `hear.ts` has the browser read the file (`soundIn`, mono at 22050, and half of what its two sides differ in) and starts `worker.ts`, where the rest happens away from the page: `front.ts` makes the spectra, the tuning, the notes and the bass that librosa makes
 for the Python (written anew, no code of librosa's); `nets.ts` asks ChordMini's two networks, Beat This! and basic-pitch through onnxruntime-web (MIT), on the graphics card where there is WebGPU and JSPI (Chrome), else on the processor;
 `pulse.ts`, `decide.ts`, `mend.ts`, `tidy.ts` and `listen.ts` are the rules of `scripts/ear`, step by step, and `tab.ts` is the rhythm of `tab.py`. Out comes what `listen.py` writes, which `earFrom` reads, and an `EarTab`.
 What only a listener with separated parts or with strings has a use for isn't there: `--raw`, `presence`, tab.py's stretches shown as heard, and librosa's beat tracker, which the Python falls back on where the network hears fewer than eight beats (here the chords then stand on even half seconds).
@@ -460,7 +460,19 @@ two to three minutes by WASM, less where Chrome has WebGPU. The memory is the re
 `half` is what `hearSong` takes; `byte` is there for slow lines. `src/lib/hear/models.ts` names each file with its sha256, and the page takes no other.
 
 **Putting the networks somewhere.** They aren't in this repo. Make them (`models.py`, then `smaller.py … half`), put the lines it prints into `models.ts` where they differ (`beats_small0` comes out of PyTorch with other bytes now and then, and answers alike), and put the four files in one folder that is reached by address: R2, or a folder of the site's static files (each is under 25 MiB).
-Another origin has to allow the page's (`access-control-allow-origin`). The folder is `models` in `hearSong(y, { models })`; the page that uses it takes it from its configuration. The notices in `scripts/ear/licences` have to be reachable from there.
+Another origin has to allow the page's (`access-control-allow-origin`). The folder is `models` in `hearSong(y, { models })`; the page that uses it takes it from its configuration. The notices of the networks and of onnxruntime are at `/hear-licences.txt` (public/), and `#/hear` links there.
+
+**The page.** `line.ts` takes the files: a look at each (kind, size, length; a file that can't be heard is refused in a line, with the reason), its names (`tags.ts`: ID3 1 and 2, iTunes' in m4a, flac, ogg and opus, wav and aiff; else the file's name; else what was typed in the search), which can be put right;
+then `shelf.ts` puts file and names in the browser's database (IndexedDB `fretboard-heard`) *before* anything is heard, so that a page that closes midway leaves something to go on from. It doesn't begin again by itself: if it was memory that closed the page, it would again.
+One song is heard at a time, in all windows of the browser together (Web Locks). The screen is kept on meanwhile (Wake Lock), where the browser lets a page do that. A song's name is `mine-` and sixteen letters of the file's sha256, so the same file is the same song;
+its pages are the ordinary `#/chords/…` and `#/tab/…` (`HeardSong.tsx` → `EarPage`), playing the file. localStorage has a short list of them (`src/lib/heard.ts`) for home, the search, ⌘K and the add page, where they are renamed and removed.
+How sure the listener has to be is as above: under 0.6 there is no page, under 0.8 the page says that many chords may be wrong (`sure.ts`, which the pipeline takes too).
+Longest: 15 minutes, on a phone 8, which nobody has tried. 14 min 50 s took 31 s and 1.1 GB with WebGPU, 125 s and 1.3 GB with WASM (one browser process at its most, M1 Pro).
+
+**The words.** They are asked of LRCLIB by artist, title and length, as everywhere; nothing is asked without an artist, and the answer has to name the same song. Of 18 songs 17 had words within two seconds of the recording's length, and yet in 7 of the 17 they would have stood over a second off: length alone isn't enough.
+The pipeline goes by the voice part, and a browser has none. `voice.ts` takes the middle of the stereo picture between 200 and 5000 Hz instead (what both sides share, less what they differ in), and asks that it gets louder where the lines begin: by 3 dB at the best shift, 0.8 dB more than at any other shift, and in both halves of the song at the same one, within half a second.
+At these limits 9 of the 18 songs have their words in time, each within half a second of what the voice part says; of 306 pairings of a song with another's words none was taken, and of 54 with the second half moved none (with the last third moved: 2). From one channel alone it is 4 of 18.
+The limits were set on these same 18 songs, so on others it may do worse. Where it isn't sure the words stand after the chords, not timed, as an old hit's do. Other names, and it is asked again; nobody answered, and it is asked when the song is next opened.
 
 **Doing it again**, with recordings of your own (nothing of them is committed, nothing leaves the machine):
 

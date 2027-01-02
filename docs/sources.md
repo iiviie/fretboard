@@ -95,6 +95,11 @@ that was written down beforehand, on songs nobody had opened until then. The pip
 heard, tidied up by fixed rules and published, and nobody looks at it before. It is less good than the eleven, which were corrected one by one. It gets a tab made from those chords too (`#/tab/<song>`), which says that it is arranged and not what the guitarist plays;
 no tab site has a part in it. The eleven have none on the site.
 
+### From a visitor's own file
+
+With the switch on ([deploy.md](deploy.md), "Songs from your own files") the same listener hears a visitor's sound file in their browser, without separated parts, which costs some of the chords' kinds ([song-pipeline.md](song-pipeline.md), "In the browser"). The page says that it is by ear, may be wrong in places, and that the file stays in this browser.
+Such a song is the visitor's alone: in their lists and their search, marked `yours`, at `#/chords/mine-…`. It is never in the catalog, and no server has the file.
+
 ## Old hits
 
 Three collections, 1270 songs, all in the same files and found the same way. This part is McGill's, the first; the other two are under "Old hits: two more collections".

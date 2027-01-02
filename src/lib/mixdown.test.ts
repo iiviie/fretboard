@@ -88,7 +88,9 @@ describe('samples', () => {
 
 describe('session answers', () => {
   it('reads /api/me, defaulting to a person with no login', () => {
-    expect(parseMe({})).toEqual({ human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: { on: false, maxMb: 95, maxSec: 180, left: null }, refused: [], anySong: false, turnstileSiteKey: null });
+    expect(parseMe({})).toEqual({ human: true, user: null, admin: false, loginEnabled: false, uploads: true, videos: { on: false, maxMb: 95, maxSec: 180, left: null }, refused: [], anySong: false, hear: null, turnstileSiteKey: null });
+    for (const [hear, is] of [['/nets/', '/nets/'], ['https://media.example/ear/', 'https://media.example/ear/'], ['https://media.example/ear', null], ['http://media.example/ear/', null], ['//media.example/', null], ['javascript:x/', null], [true, null]])
+      expect(parseMe({ hear }).hear).toBe(is);
     expect(parseMe({ human: false, anySong: true, refused: ['ug', 'songsterr', 'elsewhere', 3], turnstileSiteKey: 'k', loginEnabled: true, admin: true, user: { name: 'Ada Lovelace', email: 'a@b.c', picture: null } })).toEqual({
       human: false,
       user: { name: 'Ada Lovelace', email: 'a@b.c', picture: null },
@@ -98,6 +100,7 @@ describe('session answers', () => {
       videos: { on: false, maxMb: 95, maxSec: 180, left: null },
       refused: ['ug', 'songsterr'],
       anySong: true,
+      hear: null,
       turnstileSiteKey: 'k',
     });
   });

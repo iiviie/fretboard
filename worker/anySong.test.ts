@@ -277,6 +277,15 @@ describe('a request nothing comes of', () => {
   });
 });
 
+describe('a visitor’s own file, heard in their browser', () => {
+  it('is offered only with the switch on and an address of the networks', async () => {
+    const hear = async (over: Partial<Env>) => (on(over), ((await get('/api/me')).body as { hear: unknown }).hear);
+    const at = 'https://media.example/ear/';
+    expect(await hear({ HEAR_FILES: 'on', EAR_NETS: at })).toBe(at);
+    for (const over of [{}, { EAR_NETS: at }, { HEAR_FILES: 'on' }, { HEAR_FILES: 'on', EAR_NETS: '' }, { HEAR_FILES: 'off', EAR_NETS: at }, { HEAR_FILES: 'yes', EAR_NETS: at }, { HEAR_FILES: 'on', EAR_NETS: 'http://media.example/ear/' }]) expect(await hear(over)).toBeNull();
+  });
+});
+
 describe('the privacy page', () => {
   it('tells of songs by ear only where they can be asked for', async () => {
     const page = readFileSync('public/privacy.html', 'utf8');
@@ -284,7 +293,11 @@ describe('the privacy page', () => {
       on({ ...over, ASSETS: { fetch: async () => new Response(page, { headers: { 'Content-Type': 'text/html', ETag: 'x' } }) } as unknown as Env['ASSETS'] });
       return (await worker.fetch(new Request(`https://app.example${path}`), site, {} as never)).text();
     };
-    expect(await read({})).toBe(page);
+    const nets = { HEAR_FILES: 'on', EAR_NETS: 'https://media.example/ear/' };
+    expect(await read(nets)).toBe(page);
+    expect(await read({})).toMatch(/Songs by ear|by ear/);
+    expect(await read({})).not.toMatch(/Songs from your own files|hear-files/);
+    expect(await read({ ANY_SONG: 'off', ...nets })).toMatch(/Songs from your own files[\s\S]*Tabs from your videos/);
     for (const path of ['/privacy', '/privacy.html']) {
       const off = await read({ ANY_SONG: 'off' }, path);
       expect(off).not.toMatch(/microphone|LRCLIB|by ear|any-song/);
