@@ -8,6 +8,8 @@ import type { Section } from './sheet';
 export interface TimedWord {
   text: string;
   t: number;
+  /** Where each of its syllables begins, its letter and its moment, where a sheet says so (an old song's: src/lib/oldHits.ts). */
+  parts?: [letter: number, t: number][];
 }
 
 export interface LyricLine {

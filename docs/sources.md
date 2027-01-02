@@ -97,6 +97,8 @@ no tab site has a part in it. The eleven have none on the site.
 
 ## Old hits
 
+Three collections, 1270 songs, all in the same files and found the same way. This part is McGill's, the first; the other two are under "Old hits: two more collections".
+
 739 songs of the American charts from 1958 to 1991 have chords and a tab with no recording, no tab site and no program that listens: people at McGill University listened to
 the records and wrote down the chords, bar by bar, with the time of each line, the parts of the song and where somebody sings (the McGill Billboard set, version 2.0).
 
@@ -111,11 +113,50 @@ nearly right. They are in no list until somebody has opened one (then it is amon
 down" (phone: "arranged, chords by McGill"). The tab is each chord's shape struck in a plain strum of the song's metre: a way to play the song, not what the guitarist on the record plays.
 
 **Whose page wins.** The address of a song is made from its names, the same way for all. A song that is in the catalog, under that address or under the same names, is the catalog's: the old hit isn't offered and its address
-leads there. So a song made by ear later, asked for by a visitor or given a recording takes the place of the old hit without anybody doing anything. That means chords a program heard would replace chords people wrote down; whoever
-switches `ANY_SONG` on may want that the other way round (`inCatalog`, src/lib/oldHits.ts). While such a song is still being made, the old hit is shown.
+leads there. There is one exception: a song that only a program has heard doesn't take the place of one people wrote down (`onlyHeard`, src/lib/oldHits.ts). Should `ANY_SONG` be switched on and somebody ask for such a song, the old hit keeps the address and
+is what lists and search show; what the program heard is not shown. The catalog's own eleven songs have a sheet somebody wrote, so they stay as they are. While a song is still being made, the old hit is shown.
 
 **Words** come from LRCLIB at each visit, by the number of one version, only for the songs where that version is as long as the recording the chords were written down from and its lines come where a voice is marked:
 315 of the 739 (2027-01-02). Of the others 66 have no version as long, 254 have one whose lines come at other times, 46 one that goes off on the way, 15 have two that differ, and for 43 the marks can’t tell. Those stand in bars. How that is decided, and how far to trust it: [song-pipeline.md](song-pipeline.md), "Old hits".
+
+## Old hits: two more collections
+
+Looked for on 2027-01-02: chords of more songs that need no recording, under a licence that is plainly open.
+
+**The Rock Corpus**, 183 songs: most of the first 200 of Rolling Stone's "500 greatest songs" of 2004 (Hotel California, Stairway to Heaven, Smells Like Teen Spirit, Hey Jude, Fast Car). Trevor de Clercq and David Temperley each wrote down the harmony of every song by ear, "without
+consulting each other or any printed sources", and timed every bar on the CD. CC BY 4.0, read on their page: <http://rockcorpus.midside.com/>, licence <https://creativecommons.org/licenses/by/4.0/>. So their names and the licence stand on every such page, linked, and the hint says what was changed.
+Of the 200, 16 are McGill's too and stay McGill's; one has no harmony (Bring the Noise) and one has more timed bars than written ones (Sabotage). The version taken is Temperley's: his parts have names. Of five songs it is de Clercq's, which fits the record better.
+How far to trust them: on the 16 songs both McGill and he wrote down, heard at the same moments, they name the same root 92% of the time; the two authors of the corpus agree on 95% of it over all songs, least on Enter Sandman (58%), Good Vibrations, 1999, Satisfaction and My Generation.
+Every song's key was looked up elsewhere (2027-01-02, [rock-keys.md](rock-keys.md)): for 158 a measurement of the record or its Wikipedia article or both, for 19 only memory, for 6 nobody. Two were wrong by a half step and are put right, Billie Jean (F# minor) and Every Breath You Take (Ab); In the Still of the Nite was written down from a fast copy and is moved to where most copies are nearer, F.
+All corrections, with the reason for each, are in `data/rock-corrections.json`. Light My Fire stands in G# minor as the LP sounds, which ran slow; the single is in A minor.
+
+**The Public Domain Song Anthology**, 348 songs: old popular songs, folk songs, carols, hymns and spirituals (Amazing Grace, Silent Night, Happy Birthday, When the Saints Go Marching In, St. James Infirmary). David Berger and Chuck Israels wrote the lead sheets, each with the usual chords and with modern
+ones over them; the usual ones are taken. CC0 1.0, in the licence field of its record: <https://doi.org/10.18130/V3/C4RD06>. They chose the songs as being in the public domain in the United States; elsewhere a few may not be. Chords and words are in the site's files, the tune is not.
+These are the only lyrics in this repository: they stand in the sheets themselves, under the same CC0, each syllable at its note. 307 songs have them, 26 sheets have none, and from 15 they are left out: where they demean a people (My Old Kentucky Home, Old Folks at Home, Carry Me Back to Old Virginia, In the Evening by the Moonlight, Dear Old Southland, Oh, Dem Golden Slippers!, I've Got Rings on My Fingers) or are broken or missing in the file (the three foreign ones, Twelve Days of Christmas), or may not be free: I Hear a Rhapsody is of 1940, the verse of Macnamara's Band names makers of the 1940s, and nobody was found who says when Buddy Bolden's Blues or Just a Closer Walk with Thee was first printed. The anthology calls all its songs free, but these four have no proof of it here. The dates of the others were gone through by eye and from memory, not looked up one by one. `data/sheet-words.json` has the reasons and the slips put right. A lead sheet has no times, so these pages play once through at a plain tempo of Fretboard's own and say so; they take no sound file to play along with. "Danny Boy" finds the Londonderry Air.
+
+**What a search gets** (the first song offered is the one meant): of the census's 60 songs 1 before, 10 now; of 60 well-known rock songs 4 before, 39 now; of 30 old songs 1 before, 26 now; of 10 pop songs since 2000 and 10 Indian ones none, before and now. The lists of well-known songs were written down before anything was counted, by hand, so they lean to what guitarists know.
+
+**Not taken, and why**
+
+| | what | why not |
+|---|---|---|
+| Isophonics (Beatles, Queen, Carole King) | about 300 annotations, 180 of them Beatles songs, with times | its pages name no licence for the annotations, and say printed transcriptions were used to check them (isophonics.net/content/reference-annotations) |
+| USPop 2002 and RWC chords (NYU) | 195 pop songs and 100 made for research | no licence in the repository (github.com/tmc323/Chord-Annotations) |
+| Robbie Williams set (Milan) | 61 songs | asks to be cited, names no licence |
+| ChoCo | 20,000 pieces of 18 collections, CC BY 4.0 as a whole | its label can't free what it gathers: Wikifonia, iReal Pro, Band-in-a-Box files and the Real Book are users' or publishers' sheets of songs under copyright; the clean parts are the two taken here and McGill's |
+| Chordonomicon | 666,000 songs, recent ones too; labelled MIT | scraped from Ultimate Guitar |
+| CoCoPops; Chordify's CASD; JAAH | McGill's and the Rock Corpus again, with tunes; 50 songs; 113 jazz records | not for commercial use (CC BY-NC, CC BY-NC-SA) |
+| iRealPro corpus (Zenodo 3546040), Jazz Harmony Treebank | 1,186 jazz standards, labelled CC BY 4.0 | made from the sheets of the app's users, who were not asked |
+| OpenEWLD | lead sheets said to be in the public domain | from Wikifonia's users; whether each is free was worked out by program, and its names are CC BY-NC |
+| POP909 | 909 Chinese pop songs, CC BY 4.0 | its chords are a program's, its arrangements of songs under copyright; names nobody here types |
+| Weimar Jazz Database | chords under 456 solos, ODbL | clean, but solos by jazz players: none of the songs looked for, and share-alike for the data. The next one if jazz is wanted |
+| Schubert's Winterreise set | 24 songs, CC BY 3.0 | not read further: hardly anyone looks for them on a guitar |
+| The Session | folk tunes, ODbL with its own additions | its licence forbids any use with language models, so it was not opened; tunes, mostly without chords |
+| Open Hymnal | hymns in four parts, public domain | no chord names; they would have to be guessed from the parts |
+| Nottingham tunes | about 1,000 folk dances | the copy looked at is labelled GPL by a company that cleaned it, not by who typed it in; dance tunes |
+| Hindi and Punjabi songs | the one set found (a repository of 200 songs) | labelled MIT, but says nothing of where its chords are from |
+
+Nothing clean was found for songs since 2000, nor for Indian songs. Those need a recording, a licence that is paid for, or people who write them down.
 
 # The census of 2027-01-01: what a song asked for by name gets
 

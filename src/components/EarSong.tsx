@@ -12,7 +12,7 @@ import GiveSound from './GiveSound';
 import { JobStages, useJob, waitLine } from './JobStages';
 import { fieldOfError } from './RequestPage';
 import { ScreenSkeleton } from './SongPage';
-import { entryOf, hitIndex, inCatalog, loadHit, type OldHit } from '../lib/oldHits';
+import { entryOf, hitIndex, inCatalog, loadHit, onlyHeard, writtenDown, type OldHit } from '../lib/oldHits';
 
 export default function EarSong({ id, tab = false }: { id: string; tab?: boolean }) {
   const refused = useRefused();
@@ -48,10 +48,14 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
     if (elsewhere) location.replace(elsewhere);
   }, [elsewhere]);
 
-  // None of the catalog's: an old hit, whose chords come with the site. (While it is being made here too, this is what there is of it.)
-  const { hit, failed: unread, retry: reread } = useHit(id, asked !== 'not yet' && !entry);
+  // None of the catalog's, or one that only a program heard: an old hit, whose chords come with the site, if there is one. (While it is being made here too, this is what there is of it.)
+  const heard = !!entry && onlyHeard(entry);
+  const { hit, failed: unread, retry: reread } = useHit(id, heard ? entry : null, asked !== 'not yet' && (!entry || heard));
 
   if (elsewhere) return <ScreenSkeleton chordRail={!tab} />;
+  if (heard && hit) return <EarPage key={`${id} written`} entry={hit.entry} href={here} tab={tab} hit={hit.hit} instead={() => <NotHere id={id} />} />;
+  // (Not one and then the other under somebody's hands.)
+  if (heard && hit === undefined && !unread && asked !== 'no answer') return <ScreenSkeleton chordRail={!tab} />;
   if (entry && page) return <EarPage key={id} entry={entry} href={page} tab={tab} instead={() => <NotHere id={id} />} />;
   if (!entry && hit === undefined && !unread && asked !== 'not yet') return <ScreenSkeleton chordRail={!tab} />;
   if (!entry && hit) return <EarPage key={id} entry={hit.entry} href={here} tab={tab} hit={hit.hit} instead={() => <NotHere id={id} />} />;
@@ -61,15 +65,16 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
   return <ScreenSkeleton chordRail={!tab} />;
 }
 
-/** The old hit of this name; undefined until it is known whether there is one, null when there is none. `failed`: it couldn't be fetched, which says nothing of whether there is. */
-function useHit(id: string, wanted: boolean): { hit: { entry: CatalogEntry; hit: OldHit } | null | undefined; failed: boolean; retry: () => void } {
+/** The old hit of this name (or of these names, where a song that was only `heard` has the address); undefined until it is known whether there is one, null when there is none. `failed`: it couldn't be fetched, which says nothing of whether there is. */
+function useHit(id: string, heard: CatalogEntry | null, wanted: boolean): { hit: { entry: CatalogEntry; hit: OldHit } | null | undefined; failed: boolean; retry: () => void } {
   const [got, setGot] = useState<{ id: string; is: { entry: CatalogEntry; hit: OldHit } | null | undefined }>();
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
     const find = async () => {
-      const row = (await hitIndex()).find((r) => r[0] === id);
+      const rows = await hitIndex();
+      const row = rows.find((r) => r[0] === id) ?? (heard && writtenDown(heard, rows));
       // (The catalog has it under another address: that is its page.)
       const theirs = row && inCatalog(row, lastCatalog()?.songs ?? [])?.views[0]?.href;
       if (theirs) location.replace(theirs);

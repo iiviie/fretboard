@@ -43,3 +43,10 @@ export function readIndex(csv: string): Map<string, IndexRow> {
 const plain = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/&/g, ' and ').replace(/\bin\b'?/g, 'ing').replace(/[^a-z0-9]+/g, ' ').trim();
 /** Two entries with the same one are the same song: "The" and what stands in brackets don't tell songs apart. */
 export const sameSong = (r: Pick<IndexRow, 'title' | 'artist'>) => `${plain(r.artist).replace(/^the /, '')}|${plain(r.title) || r.title.toLowerCase()}`;
+/** "James Brown & The Famous Flames" → james brown, famous flames. */
+const artistsIn = (s: string) => s.split(/\s*(?:&|,|\/|\band\b|\bwith\b|\bfeat(?:uring|\.)?)\s*/i).map((x) => plain(x).replace(/^the /, '')).filter(Boolean);
+/** Whether two names mean the same artist: one of those named in the one is, whole, named in the other. */
+export const sameArtist = (a: string, b: string): boolean => {
+  const names = new Set(artistsIn(a));
+  return artistsIn(b).some((x) => names.has(x));
+};

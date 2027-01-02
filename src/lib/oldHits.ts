@@ -1,10 +1,12 @@
 /**
- * Old hits: 739 songs of the charts from 1958 to 1991 whose chords people at McGill University wrote down (the Billboard set, CC0; docs/sources.md, "Old hits").
+ * Old hits: songs whose chords people wrote down and gave away (docs/sources.md, "Old hits"): 739 of the charts from 1958 to 1991 by McGill University (the Billboard set, CC0), more of the
+ * best-known rock songs by two scholars (the Rock Corpus, CC BY 4.0), and old songs everybody may sing, from lead sheets (the Public Domain Song Anthology, CC0).
  * They come with the site as plain files, public/old-hits/<song>.json and index.json (made by scripts/old-hits.ts), so no server has a part in them.
- * A file is made into what the page of a song by ear has (./ear.ts) here, in the page. Nothing of the words is in them, only which of LRCLIB's versions go with the song, and when.
+ * A file is made into what the page of a song by ear has (./ear.ts) here, in the page. Of a record's words nothing is in them, only which of LRCLIB's versions go with the song, and when; the old songs' own words, free as their sheets are, are.
  */
 import { readEar, type Ear, type EarWords } from './ear';
 import { apart, alike, sound, wordsOf } from './spelling';
+import type { LyricLine } from './lyrics';
 import type { CatalogEntry } from './songs';
 import { hrefFor } from './routes';
 
@@ -13,7 +15,10 @@ export interface OldHit {
   v: 1;
   title: string;
   artist: string;
-  year: number;
+  /** Null where nobody says. */
+  year: number | null;
+  /** Whose work it is, where it isn't McGill's. A sheet was written from no recording: its times are a plain tempo's. */
+  from?: 'rock' | 'sheet';
   /** As long as the recording that was written down. */
   seconds: number;
   key: string | null;
@@ -28,6 +33,11 @@ export interface OldHit {
    */
   lines: [t: number, end: number, bars: string, kind?: string, name?: string][];
   words: EarWords | null;
+  /**
+   * A lead sheet's own words, which are everybody's (CC0; docs/sources.md): line by line, when it begins and ends, its words with "·" between the syllables of one, and when each
+   * syllable begins. No song has these and `words`.
+   */
+  sung?: [t: number, end: number, text: string, at: number[]][];
 }
 
 /** As slow as this, an even strum goes in eighths: one a beat would leave holes. */
@@ -107,7 +117,7 @@ export function hitEar(hit: OldHit): Ear {
     {
       v: 1,
       by: 'ear',
-      listener: 'McGill Billboard 2.0',
+      listener: { mcgill: 'McGill Billboard 2.0', rock: 'Rock Corpus 2.1', sheet: 'Public Domain Song Anthology' }[hit.from ?? 'mcgill'],
       audio: '',
       seconds,
       key: hit.key,
@@ -124,6 +134,24 @@ export function hitEar(hit: OldHit): Ear {
     { metre: hit.metre },
   );
   return ear;
+}
+
+/** A lead sheet's own words as the pages take a song's words; null where it has none. */
+export function hitWords(hit: OldHit): LyricLine[] | null {
+  if (!hit.sung?.length) return null;
+  return hit.sung.map(([start, end, text, at]) => {
+    let n = 0;
+    const words = text.split(' ').map((w) => {
+      let letter = 0;
+      const parts = w.split('·').map((s): [number, number] => {
+        const part: [number, number] = [letter, at[n++]];
+        letter += s.length;
+        return part;
+      });
+      return { text: w.replace(/·/g, ''), t: parts[0][1], parts };
+    });
+    return { section: '', start, end, words };
+  });
 }
 
 /** The same song on a recording that starts `by` seconds later, and is `seconds` long. */
@@ -143,7 +171,7 @@ export function moved(ear: Ear, by: number, seconds: number): Ear {
 /* ---------------- finding one ---------------- */
 
 /** A line of public/old-hits/index.json: `also`, other names it goes by. */
-export type HitRow = [id: string, title: string, artist: string, year: number, also?: string];
+export type HitRow = [id: string, title: string, artist: string, year: number | null, also?: string];
 
 /** A file of the site. (A name that isn't there answers with the app's own page, which is no JSON.) */
 const file = async <T>(name: string): Promise<T> => {
@@ -168,6 +196,8 @@ const ASIDE = new Set(['the', 'a', 'an', 'and', 'by', 'of', 'chords', 'chord', '
 function goes(typed: string, word: string, last: boolean): number {
   if (typed === word) return 3;
   if ((last || typed.length > 3) && word.startsWith(typed)) return 2;
+  // (No slip is longer than two letters: most words are done with here.)
+  if (Math.abs(typed.length - word.length) > 2 || Math.min(typed.length, word.length) < 4) return 0;
   return alike(typed, word) || (Math.min(typed.length, word.length) > 3 && typed.length + word.length > 8 && apart(typed, word, 1) <= 1) || (typed.length > 3 && word.length > 3 && sound(typed) === sound(word) && apart(typed, word, 1) <= 1) ? 1 : 0;
 }
 
@@ -191,12 +221,18 @@ export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
   const words = all.length > 1 ? all.filter((w) => !ASIDE.has(w)) : all;
   if (!words.length || words.join('').length < 2) return [];
   const found: { row: HitRow; score: number }[] = [];
+  // (Most words are in many names: each is compared once a search.)
+  const known = words.map(() => new Map<string, number>());
+  const fit = (i: number, x: string) => {
+    let n = known[i].get(x);
+    if (n === undefined) known[i].set(x, (n = goes(words[i], x, i === words.length - 1)));
+    return n;
+  };
   for (const row of rows) {
     const { title, artist, names } = wordsIn(row);
     let score = 0;
-    const fits = words.every((w, i) => {
-      const last = i === words.length - 1;
-      const [inTitle, beside] = names.map((list) => list.reduce((best, x) => Math.max(best, goes(w, x, last)), 0));
+    const fits = words.every((_, i) => {
+      const [inTitle, beside] = names.map((list) => list.reduce((best, x) => Math.max(best, fit(i, x)), 0));
       score += Math.max(inTitle * 1.1, beside);
       return inTitle + beside > 0;
     });
@@ -225,13 +261,57 @@ export const entryOf = ([id, title, artist]: HitRow): CatalogEntry => ({
 });
 
 const same = (s: string) => wordsOf(s.replace(/\([^)]*\)/g, ' ')).filter((w) => w !== 'the' && w !== 'and').join('');
-/** The catalog's song of the same name, where it has one: its page is the better one, and the only one shown. */
-export const inCatalog = <T extends { id: string; title: string; artist: string }>([id, title, artist]: HitRow, songs: T[]): T | undefined => songs.find((s) => s.id === id || (same(s.title) === same(title) && same(s.artist) === same(artist)));
-export const notIn = (rows: HitRow[], songs: { id: string; title: string; artist: string }[]): HitRow[] => rows.filter((r) => !inCatalog(r, songs));
+type Named = Pick<CatalogEntry, 'id' | 'title' | 'artist'>;
+type Listed = Named & { ear?: boolean; views: { label: string; href: string; from?: string }[] };
+const means = ([id, title, artist]: HitRow, s: Named) => s.id === id || (same(s.title) === same(title) && same(s.artist) === same(artist));
+/** All it has was heard by a program (src/lib/songs.ts, withEar): nobody's sheet or tab was lined up for it. */
+export const onlyHeard = (s: Pick<Listed, 'ear' | 'views'>): boolean => !!s.ear && s.views.every((v) => v.from === 'ear');
+/**
+ * The catalog's song of the same name, where its page is the better one and the only one shown: one that was built, with somebody's sheet or tab lined up with its recording. A song
+ * with nothing but what a program heard isn't: what people wrote down stands before that.
+ */
+export const inCatalog = <T extends Listed>(row: HitRow, songs: T[]): T | undefined => songs.find((s) => means(row, s) && !onlyHeard(s));
+export const notIn = (rows: HitRow[], songs: Listed[]): HitRow[] => rows.filter((r) => !inCatalog(r, songs));
+/** The old hit that stands before a song of the catalog, where that one was only heard. */
+export const writtenDown = (s: Listed, rows: HitRow[]): HitRow | undefined => (onlyHeard(s) ? rows.find((r) => means(r, s)) : undefined);
+/** The catalog's songs without those that one of these old hits stands before. */
+export const notHeard = <T extends Listed>(songs: T[], hits: CatalogEntry[] | null): T[] => songs.filter((s) => !writtenDown(s, (hits ?? []).map((h): HitRow => [h.id, h.title, h.artist, null])));
 
-/** What the pages say of where the chords are from. The link is their own page. */
-export const PEOPLE = {
-  href: 'https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/',
-  why: 'People at McGill University listened to the record and wrote down its chords, bars and parts, for the Billboard set (Burgoyne, Wild and Fujinaga, ISMIR 2011; free for any use). The bars of a line share its time evenly, and a few rare chords have plainer names here.',
-  arranged: 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what the guitarist on the record plays.',
+/** What the pages say of where the chords are from: who, in full and on a phone; their own page; the licence where it asks to be named; how they were made. */
+export interface Source {
+  who: string;
+  short: string;
+  /** What is said before the name, where it isn't "people at". */
+  by: string;
+  href: string;
+  licence?: { name: string; short: string; href: string };
+  why: string;
+  /** Said as well where the words are theirs. */
+  sung?: string;
+}
+export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
+  mcgill: {
+    who: 'McGill University',
+    short: 'McGill University',
+    by: 'people at ',
+    href: 'https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/',
+    why: 'People at McGill University listened to the record and wrote down its chords, bars and parts, for the Billboard set (Burgoyne, Wild and Fujinaga, ISMIR 2011; free for any use). The bars of a line share its time evenly, and a few rare chords have plainer names here.',
+  },
+  rock: {
+    who: 'de Clercq and Temperley',
+    short: 'de Clercq & Temperley',
+    by: '',
+    href: 'http://rockcorpus.midside.com/',
+    licence: { name: 'CC BY 4.0', short: 'CC BY', href: 'https://creativecommons.org/licenses/by/4.0/' },
+    why: 'Trevor de Clercq and David Temperley listened to the record and wrote down its chords and when each bar begins, for their Rock Corpus. Changed here: their Roman numerals are chord names, each beat has one chord, the parts have plainer names, and three songs are moved down a half step, to where the record sounds.',
+  },
+  sheet: {
+    who: 'Berger and Israels',
+    short: 'Berger & Israels',
+    by: '',
+    href: 'https://doi.org/10.18130/V3/C4RD06',
+    why: 'David Berger and Chuck Israels wrote down the song’s usual chords as a lead sheet, for the Public Domain Song Anthology (free for any use). It is the song once through, from no record: the tempo is a plain one chosen here, and a record of it may be in another key.',
+    sung: 'The words are the sheet’s too, with each chord over the syllable it stands over there; slips of the pen are put right.',
+  },
 };
+export const ARRANGED = 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what a guitarist on a record plays.';

@@ -41,6 +41,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Ear } from '../lib/ear';
+import type { OldHit } from '../lib/oldHits';
 import type { PlayedFile } from './playFile';
 import { audio } from '../lib/audio';
 import { Backoff, jobPoll, pause, poll } from '../lib/poll';
@@ -82,7 +83,7 @@ export interface EarView {
   };
   again: () => void;
   /** It is none of the catalog's (src/lib/oldHits.ts): the song as the lists have it, and the visitor's own file of it. */
-  hit?: { entry: CatalogEntry; file: PlayedFile; words: boolean };
+  hit?: { entry: CatalogEntry; /** The visitor's own file of it; null where the chords go with no record (a lead sheet). */ file: PlayedFile | null; words: boolean; /** …which are in its file. */ sung?: boolean; from?: OldHit['from'] };
 }
 
 /** What a check of an unchecked part or sheet found, this session, by page. */

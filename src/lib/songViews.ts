@@ -99,7 +99,7 @@ export function songViews(o: ViewsInput): ViewSet {
   const more: ViewLink[] = [];
 
   const chords = entry.get('chords')?.href ?? (ug.has('chords') ? hrefFor.ug(ug.get('chords')!) : null);
-  if (chords) main.push({ label: 'chords', href: chords, hint: entry.get('chords')?.from === 'people' ? 'Chords people at McGill University wrote down.' : o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
+  if (chords) main.push({ label: 'chords', href: chords, hint: entry.get('chords')?.from === 'people' ? 'Chords people wrote down.' : o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
   // A catalog song's own "tab" is the UG text tab only when it isn't a transcription.
   const tab = entry.get('tab')?.href ?? (ug.has('tab') ? hrefFor.ug(ug.get('tab')!) : null);
   const tabHint = entry.get('tab')?.from === 'people' ? 'A tab a program arranged from the chords.' : tab && isEarTab({ href: tab }) ? EAR_TAB_HINT : UG_HINT.tab;

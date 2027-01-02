@@ -121,3 +121,64 @@ export function placeWords(a: Annotation, seconds: number, versions: Version[]):
   if (others.some((o) => o.to.steady > top.to.steady - ALIKE && between(top.starts, o.starts) > APART)) return { words: null, why: 'two that differ', best: top.is };
   return { words: { lines: top.lines.length, first: top.lines[0].start, shift: 0, id: top.v.id }, why: 'placed', best: top.is };
 }
+
+/**
+ * Where the sung notes themselves have times (./rock.ts), a version is held against them: a line of words begins where a phrase is sung. So near, s, to a note that
+ * comes after a rest…
+ */
+const SUNG = 0.4;
+const REST = 0.3;
+/** …so many of the lines, over the whole song and in each of its thirds. */
+const MOSTLY = 0.85;
+const THIRD = 0.7;
+/** In no third may another distance suit so many more of its lines. */
+const WANDERS = 0.1;
+/** At so many more of them than other distances give on the average (4 s either way): in a song sung without a rest any times would do. */
+const TELLS = 0.25;
+/** All may be moved by one distance, no more than this, s, where that is surely right: then nearly all lines must fit, and no distance further off nearly as well. */
+const SHIFT = 2.5;
+const SURELY = 0.93;
+const ALONE = 0.15;
+/** The recording goes on after the last bar that was written down for no longer than this, s. */
+const TAIL = 25;
+
+export function placeByNotes(notes: number[], seconds: number, versions: Version[]): { words: EarWords | null; why: Why } {
+  const read = versions
+    .filter((v) => v.syncedLyrics && v.duration && v.duration > seconds - LONG && v.duration < seconds + TAIL)
+    .map((v) => ({ v, starts: parseLrc(v.syncedLyrics!, v.duration).map((l) => l.start) }))
+    .filter((x) => x.starts.length > 5);
+  if (!read.length) return { words: null, why: 'no version as long' };
+  const entries = notes.filter((t, i) => !i || t - notes[i - 1] >= REST);
+  if (entries.length < 5) return { words: null, why: 'the marks can’t tell' };
+  const fit = (starts: number[], by: number) => starts.filter((t) => nearest(entries, t + by) <= SUNG).length / starts.length;
+  const ways = Array.from({ length: 81 }, (_, i) => (i - 40) / 10);
+  const good = read.flatMap((r) => {
+    const fits = ways.map((by) => fit(r.starts, by));
+    const mean = fits.reduce((a, b) => a + b, 0) / fits.length;
+    const top = Math.max(...fits);
+    // The middle of the distances that fit best.
+    const best = ways.filter((_, i) => fits[i] >= top - 1e-9 && Math.abs(ways[i]) <= SHIFT);
+    const as = fits[40];
+    const far = (by: number) => Math.max(...ways.map((w, i) => (Math.abs(w - by) > 0.8 ? fits[i] : 0)));
+    let by = 0;
+    let is = as;
+    if (as < MOSTLY || top - as > 0.1) {
+      if (!best.length || top < SURELY) return [];
+      by = best[Math.floor(best.length / 2)];
+      if (top - far(by) < ALONE) return [];
+      is = top;
+    }
+    if (is - mean < TELLS) return [];
+    const third = Math.ceil(r.starts.length / 3);
+    const parts = [0, 1, 2].map((k) => r.starts.slice(k * third, (k + 1) * third)).filter((p) => p.length);
+    // (A part that another distance suits better: there the words have gone off.)
+    if (parts.some((p) => fit(p, by) < THIRD || Math.max(...ways.map((w) => fit(p, w))) - fit(p, by) > WANDERS)) return [];
+    // And where there is singing there are lines: each ten seconds with notes in them.
+    const tens = new Set(notes.map((t) => Math.floor(t / 10)));
+    const filled = [...tens].filter((n) => r.starts.some((s) => s + by > n * 10 - 8 && s + by < n * 10 + 11)).length / tens.size;
+    return filled < FILLS ? [] : [{ ...r, by, is }];
+  });
+  if (!good.length) return { words: null, why: 'they don’t agree' };
+  const top = good.sort((x, y) => y.is - x.is || Math.abs(x.by) - Math.abs(y.by) || Math.abs(x.v.duration! - seconds) - Math.abs(y.v.duration! - seconds) || x.v.id - y.v.id)[0];
+  return { words: { lines: top.starts.length, first: top.starts[0], shift: top.by, id: top.v.id }, why: 'placed' };
+}

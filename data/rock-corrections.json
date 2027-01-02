@@ -1,0 +1,49 @@
+{
+  "billie_jean": {
+    "title": "Billie Jean",
+    "by": -1,
+    "why": "Both authors wrote [G]; the record is in F# minor.",
+    "proof": "https://en.wikipedia.org/wiki/Billie_Jean says F♯ minor. Measured on 75 copies, at the speed the corpus was timed at: 73 of them lie a third of a half step over F# (https://acousticbrainz.org/f980fc14-e29b-481d-ad3a-5ed9b4ab6340)."
+  },
+  "every_breath_you_take": {
+    "title": "Every Breath You Take",
+    "by": -1,
+    "why": "Both authors wrote [A]; the record lies between Ab and A, nearer to Ab.",
+    "proof": "https://en.wikipedia.org/wiki/Every_Breath_You_Take says A♭ major. Measured on 75 copies, at the speed the corpus was timed at: 72 of them are nearer to Ab than to A, most of them 0.3 or 0.4 over Ab (https://acousticbrainz.org/3e19df7a-3f9a-4d42-adbf-31867646f602)."
+  },
+  "in_the_still_of_the_night": {
+    "title": "In the Still of the Nite",
+    "by": -1,
+    "why": "Both authors wrote [Gb], from a copy that runs about 2% faster than most; what people mostly have is nearer to F.",
+    "proof": "Measured on 113 files of two recordings: 97 lie 0.6 of a half step or more under Gb, 10 lie halfway, 6 are nearer to Gb (https://acousticbrainz.org/c7202e5c-3e09-485e-ab4d-5cdc5c4c93af, https://acousticbrainz.org/9130a718-1d01-4ed1-b5b9-fd4717ac0769)."
+  },
+  "a_day_in_the_life": {
+    "title": "A Day in the Life",
+    "take": "tdc",
+    "why": "The two disagree on 27 of 100 chords; his fit the notes measured in the record better (0.73 against 0.59).",
+    "proof": "AcousticBrainz, docs/rock-keys.md."
+  },
+  "california_love": {
+    "title": "California Love",
+    "take": "tdc",
+    "why": "The first wrote one chord for the whole song; his two fit the notes measured in the record better (0.77 against 0.62).",
+    "proof": "AcousticBrainz, docs/rock-keys.md."
+  },
+  "dream_on": {
+    "title": "Dream On",
+    "take": "tdc",
+    "why": "The two disagree on 28 of 100 chords; his fit the notes measured in the record better (0.72 against 0.63).",
+    "proof": "AcousticBrainz, docs/rock-keys.md."
+  },
+  "youve_lost_that_lovin_feelin": {
+    "title": "You've Lost That Lovin' Feelin'",
+    "take": "tdc",
+    "why": "The two disagree on 26 of 100 chords; his fit the notes measured in the record better (0.88 against 0.81).",
+    "proof": "AcousticBrainz, docs/rock-keys.md."
+  },
+  "enter_sandman": {
+    "title": "Enter Sandman",
+    "take": "tdc",
+    "why": "The two disagree on 42 of 100 chords. The first wrote only the home chord and F# and notes himself that the riff could have a second; the chorus of the record goes F#, B, E, as the other has it."
+  }
+}

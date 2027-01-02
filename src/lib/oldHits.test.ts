@@ -5,13 +5,28 @@ import { behindCapo, earSong } from './earSheet';
 import { earBars, earScore } from './earScore';
 import { mod12, parseChord } from './music';
 import { patternsFor } from './song';
-import { entryOf, hitEar, inCatalog, moved, notIn, searchHits, type HitRow, type OldHit } from './oldHits';
+import { entryOf, hitEar, hitWords, inCatalog, moved, notHeard, notIn, searchHits, writtenDown, type HitRow, type OldHit } from './oldHits';
+import { withEar } from './songs';
 import { shapeNotes, voicingsFor } from './voicings';
 
 const DIR = resolve(import.meta.dirname, '../../public/old-hits');
 const json = <T>(name: string) => JSON.parse(readFileSync(join(DIR, `${name}.json`), 'utf8')) as T;
 const rows = json<HitRow[]>('index');
 const STANDARD = [40, 45, 50, 55, 59, 64];
+
+describe('what the Rock Corpus has wrong (data/rock-corrections.json)', () => {
+  it('is put right in the files', () => {
+    expect(['michael-jackson-billie-jean', 'the-police-every-breath-you-take', 'the-five-satins-in-the-still-of-the-nite', 'bob-dylan-blowin-in-the-wind'].map((id) => json<OldHit>(id).key)).toEqual(['F#m', 'Ab', 'F', 'D']);
+    expect(json<OldHit>('metallica-enter-sandman').lines.some((l) => /B/.test(l[2]))).toBe(true);
+  });
+  it('says why, each time', () => {
+    const table: Record<string, { why: string; by?: number; proof?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../data/rock-corrections.json'), 'utf8'));
+    for (const c of Object.values(table)) {
+      expect(c.why).toBeTruthy();
+      if (c.by) expect(c.proof).toMatch(/https:|acousticbrainz/);
+    }
+  });
+});
 
 describe('looking for an old hit', () => {
   const first = (q: string) => searchHits(rows, q)[0]?.[0];
@@ -39,27 +54,74 @@ describe('looking for an old hit', () => {
   });
   it('leaves a song of the catalog to the catalog, whatever its address', () => {
     const row = rows.find((r) => r[0] === 'david-bowie-space-oddity')!;
-    const theirs = { ...entryOf(row), id: 'bowie-space-oddity', title: 'Space Oddity (2015 Remaster)' };
+    const theirs = { ...entryOf(row), id: 'bowie-space-oddity', title: 'Space Oddity (2015 Remaster)', views: [{ label: 'chords', href: '#/ug?u=x', from: 'ug' }] };
     expect(inCatalog(row, [theirs])).toBe(theirs);
     expect(notIn([row], [theirs])).toEqual([]);
     expect(notIn([row], [{ ...theirs, artist: 'Somebody Else' }])).toEqual([row]);
   });
 });
 
+describe('a song that only a program heard', () => {
+  const row = rows.find((r) => r[0] === 'the-eagles-hotel-california')!;
+  const heard = withEar({ ...entryOf(row), views: [], ear: true, earTab: true });
+  it('doesn’t take the place of what people wrote down', () => {
+    expect(heard.views.map((v) => v.from)).toEqual(['ear', 'ear']);
+    expect(inCatalog(row, [heard])).toBeUndefined();
+    expect(notIn([row], [heard])).toEqual([row]);
+    expect(writtenDown(heard, rows)).toBe(row);
+    expect(writtenDown({ ...heard, id: 'eagles-hotel-california', artist: 'Eagles', title: 'Hotel California (2013 Remaster)' }, rows)).toBe(row);
+    expect(notHeard([heard], [entryOf(row)])).toEqual([]);
+  });
+  it('stays where nobody wrote it down', () => {
+    const other = { ...heard, id: 'x-y', artist: 'X', title: 'Y' };
+    expect(writtenDown(other, rows)).toBeUndefined();
+    expect(notHeard([other], [entryOf(row)])).toEqual([other]);
+  });
+  it('but one that was built with somebody’s sheet keeps its page, as the eleven do', () => {
+    const built = withEar({ ...heard, views: [{ label: 'chords', href: '#/ug?u=x', from: 'ug' }] });
+    expect(inCatalog(row, [built])).toBe(built);
+    expect(writtenDown(built, rows)).toBeUndefined();
+    expect(notHeard([built], [entryOf(row)])).toEqual([built]);
+  });
+});
+
 /** Every file there is: what the page makes of it. */
 describe('every old hit', () => {
-  const files = readdirSync(DIR).filter((f) => f !== 'index.json').map((f) => f.replace(/\.json$/, ''));
+  const files = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => f.replace(/\.json$/, ''));
   it('is in the index once, and the other way round', () => {
     expect(rows.map((r) => r[0]).sort()).toEqual([...files].sort());
     expect(new Set(files).size).toBe(files.length);
   });
-  it('has nothing in it but numbers and names', () => {
+  it('has nothing in it but numbers and names, and of the free lead sheets their words', () => {
     for (const id of files) {
       const h = json<OldHit>(id);
-      expect(Object.keys(h).sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
+      expect(Object.keys(h).filter((k) => k !== 'from' && k !== 'sung').sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
       if (h.words) expect(Object.entries(h.words).every(([k, v]) => ['lines', 'first', 'shift', 'id'].includes(k) && typeof v === 'number'), id).toBe(true);
     }
   });
+  it('has words of its own only from a lead sheet: a moment for each syllable, each chord over one, no word lost', () => {
+    const wrong: string[] = [];
+    let n = 0;
+    for (const id of files) {
+      const h = json<OldHit>(id);
+      if (!h.sung) continue;
+      n++;
+      if (h.from !== 'sheet' || h.words) wrong.push(`${id}: words that aren’t a lead sheet’s`);
+      const last = h.lines[h.lines.length - 1][1];
+      h.sung.forEach(([t, end, text, at], i) => {
+        if (text.split(/[· ]/).length !== at.length) wrong.push(`${id}: ${text}: ${at.length} moments`);
+        if (at[0] !== t || at.some((x, k) => k && x <= at[k - 1]) || end <= at[at.length - 1] || end > last + 0.01 || (i && t < h.sung![i - 1][3].at(-1)!)) wrong.push(`${id}: ${text}: times that don’t go forward`);
+        if (/[_[\]]|^[· ]|[· ]$|[· ]{2}/.test(text)) wrong.push(`${id}: ${text}`);
+      });
+      const words = hitWords(h)!;
+      const { song } = earSong(hitEar(h), { id, title: h.title, artist: h.artist, sheet: null }, words);
+      const shown = song.sections.flatMap((s) => s.lines.flatMap((l) => (l.kind === 'pair' ? [l.lyric] : l.kind === 'lyric' ? [l.text] : [])));
+      const plain = (x: string) => x.replace(/\s+/g, '');
+      if (plain(shown.join('')) !== plain(words.flatMap((l) => l.words.map((w) => w.text)).join(''))) wrong.push(`${id}: words lost on the page`);
+    }
+    expect(wrong.slice(0, 20)).toEqual([]);
+    expect(n).toBeGreaterThan(300);
+  }, 60_000);
   it('has bars of the right length, rising times, and chords that can be drawn and sound as they are called, on the sheet and in the tab', () => {
     const wrong: string[] = [];
     for (const id of files) {

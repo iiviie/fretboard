@@ -15,6 +15,7 @@ import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
 import { ViewA } from './SongHeader';
+import { notHeard } from '../lib/oldHits';
 import { useHits } from './useHits';
 import { listed } from './useSongs';
 
@@ -235,7 +236,7 @@ export default function Home() {
   // The old hits are in no list: they come when they are typed. (One opened lately too: it is what was looked for, not something else below.)
   const { hits, failed: unseen, again } = useHits(q, cat?.songs ?? (offline ? NONE : null), 5);
   const isHit = (s: { artist: string; title: string }) => !!hits?.some((h) => nameOf(h) === nameOf(s));
-  const mineToo = mineHere.filter((s) => !(s.id.startsWith('recent:') && isHit(s)));
+  const mineToo = notHeard(mineHere, hits).filter((s) => !(s.id.startsWith('recent:') && isHit(s)));
   const songs: typeof mineHere = [...mineToo, ...(hits ?? []).filter((h) => !mineToo.some((s) => nameOf(s) === nameOf(h)))];
   const recent = tight ? [] : few(filterSongs(others, q)).filter((s) => !isHit(s));
   const list = useRef<HTMLDivElement>(null);
