@@ -234,8 +234,10 @@ export default function Home() {
   const mineHere = filterSongs(orderSongs([...all, ...among], opened), q);
   // The old hits are in no list: they come when they are typed. (One opened lately too: it is what was looked for, not something else below.)
   const { hits, failed: unseen, again } = useHits(q, cat?.songs ?? (offline ? NONE : null), 5);
-  const songs: typeof mineHere = [...mineHere, ...(hits ?? []).filter((h) => !mineHere.some((s) => nameOf(s) === nameOf(h)))];
-  const recent = tight ? [] : few(filterSongs(others, q)).filter((s) => !hits?.some((h) => nameOf(h) === nameOf(s)));
+  const isHit = (s: { artist: string; title: string }) => !!hits?.some((h) => nameOf(h) === nameOf(s));
+  const mineToo = mineHere.filter((s) => !(s.id.startsWith('recent:') && isHit(s)));
+  const songs: typeof mineHere = [...mineToo, ...(hits ?? []).filter((h) => !mineToo.some((s) => nameOf(s) === nameOf(h)))];
+  const recent = tight ? [] : few(filterSongs(others, q)).filter((s) => !isHit(s));
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
   const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;

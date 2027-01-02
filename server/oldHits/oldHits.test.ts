@@ -92,7 +92,7 @@ describe('the letters of a chord', () => {
     expect(in_('C', [10], [3], [8], [6])).toEqual(['Bb', 'Eb', 'Ab', 'F#']);
     expect(in_('D', [10], [6])).toEqual(['Bb', 'F#']);
     expect(in_('E', [8], [1])).toEqual(['G#', 'C#']);
-    expect(in_('Am', [10], [8])).toEqual(['Bb', 'G#']);
+    expect(in_('Am', [10], [8], [3])).toEqual(['Bb', 'G#', 'Eb']);
     expect(in_('F', [10], [3])).toEqual(['Bb', 'Eb']);
   });
   it('are sharp where a diminished chord leads up', () => expect([spelling(parseKey('C'))(1, undefined, 'dim7'), spelling(parseKey('C'))(1, undefined, 'maj7')]).toEqual(['C#', 'Db']));

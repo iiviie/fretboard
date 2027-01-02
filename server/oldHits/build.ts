@@ -113,10 +113,10 @@ const STEP = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
  */
 export function spelling(key: Key | null): (root: number, bass?: number, quality?: string) => string {
   const own = prefersFlats(key);
-  const borrowed = (pc: number) => key !== null && (key.minor ? [1] : [1, 3, 8, 10]).includes(mod12(pc - key.tonic));
+  const borrowed = (pc: number) => key !== null && (key.minor ? [1, 6] : [1, 3, 8, 10]).includes(mod12(pc - key.tonic));
   return (root, bass, quality = '') => {
     // (A diminished one leads up to the chord after it: C#dim goes to Dm.)
-    const name = pcName(root, own || (borrowed(root) && !quality.startsWith('dim')));
+    const name = pcName(root, own || (borrowed(root) && !/^(dim|m7b5)/.test(quality)));
     if (bass === undefined) return name;
     const up = mod12(bass - root);
     const letter = LETTERS[(LETTERS.indexOf(name[0]) + STEP[up]) % 7];
