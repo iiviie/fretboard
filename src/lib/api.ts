@@ -58,6 +58,8 @@ export interface SyncedLyricsResponse {
   matched?: string;
   durationSec?: number | null;
   lines: { start: number; end: number; text: string }[];
+  /** All of them as they were written down, where they were asked for without times. */
+  plain?: string;
 }
 
 /** Live time-synced lyrics from LRCLIB (matched to artist, title and recording duration; or the version with this number there). */
@@ -67,3 +69,6 @@ export const fetchLyrics = (artist: string, song: string, duration?: number | nu
   if (duration && Number.isFinite(duration)) qs.set('duration', String(Math.round(duration)));
   return get<SyncedLyricsResponse>(`/api/lyrics?${qs.toString()}`, signal);
 };
+/** One of LRCLIB's versions without its times, by its number there. */
+export const fetchPlainLyrics = (artist: string, song: string, version: number, signal?: AbortSignal) =>
+  get<SyncedLyricsResponse>(`/api/lyrics?${new URLSearchParams({ artist, song, version: String(version), plain: '1' })}`, signal);

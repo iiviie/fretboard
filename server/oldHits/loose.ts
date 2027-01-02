@@ -32,13 +32,13 @@ export function shared(a: string[], b: string[]): number {
 
 export function named(v: Plain, song: { title: string; artist: string }): boolean {
   const name = v.trackName ?? '';
-  return !OTHER.test(name) && title(name) === title(song.title) && sameArtist(v.artistName ?? '', song.artist);
+  return (!OTHER.test(name) || OTHER.test(song.title)) && title(name) === title(song.title) && sameArtist(v.artistName ?? '', song.artist);
 }
 
-/** LRCLIB says that nobody sings in it, and has no words for it. */
+/** Most who gave it to LRCLIB say that nobody sings in it. */
 export const playedOnly = (versions: Plain[], song: { title: string; artist: string }): boolean => {
   const its = versions.filter((v) => named(v, song));
-  return its.some((v) => v.instrumental) && !its.some((v) => v.plainLyrics || v.syncedLyrics);
+  return its.length > 0 && its.filter((v) => v.instrumental).length > its.length / 2;
 };
 
 export function looseWords(versions: Plain[], song: { title: string; artist: string; seconds: number }): { id: number; lines: number } | null {

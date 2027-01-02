@@ -1017,8 +1017,28 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       </span>
     </Hint>
   );
+  // Words without times stand after the chords; a line before the first says so, and goes there (in focus, which shows only the chords, the facts do).
+  const looseAt = useRef<HTMLElement>(null);
+  const toLoose = useRef(false);
+  const showLoose = () => {
+    toLoose.current = layout === 'focus';
+    if (layout === 'focus') setLayout('flow');
+    else looseAt.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+  };
+  useEffect(() => {
+    if (!toLoose.current || layout === 'focus') return;
+    toLoose.current = false;
+    looseAt.current?.scrollIntoView({ block: 'start' });
+  }, [layout]);
+  const looseLink = hit?.loose && (
+    <button key="loose" type="button" className="link loose-go" onClick={showLoose}>
+      {layout === 'focus' ? 'words, not timed' : 'the words are below the chords, not timed'}
+    </button>
+  );
+  const looseFact = hit?.loose ? layout === 'focus' && looseLink : hit?.played && <span key="played">instrumental</span>;
   const facts = [
     earFact,
+    looseFact,
     roomFact,
     whoseFact,
     tuneFact,
@@ -1076,6 +1096,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     compact !== 'side' && synthNote,
     keySaid,
     !(ear && capo) && capoSaid,
+    looseFact,
     synthNote && easier,
     !isTabSong && prefs.simplify && 'simplified',
     strings !== 'E A D G B E' && (
@@ -1498,6 +1519,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
         <FocusSheet sections={shownSheet.shown} activeId={activeId} display={display} shapeFor={shapeFor} live={following && !intro} sung={following ? sung : null} onChord={onChordClick} lefty={prefs.lefty} tuning={song.tuning} current={wide || compact ? null : current} next={wide || compact ? null : next} spots={spots} onLyric={onLyric} onSection={onSection} />
       ) : (
         <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={following} jumps={jumps} compact={!!compact} onMoved={setMoved}>
+          {looseLink}
           <Sheet
             sections={shownSheet.shown}
             display={display}
@@ -1516,6 +1538,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             onLyric={isTabSong ? undefined : onLyric}
             onSection={isTabSong ? undefined : onSection}
           />
+          {hit?.loose && hit.loose !== 'coming' && <LooseWords verses={hit.loose} at={looseAt} />}
         </SheetWindow>
       )}
 
@@ -1671,11 +1694,14 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
     return snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above);
   };
   /** Bring the cued line there. */
-  const place = useCallback((smooth: boolean) => {
+  const place = useCallback((smooth: boolean, went = false) => {
     const el = win.current;
     const id = live.current.activeId;
     const target = cuedLine();
     if (!el || !target) return;
+    // Somebody reads the words that stand after the chords: they stay, until the chords are scrolled to or gone to.
+    const words = el.querySelector<HTMLElement>('.loose');
+    if (smooth && !went && words && words.offsetTop - el.scrollTop < el.clientHeight * 0.25) return;
     // Just clicked (a word, a chord): if its line is already comfortably in view, leave the sheet
     // where it is, so the line stays under the pointer for the next click.
     if (smooth && performance.now() - pointerAt.current < 1200) {
@@ -1690,11 +1716,12 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
   const jumped = useRef(jumps);
   useEffect(() => {
     // Somebody went somewhere: the words come along at once, whatever was scrolled a moment ago.
-    if (jumped.current !== jumps) userAt.current = 0;
+    const went = jumped.current !== jumps;
+    if (went) userAt.current = 0;
     jumped.current = jumps;
     const wait = 3500 - (Date.now() - userAt.current);
     if (wait <= 0) {
-      place(true);
+      place(true, went);
       return;
     }
     // Reading ahead holds the glide for a moment; while it plays, the sheet then comes back by itself.
@@ -1767,6 +1794,25 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
       <div className="lead" ref={lead} aria-hidden="true" />
       {children}
     </div>
+  );
+}
+
+/** Words that surely are the song's, but nobody can say when each line is sung: they stand after the chords, not over them. */
+function LooseWords({ verses, at }: { verses: string[][]; at: React.Ref<HTMLElement> }) {
+  return (
+    <section className="sheet loose" ref={at} aria-label="words">
+      <div className="sec-label">words</div>
+      <p className="loose-note">Not timed: which chord comes with which line isn’t known, and this recording may sing fewer or more of them.</p>
+      {verses.map((v, i) => (
+        <div key={i} className="sec">
+          {v.map((l, k) => (
+            <p key={k} className="line lyric">
+              {l}
+            </p>
+          ))}
+        </div>
+      ))}
+    </section>
   );
 }
 

@@ -51,8 +51,10 @@ function song(of: Pick<Song, 'title' | 'artist' | 'a' | 'notes' | 'long'>, all: 
   const id = trackIdFor(of.artist, of.title);
   const seconds = of.a.seconds;
   const same = new Set<string>();
+  const asLong = (v: Plain) => Number(!!v.duration && v.duration >= of.long[0] && v.duration <= of.long[1]);
+  // (Of those with the same times the one that is as long as the song stands for them.)
   const versions = [...all]
-    .sort((x, y) => x.id - y.id)
+    .sort((x, y) => asLong(y) - asLong(x) || x.id - y.id)
     .filter((v) => v.syncedLyrics && v.duration)
     // (As the page will read it: lasting as long as its song.)
     .map((v) => ({ v, lines: parseLrc(v.syncedLyrics!, Math.round(seconds)) }))
@@ -230,6 +232,11 @@ tell('  with every version hidden that has the right times', tried.map(({ s, way
   const b = best(bad, weights[fold(s)]);
   return b && b.is >= LIKELY ? b.off : null;
 }), tried.length);
+tell('  the same by the rule before', tried.map(({ s, ways }) => {
+  const bad = ways.filter((w) => w.says[8] === 0 && w.off !== null && w.off > 0.2);
+  const w = placeWords(s.a, s.seconds, bad.map((x) => x.x.v)).words;
+  return w ? bad.find((x) => x.x.v.id === w.id)!.off : null;
+}), tried.length);
 const other = noted.map((s) => ({ s, b: best(waysOf(s, usual[FOLDS]), weights[FOLDS]) }));
 tell('the corpus’s proved songs, by McGill’s parts (the notes say what is right)', other.map(({ s, b }) => (b && b.is >= LIKELY ? wrong(b.starts, b.x.lines, s) : null)), noted.length);
 for (const more of [0, 4, 8])
@@ -250,20 +257,21 @@ const words: Record<string, EarWords> = {};
 const loose: Record<string, { id: number; lines: number } | 'played'> = {};
 const sum: Record<string, number> = {};
 const count = (k: string) => (sum[k] = (sum[k] ?? 0) + 1);
+/** Songs the rule before found hard, where the notes say now what is right. */
 const harder: (number | null)[] = [];
 for (const s of without) {
-  const from = s.notes ? 'rock' : 'McGill';
+  const from = s.a.barred ? 'rock' : 'McGill';
   let is: EarWords | null = null;
   if (s.notes) {
     const b = byNotes(s, ofNotes[FOLDS])[0];
     if (b && b.sure >= SURE) is = wordsAt(b.x.v.id, b.x.lines, b.by, s.seconds);
-    // (Songs the rule before found hard, whose notes say now what is right: the same by parts alone.)
+    // (Judged by the parts alone as well, to see how good that is.)
     if (is) {
       const p = best(waysOf(s, usual[FOLDS]), weights[FOLDS]);
-      if (p && p.is >= LIKELY) harder.push(wrong(p.starts, p.x.lines, { ...s, proved: { id: 0, shift: 0, lines: b.x.lines.map((l, i) => ({ ...l, start: b.starts[i] })) } }));
-      else harder.push(null);
+      const right = { id: 0, shift: 0, lines: b.x.lines.map((l, i) => ({ ...l, start: b.starts[i] })) };
+      harder.push(p && p.is >= LIKELY ? wrong(p.starts, p.x.lines, { ...s, proved: right }) : null);
     }
-  } else if (!from.startsWith('rock')) {
+  } else if (from === 'McGill') {
     const b = best(waysOf(s, usual[FOLDS]), weights[FOLDS]);
     if (b && b.is >= LIKELY) is = wordsAt(b.x.v.id, b.x.lines, b.by, s.seconds);
   }
@@ -272,19 +280,21 @@ for (const s of without) {
     count(`${from}: placed${is.at ? ' line by line' : is.shift ? ', all moved by one distance' : ' as they are'}`);
     continue;
   }
-  const voiced = s.a.phrases.some((p) => p.voice) || !!s.notes;
+  // (No voice is marked: then something else has to say that this record is sung.)
+  const has = (part: string) => s.a.phrases.some((p) => p.name === part);
+  const voiced = s.a.phrases.some((p) => p.voice) || !!s.notes || (has('verse') && has('chorus'));
   const its = looseWords(s.all, s);
   if (its && (voiced || long(s).length)) (loose[s.id] = its), count(`${from}: words without times`);
   else if (!voiced && playedOnly(s.all, s)) (loose[s.id] = 'played'), count(`${from}: nobody sings`);
   else count(`${from}: none`), console.log('none:', s.title, '/', s.artist, '/', s.all.length, 'answers');
 }
 tell('the corpus’s songs that are harder, by McGill’s parts (the notes say what is right)', harder, harder.length);
-const other2 = [...proved, ...noted.filter((s) => !twins.has(s))].map((s) => {
+const lasting = [...proved, ...noted.filter((s) => !twins.has(s))].map((s) => {
   const l = looseWords(s.all, s);
   const text = (id: number) => linesOf(s.all.find((v) => v.id === id)!.plainLyrics ?? s.proved!.lines.map((x) => x.text).join('\n'));
   return l && shared(text(l.id), s.proved!.lines.map((x) => x.text));
 });
-console.log(`words without times, tried on proved songs: ${other2.filter((x) => x !== null).length} of ${other2.length} have some, in ${other2.filter((x) => x !== null && x < 0.7).length} less than 70% of them are the proved ones`);
+console.log(`words without times, tried on proved songs: ${lasting.filter((x) => x !== null).length} of ${lasting.length} have some, in ${lasting.filter((x) => x !== null && x < 0.7).length} less than 70% of them are the proved ones`);
 console.log(sum);
 const write = (name: string, all: Record<string, unknown>) =>
   writeFileSync(resolve(import.meta.dirname, `../data/${name}.json`), `{\n${Object.keys(all).sort().map((id) => `${JSON.stringify(id)}: ${JSON.stringify(all[id])}`).join(',\n')}\n}\n`);

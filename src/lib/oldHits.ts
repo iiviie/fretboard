@@ -33,6 +33,10 @@ export interface OldHit {
    */
   lines: [t: number, end: number, bars: string, kind?: string, name?: string][];
   words: EarWords | null;
+  /** Which of LRCLIB's versions has its words, and how many lines they are, where nobody can say when each is sung: the page shows them after the chords. */
+  loose?: { id: number; lines: number };
+  /** Nobody sings in it. */
+  played?: true;
   /**
    * A lead sheet's own words, which are everybody's (CC0; docs/sources.md): line by line, when it begins and ends, its words with "·" between the syllables of one, and when each
    * syllable begins. No song has these and `words`.

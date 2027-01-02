@@ -95,8 +95,12 @@ describe('every old hit', () => {
   it('has nothing in it but numbers and names, and of the free lead sheets their words', () => {
     for (const id of files) {
       const h = json<OldHit>(id);
-      expect(Object.keys(h).filter((k) => k !== 'from' && k !== 'sung').sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
-      if (h.words) expect(Object.entries(h.words).every(([k, v]) => ['lines', 'first', 'shift', 'id'].includes(k) && typeof v === 'number'), id).toBe(true);
+      expect(Object.keys(h).filter((k) => !['from', 'sung', 'loose', 'played'].includes(k)).sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
+      const numbers = (x: unknown): boolean => typeof x === 'number' || (Array.isArray(x) && x.every(numbers));
+      if (h.words) expect(Object.entries(h.words).every(([k, v]) => ['lines', 'first', 'shift', 'id', 'at'].includes(k) && numbers(v)), id).toBe(true);
+      // (Words without times only where there are none with; and none of either where nobody sings.)
+      if (h.loose) expect([Object.keys(h.loose).sort().join(), Object.values(h.loose).every(numbers), h.words, h.sung, h.played], id).toEqual(['id,lines', true, null, undefined, undefined]);
+      if (h.played) expect([h.played, h.words, h.sung], id).toEqual([true, null, undefined]);
     }
   });
   it('has words of its own only from a lead sheet: a moment for each syllable, each chord over one, no word lost', () => {

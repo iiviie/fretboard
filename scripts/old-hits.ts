@@ -7,8 +7,8 @@
  * - the Rock Corpus, version 2.1, and its list of songs: http://rockcorpus.midside.com/ (CC BY 4.0)
  * - the Public Domain Song Anthology's MusicXML files: https://doi.org/10.18130/V3/C4RD06 (CC0)
  *
- * Which of LRCLIB's versions goes with each song is read from data/old-hits-words.json and data/rock-words.json, as scripts/old-hits-words.ts and
- * scripts/rock-words.ts write them: numbers only. What is wrong in the sources is put right by data/rock-corrections.json and data/sheet-words.json. The same in, the same files out. Nothing is asked of anybody.
+ * Which of LRCLIB's versions goes with each song is read from data/old-hits-words.json, data/rock-words.json, data/more-words.json and data/loose-words.json, as
+ * scripts/old-hits-words.ts, scripts/rock-words.ts and scripts/more-words.ts write them: numbers only. What is wrong in the sources is put right by data/rock-corrections.json and data/sheet-words.json. The same in, the same files out. Nothing is asked of anybody.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -51,17 +51,23 @@ const read = (name: string): Record<string, EarWords> => {
 };
 /** Each collection's words are its own: they were held against that one's times, and say nothing of another's. (A lead sheet has its own, in its file.) */
 const words: Record<'mcgill' | 'rock', Record<string, EarWords>> = { mcgill: read('old-hits-words'), rock: read('rock-words') };
+/** …and what was found for the songs these leave without (scripts/more-words.ts). */
+const further = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/more-words.json'), 'utf8')) as Record<string, EarWords>;
+const loose = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/loose-words.json'), 'utf8')) as Record<string, NonNullable<OldHit['loose']> | 'played'>;
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const rows: HitRow[] = [];
-const count = () => ({ songs: 0, entries: 0, capo: 0, words: 0, bars: 0, seconds: 0, plainer: 0, held: 0, cut: 0, rung: 0, pauses: 0, uneven: 0 });
+const count = () => ({ songs: 0, entries: 0, capo: 0, words: 0, loose: 0, played: 0, bars: 0, seconds: 0, plainer: 0, held: 0, cut: 0, rung: 0, pauses: 0, uneven: 0 });
 const sums = { mcgill: count(), rock: count(), sheet: count() };
 function write(a: Annotation, of: { title: string; artist: string; year: number | null; from?: OldHit['from'] }, also: string[], entries = 1, sung: OldHit['sung'] = []) {
   const sum = sums[of.from ?? 'mcgill'];
   const { hit, odd, renamed } = buildHit(a, of);
   const id = trackIdFor(of.artist, of.title);
   if (rows.some((r) => r[0] === id)) throw new Error(`two songs are called ${id}`);
-  hit.words = of.from === 'sheet' ? null : (words[of.from ?? 'mcgill'][id] ?? null);
+  hit.words = of.from === 'sheet' ? null : (words[of.from ?? 'mcgill'][id] ?? further[id] ?? null);
+  const other = of.from === 'sheet' || hit.words ? undefined : loose[id];
+  if (other === 'played') hit.played = true;
+  else if (other) hit.loose = other;
   if (sung.length) hit.sung = sung;
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(hit));
   const known = new Set(wordsOf(`${of.title} ${of.artist}`));
@@ -71,6 +77,8 @@ function write(a: Annotation, of: { title: string; artist: string; year: number 
   sum.entries += entries;
   sum.capo += hit.capo ? 1 : 0;
   sum.words += hit.words || hit.sung ? 1 : 0;
+  sum.loose += hit.loose ? 1 : 0;
+  sum.played += hit.played ? 1 : 0;
   sum.bars += hit.lines.reduce((n, l) => n + l[2].split('|').length, 0);
   for (const r of renamed.values()) (sum.seconds += r.seconds), (sum.plainer += r.less ? r.seconds : 0);
   for (const k of ['held', 'cut', 'rung', 'pauses', 'uneven'] as const) sum[k] += odd[k];

@@ -504,6 +504,15 @@ export async function lrclibVersion(id: number, durationSec?: number | null): Pr
   return cached(`lrclib#${id}|${durationSec ? Math.round(durationSec) : ''}`, async () => versionOf(await fetchLrc(`https://lrclib.net/api/get/${id}`), durationSec));
 }
 
+/** The words of one of them without their times, as they were written down: where it isn't known when they are sung. */
+export async function lrclibPlain(id: number): Promise<(LrcResult & { plain: string }) | null> {
+  return cached(`lrclib#${id}|plain`, async () => {
+    const x = await fetchLrc(`https://lrclib.net/api/get/${id}`);
+    const plain = typeof x?.plainLyrics === 'string' ? x.plainLyrics.trim() : '';
+    return plain ? { source: 'lrclib', ...numbered(x), matched: `${x.artistName ?? ''} – ${x.trackName ?? ''}`, durationSec: typeof x.duration === 'number' ? x.duration : null, lines: [], plain } : null;
+  });
+}
+
 /**
  * Every version of a song LRCLIB has with times, whatever its length, one of each that say the same: for placing them on
  * a recording that is another cut (server/pipeline/lyricsPlace.ts). Only those by the song's own artist, with its title.

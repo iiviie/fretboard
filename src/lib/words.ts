@@ -2,7 +2,7 @@
  * A recording's words with times, as the app's lyrics route has them (/api/lyrics), asked once a visit: another
  * view of the song, or another part of its tab, has them from the start.
  */
-import { fetchLyrics, type SyncedLyricsResponse } from './api';
+import { fetchLyrics, fetchPlainLyrics, type SyncedLyricsResponse } from './api';
 import type { Track } from './track';
 
 export const lrcKnown = new Map<string, SyncedLyricsResponse | null>();
@@ -17,4 +17,24 @@ export async function songWords(track: Pick<Track, 'id' | 'duration'>, artist: s
   const words = res.source === 'lrclib' && res.lines.length >= 2 ? res : null;
   lrcKnown.set(key, words);
   return words;
+}
+
+/** What isn't sung in words written down: times, "[Chorus]", "[x2]". */
+const MARK = /\[[^\]]*\]/g;
+/** Words as they were written down, verse by verse; null where they aren't as many lines as were looked at. */
+export function versesOf(plain: string | undefined, lines: number): string[][] | null {
+  const all = (plain ?? '').split(/\r?\n/).map((l) => l.replace(MARK, '').trim());
+  if (all.filter(Boolean).length !== lines) return null;
+  const out: string[][] = [[]];
+  for (const l of all) l ? out[out.length - 1].push(l) : out[out.length - 1].length && out.push([]);
+  return out.filter((v) => v.length);
+}
+const loose = new Map<number, string[][] | null>();
+/** A song's words where nobody can say when each line is sung (src/lib/oldHits.ts, `loose`), asked for once a visit. */
+export async function looseWords(of: { id: number; lines: number }, artist: string, title: string, signal?: AbortSignal): Promise<string[][] | null> {
+  const had = loose.get(of.id);
+  if (had !== undefined) return had;
+  const verses = versesOf((await fetchPlainLyrics(artist, title, of.id, signal)).plain, of.lines);
+  loose.set(of.id, verses);
+  return verses;
 }
