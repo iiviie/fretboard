@@ -16,14 +16,15 @@ import {
   barTimes,
   barTotal,
   bendText,
-  evenScale,
+  numberStretches,
   fretText,
   layoutScore,
   median,
   nearestNote,
   TAPE_PX,
   tapeEvents,
-  tapeScale,
+  stretched,
+  wordStretches,
   tapeShape,
   tapeSpeed,
   pageGap,
@@ -1215,21 +1216,30 @@ export function ScoreView({
   const retune = !!ear?.heard?.cents && tuningTo(ear.heard.cents);
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
+  const metreFact = score.metre ? score.metre !== '4/4' && score.metre : (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`;
+  // The tune's chords are named as they sound; the other views may have them as shapes behind a capo.
+  const capoOff = !!hit?.tune?.capo && aside('capo-off', compact ? 'no capo' : 'chords without a capo', `The tune is for a guitar without a capo, and its chords are named as they sound. In the song’s other views they are shapes with a capo on fret ${hit.tune.capo}, so their names differ.`);
+  // A phone's line has room for what the tab is, the key and the metre: the tempo stands in the player too, and whose sheet it is comes last.
+  const tuneFirst = !!hit?.tune && !!compact;
   const facts = [
-    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab tune={hit.tune} brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, `${ear.said.why}${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`),
+    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab tune={hit.tune} brief={!!compact} said={tuneFirst} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, `${ear.said.why}${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
     retune && aside('tune-to', compact ? retune.brief : retune.said, retune.why),
     !!ear?.heard?.noGuitar && aside('bare', compact ? 'almost no guitar' : 'almost no guitar on the recording', 'The recording has little or no guitar to hear. This is a way to play its chords on one.'),
-    synthNote,
+    !tuneFirst && synthNote,
     partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     !ear && capoFact,
+    tuneFirst && metreFact,
+    tuneFirst && capoOff,
+    tuneFirst && synthNote,
     useRec && timing ? `${Math.round(sheet?.sync.tempo ?? 60 / timing.secondsPerBeat)} bpm` : `${bpm} bpm`,
     useRec && shownState.meta,
     lyricSyncFact,
-    score.metre ? score.metre !== '4/4' && score.metre : (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
+    !tuneFirst && metreFact,
+    !tuneFirst && capoOff,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     score.jumps && (
       <Hint key="jumps" text="This tab has a D.C., D.S. or coda. It is shown and played as it is written, without going back, so the song itself is longer." side="bottom">
@@ -1238,6 +1248,7 @@ export function ScoreView({
     ),
     // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
     ear?.heard?.fifths && aside('fifths', FIFTHS.said, FIFTHS.why),
+    tuneFirst && hit && <People key="whose" from={hit.from} sung={hit.sung} tab tune={hit.tune} brief />,
   ].filter(Boolean);
   /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording (one made from it is all of it), or that the synth plays it. */
   const leastFact =
@@ -1546,7 +1557,7 @@ export function ScoreView({
         <Tape
           ref={tape}
           lyrics={clock ? lyrics : null}
-          split={!!under}
+          tuned={tuned}
           score={score}
           events={events}
           times={eventTimes}
@@ -1868,8 +1879,8 @@ const Tape = memo(
       /** A sung line belongs over this tab: its band is kept while it's still being looked up. */
       voiceLane: boolean;
       lyrics: LyricLine[] | null;
-      /** Each syllable under its own note: the words are the tune's. */
-      split: boolean;
+      /** It is a written tune: each of its syllables stands under its own note. */
+      tuned: boolean;
       loop: { from: number; to: number } | null;
       onSeek: (e: ScoreEvent) => void;
       chords: ChordMark[] | null;
@@ -1894,7 +1905,7 @@ const Tape = memo(
       /** The words panel follows under the tape. */
       panel: boolean;
     }
-  >(function Tape({ score, events, times, bars, contour, voiceLane, lyrics, split, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false, room, phone, panel }, ref) {
+  >(function Tape({ score, events, times, bars, contour, voiceLane, lyrics, tuned, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false, room, phone, panel }, ref) {
     const strip = useRef<HTMLDivElement>(null);
     const staff = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
@@ -1922,7 +1933,20 @@ const Tape = memo(
       () => (phone ? tapeSpeed({ ahead: width - col - head - fadeOut, bar: median(bars.slice(1).map((t, i) => t - bars[i])) }) : TAPE_PX),
       [phone, width, head, bars], // eslint-disable-line react-hooks/exhaustive-deps
     );
-    const scale = useMemo(() => (phone ? tapeScale(events, times, px, shape.font) : evenScale(px)), [phone, events, times, px, shape.font]);
+    const wordWidth = useWordWidth(box);
+    /** The tune's syllables, in the order they are sung, with the room each has to have before it. */
+    const sung = useMemo(
+      () =>
+        tuned && lyrics
+          ? lyrics.flatMap((l, line) => l.words.flatMap((w, word) => (w.t < 0 ? [] : syllablesOf(w).map(({ t, text }, k) => ({ t, text, line, word, first: !word && !k, wide: wordWidth(text), gap: k ? 3 : 7 })))))
+          : null,
+      [tuned, lyrics, wordWidth],
+    );
+    // (Each stands at its note, and a chord's name over the one it comes with: where they are closer than they are wide, the tape is drawn wider there.)
+    const scale = useMemo(
+      () => stretched(px, [...(phone ? numberStretches(events, times, shape.font) : []), ...(sung && shape.words !== null ? wordStretches(sung) : []), ...(tuned && chords ? wordStretches(chords.map((c) => ({ t: c.t, wide: chordWidth(c.name), gap: 6 }))) : [])]),
+      [phone, events, times, px, shape.font, shape.words === null, sung, tuned, chords], // eslint-disable-line react-hooks/exhaustive-deps
+    );
     // The whole recording, so the page always says where you are: before and after the tab the
     // tape runs on by time, chords above an empty staff, the words under it.
     const t1 = Math.max((bars[bars.length - 1] ?? times[times.length - 1] ?? 0) + 8, end + 2);
@@ -1950,24 +1974,21 @@ const Tape = memo(
     }, [contour, events, score, shape]);
 
     // Words under the strings, at the moment they're sung; nudged apart so they never overlap.
-    const wordWidth = useWordWidth(box);
     const placedWords = useMemo(() => {
+      if (sung) return sung.filter((w) => w.t <= t1).map(({ t, text, line, word, first }) => ({ x: x(t), t, text, line, word, first }));
       if (!lyrics) return [];
       const out: { x: number; t: number; text: string; line: number; word: number; first: boolean }[] = [];
       let right = -Infinity;
       lyrics.forEach((l, li) =>
         l.words.forEach((w, wi) => {
           if (w.t < 0 || w.t > t1) return;
-          const pieces = split ? syllablesOf(w) : [{ t: w.t, text: w.text }];
-          pieces.forEach(({ t, text }, k) => {
-            const wx = Math.max(x(t), right + (k ? 3 : wi === 0 && !split ? 18 : 7));
-            out.push({ x: wx, t, text, line: li, word: wi, first: wi === 0 && !k });
-            right = wx + (phone || split ? wordWidth(text) : text.length * 8.2);
-          });
+          const wx = Math.max(x(w.t), right + (wi === 0 ? 18 : 7));
+          out.push({ x: wx, t: w.t, text: w.text, line: li, word: wi, first: wi === 0 });
+          right = wx + (phone ? wordWidth(w.text) : w.text.length * 8.2);
         }),
       );
       return out;
-    }, [lyrics, split, t1, scale, phone, wordWidth]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [lyrics, sung, t1, scale, phone, wordWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /** The tape cut into pieces of PIECE seconds. */
     const pieces = useMemo(() => {

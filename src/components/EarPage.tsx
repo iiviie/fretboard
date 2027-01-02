@@ -166,7 +166,7 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     if (hit) {
       const own: Track | null = file.now && { ...got.track, id: `${id}-${file.now.of.slice(0, 8)}`, duration: file.now.seconds, audioSrc: file.now.src, own: true };
       const play: Play = { ...got.play, track: own, sync: score?.sync ?? made.sync, why: own ? null : NO_SOUND, whyShort: 'no recording here' };
-      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from, tune: tuned ? { left: tune?.left ?? 0 } : null } };
+      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from, tune: tuned ? { left: tune?.left ?? 0, capo: got.ear.capo?.fret ?? 0 } : null } };
     }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };

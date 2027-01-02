@@ -135,7 +135,8 @@ export function tuneScore(tune: Tune, ear: Ear, of: { id: string; title: string;
       bpm: Math.round(ear.bpm),
       beatsPerBar: told.per,
       beatType: 4,
-      ...(ear.written ? { metre: ear.written.metre } : {}),
+      // (Three eighths are counted as three beats, which the chords page writes as three quarters: here the eighths are seen.)
+      ...(ear.written ? { metre: unit === 0.5 ? ear.written.metre.replace(/4$/, '8') : ear.written.metre } : {}),
       tuning: STANDARD,
       measures,
       totalBeats: start,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { soundingMidi, type ScoreEvent } from './flat';
-import { bendText, evenScale, fretText, median, nearestNote, pageGap, pageShape, PAGE_GAP, PAGE_WORDS, TAPE_PX, TAPE_ROW, tapeEvents, tapeScale, tapeShape, tapeSpeed } from './scoreLayout';
+import { bendText, evenScale, fretText, median, nearestNote, pageGap, pageShape, PAGE_GAP, PAGE_WORDS, TAPE_PX, TAPE_ROW, tapeEvents, stretched, tapeScale, tapeShape, tapeSpeed, wordStretches } from './scoreLayout';
 import { scoreFromSongsterr } from './songsterr';
 import { notesSyncRequest } from './track';
 
@@ -134,6 +134,25 @@ describe('a phone’s tape is wider where its numbers would touch', () => {
       was = scale.x(t);
     }
     expect(tapeScale([], [], 63, font).x(2)).toBe(126);
+  });
+});
+
+describe('words that stand at their own notes', () => {
+  // Short notes with long words, then slow ones; "sung" at 2 s as the last.
+  const words = [0, 0.2, 0.4, 0.5, 2].map((t, i) => ({ t, wide: [40, 25, 60, 30, 20][i], gap: i === 1 ? 3 : 7 }));
+  const scale = stretched(63, wordStretches(words));
+
+  it('each has the room it needs before the next, and none is moved from its moment', () => {
+    for (let i = 1; i < words.length; i++) expect(scale.x(words[i].t) - scale.x(words[i - 1].t)).toBeGreaterThanOrEqual(words[i - 1].wide + words[i].gap - 1e-6);
+  });
+  it('the tape is wider only where they are close', () => {
+    expect(scale.x(0.5)).toBeCloseTo(43 + 32 + 67, 5);
+    expect(scale.x(2) - scale.x(0.5)).toBeCloseTo(1.5 * 63, 5);
+    expect(scale.x(9) - scale.x(2)).toBeCloseTo(7 * 63, 5);
+    for (const t of [0, 0.1, 0.45, 1, 5]) expect(scale.t(scale.x(t))).toBeCloseTo(t, 6);
+  });
+  it('two at one moment ask for nothing that can’t be given', () => {
+    expect(stretched(63, wordStretches([{ t: 1, wide: 40, gap: 7 }, { t: 1, wide: 40, gap: 7 }])).x(3)).toBe(189);
   });
 });
 

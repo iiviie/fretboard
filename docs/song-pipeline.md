@@ -448,7 +448,9 @@ npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard> <
 - **Its tune** (`server/oldHits/tune.ts`, `src/lib/tune.ts`). Every note and rest of the sheet, ties held, in the order of bars the chords page plays. It is in a file of its own, `public/old-hits/tune/<song>.json`, half a kilobyte each and 167 KB in all, fetched when the tab is opened and not by the chords page or the strum. Each written bar is there once.
   Notes before the first bar end where it begins: where they are less than whole beats a rest comes first. (Before, such words stood half a beat early; 35 songs' moved. La Marseillaise and Mary's a Grand Old Name have a beat more there, and On Top of Old Smoky its fourth.)
   Left out: 19 grace notes in 6 songs (the hint says so), and one trill, one mordent and one tremolo (the note itself is there). What the sheet has for a second voice (Play a Simple Melody, Beautiful Ohio) isn't shown.
-- **Its frets** (`server/oldHits/fingers.ts`). The tune is moved by whole octaves into the first four frets, the higher octave if two fit: 339 stand an octave under the sheet, as guitar music is read anyway, 3 two octaves, 1 as written. Then the way over the neck that asks least of the hand is taken: four frets lie under it, and moving it, jumping strings and going up cost.
+- **Its words on the tape** (`stretched`, src/lib/scoreLayout.ts). Each syllable begins at its note, each chord's name at its moment. Where they are closer than they are wide the tape is drawn wider there, so it runs faster past them. (They used to be pushed to the right, and in wordy songs never caught up.) In all 342 songs, on a phone and a desktop screen: 22,613 of
+  22,615 syllables within 1 px of their note, the other two those named under "The check"; none over another. Other tabs' words are still pushed.
+- **Its frets** (`server/oldHits/fingers.ts`). The tune is moved by whole octaves into the first four frets, the higher octave if two fit: 338 stand an octave under the sheet, as guitar music is read anyway, 3 two octaves, 1 as written. Then the way over the neck that asks least of the hand is taken: four frets lie under it, and moving it, jumping strings and going up cost.
   Only Deep River leaves the first four frets, for the fifth.
 - **The check.** `scripts/check_tunes.py` reads the sheets again, with other code for the XML and for repeats, and holds the tab the page draws against them:
 
@@ -457,7 +459,7 @@ npx vite-node -c scripts/song.config.ts scripts/tunes-dump.ts > <dump>
 python3 -I scripts/check_tunes.py <the anthology's .xml files> <dump>
 ```
 
-  27,354 notes of 343 songs: every pitch class, step, moment and length is the sheet's. 22,648 syllables have a note each, but for one in Beale Street Blues (under a rest in the sheet) and one in Look for the Silver Lining (missing there, put in by hand). Spoilt on purpose, one note in each of 40 songs, by pitch, octave, moment, length or left out, it named all 40 each time. Nobody has played them on a guitar.
+  27,321 notes of 342 songs: every pitch class, step, moment and length is the sheet's. 22,615 syllables have a note each, but for one in Beale Street Blues (under a rest in the sheet) and one in Look for the Silver Lining (missing there, put in by hand). Spoilt on purpose, one note in each of 40 songs, by pitch, octave, moment, length or left out, it named all 40 each time. Nobody has played them on a guitar.
 
 **What the page does** (`src/lib/oldHits.ts`, `hitEar`): the file becomes what a song by ear has, so chords page, tab and player are the same ones. With no recording the page's guitar plays, each chord for as long as in the song. A visitor can
 give a sound file of their own ("your file" under sound, or dropped on the page). It stays in that browser (`src/components/playFile.tsx`); the page listens for where the chords start in it (`src/lib/findStart.ts`, within 20 s) and says so when they aren't

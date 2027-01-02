@@ -178,7 +178,7 @@ describe('every old hit', () => {
     const wrong: string[] = [];
     const tunes = readdirSync(resolve(DIR, 'tune')).map((f) => f.replace(/\.json$/, ''));
     expect(files.filter((id) => json<OldHit>(id).tune).sort()).toEqual([...tunes].sort());
-    expect(tunes.length).toBe(343);
+    expect(tunes.length).toBe(342);
     for (const id of tunes) {
       const h = json<OldHit>(id);
       const no = (why: string) => wrong.push(`${id}: ${why}`);

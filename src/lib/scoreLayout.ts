@@ -182,34 +182,22 @@ export interface TapeScale {
 /** A tape that runs `px` a second all along. */
 export const evenScale = (px: number): TapeScale => ({ x: (t) => t * px, t: (x) => x / px });
 
-/**
- * A phone's tape runs at `px` a second, and wider only through what couldn't be read at that: where two
- * numbers follow each other on a string so soon that they'd touch, the stretch between them is drawn as
- * long as they need. (A tape wide enough for a song's fastest run would show half a bar of the rest.)
- */
-export function tapeScale(events: ScoreEvent[], times: number[], px: number, font: number): TapeScale {
-  // The moments notes are struck at, and how fast the tape runs from each to the next.
-  const at: number[] = [];
-  const speed: number[] = [];
-  const last = new Map<number, { k: number; w: number }>();
-  const size = Math.min(font, RUN_FONT);
-  events.forEach((e, i) => {
-    if (e.rest || e.notes.every((n) => n.tied)) return;
-    if (!at.length || times[i] > at[at.length - 1]) at.push(times[i]);
-    const k = at.length - 1;
-    speed[k] = px;
-    for (const n of e.notes) {
-      if (n.tied) continue;
-      const w = fretText(n).length * size * DIGIT;
-      const p = last.get(n.string);
-      if (p && p.k < k) {
-        const need = ((p.w + w) / 2 + APART) / (at[k] - at[p.k]);
-        for (let j = p.k; j < k; j++) speed[j] = Math.max(speed[j], need);
-      }
-      last.set(n.string, { k, w });
-    }
-  });
-  if (!at.length) return evenScale(px);
+/** A stretch of the tape, between two moments, that has to be at least `px` long. */
+export interface Stretch {
+  from: number;
+  to: number;
+  px: number;
+}
+
+/** A tape that runs at `px` a second, and wider only through the `needs` that are longer than that. */
+export function stretched(px: number, needs: Stretch[]): TapeScale {
+  const tight = needs.filter((n) => n.to > n.from && n.px > (n.to - n.from) * px);
+  if (!tight.length) return evenScale(px);
+  // Where the speed may change, and how fast the tape runs from each of those to the next.
+  const at = [...new Set(tight.flatMap((n) => [n.from, n.to]))].sort((a, b) => a - b);
+  const speed = at.map(() => px);
+  const place = new Map(at.map((t, k) => [t, k]));
+  for (const n of tight) for (let k = place.get(n.from)!; k < place.get(n.to)!; k++) speed[k] = Math.max(speed[k], n.px / (n.to - n.from));
   const xs = [at[0] * px];
   for (let k = 1; k < at.length; k++) xs.push(xs[k - 1] + (at[k] - at[k - 1]) * speed[k - 1]);
   /** The last of `list` at or before `v` (-1: none is). */
@@ -234,6 +222,32 @@ export function tapeScale(events: ScoreEvent[], times: number[], px: number, fon
     },
   };
 }
+
+/**
+ * What couldn't be read at a phone's speed: where two numbers follow each other on a string so soon that they'd touch, the stretch between them is drawn as
+ * long as they need. (A tape wide enough for a song's fastest run would show half a bar of the rest.)
+ */
+export function numberStretches(events: ScoreEvent[], times: number[], font: number): Stretch[] {
+  const out: Stretch[] = [];
+  const last = new Map<number, { t: number; w: number }>();
+  const size = Math.min(font, RUN_FONT);
+  events.forEach((e, i) => {
+    for (const n of e.rest ? [] : e.notes) {
+      if (n.tied) continue;
+      const w = fretText(n).length * size * DIGIT;
+      const p = last.get(n.string);
+      if (p) out.push({ from: p.t, to: times[i], px: (p.w + w) / 2 + APART });
+      last.set(n.string, { t: times[i], w });
+    }
+  });
+  return out;
+}
+
+/** A phone's tape: `px` a second, and wider where the numbers need it. */
+export const tapeScale = (events: ScoreEvent[], times: number[], px: number, font: number): TapeScale => stretched(px, numberStretches(events, times, font));
+
+/** Words that each stand at their own moment: from one to the next, as long as it is wide and the gap after it. */
+export const wordStretches = (words: { t: number; wide: number; gap: number }[]): Stretch[] => words.slice(1).map((w, i) => ({ from: words[i].t, to: w.t, px: words[i].wide + w.gap }));
 
 export interface TapeShape {
   /** Between two strings. */
