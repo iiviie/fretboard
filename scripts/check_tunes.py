@@ -246,7 +246,7 @@ def main(folder, dump):
                 a, b = max(1, n[1] - 3), n[1]
                 if max(low, a) > min(high, b):
                     far = a - high if a > high else low - b
-                    moves.append((far, n[5] - since, name, n[5]))
+                    moves.append((far, n[5] - (since or 0), name, n[5]))
                     low, high = a, b
                 else:
                     low, high = max(low, a), min(high, b)

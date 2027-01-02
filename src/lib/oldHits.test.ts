@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { tuneScore, type Tune } from './tune';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { behindCapo, earSong } from './earSheet';
@@ -95,7 +96,7 @@ describe('every old hit', () => {
   it('has nothing in it but numbers and names, and of the free lead sheets their words', () => {
     for (const id of files) {
       const h = json<OldHit>(id);
-      expect(Object.keys(h).filter((k) => k !== 'from' && k !== 'sung').sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
+      expect(Object.keys(h).filter((k) => !['from', 'sung', 'tune'].includes(k)).sort(), id).toEqual(['artist', 'beats', 'bpm', 'capo', 'key', 'lines', 'metre', 'seconds', 'title', 'v', 'words', 'year']);
       if (h.words) expect(Object.entries(h.words).every(([k, v]) => ['lines', 'first', 'shift', 'id'].includes(k) && typeof v === 'number'), id).toBe(true);
     }
   });
@@ -173,6 +174,36 @@ describe('every old hit', () => {
     }
     expect(wrong.slice(0, 20)).toEqual([]);
   }, 120_000);
+  it('has the written tune of a lead sheet as a tab a hand can play, over its own bars, each syllable with a note', () => {
+    const wrong: string[] = [];
+    const tunes = readdirSync(resolve(DIR, 'tune')).map((f) => f.replace(/\.json$/, ''));
+    expect(files.filter((id) => json<OldHit>(id).tune).sort()).toEqual([...tunes].sort());
+    expect(tunes.length).toBe(343);
+    for (const id of tunes) {
+      const h = json<OldHit>(id);
+      const no = (why: string) => wrong.push(`${id}: ${why}`);
+      if (h.from !== 'sheet') no('a tune of no sheet');
+      const tune = json<Tune>(`tune/${id}`);
+      const { score, sync } = tuneScore(tune, hitEar(h), { id, title: h.title, artist: h.artist });
+      // (One bar more where the song ends on a shorter one.)
+      if (![0, 1].includes(score.measures.length - tune.order.length)) no('other bars than its chords have');
+      const struck = score.measures.flatMap((m) => m.events).filter((e) => !e.rest);
+      if (struck.length !== sync.times.length || sync.times.some((t, i) => i && t <= sync.times[i - 1])) no('times that don’t go forward');
+      for (const m of score.measures) {
+        let at = m.start;
+        for (const e of m.events) (Math.abs(e.t - at) > 1e-6 || e.notes.length > 1) && no(`bar ${m.number}`), (at = e.t + e.dur);
+        if (Math.abs(at - m.start - m.beats) > 1e-6) no(`bar ${m.number} isn’t full`);
+      }
+      // The hand: nothing past the twelfth fret, and two notes in a row within four frets, but for an open string.
+      const held = struck.map((e) => e.notes[0]).filter((n) => n.fret);
+      if (struck.some((e) => e.notes[0].fret < 0 || e.notes[0].fret > 12 || e.notes[0].string < 0 || e.notes[0].string > 5)) no('off the neck');
+      if (held.some((n, i) => i && Math.abs(n.fret - held[i - 1].fret) > 3)) no('a stretch');
+      const without = (h.sung ?? []).flatMap((l) => l[3]).filter((t) => !sync.times.some((x) => Math.abs(x - t) < 0.02)).length;
+      // (A syllable under a rest in the sheet; and one left out of it, which data/sheet-words.json puts in.)
+      if (without > (['w-c-handy-beale-street-blues', 'kern-desylva-look-for-the-silver-lining'].includes(id) ? 1 : 0)) no(`${without} syllables with no note`);
+    }
+    expect(wrong.slice(0, 20)).toEqual([]);
+  }, 60_000);
   it('is strummed in its own metre, and its key is no guess', () => {
     const wrong: string[] = [];
     for (const id of files) {

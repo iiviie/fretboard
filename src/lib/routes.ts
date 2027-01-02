@@ -17,8 +17,8 @@ export type Route =
   | { name: 'songsterr'; id: number; part?: number }
   /** A song of the catalog by its chords by ear (src/lib/ear.ts), while they are made too: `id` is the song's. */
   | { name: 'ear'; id: string }
-  /** …and by the tab made from them (src/lib/earScore.ts). */
-  | { name: 'earTab'; id: string }
+  /** …and by the tab made from them (src/lib/earScore.ts); or, of an old song whose sheet has its tune, by that (src/lib/tune.ts), and `part` is the strum made from its chords. */
+  | { name: 'earTab'; id: string; part?: 'strum' }
   /** A tab the visitor added, kept in this browser. */
   | { name: 'own'; id: string; part?: number }
   /** Add one, and the ones added: `params` prefill it ("song", "title", "artist"), or name the one to change (`own`). */
@@ -41,7 +41,7 @@ export function parseRoute(hash: string): Route {
     return { name: 'songsterr', id: Number(path.slice(11)), part: part === null ? undefined : Number(part) };
   }
   if (/^\/chords\/[a-z0-9-]{1,100}$/.test(path)) return { name: 'ear', id: path.slice(8) };
-  if (/^\/tab\/[a-z0-9-]{1,100}$/.test(path)) return { name: 'earTab', id: path.slice(5) };
+  if (/^\/tab\/[a-z0-9-]{1,100}$/.test(path)) return { name: 'earTab', id: path.slice(5), ...(params.get('part') === 'strum' ? { part: 'strum' } : {}) };
   if (path === '/add') return { name: 'add', params: Object.fromEntries(params) };
   if (/^\/own\/[0-9a-f]{16}$/.test(path)) {
     const part = params.get('part');
@@ -60,7 +60,7 @@ export const hrefFor = {
   flat: (id: string, key?: string) => `#/score/${id}${key ? `?key=${key}` : ''}`,
   songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
   ear: (song: string) => `#/chords/${song}`,
-  earTab: (song: string) => `#/tab/${song}`,
+  earTab: (song: string, part?: 'strum') => `#/tab/${song}${part ? `?part=${part}` : ''}`,
   own: (id: string, part?: number) => `#/own/${id}${part !== undefined ? `?part=${part}` : ''}`,
   add: (p: Record<string, string> = {}) => `#/add${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
 };

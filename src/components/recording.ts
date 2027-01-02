@@ -85,7 +85,7 @@ export interface EarView {
   };
   again: () => void;
   /** It is none of the catalog's (src/lib/oldHits.ts): the song as the lists have it, and the visitor's own file of it. */
-  hit?: { entry: CatalogEntry; /** The visitor's own file of it; null where the chords go with no record (a lead sheet). */ file: PlayedFile | null; words: boolean; /** …which are in its file. */ sung?: boolean; from?: OldHit['from'] };
+  hit?: { entry: CatalogEntry; /** The visitor's own file of it; null where the chords go with no record (a lead sheet). */ file: PlayedFile | null; words: boolean; /** …which are in its file. */ sung?: boolean; from?: OldHit['from']; /** The tab is its written tune (src/lib/tune.ts); `left`: grace notes that aren't in it. */ tune?: { left: number } | null };
 }
 
 /** What a check of an unchecked part or sheet found, this session, by page. */
@@ -156,7 +156,7 @@ export function useSongSync<T>(source: PageSource, view: 'chords' | 'tab', artis
         if (!m) return setState({ kind: 'off' });
         const theirs = m.entry.views.find((v) => v.label === view) ?? m.entry.views[0];
         // (A song made by ear alone plays by its own name for it: it has no sheet's or tab's.)
-        const plays = theirs && (['ear', 'earTab'].includes(parseRoute(theirs.href).name) ? 'ear' : theirs.label);
+        const plays = theirs && (['ear', 'earTab'].includes(parseRoute(theirs.href).name) ? 'ear' : theirs.label === 'chords' ? 'chords' : 'tab');
         const play = plays ? await playFor(m.entry.id, plays, undefined, ctl.signal).catch(() => null) : null;
         if (!alive()) return;
         if (!sheet || !play || view !== 'chords') return setState({ kind: 'own', entry: m.entry, play });

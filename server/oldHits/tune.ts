@@ -23,14 +23,14 @@ interface Written {
 const pitch = (n: El) => 12 * (Number(said(n, 'pitch', 'octave')) + 1) + SEMI[said(n, 'pitch', 'step')] + Number(said(n, 'pitch', 'alter') || 0);
 
 /** A note's length in letters: its own, where that is how long it lasts; else the one that is. */
-function valueOf(n: El, long: number): string {
+function valueOf(n: El, long: number): string | null {
   const dots = '.'.repeat(all(n, 'dot').length);
   const own = TYPES[said(n, 'type')];
   const three = said(n, 'time-modification', 'actual-notes') === '3' ? '3' : '';
   const names = [...(own ? [own + dots + three] : []), ...['', '.', '3', '..', '...'].flatMap((x) => Object.values(TYPES).map((v) => v + x))];
   const fits = names.find((v) => Math.abs(lengthOf(v) - long) < 1e-6);
-  if (!fits) throw new Error(`no note lasts ${long} quarters`);
-  return fits;
+  if (!fits && !one(n, 'rest')) throw new Error(`no note lasts ${long} quarters`);
+  return fits ?? null;
 }
 
 /** Each written bar's notes and rests. */
@@ -64,11 +64,7 @@ function notesOf(part: El): { bars: Written[][]; left: number } {
         const midi = one(e, 'pitch') && said(e, 'notehead') !== 'slash' ? pitch(e) : null;
         const ties = all(e, 'tie').map((t) => t.is.type);
         const tied = midi !== null && ties.includes('stop') && !!before?.goes && before.midi === midi;
-        if (midi === null) {
-          const r = out[out.length - 1];
-          if (r && r.midi === null) r.long += long;
-          else out.push({ at: from, long, value: '', midi, tied });
-        } else out.push({ at: from, long, value: valueOf(e, long), midi, tied });
+        out.push({ at: from, long, value: midi === null ? (valueOf(e, long) ?? String(Math.round(long * GRID))) : valueOf(e, long)!, midi, tied });
         before = midi === null ? null : { midi, goes: ties.includes('start') };
       }
     }
@@ -94,7 +90,7 @@ export function readTune(xml: string, { order, unit }: Pick<Sheet, 'order' | 'un
   const said = bars.map((b) =>
     b
       .map((n) => {
-        if (n.midi === null) return `r${Math.round(n.long * GRID)}`;
+        if (n.midi === null) return `r${n.value}`;
         const { string, fret } = places[k++];
         return `${n.tied ? '~' : ''}${n.value}${'EADGBe'[string]}${fret}`;
       })

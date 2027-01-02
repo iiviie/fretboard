@@ -245,14 +245,15 @@ export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
   return found.sort((a, b) => b.score - a.score || a.row[1].localeCompare(b.row[1])).slice(0, most).map((f) => f.row);
 }
 
-/** One as the lists and pages take a song: its chords and its tab, at the addresses songs by ear have. */
-export const entryOf = ([id, title, artist]: HitRow): CatalogEntry => ({
+/** One as the lists and pages take a song: its chords and its tab, at the addresses songs by ear have. `tune`: its tab is the written tune, and the strum is another (known once its file is here). */
+export const entryOf = ([id, title, artist]: HitRow, tune = false): CatalogEntry => ({
   id,
   title,
   artist,
   views: [
     { label: 'chords', href: hrefFor.ear(id), from: 'people' },
     { label: 'tab', href: hrefFor.earTab(id), from: 'people' },
+    ...(tune ? [{ label: 'strum' as const, href: hrefFor.earTab(id, 'strum'), from: 'people' }] : []),
   ],
   ear: true,
   earTab: true,
@@ -316,4 +317,5 @@ export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
     sung: 'The words are the sheet’s too, with each chord over the syllable it stands over there; slips of the pen are put right.',
   },
 };
+export const TUNE = 'Every note is the sheet’s: the written tune, its rhythm, rests and repeats. A program chose the string and fret of each, close together and low on the neck, and the octave.';
 export const ARRANGED = 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what a guitarist on a record plays.';

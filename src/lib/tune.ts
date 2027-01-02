@@ -13,7 +13,7 @@ export interface Tune {
   by: number;
   /**
    * The sheet's bars, each once: notes and rests in turn with spaces between. A note is its length, its string and its fret: "q.B1", a dotted quarter on the B string; "e3e0", an
-   * eighth of three in the time of two on the high e. "~" before it: held on from the note before. A rest is "r" and its 48ths of a quarter note.
+   * eighth of three in the time of two on the high e. "~" before it: held on from the note before. A rest is "r" and its length, or the 48ths of a quarter note in it where no one sign says it.
    */
   bars: string[];
   /** Those bars as they are played, repeats and all: one for each bar of the song. */
@@ -35,7 +35,8 @@ interface Read {
   at: number;
   long: number;
   value: string;
-  string: number;
+  /** No string: a rest. */
+  string: number | null;
   fret: number;
   tied: boolean;
 }
@@ -44,11 +45,11 @@ export function readBar(text: string): { notes: Read[]; long: number } {
   const notes: Read[] = [];
   let at = 0;
   for (const w of text.split(' ').filter(Boolean)) {
-    const rest = /^r(\d+)$/.exec(w);
+    const rest = /^r(?:(\d+)|([whqest]\.{0,3}3?))$/.exec(w);
     const m = /^(~?)([whqest]\.{0,3}3?)([EADGBe])(\d+)$/.exec(w);
     if (!rest && !m) throw new Error('that tune can’t be read');
-    const long = rest ? Number(rest[1]) / 48 : lengthOf(m![2]);
-    if (m) notes.push({ at, long, value: m[2], string: 'EADGBe'.indexOf(m[3]), fret: Number(m[4]), tied: !!m[1] });
+    const long = rest?.[1] ? Number(rest[1]) / 48 : lengthOf(m?.[2] ?? rest![2]);
+    notes.push(m ? { at, long, value: m[2], string: 'EADGBe'.indexOf(m[3]), fret: Number(m[4]), tied: !!m[1] } : { at, long, value: rest![2] ?? '', string: null, fret: 0, tied: false });
     at += long;
   }
   return { notes, long: at };
@@ -99,15 +100,22 @@ export function tuneScore(tune: Tune, ear: Ear, of: { id: string; title: string;
       const [, type, dots] = RESTS.find(([v]) => v <= dur * unit + 1e-6)!;
       events.push({ t: start + at, dur, notes: [], rest: true, type: dur > long - 1e-6 ? 'whole' : type, dots: dur > long - 1e-6 ? 0 : dots });
     };
-    let at = 0;
+    rest(0, lead);
+    let at = lead;
     for (const n of bar?.notes ?? []) {
       const on = lead + n.at / unit;
-      rest(at, on - at);
+      const sign = { type: VALUES[n.value[0]]?.[1], dots: n.value.split('.').length - 1, ...(n.value.includes('3') ? { three: true as const } : {}) };
+      at = on + n.long / unit;
+      if (n.string === null) {
+        // (A rest as long as its bar is written as a whole one, whatever the bar.)
+        if (n.value && n.long / unit < long - 1e-6) events.push({ t: start + on, dur: n.long / unit, notes: [], rest: true, ...sign });
+        else rest(on, n.long / unit);
+        continue;
+      }
       // (After a repeat another note may stand before one that is held on: then it is struck.)
       const tied = n.tied && !!before && before.string === n.string && before.fret === n.fret && Math.abs(before.end - (start + on)) < 1e-6;
-      events.push({ t: start + on, dur: n.long / unit, notes: [{ string: n.string, fret: n.fret, tied, slide: false }], rest: false, type: VALUES[n.value[0]][1], dots: n.value.split('.').length - 1, ...(n.value.includes('3') ? { three: true as const } : {}) });
+      events.push({ t: start + on, dur: n.long / unit, notes: [{ string: n.string, fret: n.fret, tied, slide: false }], rest: false, ...sign });
       times.push(Math.round(timeAt(b0 + on) * 1000) / 1000);
-      at = on + n.long / unit;
       before = { string: n.string, fret: n.fret, end: start + at };
     }
     rest(at, long - at);
@@ -140,6 +148,8 @@ export function tuneScore(tune: Tune, ear: Ear, of: { id: string; title: string;
 /** A song's tune; an error where it can't be had. */
 export async function loadTune(id: string): Promise<Tune> {
   const res = await fetch(`/old-hits/tune/${id}.json`);
-  if (!res.ok) throw new Error('couldn’t be fetched just now');
-  return (await res.json()) as Tune;
+  // (A file that isn't there is answered with the app's own page, which is no JSON.)
+  const tune = res.ok ? ((await res.json().catch(() => null)) as Tune | null) : null;
+  if (!tune) throw new Error('its tune couldn’t be had just now');
+  return tune;
 }

@@ -1395,6 +1395,21 @@ kbd {
   stroke-width: 1.1;
 }
 
+.t-under {
+  font-family: var(--sans);
+  fill: var(--sub);
+}
+.ev.on .t-under {
+  fill: var(--text);
+}
+.t-three {
+  font: 10px var(--sans);
+  fill: var(--text);
+  /* (It stands on the middle one's stem, which ends around it.) */
+  stroke: var(--bg);
+  stroke-width: 5px;
+  paint-order: stroke;
+}
 .rhythm line {
   stroke: var(--sub-mark);
   stroke-width: 1.2;

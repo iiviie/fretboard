@@ -52,10 +52,10 @@ export function bendText(steps: number): string {
   return q === 4 ? 'full' : `${whole || ''}${part}`;
 }
 
-/** Natural width of each event: proportional to its length, but never so tight that frets collide. */
-function eventWidth(e: ScoreEvent, d: Density) {
+/** Natural width of each event: proportional to its length, but never so tight that frets collide, nor the syllables under them (`under`: how wide the one of an event is). */
+function eventWidth(e: ScoreEvent, d: Density, under?: Map<ScoreEvent, number>) {
   const digits = Math.max(1, ...e.notes.map((n) => fretText(n).length + (n.tied ? 2 : 0) + (n.bend ? 1.5 : 0)));
-  return Math.max(d.gap + digits * d.char, e.dur * d.beat);
+  return Math.max(d.gap + digits * d.char, e.dur * d.beat, under?.get(e) ?? 0);
 }
 
 interface Density {
@@ -70,10 +70,10 @@ const WIDE: Density = { beat: 46, gap: 14, char: 7, pad: 14 };
 const NARROW: Density = { beat: 22, gap: 8, char: 6.2, pad: 8 };
 
 /** Break the score into rows that fit `width`, then stretch each full row to the edge. */
-export function layoutScore(score: Score, width: number, left: number): Row[] {
+export function layoutScore(score: Score, width: number, left: number, under?: Map<ScoreEvent, number>): Row[] {
   const avail = Math.max(200, width - left - 2);
   const d = width < 600 ? NARROW : WIDE;
-  const natural = score.measures.map((m) => d.pad + m.events.reduce((s, e) => s + eventWidth(e, d), 0) + 6);
+  const natural = score.measures.map((m) => d.pad + m.events.reduce((s, e) => s + eventWidth(e, d, under), 0) + 6);
   const rows: Row[] = [];
   let cur: number[] = [];
   let used = 0;
@@ -88,7 +88,7 @@ export function layoutScore(score: Score, width: number, left: number): Row[] {
       let ex = x + d.pad * k;
       const events = m.events.map((e) => {
         const p = { e, x: ex + 6 };
-        ex += eventWidth(e, d) * k;
+        ex += eventWidth(e, d, under) * k;
         return p;
       });
       const pm = { m, x, w, events };
@@ -106,6 +106,24 @@ export function layoutScore(score: Score, width: number, left: number): Row[] {
   });
   flush(true);
   return rows;
+}
+
+/** Three in the time of two: where each such group's "3" stands, between its first note and its last. */
+export function threes(row: Row): number[] {
+  return row.measures.flatMap(({ events }) => {
+    const out: number[] = [];
+    let from = -1;
+    events.forEach(({ e, x }, i) => {
+      if (!e.three) return void (from = -1);
+      if (from < 0) from = i;
+      // (A group is over where it has filled halves of a beat again.)
+      const halves = (e.t + e.dur - events[from].e.t) * 2;
+      if (Math.abs(halves - Math.round(halves)) > 1e-3) return;
+      out.push((events[from].x + x) / 2);
+      from = -1;
+    });
+    return out;
+  });
 }
 
 /** x of a beat inside a row: between the event it falls in and the next one. */
@@ -393,6 +411,8 @@ export interface PageShape {
   drop: number;
   stem: number;
   foot: number;
+  /** Of the foot, what the words under the notes take. */
+  under: number;
   /** One row of tab, whole. */
   height: number;
 }
@@ -409,6 +429,9 @@ export const PAGE_GAP = 6;
 /** The words over the page: their gap, and a line's height; the whole panel has three lines and the section's name. */
 export const PAGE_WORDS = { gap: 14, line: 25, section: 20, lines: 3 };
 
+/** A line of words under a row's notes. */
+export const PAGE_UNDER = 18;
+
 /** The page's own gap under the settings. */
 export const pageGap = (room: number) => (room < 300 ? 4 : 18);
 
@@ -417,10 +440,12 @@ export const pageGap = (room: number) => (room < 300 ? 4 : 18);
  * tab, so you can read across the turn. For them the words give up lines (they're `words` when the
  * song has any), then the rows close up; where two can't fit, one row stands with what's left.
  */
-export function pageShape(o: { room: number; strings: number; chords: boolean; words: boolean }): { shape: PageShape; lines: number } {
+export function pageShape(o: { room: number; strings: number; chords: boolean; words: boolean; /** Words stand under the notes of each row, not over the page. */ under?: boolean }): { shape: PageShape; lines: number } {
   const shapes = PAGE_ROWS.map((r): PageShape => {
     const chords = o.chords ? r.chords : 0;
-    return { ...r, chords, height: r.head + chords + (o.strings - 1) * r.row + r.drop + r.stem + r.foot };
+    const under = o.under ? PAGE_UNDER : 0;
+    const foot = r.foot + under;
+    return { ...r, chords, foot, under, height: r.head + chords + (o.strings - 1) * r.row + r.drop + r.stem + foot };
   });
   const words = (n: number) => (n ? PAGE_WORDS.gap + n * PAGE_WORDS.line + (n === PAGE_WORDS.lines ? PAGE_WORDS.section : 0) : 0);
   const fits = (s: PageShape, n: number, rows: number) => rows * s.height + (rows - 1) * PAGE_GAP + words(n) + pageGap(o.room) <= o.room;
