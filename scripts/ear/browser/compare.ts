@@ -1,7 +1,7 @@
 /**
  * The browser's listener (src/lib/hear) held against the Python's (scripts/ear) on recordings of your own.
  *
- *   npx vite-node -c scripts/song.config.ts scripts/ear/browser/compare.ts -- WORK --songs FOLDER --models FOLDER [--size full|small] [--wasm] [--threads N] [--only NAME,…] [--same]
+ *   npx vite-node -c scripts/song.config.ts scripts/ear/browser/compare.ts -- WORK --songs FOLDER --models FOLDER [--size full|half|byte] [--wasm] [--threads N] [--only NAME,…] [--same]
  *
  * WORK/ref holds what reference.py made of the same files (docs/song-pipeline.md, "In the browser", has both commands). It builds a page, serves it on this machine alone
  * and opens it in a Chrome of its own, without a window; nothing leaves the machine. A line for each song, and WORK/<size>-<webgpu or wasm>.json. With no --threads the
@@ -21,7 +21,7 @@ import { differs, kept } from './kept';
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   args: process.argv.slice(2).filter((a) => a !== '--'),
-  options: { songs: { type: 'string' }, models: { type: 'string' }, size: { type: 'string', default: 'full' }, wasm: { type: 'boolean' }, threads: { type: 'string' }, only: { type: 'string' }, same: { type: 'boolean' }, port: { type: 'string', default: '8931' }, chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } },
+  options: { songs: { type: 'string' }, models: { type: 'string' }, size: { type: 'string', default: 'half' }, wasm: { type: 'boolean' }, threads: { type: 'string' }, only: { type: 'string' }, same: { type: 'boolean' }, port: { type: 'string', default: '8931' }, chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } },
 });
 const work = resolve(positionals[0]);
 const port = Number(o.port);

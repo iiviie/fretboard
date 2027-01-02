@@ -61,7 +61,7 @@ export async function hearSong(y: Float32Array, how: How): Promise<HeardSong> {
         else if (data.kind === 'done') end(() => resolve(data));
         else end(() => reject(new CantHear(data.why, data.message)));
       };
-      const ask: Ask = { y, models: how.models, size: how.size ?? 'full', gpu, threads: how.threads, keep: how.keep };
+      const ask: Ask = { y, models: how.models, size: how.size ?? 'half', gpu, threads: how.threads, keep: how.keep };
       w.postMessage(ask, [y.buffer]);
     });
   if (!gpu) return once(y, false);
