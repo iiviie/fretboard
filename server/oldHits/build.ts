@@ -54,6 +54,7 @@ export function timesOf(a: Annotation): { lines: (Timed & { from: Phrase })[]; b
     const length = p.end - p.t;
     const known = beatsIn(p);
     const beat = around(i) ?? length / (known || a.beats);
+    if (a.barred) return { t: p.t, end: p.end, bars: p.bars.map((b) => ({ long: b.beats!, chords: b.chords })), from: p };
     const pauses = p.bars.filter((b) => b.beats === null).length;
     const ends = played[i + 1]?.t !== p.end;
     const rate = length / ((known || a.beats) * beat);
@@ -131,7 +132,7 @@ const respelt = (name: string, spell: ReturnType<typeof spelling>): string => {
   return root + c.quality + (bass ? `/${bass}` : '');
 };
 
-export function buildHit(a: Annotation, of: { title: string; artist: string; year: number }): { hit: OldHit; odd: Oddities; renamed: Map<string, { to: string; seconds: number; less: boolean }> } {
+export function buildHit(a: Annotation, of: { title: string; artist: string; year: number | null; from?: OldHit['from'] }): { hit: OldHit; odd: Oddities; renamed: Map<string, { to: string; seconds: number; less: boolean }> } {
   const { lines, bpm, odd } = timesOf(a);
   if (!lines.length) throw new Error('nothing is played in it');
   const time = new Map<string, number>();

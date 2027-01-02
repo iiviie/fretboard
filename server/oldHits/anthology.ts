@@ -1,0 +1,210 @@
+/**
+ * One song of the Public Domain Song Anthology (David Berger and Chuck Israels, CC0; docs/sources.md, "Old songs"): its lead sheet in MusicXML. Read are its
+ * names, its bars and the chords over them, the plainer ("traditional") set of the two it has. Its tune and its words are not read. A lead sheet has no
+ * times: the tempo is this file's, the same for all. Made into what the McGill annotations are read as (./annotation.ts).
+ */
+import { beatsOf, type Annotation, type Phrase } from './annotation';
+
+/** Beats a minute: nobody wrote any down. Beats of three eighths go slower. */
+const PACE = { even: 96, threes: 66 };
+/** Bars a line. */
+const LINE = 4;
+
+interface El {
+  name: string;
+  is: Record<string, string>;
+  text: string;
+  in: El[];
+}
+const plain = (s: string) => s.replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+/** The elements of a MusicXML file: no more of XML than these files have. */
+function elements(xml: string): El {
+  const top: El = { name: '', is: {}, text: '', in: [] };
+  const open = [top];
+  for (const m of xml.matchAll(/<!--[\s\S]*?-->|<[!?][^>]*>|<(\/?)([\w-]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g)) {
+    const here = open[open.length - 1];
+    if (m[5] !== undefined) here.text += plain(m[5]);
+    else if (m[1]) {
+      if (open.pop()!.name !== m[2]) throw new Error(`no end of ${here.name}`);
+    } else if (m[2]) {
+      const el: El = { name: m[2], is: Object.fromEntries([...m[3].matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((a) => [a[1], plain(a[2] ?? a[3])])), text: '', in: [] };
+      here.in.push(el);
+      if (!m[4]) open.push(el);
+    }
+  }
+  if (open.length !== 1) throw new Error('the file breaks off');
+  return top;
+}
+const all = (e: El | undefined, name: string) => (e?.in ?? []).filter((x) => x.name === name);
+const one = (e: El | undefined, ...path: string[]): El | undefined => path.reduce<El | undefined>((at, name) => at?.in.find((x) => x.name === name), e);
+const said = (e: El | undefined, ...path: string[]) => one(e, ...path)?.text.trim() ?? '';
+
+/** MusicXML's kinds as Harte's. */
+const KINDS: Record<string, string> = {
+  major: 'maj', minor: 'min', augmented: 'aug', diminished: 'dim', dominant: '7', 'major-seventh': 'maj7', 'minor-seventh': 'min7', 'diminished-seventh': 'dim7', 'half-diminished': 'hdim7',
+  'augmented-seventh': 'aug(b7)', 'major-minor': 'minmaj7', 'major-sixth': 'maj6', 'minor-sixth': 'min6', 'dominant-ninth': '9', 'major-ninth': 'maj9', 'minor-ninth': 'min9', 'dominant-11th': '11',
+  'major-11th': 'maj11', 'minor-11th': 'min11', 'dominant-13th': '13', 'major-13th': 'maj13', 'minor-13th': 'min13', 'suspended-second': 'sus2', 'suspended-fourth': 'sus4', power: '5', none: 'N',
+};
+const FLAT = ['', '#', '##'];
+const note = (e: El | undefined, of: string) => {
+  const by = Number(said(e, `${of}-alter`) || 0);
+  return said(e, `${of}-step`) + (by < 0 ? 'b'.repeat(-by) : FLAT[by]);
+};
+const SEMI: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const semi = (n: string) => (SEMI[n[0]] + [...n.slice(1)].reduce((s, c) => s + (c === '#' ? 1 : -1), 0) + 24) % 12;
+const SIMPLE = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const OVER = ['1', 'b9', '9', 'b3', '3', '11', 'b5', '5', 'b13', '13', 'b7', '7'];
+
+/** A chord over the staff in Harte's words: "D:7(b9)/3". */
+export function harteIn(h: El): string {
+  const kind = KINDS[said(h, 'kind')];
+  if (kind === undefined) throw new Error(`no kind of chord: ${said(h, 'kind')}`);
+  if (kind === 'N') return 'N';
+  const root = note(one(h, 'root'), 'root');
+  const bass = one(h, 'bass') && note(one(h, 'bass'), 'bass');
+  let [base, more] = [kind.replace(/\(.*/, ''), [...(/\((.*)\)/.exec(kind)?.[1].split(',') ?? [])]];
+  for (const d of all(h, 'degree')) {
+    const n = Number(said(d, 'degree-value'));
+    const by = Number(said(d, 'degree-alter') || 0);
+    const name = (by < 0 ? 'b' : by > 0 ? '#' : '') + n;
+    const how = said(d, 'degree-type');
+    if (how === 'subtract') continue;
+    if (n === 5 && by && (base === '7' || base === 'maj' || base === 'min7')) {
+      // (Another fifth in the place of its own.)
+      if (by > 0 && base !== 'min7') (base = 'aug'), base === 'aug' && kind === '7' && more.push('b7');
+      else more.push(...(base === 'min7' ? (by < 0 ? ['b3', 'b5', 'b7'] : ['b3', '#5', 'b7']) : base === '7' ? ['3', 'b5', 'b7'] : ['3', 'b5'])), (base = '1');
+    } else more.push(name === 'b7' || name === '7' ? 'b7' : name);
+  }
+  const up = bass ? (semi(bass) - semi(root) + 12) % 12 : 0;
+  return `${SIMPLE[semi(root)]}:${base}${more.length ? `(${more.join(',')})` : ''}${up ? `/${OVER[up]}` : ''}`;
+}
+
+interface Measure {
+  metre: string;
+  /** Quarter notes it lasts: less than its metre says where the tune begins before the first bar. */
+  long: number;
+  chords: { at: number; name: string }[];
+  again: boolean;
+  back: boolean;
+  /** The times round that it is played in, where it isn't all. */
+  only: number[] | null;
+}
+
+/** As often as the signs say: once more from ":" on, each ending in its turn. */
+export function played(bars: Pick<Measure, 'again' | 'back' | 'only'>[]): number[] {
+  const out: number[] = [];
+  let from = 0;
+  let round = 1;
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i];
+    if (b.again && i !== from) (from = i), (round = 1);
+    if (!b.only || b.only.includes(round)) out.push(i);
+    else continue;
+    if (!b.back) continue;
+    if (round === 1 || (b.only && bars.slice(i + 1).some((x) => x.only?.includes(round + 1)) && round < 4)) (round++), (i = from - 1);
+    else (from = i + 1), (round = 1);
+  }
+  return out;
+}
+
+export interface Sheet extends Annotation {
+  /** Its name as a whole, and the part of it in brackets. */
+  by: string;
+}
+
+export function readSheet(xml: string): Sheet {
+  const score = one(elements(xml), 'score-partwise');
+  const part = one(score, 'part');
+  if (!part) throw new Error('no score');
+  let divisions = 1;
+  let metre = '4/4';
+  let fifths = 0;
+  let small = false;
+  let open: number[] | null = null;
+  const measures: Measure[] = all(part, 'measure').map((m) => {
+    const bar: Measure = { metre, long: 0, chords: [], again: false, back: false, only: open };
+    let at = 0;
+    for (const e of m.in) {
+      if (e.name === 'attributes') {
+        divisions = Number(said(e, 'divisions')) || divisions;
+        if (one(e, 'time')) bar.metre = metre = `${said(e, 'time', 'beats')}/${said(e, 'time', 'beat-type')}`;
+        if (one(e, 'key') && !bar.chords.length) [fifths, small] = [Number(said(e, 'key', 'fifths')), said(e, 'key', 'mode') === 'minor'];
+      } else if (e.name === 'harmony') bar.chords.push({ at: at + Number(said(e, 'offset') || 0) / divisions, name: harteIn(e) });
+      else if (e.name === 'note' && !one(e, 'chord') && !one(e, 'grace')) at += Number(said(e, 'duration')) / divisions;
+      else if (e.name === 'backup') at -= Number(said(e, 'duration')) / divisions;
+      else if (e.name === 'forward') at += Number(said(e, 'duration')) / divisions;
+      else if (e.name === 'barline') {
+        const ending = one(e, 'ending');
+        if (ending?.is.type === 'start') bar.only = open = ending.is.number.split(/[ ,]+/).filter(Boolean).map(Number);
+        else if (ending) open = null;
+        const way = one(e, 'repeat')?.is.direction;
+        if (way === 'forward') bar.again = true;
+        if (way === 'backward') bar.back = true;
+      }
+      bar.long = Math.max(bar.long, at);
+    }
+    return bar;
+  });
+  const many = new Map<string, number>();
+  for (const b of measures) many.set(b.metre, (many.get(b.metre) ?? 0) + 1);
+  const most = [...many].sort((a, b) => b[1] - a[1])[0][0];
+  const beats = beatsOf(most, most);
+  const threes = most.endsWith('/8') && Number(most.split('/')[0]) % 3 === 0;
+  /** Quarters in one of the song's beats. */
+  const unit = threes && beats !== Number(most.split('/')[0]) / 2 ? 1.5 : 1;
+  const second = 60 / (threes ? PACE.threes : PACE.even);
+  const phrases: Phrase[] = [];
+  let t = 0;
+  let before = 'N';
+  let room = 0;
+  for (const i of played(measures)) {
+    const b = measures[i];
+    const whole = beatsOf(b.metre, most);
+    // (Shorter than its metre: the tune's first notes, or what they leave of the last bar.)
+    const long = b.long > 0 && b.long / unit < whole - 0.01 ? Math.max(1, Math.round(b.long / unit)) : whole;
+    const count = Math.max(1, Math.round(long));
+    const chords = Array.from({ length: count }, (_, k) => {
+      // The chord a beat has: the last one written before its middle.
+      for (const c of b.chords) if (c.at / unit < k + 0.5 - 1e-6) before = c.name;
+      return before;
+    });
+    for (const c of b.chords) before = c.name;
+    if (room <= 0) phrases.push({ t, end: t, kind: phrases.length ? null : 'A', name: null, bars: [], voice: null }), (room = LINE);
+    const p = phrases[phrases.length - 1];
+    p.bars.push({ beats: long, chords: chords.every((c) => c === chords[0]) ? [chords[0]] : chords });
+    // (The first notes before a bar don't count as one.)
+    if (!(t === 0 && long < whole)) room--;
+    t += long * second;
+    p.end = t;
+  }
+  const home = SIMPLE[(((small ? 9 : 0) + fifths * 7) % 12 + 12) % 12];
+  const title = nameOf(said(score, 'work', 'work-title') || said(score, 'movement-title'));
+  const by = all(one(score, 'identification'), 'creator').find((c) => c.is.type === 'composer')?.text.trim().replace(/\s+/g, ' ') ?? '';
+  return { title, artist: '', by, seconds: t, metre: most, beats, tonics: [[home, t]], phrases, barred: true };
+}
+
+/** The name on one line: what stands under it, of its own accord, in brackets. */
+function nameOf(s: string): string {
+  const [first, ...rest] = s.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const more = rest.join(' ');
+  return !more ? first : /[()]/.test(first + more) ? `${first} ${more}` : `${first} (${more})`;
+}
+
+const SMALL = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'of', 'in', 'on', 'at', 'to', 'by', 'for', 'with', 'from', 'o’', "o'", 'de', 'la', 'al', "'til", "'round", "'neath"]);
+/** "WHEN THE SAINTS GO MARCHING IN" → "When the Saints Go Marching In". */
+export function titleCase(s: string): string {
+  const words = s.toLowerCase().split(' ');
+  return words
+    .map((w, i) => (i && i < words.length - 1 && SMALL.has(w) && !/[(:!?.]$/.test(words[i - 1]) ? w : w.replace(/(^|[-(/])(['‘’]?)(\p{L})/gu, (_, a, b, c) => a + b + c.toUpperCase())))
+    .join(' ')
+    .replace(/\bst\b/gi, 'St.').replace(/\bSt\.\./g, 'St.');
+}
+
+/** Who nobody is: where a tune is from. */
+const NOBODY = /\b(folk|song|songs|carol|hymn|spiritual|trad|traditional|anon|anonymous|air|ballad|tune|chanty|shanty|melody|round|dance|unknown|rhyme|reel|lullaby)\b/i;
+const NATION = /^(african|american|british|english|irish|scottish|scotch|welsh|canadian|french|german|russian|mexican|italian|spanish|australian)$/i;
+/** Who made it: "British Hymn/John Newton" → "John Newton"; "Creamer/Layton" → "Creamer & Layton"; nobody known → "Traditional". */
+export function makersOf(by: string): string {
+  const names = by.split(/\s*\/\s*|,\s*(?!\s*(?:Jr|Sr))/).map((x) => x.trim()).filter((x) => x && !NOBODY.test(x) && !NATION.test(x));
+  return names.length ? [...new Set(names)].join(' & ').replace(/ and /g, ' & ') : 'Traditional';
+}

@@ -276,7 +276,7 @@ export function ScoreView({
   const shownState = held?.shown ?? synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
   const hit = ear?.hit;
-  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file.give);
+  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file?.give);
   const [detail, setDetail] = useState<SongDetail | null>(null);
   useEffect(() => {
     // (The server knows nothing of an old hit.)
@@ -1212,7 +1212,7 @@ export function ScoreView({
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
-    hit ? <People key="ear" tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
+    hit ? <People key="ear" from={hit.from} tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
@@ -1400,7 +1400,7 @@ export function ScoreView({
         <Row label="play" hint={<><p><b>Record</b> · the real song, with the tab following it.</p><p><b>Synth</b> · the tab played note by note in the notation's rhythm, to hear exactly what's written.</p></>}>
           <Seg label="Play" options={['recording', 'synth'] as const} value={synced.status !== 'none' ? prefs.sound : 'synth'} disabled={synced.status === 'none' && !shownState.pending ? ['recording'] : undefined} onChange={setSound} render={(k) => (k === 'recording' ? 'record' : 'synth')} />
         </Row>
-        {hit && <FileRows file={hit.file} />}
+        {hit?.file && <FileRows file={hit.file} />}
         {recRows && !synthPlaying && <Mixer stems={rec.stems} waiting={!recOn} />}
         {useRec && rec.stems.active && (
           <Row

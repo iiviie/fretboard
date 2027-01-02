@@ -1,5 +1,6 @@
 /**
- * Old hits: 739 songs of the charts from 1958 to 1991 whose chords people at McGill University wrote down (the Billboard set, CC0; docs/sources.md, "Old hits").
+ * Old hits: songs whose chords people wrote down and gave away (docs/sources.md, "Old hits"): 739 of the charts from 1958 to 1991 by McGill University (the Billboard set, CC0), more of the
+ * best-known rock songs by two scholars (the Rock Corpus, CC BY 4.0), and old songs everybody may sing, from lead sheets (the Public Domain Song Anthology, CC0).
  * They come with the site as plain files, public/old-hits/<song>.json and index.json (made by scripts/old-hits.ts), so no server has a part in them.
  * A file is made into what the page of a song by ear has (./ear.ts) here, in the page. Nothing of the words is in them, only which of LRCLIB's versions go with the song, and when.
  */
@@ -13,7 +14,10 @@ export interface OldHit {
   v: 1;
   title: string;
   artist: string;
-  year: number;
+  /** Null where nobody says. */
+  year: number | null;
+  /** Whose work it is, where it isn't McGill's. A sheet was written from no recording: its times are a plain tempo's. */
+  from?: 'rock' | 'sheet';
   /** As long as the recording that was written down. */
   seconds: number;
   key: string | null;
@@ -107,7 +111,7 @@ export function hitEar(hit: OldHit): Ear {
     {
       v: 1,
       by: 'ear',
-      listener: 'McGill Billboard 2.0',
+      listener: { mcgill: 'McGill Billboard 2.0', rock: 'Rock Corpus 2.1', sheet: 'Public Domain Song Anthology' }[hit.from ?? 'mcgill'],
       audio: '',
       seconds,
       key: hit.key,
@@ -143,7 +147,7 @@ export function moved(ear: Ear, by: number, seconds: number): Ear {
 /* ---------------- finding one ---------------- */
 
 /** A line of public/old-hits/index.json: `also`, other names it goes by. */
-export type HitRow = [id: string, title: string, artist: string, year: number, also?: string];
+export type HitRow = [id: string, title: string, artist: string, year: number | null, also?: string];
 
 /** A file of the site. (A name that isn't there answers with the app's own page, which is no JSON.) */
 const file = async <T>(name: string): Promise<T> => {
@@ -229,9 +233,38 @@ const same = (s: string) => wordsOf(s.replace(/\([^)]*\)/g, ' ')).filter((w) => 
 export const inCatalog = <T extends { id: string; title: string; artist: string }>([id, title, artist]: HitRow, songs: T[]): T | undefined => songs.find((s) => s.id === id || (same(s.title) === same(title) && same(s.artist) === same(artist)));
 export const notIn = (rows: HitRow[], songs: { id: string; title: string; artist: string }[]): HitRow[] => rows.filter((r) => !inCatalog(r, songs));
 
-/** What the pages say of where the chords are from. The link is their own page. */
-export const PEOPLE = {
-  href: 'https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/',
-  why: 'People at McGill University listened to the record and wrote down its chords, bars and parts, for the Billboard set (Burgoyne, Wild and Fujinaga, ISMIR 2011; free for any use). The bars of a line share its time evenly, and a few rare chords have plainer names here.',
-  arranged: 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what the guitarist on the record plays.',
+/** What the pages say of where the chords are from: who, in full and on a phone; their own page; the licence where it asks to be named; how they were made. */
+export interface Source {
+  who: string;
+  short: string;
+  /** What is said before the name, where it isn't "people at". */
+  by: string;
+  href: string;
+  licence?: { name: string; href: string };
+  why: string;
+}
+export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
+  mcgill: {
+    who: 'McGill University',
+    short: 'McGill University',
+    by: 'people at ',
+    href: 'https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/',
+    why: 'People at McGill University listened to the record and wrote down its chords, bars and parts, for the Billboard set (Burgoyne, Wild and Fujinaga, ISMIR 2011; free for any use). The bars of a line share its time evenly, and a few rare chords have plainer names here.',
+  },
+  rock: {
+    who: 'de Clercq and Temperley',
+    short: 'de Clercq & Temperley',
+    by: '',
+    href: 'http://rockcorpus.midside.com/',
+    licence: { name: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' },
+    why: 'Trevor de Clercq and David Temperley listened to the record and wrote down its chords and when each bar begins, for their Rock Corpus. Changed here: their Roman numerals are chord names, each beat has one chord, and the parts have plainer names.',
+  },
+  sheet: {
+    who: 'Berger and Israels',
+    short: 'Berger & Israels',
+    by: '',
+    href: 'https://doi.org/10.18130/V3/C4RD06',
+    why: 'David Berger and Chuck Israels wrote down the song’s usual chords as a lead sheet, for the Public Domain Song Anthology (free for any use). It is the song once through, from no record: the tempo is a plain one chosen here, and a record of it may be in another key.',
+  },
 };
+export const ARRANGED = 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what a guitarist on a record plays.';

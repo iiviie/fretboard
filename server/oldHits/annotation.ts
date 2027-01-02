@@ -32,6 +32,8 @@ export interface Annotation {
   /** The note the song is home on: for how long each was. */
   tonics: [note: string, seconds: number][];
   phrases: Phrase[];
+  /** Every bar's time was written down, not only the lines': nothing about them is guessed from the tempo. */
+  barred?: true;
 }
 
 /** The beats counted in a bar: three eighths are one where the metre is counted so. */

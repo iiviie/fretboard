@@ -291,7 +291,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const shownState = synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
   const hit = ear?.hit;
-  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file.give);
+  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file?.give);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   // The visitor's own sheet, heard in the recording this much above what it says (−6…5): its capo was left out, or its tuning.
@@ -972,7 +972,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   // (A phone's line has room for the capo beside it only when it is short, and without the capo the shapes are wrong.)
   const unchecked = !!compact && ear?.heard?.unproved;
   const earFact = hit ? (
-    <People key="ear" brief={!!compact} />
+    <People key="ear" from={hit.from} brief={!!compact} />
   ) : ear && (
     <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
@@ -1291,7 +1291,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             render={(k) => (k === 'recording' ? 'record' : 'synth')}
           />
         </Row>
-        {hit && <FileRows file={hit.file} />}
+        {hit?.file && <FileRows file={hit.file} />}
         {recRows && !synthPlaying && <Mixer stems={rec.stems} waiting={!useRec} />}
         {useRec && sync && rec.stems.active && !isTabSong && (
           <Row
