@@ -11,10 +11,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readEar, type Ear, type EarTab } from '../../src/lib/ear';
-import { asText, earBars, earScore } from '../../src/lib/earScore';
+import { asText, earScore } from '../../src/lib/earScore';
+import { gridOf } from '../../src/lib/hear/tab';
 import { audioFile, CACHE, ensureHarmonic, fileSha256, runPython, stem6File } from '../audio';
 import { earModels } from './ear';
 
+export { gridOf };
 type Say = (line: string) => void;
 
 /** With no rhythm heard: each chord on every beat. */
@@ -26,12 +28,6 @@ export interface Elsewhere {
   maps?: string;
   trust?: string;
   from?: string;
-}
-
-/** The bars and beats the rhythm is read on, as scripts/ear/tab.py takes them; null without any. Pure. */
-export function gridOf(ear: Ear) {
-  const told = earBars(ear);
-  return told && { seconds: ear.seconds, bpm: ear.bpm, beats: ear.beats, per: told.per, bars: told.bars, known: told.known, sections: told.known ? ear.sections.map(({ kind, t, end }) => ({ kind, t, end })) : [], capo: ear.capo?.fret ?? 0 };
 }
 
 /**
