@@ -20,10 +20,13 @@ export async function songWords(track: Pick<Track, 'id' | 'duration'>, artist: s
   return words;
 }
 
+const linesOf = (plain: string | undefined) => (plain ?? '').split(/\r?\n/);
+/** How many lines words have as they were written down: what `versesOf` goes by. */
+export const plainLines = (plain: string | undefined): number => linesOf(plain).filter((l) => l.replace(/\[[^\]]*\]/g, '').trim()).length;
 /** Words as they were written down, verse by verse, without what isn't sung (./onlySung.ts); null where they aren't as many lines as were looked at. */
 export function versesOf(plain: string | undefined, lines: number, of?: { title: string; artist: string }): string[][] | null {
-  const all = (plain ?? '').split(/\r?\n/);
-  if (all.filter((l) => l.replace(/\[[^\]]*\]/g, '').trim()).length !== lines) return null;
+  const all = linesOf(plain);
+  if (plainLines(plain) !== lines) return null;
   const out: string[][] = [[]];
   for (const l of onlySung(all, of)) l ? out[out.length - 1].push(l) : out[out.length - 1].length && out.push([]);
   return out.filter((v) => v.length);

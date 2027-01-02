@@ -22,7 +22,9 @@ export type Route =
   /** A tab the visitor added, kept in this browser. */
   | { name: 'own'; id: string; part?: number }
   /** Add one, and the ones added: `params` prefill it ("song", "title", "artist"), or name the one to change (`own`). */
-  | { name: 'add'; params: Record<string, string> };
+  | { name: 'add'; params: Record<string, string> }
+  /** Have a sound file of one's own heard in this browser (src/lib/hear): the params say what it was looked for as. */
+  | { name: 'hear'; params: Record<string, string> };
 
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?');
@@ -42,6 +44,7 @@ export function parseRoute(hash: string): Route {
   }
   if (/^\/chords\/[a-z0-9-]{1,100}$/.test(path)) return { name: 'ear', id: path.slice(8) };
   if (/^\/tab\/[a-z0-9-]{1,100}$/.test(path)) return { name: 'earTab', id: path.slice(5), ...(params.get('part') === 'strum' ? { part: 'strum' } : {}) };
+  if (path === '/hear') return { name: 'hear', params: Object.fromEntries(params) };
   if (path === '/add') return { name: 'add', params: Object.fromEntries(params) };
   if (/^\/own\/[0-9a-f]{16}$/.test(path)) {
     const part = params.get('part');
@@ -61,6 +64,7 @@ export const hrefFor = {
   songsterr: (id: number, part?: number) => `#/songsterr/${id}${part !== undefined ? `?part=${part}` : ''}`,
   ear: (song: string) => `#/chords/${song}`,
   earTab: (song: string, part?: 'strum') => `#/tab/${song}${part ? `?part=${part}` : ''}`,
+  hear: (p: Record<string, string> = {}) => `#/hear${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
   own: (id: string, part?: number) => `#/own/${id}${part !== undefined ? `?part=${part}` : ''}`,
   add: (p: Record<string, string> = {}) => `#/add${Object.keys(p).length ? `?${new URLSearchParams(p)}` : ''}`,
 };

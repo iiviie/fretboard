@@ -32,7 +32,7 @@ import { FileRows } from './playFile';
 import { MIX_KEYS, Mixer, MixLink, MixPending, MixTag, useMixerKeys } from './Mixer';
 import { clock, Player, Rate, Tempo, type Timeline } from './Player';
 import { stopHeld, useFrames, useRecording, useSongSync, type EarView } from './recording';
-import { anotherSheetHref, RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
+import { anotherSheetHref, RecordingLine, StatusNote, SynthNote, useSongDrop, MyFileLink, YoursLink } from './SongState';
 import { bestVersion, viewLabel } from '../lib/ugSearch';
 import { kindInUrl } from '../lib/ugUrl';
 import { tempoHint, type Related } from '../lib/related';
@@ -291,7 +291,10 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const shownState = synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
   const hit = ear?.hit;
-  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file?.give);
+  /** The visitor's own song: a file dropped here is another one, and nothing is sent anywhere. */
+  const own = ear?.mine;
+  const untimed = (hit ?? own)?.loose;
+  const dragging = useSongDrop(mine ?? (own && { song: null }), own ? null : synced.entry, synced.addRecording, hit?.file?.give);
   const displayTranspose = synced.state.kind === 'checked' ? synced.state.play.displayTranspose ?? 0 : 0;
   useEffect(() => setBaseShift(displayTranspose), [displayTranspose]);
   // The visitor's own sheet, heard in the recording this much above what it says (−6…5): its capo was left out, or its tuning.
@@ -974,10 +977,17 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const earFact = hit ? (
     <People key="ear" from={hit.from} sung={hit.sung} brief={!!compact} />
   ) : ear && (
-    <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
+    <Hint key="ear" text={`${own ? 'Worked out from your file by programs, here in your browser' : 'Worked out from the recording by programs'}, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
         {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? (ear.heard?.fifths ? FIFTHS.brief : 'by ear, may be wrong') : 'chords by ear, may be wrong in places'}
+      </span>
+    </Hint>
+  );
+  const fileFact = own && !compact && (
+    <Hint key="file" text="Nothing of your file was sent anywhere. It is in this browser, with these chords, until you remove the song or clear this site’s data." side="bottom">
+      <span className="by-ear" tabIndex={0}>
+        your file stays in this browser
       </span>
     </Hint>
   );
@@ -1022,7 +1032,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const toLoose = useRef(false);
   // (Asked for before they are here: the line says that they are coming, and goes there when they are.)
   const [awaited, setAwaited] = useState(false);
-  const looseComing = hit?.loose === 'coming';
+  const looseComing = untimed === 'coming';
   const showLoose = () => {
     toLoose.current = layout === 'focus' || looseComing;
     setAwaited(looseComing);
@@ -1035,14 +1045,15 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     setAwaited(false);
     looseAt.current?.scrollIntoView({ block: 'start' });
   }, [layout, looseComing]);
-  const looseLink = hit?.loose && (
+  const looseLink = untimed && (
     <button key="loose" type="button" className="link loose-go" onClick={showLoose}>
       {awaited ? 'the words are coming…' : layout === 'focus' ? 'words, not timed' : 'the words are below the chords, not timed'}
     </button>
   );
-  const looseFact = hit?.loose ? layout === 'focus' && looseLink : hit?.played && <span key="played">instrumental</span>;
+  const looseFact = untimed ? layout === 'focus' && looseLink : hit?.played && <span key="played">instrumental</span>;
   const facts = [
     earFact,
+    fileFact,
     looseFact,
     roomFact,
     whoseFact,
@@ -1221,13 +1232,14 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             </a>
           </Hint>}
           <Hint text="A chord sheet you have, in place of these chords. It is kept in this browser and nowhere else." side="right">
-            <a className="link" href={hrefFor.add({ ...(hit ? {} : { song: ear!.song }), title, artist })}>
+            <a className="link" href={hrefFor.add({ ...(hit || own ? {} : { song: ear!.song }), title, artist })}>
               add your own
             </a>
           </Hint>
         </>
       )}
       {mine && <YoursLink id={mine.id} />}
+      {own && <MyFileLink id={own.entry.id} />}
       <RecordingLine
         track={synced.track}
         shown={shownState}
@@ -1544,7 +1556,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
             onLyric={isTabSong ? undefined : onLyric}
             onSection={isTabSong ? undefined : onSection}
           />
-          {hit?.loose && hit.loose !== 'coming' && <LooseWords verses={hit.loose} at={looseAt} />}
+          {untimed && untimed !== 'coming' && <LooseWords verses={untimed} at={looseAt} />}
         </SheetWindow>
       )}
 

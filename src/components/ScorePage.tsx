@@ -43,7 +43,7 @@ import { SCORE_DEFAULTS, type ScorePrefs as Prefs } from '../lib/pagePrefs';
 import { audioUrl, beatClock, tempoPoints, type NoteSync, type Track } from '../lib/track';
 import { earPage, loadCatalog, matchPage, songDetail, wantsRecording, type CatalogEntry, type Shown, type SongDetail } from '../lib/songs';
 import { apiFetch, noteRefused, useRefused } from '../lib/session';
-import { RecordingLine, StatusNote, SynthNote, useSongDrop, YoursLink } from './SongState';
+import { RecordingLine, StatusNote, SynthNote, useSongDrop, MyFileLink, YoursLink } from './SongState';
 import { outside, ownViews, useOwn, type Own } from '../lib/ownTabs';
 import { useChordSheet, type ChordSheet } from './chordSheet';
 import { Chevron, Group, Hint, RailToggle, Row, Seg, Switch } from './Controls';
@@ -278,11 +278,13 @@ export function ScoreView({
   const shownState = held?.shown ?? synced.shown;
   // Sound dropped anywhere on a catalog song's page becomes its recording (a request, as the form makes); a tab is added as one's own.
   const hit = ear?.hit;
-  const dragging = useSongDrop(mine, synced.entry, synced.addRecording, hit?.file?.give);
+  /** The visitor's own song, which no server knows: a file dropped here is another one. */
+  const own = ear?.mine;
+  const dragging = useSongDrop(mine ?? (own && { song: null }), own ? null : synced.entry, synced.addRecording, hit?.file?.give);
   const [detail, setDetail] = useState<SongDetail | null>(null);
   useEffect(() => {
     // (The server knows nothing of an old hit.)
-    if (!entry || hit) return setDetail(null);
+    if (!entry || hit || own) return setDetail(null);
     const ctl = new AbortController();
     songDetail(entry.id, ctl.signal).then(setDetail, () => {});
     return () => ctl.abort();
@@ -1105,7 +1107,7 @@ export function ScoreView({
 
   // The song's set of views, as on its chords and tab pages: this transcription is its "full tab"
   // (or, for one of its other transcriptions, what that adds: "acoustic").
-  const rel = useRelated(mine || hit ? null : artist, title);
+  const rel = useRelated(mine || hit || own ? null : artist, title);
   const [kept, off] = [useOwn(), useRefused()];
   const ssId = route.name === 'songsterr' ? route.id : null;
   const otherOne = rel?.songsterr?.others.find((o) => o.id === ssId);
@@ -1443,11 +1445,14 @@ export function ScoreView({
         {mine ? (
           <YoursLink id={mine.id} />
         ) : ear ? (
-          <Hint text="A tab you have, in place of this one. It is kept in this browser and nowhere else." side="right">
-            <a className="link" href={hrefFor.add({ ...(hit ? {} : { song: ear.song }), title, artist })}>
-              add your own
-            </a>
-          </Hint>
+          <>
+            <Hint text="A tab you have, in place of this one. It is kept in this browser and nowhere else." side="right">
+              <a className="link" href={hrefFor.add({ ...(hit || own ? {} : { song: ear.song }), title, artist })}>
+                add your own
+              </a>
+            </Hint>
+            {own && <MyFileLink id={own.entry.id} />}
+          </>
         ) : (
           <Hint text={<>This tab on {score.source?.name}{score.arranger && <>, transcribed by {score.arranger}</>}.</>} side="right">
             {/* Named for where it lives ("songsterr ↗", "flat.io ↗"): short enough to keep the links on one line. */}
@@ -1568,7 +1573,7 @@ export function ScoreView({
           loop={tapeLoop}
           chords={chords}
           chordLane={chordLane}
-          wordsLane={hit ? hit.words : chordsKnown || lrcComing}
+          wordsLane={(hit ?? own)?.words ?? (chordsKnown || lrcComing)}
           onChord={seekTime}
           onWord={seekTime}
           end={clock ? rec.duration : 0}

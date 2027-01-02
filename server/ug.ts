@@ -8,6 +8,7 @@ import { refuse, songsApi } from './songs/routes';
 import { promoting } from './songs/promote';
 import { flatScore, getTab, HttpError, lrclibLyrics, lrclibPlain, lrclibVersion, versionAsked, Refused, search, sitesOff, songsterr, songsterrHits, songsterrSearch, useSites, youtube } from './sources';
 import { related, relatedQuery } from './related';
+import { hearOn } from '../src/lib/hearOn';
 import { trimHits } from '../src/lib/related';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
 
@@ -19,7 +20,7 @@ export { extractStore, flatScore, getTab, isUgTabUrl, search, songsterr, songste
 useSites(process.env);
 
 /** What /api/me answers here: the local server is yours, so no human check and no login. */
-const localMe = () => ({ human: true, user: null, admin: true, loginEnabled: false, refused: sitesOff(), turnstileSiteKey: null });
+const localMe = () => ({ human: true, user: null, admin: true, loginEnabled: false, refused: sitesOff(), hear: hearOn(process.env as { HEAR_FILES?: string }), turnstileSiteKey: null });
 
 function send(res: ServerResponse, status: number, body: unknown) {
   // Too late for a JSON answer once a file has started streaming: just drop the connection.

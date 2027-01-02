@@ -18,6 +18,8 @@ export default defineConfig({
       },
     },
   ],
+  // (src/lib/hear's worker fetches onnxruntime in pieces of its own.)
+  worker: { format: 'es' },
   server: { port: 5173 },
   test: { environment: 'node', setupFiles: ['./server/noNet.ts'], exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'] },
 });

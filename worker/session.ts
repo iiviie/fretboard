@@ -6,6 +6,7 @@ import { sitesOff } from '../server/sources';
 import { clearCookie, cookies, setCookie, sign, verify } from './cookies';
 import { uploadsOn, type Env } from './env';
 import { anySongOn } from './guess';
+import { hearOn } from '../src/lib/hearOn';
 import { ApiError, json, randomHex, readJson } from './http';
 import { videoRules, videosFor } from './videoLimits';
 
@@ -65,6 +66,7 @@ async function me(req: Request, env: Env, who: Who) {
     uploads: uploadsOn(env),
     videos,
     anySong: anySongOn(env),
+    hear: hearOn(env),
     refused: sitesOff(),
     turnstileSiteKey: env.TURNSTILE_SITE_KEY || null,
   };
@@ -76,7 +78,7 @@ export async function meRoute(req: Request, env: Env, who: Who): Promise<Respons
     return json(await me(req, env, who));
   } catch (e) {
     console.error('[me]', e);
-    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), videos: { on: false, maxMb: videoRules(env).maxMb, maxSec: videoRules(env).maxSec, left: 0 }, anySong: anySongOn(env), refused: sitesOff(), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
+    return json({ human: !!who.sid, user: null, admin: false, loginEnabled: loginEnabled(env), uploads: uploadsOn(env), videos: { on: false, maxMb: videoRules(env).maxMb, maxSec: videoRules(env).maxSec, left: 0 }, anySong: anySongOn(env), hear: hearOn(env), refused: sitesOff(), turnstileSiteKey: env.TURNSTILE_SITE_KEY || null });
   }
 }
 

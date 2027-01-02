@@ -7,14 +7,17 @@ import { earFrom, type EarTab } from '../ear';
 import type { Heard } from './decide';
 import { bassOf, chromaOf, loudness, logMel, Sound, spectrum, SR, tuningOf } from './front';
 import { tell, type Told } from './listen';
-import { NETS, type Size } from './models';
+import { addressOf, NETS, SHELF, type Size } from './models';
 import { beatSteps, chordSteps, hearBeats, hearChords, hearNotes, noteSteps, type NetName, type Run } from './nets';
 import { halves, type Mat } from './num';
 import { gridOf, rhythmOf } from './tab';
+import { middleOf } from './voice';
 
 export interface Ask {
   /** Mono at 22050. */
   y: Float32Array;
+  /** What its two sides differ in, where it has two: for the words (./voice.ts). */
+  side?: Float32Array;
   /** The folder the networks are in, with its last slash. */
   models: string;
   size: Size;
@@ -24,31 +27,31 @@ export interface Ask {
   /** What was heard is sent back too: for scripts/ear/browser. */
   keep?: boolean;
 }
+/** short: no song. networks: their files didn't come. memory: the device hasn't enough. */
+export type Why = 'short' | 'networks' | 'memory' | 'other';
 export type Answer =
   | { kind: 'step'; at: 'networks' | 'sound' | 'chords' | 'rhythm'; done: number }
-  | { kind: 'done'; told: Told; tab: EarTab | null; by: 'webgpu' | 'wasm'; took: Record<string, number>; heard?: Heard & { onset: Mat } }
-  | { kind: 'failed'; why: 'short' | 'networks' | 'other'; message: string };
+  | { kind: 'done'; told: Told; tab: EarTab | null; /** How loud the middle is (./voice.ts). */ middle: Float32Array; by: 'webgpu' | 'wasm'; took: Record<string, number>; heard?: Heard & { onset: Mat } }
+  | { kind: 'failed'; why: Why; message: string; /** It was the graphics card's. */ card: boolean };
 
 const LEAST = 10; // a shorter recording is no song, s
 const say = (a: Answer, give: Transferable[] = []) => (self as unknown as Worker).postMessage(a, give);
 
 class Failed extends Error {
   constructor(
-    readonly why: 'short' | 'networks' | 'other',
+    readonly why: Why,
     message: string,
   ) {
     super(message);
   }
 }
 
-const SHELF = 'fretboard-ear-1';
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 /** A network's file: from this browser's own shelf, or fetched and put there. One that isn't what it should be is not used. */
 async function file(ask: Ask, net: NetName, got: (bytes: number) => void): Promise<Uint8Array> {
   const { file, bytes, sha256 } = NETS[ask.size][net];
-  // (Named by what is in it, so that a later one is another file to the shelf.)
-  const url = `${ask.models}${file}?v=${sha256.slice(0, 16)}`;
+  const url = addressOf(ask.models, NETS[ask.size][net]);
   const right = async (b: Uint8Array) => b.length === bytes && (!globalThis.crypto?.subtle || hex(await crypto.subtle.digest('SHA-256', b as BufferSource)) === sha256);
   const shelf = await globalThis.caches?.open(SHELF).catch(() => undefined);
   const had = await shelf?.match(url).catch(() => undefined);
@@ -86,6 +89,7 @@ async function card(): Promise<boolean> {
   return !!(await gpu?.requestAdapter().catch(() => null));
 }
 
+let onCard = false;
 async function hear(ask: Ask): Promise<void> {
   const { y } = ask;
   if (y.length < LEAST * SR) throw new Failed('short', `the recording is only ${Math.round(y.length / SR)} s long`);
@@ -101,6 +105,7 @@ async function hear(ask: Ask): Promise<void> {
   const all = names.reduce((a, n) => a + NETS[ask.size][n].bytes, 0);
   let bytes = 0;
   const gpu = ask.gpu && (await card());
+  onCard = gpu;
   const by = gpu ? 'webgpu' : 'wasm';
   const [ort, ...files] = await timed('networks', () =>
     Promise.all([
@@ -138,6 +143,8 @@ async function hear(ask: Ask): Promise<void> {
   const bass = await timed('sound', () => bassOf(s, tune));
   const rms = loudness(y);
   s.free();
+  const middle = await timed('sound', () => middleOf(y, ask.side ?? null, SR));
+  delete ask.side;
 
   // (Of all the asking, the chords' two networks are by far the most.)
   const weigh = { beats: 3 * beatSteps(mel.n), chords: 6 * chordSteps(spec.n), notes: noteSteps(y.length) / 4 };
@@ -161,8 +168,10 @@ async function hear(ask: Ask): Promise<void> {
       return null; // nothing was heard surely enough to be shown: earFrom says so to whoever asks it for the page
     }
   });
-  say({ kind: 'done', told, tab, by, took, ...(ask.keep ? { heard: { ...heard, onset } } : {}) });
+  say({ kind: 'done', told, tab, middle, by, took, ...(ask.keep ? { heard: { ...heard, onset } } : {}) });
 }
 
-self.onmessage = (e: MessageEvent<Ask>) =>
-  void hear(e.data).catch((e: unknown) => say({ kind: 'failed', why: e instanceof Failed ? e.why : 'other', message: e instanceof Error ? e.message : String(e) }));
+/** What a browser says when there is no more memory: each in its own words, and WebAssembly in none of them. */
+const FULL = /memory|allocat|bad_alloc|out of range|too large|device.{0,20}lost/i;
+const whyOf = (e: unknown): Why => (e instanceof Failed ? e.why : FULL.test(String(e)) ? 'memory' : 'other');
+self.onmessage = (e: MessageEvent<Ask>) => void hear(e.data).catch((e: unknown) => say({ kind: 'failed', why: whyOf(e), message: e instanceof Error ? e.message : String(e), card: onCard }));

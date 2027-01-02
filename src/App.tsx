@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import Account from './components/Account';
 import AddTab from './components/AddTab';
 import EarSong from './components/EarSong';
@@ -7,7 +7,6 @@ import HumanCheck from './components/HumanCheck';
 import OwnPage, { ClosedPage } from './components/OwnPage';
 import ScorePage from './components/ScorePage';
 import RequestPage from './components/RequestPage';
-import RetunePage from './components/RetunePage';
 import SearchPage from './components/SearchPage';
 import SongPage from './components/SongPage';
 import VideoNav from './components/VideoNav';
@@ -16,6 +15,7 @@ import VideoTabPage from './components/VideoTabPage';
 import { useHits } from './components/useHits';
 import { listed } from './components/useSongs';
 import { LEARNING } from './data/library';
+import { goneFrom, heardRow, isHeardHere, useHeard } from './lib/heard';
 import { outside, useOwn } from './lib/ownTabs';
 import { pasteTab } from './lib/pasted';
 import { destinationFor, hrefFor, parseRoute, samePage, splitQuery, type Route } from './lib/routes';
@@ -41,6 +41,26 @@ function useHashRoute(): Route {
   return useMemo(() => parseRoute(hash), [hash]);
 }
 
+/** A page few visitors open: it comes when it is opened. One that doesn't come (there is no connection, or the site was made anew since) says so. */
+const later = <P,>(load: () => Promise<{ default: ComponentType<P> }>) =>
+  lazy(() =>
+    load().catch((): { default: ComponentType<P> } => ({
+      default: () => (
+        <div className="page making">
+          <p className="note">this page couldn’t be fetched</p>
+          <p className="note">
+            <button type="button" className="link text-btn" onClick={() => location.reload()}>
+              try again
+            </button>
+          </p>
+        </div>
+      ),
+    })),
+  );
+const HearPage = later(() => import('./components/HearPage'));
+const RetunePage = later(() => import('./components/RetunePage'));
+const HeardSong = later(() => import('./components/HeardSong'));
+
 type Theme = 'dark' | 'light';
 
 /** What the browser's tab says of a page before the page itself knows more. */
@@ -50,6 +70,7 @@ function titleOf(route: Route): string[] {
   if (route.name === 'retune') return ['retune'];
   if (route.name === 'video') return ['video to tab'];
   if (route.name === 'add') return ['add your own tab'];
+  if (route.name === 'hear') return ['chords from your own file'];
   return [];
 }
 
@@ -180,7 +201,6 @@ export default function App() {
             {route.name === 'home' && <Home key={trail.id()} />}
             {route.name === 'search' && <SearchPage key={route.q} q={route.q} />}
             {route.name === 'request' && <RequestPage key={JSON.stringify(route.params)} params={route.params} />}
-            {route.name === 'retune' && <RetunePage />}
             {route.name === 'video' && (route.id ? <VideoTabPage key={route.id} id={route.id} /> : <VideoPage />)}
             {route.name === 'demo' && <SongPage source={{ kind: 'demo', id: route.id }} />}
             {closed && <ClosedPage route={closed} />}
@@ -188,7 +208,12 @@ export default function App() {
             {!closed && route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
             {!closed && route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
             {route.name === 'own' && <OwnPage id={route.id} part={route.part} />}
-            {(route.name === 'ear' || route.name === 'earTab') && <EarSong key={route.id} id={route.id} tab={route.name === 'earTab'} strum={route.name === 'earTab' && route.part === 'strum'} />}
+            <Suspense fallback={null}>
+              {route.name === 'retune' && <RetunePage />}
+              {(route.name === 'ear' || route.name === 'earTab') && isHeardHere(route.id) && <HeardSong key={route.id} id={route.id} tab={route.name === 'earTab'} />}
+              {route.name === 'hear' && <HearPage key={JSON.stringify(route.params)} params={route.params} />}
+            </Suspense>
+            {(route.name === 'ear' || route.name === 'earTab') && !isHeardHere(route.id) && <EarSong key={route.id} id={route.id} tab={route.name === 'earTab'} strum={route.name === 'earTab' && route.part === 'strum'} />}
             {route.name === 'add' && <AddTab key={trail.id()} params={route.params} />}
           </div>
         )}
@@ -226,7 +251,7 @@ function shortcutsFor(route: Route['name'], tab: boolean, web: boolean): Shortcu
       [['esc'], 'back to the start'],
       ...ANYWHERE,
     ];
-  if (route === 'add') return ANYWHERE;
+  if (route === 'add' || route === 'hear') return ANYWHERE;
   if (route === 'home' || route === 'search' || route === 'request') return [[['↵'], web ? 'search the web for what you typed' : 'search for what you typed'], ...ANYWHERE];
   return [
     [['space'], 'play, pause'],
@@ -267,7 +292,8 @@ function Palette({ onClose }: { onClose: () => void }) {
   const bg = useRef<HTMLDivElement>(null);
   const [touch] = useState(onTouch);
 
-  const { videos, anySong } = useMe();
+  const { videos, anySong, hear } = useMe();
+  const heard = useHeard();
   const [songs, setSongs] = useState<CatalogEntry[] | null>(() => (lastCatalog() ? listed(lastCatalog()!.songs) : null));
   useEffect(() => {
     loadCatalog().then((c) => setSongs(listed(c.songs)), () => setSongs(null));
@@ -280,8 +306,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     // (Only what opens here: a tab that can't be read, of a song whose chords can, would only lead to those.)
     const here = withOwn(all, own, refused).map((s) => ({ ...s, views: s.views.filter((v) => !outside(own, s, v.href, refused)) }));
     const gone = (r: { href: string }) => all.some((s) => s.views.some((v) => samePage(v.href, r.href)) && outside(own, s, r.href, refused));
-    return knownPages([...ownRows(own, all), ...here], getRecent().filter((r) => !gone(r)));
-  }, [songs, own, refused]);
+    return knownPages([...ownRows(own, all), ...heard.map(heardRow), ...here], getRecent().filter((r) => !gone(r) && !goneFrom(heard, r.href)));
+  }, [songs, own, heard, refused]);
 
   const { hits: found } = useHits(q, songs, 5);
   const items = useMemo(() => {
@@ -305,13 +331,14 @@ function Palette({ onClose }: { onClose: () => void }) {
     const pages: Known[] = [
       ...(videos.on && (!t || 'video to tab, tab from a video'.includes(t)) ? [{ title: 'video', sub: 'a guitar video’s tab', href: hrefFor.video() }] : []),
       ...(!t || 'add your own tab'.includes(t) ? [{ title: 'add your own tab', sub: 'paste it, or give a file', href: hrefFor.add() }] : []),
+      ...(hear && (!t || 'chords from your own file, a sound file'.includes(t)) ? [{ title: 'chords from your own file', sub: 'heard in this browser', href: hrefFor.hear() }] : []),
       ...(!t || 'retune a recording'.includes(t) ? [{ title: 'retune', sub: 'hear a take in another tuning', href: hrefFor.retune() }] : []),
     ];
     // On a phone the keys cover the list's end: the search for what's typed sits right under the field.
     if (t && touch) return [...search, ...local.slice(0, 7), ...pages, ...request];
     // What you already know comes first (the app's own pages too, once their names are typed); a fresh search, then a request, last.
     return t.length > 2 ? [...local.slice(0, 7), ...pages, ...search, ...request] : [...local.slice(0, 7), ...search, ...request, ...pages];
-  }, [q, known, songs, found, refused, touch, videos.on, anySong]);
+  }, [q, known, songs, found, refused, touch, videos.on, anySong, hear]);
 
   // The field takes the focus at once (while a phone still counts the tap that opened it: its keys come
   // up), and hands it back when the box closes over the same page.

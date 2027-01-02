@@ -6411,6 +6411,40 @@ button.step-val {
   color: var(--sub);
 }
 
+/* A sound file of the visitor's own, heard in their browser (components/HearPage.tsx). */
+.page.hear > .req-note,
+.page.hear .give-ways {
+  max-width: 34rem;
+}
+.hear-one {
+  margin-top: 28px;
+}
+.hear-one + .hear-one {
+  margin-top: 36px;
+}
+.hear-one .req-row {
+  grid-template-rows: auto 6px;
+}
+.hear-file {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.hear-file .text-btn {
+  flex: none;
+}
+.page.hear .give-ways {
+  margin-top: 20px;
+}
+.hear-way {
+  margin: 20px 0 0;
+}
+.songs .row.empty .hear-link {
+  display: block;
+  margin-top: 8px;
+}
+
 /* Why a field needs filling: as many lines as it takes. */
 .req-err:has(.req-why) {
   white-space: normal;

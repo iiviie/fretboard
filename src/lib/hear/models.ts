@@ -32,3 +32,20 @@ export const NETS: Record<Size, Record<NetName, NetFile>> = {
     notes: { file: 'notes.byte.onnx', bytes: 128538, sha256: 'fb5057cde424016e96388ae8660968dad7543301687b8b3022dc1ca3292646c4' },
   },
 };
+
+/** Where this browser keeps them (Cache API), and the address of each there: named by what is in it, so that a later one is another file to the shelf. */
+export const SHELF = 'fretboard-ear-1';
+export const addressOf = (folder: string, { file, sha256 }: NetFile) => `${folder}${file}?v=${sha256.slice(0, 16)}`;
+/** What the page tells of a download, MB: the networks, and onnxruntime's program (2.4 to 2.8 as sent), which the site has. */
+export const megabytes = (size: Size) => Math.ceil((Object.values(NETS[size]).reduce((n, f) => n + f.bytes, 0) + 2.8e6) / 1e6);
+/** Whether all of them are in this browser already. */
+export async function netsHere(folder: string, size: Size = 'half'): Promise<boolean> {
+  try {
+    if (!(await caches.has(SHELF))) return false;
+    const shelf = await caches.open(SHELF);
+    const has = await Promise.all(Object.values(NETS[size]).map((f) => shelf.match(addressOf(folder, f))));
+    return has.every(Boolean);
+  } catch {
+    return false;
+  }
+}

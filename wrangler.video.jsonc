@@ -12,7 +12,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // Only the API runs the Worker, and the privacy page (what it says goes by ANY_SONG); every other page and file is served as a static asset.
+    // Only the API runs the Worker, and the privacy page (what it says goes by ANY_SONG and HEAR_FILES); every other page and file is served as a static asset.
     // /__media/* serves R2 under wrangler dev only (the Worker answers 404 for it in production).
     "run_worker_first": ["/api/*", "/__media/*", "/privacy", "/privacy.html"]
   },
@@ -43,6 +43,10 @@
     // A song by its names alone, its chords worked out by ear (docs/deploy.md, "Any song"). "on" only where the
     // container of wrangler.songs.jsonc makes songs: otherwise they wait for ever.
     "ANY_SONG": "off",
+    // A visitor's own sound file, heard in their own browser (docs/deploy.md, "Songs from your own files"). "on" only where
+    // EAR_NETS is the address of a folder with the networks, with its last slash.
+    "HEAR_FILES": "off",
+    "EAR_NETS": "",
     // video: the switch, what a month may cost beyond the plan, and how many containers of which size.
     "ALLOW_VIDEOS": "on",
     "VIDEO_BUDGET_USD": "5",

@@ -203,6 +203,17 @@ export function YoursLink({ id }: { id: string }) {
   );
 }
 
+/** The same on a song heard in this browser from a file of theirs. */
+export function MyFileLink({ id }: { id: string }) {
+  return (
+    <Hint text="Heard in this browser from a file you gave. The file and the chords are here and nowhere else." side="right">
+      <a className="link" href={hrefFor.add({ own: id })}>
+        your file · rename or remove
+      </a>
+    </Hint>
+  );
+}
+
 /** The "another version?" offer after "not lined up": a request with another sheet. */
 export function anotherSheetHref(artist: string, title: string) {
   return requestHref({ artist, title, focus: 'chords' });

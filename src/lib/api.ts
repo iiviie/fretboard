@@ -55,6 +55,8 @@ export const songsterrHits = (q: string, signal?: AbortSignal) => get<SongsterrH
 
 export interface SyncedLyricsResponse {
   source: 'lrclib' | 'none';
+  /** The version's number at LRCLIB. */
+  id?: number;
   matched?: string;
   durationSec?: number | null;
   lines: { start: number; end: number; text: string }[];

@@ -25,6 +25,13 @@ export interface Env {
   ANY_SONG?: string;
 
   /**
+   * "on" offers to hear a visitor's own sound file in their own browser (docs/deploy.md, "Songs from your own files"): nothing of it comes here.
+   * Off unless set, and unless EAR_NETS says where the browser finds the networks: the address of their folder, with its last slash.
+   */
+  HEAR_FILES?: string;
+  EAR_NETS?: string;
+
+  /**
    * "on" lets Fretboard read that site's tabs (server/sources.ts `useSites`). Ultimate Guitar and
    * Songsterr decline to be read by programs: off unless set. flat.io answers: on unless set.
    */

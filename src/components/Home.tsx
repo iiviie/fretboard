@@ -10,10 +10,12 @@ import { pasteTab } from '../lib/pasted';
 import { dismissJob, filterSongs, jobHref, lastCatalog, loadCatalog, orderSongs, removeSongById, rowNote, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe, useRefused } from '../lib/session';
 import { getRecent, type SongRef } from '../lib/storage';
+import { heardRow, isHeardHere, useHearing, useHeard } from '../lib/heard';
 import { onTouch } from '../lib/touch';
 import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
-import { ADD_WORDS, useTabDrop } from './fileDrop';
+import { ADD_WORDS, DROP_ANY, useTabDrop } from './fileDrop';
+import HearLink from './HearLink';
 import { ViewA } from './SongHeader';
 import { notHeard } from '../lib/oldHits';
 import { useHits } from './useHits';
@@ -197,7 +199,9 @@ export default function Home() {
   here.recents = recents;
   const { cat, offline, reload } = useCatalog();
   // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
-  const { admin, videos, anySong } = useMe();
+  const { admin, videos, anySong, hear } = useMe();
+  const heard = useHeard();
+  const hearing = useHearing();
   // To touch there is no pointing at a row: "edit" at the list's heading brings the "remove"s out, "done" puts them away.
   const [editing, setEditing] = useState(false);
   // The visitor's own tabs: on their song's row, or on one of their own.
@@ -206,7 +210,7 @@ export default function Home() {
   /** Whether a search looks further than what is here: on Ultimate Guitar. */
   const web = !refused.includes('ug');
   const listed: Omit<CatalogEntry, 'verdicts'>[] = cat?.songs ?? (offline ? LEARNING.map((s) => ({ id: s.title, artist: s.artist, title: s.title, views: s.views as CatalogEntry['views'], note: null, job: null, addedAt: '' })) : []);
-  const all = withOwn(listed, mine, refused);
+  const all = [...withOwn(listed, mine, refused), ...heard.map(heardRow)];
   // Requests: only the one being worked on gets a row above the songs; the waiting ones are one line;
   // the ones that couldn't be finished come after the songs, two at most. Songs always come first.
   const requests = (cat?.jobs ?? []).filter((j) => !all.some((s) => s.id === j.songId) && !hiddenJobs.has(j.id));
@@ -237,11 +241,11 @@ export default function Home() {
   const { hits, failed: unseen, again } = useHits(q, cat?.songs ?? (offline ? NONE : null), 5);
   const isHit = (s: { artist: string; title: string }) => !!hits?.some((h) => nameOf(h) === nameOf(s));
   const mineToo = notHeard(mineHere, hits).filter((s) => !(s.id.startsWith('recent:') && isHit(s)));
-  const songs: typeof mineHere = [...mineToo, ...(hits ?? []).filter((h) => !mineToo.some((s) => nameOf(s) === nameOf(h)))];
+  const songs: typeof mineHere = [...mineToo, ...(hits ?? []).filter((h) => !mineToo.some((s) => !isHeardHere(s.id) && nameOf(s) === nameOf(h)))];
   const recent = tight ? [] : few(filterSongs(others, q)).filter((s) => !isHit(s));
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
-  const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
+  const listKey = `${!!hearing}|${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
   useWholeRows(list, listKey);
   const hidden = useHiddenRows(list, listKey);
   // The list takes the room first: with songs hidden, the search field gives up its air.
@@ -265,7 +269,7 @@ export default function Home() {
     return () => cancelAnimationFrame(shown);
   }, []);
 
-  const over = useTabDrop();
+  const over = useTabDrop(typed(q));
 
   const to = destinationFor(q, refused.includes('songsterr') ? cat?.songs ?? [] : []);
   const submit = (e: FormEvent) => {
@@ -308,6 +312,13 @@ export default function Home() {
         </div>
         {/* One screen: rows that don't fit scroll here, under a soft fade, never the page. */}
         {running && <JobRow j={running} reload={reload} />}
+        {hearing && (
+          <p className="row-line">
+            <a className="link" href={hrefFor.hear()}>
+              {hearing}
+            </a>
+          </p>
+        )}
         {waitingN > 0 && (
           <p className="row-line">
             <a className="link" href={hrefFor.request({ queue: '1' })}>
@@ -330,7 +341,7 @@ export default function Home() {
                   </ViewA>
                 ))}
               </span>
-              {!s.job && cat && admin && !s.id.startsWith('recent:') && !hits?.includes(s as CatalogEntry) ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
+              {!s.job && cat && admin && !s.id.startsWith('recent:') && !isHeardHere(s.id) && !hits?.includes(s as CatalogEntry) ? <Remove key={String(editing)} id={s.id} title={s.title} onDone={reload} /> : <span />}
             </div>
           ))}
           {failed.slice(0, 2).map((j) => (
@@ -361,6 +372,9 @@ export default function Home() {
               <a className="link accent by-touch search-web" href={to ?? '#/'}>
                 {web ? 'search the web for' : anySong ? 'look for' : 'look elsewhere for'} “{q.trim()}”
               </a>
+              <HearLink song={typed(q)} className="link text-btn hear-link">
+                have it as a file? get its chords
+              </HearLink>
             </div>
           )}
         </div>
@@ -380,7 +394,7 @@ export default function Home() {
         </p>
         <p className="list-foot">
           <a className="link" href={hrefFor.add()}>
-            {over ? ADD_WORDS : 'add your own tab'}
+            {over ? (hear ? DROP_ANY : ADD_WORDS) : 'add your own tab'}
           </a>
         </p>
         {videos.on && (

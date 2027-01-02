@@ -12,6 +12,7 @@
  */
 import { existsSync } from 'node:fs';
 import { runPython } from '../audio';
+import { LINES_ENOUGH, measurable } from '../../src/lib/hear/voice';
 import { lrclibLyrics } from '../sources';
 
 export type LyricSyncStatus = 'matched' | 'cover-aligned' | 'instrumental' | 'mismatched';
@@ -61,15 +62,8 @@ export function wordsGo(m: VoiceShift): number | null {
   return lift >= 6 && lift - next >= 3 && m.halves.every((h) => h !== null && Math.abs(h - shift) <= 0.5) ? shift : null;
 }
 
-/** Fewer lines than this can agree by chance. */
-export const LINES_ENOUGH = 12;
-
-/**
- * When the lines begin that can be measured: those with words, and not past the recording's end. (LRCLIB's times are often
- * another cut's: with a few lines after the end, the second half of the song has too few left to say anything.)
- */
-export const measurable = (lines: { start: number; text: string }[], durationSec: number | null | undefined, scale = 1): number[] =>
-  lines.filter((l) => /[\p{L}\p{N}]/u.test(l.text)).map((l) => l.start * scale).filter((t) => !durationSec || t < durationSec - 1);
+/** (A browser asks the same of a recording without parts: src/lib/hear/voice.ts.) */
+export { LINES_ENOUGH, measurable };
 
 /**
  * The seconds a tab page's words are to be moved by, or null when that isn't certain. Stricter than `wordsGo`: no quarter

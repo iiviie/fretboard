@@ -1,6 +1,7 @@
 /**
  * Add a tab of your own (#/add): paste chords or a tab, or give a file (chosen, or dropped anywhere on the
- * page). It is read here, kept in this browser and sent nowhere. Below, the ones added: open, rename, remove.
+ * page). It is read here, kept in this browser and sent nowhere. Below, the ones added: open, rename, remove; and the
+ * songs heard in this browser from files of one's own (src/lib/hear), which a sound file given here becomes.
  *
  * `params.song`: the catalog song it is added to (its page then shows it, beside its recording); without
  * one, a song of the same names is. `params.own`: the one to rename or remove, when a page links here.
@@ -12,9 +13,10 @@ import { onHanded, takeHanded } from '../lib/pasted';
 import { own, ownPlace, ownWord, unnamed, useOwn, whereKept, type Own } from '../lib/ownTabs';
 import { nameOf } from '../lib/recent';
 import { useRefused } from '../lib/session';
-import type { CatalogEntry } from '../lib/songs';
+import { heardRow, useHeard } from '../lib/heard';
 import { onTouch } from '../lib/touch';
-import { useFileDrop } from './fileDrop';
+import { hearFiles, useFileDrop } from './fileDrop';
+import HearLink from './HearLink';
 import { useSongs } from './useSongs';
 
 export default function AddTab({ params }: { params: Record<string, string> }) {
@@ -61,7 +63,8 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
     },
     [named],
   );
-  const over = useFileDrop(true, take);
+  const over = useFileDrop(true, (f, files) => void (hearFiles(files, names.current) || take(f)));
+  const heard = useHeard();
 
   // Pasted into a search field, or dropped on another page (src/lib/pasted.ts): it is here already.
   useEffect(() => {
@@ -184,11 +187,20 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
         )}
       </form>
 
-      {!!all?.length && (
+      <p className="hear-way">
+        <HearLink song={{ ...(title ? { title } : {}), ...(artist ? { artist } : {}) }}>have the song as a sound file? get its chords</HearLink>
+      </p>
+
+      {(!!all?.length || heard.length > 0) && (
         <section className="list yours">
           <h2 className="label">yours</h2>
-          {all.map((o) => (
-            <Yours key={o.id} o={o} href={ownPlace(all, songs ?? [], o, refused)} song={songs?.find((s) => s.id === o.song) ?? null} chosen={params.own === o.id} />
+          {(all ?? []).map((o) => {
+            const song = songs?.find((s) => s.id === o.song);
+            const href = ownPlace(all, songs ?? [], o, refused);
+            return <Yours key={o.id} o={o} views={[{ label: ownWord(o), href }]} of={song && nameOf(song) !== nameOf(o) ? song.title : null} chosen={params.own === o.id} rename={own.rename} remove={own.remove} />;
+          })}
+          {heard.map((h) => (
+            <Yours key={h.id} o={h} views={heardRow(h).views} of={null} chosen={params.own === h.id} rename={(...to) => shelf().then((s) => s.rename(...to))} remove={(id) => shelf().then((s) => s.remove(id))} />
           ))}
           <p className="add-foot">Clearing this site’s data in the browser removes them. Keep the files too.</p>
         </section>
@@ -197,8 +209,16 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
   );
 }
 
-/** One of them: a way to it, its name to change, and its end, asked for twice as on home. `chosen`: a page's "rename or remove" led here. */
-function Yours({ o, href, song, chosen }: { o: Own; href: string; song: CatalogEntry | null; chosen: boolean }) {
+/** Where the songs heard from one's own files are kept: fetched when one of them is changed. */
+const shelf = () => import('../lib/hear/shelf').then((m) => m.shelf);
+
+interface Mine {
+  id: string;
+  title: string;
+  artist: string;
+}
+/** One of them: the ways to it, its name to change, and its end, asked for twice as on home. `of`: the song it was added to, where that is called something else; `chosen`: a page's "rename or remove" led here. */
+function Yours({ o, views, of, chosen, rename, remove: takeOut }: { o: Mine; views: { label: string; href: string }[]; of: string | null; chosen: boolean; rename: (id: string, title: string, artist: string) => Promise<void>; remove: (id: string) => Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -216,9 +236,9 @@ function Yours({ o, href, song, chosen }: { o: Own; href: string; song: CatalogE
   const wrong = () => setFailed(true);
   const save = (e: FormEvent) => {
     e.preventDefault();
-    own.rename(o.id, title, artist).then(() => setEditing(false), wrong);
+    rename(o.id, title, artist).then(() => setEditing(false), wrong);
   };
-  const remove = () => (asking ? void own.remove(o.id).catch(wrong) : setAsking(true));
+  const remove = () => (asking ? void takeOut(o.id).catch(wrong) : setAsking(true));
   if (editing)
     return (
       <form className="row own-row editing" ref={row} onSubmit={save} onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}>
@@ -238,15 +258,23 @@ function Yours({ o, href, song, chosen }: { o: Own; href: string; song: CatalogE
     );
   return (
     <div className={`row own-row ${chosen ? 'chosen' : ''}`} ref={row}>
-      <a className="row-main" href={href}>
+      <a className="row-main" href={views[0].href}>
         <span className="row-title">{o.title}</span>
         <span className="row-sub">
           {o.artist}
-          {song && nameOf(song) !== nameOf(o) && ` · for ${song.title}`}
+          {of && ` · for ${of}`}
         </span>
       </a>
       <span className="row-views">
-        {failed ? <span className="row-meta">this browser wouldn’t change it</span> : <a href={href}>{ownWord(o)}</a>}
+        {failed ? (
+          <span className="row-meta">this browser wouldn’t change it</span>
+        ) : (
+          views.map((v) => (
+            <a key={v.href} href={v.href}>
+              {v.label}
+            </a>
+          ))
+        )}
         <button
           className="text-btn"
           type="button"

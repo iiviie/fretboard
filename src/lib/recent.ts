@@ -13,7 +13,7 @@ type Song = Pick<CatalogEntry, 'id' | 'artist' | 'title' | 'addedAt' | 'note' | 
 export const nameOf = (s: { artist: string; title: string }) => `${loose(s.artist)}|${loose(s.title)}`;
 
 /** The catalog song a recent page belongs to: one of its own views, or another version of it. */
-const songOf = <T extends Song>(songs: T[], r: SongRef): T | undefined => songs.find((s) => s.views.some((v) => v.href === r.href) || nameOf(s) === nameOf(r));
+const songOf = <T extends Song>(songs: T[], r: SongRef): T | undefined => songs.find((s) => s.views.some((v) => v.href === r.href)) ?? songs.find((s) => nameOf(s) === nameOf(r));
 
 /**
  * Recently opened songs that aren't in the catalog, most recent first: one each, with every view of

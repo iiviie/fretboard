@@ -3,6 +3,7 @@
  * typed words mean (GET /api/guess), by LRCLIB's search and the songs many people know. LRCLIB's answers hold the songs' words: none of them leaves here.
  */
 import { HttpError, siteOn } from '../server/sources';
+import { hearOn } from '../src/lib/hearOn';
 import { meant, type Guess } from '../src/lib/guess';
 import type { Env } from './env';
 import { error, json } from './http';
@@ -13,14 +14,15 @@ import { takenAway } from './songs';
 /** Where a site's tabs can be searched, a name alone is enough to find one, and the song is lined up as ever. */
 export const anySongOn = (env: Pick<Env, 'ANY_SONG'>) => env.ANY_SONG === 'on' && !siteOn('ug') && !siteOn('songsterr');
 
-/** The privacy page says what songs by ear keep only where they can be asked for (its parts between these marks). */
+/** The privacy page says what songs by ear keep, and what is heard in the browser, only where that can be asked for (its parts between these marks). */
 export async function privacyPage(req: Request, env: Env): Promise<Response> {
   // (Without what the browser has of it: that may be the page as it was before the switch.)
   const res = await env.ASSETS.fetch(new Request(req.url, { method: req.method }));
-  if (anySongOn(env) || res.status !== 200 || !/html/.test(res.headers.get('Content-Type') ?? '')) return res;
+  const off = [...(anySongOn(env) ? [] : ['any-song']), ...(hearOn(env) ? [] : ['hear-files'])];
+  if (!off.length || res.status !== 200 || !/html/.test(res.headers.get('Content-Type') ?? '')) return res;
   const headers = new Headers(res.headers);
   for (const h of ['Content-Length', 'ETag']) headers.delete(h);
-  return new Response((await res.text()).replace(/<!--any-song-->[\s\S]*?<!--\/any-song-->/g, ''), { headers });
+  return new Response(off.reduce((text, part) => text.replace(new RegExp(`<!--${part}-->[\\s\\S]*?<!--/${part}-->`, 'g'), ''), await res.text()), { headers });
 }
 
 const DAY = 24 * 3600;

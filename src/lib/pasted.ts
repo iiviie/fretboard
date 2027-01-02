@@ -28,6 +28,14 @@ export function onHanded(f: () => void): () => void {
   return () => void subs.delete(f);
 }
 
+/** The same for sound files, on their way to the page that has them heard (#/hear). */
+let sound: File[] = [];
+export function handSound(files: File[]) {
+  sound = [...sound, ...files];
+  subs.forEach((f) => f());
+}
+export const takeSound = (): File[] => sound.splice(0);
+
 /** For a search field's onPaste: true when the text went to the other page. */
 export function pasteTab(e: { clipboardData: DataTransfer; preventDefault(): void }): boolean {
   const text = e.clipboardData.getData('text/plain');

@@ -7,11 +7,13 @@ import { filterSongs, loose } from '../lib/songs';
 import { ownRows, withOwn } from '../lib/recent';
 import { outside, useOwn } from '../lib/ownTabs';
 import { pasteTab } from '../lib/pasted';
+import { heardRow, useHeard } from '../lib/heard';
 import { useMe, useRefused } from '../lib/session';
 import { inOrder, viewWord } from '../lib/songViews';
 import { groupPages, SEARCH_PAGES } from '../lib/ugSearch';
 import { Hint } from './Controls';
-import { ADD_WORDS, useTabDrop } from './fileDrop';
+import { ADD_WORDS, DROP_ANY, useTabDrop } from './fileDrop';
+import HearLink from './HearLink';
 import Meant from './Meant';
 import { ViewA, ViewLinks } from './SongHeader';
 import { notHeard } from '../lib/oldHits';
@@ -108,13 +110,14 @@ export default function SearchPage({ q }: { q: string }) {
 function SearchHere({ q }: { q: string }) {
   const refused = useRefused();
   const songs = useSongs();
-  const { anySong } = useMe();
+  const { anySong, hear } = useMe();
+  const heard = useHeard();
   const all = useOwn();
   const [typed, setTyped] = useState(q);
   const found = useMemo(() => {
     const list = withOwn(songs ?? [], all, refused);
-    return filterSongs([...ownRows(all, list), ...list], q);
-  }, [songs, all, refused, q]);
+    return filterSongs([...ownRows(all, list), ...heard.map(heardRow), ...list], q);
+  }, [songs, all, heard, refused, q]);
   const { hits, failed, again } = useHits(q, songs, 40);
   const shown = [...notHeard(found, hits), ...(hits ?? [])];
   const named = splitQuery(q);
@@ -186,8 +189,9 @@ function SearchHere({ q }: { q: string }) {
           </p>
           <p className="links">
             <a className="link" href={hrefFor.add(known)}>
-              {over ? ADD_WORDS : 'add your own'}
+              {over ? (hear ? DROP_ANY : ADD_WORDS) : 'add your own'}
             </a>
+            <HearLink song={known}>have it as a file? get its chords</HearLink>
             {/* (Above, where the song may be asked for by its names.) */}
             {!(anySong && !shown.length) && (
               <a className="link" href={hrefFor.request(known)}>
@@ -285,6 +289,9 @@ function SearchWeb({ q }: { q: string }) {
           <a className="link" href={requestLink}>
             not here? request it
           </a>
+          <HearLink song={named.artist ? { ...named } : { title: named.title }} className="link text-btn hear-link">
+            have it as a file? get its chords
+          </HearLink>
         </p>
       )}
     </div>
