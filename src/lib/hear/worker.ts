@@ -109,7 +109,9 @@ async function hear(ask: Ask): Promise<void> {
   const by = gpu ? 'webgpu' : 'wasm';
   const [ort, ...files] = await timed('networks', () =>
     Promise.all([
-      (gpu ? import('onnxruntime-web/jspi') : import('onnxruntime-web/wasm')) as Promise<typeof Ort>,
+      (gpu ? import('onnxruntime-web/jspi') : import('onnxruntime-web/wasm')).catch((e: Error) => {
+        throw new Failed('networks', e.message);
+      }) as Promise<typeof Ort>,
       ...names.map((n) => file(ask, n, (x) => say({ kind: 'step', at: 'networks', done: (bytes += x) / all }))),
     ]),
   );
@@ -173,5 +175,7 @@ async function hear(ask: Ask): Promise<void> {
 
 /** What a browser says when there is no more memory: each in its own words, and WebAssembly in none of them. */
 const FULL = /memory|allocat|bad_alloc|out of range|too large|device.{0,20}lost/i;
-const whyOf = (e: unknown): Why => (e instanceof Failed ? e.why : FULL.test(String(e)) ? 'memory' : 'other');
+/** …and onnxruntime when its own program, which it fetches itself, didn't come. */
+const FETCH = /fetch/i;
+const whyOf = (e: unknown): Why => (e instanceof Failed ? e.why : FETCH.test(String(e)) ? 'networks' : FULL.test(String(e)) ? 'memory' : 'other');
 self.onmessage = (e: MessageEvent<Ask>) => void hear(e.data).catch((e: unknown) => say({ kind: 'failed', why: whyOf(e), message: e instanceof Error ? e.message : String(e), card: onCard }));

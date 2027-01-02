@@ -13,7 +13,8 @@ import { onHanded, takeHanded } from '../lib/pasted';
 import { own, ownPlace, ownWord, unnamed, useOwn, whereKept, type Own } from '../lib/ownTabs';
 import { nameOf } from '../lib/recent';
 import { useRefused } from '../lib/session';
-import { heardRow, useHeard } from '../lib/heard';
+import { heardRow, useHeard, useUndone } from '../lib/heard';
+import { hrefFor } from '../lib/routes';
 import { onTouch } from '../lib/touch';
 import { hearFiles, useFileDrop } from './fileDrop';
 import HearLink from './HearLink';
@@ -65,6 +66,7 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
   );
   const over = useFileDrop(true, (f, files) => void (hearFiles(files, names.current) || take(f)));
   const heard = useHeard();
+  const undone = useUndone().length;
 
   // Pasted into a search field, or dropped on another page (src/lib/pasted.ts): it is here already.
   useEffect(() => {
@@ -191,6 +193,13 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
         <HearLink song={{ ...(title ? { title } : {}), ...(artist ? { artist } : {}) }}>have the song as a sound file? get its chords</HearLink>
       </p>
 
+      {undone > 0 && (
+        <p className="hear-way">
+          <a className="link" href={hrefFor.hear()}>
+            {undone > 1 ? `${undone} files of yours aren’t heard yet` : 'a file of yours isn’t heard yet'}
+          </a>
+        </p>
+      )}
       {(!!all?.length || heard.length > 0) && (
         <section className="list yours">
           <h2 className="label">yours</h2>
@@ -202,7 +211,7 @@ export default function AddTab({ params }: { params: Record<string, string> }) {
           {heard.map((h) => (
             <Yours key={h.id} o={h} views={heardRow(h).views} of={null} chosen={params.own === h.id} rename={(...to) => shelf().then((s) => s.rename(...to))} remove={(id) => shelf().then((s) => s.remove(id))} />
           ))}
-          <p className="add-foot">Clearing this site’s data in the browser removes them. Keep the files too.</p>
+          <p className="add-foot">Clearing this site’s data in the browser removes them. Keep the files too.{heard.some((h) => h.passing) && ` The browser wouldn’t keep ${heard.filter((h) => h.passing).map((h) => h.title).join(', ')}: that is gone when you close or reload the page.`}</p>
         </section>
       )}
     </div>

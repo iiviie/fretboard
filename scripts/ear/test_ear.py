@@ -72,6 +72,12 @@ class Ear(unittest.TestCase):
         o = L.tell(heard(ROUND * 6, third=0.1))
         self.assertEqual([at(o, b) for b in (1, 5, 9, 13)], ['C5', 'A5', 'F5', 'G5'])
         self.assertNotIn('5', ''.join(c['chord'] for c in L.tell(heard(ROUND * 6, third=0.1), M=None)['chords']))
+        # Heard without its parts, where a voice beside them has thirds of its own, the song is judged as one.
+        def alone(third):
+            d = heard(ROUND * 6, third=third)
+            return {**{k: d[k] for k in ('seconds', 'tune', 'beat', 'rms')}, 'btc_w_n': d['btc_h_n'], 'two_w_n': d['two_h_n'], 'chroma_w': d['chroma_h'], 'bass_w': d['bass']}
+        self.assertEqual([at(L.tell(alone(0.1)), b) for b in (1, 5, 9, 13)], ['C5', 'A5', 'F5', 'G5'])
+        self.assertEqual([at(L.tell(alone(0.45)), b) for b in (1, 5, 9, 13)], ['C', 'Am', 'F', 'G'])
         # Two chords whose thirds are soft are two chords, not a song of power chords.
         o = L.tell(heard([(C, 4), (G, 4)] * 10, third=0.25))
         self.assertEqual([at(o, 1), at(o, 5)], ['C', 'G'])

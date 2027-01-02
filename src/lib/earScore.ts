@@ -177,11 +177,20 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
   };
 }
 
-/** What the page says of how the tab came about: short (a phone's line), whole, and why. */
-export function tabSaid({ made }: Pick<EarScore, 'made'>, { from, rhythm: heard }: Pick<EarTab, 'from' | 'rhythm'>, unsure = false): { brief: string; said: string; why: string } {
+/**
+ * What the page says of how the tab came about: short (a phone's line), whole, and why. `alone`: of a song heard without separated parts (src/lib/hear), where nobody
+ * knows which of the strikes are the guitar's; `bars`: whether it could be told where they begin.
+ */
+export function tabSaid({ made }: Pick<EarScore, 'made'>, { from, rhythm: heard }: Pick<EarTab, 'from' | 'rhythm'>, unsure = false, alone?: { bars: boolean }): { brief: string; said: string; why: string } {
   // (Every beat, or every half of one: what is written where no rhythm was plain to hear. scripts/ear/tab.py, pattern.)
   const even = heard.every(({ grid, hits, way }) => way === 'strum' && hits.every((h, i) => h === i * hits[1]) && [1, 2].includes(grid / hits[1]));
-  const rhythm = even ? 'The strum is an even one, not the rhythm of the recording.' : from === 'band' ? 'The strum falls where the band is heard in most bars: there is hardly a guitar on the recording.' : 'The strum falls where the guitar is struck in most bars. What else it plays between those is left out.';
+  const rhythm = even ? 'The strum is an even one, not the rhythm of the recording.' : alone ? 'The strum falls where something is struck in most bars, whoever plays it: in your file the guitar isn’t heard apart from the rest.' : from === 'band' ? 'The strum falls where the band is heard in most bars: there is hardly a guitar on the recording.' : 'The strum falls where the guitar is struck in most bars. What else it plays between those is left out.';
+  if (alone)
+    return {
+      brief: `${even ? 'even strum' : 'a strum'}, ${unsure ? 'chords unsure' : alone.bars ? 'not the record’s' : 'bars guessed'}`,
+      said: `${even ? 'an even strum' : 'a strum'} of the chords, made by a program, not what the guitarist plays${alone.bars ? '' : ' · bar lines are a guess'}${unsure ? ' · many chords may be wrong' : ''}`,
+      why: `A program struck the shape of each chord it heard. ${rhythm} ${alone.bars ? '' : 'Where the bars begin couldn’t be told, so a line stands after every four beats. '}It is a way to play the song, and where a chord is wrong, so is this.`,
+    };
   if (!made.includes('heard'))
     return {
       brief: unsure ? 'arranged, chords unsure' : 'arranged from chords',

@@ -250,11 +250,15 @@ describe('a plain song', () => {
     expect([o.key, o.bar?.beats, o.bpm, o.capo?.fret]).toEqual(['C', 4, 120, 5]);
     expect(earFrom(o, 'audio/x.0123456789abcdef.m4a', 'x').bars.length).toBe(24);
   });
-  it('has power chords only where most of it has no third, and only where its parts were heard alone', () => {
+  it('has power chords only where most of it has no third, with its parts and without', () => {
     const bare = plain(times(ROUND, 6), 0.1);
     expect([1, 5, 9, 13].map((b) => at(tell(bare), b))).toEqual(['C5', 'A5', 'F5', 'G5']);
-    const { chroma_h, btc_h_n, two_h_n, bass, bassloud: _, ...rest } = bare;
-    expect(tell({ ...rest, chroma_w: chroma_h, btc_w_n: btc_h_n, two_w_n: two_h_n, bass_w: bass }).chords.some((c) => c.chord.includes('5'))).toBe(false);
+    const alone = (third: number) => {
+      const { chroma_h, btc_h_n, two_h_n, bass, bassloud: _, ...rest } = plain(times(ROUND, 6), third);
+      return tell({ ...rest, chroma_w: chroma_h, btc_w_n: btc_h_n, two_w_n: two_h_n, bass_w: bass });
+    };
+    expect([1, 5, 9, 13].map((b) => at(alone(0.1), b))).toEqual(['C5', 'A5', 'F5', 'G5']);
+    expect([1, 5, 9, 13].map((b) => at(alone(0.45), b))).toEqual(['C', 'Am', 'F', 'G']);
   });
   it('of soft thirds that fit no key is an amplifier’s', () => {
     const o = tell(plain(times([[5, 4], [10, 4], [8, 2], [1, 2], [5, 4]], 5), 0.36));

@@ -86,7 +86,7 @@ export interface EarView {
   again: () => void;
   /** It is none of the catalog's (src/lib/oldHits.ts): the song as the lists have it, and the visitor's own file of it. */
   /** Heard in this browser from the visitor's own file (src/lib/hear): no server knows of it. `words`: whether it has any with times; `loose`: those that have none, verse by verse. */
-  mine?: { entry: CatalogEntry; words: boolean; loose: string[][] | 'coming' | null };
+  mine?: { entry: CatalogEntry; words: boolean; loose: string[][] | 'coming' | null; /** The browser wouldn't keep it: it is here until the page closes. */ passing: boolean };
   hit?: { entry: CatalogEntry; /** The visitor's own file of it; null where the chords go with no record (a lead sheet). */ file: PlayedFile | null; words: boolean; /** …which are in its file. */ sung?: boolean; from?: OldHit['from']; /** Words that have no times, verse by verse: they stand after the chords. */ loose?: string[][] | 'coming' | null; /** Nobody sings in it. */ played?: boolean; /** The tab is its written tune (src/lib/tune.ts); `left`: grace notes that aren't in it; `capo`: the one the song's other views have. */ tune?: { left: number; capo: number } | null };
 }
 

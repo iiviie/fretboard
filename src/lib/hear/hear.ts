@@ -68,7 +68,8 @@ export async function hearSong(sound: Sound | Float32Array, how: How): Promise<H
       };
       if (how.signal?.aborted) return stop();
       how.signal?.addEventListener('abort', stop);
-      w.onerror = (e) => end(() => reject(new CantHear('other', e.message || 'the listener didn’t start')));
+      // (A program that couldn't be fetched says nothing of why; one that went wrong does.)
+      w.onerror = (e) => end(() => reject(e.message ? new CantHear('other', e.message) : new CantHear('networks', 'the listener couldn’t be fetched')));
       w.onmessage = ({ data }: MessageEvent<Answer>) => {
         if (data.kind === 'step') how.step?.(data);
         else if (data.kind === 'done') end(() => resolve(data));

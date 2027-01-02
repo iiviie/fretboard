@@ -10,7 +10,7 @@ import { pasteTab } from '../lib/pasted';
 import { dismissJob, filterSongs, jobHref, lastCatalog, loadCatalog, orderSongs, removeSongById, rowNote, type CatalogEntry, type JobView } from '../lib/songs';
 import { useMe, useRefused } from '../lib/session';
 import { getRecent, type SongRef } from '../lib/storage';
-import { heardRow, isHeardHere, useHearing, useHeard } from '../lib/heard';
+import { heardRow, isHeardHere, useHearing, useHeard, useUndone } from '../lib/heard';
 import { onTouch } from '../lib/touch';
 import { trail, type Place } from '../lib/trail';
 import { Hint } from './Controls';
@@ -201,7 +201,8 @@ export default function Home() {
   // Taking a song out of the catalog is for its keepers (admins) on the public site; locally, you.
   const { admin, videos, anySong, hear } = useMe();
   const heard = useHeard();
-  const hearing = useHearing();
+  const undone = useUndone().length;
+  const hearing = useHearing() ?? (undone ? (undone > 1 ? `${undone} files of yours aren’t heard yet` : 'a file of yours isn’t heard yet') : null);
   // To touch there is no pointing at a row: "edit" at the list's heading brings the "remove"s out, "done" puts them away.
   const [editing, setEditing] = useState(false);
   // The visitor's own tabs: on their song's row, or on one of their own.

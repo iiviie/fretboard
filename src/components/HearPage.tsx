@@ -30,13 +30,26 @@ export default function HearPage({ params }: { params: Record<string, string> })
   latest.current = give;
   useEffect(() => {
     line.clear();
-    void line.look();
+    // What is left undone; looked at again while another window is at one (or the page that had it is just closing), and when one comes back here.
+    let [live, late] = [true, 0];
+    const look = () => {
+      clearTimeout(late);
+      void line.look().then((more) => live && more && (late = window.setTimeout(look, 1500)), () => {});
+    };
+    look();
+    addEventListener('focus', look);
     const get = () => {
       const files = takeSound();
       if (files.length) latest.current(files);
     };
     get();
-    return onHanded(get);
+    const off = onHanded(get);
+    return () => {
+      live = false;
+      clearTimeout(late);
+      removeEventListener('focus', look);
+      off();
+    };
   }, []);
   const over = useFileDrop(!!hear, (_, files) => give(files));
   // Whether the networks are in this browser: asked again when one is done, which brought them.
@@ -67,7 +80,7 @@ export default function HearPage({ params }: { params: Record<string, string> })
   return (
     <div className="page request hear">
       <h1 className="label">chords from your own file</h1>
-      <p className="req-note">Programs listen to the song here, in your browser, and work out its chords and a tab. They may be wrong in places. The file stays in this browser and is sent nowhere.</p>
+      <p className="req-note">Programs listen to the song here, in your browser, and work out its chords and a tab. They may be wrong in places. The file stays in this browser and is sent nowhere. <a className="link" href="/hear-licences.txt">the programs’ licences</a></p>
       {!hear && <p className="req-note">New files can’t be heard here just now.</p>}
 
       {all.filter(refused).map((x) => (
@@ -88,7 +101,7 @@ export default function HearPage({ params }: { params: Record<string, string> })
           <span className="req-hint">a minute or so on a computer, a few on a phone</span>
         </div>
       )}
-      {asks && here === false && hear && <p className="req-note">The first time, the programs are fetched: {megabytes('half')} MB, kept in this browser. <a className="link" href="/hear-licences.txt">their licences</a></p>}
+      {asks && here === false && hear && <p className="req-note">The first time, the programs are fetched: {megabytes('half')} MB, kept in this browser.</p>}
       {ready.length > 0 && <p className="req-note">Its words are looked for at LRCLIB by these names and its length, once it has an artist.</p>}
       {busy && <p className="req-note">Leave this page open, and a phone’s screen on, until it is done. You can look around Fretboard meanwhile.</p>}
 

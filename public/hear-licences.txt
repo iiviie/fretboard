@@ -1,5 +1,8 @@
 What hears a visitor's own file in the browser is made of other people's work (docs/sources.md). Their notices:
 
+Changed by Fretboard: the four files of networks aren't the ones their makers publish. ChordMini's two and Beat This!'s were written anew as ONNX files from the makers'
+weights (scripts/ear/models.py), and in all four, basic-pitch's too, the weights were then rounded to sixteen bits (scripts/ear/browser/smaller.py). What they were taught is as it was.
+
 
 ==== ChordMini (the networks btc and two) ====
 
@@ -52,6 +55,8 @@ SOFTWARE.
 
 
 ==== basic-pitch (the network notes) ====
+
+This file was changed: its weights are rounded to sixteen bits (see above).
 
 Copyright 2022 Spotify AB
 
@@ -314,3 +319,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The program is built with other people's code: Protocol Buffers, Abseil, RE2, Eigen, FlatBuffers, ONNX, GSL, SafeInt, nlohmann/json, Emscripten, musl, and for the
+graphics card Dawn. Their notices are in onnxruntime-notices.txt, beside this file. Eigen is under the Mozilla Public License 2.0; its source is
+at https://gitlab.com/libeigen/eigen, and the version taken is named in cmake/deps.txt of https://github.com/microsoft/onnxruntime at v1.31.1.

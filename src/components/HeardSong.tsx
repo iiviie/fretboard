@@ -25,6 +25,7 @@ export default function HeardSong({ id, tab }: { id: string; tab: boolean }) {
   const [got, setGot] = useState<{ song: Shelved; ear: Ear; src: string | null } | null>();
   // (It changes when it is renamed, or its words come: then it is looked at again.)
   const about = all.find((h) => h.id === id);
+  const passing = !!about?.passing;
   const names = about && `${about.artist}|${about.title}`;
   const [settled, setSettled] = useState(0);
   useEffect(() => {
@@ -43,7 +44,7 @@ export default function HeardSong({ id, tab }: { id: string; tab: boolean }) {
     })();
     return () => void (live = false);
   }, [id, names, settled]);
-  const mine = useMemo<MyOwn | null>(() => (got ? { ear: got.ear, src: got.src, loose: got.song.words?.loose ?? null } : null), [got]);
+  const mine = useMemo<MyOwn | null>(() => (got ? { ear: got.ear, src: got.src, loose: got.song.words?.loose ?? null, passing } : null), [got, passing]);
   const entry = useMemo(() => got && heardEntry({ id, title: got.song.title, artist: got.song.artist, at: got.song.at, tab: !!got.ear.tab }), [id, got]);
   if (got === undefined) return <ScreenSkeleton chordRail={!tab} />;
   if (!mine || !entry) return <NotHere />;

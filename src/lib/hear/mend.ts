@@ -5,7 +5,7 @@ import { easy, keyOf, namesIn, sections, shapeAt, spell, type Chord } from './ti
 
 export const SET = {
   rounds: 2, own: 2, more: 1.6, bare: 0.33, roots: 4, softly: 0.4, off: 0.05, against: 0.2, any: 0.5, faint: 0.22, lead: 3, plain: 3.5, soft: { [MAJ]: 0.4, [MIN]: 0.2 } as Record<number, number>,
-  power: 0.75, several: 3, brief: 1.6, dim: 0.6, shown: 0.5, root: 0.7, heard: 0.5, long: 3, worth: 0.2, high: 0.02,
+  power: 0.75, several: 3, alone: 0.36, brief: 1.6, dim: 0.6, shown: 0.5, root: 0.7, heard: 0.5, long: 3, worth: 0.2, high: 0.02,
 };
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
@@ -74,6 +74,13 @@ function bareRoots(heard: Thirds): Set<number> {
   const all = total([...heard.values()].map(([, t]) => t));
   const enough = soft.filter(([, [, t]]) => t >= 0.05 * all).length >= SET.several;
   return new Set(enough && total(soft.map(([, [, t]]) => t)) >= SET.power * all ? soft.map(([root]) => root) : []);
+}
+
+/** The same, told from the recording alone: a voice and keys have thirds of their own, so the song is judged as one. */
+function softAll(heard: Thirds): Set<number> {
+  const of = [...heard.values()];
+  const all = total(of.map(([, t]) => t));
+  return new Set(all && total(of.map(([x, t]) => x * t)) < SET.alone * all ? [...heard].filter(([, [x]]) => x < SET.any).map(([root]) => root) : []);
 }
 
 /** The roots of a song whose thirds fit no key though its roots and fifths do: the thirds are an amplifier's then, where they are soft as well. */
@@ -276,8 +283,8 @@ export function mended(d: Heard, r: Through, say: (path: number[], key: number) 
   const rounds = roundsOf(r);
   let path = agree(r.path, r.E, rounds);
   const heard = thirds(d, path, r.grid);
-  // (A voice beside them would hide what the guitars leave out: without separated parts nothing is called a power chord.)
-  let bare = d.chroma_h ? bareRoots(heard) : new Set<number>();
+  // (A voice beside them hides what the guitars leave out: without separated parts the song is judged as one.)
+  let bare = d.chroma_h ? bareRoots(heard) : softAll(heard);
   if (d.chroma_h && !bare.size) bare = parallel(path, r.long, heard);
   let key = r.key;
   let open = path.map(() => false);

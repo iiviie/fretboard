@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EAR_SURE, readEar, type Ear } from '../lib/ear';
 import { hitEar, hitWords, moved, type OldHit } from '../lib/oldHits';
-import { earScore, tabSaid } from '../lib/earScore';
+import { earBars, earScore, tabSaid } from '../lib/earScore';
 import { earSong, restsOnFifths, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
 import { parseKey } from '../lib/music';
@@ -65,6 +65,8 @@ export interface MyOwn {
   src: string | null;
   /** The version whose words go under its chords: nobody can say when they are sung. */
   loose: { id: number; lines: number } | null;
+  /** The browser wouldn't keep it: it is here until the page closes. */
+  passing: boolean;
 }
 function myGot(id: string, { ear, src }: MyOwn): Got {
   const track: Track = { id, duration: ear.seconds, source: { title: '', uploader: '', url: '' }, stems: [], own: true, ...(src ? { audioSrc: src } : {}) };
@@ -195,12 +197,12 @@ export default function EarPage({ entry, href, tab = false, hit, mine, instead }
     }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : mine ? GONE : NOT_KEPT, whyShort: mine ? 'your file is gone' : 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };
-    return { song: id, play, again, ...(mine ? { mine: { entry, words: !!got.ear.words, loose } } : {}), heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved, fifths: restsOnFifths(got.ear) } };
+    return { song: id, play, again, ...(mine ? { mine: { entry, words: !!got.ear.words, loose, passing: mine.passing } } : {}), heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved, fifths: restsOnFifths(got.ear) } };
   }, [got, made, score, id, again, entry, hit, mine, file, loose, tuned, tune]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;
-    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - (score.score.capo ?? 0) }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab, ear.unsure) };
-  }, [given, made, score, ear, words]);
+    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - (score.score.capo ?? 0) }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab, ear.unsure, mine && { bars: !!earBars(ear)?.known }) };
+  }, [given, made, score, ear, words, mine]);
 
   if (none) return <>{instead()}</>;
   if (!got && error) return <Missing source={{ kind: 'ear', song: id }} href={href} label={tab ? 'tab' : 'chords'} opened={(r) => samePage(r, href)} why={refusal('Fretboard', error)} asking={asking} retry={again} />;

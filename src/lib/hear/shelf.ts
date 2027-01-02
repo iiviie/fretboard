@@ -5,7 +5,7 @@
  */
 import type { Ear } from '../ear';
 import { hrefFor } from '../routes';
-import { heardSongs, setHeard, type HeardSong } from '../heard';
+import { heardSongs, setHeard, setUndone, undoneSongs, type HeardSong } from '../heard';
 import { forgetPage, forgetSong, renamePage } from '../storage';
 import type { Settled } from './words';
 
@@ -94,7 +94,10 @@ export function shelfOf(rack: Rack) {
   const here = new Map<string, { song: Shelved; file: Blob }>();
   const urls = new Map<string, string>();
   /** The lists' own record of it. */
-  const listed = (s: Shelved | null, id: string) => setHeard([...heardSongs().filter((h) => h.id !== id), ...(s?.ear ? [about(s, here.has(id))] : [])]);
+  const listed = (s: Shelved | null, id: string) => {
+    setHeard([...heardSongs().filter((h) => h.id !== id), ...(s?.ear ? [about(s, here.has(id))] : [])]);
+    setUndone([...undoneSongs().filter((x) => x !== id), ...(s && !s.ear && !here.has(id) ? [id] : [])]);
+  };
   const get = async (id: string): Promise<Shelved | null> => here.get(id)?.song ?? (await rack.get(id).catch(() => undefined)) ?? null;
 
   const shelf = {
@@ -106,6 +109,7 @@ export function shelfOf(rack: Rack) {
       if (kept) {
         const now = all.filter((s) => s.ear).map((s) => about(s, here.has(s.id)));
         if (JSON.stringify(now) !== JSON.stringify(heardSongs())) setHeard(now);
+        setUndone(kept.filter((s) => !s.ear && !here.has(s.id)).map((s) => s.id));
       }
       return all;
     },
@@ -131,13 +135,14 @@ export function shelfOf(rack: Rack) {
       listed(song, song.id);
       return !here.has(song.id);
     },
-    async change(id: string, to: Partial<Shelved>): Promise<void> {
+    /** False when it isn't here any more: another window removed it. */
+    async change(id: string, to: Partial<Shelved>): Promise<boolean> {
       const h = here.get(id);
       if (h) h.song = { ...h.song, ...to };
       else {
         const was = to.ear && (await rack.file(id).catch(() => undefined));
         try {
-          if (!(await rack.change(id, to))) return listed(null, id);
+          if (!(await rack.change(id, to))) return listed(null, id), false;
         } catch (e) {
           // No room for what was heard: the song is here until the page closes, all the same.
           const song = await get(id);
@@ -146,6 +151,7 @@ export function shelfOf(rack: Rack) {
         }
       }
       listed(await get(id), id);
+      return true;
     },
     async rename(id: string, title: string, artist: string): Promise<void> {
       const to = { title: title.trim(), artist: artist.trim() };

@@ -26,7 +26,7 @@ p.add_argument('out')
 p.add_argument('songs', nargs='*')
 p.add_argument('--models')
 p.add_argument('--tabs', action='store_true')
-a = p.parse_args()
+a = p.parse_intermixed_args()  # (the songs may stand before --models or after it)
 if a.tabs:
     for name in sorted(os.listdir(a.out)):
         to = os.path.join(a.out, name)

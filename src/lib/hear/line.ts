@@ -10,7 +10,7 @@ import { isAudio } from '../pasted';
 import { CantHear, hearSong, soundIn, type HeardSong, type How, type Sound } from './hear';
 import { netsHere } from './models';
 import { shelf, type HeardShelf, type Shelved } from './shelf';
-import { HARDLY, howSure, SURELY } from './sure';
+import { ALONE, HARDLY, howSure } from './sure';
 import { namesOf } from './tags';
 import { packed, unpacked } from './voice';
 import { askedAs, wordsFor, type Settled } from './words';
@@ -64,7 +64,10 @@ export interface Tools {
   awake: () => () => void;
   /** The songs another window is at. */
   held: () => Promise<Set<string>>;
-  hold: (id: string) => () => void;
+  /** Tells the other windows that this one has it in hand, until what it gives is called and done. */
+  hold: (id: string) => () => Promise<unknown> | void;
+  /** Does it unless another window has that song in hand; whether it did. */
+  unheld: (id: string, f: () => Promise<void>) => Promise<boolean>;
 }
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -81,6 +84,10 @@ const SAID: Record<CantHear['why'], string> = {
 const tooLong = (most: number) => `it is too long: at most ${most / 60} minutes can be heard here`;
 export const LEFT = 'it was left before it was done: the page closed, or the browser ran out of memory';
 
+/** It can't be heard, and never will be: to try again is no use, so it isn't kept. */
+class Hopeless extends Error {}
+const HOPELESS: CantHear['why'][] = ['short', 'unreadable'];
+
 /** What was heard, as the site keeps chords by ear. Throws in words where there is too little of it. */
 export function earOf(id: string, heard: Pick<HeardSong, 'told' | 'tab'>): Ear {
   let ear: Ear;
@@ -88,11 +95,11 @@ export function earOf(id: string, heard: Pick<HeardSong, 'told' | 'tab'>): Ear {
     // (Which parts are alike is told well enough to break its lines, not to name them.)
     ear = earFrom({ ...heard.told, unnamed: true }, `audio/${id}.${id.slice(5)}.m4a`, LISTENER);
   } catch {
-    throw new Error('no chords could be heard in it clearly enough to show');
+    throw new Hopeless('no chords could be heard in it clearly enough to show');
   }
   const sure = howSure(ear);
-  if (sure < HARDLY) throw new Error('its chords can’t be told surely enough, so there is no page of them');
-  return readEar({ ...ear, ...(sure < SURELY ? { unsure: true } : {}), ...(heard.tab ? { tab: heard.tab } : {}) });
+  if (sure < HARDLY) throw new Hopeless('its chords can’t be told surely enough, so there is no page of them');
+  return readEar({ ...ear, ...(sure < ALONE ? { unsure: true } : {}), ...(heard.tab ? { tab: heard.tab } : {}) });
 }
 
 /** A song's words, looked for where nobody has yet, or under other names than it has now. Nothing changes when nobody answers. */
@@ -114,8 +121,20 @@ export function lineOf(t: Tools) {
   const files = new Map<number, Blob>();
   const stops = new Map<number, AbortController>();
   /** Told to the other windows as long as one waits or is heard: it isn't left behind. */
-  const holds = new Map<number, () => void>();
-  const letGo = (key: number) => (holds.get(key)?.(), holds.delete(key));
+  const holds = new Map<number, () => Promise<unknown> | void>();
+  const letGo = async (key: number) => {
+    const over = holds.get(key);
+    holds.delete(key);
+    await over?.();
+  };
+  /** Off the shelf, unless it is done or another window has it in hand: there it is somebody's song still. */
+  const off = async ({ id, passing }: InLine): Promise<void> => {
+    if (!id) return;
+    if (passing) return t.shelf.remove(id);
+    await t.unheld(id, async () => {
+      if (!(await t.shelf.get(id))?.ear) await t.shelf.remove(id);
+    });
+  };
   const subs = new Set<() => void>();
   const tell = () => {
     const on = all.find((x) => atWork(x.stage) && x.stage !== 'waiting') ?? all.find((x) => x.stage === 'waiting');
@@ -135,41 +154,54 @@ export function lineOf(t: Tools) {
     stops.set(key, ctl);
     const stopped = () => ctl.signal.aborted || !of(key);
     const file = files.get(key) ?? (it.id ? await t.shelf.file(it.id) : null);
-    if (!file) return letGo(key), put(key, { stage: 'failed', why: 'its file isn’t in this browser any more' });
+    if (!file) return void letGo(key), put(key, { stage: 'failed', why: 'its file isn’t in this browser any more' });
     const id = it.id!;
     try {
       const heard = await t.turn(
         () => put(key, { elsewhere: true }),
         async () => {
           if (stopped()) return null;
+          // (Another window heard it while this one waited.)
+          if ((await t.shelf.get(id))?.ear) return 'before' as const;
           put(key, { stage: 'reading', part: 0, elsewhere: false });
           const sound = await t.soundIn(await file.arrayBuffer());
           const seconds = sound.y.length / SR;
-          if (seconds > t.longest()) throw new Error(tooLong(t.longest()));
+          if (seconds > t.longest()) throw new Hopeless(tooLong(t.longest()));
           put(key, { seconds });
           const here = await t.netsHere(models);
-          return t.hearSong(sound, {
+          const heard = await t.hearSong(sound, {
             models,
             signal: ctl.signal,
             step: ({ at, done }) => (at === 'networks' ? !here && put(key, { stage: 'fetching', part: done }) : at === 'sound' ? put(key, { stage: 'hearing', part: 0 }) : put(key, { stage: 'hearing', part: done })),
           });
+          if (stopped()) return null;
+          const ear = earOf(id, heard);
+          // (The names as they are now: they may have been put right meanwhile.)
+          const { title, artist } = of(key)!;
+          const now = { title, artist, seconds: ear.seconds, ear, middle: packed(heard.middle), words: undefined, why: undefined };
+          // (Kept before another window has its turn, which may wait for the same song. Taken off the shelf meanwhile, it is put there again.)
+          if (!(await t.shelf.change(id, now))) put(key, { passing: !(await t.shelf.put({ id, bytes: file.size, at: Date.now(), ...now }, file)) });
+          return 'now' as const;
         },
       );
       if (!heard || stopped()) return;
-      const ear = earOf(id, heard);
-      // (The names as they are now: they may have been put right meanwhile.)
-      const { title, artist } = of(key)!;
-      await t.shelf.change(id, { title, artist, seconds: ear.seconds, ear, middle: packed(heard.middle), words: undefined, why: undefined });
+      if (heard === 'before') return put(key, { stage: 'done', part: 1, elsewhere: false });
       put(key, { stage: 'words', part: 0 });
       await Promise.race([settle(t.shelf, id, t.wordsFor).catch(() => {}), new Promise((ok) => setTimeout(ok, WORDS_PATIENCE))]);
       put(key, { stage: 'done', part: 1 });
     } catch (e) {
       if (stopped() || (e instanceof CantHear && e.why === 'stopped')) return;
       const why = e instanceof CantHear ? SAID[e.why] : (e as Error).name === 'NotReadableError' ? 'the file couldn’t be read: it was moved, or changed' : e instanceof RangeError ? SAID.memory : (e as Error).message;
+      if (e instanceof Hopeless || (e instanceof CantHear && HOPELESS.includes(e.why))) {
+        await letGo(key);
+        await off(of(key) ?? it).catch(() => {});
+        files.delete(key);
+        return put(key, { stage: 'failed', why, id: undefined, file: it.file || it.title });
+      }
       await t.shelf.change(id, { why }).catch(() => {});
       put(key, { stage: 'failed', why });
     } finally {
-      letGo(key);
+      void letGo(key);
       stops.delete(key);
     }
   }
@@ -255,24 +287,37 @@ export function lineOf(t: Tools) {
       }
       await run();
     },
-    /** Out of the line, and off the shelf where it isn't done. */
+    /** Out of the line, and off the shelf where it isn't done. One that another window has finished since is there to open instead. */
     async drop(key: number): Promise<void> {
       const it = of(key);
+      if (it?.id && (it.stage === 'left' || it.stage === 'failed') && (await t.shelf.get(it.id).catch(() => null))?.ear) return put(key, { stage: 'done', part: 1, why: undefined });
       all = all.filter((x) => x.key !== key);
       stops.get(key)?.abort();
-      letGo(key);
       files.delete(key);
       tell();
-      if (it?.id && it.stage !== 'done') await t.shelf.remove(it.id).catch(() => {});
+      await letGo(key);
+      if (it?.id && it.stage !== 'done') await off(it).catch(() => {});
     },
-    /** What an earlier visit left undone comes into the line, to go on with or to drop. */
-    async look(): Promise<void> {
-      const held = await t.held();
-      for (const s of await t.shelf.all()) {
-        if (s.ear || held.has(s.id) || all.some((x) => x.id === s.id)) continue;
-        all = [...all, { key: ++keys, id: s.id, file: '', title: s.title, artist: s.artist, seconds: s.seconds, stage: 'left', part: 0, why: s.why ?? LEFT }];
+    /**
+     * What an earlier visit left undone comes into the line, to go on with or to drop; what another window has done or removed since, or has in hand, doesn't stand
+     * here as left. True while another window has one in hand, or a page that is just closing: to look again in a while.
+     */
+    async look(): Promise<boolean> {
+      const [held, there] = [await t.held(), await t.shelf.all()];
+      const left = (x: InLine) => x.stage === 'left' && !!x.id;
+      all = all.flatMap((x) => {
+        if (!left(x)) return [x];
+        const s = there.find((s) => s.id === x.id);
+        return !s || (!s.ear && held.has(s.id)) ? [] : [s.ear ? { ...x, stage: 'done' as const, part: 1, why: undefined } : x];
+      });
+      let more = false;
+      for (const s of there) {
+        if (s.ear || all.some((x) => x.id === s.id)) continue;
+        if (held.has(s.id)) more = true;
+        else all = [...all, { key: ++keys, id: s.id, file: '', title: s.title, artist: s.artist, seconds: s.seconds, stage: 'left', part: 0, why: s.why ?? LEFT }];
       }
       tell();
+      return more;
     },
     /** Those that are done have their page: they needn't stand here. */
     clear() {
@@ -338,8 +383,13 @@ const browser: Tools = {
   held: async () => new Set(((await navigator.locks?.query().catch(() => null))?.held ?? []).flatMap((l) => (l.name?.startsWith(`${LOCK}:`) ? [l.name.slice(LOCK.length + 1)] : []))),
   hold: (id) => {
     let [over, leave] = [false, () => {}];
-    void navigator.locks?.request(`${LOCK}:${id}`, { ifAvailable: true }, () => (over ? undefined : new Promise<void>((ok) => (leave = ok)))).catch(() => {});
-    return () => ((over = true), leave());
+    // (Shared: two windows may have the same file in hand.)
+    const held = navigator.locks?.request(`${LOCK}:${id}`, { mode: 'shared' }, () => (over ? undefined : new Promise<void>((ok) => (leave = ok)))).catch(() => {});
+    return () => ((over = true), leave(), held);
+  },
+  unheld: async (id, f) => {
+    if (!navigator.locks) return f().then(() => true);
+    return navigator.locks.request(`${LOCK}:${id}`, { ifAvailable: true }, async (l) => (l ? (await f(), true) : false)) as Promise<boolean>;
   },
 };
 export const line = lineOf(browser);

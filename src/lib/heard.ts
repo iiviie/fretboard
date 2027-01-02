@@ -35,9 +35,23 @@ export function setHeard(all: HeardSong[]) {
   save(KEY, list.filter((h) => !h.passing));
   tell();
 }
+/** The files that are in this browser and have no chords yet: one is being heard, or was left midway. Said on home and the add page, or nobody would know of them. */
+const UNDONE = 'heard-not-yet';
+const keptUndone = () => load<string[]>(UNDONE, []).filter((id) => typeof id === 'string' && isHeardHere(id));
+let undone: string[] | null = null;
+export const undoneSongs = (): string[] => (undone ??= keptUndone());
+export function setUndone(ids: string[]) {
+  if (JSON.stringify(ids) === JSON.stringify(undoneSongs())) return;
+  undone = ids;
+  save(UNDONE, ids);
+  tell();
+}
+export const useUndone = (): string[] => useSyncExternalStore(subscribe, undoneSongs, undoneSongs);
+
 if (typeof window !== 'undefined')
   // Heard, renamed or removed in another window.
   window.addEventListener?.('storage', (e) => {
+    if (e.key === `fretboard:${UNDONE}`) return (undone = keptUndone()), tell();
     if (e.key !== `fretboard:${KEY}`) return;
     list = [...(list ?? []).filter((h) => h.passing), ...kept()];
     tell();

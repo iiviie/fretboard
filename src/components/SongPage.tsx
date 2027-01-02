@@ -977,17 +977,17 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const earFact = hit ? (
     <People key="ear" from={hit.from} sung={hit.sung} brief={!!compact} />
   ) : ear && (
-    <Hint key="ear" text={`${own ? 'Worked out from your file by programs, here in your browser' : 'Worked out from the recording by programs'}, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
+    <Hint key="ear" text={`${own ? 'Worked out from your file by programs, here in your browser' : 'Worked out from the recording by programs'}, not from anyone’s sheet.${own && !ear.heard?.fifths ? ' A power chord (C5: a root and its fifth) may stand here as major or minor.' : ''} A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
         {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? (ear.heard?.fifths ? FIFTHS.brief : 'by ear, may be wrong') : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );
-  const fileFact = own && !compact && (
-    <Hint key="file" text="Nothing of your file was sent anywhere. It is in this browser, with these chords, until you remove the song or clear this site’s data." side="bottom">
+  const fileFact = own && (
+    <Hint key="file" text={`Nothing of your file was sent anywhere. ${own.passing ? 'This browser wouldn’t keep it, so it and these chords are gone when you close or reload the page.' : 'It is in this browser, with these chords, until you remove the song or clear this site’s data.'}`} side="bottom">
       <span className="by-ear" tabIndex={0}>
-        your file stays in this browser
+        {own.passing ? 'your file is here until you close the page' : 'your file stays in this browser'}
       </span>
     </Hint>
   );
@@ -1053,11 +1053,12 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const looseFact = untimed ? layout === 'focus' && looseLink : hit?.played && <span key="played">instrumental</span>;
   const facts = [
     earFact,
-    fileFact,
+    // (Of one's own file there is no list beside it that says so: without it every chord sounds wrong to the recording.)
+    own && tuneFact,
     looseFact,
     roomFact,
     whoseFact,
-    tuneFact,
+    !own && tuneFact,
     bareFact,
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     railFolded && `capo ${capo || 'none'}`,
@@ -1072,6 +1073,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     strings !== 'E A D G B E' && `tuning ${song.tuningName}`,
     // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
     fifthsFact,
+    fileFact,
   ].filter(Boolean);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
   const statusShown = (isTabSong && !tabFree) || synthNote ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
@@ -1140,6 +1142,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     lyricFact,
     difficulty,
     fifthsFact,
+    fileFact,
   ].filter(Boolean);
 
   // Which section each chord is in (by its id), and where each section starts in the chord sequence.

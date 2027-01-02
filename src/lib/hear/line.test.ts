@@ -1,6 +1,6 @@
 /** Files given, one after the other: what is kept of them, and what is told when one comes to nothing. The hearing itself is hear.test.ts's. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { heardSongs, setHeard } from '../heard';
+import { heardSongs, setHeard, setUndone, undoneSongs } from '../heard';
 import { load, save } from '../storage';
 import { CantHear, type HeardSong, type How } from './hear';
 import { lineOf, settle, type Tools } from './line';
@@ -68,6 +68,7 @@ const made = (over: Partial<Tools> = {}) => {
     awake: () => () => {},
     held: async () => new Set(),
     hold: () => () => {},
+    unheld: (_, f) => f().then(() => true),
     ...over,
   };
   return (line = lineOf(tools));
@@ -77,6 +78,7 @@ beforeEach(() => {
   const kept = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
   setHeard([]);
+  setUndone([]);
   rack = rackOf();
   made();
 });
@@ -128,8 +130,7 @@ describe('a file given', () => {
   it.each([
     ['memory', /enough memory/],
     ['networks', /couldn’t be fetched/],
-    ['short', /too short/],
-    ['unreadable', /can’t read/],
+    ['other', /couldn’t be listened to/],
   ] as const)('fails for %s in words, stays to be tried again, and then is done', async (why, says) => {
     let fail = true;
     made({ hearSong: async () => (fail ? Promise.reject(new CantHear(why, 'x')) : heard()) });
@@ -141,6 +142,18 @@ describe('a file given', () => {
     await line.start('/nets/', line.all()[0].key);
     expect(stages()).toEqual(['done']);
     expect(rack.songs.get(line.all()[0].id!)!.why).toBeUndefined();
+  });
+  it.each([
+    ['too short', { hearSong: async () => Promise.reject(new CantHear('short', 'x')) }, /too short/],
+    ['no sound after all', { soundIn: async () => Promise.reject(new CantHear('unreadable', 'x')) }, /can’t read/],
+    ['silence', { hearSong: async () => heard(0.1) }, /clearly enough/],
+  ] as [string, Partial<Tools>, RegExp][])('%s: to try again is no use, so it is told, and not kept', async (_, over, says) => {
+    made(over);
+    await line.give([sound('x', 'x.mp3')]);
+    await line.start('/nets/');
+    expect(line.all()).toMatchObject([{ stage: 'failed', why: expect.stringMatching(says), file: 'x.mp3' }]);
+    expect([line.all()[0].id, rack.songs.size, rack.files.size]).toEqual([undefined, 0, 0]);
+    expect(undoneSongs()).toEqual([]);
   });
   it('whose chords are unsure says so, and of one that is hardly heard there is no page', async () => {
     made({ hearSong: async () => heard(0.7) });
@@ -246,6 +259,99 @@ describe('left and stopped', () => {
     expect(signal!.aborted).toBe(true);
     expect(heardSongs().map((h) => h.title)).toEqual(['Two']);
     expect(rack.songs.size).toBe(1);
+  });
+});
+
+describe('two windows of one browser', () => {
+  /** Each with a line and a shelf of its own, on one database and with one set of locks. */
+  const two = () => {
+    const held = new Map<string, number>();
+    let busy = Promise.resolve();
+    const goes: (() => void)[] = [];
+    const window = (hearSong: Tools['hearSong'] = () => new Promise((ok) => goes.push(() => ok(heard())))) =>
+      made({
+        hearSong,
+        held: async () => new Set([...held].flatMap(([id, n]) => (n ? [id] : []))),
+        hold: (id) => (held.set(id, (held.get(id) ?? 0) + 1), async () => void held.set(id, held.get(id)! - 1)),
+        unheld: async (id, f) => !held.get(id) && (await f(), true),
+        turn: (_, f) => {
+          const mine = busy.then(f);
+          busy = mine.then(() => {}, () => {});
+          return mine;
+        },
+      });
+    return { a: window(), b: window(), window, goes, held };
+  };
+  it('the same file in both: stopped in one, it is heard in the other and kept', async () => {
+    const { a, b, goes } = two();
+    await a.give([sound('One')]);
+    await b.give([sound('One')]);
+    void a.start('/nets/');
+    await until(() => goes.length === 1);
+    const done = b.start('/nets/');
+    await until(() => b.all()[0].stage === 'waiting' && !!b.all()[0].id);
+    await a.drop(a.all()[0].key);
+    expect(rack.songs.size).toBe(1);
+    goes[0](); // (the worker is stopped; the turn goes on)
+    await until(() => goes.length === 2);
+    goes[1]();
+    await done;
+    expect(b.all()[0].stage).toBe('done');
+    expect([...rack.songs.values()].map((s) => !!s.ear)).toEqual([true]);
+    expect(rack.files.size).toBe(1);
+  });
+  it('…and heard once where nobody stops it', async () => {
+    const { a, b, goes } = two();
+    await a.give([sound('One')]);
+    await b.give([sound('One')]);
+    void a.start('/nets/');
+    await until(() => goes.length === 1);
+    const done = b.start('/nets/');
+    await until(() => !!b.all()[0].id);
+    goes[0]();
+    await done;
+    expect([goes.length, b.all()[0].stage]).toEqual([1, 'done']);
+  });
+  it('one that stands as left where another has heard it since isn’t removed, but there to open', async () => {
+    made({ hearSong: () => new Promise(() => {}) });
+    await line.give([sound('One')]);
+    void line.start('/nets/');
+    await until(() => stages()[0] === 'reading');
+    const { a, b, goes } = two();
+    await a.look();
+    await b.look();
+    const done = a.start('/nets/', a.all()[0].key);
+    await until(() => goes.length === 1);
+    expect(await b.look()).toBe(true);
+    expect(b.all()).toEqual([]);
+    const c = two().window();
+    await c.look();
+    expect(c.all()[0].stage).toBe('left');
+    goes[0]();
+    await done;
+    await c.drop(c.all()[0].key);
+    expect(c.all()).toMatchObject([{ stage: 'done' }]);
+    expect(rack.songs.size).toBe(1);
+  });
+  it('one whose page is only just closing comes as soon as that has let go of it', async () => {
+    const { b, held } = two();
+    await tools.shelf.put({ id: 'mine-0000000000000001', title: 'One', artist: '', seconds: 20, bytes: 1, at: 1 }, new Blob(['x']));
+    expect(undoneSongs()).toEqual(['mine-0000000000000001']);
+    held.set('mine-0000000000000001', 1);
+    expect([await b.look(), b.all().length]).toEqual([true, 0]);
+    held.clear();
+    expect([await b.look(), b.all().length]).toEqual([false, 1]);
+  });
+  it('taken off the shelf while it was heard, it is put there again', async () => {
+    const { a, goes } = two();
+    await a.give([sound('One')]);
+    const done = a.start('/nets/');
+    await until(() => goes.length === 1);
+    rack.songs.clear();
+    rack.files.clear();
+    goes[0]();
+    await done;
+    expect([a.all()[0].stage, rack.songs.size, rack.files.size]).toEqual(['done', 1, 1]);
   });
 });
 
