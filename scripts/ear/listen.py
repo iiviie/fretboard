@@ -102,7 +102,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         rounds = mend.rounds_of(r)
         r['path'] = mend.agree(r['path'], r['E'], rounds, M)
         heard = mend.thirds(d, r['path'], r['grid'], M)
-        bare = mend.bare_roots(heard, M) if 'chroma_h' in d else set()  # (a voice beside it would hide what the guitars leave out)
+        bare = mend.bare_roots(heard, M) or mend.parallel(r['path'], r['long'], heard, M) if 'chroma_h' in d else set()  # (a voice beside it would hide what the guitars leave out)
         open_ = either = np.zeros(len(r['path']), bool)
         if not bare:
             r['path'] = mend.keys_third(r['path'], heard, r['key'], M)
@@ -112,7 +112,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         for o in w:
             if o['class'] < 24 and (o['class'] % 12 in bare or open_[o['from']:o['to']].mean() > 0.5):
                 o['chord'] = (o['chord'][0], '5', o['chord'][0])
-        w = mend.flickers(w, r['grid'], M)
+        w = mend.root_only(mend.flickers(w, r['grid'], M), r['E'], M)
     else:
         r = D.listen(d, P)
         w = D.words(d, r, P)
