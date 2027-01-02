@@ -27,6 +27,7 @@ describe('looking for an old hit', () => {
   });
   it('puts a band before a title that only has its name in it, and a title before both', () => {
     expect(searchHits(rows, 'queen')[0][2]).toBe('Queen');
+    for (const band of ['The Police', 'The Doors', 'The Who']) expect(searchHits(rows, band)[0][2]).toBe(band);
     expect(searchHits(rows, 'queen of hearts')[0][1]).toBe('Queen Of Hearts');
   });
   it('finds two words typed as one', () => {

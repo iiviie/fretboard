@@ -201,7 +201,7 @@ export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
       return inTitle + beside > 0;
     });
     // (Of titles and artists with the word in them, the one that is nothing else comes first.)
-    const whole = (name: string[]) => words.filter((w) => name.includes(w)).length / Math.max(name.length, words.length);
+    const whole = (name: string[]) => words.filter((w) => name.includes(w)).length / Math.max(name.filter((w) => words.includes(w) || !ASIDE.has(w)).length, words.length);
     if (fits) found.push({ row, score: score / words.length + Math.max(whole(title), whole(artist)) });
   }
   return found.sort((a, b) => b.score - a.score || a.row[1].localeCompare(b.row[1])).slice(0, most).map((f) => f.row);
