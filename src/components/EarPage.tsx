@@ -127,7 +127,7 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     const ctl = new AbortController();
     const late = setTimeout(() => setWords((w) => w ?? null), PATIENCE);
     songWords({ id: trackId, duration: seconds! }, artist, title, ctl.signal, ear.words.id)
-      .then((r) => wordsOf(r?.lines ?? null, ear), () => null)
+      .then((r) => wordsOf(r?.lines ?? null, ear, { title, artist }), () => null)
       .then((w) => {
         if (ctl.signal.aborted) return;
         clearTimeout(late);

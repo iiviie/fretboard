@@ -3,6 +3,7 @@
  * view of the song, or another part of its tab, has them from the start.
  */
 import { fetchLyrics, fetchPlainLyrics, type SyncedLyricsResponse } from './api';
+import { onlySung } from './onlySung';
 import type { Track } from './track';
 
 export const lrcKnown = new Map<string, SyncedLyricsResponse | null>();
@@ -19,14 +20,12 @@ export async function songWords(track: Pick<Track, 'id' | 'duration'>, artist: s
   return words;
 }
 
-/** What isn't sung in words written down: times, "[Chorus]", "[x2]". */
-const MARK = /\[[^\]]*\]/g;
-/** Words as they were written down, verse by verse; null where they aren't as many lines as were looked at. */
-export function versesOf(plain: string | undefined, lines: number): string[][] | null {
-  const all = (plain ?? '').split(/\r?\n/).map((l) => l.replace(MARK, '').trim());
-  if (all.filter(Boolean).length !== lines) return null;
+/** Words as they were written down, verse by verse, without what isn't sung (./onlySung.ts); null where they aren't as many lines as were looked at. */
+export function versesOf(plain: string | undefined, lines: number, of?: { title: string; artist: string }): string[][] | null {
+  const all = (plain ?? '').split(/\r?\n/);
+  if (all.filter((l) => l.replace(/\[[^\]]*\]/g, '').trim()).length !== lines) return null;
   const out: string[][] = [[]];
-  for (const l of all) l ? out[out.length - 1].push(l) : out[out.length - 1].length && out.push([]);
+  for (const l of onlySung(all, of)) l ? out[out.length - 1].push(l) : out[out.length - 1].length && out.push([]);
   return out.filter((v) => v.length);
 }
 const loose = new Map<number, string[][] | null>();
@@ -34,7 +33,7 @@ const loose = new Map<number, string[][] | null>();
 export async function looseWords(of: { id: number; lines: number }, artist: string, title: string, signal?: AbortSignal): Promise<string[][] | null> {
   const had = loose.get(of.id);
   if (had !== undefined) return had;
-  const verses = versesOf((await fetchPlainLyrics(artist, title, of.id, signal)).plain, of.lines);
+  const verses = versesOf((await fetchPlainLyrics(artist, title, of.id, signal)).plain, of.lines, { title, artist });
   loose.set(of.id, verses);
   return verses;
 }

@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from
 import { join, resolve } from 'node:path';
 import { readAnnotation, type Annotation } from '../server/oldHits/annotation';
 import { again, ByNotes, ByParts, learnWeights, likely, pairs, steps, stretches, wordsAt, type Sung, type Weights } from '../server/oldHits/likely';
-import { looseWords, linesOf, playedOnly, shared, type Plain } from '../server/oldHits/loose';
+import { looseWords, linesOf, playedOnly, playedThere, shared, type Plain } from '../server/oldHits/loose';
 import { readIndex, sameArtist, sameSong } from '../server/oldHits/names';
 import { against, placeByNotes, placeWords } from '../server/oldHits/words';
 import { parseLrc } from '../server/sources';
@@ -25,6 +25,10 @@ if (!moreKept) throw new Error('say where the collections and the kept answers a
 const LIKELY = 0.7;
 const SURE = 0.95;
 const FOLDS = 5;
+/** Seen by eye in what came out. A version to take for the words without times: most of the others end with a word of thanks from a concert, or with talk from a rehearsal. */
+const RATHER: Record<string, number> = { 'stevie-wonder-higher-ground': 9424812, 'the-beatles-while-my-guitar-gently-weeps': 8181873 };
+/** …and lines no version has in its place: here the first stands twice, once in the fifteen seconds before anybody sings. */
+const LEAVE: Record<string, number[]> = { 'dinah-washington-unforgettable': [0] };
 
 interface Version {
   v: Plain;
@@ -221,12 +225,14 @@ const weights = unheld.map((f) => {
 /* ---------------- how often that is wrong ---------------- */
 
 const pc = (x: number) => `${(100 * x).toFixed(1)}%`;
+/** `off`: null where none was taken, NaN where one was whose words can't be held against the proved ones (often the same, in other lines): said, but in no rate. */
 const tell = (what: string, off: (number | null)[], of: number) => {
-  const is = off.filter((x): x is number => x !== null);
-  console.log(`${what}: ${is.length} of ${of} taken, ${pc(mean(is))} of their lines over 1 s off; over a fifth of the lines off in ${is.filter((x) => x > 0.2).length} songs`);
+  const is = off.filter((x): x is number => x !== null && !Number.isNaN(x));
+  const not = off.filter((x) => Number.isNaN(x)).length;
+  console.log(`${what}: ${is.length} of ${of} taken, ${pc(mean(is))} of their lines over 1 s off; over a fifth of the lines off in ${is.filter((x) => x > 0.2).length} songs${not ? `; ${not} more taken that can’t be compared` : ''}`);
 };
 console.log('\nheld out (each song judged by what was learned from others):');
-tell('McGill’s proved songs, by parts', tried.map(({ s, ways }) => { const b = best(ways, weights[fold(s)]); return b && b.is >= LIKELY ? wrong(b.starts, b.x.lines, s) : null; }), tried.length);
+tell('McGill’s proved songs, by parts', tried.map(({ s, ways }) => { const b = best(ways, weights[fold(s)]); return b && b.is >= LIKELY ? (wrong(b.starts, b.x.lines, s) ?? NaN) : null; }), tried.length);
 tell('  with every version hidden that has the right times', tried.map(({ s, ways }) => {
   const bad = ways.filter((w) => { const as = ways.find((x) => x.x === w.x && x.says[8] === 0)!.off; return as !== null && as > 0.2; });
   const b = best(bad, weights[fold(s)]);
@@ -238,17 +244,17 @@ tell('  the same by the rule before', tried.map(({ s, ways }) => {
   return w ? bad.find((x) => x.x.v.id === w.id)!.off : null;
 }), tried.length);
 const other = noted.map((s) => ({ s, b: best(waysOf(s, usual[FOLDS]), weights[FOLDS]) }));
-tell('the corpus’s proved songs, by McGill’s parts (the notes say what is right)', other.map(({ s, b }) => (b && b.is >= LIKELY ? wrong(b.starts, b.x.lines, s) : null)), noted.length);
+tell('the corpus’s proved songs, by McGill’s parts (the notes say what is right)', other.map(({ s, b }) => (b && b.is >= LIKELY ? (wrong(b.starts, b.x.lines, s) ?? NaN) : null)), noted.length);
 for (const more of [0, 4, 8])
   tell(`  the same by the rule before, a recording ${more} s longer than its bars`, noted.map((s) => {
     const w = placeWords(s.a, s.seconds + more, s.versions.map((x) => x.v)).words;
     const x = w && s.versions.find((x) => x.v.id === w.id);
     return x ? wrong(x.lines.map((l) => l.start), x.lines, s) : null;
   }), noted.length);
-tell('the corpus’s proved songs, by notes', noted.map((s) => { const b = byNotes(s, ofNotes[fold(s)])[0]; return b && b.sure >= SURE ? wrong(b.starts, b.x.lines, s) : null; }), noted.length);
+tell('the corpus’s proved songs, by notes', noted.map((s) => { const b = byNotes(s, ofNotes[fold(s)])[0]; return b && b.sure >= SURE ? (wrong(b.starts, b.x.lines, s) ?? NaN) : null; }), noted.length);
 tell('  with every version hidden that has the right times', noted.map((s) => {
   const b = byNotes(s, ofNotes[fold(s)]).filter((w) => (wrong(w.x.lines.map((l) => l.start), w.x.lines, s) ?? 0) > 0.2)[0];
-  return b && b.sure >= SURE ? wrong(b.starts, b.x.lines, s) : null;
+  return b && b.sure >= SURE ? (wrong(b.starts, b.x.lines, s) ?? NaN) : null;
 }), noted.length);
 
 /* ---------------- the songs without words ---------------- */
@@ -269,11 +275,11 @@ for (const s of without) {
     if (is) {
       const p = best(waysOf(s, usual[FOLDS]), weights[FOLDS]);
       const right = { id: 0, shift: 0, lines: b.x.lines.map((l, i) => ({ ...l, start: b.starts[i] })) };
-      harder.push(p && p.is >= LIKELY ? wrong(p.starts, p.x.lines, { ...s, proved: right }) : null);
+      harder.push(p && p.is >= LIKELY ? (wrong(p.starts, p.x.lines, { ...s, proved: right }) ?? NaN) : null);
     }
   } else if (from === 'McGill') {
     const b = best(waysOf(s, usual[FOLDS]), weights[FOLDS]);
-    if (b && b.is >= LIKELY) is = wordsAt(b.x.v.id, b.x.lines, b.by, s.seconds);
+    if (b && b.is >= LIKELY) is = wordsAt(b.x.v.id, b.x.lines, b.by, s.seconds, LEAVE[s.id]);
   }
   if (is) {
     words[s.id] = is;
@@ -284,9 +290,10 @@ for (const s of without) {
   const has = (part: string) => s.a.phrases.some((p) => p.name === part);
   const marked = s.a.phrases.some((p) => p.voice) || !!s.notes;
   const voiced = marked || (has('verse') && has('chorus'));
-  const its = looseWords(s.all, s);
-  if (its && (voiced || long(s).length)) (loose[s.id] = its), count(`${from}: words without times`);
-  else if (!marked && playedOnly(s.all, s)) (loose[s.id] = 'played'), count(`${from}: nobody sings`);
+  const nobody = playedOnly(s.all, s) || (!marked && playedThere(s.all, s));
+  const its = looseWords(RATHER[s.id] ? s.all.filter((v) => v.id === RATHER[s.id]) : s.all, s);
+  if (its && !nobody && (voiced || long(s).length)) (loose[s.id] = its), count(`${from}: words without times`), !marked && console.log('no voice marked, but words:', s.title, '/', s.artist);
+  else if (!marked && nobody) (loose[s.id] = 'played'), count(`${from}: nobody sings`);
   else count(`${from}: none`), console.log('none:', s.title, '/', s.artist, '/', s.all.length, 'answers');
 }
 tell('the corpus’s songs that are harder, by McGill’s parts (the notes say what is right)', harder, harder.length);

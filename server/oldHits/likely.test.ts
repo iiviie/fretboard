@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { wordsOf } from '../../src/lib/earSheet';
 import { versesOf } from '../../src/lib/words';
 import { again, ByNotes, learnWeights, likely, pairs, steps, stretches, wordsAt, type Sung } from './likely';
-import { looseWords, playedOnly, type Plain } from './loose';
+import { looseWords, playedOnly, playedThere, type Plain } from './loose';
 import type { Annotation } from './annotation';
 
 /** Lines of made-up words, each of so many syllables, sung a note a syllable. */
@@ -55,6 +55,12 @@ describe('words at their times', () => {
     const is = wordsAt(7, lines, by, 300)!;
     expect(wordsOf(raw, { words: is, seconds: 300 })!.map((l) => l.start)).toEqual(lines.map((l, i) => Math.round((l.start + by[i]) * 1000) / 1000));
   });
+  it('are without a line that is no part of it, and none is stretched through a pause', () => {
+    const is = wordsAt(7, lines, lines.map(() => 0), 300, [0])!;
+    expect(is.at!.map(([n]) => n)).toEqual(lines.slice(1).map((_, i) => i + 1));
+    const late = lines.map((l, i) => (i === 7 ? { ...l, end: l.start + 9 } : i > 7 ? { ...l, start: l.start + 20, end: l.end + 20 } : l));
+    expect(wordsAt(7, late, late.map(() => 0), 300, [0])!.at!.find(([n]) => n === 7)![2]).toBeLessThan(late[7].start + 9);
+  });
   it('have no place when two lines would be sung at once', () => {
     expect(wordsAt(7, lines, lines.map((_, i) => (i < 8 ? 6 : 0)), 300)).toBeNull();
   });
@@ -95,6 +101,14 @@ describe('words without times', () => {
   it('are none where most say that nobody sings', () => {
     expect(playedOnly([v(1, null, { instrumental: true }), v(2, null, { instrumental: true }), v(3, verse('a'))], of)).toBe(true);
     expect(playedOnly([v(1, null, { instrumental: true }), v(2, verse('a'))], of)).toBe(false);
+  });
+  it('are none of a tune that is on records of instrumentals, whatever words it was given', () => {
+    const on = (albumName: string) => v(1, verse('a'), { albumName });
+    expect(playedThere([on('Instrumental Gold'), on('Top 100 Instrumentals'), on('Hits')], of)).toBe(true);
+    expect(playedThere([on('Instrumental Gold'), on('Hits'), on('Hits')], of)).toBe(false);
+  });
+  it('are rather those with no credits in them', () => {
+    expect(looseWords([v(1, `${verse('right')}\nTranscribed by Somebody`), v(2, verse('right'))], of)!.id).toBe(2);
   });
   it('are shown verse by verse, if they are as many lines as were looked at', () => {
     expect(versesOf('[Verse 1]\none\ntwo\n\n\n[Chorus]\nthree\n', 3)).toEqual([['one', 'two'], ['three']]);

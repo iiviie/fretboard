@@ -5,6 +5,7 @@
  * What comes out is a distance for each line and how sure it is. Nothing here keeps words: only numbers leave.
  */
 import type { EarWords } from '../../src/lib/ear';
+import { sung } from '../../src/lib/earSheet';
 import type { Annotation } from './annotation';
 
 export interface Sung {
@@ -273,17 +274,19 @@ export function learnWeights(said: number[][], was: boolean[]): Weights {
   return w;
 }
 
-/** The words at these times, as a page takes them (src/lib/ear.ts): all moved by one distance where that says it, else line by line. `seconds`: how long the song's page lasts. */
-export function wordsAt(id: number, lines: Sung[], by: number[], seconds: number): EarWords | null {
+/** `leave`: lines that are no part of it. The words at these times, as a page takes them (src/lib/ear.ts): all moved by one distance where that says it, else line by line. `seconds`: how long the song's page lasts. */
+export function wordsAt(id: number, lines: Sung[], by: number[], seconds: number, leave: number[] = []): EarWords | null {
   const is: EarWords = { lines: lines.length, first: lines[0].start, shift: 0, id };
-  if (by.every((d) => d === by[0])) return Math.abs(by[0]) < 0.3 ? is : { ...is, shift: by[0] };
+  if (!leave.length && by.every((d) => d === by[0])) return Math.abs(by[0]) < 0.3 ? is : { ...is, shift: by[0] };
   const ms = (t: number) => Math.round(t * 1000) / 1000;
   const at: NonNullable<EarWords['at']> = [];
+  // (None is stretched through a pause after it: as the page does where all are moved alike.)
+  const until = new Map(sung(lines).map((l) => [l.start, l.end]));
   lines.forEach((l, i) => {
     const t = ms(Math.max(0, l.start + by[i]));
-    if (t >= seconds - 0.5) return;
+    if (leave.includes(i) || t >= seconds - 0.5) return;
     // (Where two distances meet, lines could be over each other, or change places: then the words aren't told at all.)
-    at.push([i, t, ms(Math.min(seconds, l.end + by[i]))]);
+    at.push([i, t, ms(Math.min(seconds, (until.get(l.start) ?? l.end) + by[i]))]);
   });
   for (let i = 0; i + 1 < at.length; i++) {
     if (at[i + 1][1] - at[i][1] < 0.5) return null;

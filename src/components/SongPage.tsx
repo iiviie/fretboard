@@ -1020,19 +1020,24 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   // Words without times stand after the chords; a line before the first says so, and goes there (in focus, which shows only the chords, the facts do).
   const looseAt = useRef<HTMLElement>(null);
   const toLoose = useRef(false);
+  // (Asked for before they are here: the line says that they are coming, and goes there when they are.)
+  const [awaited, setAwaited] = useState(false);
+  const looseComing = hit?.loose === 'coming';
   const showLoose = () => {
-    toLoose.current = layout === 'focus';
+    toLoose.current = layout === 'focus' || looseComing;
+    setAwaited(looseComing);
     if (layout === 'focus') setLayout('flow');
     else looseAt.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
   };
   useEffect(() => {
-    if (!toLoose.current || layout === 'focus') return;
+    if (!toLoose.current || layout === 'focus' || looseComing) return;
     toLoose.current = false;
+    setAwaited(false);
     looseAt.current?.scrollIntoView({ block: 'start' });
-  }, [layout]);
+  }, [layout, looseComing]);
   const looseLink = hit?.loose && (
     <button key="loose" type="button" className="link loose-go" onClick={showLoose}>
-      {layout === 'focus' ? 'words, not timed' : 'the words are below the chords, not timed'}
+      {awaited ? 'the words are coming…' : layout === 'focus' ? 'words, not timed' : 'the words are below the chords, not timed'}
     </button>
   );
   const looseFact = hit?.loose ? layout === 'focus' && looseLink : hit?.played && <span key="played">instrumental</span>;
@@ -1089,6 +1094,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     earFact,
     // (Straight after it, the capo: the shapes are wrong without it, and a narrow line cuts its end.)
     !!ear && !!capo && capoSaid,
+    hit?.played && looseFact,
     roomFact,
     whoseFact,
     !looking && phoneStatus,
@@ -1096,7 +1102,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     compact !== 'side' && synthNote,
     keySaid,
     !(ear && capo) && capoSaid,
-    looseFact,
+    !hit?.played && looseFact,
     synthNote && easier,
     !isTabSong && prefs.simplify && 'simplified',
     strings !== 'E A D G B E' && (
@@ -1693,15 +1699,18 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
     const line = target.offsetTop - above;
     return snapTop(el, line - (el.clientHeight - above) * (live.current.compact ? 0.15 : 0.3), line, above);
   };
+  /** Somebody reads the words that stand after the chords: they stay, until the chords are scrolled to or gone to. */
+  const readsWords = (el: HTMLElement) => {
+    const words = el.querySelector<HTMLElement>('.loose');
+    return !!words && words.offsetTop - el.scrollTop < el.clientHeight * 0.25;
+  };
   /** Bring the cued line there. */
   const place = useCallback((smooth: boolean, went = false) => {
     const el = win.current;
     const id = live.current.activeId;
     const target = cuedLine();
     if (!el || !target) return;
-    // Somebody reads the words that stand after the chords: they stay, until the chords are scrolled to or gone to.
-    const words = el.querySelector<HTMLElement>('.loose');
-    if (smooth && !went && words && words.offsetTop - el.scrollTop < el.clientHeight * 0.25) return;
+    if (smooth && !went && readsWords(el)) return;
     // Just clicked (a word, a chord): if its line is already comfortably in view, leave the sheet
     // where it is, so the line stays under the pointer for the next click.
     if (smooth && performance.now() - pointerAt.current < 1200) {
@@ -1738,7 +1747,7 @@ function SheetWindow({ activeId, follow, playing, jumps, compact, onMoved, child
   useLayoutEffect(() => {
     const el = win.current;
     const target = cuedLine();
-    if (!playing || !compact || !el || !target || !moved.current) return;
+    if (!playing || !compact || !el || !target || !moved.current || readsWords(el)) return;
     const top = restFor(el, target);
     if (top >= headerRoom.current) return;
     userAt.current = 0;
