@@ -282,10 +282,11 @@ for (const s of without) {
   }
   // (No voice is marked: then something else has to say that this record is sung.)
   const has = (part: string) => s.a.phrases.some((p) => p.name === part);
-  const voiced = s.a.phrases.some((p) => p.voice) || !!s.notes || (has('verse') && has('chorus'));
+  const marked = s.a.phrases.some((p) => p.voice) || !!s.notes;
+  const voiced = marked || (has('verse') && has('chorus'));
   const its = looseWords(s.all, s);
   if (its && (voiced || long(s).length)) (loose[s.id] = its), count(`${from}: words without times`);
-  else if (!voiced && playedOnly(s.all, s)) (loose[s.id] = 'played'), count(`${from}: nobody sings`);
+  else if (!marked && playedOnly(s.all, s)) (loose[s.id] = 'played'), count(`${from}: nobody sings`);
   else count(`${from}: none`), console.log('none:', s.title, '/', s.artist, '/', s.all.length, 'answers');
 }
 tell('the corpus’s songs that are harder, by McGill’s parts (the notes say what is right)', harder, harder.length);
