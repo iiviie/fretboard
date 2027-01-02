@@ -1083,7 +1083,7 @@ kbd {
 /* Words without times, after the chords; and the line before those that says so. */
 .loose-go {
   display: block;
-  margin-bottom: 1.4em;
+  margin: 0 0 1.4em;
   color: var(--sub);
   font-size: 13px;
   text-align: left;

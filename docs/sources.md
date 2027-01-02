@@ -117,7 +117,7 @@ leads there. There is one exception: a song that only a program has heard doesn'
 is what lists and search show; what the program heard is not shown. The catalog's own eleven songs have a sheet somebody wrote, so they stay as they are. While a song is still being made, the old hit is shown.
 
 **Words** come from LRCLIB at each visit, by the number of one version, only for the songs where that version is as long as the recording the chords were written down from and its lines come where a voice is marked:
-315 of the 739 (2027-01-02). Of the others 66 have no version as long, 254 have one whose lines come at other times, 46 one that goes off on the way, 15 have two that differ, and for 43 the marks can’t tell. Since then, by what is likely rather than by limits, 161 of those have words with times, 249 have their words after the chords without times, and in 7 nobody sings; 7 have none. Of the Rock Corpus's 183 songs 157 have words with times and 26 without. How that is decided, and how far to trust it: [song-pipeline.md](song-pipeline.md), "Old hits".
+315 of the 739 (2027-01-02). Of the others 66 have no version as long, 254 have one whose lines come at other times, 46 one that goes off on the way, 15 have two that differ, and for 43 the marks can’t tell. Since then, by what is likely rather than by limits, 161 of those have words with times, 246 have their words after the chords without times, and in 9 nobody sings; 8 have none. Of the Rock Corpus's 183 songs 157 have words with times and 26 without. How that is decided, and how far to trust it: [song-pipeline.md](song-pipeline.md), "Old hits".
 
 ## Old hits: two more collections
 

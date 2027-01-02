@@ -25,8 +25,8 @@ if (!moreKept) throw new Error('say where the collections and the kept answers a
 const LIKELY = 0.7;
 const SURE = 0.95;
 const FOLDS = 5;
-/** Seen by eye in what came out. A version to take for the words without times: most of the others end with a word of thanks from a concert, or with talk from a rehearsal. */
-const RATHER: Record<string, number> = { 'stevie-wonder-higher-ground': 9424812, 'the-beatles-while-my-guitar-gently-weeps': 8181873 };
+/** Seen by eye in what came out. A version to take for the words without times: most of the others end with a word of thanks from a concert, or with talk from a rehearsal. Null: none, as all it has under this name are another song's. */
+const RATHER: Record<string, number | null> = { 'freddy-fender-secret-love': null, 'stevie-wonder-higher-ground': 9424812, 'the-beatles-while-my-guitar-gently-weeps': 8181873 };
 /** …and lines no version has in its place: here the first stands twice, once in the fifteen seconds before anybody sings. */
 const LEAVE: Record<string, number[]> = { 'dinah-washington-unforgettable': [0] };
 
@@ -291,7 +291,7 @@ for (const s of without) {
   const marked = s.a.phrases.some((p) => p.voice) || !!s.notes;
   const voiced = marked || (has('verse') && has('chorus'));
   const nobody = playedOnly(s.all, s) || (!marked && playedThere(s.all, s));
-  const its = looseWords(RATHER[s.id] ? s.all.filter((v) => v.id === RATHER[s.id]) : s.all, s);
+  const its = looseWords(s.id in RATHER ? s.all.filter((v) => v.id === RATHER[s.id]) : s.all, s);
   if (its && !nobody && (voiced || long(s).length)) (loose[s.id] = its), count(`${from}: words without times`), !marked && console.log('no voice marked, but words:', s.title, '/', s.artist);
   else if (!marked && nobody) (loose[s.id] = 'played'), count(`${from}: nobody sings`);
   else count(`${from}: none`), console.log('none:', s.title, '/', s.artist, '/', s.all.length, 'answers');

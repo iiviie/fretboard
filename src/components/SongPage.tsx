@@ -1027,7 +1027,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     toLoose.current = layout === 'focus' || looseComing;
     setAwaited(looseComing);
     if (layout === 'focus') setLayout('flow');
-    else looseAt.current?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+    else looseAt.current?.scrollIntoView({ block: 'start' }); // (At once: while it plays, a glide there would be called back to the chord now.)
   };
   useEffect(() => {
     if (!toLoose.current || layout === 'focus' || looseComing) return;
@@ -1094,7 +1094,6 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     earFact,
     // (Straight after it, the capo: the shapes are wrong without it, and a narrow line cuts its end.)
     !!ear && !!capo && capoSaid,
-    hit?.played && looseFact,
     roomFact,
     whoseFact,
     !looking && phoneStatus,
@@ -1102,7 +1101,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     compact !== 'side' && synthNote,
     keySaid,
     !(ear && capo) && capoSaid,
-    !hit?.played && looseFact,
+    !hit?.played && looseFact, // (A line over the first chord says it is played: there is seldom room here.)
     synthNote && easier,
     !isTabSong && prefs.simplify && 'simplified',
     strings !== 'E A D G B E' && (
@@ -1526,6 +1525,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       ) : (
         <SheetWindow activeId={activeId} follow={playing || activeId !== null} playing={following} jumps={jumps} compact={!!compact} onMoved={setMoved}>
           {looseLink}
+          {compact && hit?.played && <p className="loose-go">an instrumental: it has no words</p>}
           <Sheet
             sections={shownSheet.shown}
             display={display}
