@@ -20,7 +20,7 @@ export interface Verdicts {
   stems: 'ok' | 'none';
 }
 export interface SongView {
-  label: 'chords' | 'tab';
+  label: 'chords' | 'tab' | 'strum';
   href: string;
   from: string;
 }

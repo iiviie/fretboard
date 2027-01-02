@@ -52,10 +52,10 @@ export function bendText(steps: number): string {
   return q === 4 ? 'full' : `${whole || ''}${part}`;
 }
 
-/** Natural width of each event: proportional to its length, but never so tight that frets collide. */
-function eventWidth(e: ScoreEvent, d: Density) {
+/** Natural width of each event: proportional to its length, but never so tight that frets collide, nor the syllables under them (`under`: how wide the one of an event is). */
+function eventWidth(e: ScoreEvent, d: Density, under?: Map<ScoreEvent, number>) {
   const digits = Math.max(1, ...e.notes.map((n) => fretText(n).length + (n.tied ? 2 : 0) + (n.bend ? 1.5 : 0)));
-  return Math.max(d.gap + digits * d.char, e.dur * d.beat);
+  return Math.max(d.gap + digits * d.char, e.dur * d.beat, under?.get(e) ?? 0);
 }
 
 interface Density {
@@ -70,10 +70,10 @@ const WIDE: Density = { beat: 46, gap: 14, char: 7, pad: 14 };
 const NARROW: Density = { beat: 22, gap: 8, char: 6.2, pad: 8 };
 
 /** Break the score into rows that fit `width`, then stretch each full row to the edge. */
-export function layoutScore(score: Score, width: number, left: number): Row[] {
+export function layoutScore(score: Score, width: number, left: number, under?: Map<ScoreEvent, number>): Row[] {
   const avail = Math.max(200, width - left - 2);
   const d = width < 600 ? NARROW : WIDE;
-  const natural = score.measures.map((m) => d.pad + m.events.reduce((s, e) => s + eventWidth(e, d), 0) + 6);
+  const natural = score.measures.map((m) => d.pad + m.events.reduce((s, e) => s + eventWidth(e, d, under), 0) + 6);
   const rows: Row[] = [];
   let cur: number[] = [];
   let used = 0;
@@ -88,7 +88,7 @@ export function layoutScore(score: Score, width: number, left: number): Row[] {
       let ex = x + d.pad * k;
       const events = m.events.map((e) => {
         const p = { e, x: ex + 6 };
-        ex += eventWidth(e, d) * k;
+        ex += eventWidth(e, d, under) * k;
         return p;
       });
       const pm = { m, x, w, events };
@@ -106,6 +106,24 @@ export function layoutScore(score: Score, width: number, left: number): Row[] {
   });
   flush(true);
   return rows;
+}
+
+/** Three in the time of two: where each such group's "3" stands, between its first note and its last. */
+export function threes(row: Row): number[] {
+  return row.measures.flatMap(({ events }) => {
+    const out: number[] = [];
+    let from = -1;
+    events.forEach(({ e, x }, i) => {
+      if (!e.three) return void (from = -1);
+      if (from < 0) from = i;
+      // (A group is over where it has filled halves of a beat again.)
+      const halves = (e.t + e.dur - events[from].e.t) * 2;
+      if (Math.abs(halves - Math.round(halves)) > 1e-3) return;
+      out.push((events[from].x + x) / 2);
+      from = -1;
+    });
+    return out;
+  });
 }
 
 /** x of a beat inside a row: between the event it falls in and the next one. */
@@ -164,34 +182,22 @@ export interface TapeScale {
 /** A tape that runs `px` a second all along. */
 export const evenScale = (px: number): TapeScale => ({ x: (t) => t * px, t: (x) => x / px });
 
-/**
- * A phone's tape runs at `px` a second, and wider only through what couldn't be read at that: where two
- * numbers follow each other on a string so soon that they'd touch, the stretch between them is drawn as
- * long as they need. (A tape wide enough for a song's fastest run would show half a bar of the rest.)
- */
-export function tapeScale(events: ScoreEvent[], times: number[], px: number, font: number): TapeScale {
-  // The moments notes are struck at, and how fast the tape runs from each to the next.
-  const at: number[] = [];
-  const speed: number[] = [];
-  const last = new Map<number, { k: number; w: number }>();
-  const size = Math.min(font, RUN_FONT);
-  events.forEach((e, i) => {
-    if (e.rest || e.notes.every((n) => n.tied)) return;
-    if (!at.length || times[i] > at[at.length - 1]) at.push(times[i]);
-    const k = at.length - 1;
-    speed[k] = px;
-    for (const n of e.notes) {
-      if (n.tied) continue;
-      const w = fretText(n).length * size * DIGIT;
-      const p = last.get(n.string);
-      if (p && p.k < k) {
-        const need = ((p.w + w) / 2 + APART) / (at[k] - at[p.k]);
-        for (let j = p.k; j < k; j++) speed[j] = Math.max(speed[j], need);
-      }
-      last.set(n.string, { k, w });
-    }
-  });
-  if (!at.length) return evenScale(px);
+/** A stretch of the tape, between two moments, that has to be at least `px` long. */
+export interface Stretch {
+  from: number;
+  to: number;
+  px: number;
+}
+
+/** A tape that runs at `px` a second, and wider only through the `needs` that are longer than that. */
+export function stretched(px: number, needs: Stretch[]): TapeScale {
+  const tight = needs.filter((n) => n.to > n.from && n.px > (n.to - n.from) * px);
+  if (!tight.length) return evenScale(px);
+  // Where the speed may change, and how fast the tape runs from each of those to the next.
+  const at = [...new Set(tight.flatMap((n) => [n.from, n.to]))].sort((a, b) => a - b);
+  const speed = at.map(() => px);
+  const place = new Map(at.map((t, k) => [t, k]));
+  for (const n of tight) for (let k = place.get(n.from)!; k < place.get(n.to)!; k++) speed[k] = Math.max(speed[k], n.px / (n.to - n.from));
   const xs = [at[0] * px];
   for (let k = 1; k < at.length; k++) xs.push(xs[k - 1] + (at[k] - at[k - 1]) * speed[k - 1]);
   /** The last of `list` at or before `v` (-1: none is). */
@@ -216,6 +222,32 @@ export function tapeScale(events: ScoreEvent[], times: number[], px: number, fon
     },
   };
 }
+
+/**
+ * What couldn't be read at a phone's speed: where two numbers follow each other on a string so soon that they'd touch, the stretch between them is drawn as
+ * long as they need. (A tape wide enough for a song's fastest run would show half a bar of the rest.)
+ */
+export function numberStretches(events: ScoreEvent[], times: number[], font: number): Stretch[] {
+  const out: Stretch[] = [];
+  const last = new Map<number, { t: number; w: number }>();
+  const size = Math.min(font, RUN_FONT);
+  events.forEach((e, i) => {
+    for (const n of e.rest ? [] : e.notes) {
+      if (n.tied) continue;
+      const w = fretText(n).length * size * DIGIT;
+      const p = last.get(n.string);
+      if (p) out.push({ from: p.t, to: times[i], px: (p.w + w) / 2 + APART });
+      last.set(n.string, { t: times[i], w });
+    }
+  });
+  return out;
+}
+
+/** A phone's tape: `px` a second, and wider where the numbers need it. */
+export const tapeScale = (events: ScoreEvent[], times: number[], px: number, font: number): TapeScale => stretched(px, numberStretches(events, times, font));
+
+/** Words that each stand at their own moment: from one to the next, as long as it is wide and the gap after it. */
+export const wordStretches = (words: { t: number; wide: number; gap: number }[]): Stretch[] => words.slice(1).map((w, i) => ({ from: words[i].t, to: w.t, px: words[i].wide + w.gap }));
 
 export interface TapeShape {
   /** Between two strings. */
@@ -393,6 +425,8 @@ export interface PageShape {
   drop: number;
   stem: number;
   foot: number;
+  /** Of the foot, what the words under the notes take. */
+  under: number;
   /** One row of tab, whole. */
   height: number;
 }
@@ -409,6 +443,9 @@ export const PAGE_GAP = 6;
 /** The words over the page: their gap, and a line's height; the whole panel has three lines and the section's name. */
 export const PAGE_WORDS = { gap: 14, line: 25, section: 20, lines: 3 };
 
+/** A line of words under a row's notes. */
+export const PAGE_UNDER = 18;
+
 /** The page's own gap under the settings. */
 export const pageGap = (room: number) => (room < 300 ? 4 : 18);
 
@@ -417,10 +454,12 @@ export const pageGap = (room: number) => (room < 300 ? 4 : 18);
  * tab, so you can read across the turn. For them the words give up lines (they're `words` when the
  * song has any), then the rows close up; where two can't fit, one row stands with what's left.
  */
-export function pageShape(o: { room: number; strings: number; chords: boolean; words: boolean }): { shape: PageShape; lines: number } {
+export function pageShape(o: { room: number; strings: number; chords: boolean; words: boolean; /** Words stand under the notes of each row, not over the page. */ under?: boolean }): { shape: PageShape; lines: number } {
   const shapes = PAGE_ROWS.map((r): PageShape => {
     const chords = o.chords ? r.chords : 0;
-    return { ...r, chords, height: r.head + chords + (o.strings - 1) * r.row + r.drop + r.stem + r.foot };
+    const under = o.under ? PAGE_UNDER : 0;
+    const foot = r.foot + under;
+    return { ...r, chords, foot, under, height: r.head + chords + (o.strings - 1) * r.row + r.drop + r.stem + foot };
   });
   const words = (n: number) => (n ? PAGE_WORDS.gap + n * PAGE_WORDS.line + (n === PAGE_WORDS.lines ? PAGE_WORDS.section : 0) : 0);
   const fits = (s: PageShape, n: number, rows: number) => rows * s.height + (rows - 1) * PAGE_GAP + words(n) + pageGap(o.room) <= o.room;

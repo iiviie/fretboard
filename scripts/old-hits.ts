@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { readAnnotation, type Annotation } from '../server/oldHits/annotation';
 import { makersOf, readSheet, titleCase } from '../server/oldHits/anthology';
+import { readTune } from '../server/oldHits/tune';
 import { putRight, smallIn, type Right } from '../server/oldHits/sheetWords';
 import { buildHit } from '../server/oldHits/build';
 import { readIndex, sameArtist, sameSong, type IndexRow } from '../server/oldHits/names';
@@ -21,6 +22,7 @@ import { trackIdFor } from '../server/trackId';
 import type { EarWords } from '../src/lib/ear';
 import type { HitRow, OldHit } from '../src/lib/oldHits';
 import { wordsOf } from '../src/lib/spelling';
+import type { Tune } from '../src/lib/tune';
 import { rockSongs } from './rock-set';
 
 const [folder, indexFile, rockFolder, rockList, sheets] = process.argv.slice(2).filter((a) => !a.startsWith('-'));
@@ -55,11 +57,11 @@ const words: Record<'mcgill' | 'rock', Record<string, EarWords>> = { mcgill: rea
 const further = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/more-words.json'), 'utf8')) as Record<string, EarWords>;
 const loose = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/loose-words.json'), 'utf8')) as Record<string, NonNullable<OldHit['loose']> | 'played'>;
 rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT, { recursive: true });
+mkdirSync(join(OUT, 'tune'), { recursive: true });
 const rows: HitRow[] = [];
 const count = () => ({ songs: 0, entries: 0, capo: 0, words: 0, loose: 0, played: 0, bars: 0, seconds: 0, plainer: 0, held: 0, cut: 0, rung: 0, pauses: 0, uneven: 0 });
 const sums = { mcgill: count(), rock: count(), sheet: count() };
-function write(a: Annotation, of: { title: string; artist: string; year: number | null; from?: OldHit['from'] }, also: string[], entries = 1, sung: OldHit['sung'] = []) {
+function write(a: Annotation, of: { title: string; artist: string; year: number | null; from?: OldHit['from'] }, also: string[], entries = 1, sung: OldHit['sung'] = [], tune: Tune | null = null) {
   const sum = sums[of.from ?? 'mcgill'];
   const { hit, odd, renamed } = buildHit(a, of);
   const id = trackIdFor(of.artist, of.title);
@@ -69,6 +71,10 @@ function write(a: Annotation, of: { title: string; artist: string; year: number 
   if (other === 'played') hit.played = true;
   else if (other) hit.loose = other;
   if (sung.length) hit.sung = sung;
+  if (tune) {
+    hit.tune = true;
+    writeFileSync(join(OUT, 'tune', `${id}.json`), JSON.stringify(tune));
+  }
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(hit));
   const known = new Set(wordsOf(`${of.title} ${of.artist}`));
   const more = [...new Set(also.flatMap((x) => wordsOf(x.replace(/&/g, ' '))))].filter((w) => !known.has(w) && w !== 'and' && w !== 'the');
@@ -104,11 +110,14 @@ for (const r of rockSongs(rockFolder, rockList)) {
 /**
  * The lead sheets' own words (data/sheet-words.json): the slips of the pen in them, and the songs whose words are left out, each with the reason. Every other song with words has them in
  * its file: the whole collection is given away under CC0, its songs chosen as being in the public domain. No other lyrics come into this repository.
+ * `tune`: why its tune is left out too.
  */
-const put: Record<string, { slips?: Record<string, Right>; out?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/sheet-words.json'), 'utf8'));
+const put: Record<string, { slips?: Record<string, Right>; out?: string; tune?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/sheet-words.json'), 'utf8'));
 const xml = readdirSync(sheets).filter((x) => x.endsWith('.xml')).sort().map((f) => readFileSync(join(sheets, f), 'utf8'));
 const common = new Set(xml.flatMap((x) => smallIn(readSheet(x).sung)));
 const silent: string[] = [];
+const tuneless: string[] = [];
+let tunes = 0;
 for (const x of xml) {
   const a = readSheet(x, common);
   const title = titleCase(a.title);
@@ -116,8 +125,11 @@ for (const x of xml) {
   delete put[title];
   a.sung = putRight(a.sung, own?.slips ?? {});
   if (own?.out) silent.push(title), (a.sung = []);
+  const tune = own?.tune ? null : readTune(x, a);
+  if (tune) tunes++;
+  else tuneless.push(title);
   if (!a.phrases.some((p) => p.bars.some((b) => b.chords.some((c) => c !== 'N')))) out.push(`${title}: no chords`);
-  else write(a, { title, artist: makersOf(a.by), year: null, from: 'sheet' }, [ALSO[title] ?? ''], 1, a.sung);
+  else write(a, { title, artist: makersOf(a.by), year: null, from: 'sheet' }, [ALSO[title] ?? ''], 1, a.sung, tune);
 }
 if (Object.keys(put).length) throw new Error(`words of no song: ${Object.keys(put).join(', ')}`);
 
@@ -131,11 +143,12 @@ writeFileSync(
         https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/
 rock    The Rock Corpus 2.1, Trevor de Clercq and David Temperley. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
         http://rockcorpus.midside.com/  Changed: Roman numerals are chord names, each beat has one chord, parts have plainer names, three songs are moved down a half step, to where the record sounds.
-sheet   The Public Domain Song Anthology, David Berger and Chuck Israels. CC0 1.0.
+sheet   The Public Domain Song Anthology, David Berger and Chuck Israels. CC0 1.0. (The tunes in tune/ are its too; the frets are a program's.)
         https://doi.org/10.18130/V3/C4RD06
 `,
 );
 for (const [name, sum] of Object.entries(sums)) console.log(name, { ...sum, seconds: Math.round(sum.seconds), plainer: `${((100 * sum.plainer) / sum.seconds).toFixed(1)}%` });
 console.log(`in McGill's too, left to it: ${twice.length} (${twice.join(', ')})`);
 console.log(`without their words: ${silent.join(', ')}`);
+console.log(`tunes: ${tunes}; without: ${tuneless.join(', ')}`);
 console.log(`left out: ${out.join('; ') || 'none'}`);

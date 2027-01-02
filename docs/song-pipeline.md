@@ -445,6 +445,22 @@ npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard> <
 - **Its words** (`server/oldHits/sheetWords.ts`). Every syllable has its note, so each chord stands over the syllable it comes with. The second verse is sung the second time round, and so on. Lines are cut at the sheet's own commas, full stops (not that of "St."), capitals and rests, by the cheapest way to cut the whole song. What the files spell wrongly is put right in `data/sheet-words.json`, by song; the same table
   says whose words are left out and why. The making fails if the table names a song that isn't there or a slip that isn't found.
 
+- **Its tune** (`server/oldHits/tune.ts`, `src/lib/tune.ts`). Every note and rest of the sheet, ties held, in the order of bars the chords page plays. It is in a file of its own, `public/old-hits/tune/<song>.json`, half a kilobyte each and 167 KB in all, fetched when the tab is opened and not by the chords page or the strum. Each written bar is there once.
+  Notes before the first bar end where it begins: where they are less than whole beats a rest comes first. (Before, such words stood half a beat early; 35 songs' moved. La Marseillaise and Mary's a Grand Old Name have a beat more there, and On Top of Old Smoky its fourth.)
+  Left out: 19 grace notes in 6 songs (the hint says so), and one trill, one mordent and one tremolo (the note itself is there). What the sheet has for a second voice (Play a Simple Melody, Beautiful Ohio) isn't shown.
+- **Its words on the tape** (`stretched`, src/lib/scoreLayout.ts). Each syllable begins at its note, each chord's name at its moment. Where they are closer than they are wide the tape is drawn wider there, so it runs faster past them. (They used to be pushed to the right, and in wordy songs never caught up.) In all 342 songs, on a phone and a desktop screen: 22,613 of
+  22,615 syllables within 1 px of their note, the other two those named under "The check"; none over another. Other tabs' words are still pushed.
+- **Its frets** (`server/oldHits/fingers.ts`). The tune is moved by whole octaves into the first four frets, the higher octave if two fit: 338 stand an octave under the sheet, as guitar music is read anyway, 3 two octaves, 1 as written. Then the way over the neck that asks least of the hand is taken: four frets lie under it, and moving it, jumping strings and going up cost.
+  Only Deep River leaves the first four frets, for the fifth.
+- **The check.** `scripts/check_tunes.py` reads the sheets again, with other code for the XML and for repeats, and holds the tab the page draws against them:
+
+```
+npx vite-node -c scripts/song.config.ts scripts/tunes-dump.ts > <dump>
+python3 -I scripts/check_tunes.py <the anthology's .xml files> <dump>
+```
+
+  27,321 notes of 342 songs: every pitch class, step, moment and length is the sheet's. 22,615 syllables have a note each, but for one in Beale Street Blues (under a rest in the sheet) and one in Look for the Silver Lining (missing there, put in by hand). Spoilt on purpose, one note in each of 40 songs, by pitch, octave, moment, length or left out, it named all 40 each time. Nobody has played them on a guitar.
+
 **More words** (`server/oldHits/likely.ts`, `loose.ts`; `scripts/more-words.ts`). The two rules above leave 542 songs without words (424 of McGill's, 118 of the corpus). Why, by LRCLIB's answers then: it has nothing under the name (2), only says that the song is played (6) or only words
 without times (19); versions with times, none as long as the recording (44); some as long, but there are too few marks to tell (48), they don't agree with the marked voice or the notes (362), aren't steady (46), or two differ (15). Mostly the marks were wanting, not the words: a voice
 nobody marked, a first "yeah" before the verse.

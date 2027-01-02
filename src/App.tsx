@@ -188,7 +188,7 @@ export default function App() {
             {!closed && route.name === 'flat' && <ScorePage source={{ kind: 'flat', id: route.id, key: route.key }} />}
             {!closed && route.name === 'songsterr' && <ScorePage source={{ kind: 'songsterr', id: route.id, part: route.part }} />}
             {route.name === 'own' && <OwnPage id={route.id} part={route.part} />}
-            {(route.name === 'ear' || route.name === 'earTab') && <EarSong key={route.id} id={route.id} tab={route.name === 'earTab'} />}
+            {(route.name === 'ear' || route.name === 'earTab') && <EarSong key={route.id} id={route.id} tab={route.name === 'earTab'} strum={route.name === 'earTab' && route.part === 'strum'} />}
             {route.name === 'add' && <AddTab key={trail.id()} params={route.params} />}
           </div>
         )}

@@ -26,6 +26,6 @@ export function useHits(q: string, songs: CatalogEntry[] | null, most = 8): Hits
     );
     return () => void (live = false);
   }, [word, rows, asked]);
-  const hits = useMemo(() => (!typed ? [] : rows && songs ? notIn(searchHits(rows, q, most + songs.length), songs).slice(0, most).map(entryOf) : null), [typed, rows, q, songs, most]);
+  const hits = useMemo(() => (!typed ? [] : rows && songs ? notIn(searchHits(rows, q, most + songs.length), songs).slice(0, most).map((r) => entryOf(r)) : null), [typed, rows, q, songs, most]);
   return { hits, failed: failed && typed, again: useCallback(() => (setFailed(false), setAsked((n) => n + 1)), []) };
 }

@@ -16,18 +16,20 @@ import {
   barTimes,
   barTotal,
   bendText,
-  evenScale,
+  numberStretches,
   fretText,
   layoutScore,
   median,
   nearestNote,
   TAPE_PX,
   tapeEvents,
-  tapeScale,
+  stretched,
+  wordStretches,
   tapeShape,
   tapeSpeed,
   pageGap,
   pageShape,
+  threes,
   xOfBeat,
   type PageShape,
   type Row as TabRow,
@@ -254,7 +256,7 @@ export function ScoreView({
   const pageSource = ear ? ({ kind: 'ear', song: ear.song } as const) : mine ? ({ kind: 'own', song: mine.song } as const) : route.name === 'songsterr' ? ({ kind: 'songsterr', id: route.id, part: score.part ?? route.part } as const) : route.name === 'flat' ? ({ kind: 'flat', id: route.id } as const) : ({ kind: 'other' } as const);
   const ownTitle = score.title.replace(/\s+tabs?$/i, '');
   const synced = useSongSync<NoteSync>(pageSource, 'tab', score.artist, ownTitle, !mine && route.name === 'songsterr' ? score.part : undefined, !mine || mine.song !== null, undefined, ear);
-  const song = ear ? score.id : score.id.replace(/-\d+$/, '');
+  const song = ear ? `ear-${ear.song}` : score.id.replace(/-\d+$/, '');
   if (synced.sync && synced.track) {
     const l: LinedUp = { track: synced.track, sync: synced.sync, shown: synced.shown, lyricSync: synced.lyricSync };
     linedUp.set(score.id, l);
@@ -1123,7 +1125,10 @@ export function ScoreView({
   const narrow = useMedia(NARROW);
   const phone = narrow || flat;
   const room = useRoom(centre);
-  const page = useMemo(() => pageShape({ room, strings: score.tuning.length, chords: chordLane, words: lyricsOn }), [room, score.tuning.length, chordLane, lyricsOn]);
+  const tuned = !!hit?.tune;
+  // A written tune has its words under its notes, a syllable each.
+  const under = useMemo(() => (tuned && ear?.words && clock ? syllables(ear.words, sounding.map((s) => s.e), clock.toBeat) : null), [tuned, ear?.words, clock, sounding]);
+  const page = useMemo(() => pageShape({ room, strings: score.tuning.length, chords: chordLane, words: lyricsOn && !under, under: lyricsOn && !!under }), [room, score.tuning.length, chordLane, lyricsOn, under]);
   const [setupOpen, toggleSetup] = useSetupRail(wide);
   const railRef = useRef<HTMLElement>(null);
   useWholeRail(railRef, `${wide}|${setupOpen}`);
@@ -1211,21 +1216,30 @@ export function ScoreView({
   const retune = !!ear?.heard?.cents && tuningTo(ear.heard.cents);
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
+  const metreFact = score.metre ? score.metre !== '4/4' && score.metre : (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`;
+  // The tune's chords are named as they sound; the other views may have them as shapes behind a capo.
+  const capoOff = !!hit?.tune?.capo && aside('capo-off', compact ? 'no capo' : 'chords without a capo', `The tune is for a guitar without a capo, and its chords are named as they sound. In the song’s other views they are shapes with a capo on fret ${hit.tune.capo}, so their names differ.`);
+  // A phone's line has room for what the tab is, the key and the metre: the tempo stands in the player too, and whose sheet it is comes last.
+  const tuneFirst = !!hit?.tune && !!compact;
   const facts = [
-    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, `${ear.said.why}${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`),
+    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab tune={hit.tune} brief={!!compact} said={tuneFirst} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, `${ear.said.why}${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
     retune && aside('tune-to', compact ? retune.brief : retune.said, retune.why),
     !!ear?.heard?.noGuitar && aside('bare', compact ? 'almost no guitar' : 'almost no guitar on the recording', 'The recording has little or no guitar to hear. This is a way to play its chords on one.'),
-    synthNote,
+    !tuneFirst && synthNote,
     partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
     !ear && capoFact,
+    tuneFirst && metreFact,
+    tuneFirst && capoOff,
+    tuneFirst && synthNote,
     useRec && timing ? `${Math.round(sheet?.sync.tempo ?? 60 / timing.secondsPerBeat)} bpm` : `${bpm} bpm`,
     useRec && shownState.meta,
     lyricSyncFact,
-    score.metre ? score.metre !== '4/4' && score.metre : (score.beatsPerBar !== 4 || score.beatType !== 4) && `${score.beatsPerBar}/${score.beatType}`,
+    !tuneFirst && metreFact,
+    !tuneFirst && capoOff,
     tuning !== 'E A D G B E' && `tuning ${tuning}`,
     score.jumps && (
       <Hint key="jumps" text="This tab has a D.C., D.S. or coda. It is shown and played as it is written, without going back, so the song itself is longer." side="bottom">
@@ -1234,6 +1248,7 @@ export function ScoreView({
     ),
     // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
     ear?.heard?.fifths && aside('fifths', FIFTHS.said, FIFTHS.why),
+    tuneFirst && hit && <People key="whose" from={hit.from} sung={hit.sung} tab tune={hit.tune} brief />,
   ].filter(Boolean);
   /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording (one made from it is all of it), or that the synth plays it. */
   const leastFact =
@@ -1534,7 +1549,7 @@ export function ScoreView({
         )}
       </div>
 
-      {layout === 'page' && lyricsOn && page.lines > 0 && (
+      {layout === 'page' && lyricsOn && !under && page.lines > 0 && (
         <LyricsView show={page.lines} lines={lyrics ?? []} at={now?.at ?? -1} sung={!!now?.sung} word={now?.word ?? -1} line={now?.line ?? -1} section={sectionNow} after={1} onSeek={seekTime} />
       )}
       {layout === 'tape' && eventTimes && barStarts ? (
@@ -1542,6 +1557,7 @@ export function ScoreView({
         <Tape
           ref={tape}
           lyrics={clock ? lyrics : null}
+          tuned={tuned}
           score={score}
           events={events}
           times={eventTimes}
@@ -1576,7 +1592,7 @@ export function ScoreView({
         )}
         </div>
       ) : (
-        <ScoreTab ref={tab} score={score} loop={loop} onSeek={seek} chords={tabChords} chordLane={chordLane} onChord={seekTime} shape={page.shape} />
+        <ScoreTab ref={tab} score={score} loop={loop} onSeek={seek} chords={tabChords} chordLane={chordLane} onChord={seekTime} shape={page.shape} under={lyricsOn ? under : null} />
       )}
 
       <Player
@@ -1863,6 +1879,8 @@ const Tape = memo(
       /** A sung line belongs over this tab: its band is kept while it's still being looked up. */
       voiceLane: boolean;
       lyrics: LyricLine[] | null;
+      /** It is a written tune: each of its syllables stands under its own note. */
+      tuned: boolean;
       loop: { from: number; to: number } | null;
       onSeek: (e: ScoreEvent) => void;
       chords: ChordMark[] | null;
@@ -1887,7 +1905,7 @@ const Tape = memo(
       /** The words panel follows under the tape. */
       panel: boolean;
     }
-  >(function Tape({ score, events, times, bars, contour, voiceLane, lyrics, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false, room, phone, panel }, ref) {
+  >(function Tape({ score, events, times, bars, contour, voiceLane, lyrics, tuned, loop, onSeek, chords, chordLane, wordsLane, onChord, onWord, end, span, onJump, compact = false, room, phone, panel }, ref) {
     const strip = useRef<HTMLDivElement>(null);
     const staff = useRef<HTMLDivElement>(null);
     const box = useRef<HTMLDivElement>(null);
@@ -1915,7 +1933,20 @@ const Tape = memo(
       () => (phone ? tapeSpeed({ ahead: width - col - head - fadeOut, bar: median(bars.slice(1).map((t, i) => t - bars[i])) }) : TAPE_PX),
       [phone, width, head, bars], // eslint-disable-line react-hooks/exhaustive-deps
     );
-    const scale = useMemo(() => (phone ? tapeScale(events, times, px, shape.font) : evenScale(px)), [phone, events, times, px, shape.font]);
+    const wordWidth = useWordWidth(box);
+    /** The tune's syllables, in the order they are sung, with the room each has to have before it. */
+    const sung = useMemo(
+      () =>
+        tuned && lyrics
+          ? lyrics.flatMap((l, line) => l.words.flatMap((w, word) => (w.t < 0 ? [] : syllablesOf(w).map(({ t, text }, k) => ({ t, text, line, word, first: !word && !k, wide: wordWidth(text), gap: k ? 3 : 7 })))))
+          : null,
+      [tuned, lyrics, wordWidth],
+    );
+    // (Each stands at its note, and a chord's name over the one it comes with: where they are closer than they are wide, the tape is drawn wider there.)
+    const scale = useMemo(
+      () => stretched(px, [...(phone ? numberStretches(events, times, shape.font) : []), ...(sung && shape.words !== null ? wordStretches(sung) : []), ...(tuned && chords ? wordStretches(chords.map((c) => ({ t: c.t, wide: chordWidth(c.name), gap: 6 }))) : [])]),
+      [phone, events, times, px, shape.font, shape.words === null, sung, tuned, chords], // eslint-disable-line react-hooks/exhaustive-deps
+    );
     // The whole recording, so the page always says where you are: before and after the tab the
     // tape runs on by time, chords above an empty staff, the words under it.
     const t1 = Math.max((bars[bars.length - 1] ?? times[times.length - 1] ?? 0) + 8, end + 2);
@@ -1943,8 +1974,8 @@ const Tape = memo(
     }, [contour, events, score, shape]);
 
     // Words under the strings, at the moment they're sung; nudged apart so they never overlap.
-    const wordWidth = useWordWidth(box);
     const placedWords = useMemo(() => {
+      if (sung) return sung.filter((w) => w.t <= t1).map(({ t, text, line, word, first }) => ({ x: x(t), t, text, line, word, first }));
       if (!lyrics) return [];
       const out: { x: number; t: number; text: string; line: number; word: number; first: boolean }[] = [];
       let right = -Infinity;
@@ -1957,7 +1988,7 @@ const Tape = memo(
         }),
       );
       return out;
-    }, [lyrics, t1, scale, phone, wordWidth]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [lyrics, sung, t1, scale, phone, wordWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /** The tape cut into pieces of PIECE seconds. */
     const pieces = useMemo(() => {
@@ -2263,6 +2294,29 @@ interface TabHandle {
 }
 
 const LEFT = 26;
+/** The size of the words under a row's notes. */
+const UNDER_FONT = 12.5;
+
+/** A word's syllables as they stand under notes: "Ama-", "zing". */
+function syllablesOf(w: LyricLine['words'][number]): { t: number; text: string }[] {
+  const parts = w.parts ?? [[0, w.t]];
+  return parts.map(([from, t], k) => {
+    const text = w.text.slice(from, parts[k + 1]?.[0]);
+    return { t, text: k < parts.length - 1 && !/[-–]$/.test(text) ? `${text}-` : text };
+  });
+}
+/** Each syllable with the note it is sung to. (One that stands under a rest goes to the note nearest to it.) */
+function syllables(lines: LyricLine[], notes: ScoreEvent[], toBeat: (t: number) => number): Map<ScoreEvent, string> {
+  const out = new Map<ScoreEvent, string>();
+  let i = 0;
+  for (const { t, text } of lines.flatMap((l) => l.words.flatMap(syllablesOf))) {
+    const beat = toBeat(t);
+    while (i < notes.length - 1 && Math.abs(notes[i + 1].t - beat) <= Math.abs(notes[i].t - beat)) i++;
+    const had = out.get(notes[i]);
+    out.set(notes[i], had ? `${had} ${text}` : text);
+  }
+  return out;
+}
 
 const ScoreTab = memo(
   forwardRef<
@@ -2276,8 +2330,10 @@ const ScoreTab = memo(
       onChord: (t: number) => void;
       /** How tightly the rows are drawn (pageShape: two of them in sight where they can be). */
       shape: PageShape;
+      /** The words' syllables, each under the note it is sung to. */
+      under: Map<ScoreEvent, string> | null;
     }
-  >(function ScoreTab({ score, loop, onSeek, chords, chordLane, onChord, shape }, ref) {
+  >(function ScoreTab({ score, loop, onSeek, chords, chordLane, onChord, shape, under }, ref) {
     const wrap = useRef<HTMLDivElement>(null);
     const cursors = useRef<(HTMLDivElement | null)[]>([]);
     const lastRow = useRef(-1);
@@ -2291,7 +2347,8 @@ const ScoreTab = memo(
       return () => ro.disconnect();
     }, []);
 
-    const rows = useMemo(() => layoutScore(score, width, LEFT), [score, width]);
+    const wordWidth = useWordWidth(wrap);
+    const rows = useMemo(() => layoutScore(score, width, LEFT, under ? new Map([...under].map(([e, text]) => [e, (wordWidth(text) * UNDER_FONT) / 14 + 5])) : undefined), [score, width, under, wordWidth]);
     const events = useMemo(() => score.measures.flatMap((m) => m.events), [score]);
     const indexOf = useMemo(() => new Map(events.map((e, i) => [e, i])), [events]);
     const strings = score.tuning.length;
@@ -2414,7 +2471,7 @@ const ScoreTab = memo(
             <StaffSvg row={row} width={width} height={height} top={top} y={y} strings={strings} staffBottom={staffBottom} loop={loop} />
             <div className="cursor" ref={(el) => (cursors.current[ri] = el)} style={{ top: top - 2, height: staffBottom - top + 12 }} />
             {chords && rowChords && <ChordNames placed={rowChords[ri]} marks={chords.marks} onChord={onChord} />}
-            <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} stemTop={stemTop} stem={shape.stem} indexOf={indexOf} onSeek={onSeek} />
+            <RowSvg row={row} width={width} height={height} top={top} y={y} labels={labels} stemTop={stemTop} stem={shape.stem} indexOf={indexOf} onSeek={onSeek} under={under} />
           </div>
         ))}
       </div>
@@ -2469,6 +2526,7 @@ function RowSvg({
   stem,
   indexOf,
   onSeek,
+  under,
 }: {
   row: TabRow;
   width: number;
@@ -2480,6 +2538,7 @@ function RowSvg({
   stem: number;
   indexOf: Map<ScoreEvent, number>;
   onSeek: (e: ScoreEvent) => void;
+  under: Map<ScoreEvent, string> | null;
 }) {
   const end = row.measures[row.measures.length - 1];
   const placed = row.measures.flatMap((m) => m.events);
@@ -2520,18 +2579,29 @@ function RowSvg({
                 </g>
               );
             })}
-            <Rhythm e={p.e} x={p.x} next={placed[i + 1]} top={stemTop} stem={stem} />
+            <Rhythm e={p.e} x={p.x} before={placed[i - 1]} next={placed[i + 1]} top={stemTop} stem={stem} />
+            {under?.has(p.e) && (
+              <text x={p.x - 4} y={height - 5} className="t-under" style={{ fontSize: UNDER_FONT }}>
+                {under.get(p.e)}
+              </text>
+            )}
           </g>
         );
       })}
+      {threes(row).map((x) => (
+        <text key={'3' + x} x={x} y={stemTop + stem - 6} textAnchor="middle" className="t-three">
+          3
+        </text>
+      ))}
     </svg>
   );
 }
 
+const flagsOf = (e: ScoreEvent) => (e.type === 'eighth' ? 1 : e.type === '16th' ? 2 : e.type === '32nd' ? 3 : 0);
 /** Rhythm under the tab: stems, beams, flags, dots and simple rests. */
-function Rhythm({ e, x, next, top, stem }: { e: ScoreEvent; x: number; next?: { e: ScoreEvent; x: number }; top: number; stem: number }) {
+function Rhythm({ e, x, before, next, top, stem }: { e: ScoreEvent; x: number; before?: { e: ScoreEvent; x: number }; next?: { e: ScoreEvent; x: number }; top: number; stem: number }) {
   const bottom = top + stem;
-  const flags = e.type === 'eighth' ? 1 : e.type === '16th' ? 2 : e.type === '32nd' ? 3 : 0;
+  const flags = flagsOf(e);
   if (e.rest) {
     if (e.type === 'whole' || e.type === 'half')
       return <rect x={x - 5} y={top + (e.type === 'whole' ? 6 : 9)} width={10} height={4} className="r-fill" />;
@@ -2539,19 +2609,26 @@ function Rhythm({ e, x, next, top, stem }: { e: ScoreEvent; x: number; next?: { 
     return <path d={`M${x - 2} ${top + 2} l4 5 l-4 4 l4 5 q-5 -2 -3 3`} className="r-line" />;
   }
   const beamOn = flags && (e.beam === 'begin' || e.beam === 'continue') && next;
+  // Two notes share the beams both have; one that is shorter than those beside it has the rest as stubs.
+  const on = beamOn ? Math.min(flags, flagsOf(next.e) || flags) : 0;
+  const from = before && (e.beam === 'end' || e.beam === 'continue') ? Math.min(flags, flagsOf(before.e) || flags) : 0;
+  const stub = on || from ? Array.from({ length: flags - Math.max(on, from) }, (_, k) => Math.max(on, from) + k) : [];
   return (
     <g className="rhythm">
       {e.type !== 'whole' && <line x1={x} x2={x} y1={e.type === 'half' ? top + stem / 2 : top} y2={bottom} />}
       {beamOn &&
-        Array.from({ length: flags }, (_, k) => (
+        Array.from({ length: on }, (_, k) => (
           <line key={k} x1={x} x2={next!.x} y1={bottom - k * 4} y2={bottom - k * 4} className="beam" />
         ))}
+      {stub.map((k) => (
+        <line key={`s${k}`} x1={x} x2={from ? x - 6 : x + 6} y1={bottom - k * 4} y2={bottom - k * 4} className="beam" />
+      ))}
       {flags > 0 &&
         !beamOn &&
         e.beam !== 'end' &&
         Array.from({ length: flags }, (_, k) => <path key={k} d={`M${x} ${bottom - k * 4} q5 -2 6 -8`} className="flag" />)}
       {Array.from({ length: e.dots }, (_, k) => (
-        <circle key={k} cx={x + 4 + k * 3.5} cy={bottom - 1} r={1.3} className="dot" />
+        <circle key={k} cx={x + 4 + k * 3.5} cy={on || from ? bottom - flags * 4 - 1 : bottom - 1} r={1.3} className="dot" />
       ))}
     </g>
   );

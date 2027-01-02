@@ -102,7 +102,8 @@ export function songViews(o: ViewsInput): ViewSet {
   if (chords) main.push({ label: 'chords', href: chords, hint: entry.get('chords')?.from === 'people' ? 'Chords people wrote down.' : o.byEar ? 'Chords a program worked out from the recording.' : entry.has('chords') ? 'The chord sheet, checked against the recording.' : UG_HINT.chords });
   // A catalog song's own "tab" is the UG text tab only when it isn't a transcription.
   const tab = entry.get('tab')?.href ?? (ug.has('tab') ? hrefFor.ug(ug.get('tab')!) : null);
-  const tabHint = entry.get('tab')?.from === 'people' ? 'A tab a program arranged from the chords.' : tab && isEarTab({ href: tab }) ? EAR_TAB_HINT : UG_HINT.tab;
+  const strum = entry.get('strum');
+  const tabHint = strum ? 'The written tune, note by note. A program chose the frets.' : entry.get('tab')?.from === 'people' ? 'A tab a program arranged from the chords.' : tab && isEarTab({ href: tab }) ? EAR_TAB_HINT : UG_HINT.tab;
   const tabView: ViewLink | null = !tab ? null : { label: 'tab', href: tab, hint: tabHint };
   const full = entry.get('full tab');
   // (As inOrder has it.)
@@ -111,6 +112,7 @@ export function songViews(o: ViewsInput): ViewSet {
   if (full) main.push({ label: 'full tab', href: full.href, hint: full.from === 'flat.io' ? 'A full transcription on flat.io, in real rhythm.' : FULL_HINT });
   else if (o.songsterr) main.push({ label: 'full tab', href: hrefFor.songsterr(o.songsterr.id), hint: o.songsterr.machine ? MACHINE_HINT : FULL_HINT });
   if (last) main.push(tabView!);
+  if (strum) main.push({ label: 'strum', href: strum.href, hint: 'Its chords in a plain strum, arranged by a program.' });
 
   for (const label of ['bass', 'ukulele']) if (ug.has(label)) more.push({ label, href: hrefFor.ug(ug.get(label)!), hint: UG_HINT[label] });
   for (const t of o.songsterr?.others ?? []) more.push({ label: otherLabel(t.title, o.title), menu: `full tab · ${otherLabel(t.title, o.title)}`, href: hrefFor.songsterr(t.id), hint: `Another full transcription on Songsterr: “${t.title}”.` });

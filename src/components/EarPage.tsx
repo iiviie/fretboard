@@ -14,6 +14,7 @@ import { Backoff, pause } from '../lib/poll';
 import { hrefFor, parseRoute, samePage, siteOf } from '../lib/routes';
 import { playFor, type CatalogEntry, type Play } from '../lib/songs';
 import type { Track } from '../lib/track';
+import { loadTune, tuneScore, type Tune } from '../lib/tune';
 import { soundHere } from '../lib/ownSound';
 import { looseWords, songWords } from '../lib/words';
 import Missing, { refusal } from './Missing';
@@ -150,27 +151,47 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
   }, [hit, tab, artist, title]);
 
   const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: siteOf(href) ? href : null }, words) : null), [ear, words, id, title, artist, href]);
-  const score = useMemo(() => (tab && ear?.tab ? earScore(ear, ear.tab, { id, title, artist }) : null), [tab, ear, id, title, artist]);
+  // An old song's tune has a file of its own, asked for where its tab is opened.
+  const route = parseRoute(href);
+  const tuned = tab && !!hit?.tune && !(route.name === 'earTab' && route.part === 'strum');
+  const [tune, setTune] = useState<Tune | null>(null);
+  const [noTune, setNoTune] = useState<string | null>(null);
+  const [tuneAsked, setTuneAsked] = useState(0);
+  useEffect(() => {
+    if (!tuned || tune) return;
+    let live = true;
+    setAsking(true);
+    loadTune(id)
+      .then((t) => live && (setTune(t), setNoTune(null)), (e) => live && setNoTune((e as Error).message))
+      .finally(() => live && setAsking(false));
+    return () => void (live = false);
+  }, [tuned, tune, id, tuneAsked]);
+  const score = useMemo(() => {
+    if (!tab || !ear?.tab) return null;
+    if (!tuned) return earScore(ear, ear.tab, { id, title, artist });
+    return tune && { ...tuneScore(tune, ear, { id, title, artist }), made: [] };
+  }, [tab, tuned, tune, ear, id, title, artist]);
   const given = useMemo(() => {
     if (!got || !made) return null;
     if (hit) {
       const own: Track | null = file.now && { ...got.track, id: `${id}-${file.now.of.slice(0, 8)}`, duration: file.now.seconds, audioSrc: file.now.src, own: true };
       const play: Play = { ...got.play, track: own, sync: score?.sync ?? made.sync, why: own ? null : NO_SOUND, whyShort: 'no recording here' };
-      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from, loose, played: !!hit.played } };
+      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from, loose, played: !!hit.played, tune: tuned ? { left: tune?.left ?? 0, capo: got.ear.capo?.fret ?? 0 } : null } };
     }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };
     return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved, fifths: restsOnFifths(got.ear) } };
-  }, [got, made, score, id, again, entry, hit, file, loose]);
+  }, [got, made, score, id, again, entry, hit, file, loose, tuned, tune]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;
-    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab, ear.unsure) };
+    return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - (score.score.capo ?? 0) }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab, ear.unsure) };
   }, [given, made, score, ear, words]);
 
   if (none) return <>{instead()}</>;
   if (!got && error) return <Missing source={{ kind: 'ear', song: id }} href={href} label={tab ? 'tab' : 'chords'} opened={(r) => samePage(r, href)} why={refusal('Fretboard', error)} asking={asking} retry={again} />;
-  if (!made || !given) return <ScreenSkeleton chordRail={!tab} />;
+  if (tuned && !tune && noTune) return <Missing source={{ kind: 'ear', song: id }} href={href} label="tab" opened={(r) => samePage(r, href)} why={refusal('The tune', noTune)} asking={asking} retry={() => setTuneAsked((n) => n + 1)} />;
+  if (!made || !given || (tuned && !score)) return <ScreenSkeleton chordRail={!tab} />;
   // (No key: words that come late take their place on the page there is, whatever the visitor is doing on it.)
-  if (tab) return score && tabGiven ? <ScoreView score={score.score} href={href} known={entry} refused={null} ear={tabGiven} /> : <ToChords id={id} />;
+  if (tab) return score && tabGiven ? <ScoreView key={score.score.id} score={score.score} href={href} known={entry} refused={null} ear={tabGiven} /> : <ToChords id={id} />;
   return <SongView song={made.song} href={href} ear={given} />;
 }
