@@ -974,7 +974,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const earFact = hit ? (
     <People key="ear" brief={!!compact} />
   ) : ear && (
-    <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${compact && ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
+    <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
         {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? (ear.heard?.fifths ? FIFTHS.brief : 'by ear, may be wrong') : 'chords by ear, may be wrong in places'}
@@ -989,7 +989,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
       </span>
     </Hint>
   );
-  const fifthsFact = ear?.heard?.fifths && !compact && (
+  const fifthsFact = ear?.heard?.fifths && (
     <Hint key="fifths" text={FIFTHS.why} side="bottom">
       <span className="by-ear" tabIndex={0}>
         {FIFTHS.said}
@@ -1021,7 +1021,6 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     earFact,
     roomFact,
     whoseFact,
-    fifthsFact,
     tuneFact,
     bareFact,
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
@@ -1035,6 +1034,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     lyricFact,
     meterFact,
     strings !== 'E A D G B E' && `tuning ${song.tuningName}`,
+    // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
+    fifthsFact,
   ].filter(Boolean);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.
   const statusShown = (isTabSong && !tabFree) || synthNote ? null : prefs.sound === 'synth' && !shownState.pending ? null : shownState;
@@ -1101,6 +1102,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     shiftFact,
     lyricFact,
     difficulty,
+    fifthsFact,
   ].filter(Boolean);
 
   // Which section each chord is in (by its id), and where each section starts in the chord sequence.

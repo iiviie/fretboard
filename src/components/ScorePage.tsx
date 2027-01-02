@@ -1212,11 +1212,10 @@ export function ScoreView({
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
-    hit ? <People key="ear" tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
+    hit ? <People key="ear" tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, `${ear.said.why}${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
-    ear?.heard?.fifths && !compact && aside('fifths', FIFTHS.said, FIFTHS.why),
     retune && aside('tune-to', compact ? retune.brief : retune.said, retune.why),
     !!ear?.heard?.noGuitar && aside('bare', compact ? 'almost no guitar' : 'almost no guitar on the recording', 'The recording has little or no guitar to hear. This is a way to play its chords on one.'),
     synthNote,
@@ -1233,6 +1232,8 @@ export function ScoreView({
         <span>jumps not played</span>
       </Hint>
     ),
+    // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
+    ear?.heard?.fifths && aside('fifths', FIFTHS.said, FIFTHS.why),
   ].filter(Boolean);
   /** Said last, and the first to go (whole) where a phone's line is short: where the tab stands in the recording (one made from it is all of it), or that the synth plays it. */
   const leastFact =

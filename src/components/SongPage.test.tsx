@@ -41,9 +41,14 @@ it('a recording that isn’t in normal tuning says what to do about it, and one 
   expect(html({ cents: -20, noGuitar: true })).toMatch(/tune down 20 cents to match.*almost no guitar on the recording/);
   expect(html({})).not.toMatch(/tune (up|down)|almost no guitar|many may be wrong/);
   expect(html({ unsure: true })).toContain('so many may be wrong');
-  expect(html({ fifths: true })).toContain('mostly power chords, neither major nor minor');
   expect([tuningTo(49).brief, tuningTo(-20).brief]).toEqual(['tune up ¼ tone', 'tune down 20 cents']);
   expect(tuningTo(49).why).toContain('A = 453 Hz');
+});
+
+it('a song told as power chords says so after what is needed to play along', () => {
+  const html = renderToStaticMarkup(<SongView song={song} href="#/tab?url=x" ear={{ song: 'a-b', play: { sync } as Play, again() {}, heard: { fifths: true, cents: 33 } }} />);
+  expect(html).toMatch(/tune up 33 cents to match.*\d bpm.*told as power chords/);
+  expect(html).not.toContain('neither major nor minor');
 });
 
 it('a line of bars says how long its longest name is, as it is shown (styles.css gives the bars their room)', () => {

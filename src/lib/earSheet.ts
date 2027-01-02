@@ -17,7 +17,7 @@ interface Told {
   unsure?: true;
 }
 
-/** Whether the song rests on power chords: most of what is told of it is a root and its fifth, with nothing to tell major from minor by. */
+/** Whether most of what is told of the song is power chords: a root and its fifth, with nothing to tell major from minor by. */
 export function restsOnFifths({ chords }: Pick<Ear, 'chords'>): boolean {
   let told = 0;
   let fifths = 0;
@@ -28,10 +28,12 @@ export function restsOnFifths({ chords }: Pick<Ear, 'chords'>): boolean {
   }
   return fifths > told / 2;
 }
+/** What the pages say of it: how the chords are told, not what the song is (some songs told so have major and minor chords). */
 export const FIFTHS = {
-  brief: 'by ear, power chords',
-  said: 'mostly power chords, neither major nor minor',
-  why: 'C5 is a power chord: C and its fifth. Most of this song is told that way, because nothing surely heard makes its chords major or minor.',
+  /** In the first words of a phone's line. */
+  brief: 'by ear, as power chords',
+  said: 'told as power chords',
+  why: 'C5 is a power chord: C and its fifth. Most of this song is told that way, because major or minor wasn’t heard clearly. Some of its chords may be major or minor all the same.',
 };
 /** What both pages say of a song made from a recording somebody gave, when none of its words were found in it. */
 export const UNPROVED = {
