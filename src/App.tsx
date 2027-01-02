@@ -283,7 +283,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     return knownPages([...ownRows(own, all), ...here], getRecent().filter((r) => !gone(r)));
   }, [songs, own, refused]);
 
-  const found = useHits(q, songs, 5);
+  const { hits: found } = useHits(q, songs, 5);
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
     const mineHere = t ? known.filter((i) => `${i.title} ${i.sub}`.toLowerCase().includes(t)) : known;

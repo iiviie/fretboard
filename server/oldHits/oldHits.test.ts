@@ -1,8 +1,9 @@
 /** The McGill annotations made into songs: the odd cases, on made-up annotations (no song's words, nobody's recording). */
 import { describe, expect, it } from 'vitest';
+import { parseKey } from '../../src/lib/music';
 import { hitEar } from '../../src/lib/oldHits';
 import { beatsOf, readAnnotation } from './annotation';
-import { buildHit, timesOf } from './build';
+import { buildHit, spelling, timesOf } from './build';
 import { namesFor, readHarte } from './chordNames';
 import { artistOf, readIndex, sameSong, titleOf } from './names';
 import { against, agree, marksIn, placeWords, sungIn } from './words';
@@ -82,6 +83,26 @@ describe('a chord’s name', () => {
       const h = hit(plain(3, 0, `| ${c} | C:maj | ${c} | C:maj |`));
       expect(h.lines[0][2].split('|').every((b) => /^[A-G]/.test(b)), c).toBe(true);
     }
+  });
+});
+
+describe('the letters of a chord', () => {
+  const in_ = (key: string, ...c: [number, number?][]) => c.map(([r, b]) => spelling(parseKey(key))(r, b));
+  it('are flat where it is borrowed, in any key, and sharp where the key has them so', () => {
+    expect(in_('C', [10], [3], [8], [6])).toEqual(['Bb', 'Eb', 'Ab', 'F#']);
+    expect(in_('D', [10], [6])).toEqual(['Bb', 'F#']);
+    expect(in_('E', [8], [1])).toEqual(['G#', 'C#']);
+    expect(in_('Am', [10], [8])).toEqual(['Bb', 'G#']);
+    expect(in_('F', [10], [3])).toEqual(['Bb', 'Eb']);
+  });
+  it('are sharp where a diminished chord leads up', () => expect([spelling(parseKey('C'))(1, undefined, 'dim7'), spelling(parseKey('C'))(1, undefined, 'maj7')]).toEqual(['C#', 'Db']));
+  it('name a bass by what it is of the chord', () => {
+    expect(in_('C', [2, 6], [0, 3], [0, 10], [9, 1], [3, 7])).toEqual(['D/F#', 'C/Eb', 'C/Bb', 'A/C#', 'Eb/G']);
+    expect(in_('Bb', [2, 6])).toEqual(['D/F#']);
+  });
+  it('go the same way behind a capo', () => {
+    const h = hit(plain(4, 0, '| Eb:maj | Ab:maj | B:maj | Eb:maj |'), { tonic: 'Eb' });
+    expect(h.capo).toMatchObject({ fret: 1, shapes: { B: 'Bb', Ab: 'G' } });
   });
 });
 

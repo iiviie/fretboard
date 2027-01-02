@@ -2,7 +2,7 @@
  * A song of the McGill Billboard set as Fretboard keeps it (src/lib/oldHits.ts): its annotation (./annotation.ts) with the time of each line shared among its
  * bars, names a guitarist reads (./chordNames.ts), a capo by the rule songs by ear have (scripts/ear/mend.py, capo), and its key. Fixed rules, no song by name.
  */
-import { detectKey, keyName, mod12, normalizeSymbol, OPEN_FRIENDLY, parseChord, parseKey, pcName, prefersFlats, transposeChord, transposeKey, type Key } from '../../src/lib/music';
+import { detectKey, keyName, mod12, normalizeSymbol, noteToPc, OPEN_FRIENDLY, parseChord, parseKey, pcName, prefersFlats, transposeChord, transposeKey, type Key } from '../../src/lib/music';
 import type { OldHit } from '../../src/lib/oldHits';
 import { voicingsFor } from '../../src/lib/voicings';
 import type { Annotation, Bar, Phrase } from './annotation';
@@ -102,6 +102,35 @@ function keyOf(a: Annotation, time: Map<string, number>): Key | null {
   return { tonic, minor: minor + major > 0 ? minor > major : on(3, mod12(tonic + 5)) > on(4, mod12(tonic + 5)) };
 }
 
+const LETTERS = 'CDEFGAB';
+/** The notes that have a name of their own on a guitar: no B#, no Cb. */
+const USUAL = /^([A-G]|[CDFGA]#|[DEGAB]b)$/;
+/** The steps of the scale a bass note is above its root, by how far it is. */
+const STEP = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+/**
+ * A root and the bass under it, spelt as guitarists do: by the key, but for the chords borrowed from its minor (Bb in D, Eb in C), which have flats in every key;
+ * and a bass by what it is of its chord (the third of D is F#, that of Cm is Eb).
+ */
+export function spelling(key: Key | null): (root: number, bass?: number, quality?: string) => string {
+  const own = prefersFlats(key);
+  const borrowed = (pc: number) => key !== null && (key.minor ? [1] : [1, 3, 8, 10]).includes(mod12(pc - key.tonic));
+  return (root, bass, quality = '') => {
+    // (A diminished one leads up to the chord after it: C#dim goes to Dm.)
+    const name = pcName(root, own || (borrowed(root) && !quality.startsWith('dim')));
+    if (bass === undefined) return name;
+    const up = mod12(bass - root);
+    const letter = LETTERS[(LETTERS.indexOf(name[0]) + STEP[up]) % 7];
+    const spelt = [letter, `${letter}#`, `${letter}b`].find((n) => USUAL.test(n) && noteToPc(n) === bass);
+    return `${name}/${spelt ?? pcName(bass, own)}`;
+  };
+}
+/** A name in other letters, the same chord. */
+const respelt = (name: string, spell: ReturnType<typeof spelling>): string => {
+  const c = parseChord(name)!;
+  const [root, bass] = spell(c.root, c.bass ?? undefined, c.quality).split('/');
+  return root + c.quality + (bass ? `/${bass}` : '');
+};
+
 export function buildHit(a: Annotation, of: { title: string; artist: string; year: number }): { hit: OldHit; odd: Oddities; renamed: Map<string, { to: string; seconds: number; less: boolean }> } {
   const { lines, bpm, odd } = timesOf(a);
   if (!lines.length) throw new Error('nothing is played in it');
@@ -111,9 +140,9 @@ export function buildHit(a: Annotation, of: { title: string; artist: string; yea
     for (const b of l.bars) for (const c of b.chords) time.set(c, (time.get(c) ?? 0) + (b.long * beat) / b.chords.length);
   }
   const key = keyOf(a, time);
-  const flats = prefersFlats(key);
+  const spell = spelling(key);
   const harte = [...time].filter(([c]) => c !== 'N' && c !== '*');
-  const names = new Map(harte.map(([c]) => [c, namesFor(readHarte(c), (p) => pcName(p, flats))]));
+  const names = new Map(harte.map(([c]) => [c, namesFor(readHarte(c), (p) => pcName(p)).map((n) => respelt(n, spell))]));
 
   // The capo: of 0 to 7, the one that leaves most of the song's time in open shapes, if that is plainly more than without one.
   const total = sum(harte.map(([, t]) => t)) || 1;
@@ -121,8 +150,8 @@ export function buildHit(a: Annotation, of: { title: string; artist: string; yea
   let fret = easy.reduce((best, e, at) => (e - HIGH * at > easy[best] - HIGH * best + 1e-9 ? at : best), 0);
   if (easy[fret] - easy[0] < WORTH || 1 - easy[fret] > 0.5 * (1 - easy[0])) fret = 0;
 
-  const low = prefersFlats(key && transposeKey(key, -fret));
-  const shapeOf = (name: string) => (fret ? transposeChord(name, -fret, low) : name);
+  const low = spelling(key && transposeKey(key, -fret));
+  const shapeOf = (name: string) => (fret ? respelt(transposeChord(name, -fret, false), low) : name);
   const draws = (name: string) => voicingsFor(name).length > 0 && voicingsFor(shapeOf(name)).length > 0;
   const renamed: ReturnType<typeof buildHit>['renamed'] = new Map();
   const to = new Map<string, string>([['N', 'N'], ['*', 'N']]);

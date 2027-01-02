@@ -176,6 +176,9 @@ function JobRow({ j, reload }: { j: JobView; reload: () => void }) {
 /** A window too short for one screen: the page scrolls (styles.css, "a short window"). */
 const short = () => matchMedia('(max-height: 500px)').matches;
 
+/** (The same each time: what is made of it isn't made anew.) */
+const NONE: CatalogEntry[] = [];
+
 /** What home leaves behind for Back: what was typed, how far down the list was, and the order it had. */
 interface HomePlace extends Place {
   q?: string;
@@ -229,10 +232,10 @@ export default function Home() {
   const among = !tight ? [] : q.trim() ? others : onTouch() ? few(others) : others.filter((s) => s.note === 'yours');
   // Typing filters the list (Enter still searches further).
   const mineHere = filterSongs(orderSongs([...all, ...among], opened), q);
-  const recent = tight ? [] : few(filterSongs(others, q));
-  // The old hits are in no list: they come when they are typed.
-  const hits = useHits(q, cat?.songs ?? null, 5);
-  const songs: typeof mineHere = [...mineHere, ...(hits ?? []).filter((h) => ![...mineHere, ...recent].some((s) => nameOf(s) === nameOf(h)))];
+  // The old hits are in no list: they come when they are typed. (One opened lately too: it is what was looked for, not something else below.)
+  const { hits, failed: unseen, again } = useHits(q, cat?.songs ?? (offline ? NONE : null), 5);
+  const songs: typeof mineHere = [...mineHere, ...(hits ?? []).filter((h) => !mineHere.some((s) => nameOf(s) === nameOf(h)))];
+  const recent = tight ? [] : few(filterSongs(others, q)).filter((s) => !hits?.some((h) => nameOf(h) === nameOf(s)));
   const list = useRef<HTMLDivElement>(null);
   // Anything above the list that comes or goes changes its room: size it again then.
   const listKey = `${songs.length}|${jobs.length}|${running?.id ?? ''}|${waitingN}|${recent.length}|${tight}|${videos.on}`;
@@ -337,10 +340,20 @@ export default function Home() {
               </a>
             </p>
           )}
-          {q.trim() && !songs.length && !jobs.length && (
+          {q.trim() && !songs.length && !jobs.length && (hits || unseen) && (
             <div className="row empty">
               <span className="row-sub">
-                nothing in your songs matches<span className="by-key"> · {web ? 'enter searches the web' : anySong ? 'enter looks for it' : 'enter says where to look'}</span>
+                {unseen ? (
+                  <>
+                    couldn’t look through all the songs ·{' '}
+                    <button type="button" className="link text-btn" onClick={again}>
+                      try again
+                    </button>
+                  </>
+                ) : (
+                  'nothing in your songs matches'
+                )}
+                <span className="by-key"> · {web ? 'enter searches the web' : anySong ? 'enter looks for it' : 'enter says where to look'}</span>
               </span>
               <a className="link accent by-touch search-web" href={to ?? '#/'}>
                 {web ? 'search the web for' : anySong ? 'look for' : 'look elsewhere for'} “{q.trim()}”

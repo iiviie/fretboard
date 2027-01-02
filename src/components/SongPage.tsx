@@ -12,7 +12,7 @@ import { chordSequence, REST, sungAt, type ChordAt, type Line, type Section } fr
 import { displaySections } from '../lib/sheetDisplay';
 import { lastOf, roundOf, sectionStart, sheetSpots, spotTime, type Spot } from '../lib/lyricSeek';
 import { chordPlayFrom, cueAgain, END_SLACK, handChords, Scrub } from '../lib/cue';
-import { COMMON_PATTERNS, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
+import { patternsFor, songFromUG, type Song, type StrumPattern, type Stroke } from '../lib/song';
 import { pitchAbove } from '../lib/ownFit';
 import { load, pushRecent, save, saveSongPrefs, songPrefs } from '../lib/storage';
 import { outside, ownViews, useOwn, type Own } from '../lib/ownTabs';
@@ -269,10 +269,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     return best;
   }, [chordsOnly, baseShift, prefs.transpose, song.capo, song.instrument, capo, isTabSong]);
 
-  const patterns: StrumPattern[] = useMemo(() => {
-    const common = song.beatsPerBar === 3 ? COMMON_PATTERNS.filter((p) => p.strokes.length === 6) : COMMON_PATTERNS.filter((p) => p.strokes.length % 4 === 0);
-    return [...song.strumming, ...common];
-  }, [song]);
+  const patterns: StrumPattern[] = useMemo(() => patternsFor(song), [song]);
   const patternIdx = Math.min(prefs.pattern, patterns.length - 1);
   const pattern = patterns[patternIdx];
   const beatsPerChord = prefs.beatsPerChord ?? song.beatsPerBar;
@@ -1346,14 +1343,14 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const strumRow = !isTabSong && pattern && (
     <Hint
       title="strum"
-      text={<>How to strum each bar: ↓ down, ↑ up, · let it ring. The arrow lights up in time with the song. Click for another pattern.</>}
+      text={<>How to strum each bar: ↓ down, ↑ up, · let it ring. The arrow lights up in time with the song.{patterns.length > 1 && ' Click for another pattern.'}</>}
       side={wide ? 'left' : 'bottom'}
       block
     >
       <div className="strum">
         <span className="label">strum</span>
         <span className="strum-name">{patternIdx < song.strumming.length ? 'from the tab' : pattern.name.split(' (')[0].toLowerCase()}</span>
-        <button className="strum-row" style={{ '--n': Math.min(compact === 'side' ? 32 : 16, pattern.strokes.length) } as React.CSSProperties} onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}. Click for another pattern`}>
+        <button className="strum-row" style={{ '--n': Math.min(compact === 'side' ? 32 : 16, pattern.strokes.length) } as React.CSSProperties} onClick={() => set('pattern', (patternIdx + 1) % patterns.length)} aria-label={`Strumming: ${pattern.name}${patterns.length > 1 ? '. Click for another pattern' : ''}`}>
           {pattern.strokes.map((s, i) => (
             <span key={i} className={`stroke ${s === '-' ? 'rest' : ''} ${s === 'd' || s === 'u' ? 'mute' : ''} ${playing && slot === i ? 'on' : ''}`}>
               <b>{ARROW[s]}</b>

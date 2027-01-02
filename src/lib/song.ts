@@ -68,6 +68,15 @@ export const COMMON_PATTERNS: StrumPattern[] = [
   patternFromString('Waltz 3/4 (D DU DU)', 'D-DUDU'),
 ];
 
+/** One strum a beat: for the metres no common pattern is of, two beats of three eighths or a bar of five. */
+const eachBeat = (beats: number): StrumPattern => ({ name: 'Each beat', division: 4, strokes: Array.from({ length: beats }, () => 'D' as const) });
+/** The patterns a song may be strummed in: its own first, then the common ones that fill its bar, in its feel. */
+export function patternsFor(song: Pick<Song, 'strumming' | 'beatsPerBar' | 'metre'>): StrumPattern[] {
+  // (Only where the metre is written down is it known that the beats are of three, or that the bar isn't of four.)
+  if (song.metre && !/^[34]\/4$/.test(song.metre)) return [...song.strumming, eachBeat(song.beatsPerBar)];
+  return [...song.strumming, ...COMMON_PATTERNS.filter((p) => (song.beatsPerBar === 3 ? p.strokes.length === 6 : p.strokes.length % 4 === 0))];
+}
+
 export interface RawTab {
   url: string;
   song: string;

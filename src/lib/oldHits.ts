@@ -152,12 +152,14 @@ const file = async <T>(name: string): Promise<T> => {
   return (await res.json()) as T;
 };
 let index: Promise<HitRow[]> | null = null;
-/** All of them by name, asked for once a visit and only when something is looked for. None while they can't be had. */
+/** All of them by name, asked for once a visit and only when something is looked for. An error while they can't be had: who asks again may get them. */
 export const hitIndex = (): Promise<HitRow[]> =>
-  (index ??= file<HitRow[]>('index').then((all) => (Array.isArray(all) ? all : [])).catch(() => {
-    index = null;
-    return [];
-  }));
+  (index ??= file<HitRow[]>('index')
+    .then((all) => (Array.isArray(all) ? all : Promise.reject(new Error('no list of songs'))))
+    .catch((e) => {
+      index = null;
+      throw e;
+    }));
 export const loadHit = (id: string) => file<OldHit>(id);
 
 /** Said beside a song's name, and nothing of it. */
@@ -172,12 +174,13 @@ function goes(typed: string, word: string, last: boolean): number {
 /** The words, and each two or three side by side as one: "gogo" is Go-Go. */
 const joined = (words: string[]) => [...words, ...words.slice(1).map((w, i) => words[i] + w), ...words.slice(2).map((w, i) => words[i] + words[i + 1] + w)];
 
-const read = new WeakMap<HitRow, { title: string[]; names: string[][] }>();
+const read = new WeakMap<HitRow, { title: string[]; artist: string[]; names: string[][] }>();
 function wordsIn(row: HitRow) {
   const had = read.get(row);
   if (had) return had;
   const title = wordsOf(row[1]);
-  const is = { title, names: [joined(title), [...joined(wordsOf(row[2])), ...wordsOf(row[4] ?? '')]] };
+  const artist = wordsOf(row[2]);
+  const is = { title, artist, names: [joined(title), [...joined(artist), ...wordsOf(row[4] ?? '')]] };
   read.set(row, is);
   return is;
 }
@@ -189,7 +192,7 @@ export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
   if (!words.length || words.join('').length < 2) return [];
   const found: { row: HitRow; score: number }[] = [];
   for (const row of rows) {
-    const { title, names } = wordsIn(row);
+    const { title, artist, names } = wordsIn(row);
     let score = 0;
     const fits = words.every((w, i) => {
       const last = i === words.length - 1;
@@ -197,8 +200,9 @@ export function searchHits(rows: HitRow[], q: string, most = 8): HitRow[] {
       score += Math.max(inTitle * 1.1, beside);
       return inTitle + beside > 0;
     });
-    // (Of titles with the word in them, the one that is nothing else comes first.)
-    if (fits) found.push({ row, score: score / words.length + words.filter((w) => title.includes(w)).length / Math.max(title.length, words.length) });
+    // (Of titles and artists with the word in them, the one that is nothing else comes first.)
+    const whole = (name: string[]) => words.filter((w) => name.includes(w)).length / Math.max(name.length, words.length);
+    if (fits) found.push({ row, score: score / words.length + Math.max(whole(title), whole(artist)) });
   }
   return found.sort((a, b) => b.score - a.score || a.row[1].localeCompare(b.row[1])).slice(0, most).map((f) => f.row);
 }

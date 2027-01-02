@@ -350,7 +350,8 @@ export function earSong(ear: Ear, song: { id: string; title: string; artist: str
       artist: song.artist,
       type: 'Chords',
       key: key && transposeKey(key, -capo),
-      keyFromSource: false,
+      // (Of chords people wrote down, they wrote down the home note too.)
+      keyFromSource: !!ear.written && !!key,
       capo,
       instrument: 'guitar',
       tuningName: 'E A D G B E',

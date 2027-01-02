@@ -8,6 +8,9 @@ vi.mock('./EarPage', () => ({ default: (p: { entry: CatalogEntry; href: string; 
 
 const ID = 'the-hollow-pines-paper-lanterns';
 const song = (o: object = {}) => ({ id: ID, artist: 'The Hollow Pines', title: 'Paper Lanterns', views: [], ear: true, note: null, job: null, addedAt: '2027-01-01', verdicts: { chords: 'none', tab: 'none', recording: 'ok', stems: 'ok' }, ...o });
+/** An old hit, as the site has its name and its file. */
+const OLD = [['the-old-band-old-song', 'Old Song', 'The Old Band', 1965]];
+const HIT = { v: 1, title: 'Old Song', artist: 'The Old Band' };
 const wait = { state: 'waiting', line: '' };
 const job = (o: object = {}): JobView => ({ id: '0123456789abcdef', kind: 'request', songId: ID, artist: 'The Hollow Pines', title: 'Paper Lanterns', state: 'queued', createdAt: 1, ear: true, stages: { reference: wait, recording: wait, stems: wait, chords: wait, tab: wait, words: wait }, text: 'waiting to start', position: 0, song: null, ...o }) as unknown as JobView;
 
@@ -30,6 +33,7 @@ beforeEach(async () => {
   site = { me: on, songs: [], jobs: [], job: null, guesses: [], post: () => [202, { job: job() }] };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push(url);
+    if (url.startsWith('/old-hits/')) return Response.json(url === '/old-hits/index.json' ? OLD : HIT);
     if (url.startsWith('/api/me')) return Response.json(site.me);
     if (url.startsWith('/api/guess')) return site.guesses ? Response.json({ songs: site.guesses }) : Response.json({ error: 'no' }, { status: 502 });
     if (url.startsWith('/api/songs/jobs/')) return site.job ? Response.json(site.job) : Response.json({ error: 'no such request' }, { status: 404 });
@@ -253,6 +257,56 @@ describe('its page', () => {
     expect(page.text()).toContain('the chords of Paper Lanterns');
   });
 });
+
+describe('an old hit whose file can’t be had', () => {
+  const OLD_ID = 'the-old-band-old-song';
+  /** The site without these files, until `back`. */
+  const without = (file: RegExp) => {
+    const answers = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (file.test(url) ? Promise.reject(new TypeError('Failed to fetch')) : answers(url, init)));
+    return { back: () => vi.stubGlobal('fetch', answers) };
+  };
+  it('isn’t said to be missing, and opens when it is asked for again', async () => {
+    for (const file of [/old-song\.json/, /index\.json/]) {
+      const net = without(file);
+      await open('song', OLD_ID);
+      expect(page.text()).toBe('Fretboard isn’t answering just now. try again');
+      net.back();
+      await page.click('try again');
+      await page.settle();
+      expect(page.text()).toBe(`(the chords of Old Song at #/chords/${OLD_ID})`);
+      await page.close();
+      page = await drawnRoot();
+      vi.resetModules();
+    }
+  });
+  it('a search says that it couldn’t look, not that there is nothing, and finds it when it can', async () => {
+    const net = without(/index\.json/);
+    await open('search', 'old song');
+    expect(page.text()).toContain('couldn’t look through all the songs just now');
+    expect(page.text()).not.toMatch(/searching|nothing in your songs/);
+    net.back();
+    await page.click('try again');
+    await page.settle();
+    expect(page.text()).toMatch(/^Old Song The Old Band/);
+  });
+  it('and asks by itself with the next letter', async () => {
+    const { useHits } = await import('./useHits');
+    const Typed = ({ q }: { q: string }) => {
+      const { hits, failed } = useHits(q, NO_SONGS);
+      return failed ? '(failed)' : hits ? `(${hits.length})` : '(asking)';
+    };
+    const net = without(/index\.json/);
+    await page.show(<Typed q="old" />);
+    await page.settle();
+    expect(page.text()).toBe('(failed)');
+    net.back();
+    await page.show(<Typed q="old s" />);
+    await page.settle();
+    expect(page.text()).toBe('(1)');
+  });
+});
+const NO_SONGS: CatalogEntry[] = [];
 
 describe('giving the song yourself', () => {
   const failed = () => job({ state: 'failed', error: 'no recording that is surely this song was found · add a link to one or an audio file', request: { refresh: [] } });

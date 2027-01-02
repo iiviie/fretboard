@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { behindCapo, earSong } from './earSheet';
 import { earScore } from './earScore';
 import { mod12, parseChord } from './music';
+import { patternsFor } from './song';
 import { entryOf, hitEar, inCatalog, moved, notIn, searchHits, type HitRow, type OldHit } from './oldHits';
 import { shapeNotes, voicingsFor } from './voicings';
 
@@ -23,6 +24,10 @@ describe('looking for an old hit', () => {
     expect(first('creedance bad moon risin')).toBe('creedence-clearwater-revival-bad-moon-rising');
     expect(first('comme together beatles')).toBe('the-beatles-come-together');
     expect(first('simon garfunkle mrs robinson')).toBe('simon-garfunkel-mrs-robinson');
+  });
+  it('puts a band before a title that only has its name in it, and a title before both', () => {
+    expect(searchHits(rows, 'queen')[0][2]).toBe('Queen');
+    expect(searchHits(rows, 'queen of hearts')[0][1]).toBe('Queen Of Hearts');
   });
   it('finds two words typed as one', () => {
     expect(first('wake me up before you gogo wham')).toBe('wham-wake-me-up-before-you-go-go');
@@ -103,6 +108,23 @@ describe('every old hit', () => {
     }
     expect(wrong.slice(0, 20)).toEqual([]);
   }, 120_000);
+  it('is strummed in its own metre, and its key is no guess', () => {
+    const wrong: string[] = [];
+    for (const id of files) {
+      const h = json<OldHit>(id);
+      const { song } = earSong(hitEar(h), { id, title: h.title, artist: h.artist, sheet: null }, null);
+      if (!song.keyFromSource) wrong.push(`${id}: a guessed key`);
+      for (const p of patternsFor(song)) {
+        const beats = p.strokes.length / (p.division / 4);
+        // (A common pattern goes evenly round its bar; in threes there are no halves of a beat.)
+        if (beats !== h.beats) wrong.push(`${id}: ${p.name} is ${beats} beats in ${h.metre}`);
+        if (/\/8$/.test(h.metre) && p.division !== 4) wrong.push(`${id}: ${p.name} halves the beats of ${h.metre}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(patternsFor({ strumming: [], beatsPerBar: 4, metre: '12/8' }).map((p) => p.strokes.join(''))).toEqual(['DDDD']);
+    expect(patternsFor({ strumming: [], beatsPerBar: 4 }).length).toBe(5);
+  });
   it('can be moved to where a file starts', () => {
     const ear = hitEar(json<OldHit>('u2-with-or-without-you'));
     const to = moved(ear, -3, 290);

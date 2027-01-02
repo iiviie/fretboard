@@ -114,7 +114,7 @@ function SearchHere({ q }: { q: string }) {
     const list = withOwn(songs ?? [], all, refused);
     return filterSongs([...ownRows(all, list), ...list], q);
   }, [songs, all, refused, q]);
-  const hits = useHits(q, songs, 40);
+  const { hits, failed, again } = useHits(q, songs, 40);
   const shown = [...found, ...(hits ?? [])];
   const named = splitQuery(q);
   const known = { ...(named.artist ? { artist: named.artist } : {}), title: named.title };
@@ -142,7 +142,15 @@ function SearchHere({ q }: { q: string }) {
           spellCheck={false}
         />
       </form>
-      {(!songs || (!hits && !found.length)) && <p className="note pulse">searching…</p>}
+      {(!songs || (!hits && !failed && !found.length)) && <p className="note pulse">searching…</p>}
+      {songs && failed && (
+        <p className="note">
+          couldn’t look through all the songs just now ·{' '}
+          <button type="button" className="link text-btn" onClick={again}>
+            try again
+          </button>
+        </p>
+      )}
       {songs && hits && !shown.length && <p className="note">nothing in your songs matches “{q}”</p>}
       {shown.length > 0 && (
         <section className="list">

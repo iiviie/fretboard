@@ -49,21 +49,22 @@ export default function EarSong({ id, tab = false }: { id: string; tab?: boolean
   }, [elsewhere]);
 
   // None of the catalog's: an old hit, whose chords come with the site. (While it is being made here too, this is what there is of it.)
-  const hit = useHit(id, asked !== 'not yet' && !entry);
+  const { hit, failed: unread, retry: reread } = useHit(id, asked !== 'not yet' && !entry);
 
   if (elsewhere) return <ScreenSkeleton chordRail={!tab} />;
   if (entry && page) return <EarPage key={id} entry={entry} href={page} tab={tab} instead={() => <NotHere id={id} />} />;
-  if (!entry && hit === undefined && asked !== 'not yet') return <ScreenSkeleton chordRail={!tab} />;
+  if (!entry && hit === undefined && !unread && asked !== 'not yet') return <ScreenSkeleton chordRail={!tab} />;
   if (!entry && hit) return <EarPage key={id} entry={hit.entry} href={here} tab={tab} hit={hit.hit} instead={() => <NotHere id={id} />} />;
   if (job && !done) return <Making key={job.songId} job={job} asked={(j) => (setJobId(j.id), setAgain((n) => n + 1))} />;
-  if (asked === 'no answer') return <NotHere id={id} retry={() => (setAsked('not yet'), setAgain((n) => n + 1))} />;
+  if ((unread && !entry) || asked === 'no answer') return <NotHere id={id} retry={() => (reread(), setAsked('not yet'), setAgain((n) => n + 1))} />;
   if (asked === 'yes' && !entry && ((!jobId && !found) || error || (done && since))) return <NotHere id={id} />;
   return <ScreenSkeleton chordRail={!tab} />;
 }
 
-/** The old hit of this name; undefined until it is known whether there is one, null when there is none. */
-function useHit(id: string, wanted: boolean): { entry: CatalogEntry; hit: OldHit } | null | undefined {
-  const [got, setGot] = useState<{ id: string; is: { entry: CatalogEntry; hit: OldHit } | null }>();
+/** The old hit of this name; undefined until it is known whether there is one, null when there is none. `failed`: it couldn't be fetched, which says nothing of whether there is. */
+function useHit(id: string, wanted: boolean): { hit: { entry: CatalogEntry; hit: OldHit } | null | undefined; failed: boolean; retry: () => void } {
+  const [got, setGot] = useState<{ id: string; is: { entry: CatalogEntry; hit: OldHit } | null | undefined }>();
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -74,10 +75,11 @@ function useHit(id: string, wanted: boolean): { entry: CatalogEntry; hit: OldHit
       if (theirs) location.replace(theirs);
       return row && !theirs ? { entry: entryOf(row), hit: await loadHit(id) } : null;
     };
-    find().then((is) => live && setGot({ id, is }), () => live && setGot({ id, is: null }));
+    find().then((is) => live && setGot({ id, is }), () => live && setGot({ id, is: undefined }));
     return () => void (live = false);
-  }, [id, wanted]);
-  return got?.id === id ? got.is : undefined;
+  }, [id, wanted, asked]);
+  const here = got?.id === id ? got : null;
+  return { hit: here?.is, failed: !!here && here.is === undefined, retry: () => (setGot(undefined), setAsked((n) => n + 1)) };
 }
 
 function Making({ job, asked }: { job: JobView; asked: (j: JobView) => void }) {
