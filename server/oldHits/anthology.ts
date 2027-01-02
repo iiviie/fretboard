@@ -9,6 +9,8 @@ import { beatsOf, type Annotation, type Phrase } from './annotation';
 const PACE = { even: 96, threes: 66 };
 /** Bars a line. */
 const LINE = 4;
+/** A key whose home chord has less of the song than this isn't its key. */
+const SELDOM = 0.1;
 
 interface El {
   name: string;
@@ -164,7 +166,8 @@ export function readSheet(xml: string): Sheet {
     const b = measures[i];
     const whole = beatsOf(eighths && b.metre === written ? most : b.metre, most);
     // (Shorter than its metre: the tune's first notes, or what they leave of the last bar.)
-    const long = b.long > 0 && b.long / unit < whole - 0.01 ? Math.max(1, Math.round(b.long / unit)) : whole;
+    // (The last one rings out: whole.)
+    const long = i < measures.length - 1 && b.long > 0 && b.long / unit < whole - 0.01 ? Math.max(1, Math.round(b.long / unit)) : whole;
     const count = Math.max(1, Math.round(long));
     const chords = Array.from({ length: count }, (_, k) => {
       // The chord a beat has: the last one written before its middle.
@@ -180,7 +183,16 @@ export function readSheet(xml: string): Sheet {
     t += long * second;
     p.end = t;
   }
-  const home = SIMPLE[(((small ? 9 : 0) + fifths * 7) % 12 + 12) % 12];
+  // The home note is the signature's; or the sixth or second above it, where the song ends on that one's minor chord. (What the files say of major and minor
+  // is often wrong; it is believed only where the song ends on the minor's home note.)
+  const major = (((fifths * 7) % 12) + 12) % 12;
+  const end = /^([A-G][b#]?):(min)?/.exec([...phrases].reverse().flatMap((p) => p.bars.flatMap((b) => b.chords).reverse()).find((c) => c !== 'N') ?? '');
+  const above = end ? (semi(end[1]) - major + 12) % 12 : 0;
+  const beatsOn = (pc: number) => phrases.flatMap((p) => p.bars).reduce((n, b) => n + (b.beats! * b.chords.filter((c) => c !== 'N' && semi(c.split(':')[0]) === pc).length) / b.chords.length, 0);
+  const on = phrases.flatMap((p) => p.bars).reduce((n, b) => n + b.beats!, 0);
+  // (A few have the signature of another key: its home chord hardly comes. There it is where the song ends.)
+  const strange = end && above !== 0 && beatsOn(major) < on * SELDOM;
+  const home = SIMPLE[(major + (strange || (above === 9 && (end![2] || small)) || (above === 2 && end![2]) ? above : 0)) % 12];
   const title = nameOf(said(score, 'work', 'work-title') || said(score, 'movement-title'));
   const by = all(one(score, 'identification'), 'creator').find((c) => c.is.type === 'composer')?.text.trim().replace(/\s+/g, ' ') ?? '';
   return { title, artist: '', by, seconds: t, metre: most, beats, tonics: [[home, t]], phrases, barred: true };
@@ -204,7 +216,7 @@ export function titleCase(s: string): string {
 }
 
 /** Who nobody is: where a tune is from. */
-const NOBODY = /\b(folk|song|songs|carol|hymn|spiritual|trad|traditional|anon|anonymous|air|ballad|tune|chanty|shanty|melody|round|dance|unknown|rhyme|reel|lullaby|game)\b/i;
+const NOBODY = /\b(folk|song|songs|carol|hymn|spiritual|trad|traditional|anon|anonymous|air|ballad|tune|chanty|shanty|melody|round|dance|unknown|rhyme|reel|lullaby|game|march)\b/i;
 const NATION = /^(african|american|british|english|irish|scottish|scotch|welsh|canadian|french|german|russian|mexican|italian|spanish|australian)$/i;
 /** Who made it: "British Hymn/John Newton" → "John Newton"; "Creamer/Layton" → "Creamer & Layton"; nobody known → "Traditional". */
 export function makersOf(by: string): string {

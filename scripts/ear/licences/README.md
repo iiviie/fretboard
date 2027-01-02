@@ -21,5 +21,9 @@ What the old hits are made of (docs/sources.md, "Old hits") is no network but da
 | | licence | from |
 |---|---|---|
 | The McGill Billboard set 2.0: chords, bars, parts and times of 739 songs, written down by people | CC0, as its page says | ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset) |
+| The Rock Corpus 2.1 (Trevor de Clercq and David Temperley): harmony and the time of each bar of 183 songs; of its tunes only when a note is sung, to place words | CC BY 4.0 (creativecommons.org/licenses/by/4.0), as its page says | rockcorpus.midside.com |
+| The Public Domain Song Anthology (David Berger and Chuck Israels, Aperio Press): bars and chords of 348 lead sheets | CC0 1.0, in the record's own licence field | doi.org/10.18130/V3/C4RD06 |
+
+The Rock Corpus is changed here, as its licence asks to be said: Roman numerals are chord names, each beat has one chord, parts have plainer names, lines are cut at four bars. Its paper: Trevor de Clercq and David Temperley, "A corpus analysis of rock harmony", Popular Music 30/1 (2011), pp. 47–70.
 
 They ask to be cited: John Ashley Burgoyne, Jonathan Wild and Ichiro Fujinaga, "An Expert Ground Truth Set for Audio Chord Recognition and Music Analysis", in Proceedings of the 12th International Society for Music Information Retrieval Conference, ed. Anssi Klapuri and Colby Leider (Miami, FL, 2011), pp. 633–38.

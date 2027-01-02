@@ -101,6 +101,18 @@ for (const f of readdirSync(sheets).filter((x) => x.endsWith('.xml')).sort()) {
 
 rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
 writeFileSync(join(OUT, 'index.json'), `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
+writeFileSync(
+  join(OUT, 'LICENCES.txt'),
+  `Where the chords in this folder are from. A file says so in "from".
+
+(none)  The McGill Billboard set 2.0, McGill University. CC0.
+        https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/
+rock    The Rock Corpus 2.1, Trevor de Clercq and David Temperley. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+        http://rockcorpus.midside.com/  Changed: Roman numerals are chord names, each beat has one chord, parts have plainer names.
+sheet   The Public Domain Song Anthology, David Berger and Chuck Israels. CC0 1.0.
+        https://doi.org/10.18130/V3/C4RD06
+`,
+);
 for (const [name, sum] of Object.entries(sums)) console.log(name, { ...sum, seconds: Math.round(sum.seconds), plainer: `${((100 * sum.plainer) / sum.seconds).toFixed(1)}%` });
 console.log(`in McGill's too, left to it: ${twice.length} (${twice.join(', ')})`);
 console.log(`left out: ${out.join('; ') || 'none'}`);

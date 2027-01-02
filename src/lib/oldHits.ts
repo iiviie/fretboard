@@ -248,7 +248,7 @@ export interface Source {
   /** What is said before the name, where it isn't "people at". */
   by: string;
   href: string;
-  licence?: { name: string; href: string };
+  licence?: { name: string; short: string; href: string };
   why: string;
 }
 export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
@@ -264,7 +264,7 @@ export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
     short: 'de Clercq & Temperley',
     by: '',
     href: 'http://rockcorpus.midside.com/',
-    licence: { name: 'CC BY 4.0', href: 'https://creativecommons.org/licenses/by/4.0/' },
+    licence: { name: 'CC BY 4.0', short: 'CC BY', href: 'https://creativecommons.org/licenses/by/4.0/' },
     why: 'Trevor de Clercq and David Temperley listened to the record and wrote down its chords and when each bar begins, for their Rock Corpus. Changed here: their Roman numerals are chord names, each beat has one chord, and the parts have plainer names.',
   },
   sheet: {

@@ -48,7 +48,7 @@ describe('looking for an old hit', () => {
 
 /** Every file there is: what the page makes of it. */
 describe('every old hit', () => {
-  const files = readdirSync(DIR).filter((f) => f !== 'index.json').map((f) => f.replace(/\.json$/, ''));
+  const files = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => f.replace(/\.json$/, ''));
   it('is in the index once, and the other way round', () => {
     expect(rows.map((r) => r[0]).sort()).toEqual([...files].sort());
     expect(new Set(files).size).toBe(files.length);

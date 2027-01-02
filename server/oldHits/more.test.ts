@@ -96,7 +96,7 @@ const made = (xml: string): OldHit => buildHit(readSheet(xml), { title: 'Song', 
 describe('a lead sheet of the anthology', () => {
   it('has its chords where they stand over the bar, and its first notes before it', () => {
     const hit = made(sheet([rest(1), chord('C', 'major') + rest(4), chord('F', 'major') + rest(2) + chord('G', 'dominant') + rest(2), rest(4), chord('Bb', 'major', '<bass><bass-step>D</bass-step></bass>') + rest(3)]));
-    expect(hit.lines.map((l) => l[2])).toEqual(['(1)N|C|F . G7 .|G7|(3)Bb/D']);
+    expect(hit.lines.map((l) => l[2])).toEqual(['(1)N|C|F . G7 .|G7|Bb/D']);
     expect([hit.key, hit.bpm, hit.year]).toEqual(['C', 96, null]);
   });
   it('is played again from the sign, each ending in its turn', () => {
@@ -104,6 +104,14 @@ describe('a lead sheet of the anthology', () => {
     expect(played([b, { ...b, back: true }, b])).toEqual([0, 1, 0, 1, 2]);
     expect(played([b, { ...b, again: true }, { ...b, only: [1], back: true }, { ...b, only: [2] }, b])).toEqual([0, 1, 2, 1, 3, 4]);
     expect(played([b, { ...b, back: true }, { ...b, again: true }, { ...b, back: true }])).toEqual([0, 1, 0, 1, 2, 3, 2, 3]);
+  });
+  it('is in the minor it ends in, whatever its signature is called', () => {
+    const key = (fifths: number, ...chords: [string, string][]) => made(sheet(chords.map(([r, k]) => chord(r, k) + rest(4)), { fifths })).key;
+    expect(key(0, ['D', 'minor'], ['C', 'major'], ['D', 'minor'])).toBe('Dm');
+    expect(key(-1, ['D', 'minor'], ['A', 'dominant'], ['D', 'minor'])).toBe('Dm');
+    expect(key(-1, ['D', 'minor'], ['C', 'dominant'], ['F', 'major'])).toBe('F');
+    // (A signature that is another song's.)
+    expect(key(0, ['Eb', 'major'], ['Bb', 'dominant'], ['Eb', 'major'])).toBe('Eb');
   });
   it('counts three eighths as three', () => {
     const hit = made(sheet([chord('G', 'major') + rest(1.5), chord('D', 'dominant') + rest(1.5)], { time: '3/8', fifths: 1 }));

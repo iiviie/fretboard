@@ -11,9 +11,9 @@ export function People({ from = 'mcgill', tab = false, brief }: { from?: OldHit[
       </a>
       {p.licence && (
         <>
-          {' '}
+          {' · '}
           <a className="link people" href={p.licence.href} target="_blank" rel="noreferrer">
-            {p.licence.name}
+            {brief ? p.licence.short : p.licence.name}
           </a>
         </>
       )}
@@ -21,7 +21,7 @@ export function People({ from = 'mcgill', tab = false, brief }: { from?: OldHit[
   );
   return (
     <Hint text={tab ? `${ARRANGED} ${p.why}` : p.why} side="bottom">
-      <span className="by-ear">{tab ? brief ? <>arranged, chords by {they}</> : <>arranged by a program from chords {p.by || 'by '}{p.by ? <>{they} wrote down</> : they}</> : brief ? <>chords by {they}</> : <>chords written down by {p.by}{they}</>}</span>
+      <span className="by-ear">{tab ? brief ? p.licence ? <>arranged · {they}</> : <>arranged, chords by {they}</> : <>arranged by a program from chords {p.by || 'by '}{p.by ? <>{they} wrote down</> : they}</> : brief ? <>chords by {they}</> : <>chords written down by {p.by}{they}</>}</span>
     </Hint>
   );
 }
