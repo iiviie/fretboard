@@ -1213,6 +1213,7 @@ export function ScoreView({
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
     retune && aside('tune-to', retune.said, retune.why),
+    !!ear?.heard?.noGuitar && !compact && aside('bare', 'almost no guitar on the recording', 'The recording has little or no guitar to hear. This is a way to play its chords on one.'),
     synthNote,
     partFact,
     key && `key ${keyName(key)}${sheetSong?.keyFromSource ? '' : ' (est.)'}`,
