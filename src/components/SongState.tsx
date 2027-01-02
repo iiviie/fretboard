@@ -208,7 +208,7 @@ export function MyFileLink({ id }: { id: string }) {
   return (
     <Hint text="Heard in this browser from a file you gave. The file and the chords are here and nowhere else." side="right">
       <a className="link" href={hrefFor.add({ own: id })}>
-        your file · rename or remove
+        rename or remove
       </a>
     </Hint>
   );

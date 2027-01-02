@@ -44,6 +44,8 @@ export interface InLine extends Names {
   /** Another window of this browser is at it, or has the turn. */
   elsewhere?: boolean;
 }
+/** Never taken in: its like is told once, and has no song. */
+export const refused = (x: InLine) => x.stage === 'failed' && !x.id;
 export const atWork = (s: Stage) => ['waiting', 'fetching', 'reading', 'hearing', 'words'].includes(s);
 
 /** What the line needs of the browser: other things in the tests. */
@@ -191,6 +193,9 @@ export function lineOf(t: Tools) {
     },
     /** Takes files in hand, with the names they say they have. Nothing is heard yet. */
     async give(given: File[], typed: Partial<Names> = {}): Promise<void> {
+      // (What was refused before has been read.)
+      all = all.filter((x) => !refused(x));
+      tell();
       for (const f of given) {
         const key = ++keys;
         const it: InLine = { key, file: f.name, title: '', artist: '', seconds: null, stage: 'ready', part: 0 };

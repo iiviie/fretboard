@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useHeard } from '../lib/heard';
-import { atWork, line, type InLine, type Stage } from '../lib/hear/line';
+import { atWork, line, refused, type InLine, type Stage } from '../lib/hear/line';
 import { megabytes, netsHere } from '../lib/hear/models';
 import { onHanded, takeSound } from '../lib/pasted';
 import { hrefFor } from '../lib/routes';
@@ -49,7 +49,8 @@ export default function HearPage({ params }: { params: Record<string, string> })
   }, [hear, done]);
 
   // One file, and nothing else asked for here: its page opens by itself.
-  const only = all.length === 1 && all[0].stage === 'done' ? all[0] : null;
+  const taken = all.filter((x) => !refused(x));
+  const only = taken.length === 1 && taken[0].stage === 'done' ? taken[0] : null;
   const began = useRef(false);
   if (all.some((x) => atWork(x.stage))) began.current = true;
   useEffect(() => {
@@ -69,7 +70,12 @@ export default function HearPage({ params }: { params: Record<string, string> })
       <p className="req-note">Programs listen to the song here, in your browser, and work out its chords and a tab. They may be wrong in places. The file stays in this browser and is sent nowhere.</p>
       {!hear && <p className="req-note">New files can’t be heard here just now.</p>}
 
-      {all.map((x) => (
+      {all.filter(refused).map((x) => (
+        <p key={x.key} className="req-note" role="alert">
+          {x.file} · <span className="req-bad">{x.why}</span>
+        </p>
+      ))}
+      {taken.map((x) => (
         <One key={x.key} x={x} start={hear ? start : null} />
       ))}
 
