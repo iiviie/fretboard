@@ -72,7 +72,7 @@ export interface Known {
 
 /** Every page the search box knows, what was opened last first, then the catalog's in its own order. */
 export function knownPages(songs: { artist: string; title: string; views: { label: string; href: string }[] }[], recents: SongRef[]): Known[] {
-  const all: Known[] = songs.flatMap((s) => s.views.map((v) => ({ title: s.title, sub: `${s.artist} · ${viewWord(v)}`, href: v.href })));
+  const all: Known[] = songs.flatMap((s) => s.views.map((v) => ({ title: s.title, sub: [s.artist, viewWord(v)].filter(Boolean).join(' · '), href: v.href })));
   const first: Known[] = [];
   for (const r of recents) {
     const sub = `${r.artist} · ${viewWord({ label: r.type.toLowerCase().replace(/^tabs$/, 'tab'), href: r.href })}`;

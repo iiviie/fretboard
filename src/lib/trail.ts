@@ -50,6 +50,7 @@ export function createTrail(w: TrailWindow) {
   // The browser would put the scroll back before the page is drawn again: the app does it (App.tsx).
   if ('scrollRestoration' in w.history) w.history.scrollRestoration = 'manual';
   let at = adopt();
+  let hash = w.location.hash;
   let over: string | null = null;
   // Reloaded with something open: it's closed now.
   if (entry()?.over) w.history.replaceState({ id: at } satisfies Entry, '');
@@ -61,6 +62,9 @@ export function createTrail(w: TrailWindow) {
   };
 
   const moved = () => {
+    // Safari leaves the old entry's state on the one that replaces it (location.replace); Chrome leaves none. An entry's hash never changes otherwise, so this one is a new page.
+    if (entry()?.id === at && w.location.hash !== hash) w.history.replaceState(null, '');
+    hash = w.location.hash;
     const id = adopt();
     const now = entry()?.over ?? null;
     if (id === at && now === over) return;

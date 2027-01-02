@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createTrail } from './trail';
 
 /** A small browser history: entries with a hash and a state, and the events a real one sends. */
-function browser(hash = '#/') {
+function browser(hash = '#/', safari = false) {
   const entries: { hash: string; state: unknown }[] = [{ hash, state: null }];
   let i = 0;
   const on: Record<string, (() => void)[]> = { popstate: [], hashchange: [] };
@@ -19,7 +19,7 @@ function browser(hash = '#/') {
   const goto = (to: string, replace: boolean) => {
     const from = entries[i].hash;
     if (!replace) entries.splice(++i);
-    entries[i] = { hash: to, state: null };
+    entries[i] = { hash: to, state: replace && safari ? entries[i].state : null };
     tell(from);
   };
   return {
@@ -156,5 +156,35 @@ describe('Back', () => {
     expect(n).toBe(2);
     t.close();
     expect(n).toBe(3);
+  });
+});
+
+describe('an address put in the place of another, in Safari, which keeps the old one\u2019s state', () => {
+  it('is another page, and the app is told', () => {
+    const w = browser('#/hear', true);
+    const t = createTrail(w);
+    const was = t.id();
+    let told = 0;
+    t.subscribe(() => told++);
+    w.location.replace('#/chords/mine-1');
+    expect(told).toBe(1);
+    expect(t.id()).not.toBe(was);
+  });
+
+  it('closes the search it was picked in, and Back returns to the page under it', () => {
+    const w = browser('#/retune', true);
+    const t = createTrail(w);
+    const was = t.id();
+    t.open('palette');
+    let told = 0;
+    t.subscribe(() => told++);
+    t.go('#/search?q=wonderwall');
+    expect(told).toBe(1);
+    expect(t.over()).toBeNull();
+    expect(t.id()).not.toBe(was);
+    w.history.back();
+    expect(t.id()).toBe(was);
+    expect(t.over()).toBeNull();
+    expect(w.location.hash).toBe('#/retune');
   });
 });

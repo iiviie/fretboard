@@ -330,7 +330,7 @@ while it is off starts none for such a song. How the song is made, and how good 
 ### Songs from your own files (the vars `HEAR_FILES` and `EAR_NETS`)
 
 A visitor gives a sound file of their own, on home's search, the search page, the add page or `#/hear`; their browser works out its chords and a tab, and keeps both with the file ([song-pipeline.md](song-pipeline.md), "In the browser").
-Nothing of it reaches the Worker but the question for its words (`/api/lyrics`, as for any song). It is off. To switch it on:
+Nothing of it reaches the Worker but the question for its words (`/api/lyrics`, as for any song). It is on since 2027-01-02. How it was switched on:
 
 1. **The four files.** Have them in one folder (they are never in this repo; `song-pipeline.md`, "Putting the networks somewhere", says how they are made). They have to be these to the byte: the browser takes no other, and then tells the visitor that the program couldn't be fetched.
 
@@ -367,7 +367,7 @@ Nothing of it reaches the Worker but the question for its words (`/api/lyrics`, 
    ```
 
    The address needs its last slash; without one, or with anything that is no address of a folder, it counts as none, and nothing shows. Then the tests and `npm run cf:deploy`. No migration, no secret.
-5. **Look at it**: `/api/me` has the address in `hear`; `/privacy` has "Songs from your own files"; `#/hear` takes a song, on a computer and **on a real iPhone and a real Android phone**, which nobody has tried. A phone that closes the page over a long song: lower `LONGEST_PHONE` in `src/lib/hear/line.ts`.
+5. **Look at it**: `/api/me` has the address in `hear`; `/privacy` has "Songs from your own files"; `#/hear` takes a song, on a computer and **on a real iPhone and a real Android phone**, which nobody has tried. (Safari of iOS 18.6 in the simulator on an M1 Pro: 3:06 of music in about 33 s, 6:28 in about 56 s, the page at 0.9 GB at most. A phone is slower, and may allow less.) A phone that closes the page over a long song: lower `LONGEST_PHONE` in `src/lib/hear/line.ts`.
 
 To switch it off, set `HEAR_FILES` to `off` and deploy. The privacy page then leaves its part on this out, though visitors may still have songs in their browsers; the add page and `#/hear` still let them remove those.
 

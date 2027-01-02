@@ -44,8 +44,8 @@
     "ANY_SONG": "off",
     // A visitor's own sound file, heard in their own browser (docs/deploy.md, "Songs from your own files"). "on" only where
     // EAR_NETS is the address of a folder with the networks, with its last slash.
-    "HEAR_FILES": "off",
-    "EAR_NETS": ""
+    "HEAR_FILES": "on",
+    "EAR_NETS": "https://fretboard-media.iiviie.dev/ear-nets/"
   },
   // Daily: finished jobs and uploads older than 14 days.
   "triggers": { "crons": ["17 3 * * *"] },
