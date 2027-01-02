@@ -5,7 +5,7 @@ import { beatsOf, readAnnotation } from './annotation';
 import { buildHit, timesOf } from './build';
 import { namesFor, readHarte } from './chordNames';
 import { artistOf, readIndex, sameSong, titleOf } from './names';
-import { agree, placeWords, sungIn } from './words';
+import { against, agree, marksIn, placeWords, sungIn } from './words';
 
 const of = { title: 'Song', artist: 'Band', year: 1970 };
 const song = (lines: string[], { metre = '4/4', tonic = 'C' } = {}) => readAnnotation(['# title: Song', '# artist: Band', `# metre: ${metre}`, `# tonic: ${tonic}`, '', ...lines].join('\n'));
@@ -122,5 +122,33 @@ describe('the words', () => {
     const b = song(['0\tA, verse, | C:maj | C:maj |, (voice', '56\tend']);
     expect(placeWords(b, 56, [lrc(0)]).why).toBe('the marks can’t tell');
   });
+  describe('of several versions', () => {
+    // Sung from 10 to 90 and from 110 to 190, a line of bars every 5 s.
+    const sungLines = (from: number) => Array.from({ length: 16 }, (_, i) => `${from + i * 5}\t${i ? '' : 'B, verse, '}| C:maj | F:maj |${i ? '' : ', (voice'}${i === 15 ? ', voice)' : ''}`);
+    const long = song(['0\tA, intro, | C:maj | F:maj |', ...sungLines(10), '90\tC, solo, | C:maj | F:maj |', '100\t| C:maj | F:maj |', ...sungLines(110), '190\tD, outro, | C:maj | F:maj |', '200\tend']);
+    const marks = marksIn(long);
+    const stamp = (t: number) => `[${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}] la la la`;
+    const version = (id: number, by: (t: number, i: number) => number, duration = 200) => ({ id, duration, syncedLyrics: marks.map((t, i) => stamp(t + by(t, i))).join('\n') });
+    // (Lines that come early and late by turns, as in words timed for another take.)
+    const loose = version(1, (_, i) => [-1.4, 0.9, -0.5, 1.9, 0.2, -2][i % 6] * (i ? 1 : 0.5));
+    it('take the one that keeps its distance from the sung lines, not the oldest or the one as long', () => {
+      expect(placeWords(long, 200, [loose, version(9, () => 0.8, 201)])).toMatchObject({ why: 'placed', words: { id: 9 } });
+    });
+    it('take the oldest of those that say the same', () => expect(placeWords(long, 200, [version(9, () => 0.1), version(4, () => 0.1)]).words?.id).toBe(4));
+    it('take none where two as steady are more than a second apart', () => {
+      expect(placeWords(long, 200, [version(3, () => 0), version(4, () => -1.4)])).toMatchObject({ why: 'two that differ', words: null });
+      expect(placeWords(long, 200, [version(3, () => 0), version(4, () => -0.5)]).why).toBe('placed');
+    });
+    it('take none that goes off half-way', () => {
+      for (const d of [-2, 2]) expect(placeWords(long, 200, [version(3, (t) => (t > 130 ? d : 0))]), String(d)).toMatchObject({ why: 'they aren’t steady', words: null });
+    });
+    it('say by how much they are off', () => {
+      const starts = marks.map((t) => t + 0.8);
+      expect(against(starts, marks)).toMatchObject({ steady: 1, off: 0 });
+      expect(against(starts.map((t) => (t > 100 ? t - 2 : t)), marks).off).toBe(1);
+    });
+  });
+  it('look at the worse of two entries', () => expect(Math.abs(agree([{ start: 8, end: 12 }, { start: 36, end: 39 }], sungIn(a)!).enters)).toBe(4));
+  it('look at the worse of two entries, the earlier one too', () => expect(agree([{ start: 4, end: 12 }, { start: 32, end: 39 }], sungIn(a)!).enters).toBe(-4));
   it('say how long after the voice their lines come', () => expect(agree([{ start: 9, end: 12 }, { start: 33, end: 36 }], sungIn(a)!)).toMatchObject({ fits: 1, enters: 1, first: 1 }));
 });

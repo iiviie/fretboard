@@ -26,12 +26,29 @@ const FILLS = 0.8;
 /** Where the voice comes in, after a rest or at first, a line begins: so near on the whole, and the first of all. */
 const ENTERS = 1.5;
 const FIRST = 2.5;
+/** A line of words begins with a sung line of bars when it is so near it, s, all being moved by as much as most of them want: no more than MOST (a voice comes in before its bar, or after). */
+const NEAR = 0.6;
+const MOST = 1.4;
+/** So many of the sung lines of bars must have one… */
+const STEADY = 0.4;
+/** …and in no part of the song may so many more have one at another distance: there the words are off. */
+const OFF = 0.4;
+/** A part has so many marks at least, and a song no more than four parts. Fewer marks than that tell nothing. */
+const MARKS = 5;
+const FEWEST = 4;
+/** Two versions are as steady when they are so near each other; and say different things when their lines are so far apart, s: then nobody knows which is right. */
+const ALIKE = 0.1;
+const APART = 1;
 /** Parts that are played and not sung, where no voice is marked at all. */
 const PLAYED = /intro|solo|instrumental|interlude|outro|fade|silence|applause|break|coda/i;
 
+const isSung = (p: Annotation['phrases'][number]) => p.voice ?? !PLAYED.test(p.name ?? p.kind ?? '');
+/** Where each sung line of bars begins. */
+export const marksIn = (a: Annotation): number[] => a.phrases.filter((p) => p.bars.length && isSung(p)).map((p) => p.t);
+
 /** The stretches with singing; null where the annotation can't tell (all of it, or none). */
 export function sungIn(a: Annotation): { t: number; end: number }[] | null {
-  const told = a.phrases.map((p) => ({ t: p.t, end: p.end, sung: p.voice ?? !PLAYED.test(p.name ?? p.kind ?? '') }));
+  const told = a.phrases.map((p) => ({ t: p.t, end: p.end, sung: isSung(p) }));
   const time = (sung: boolean) => told.reduce((s, p) => s + (p.sung === sung ? p.end - p.t : 0), 0);
   // (Hardly a rest from singing: any times would do.)
   if (!time(true) || time(false) < 8) return null;
@@ -55,10 +72,34 @@ export function agree(lines: { start: number; end: number }[], sung: { t: number
   });
   const fills = tens.filter(([from, to]) => lines.some((l) => l.start < to + 1 && Math.min(l.end, l.start + 6) > from - 1)).length / tens.length;
   const off = sung.map((s) => lines.reduce((best, l) => (Math.abs(l.start - s.t) < Math.abs(best) ? l.start - s.t : best), 99)).sort((a, b) => a - b);
-  return { fits, fills, enters: off[Math.floor(off.length / 2)], first: lines[0].start - sung[0].t };
+  // (Of two there is no middle one: the worse.)
+  const enters = off.length === 2 && Math.abs(off[0]) > Math.abs(off[1]) ? off[0] : off[Math.floor(off.length / 2)];
+  return { fits, fills, enters, first: lines[0].start - sung[0].t };
 }
 
-export type Why = 'placed' | 'no version as long' | 'the marks can’t tell' | 'they don’t agree';
+const nearest = (starts: number[], t: number) => starts.reduce((best, s) => Math.min(best, Math.abs(s - t)), Infinity);
+/** Every distance looked at: 5 s either way, by 0.2. */
+const BY = Array.from({ length: 51 }, (_, i) => (i - 25) / 5);
+/**
+ * How the lines go with the sung lines of bars: the distance most of them keep (`by`, s), how many do (`steady`, 0 to 1), and by how much another distance would suit
+ * some part of the song better (`off`, 0 to 1).
+ */
+export function against(starts: number[], marks: number[]): { by: number; steady: number; off: number } {
+  const n = Math.max(1, Math.min(4, Math.floor(marks.length / MARKS)));
+  const parts = Array.from({ length: n }, (_, i) => marks.slice(Math.round((i * marks.length) / n), Math.round(((i + 1) * marks.length) / n)));
+  const hits = parts.map((p) => BY.map((by) => p.filter((t) => nearest(starts, t + by) <= NEAR).length));
+  const all = BY.map((_, j) => hits.reduce((sum, h) => sum + h[j], 0));
+  const j = BY.map((_, i) => i).sort((x, y) => Number(Math.abs(BY[x]) > MOST) - Number(Math.abs(BY[y]) > MOST) || all[y] - all[x] || Math.abs(BY[x]) - Math.abs(BY[y]))[0];
+  return { by: BY[j], steady: all[j] / marks.length, off: Math.max(...hits.map((h, i) => (Math.max(...h) - h[j]) / parts[i].length)) };
+}
+
+/** How far the lines of one version are from those of another: the middle one, s. */
+function between(a: number[], b: number[]): number {
+  const far = a.map((t) => nearest(b, t)).sort((x, y) => x - y);
+  return far[Math.floor(far.length / 2)];
+}
+
+export type Why = 'placed' | 'no version as long' | 'the marks can’t tell' | 'they don’t agree' | 'they aren’t steady' | 'two that differ';
 
 export function placeWords(a: Annotation, seconds: number, versions: Version[]): { words: EarWords | null; why: Why; best?: ReturnType<typeof agree> } {
   const read = versions
@@ -67,12 +108,16 @@ export function placeWords(a: Annotation, seconds: number, versions: Version[]):
     .filter((x) => x.lines.length > 3);
   if (!read.length) return { words: null, why: 'no version as long' };
   const sung = sungIn(a);
-  if (!sung) return { words: null, why: 'the marks can’t tell' };
+  const marks = marksIn(a);
+  if (!sung || marks.length < FEWEST) return { words: null, why: 'the marks can’t tell' };
   const tries = read.map((r) => ({ ...r, is: agree(r.lines, sung) })).sort((x, y) => y.is.fits + y.is.fills - x.is.fits - x.is.fills);
   const good = tries.filter(({ is }) => is.fits >= FITS && is.fills >= FILLS && Math.abs(is.enters) <= ENTERS && Math.abs(is.first) <= FIRST);
   if (!good.length) return { words: null, why: 'they don’t agree', best: tries[0].is };
-  // Of those as good as the best, the one whose length is nearest, then the oldest (its number stays).
-  const top = good[0].is.fits + good[0].is.fills;
-  const { v, lines, is } = good.filter((g) => g.is.fits + g.is.fills > top - 0.04).sort((x, y) => Math.abs(x.v.duration! - seconds) - Math.abs(y.v.duration! - seconds) || x.v.id - y.v.id)[0];
-  return { words: { lines: lines.length, first: lines[0].start, shift: 0, id: v.id }, why: 'placed', best: is };
+  const steady = good.map((g) => ({ ...g, starts: g.lines.map((l) => l.start) })).map((g) => ({ ...g, to: against(g.starts, marks) })).filter(({ to }) => to.steady >= STEADY && to.off <= OFF);
+  if (!steady.length) return { words: null, why: 'they aren’t steady', best: good[0].is };
+  // The steadiest; of those that are the same, the one whose length is nearest, then the oldest (its number stays).
+  const near = (g: (typeof steady)[number]) => Math.abs(g.v.duration! - seconds);
+  const [top, ...others] = steady.sort((x, y) => y.to.steady - x.to.steady || near(x) - near(y) || x.v.id - y.v.id);
+  if (others.some((o) => o.to.steady > top.to.steady - ALIKE && between(top.starts, o.starts) > APART)) return { words: null, why: 'two that differ', best: top.is };
+  return { words: { lines: top.lines.length, first: top.lines[0].start, shift: 0, id: top.v.id }, why: 'placed', best: top.is };
 }
