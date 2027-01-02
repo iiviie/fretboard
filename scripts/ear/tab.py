@@ -24,7 +24,7 @@ import numpy as np
 
 import notes as N
 
-NAME = 'scripts-ear-tab 2'
+NAME = 'scripts-ear-tab 3'
 OFTEN, CLEAR, PLAIN = .65, .5, 1.0  # a place is struck that is struck in so many of the bars, and the others in so many fewer; less than a strike a bar is no rhythm
 HALVES = .5             # eighths, where no rhythm is plain: when so many of the places between the beats are struck; else each beat
 LATE = .05              # s: beats may be told this much late or early all through
@@ -80,37 +80,56 @@ def slots_of(times, beats, grid):
     return np.round(x).astype(int), np.abs(x - np.round(x))
 
 
-def struck(strikes, beats, per_bar, grid):
-    """[share of bars struck, per place], and how far off the strikes are from the places, in beats: once the beats are moved to where most strikes have them."""
-    bars = (len(beats) - 1) // per_bar
-    beat = float(np.median(np.diff(beats)))
+def whole_bars(bars, beats, per_bar):
+    """Where in `beats` each bar begins that has all its beats and no more. A song's first bar is often short, and one in the middle may be: they are no measure of a rhythm,
+    and the bars after them begin where they begin."""
+    at = [int(np.argmin(np.abs(beats - b))) for b in bars]
+    near = np.median(np.diff(beats)) / 2
+    told = [abs(beats[i] - b) <= near for i, b in zip(at, bars)]  # (one from before the first beat has no beats to be read on)
+    return np.array([i for k, i in enumerate(at) if told[k] and (at[k + 1] - i == per_bar if k + 1 < len(at) else i + per_bar < len(beats))], int)
+
+
+def struck(strikes, beats, starts, per_bar, grid):
+    """[share of bars struck, per place], and how far off the strikes are from the places, in beats: once the beats are moved to where most strikes have them.
+    `starts`: the beats the bars begin on (whole_bars); what is struck elsewhere says nothing."""
     at = np.interp(strikes, beats, np.arange(len(beats)))
+    at = at[in_bars(np.round(at * grid), starts, per_bar, grid) >= 0]
     off = at * grid - np.round(at * grid)
-    at = at - np.clip(np.median(off) / grid, -LATE / beat, LATE / beat)
-    k = np.round(at * grid).astype(int)
-    hit = np.zeros(bars * per_bar * grid)
-    hit[k[(k >= 0) & (k < len(hit))]] = 1
-    return hit.reshape(bars, -1).mean(0), float(np.abs(at * grid - k).mean() / grid)
+    most = LATE / float(np.median(np.diff(beats)))
+    at = at - np.clip(np.median(off) / grid, -most, most)
+    k = np.round(at * grid)
+    hit = np.zeros((len(starts), per_bar * grid))
+    bar = in_bars(k, starts, per_bar, grid)
+    hit[bar[bar >= 0], (k[bar >= 0] - starts[bar[bar >= 0]] * grid).astype(int)] = 1
+    return hit.mean(0), float(np.abs(at * grid - k).mean() / grid)
 
 
-def pattern(strikes, beats, first, per_bar, grids=(2, 4, 3)):
+def in_bars(k, starts, per_bar, grid):
+    """The bar each of these places is in, -1 for none"""
+    bar = np.searchsorted(starts * grid, k, 'right') - 1
+    return np.where((bar >= 0) & (k < (starts[np.maximum(bar, 0)] + per_bar) * grid), bar, -1)
+
+
+def pattern(strikes, beats, bars, per_bar, grids=(2, 4, 3)):
     """
-    strikes: seconds. beats: seconds, `first` the index of the first bar's beat. → (grid, [places struck]) or None when there is hardly a strike.
+    strikes, beats, bars: seconds, a bar being where it begins. → (grid, [places struck]) or None when there is hardly a strike.
     A rhythm is written down only where it is plain: the same places struck in most bars and the others in few. Elsewhere what was heard is no nearer to the
     record than plain eighths, and harder to play (docs/song-pipeline.md, "The tab"): then eighths, or each beat where little is struck between them.
     """
-    beats = np.asarray(beats, float)[first:]
-    bars = (len(beats) - 1) // per_bar
-    s = np.array([t for t in strikes if beats[0] - .05 <= t < beats[bars * per_bar] - .05]) if bars > 0 else np.array([])
-    if bars < 1 or len(s) < PLAIN * bars:
+    beats, s = np.asarray(beats, float), np.asarray(strikes, float)
+    starts = whole_bars(bars, beats, per_bar) if len(beats) > per_bar else []
+    if not len(starts) or not len(s):
+        return None
+    inside = in_bars(np.round(np.interp(s, beats, np.arange(len(beats))) * 2), starts, per_bar, 2) >= 0
+    if inside.sum() < PLAIN * len(starts):
         return None
     # (A finer grid is nearer to anything: it has to be so by more than that.)
-    share, _, g = min(((*struck(s, beats, per_bar, g), g) for g in grids), key=lambda x: x[1] + {2: 0, 4: .012, 3: .03}[x[2]])
+    share, _, g = min(((*struck(s, beats, starts, per_bar, g), g) for g in grids), key=lambda x: x[1] + {2: 0, 4: .012, 3: .03}[x[2]])
     on = share >= OFTEN
     a_beat, second = on.sum() / per_bar, 1 / float(np.median(np.diff(beats)))
     if on.sum() > 1 and not on.all() and share[on].mean() - share[~on].mean() >= CLEAR and a_beat <= DENSE and a_beat * second <= FAST:
         return g, [int(i) for i in np.flatnonzero(on)]
-    eighths = 2 * second <= FAST and struck(s, beats, per_bar, 2)[0][1::2].mean() >= HALVES
+    eighths = 2 * second <= FAST and struck(s, beats, starts, per_bar, 2)[0][1::2].mean() >= HALVES
     return 2, list(range(0, per_bar * 2, 1 if eighths else 2))
 
 
@@ -121,7 +140,8 @@ def rhythms(notes, song, strings):
     a, b = song['bars'][0], ends_of(song)[-1]
     g = [x for x in groups if a - .05 <= x[0]['t'] < b - .05]
     bt = [t for t in song['beats'] if a - .05 <= t <= b + .05]
-    p = pattern([x[0]['t'] for x in g], bt, 0, per) if len(bt) > per else None
+    starts = song['bars'] if per == song['per'] else bt[:-1]
+    p = pattern([x[0]['t'] for x in g], bt, starts, per)
     if not p:
         return []
     grid, hits = p
@@ -130,7 +150,9 @@ def rhythms(notes, song, strings):
     r = dict(kind=None, grid=grid, hits=hits, way='strum')
     if strings and per == song['per'] and np.median([len(x) for x in g]) < 2.5:  # the string struck at each place, counted from the lowest one in use
         k, _ = slots_of(np.array([x[0]['t'] for x in g]).clip(bt[0]), bt, grid)
-        at = [[min(n['string'] for n in x) for s, x in zip(k, g) if s % (per * grid) == i] or [0] for i in hits]
+        begin = whole_bars(starts, np.array(bt), per)
+        place = [s - begin[b] * grid if b >= 0 else -1 for s, b in zip(k, in_bars(k, begin, per, grid))]
+        at = [[min(n['string'] for n in x) for s, x in zip(place, g) if s == i] or [0] for i in hits]
         mid = [int(np.median(v)) for v in at]
         if len(hits) >= PICKED and len(set(mid)) >= 3:  # a melody or a riff is no picking: then the chord is struck where the guitar is
             r |= dict(way='pick', strings=[m - min(mid) for m in mid])

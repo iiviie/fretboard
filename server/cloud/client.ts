@@ -281,6 +281,16 @@ export class RunnerClient {
     if (typeof api !== 'number' || api < RUNNER_API) throw this.older(api);
   }
 
+  /** Whether the site keeps the tab beside chords by ear (it says `ear` since it does); an older one drops it without a word. */
+  async takesTabs(): Promise<boolean> {
+    try {
+      return (await this.answer<{ ear?: unknown }>('GET', '/api/runner/version'))?.ear === true;
+    } catch (e) {
+      if (!(e instanceof RunnerApiError && e.status === 404)) throw e;
+      return false;
+    }
+  }
+
   /**
    * The oldest queued job (or one whose lease ran out), now leased to this runner; null when there is none.
    * `run`: the name a container was started with. The site's settings come with every job, so one that is

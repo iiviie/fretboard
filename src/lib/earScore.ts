@@ -13,6 +13,8 @@ import { voicingsFor, type Shape } from './voicings';
 const STANDARD = [40, 45, 50, 55, 59, 64];
 /** A moment this little before a beat is on it, s. */
 const NEAR = 0.05;
+/** Strikes nearer to each other than this, s, with a change of chord between them, are more than hands do for long. */
+const HASTE = 0.25;
 
 export type Made = 'heard' | 'arranged' | 'empty';
 export interface EarScore {
@@ -22,9 +24,15 @@ export interface EarScore {
 }
 
 /** The song's bars, and the beats each has. Where the listener couldn't tell them, four beats stand for one (`known` false), counted from the first chord. */
-export function earBars(ear: Pick<Ear, 'bar' | 'bars' | 'beats' | 'chords'>): { per: number; bars: number[]; known: boolean } | null {
+export function earBars(ear: Pick<Ear, 'bar' | 'bars' | 'beats' | 'chords' | 'bpm'>): { per: number; bars: number[]; known: boolean } | null {
   if (ear.beats.length < 2) return null;
-  if (ear.bar && ear.bars.length > 1) return { per: ear.bar.beats, bars: ear.bars, known: true };
+  if (ear.bar && ear.bars.length > 1) {
+    // (Beats counted far too fast before the music begins are no bar of it.)
+    const rushed = (i: number) => (ear.bars[i + 1] - ear.bars[i]) / Math.max(1, ear.beats.filter((b) => b > ear.bars[i] - 0.01 && b < ear.bars[i + 1] - 0.01).length) < 30 / ear.bpm;
+    let skip = 0;
+    while (skip < ear.bars.length - 2 && rushed(skip)) skip++;
+    return { per: ear.bar.beats, bars: ear.bars.slice(skip), known: true };
+  }
   const first = ear.chords.find((c) => c.chord !== 'N' && c.sure >= EAR_SURE)?.t ?? 0;
   const at = ear.beats.reduce((best, b, i) => (Math.abs(b - first) < Math.abs(ear.beats[best] - first) ? i : best), 0);
   const bars = ear.beats.filter((_, i) => i >= at % 4 && (i - at) % 4 === 0);
@@ -62,6 +70,9 @@ interface Struck {
   at: number;
   time: number;
   notes: ScoreNote[];
+  /** Of an arranged one: the first of its chord, and whether only the chord's coming puts it there, not the rhythm. */
+  first?: boolean;
+  change?: boolean;
 }
 
 /** Null where there is nothing to strike. */
@@ -71,7 +82,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
   const { beats } = ear;
   // (A chord heard for a moment only has no shape of its own in ear.capo: it is worked out, or it would sound higher by the capo's frets.)
   const written = behindCapo(ear, tab.capo);
-  const chordAt = (t: number) => ear.chords.find((c) => c.t <= t + NEAR && t + NEAR < c.end && c.chord !== 'N' && c.sure >= EAR_SURE);
+  const chordAt = (t: number, near: number) => ear.chords.find((c) => c.t <= t + near && t + near < c.end && c.chord !== 'N' && c.sure >= EAR_SURE);
 
   /** What was heard in a bar, each strike on the nearest sixteenth of it, and at its own moment. */
   const asHeard = (notes: EarTab['heard'][number]['notes'], from: number, to: number, b0: number): Struck[] => {
@@ -85,6 +96,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
     }
     return out;
   };
+  let last: Ear['chords'][number] | undefined;
   /** The bar's chords in the rhythm of its part. */
   const arranged = (from: number, to: number, b0: number, long: number): Struck[] => {
     const kind = ear.sections.find((s) => s.t <= (from + to) / 2 && (from + to) / 2 < s.end)?.kind ?? null;
@@ -93,15 +105,18 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
     let before = '';
     for (let k = 0; k < long * r.grid; k++) {
       const time = timeAt(beats, b0 + k / r.grid);
-      const c = chordAt(time);
-      // (A new chord is struck on the beat it comes on, whatever the pattern says.)
-      const turns = !!c && c.chord !== before && k % r.grid === 0;
+      // (One that comes just after this place, and well before the next, is struck here: played by a free hand, a change is seldom right on the beat.)
+      const c = chordAt(time, Math.max(NEAR, 0.4 * (timeAt(beats, b0 + (k + 1) / r.grid) - time)));
+      // (A new chord is struck where it comes, on a beat or halfway to the next, whatever the pattern says.)
+      const turns = !!c && c.chord !== before && (k % r.grid === 0 || k % r.grid === r.grid / 2);
       const shape = c && (r.hits.includes(k) || turns) ? voicingsFor(written(c.chord))[0] : undefined;
       if (!shape) continue;
       before = c!.chord;
+      const first = c !== last;
+      last = c;
       const on = shape.frets.flatMap((fret, string) => (fret < 0 ? [] : [note(string, fret)]));
       const one = turns ? on[0].string : picked(shape, r.strings, Math.max(0, r.hits.indexOf(k)));
-      out.push({ at: k / r.grid, time, notes: r.way === 'strum' ? on : on.filter((n) => n.string === one) });
+      out.push({ at: k / r.grid, time, first, change: turns && !r.hits.includes(k), notes: r.way === 'strum' ? on : on.filter((n) => n.string === one) });
     }
     return out;
   };
@@ -110,14 +125,20 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
   const times: number[] = [];
   const made: Made[] = [];
   let start = 0;
-  told.bars.forEach((from, index) => {
+  const filled = told.bars.map((from, index) => {
     const b0 = Math.round(beatAt(beats, from));
     const next = told.bars[index + 1];
     // (A bar is as long as the next one says: now and then one has a beat more or less.)
     const long = next === undefined ? told.per : Math.max(1, Math.round(beatAt(beats, next)) - b0);
     const to = next ?? timeAt(beats, b0 + long);
     const run = tab.heard.find((h) => h.t <= from + 0.1 && h.end >= to - 0.1);
-    const struck = (run ? asHeard(run.notes, from, to, b0) : arranged(from, to, b0, long)).filter((r) => r.at < long).sort((a, b) => a.at - b.at);
+    return { long, heard: !!run, struck: (run ? asHeard(run.notes, from, to, b0) : arranged(from, to, b0, long)).filter((r) => r.at < long).sort((a, b) => a.at - b.at) };
+  });
+  // In a fast song a change between two beats stands alone: the strikes of the rhythm right before and after it would leave the hands no time.
+  const all = filled.flatMap((b) => b.struck);
+  const hasty = new Set(all.filter((x, i) => x.first === false && [all[i - 1], all[i + 1]].some((y) => y?.change && Math.abs(y.time - x.time) < HASTE)));
+  filled.forEach(({ long, heard, struck: whole }, index) => {
+    const struck = whole.filter((x) => !hasty.has(x));
     const events: ScoreEvent[] = [];
     const add = (at: number, dur: number, notes: ScoreNote[]) => events.push({ t: start + at, dur, notes, rest: !notes.length, type: named(dur)[1], dots: named(dur)[2] });
     if (!struck.length) add(0, long, []);
@@ -128,7 +149,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
       times.push(Math.round(Math.max(r.time, (times[times.length - 1] ?? -1) + 0.01) * 1000) / 1000);
     });
     measures.push({ index, number: String(index + 1), start, beats: long, events });
-    made.push(run ? 'heard' : struck.length ? 'arranged' : 'empty');
+    made.push(heard ? 'heard' : struck.length ? 'arranged' : 'empty');
     start += long;
   });
   if (!times.length) return null;
@@ -160,7 +181,7 @@ export function earScore(ear: Ear, tab: EarTab, of: { id: string; title: string;
 export function tabSaid({ made }: Pick<EarScore, 'made'>, { from, rhythm: heard }: Pick<EarTab, 'from' | 'rhythm'>, unsure = false): { brief: string; said: string; why: string } {
   // (Every beat, or every half of one: what is written where no rhythm was plain to hear. scripts/ear/tab.py, pattern.)
   const even = heard.every(({ grid, hits, way }) => way === 'strum' && hits.every((h, i) => h === i * hits[1]) && [1, 2].includes(grid / hits[1]));
-  const rhythm = even ? 'The strum is an even one, not the rhythm of the recording.' : from === 'band' ? 'The rhythm is the band’s: there is hardly a guitar on the recording.' : 'The rhythm is the one the guitar is mostly struck in.';
+  const rhythm = even ? 'The strum is an even one, not the rhythm of the recording.' : from === 'band' ? 'The strum falls where the band is heard in most bars: there is hardly a guitar on the recording.' : 'The strum falls where the guitar is struck in most bars. What else it plays between those is left out.';
   if (!made.includes('heard'))
     return {
       brief: unsure ? 'arranged, chords unsure' : 'arranged from chords',

@@ -13,6 +13,7 @@ import { Hint } from './Controls';
 import { EAR_WAIT, JobStages, useJob, waitLine } from './JobStages';
 import Meant from './Meant';
 import { ViewA } from './SongHeader';
+import { inOrder, viewWord } from '../lib/songViews';
 import { useWait } from './SongState';
 import { useSongs } from './useSongs';
 import { outside, useOwn } from '../lib/ownTabs';
@@ -324,11 +325,11 @@ export default function RequestPage({ params }: { params: Record<string, string>
             {failed && <span className="req-bad">couldn’t be finished · {job.error}</span>}
             {job.state === 'done' && entry && (
               <>
-                {entry.views.map((v, i) => (
-                  <span key={v.label}>
+                {inOrder(entry.views).map((v, i) => (
+                  <span key={v.label + v.href}>
                     {i > 0 && ' · '}
                     <ViewA className="link accent" href={v.href} out={outside(all, entry, v.href, refused)}>
-                      open {v.label}
+                      open {viewWord(v)}
                     </ViewA>
                   </span>
                 ))}
@@ -412,11 +413,11 @@ export default function RequestPage({ params }: { params: Record<string, string>
           {existing && (
             <p className="req-note">
               already here ·{' '}
-              {existing.views.map((v, i) => (
-                <span key={v.label}>
+              {inOrder(existing.views).map((v, i) => (
+                <span key={v.label + v.href}>
                   {i > 0 && ' · '}
                   <ViewA className="link accent" href={v.href} out={outside(all, existing, v.href, refused)}>
-                    open {v.label}
+                    open {viewWord(v)}
                   </ViewA>
                 </span>
               ))}

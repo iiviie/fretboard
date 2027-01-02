@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { viewWord } from '../lib/songViews';
+import { inOrder, viewWord } from '../lib/songViews';
 import { useWholeRows } from './layout';
 import { LEARNING } from '../data/library';
 import { destinationFor, hrefFor, splitQuery } from '../lib/routes';
@@ -323,8 +323,8 @@ export default function Home() {
               </a>
               <Note text={s.job ? (jobState(s.job) === 'running' ? 'request running' : 'request waiting') : rowNote(s, refused)} hint={NOTE_HINTS[rowNote(s, refused) ?? '']} pending={jobState(s.job) === 'running'} />
               <span className="row-views">
-                {s.views.map((v) => (
-                  <ViewA key={v.label} href={v.href} out={outside(mine, s, v.href, refused)}>
+                {inOrder(s.views).map((v) => (
+                  <ViewA key={v.label + v.href} href={v.href} out={outside(mine, s, v.href, refused)}>
                     {viewWord(v)}
                   </ViewA>
                 ))}

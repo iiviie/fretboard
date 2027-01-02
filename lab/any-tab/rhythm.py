@@ -35,7 +35,7 @@ def main(mix, heard):
             z = np.load(f)
             for who, bar in (('basic', .6), ('tab', .4)):
                 got = [g[0]['t'] for g in N.chords(N.heard(z[f'{who}_onset'].astype(float), z[f'{who}_note'].astype(float), bar))]
-                p = pattern(got, beats, first, per)
+                p = pattern(got, beats, beats[first::per], per)
                 grid = p[0] if p else 2
                 bars = (len(beats) - first - 1) // per
                 k, _ = slots_of(np.array([t for t in played if t >= beats[first] - .05]).clip(beats[first]), np.array(beats[first:]), grid)

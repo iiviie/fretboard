@@ -34,6 +34,35 @@ describe('the tab of a song made by ear alone', () => {
     const at = make(ear, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 1], way: 'strum' }] })).score.measures[2].events.filter((e) => !e.rest).map((e) => e.t - 8);
     expect(at).toEqual([0, 0.5, 2]);
   });
+  it('strikes one that comes between two beats there, and one just after a beat on it', () => {
+    const turn = (t: number) => {
+      const e = { ...ear, chords: ear.chords.map((c) => (c.end === 3 ? { ...c, end: t } : c.t === 3 ? { ...c, t } : c)) };
+      const s = make(e, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 2, 4, 6], way: 'strum' }] }));
+      // The E that comes at `t` rather than at 3 s: where it is struck first, its root on the lowest string but one or two.
+      const first = s.score.measures.flatMap((m) => m.events).filter((x) => !x.rest).findIndex((x) => x.notes.map((n) => soundingMidi(s.score, n) % 12).includes(8));
+      return s.sync.times[first];
+    };
+    expect([turn(3), turn(3.09), turn(3.25), turn(3.5)]).toEqual([3, 3, 3.25, 3.5]);
+  });
+  it('leaves the hands time in a fast song: a change between two beats stands alone', () => {
+    // 160 beats a minute, struck on each; and two chords that come halfway between two beats.
+    const t = (b: number) => b * 0.375;
+    const told: [string, number, number][] = [['A', 0, 2.5], ['E', 2.5, 4.5], ['D', 4.5, 5], ['A', 5, 8]];
+    const fast: Ear = { ...ear, bpm: 160, seconds: t(8), beats: Array.from({ length: 9 }, (_, i) => t(i)), bars: [0, t(4)], sections: [], chords: told.map(([chord, a, b]) => ({ ...ear.chords[0], chord, t: t(a), end: t(b) })) };
+    const beats = (e: Ear, by: number) => make(e, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 2, 4, 6], way: 'strum' }] })).sync.times.map((x) => Math.round((x / by) * 100) / 100);
+    // (The A on 5 is the first of its chord: it stays, however soon it comes.)
+    expect(beats(fast, 0.375)).toEqual([0, 1, 2.5, 4.5, 5, 6, 7]);
+    // At half the speed there is time for all of them.
+    const slow: Ear = { ...fast, bpm: 80, seconds: 6, beats: fast.beats.map((x) => x * 2), bars: [0, 3], chords: fast.chords.map((c) => ({ ...c, t: c.t * 2, end: c.end * 2 })) };
+    expect(beats(slow, 0.75)).toEqual([0, 1, 2, 2.5, 3, 4, 4.5, 5, 6, 7]);
+  });
+  it('begins with the first real bar, not with beats counted in a rush before it', () => {
+    const e = { ...ear, beats: [0.6, 0.7, 0.8, 0.9, ...ear.beats], bars: [0.6, ...ear.bars] };
+    expect(earBars(e)!.bars).toEqual(ear.bars);
+    expect(make(e).score.measures).toHaveLength(4);
+    // A short one of the song's own speed is a bar.
+    expect(earBars({ ...ear, beats: [0, 0.5, ...ear.beats], bars: [0, ...ear.bars] })!.bars).toEqual([0, ...ear.bars]);
+  });
   it('picks one string at a time where the guitar does', () => {
     const s = make(ear, tab({ rhythm: [{ kind: null, grid: 2, hits: [0, 1, 2, 3], way: 'pick', strings: [0, 2, 3, 9] }] }));
     expect(s.score.measures[0].events.map((e) => e.notes.map((n) => n.string))).toEqual([[0], [2], [3], [5]]);
@@ -64,8 +93,8 @@ describe('the tab of a song made by ear alone', () => {
   it('says whose the rhythm is, and that an even strum is nobody’s', () => {
     const why = (hits: number[], grid: 2 | 3 | 4 = 2, from: EarTab['from'] = 'guitar') => tabSaid(make(), tab({ from, rhythm: [{ kind: null, grid, hits, way: 'strum' }] })).why;
     for (const [hits, grid] of [[[0, 2, 4, 6], 2], [[0, 1, 2, 3, 4, 5, 6, 7], 2], [[0, 2, 4, 6, 8, 10, 12, 14], 4]] as [number[], 2 | 4][]) expect(why(hits, grid), String(hits)).toMatch(/even one, not the rhythm/);
-    for (const hits of [[0, 6, 12], [1, 3, 5, 7]]) expect(why(hits, hits[1] === 6 ? 4 : 2)).toMatch(/the guitar is mostly struck in/);
-    expect(why([0, 6, 12], 4, 'band')).toMatch(/band’s/);
+    for (const hits of [[0, 6, 12], [1, 3, 5, 7]]) expect(why(hits, hits[1] === 6 ? 4 : 2)).toMatch(/where the guitar is struck in most bars.*left out/);
+    expect(why([0, 6, 12], 4, 'band')).toMatch(/where the band is heard/);
     expect(tabSaid(make(), tab({ rhythm: [] })).why).toMatch(/even one/);
   });
   it('plays a chord heard for a moment behind the capo too, where it has no easy shape of its own', () => {

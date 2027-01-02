@@ -418,6 +418,9 @@ npm run runner -- unpublish <id>
 npm run runner -- ear <folder | song.json>… [--dry] [--out <folder>]
                                       # chords by ear, for songs that are online already ("Chords by ear")
 npm run runner -- ear --off <id>… | --all [--dry]
+npm run runner -- ear-tabs <folder | song.json>… [--dry]
+                                      # the tabs made from those chords, beside them ("Tabs from chords by ear")
+npm run runner -- ear-tabs --off <id>… | --all [--dry]
 npm run runner -- status              # the cloud's songs and tracks vs the local catalog and media keys
 ```
 
@@ -472,6 +475,11 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
   (`.cache/stems/htdemucs_6s/<id>`) to place the song's words, line by line ([song-pipeline.md](song-pipeline.md), "Words by ear"); without it the chords stand in bars.
   `--words <folder>` takes them as they were placed before, `<id>.json`, and places only those that aren't in it. (Runner API 3: an older site would keep only the shift, and the page would show them wrong.)
   `--off <id>` takes them back, and the song is as it was before. `--here` puts them in `.cache/ear` for this machine's own server, and `--off <id> --here` takes them from there; with `--dry` too, neither changes anything.
+- **Tabs from chords by ear** (server/cloud/earTabs.ts): a tab for a song whose chords by ear are online already. `npm run song -- tab <ear.json>… --out <folder>` makes them from the chords **as they are
+  online** (`GET /api/runner/songs/<id>/ear`, its field `ear`), then, with the Worker deployed first, `npm run runner -- ear-tabs <folder> --dry` and the same without `--dry`. Only the `tab` in the song's row changes: a song whose
+  chords online differ in any field from those its tab was made from is left alone, and what was stored is read again. `--off` takes the tabs back and leaves the chords.
+  An older site would take them, drop the tab and say "ok": the command asks the site first (`ear` in `GET /api/runner/version`), also with `--dry`, and sends an older one nothing. A site rolled back while the tabs are online shows what it showed before: it doesn't know them.
+  `ear` puts other chords in the place of these **without** the tab, and says so: make it again.
 - **Words** (server/cloud/words.ts): where LRCLIB's lines belong on the recording ([song-pipeline.md](song-pipeline.md), "Words"). A song built from now on has it in its
   plays. One that is online already, whose tab's site is off, can't be built or published again: `npm run song -- words <id>…` measures it here and writes it into the
   report (it needs the voice part of the split), then, with the Worker deployed first (an older one answers 404), `npm run runner -- words <id>… --dry` and the same without `--dry` put it

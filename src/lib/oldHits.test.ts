@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { behindCapo, earSong } from './earSheet';
-import { earScore } from './earScore';
+import { earBars, earScore } from './earScore';
 import { mod12, parseChord } from './music';
 import { patternsFor } from './song';
 import { entryOf, hitEar, inCatalog, moved, notIn, searchHits, type HitRow, type OldHit } from './oldHits';
@@ -93,13 +93,15 @@ describe('every old hit', () => {
       }
       const s = earScore(ear, ear.tab!, { id, title: h.title, artist: h.artist });
       if (!s) { no('no tab'); continue; }
+      const told = earBars(ear)!.bars;
       for (const m of s.score.measures) {
         if (Math.abs(m.events.reduce((n, e) => n + e.dur, 0) - m.beats) > 1e-6) no(`bar ${m.number} of the tab isn’t full`);
         for (const e of m.events) {
           if (!e.notes.length) continue;
           const sounds = new Set(e.notes.map((n) => mod12(STANDARD[n.string] + n.fret + capo)));
           // (Struck in the time of some chord of that bar.)
-          const [from, to] = [ear.bars[m.index] - 0.1, (ear.bars[m.index + 1] ?? ear.seconds) + 0.1];
+          // (The tab's own bars: one counted far too fast before the music is left out of it.)
+          const [from, to] = [told[m.index] - 0.1, (told[m.index + 1] ?? ear.seconds) + 0.1];
           const near = ear.chords.filter((c) => c.chord !== 'N' && c.end > from && c.t < to);
           if (!near.some((c) => [...sounds].every((x) => pcs.get(c.chord)?.has(x)))) no(`bar ${m.number} of the tab sounds ${[...sounds]}`);
         }
