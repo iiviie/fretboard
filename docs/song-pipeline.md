@@ -309,15 +309,17 @@ The parts of a song ("part 1") aren't named on these pages: on two of five songs
 | the 11 corrected songs, before | 93.6 | 89.2 | 4.8 | 4.0 |
 | now | 93.6 | 88.5 | 4.9 | 3.1 |
 
-So the gain is fewer gaps and a few less wrong chords, not better ears. The rule on thirds that fit no key spoke up in 12 of the songs to work with, and was right in all of them; of the held-out ones in 7: five came out better, one the same, and one
+So the gain is fewer gaps and a few less wrong chords, not better ears. The rule on thirds that fit no key spoke up in 12 of the songs to work with. The kind came out better in all 12, but three of them are half power chords or less, and in one of those the wrong chords rose by 3.5 points (24.8 to 28.3%). Of the held-out ones it spoke up in 7: five came out better, one the same, and one
 made-up song of real major and minor chords became power chords wrongly (its kinds went from 92% right to none). That one song is more than the whole fall of "with its kind" there; the rest is chords that were hidden and are now shown without their third.
 In guitarists' single takes more is shown without its third than before.
+Showing more also shows some wrong chords: they rose by over half a point in 20 of 358 songs (the corrected ones among them) and in 6 of the 129 held out, and fell in 39 and 15. Where a break is now a dash, the tab can have an empty bar it did not have: Zeher has one, at 112 s.
 
 **What they don't mend**, because the networks themselves hear it so: Billie Jean's first 38 s and two other stretches, a bass line that goes from F# to C# and back with no chord over it (27 bars stay empty, and the page says that the song is hard to hear; calling those F#5 would be right half of the time, measured on
 the other songs); Wish You Were Here's first bars (Em7 is heard for one beat, then the open strings of G); the first ten seconds of Tum Se Tum Tak; American Wedding's first 52 s, where all four answers of the networks say that no chord sounds; Iss Tarah from 2:26, where the bass moves every beat and the networks fall out.
 Tried for these and left out, since nothing came of it (0.3 of a point at most, either way): how much a place listens to its other rounds (half to one and a half times as much), not listening to rounds where nothing sounds, or to those that go otherwise right there; taking the song's own third for a root-only chord.
 
-**What the page says.** Where more than half of what is told is power chords, it says "mostly power chords, neither major nor minor" (on a phone's chords page "by ear, power chords").
+**What the page says.** Where more than half of what is told is power chords, it says "told as power chords", last in the line, after the tuning, the key and the tempo; a phone's chords page begins "by ear, as power chords".
+That is how the chords are told, not what the song is: it would stand on 79 of the 487 songs with known chords, and in 10 of those half or less is really power chords (in five, none). Behind the words it says that some may be major or minor all the same.
 
 **Not sure enough.** Chord by chord the listener's sureness says little (it was 0.85 sure of a wrong third). Over a whole song it does. Of the 268 songs and takes with known chords below:
 
