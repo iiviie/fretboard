@@ -96,6 +96,12 @@ describe('voicings', () => {
     expect(voicingsFor('C')[0].frets).toEqual([-1, 3, 2, 0, 1, 0]);
     expect(voicingsFor('Em')[0].frets).toEqual([0, 2, 2, 0, 0, 0]);
     expect(voicingsFor('D')[0].frets).toEqual([-1, -1, 0, 2, 3, 2]);
+    // Whole, as they are usually held: these had no fifth, or a stretch over four frets.
+    for (const [name, frets, notes] of [['Eb', 'x,x,1,3,4,3', [3, 7, 10]], ['Ab', '4,6,6,5,4,4', [0, 3, 8]], ['Bsus4', 'x,2,4,4,0,0', [4, 6, 11]], ['B7sus4', 'x,2,4,2,0,0', [4, 6, 9, 11]]] as const) {
+      const shape = voicingsFor(name)[0].frets;
+      expect(shape.map((f) => (f < 0 ? 'x' : f)).join(), name).toBe(frets);
+      expect([...new Set(shape.flatMap((f, i) => (f < 0 ? [] : [([40, 45, 50, 55, 59, 64][i] + f) % 12])))].sort((a, b) => a - b), name).toEqual(notes);
+    }
   });
 
   it('finds a correct, playable shape for any chord', () => {

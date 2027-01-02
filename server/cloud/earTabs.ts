@@ -15,7 +15,7 @@ import type { RunnerClient } from './client';
 import { earFiles } from './ear';
 import type { Log } from './publish';
 
-type Client = Pick<RunnerClient, 'ear' | 'putEar' | 'state'>;
+type Client = Pick<RunnerClient, 'ear' | 'putEar' | 'state' | 'takesTabs'>;
 
 /** The chords as they are without their tab. */
 export function bare(ear: Ear): Ear {
@@ -73,6 +73,10 @@ export async function earTabsCmd(args: string[], log: Log, client: () => Client)
   const names = args.filter((a) => !a.startsWith('--'));
   if (unknown || (all ? !back || names.length : !names.length)) throw new Error('ear-tabs <folder | song.json>… [--dry], or ear-tabs --off <song>… | --all [--dry]');
   const c = client();
+  if (!back && !(await c.takesTabs())) {
+    log('the site is older than these tabs and would drop them · deploy it first; nothing was changed');
+    return false;
+  }
   let todo: [string, () => Promise<string>][];
   if (!back) todo = earFiles(names).map((f) => [basename(f, '.json'), () => put(f, dry, c)]);
   else todo = (all ? (await c.state()).songs.map((s) => s.id) : names).map((id) => [id, () => off(id, dry, c)]);

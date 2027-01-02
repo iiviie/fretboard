@@ -344,6 +344,20 @@ describe('a tab made from them', () => {
     expect(said.at(-1)).toMatch(/left alone: the site is older than these tabs and dropped this one; its chords are as they were/);
     expect(stored()).toEqual(earOf());
   });
+  it('asks first whether the site keeps tabs, and sends an older one nothing, also when it is only tried', async () => {
+    const before = all();
+    const { RunnerClient } = await import('../server/cloud/client');
+    client = Object.assign(Object.create(client) as InstanceType<typeof RunnerClient>, {
+      takesTabs: () => new RunnerClient({ base: 'https://old.example', token: RUNNER, sleep: async () => {}, fetch: (async () => new Response(JSON.stringify({ api: 4, sites: {} }), { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch }).takesTabs(),
+    });
+    for (const args of [[dir, '--dry'], [dir]]) {
+      expect(await tabs(...args)).toBe(false);
+      expect(said.at(-1)).toMatch(/older than these tabs and would drop them · deploy it first; nothing was changed/);
+    }
+    expect(all()).toBe(before);
+    // Taking them back works on any site.
+    expect(await tabs('--off', id)).toBe(true);
+  });
   it('wants to be told what to do', async () => {
     for (const args of [[], ['--all'], ['--off'], ['--off', '--all', id], [dir, '--out']]) await expect(tabs(...args)).rejects.toThrow('ear-tabs <folder');
   });

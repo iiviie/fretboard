@@ -326,10 +326,11 @@ export function earSheet(ear: Ear, words: LyricLine[] | null): { sections: Secti
   return { sections: sections.filter((s) => s.lines.length), changes: w.changes };
 }
 
-/** What to do about a recording that isn't in normal tuning: in a few words, and why. */
-export function tuningTo(cents: number): { said: string; why: string } {
+/** What to do about a recording that isn't in normal tuning: for a phone's line, in a few words, and why. */
+export function tuningTo(cents: number): { brief: string; said: string; why: string } {
   const [way, off, by] = [cents > 0 ? 'up' : 'down', cents > 0 ? 'above' : 'below', Math.abs(Math.round(cents))];
   return {
+    brief: `tune ${way} ${by >= 40 ? '¼ tone' : `${by} cents`}`,
     said: `tune ${way} ${by >= 40 ? 'a quarter tone' : `${by} cents`} to match the recording`,
     why: `The recording is ${by} cents ${off} normal tuning. To play along, tune every string ${way} by that much (on a tuner: A = ${Math.round(440 * 2 ** (cents / 1200))} Hz instead of 440), then put the capo on. The chords are the same.`,
   };

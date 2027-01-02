@@ -471,7 +471,7 @@ npm run runner -- status              # the cloud's songs and tracks vs the loca
 - **Tabs from chords by ear** (server/cloud/earTabs.ts): a tab for a song whose chords by ear are online already. `npm run song -- tab <ear.json>… --out <folder>` makes them from the chords **as they are
   online** (`GET /api/runner/songs/<id>/ear`, its field `ear`), then, with the Worker deployed first, `npm run runner -- ear-tabs <folder> --dry` and the same without `--dry`. Only the `tab` in the song's row changes: a song whose
   chords online differ in any field from those its tab was made from is left alone, and what was stored is read again. `--off` takes the tabs back and leaves the chords.
-  An older site takes them, drops the tab and says "ok": the command sees it and says so, and the chords are as they were. A site rolled back while the tabs are online shows what it showed before: it doesn't know them.
+  An older site would take them, drop the tab and say "ok": the command asks the site first (`ear` in `GET /api/runner/version`), also with `--dry`, and sends an older one nothing. A site rolled back while the tabs are online shows what it showed before: it doesn't know them.
   `ear` puts other chords in the place of these **without** the tab, and says so: make it again.
 - **Words** (server/cloud/words.ts): where LRCLIB's lines belong on the recording ([song-pipeline.md](song-pipeline.md), "Words"). A song built from now on has it in its
   plays. One that is online already, whose tab's site is off, can't be built or published again: `npm run song -- words <id>…` measures it here and writes it into the
