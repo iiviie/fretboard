@@ -410,16 +410,23 @@ for the Python (written anew, no code of librosa's); `nets.ts` asks ChordMini's 
 `pulse.ts`, `decide.ts`, `mend.ts`, `tidy.ts` and `listen.ts` are the rules of `scripts/ear`, step by step, and `tab.ts` is the rhythm of `tab.py`. Out comes what `listen.py` writes, which `earFrom` reads, and an `EarTab`.
 What only a listener with separated parts or with strings has a use for isn't there: `--raw`, `presence`, tab.py's stretches shown as heard, and librosa's beat tracker, which the Python falls back on where the network hears fewer than eight beats (here the chords then stand on even half seconds).
 
-**No separated parts.** A browser hears the recording alone, and that costs: the bass and the guitars aren't heard by themselves, and nothing can be called a power chord. By today's rules, on the songs with known chords whose answers were kept both ways
+**No separated parts.** A browser hears the recording alone, and that costs: the bass and the guitars aren't heard by themselves. By today's rules, on the songs with known chords whose answers were kept both ways
 (the networks' answers are the Python's; the browser's are the same, below):
 
 | | root, with parts | alone | with its kind, with parts | alone | wrong, with parts | alone |
 |---|---|---|---|---|---|---|
-| the 11 corrected songs | 93.6 | 91.5 | 88.5 | 81.0 | 4.9 | 6.4 |
+| the 11 corrected songs | 93.6 | 91.5 | 88.5 | 87.0 | 4.9 | 6.4 |
 | 11 records with a person's sheet | 86.1 | 85.4 | 77.9 | 77.2 | 15.2 | 17.5 |
-| all 307 | 85.9 | 85.7 | 58.2 | 45.7 | 14.2 | 14.7 |
+| all 307 | 85.9 | 85.8 | 58.2 | 56.3 | 14.2 | 14.6 |
 
-(The corrected songs began as answers heard with parts, so they lean that way. In the 307 are 164 made-up songs of riffs and power chords, which is where the kind is lost.)
+(The corrected songs began as answers heard with parts, so they lean that way. In the 307 are 164 made-up songs of riffs and power chords. `listen.py` without parts goes by the same rules.)
+
+**Power chords from the recording alone** (`soft_all` in `mend.py`, `softAll` in `mend.ts`). With parts a root is bare when its own third is; beside a voice and keys none ever is, and the song is judged as one: where its thirds, all in all, are softer than 0.36 of root and fifth,
+and the networks don't tell its major from its minor chords plainly (5.5 in the mean, a log), the roots whose third is under half as loud are told as power chords, the key by roots and fifths. The numbers were read off 242 of the 307 songs and looked at on the other 65. On the songs that are mostly power chords (146)
+the kind is right 37.6% of the time, 15.1 before (44.0 on the held-out ones); on the 161 others 73.2, 73.5 before. It speaks up in 53 of the 146 and in 4 of the others, two of which have no power chord at all. Of the 21 real records here that aren't of power chords, none; of Aerials, yes
+(81.0 to 87.0 for the eleven is that one song). Both Aerials and Nothing Else Matters, which the second number keeps its thirds, were known when the numbers were chosen. Two in three songs of power chords are still told as major and minor, so the page says behind "by ear" that a power chord may stand as either.
+
+**When it says that many chords may be wrong.** Under 0.84 here (`ALONE`), not 0.8: of the 59 songs wrong for over a quarter of their time it is said of 47 (37 at 0.8), and of 66 that are less wrong (36). Twelve of the 59 aren't told.
 
 **Beside the Python**, on 12 recordings (138 to 391 s; the Python without parts too), on an M1 Pro. From the same numbers the rules tell the same song to the last digit: all 12, and 1,000 of 1,000 made-up ones (40 of those are in the tests).
 From the same samples all chords, beats and bars are the same as well. From the file, what differs is how Chrome and ffmpeg bring it to 22050:
@@ -460,13 +467,14 @@ two to three minutes by WASM, less where Chrome has WebGPU. The memory is the re
 `half` is what `hearSong` takes; `byte` is there for slow lines. `src/lib/hear/models.ts` names each file with its sha256, and the page takes no other.
 
 **Putting the networks somewhere.** They aren't in this repo. Make them (`models.py`, then `smaller.py … half`), put the lines it prints into `models.ts` where they differ (`beats_small0` comes out of PyTorch with other bytes now and then, and answers alike), and put the four files in one folder that is reached by address: R2, or a folder of the site's static files (each is under 25 MiB).
-Another origin has to allow the page's (`access-control-allow-origin`). The folder is `models` in `hearSong(y, { models })`; the page that uses it takes it from its configuration. The notices of the networks and of onnxruntime are at `/hear-licences.txt` (public/), and `#/hear` links there.
+Another origin has to allow the page's (`access-control-allow-origin`). The folder is `models` in `hearSong(y, { models })`; the page that uses it takes it from its configuration. The notices of the networks, with what was changed in them, and of onnxruntime are at `/hear-licences.txt` (public/), those of the code inside onnxruntime at `/onnxruntime-notices.txt` (Microsoft's own file, from version 1.32.0, and musl's); `#/hear` always links to the first, which names the second.
 
 **The page.** `line.ts` takes the files: a look at each (kind, size, length; a file that can't be heard is refused in a line, with the reason), its names (`tags.ts`: ID3 1 and 2, iTunes' in m4a, flac, ogg and opus, wav and aiff; else the file's name; else what was typed in the search), which can be put right;
 then `shelf.ts` puts file and names in the browser's database (IndexedDB `fretboard-heard`) *before* anything is heard, so that a page that closes midway leaves something to go on from. It doesn't begin again by itself: if it was memory that closed the page, it would again.
-One song is heard at a time, in all windows of the browser together (Web Locks). The screen is kept on meanwhile (Wake Lock), where the browser lets a page do that. A song's name is `mine-` and sixteen letters of the file's sha256, so the same file is the same song;
+One song is heard at a time, in all windows of the browser together (Web Locks), and the same file given in two is heard once. Each window holds a lock on the songs it has in hand: "stop" and "remove it" take a song off the shelf only when no other window holds it and nobody has finished it since.
+What is left undone is told on home and the add page too. A file that can't be heard at all (silence, noise, too short, no sound in it) is told once and not kept; "try again" is there only where it may help. The screen is kept on meanwhile (Wake Lock), where the browser lets a page do that. A song's name is `mine-` and sixteen letters of the file's sha256, so the same file is the same song;
 its pages are the ordinary `#/chords/…` and `#/tab/…` (`HeardSong.tsx` → `EarPage`), playing the file. localStorage has a short list of them (`src/lib/heard.ts`) for home, the search, ⌘K and the add page, where they are renamed and removed.
-How sure the listener has to be is as above: under 0.6 there is no page, under 0.8 the page says that many chords may be wrong (`sure.ts`, which the pipeline takes too).
+How sure the listener has to be is as above: under 0.6 there is no page, under 0.84 the page says that many chords may be wrong (`sure.ts`; the pipeline, with parts, goes by 0.8).
 Longest: 15 minutes, on a phone 8, which nobody has tried. 14 min 50 s took 31 s and 1.1 GB with WebGPU, 125 s and 1.3 GB with WASM (one browser process at its most, M1 Pro).
 
 **The words.** They are asked of LRCLIB by artist, title and length, as everywhere; nothing is asked without an artist, and the answer has to name the same song. Of 18 songs 17 had words within two seconds of the recording's length, and yet in 7 of the 17 they would have stood over a second off: length alone isn't enough.

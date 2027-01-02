@@ -1,3 +1,0 @@
-# onnxruntime's programs, which hear a visitor's own file (docs/deploy.md): named by what is in them, so the browser may keep them.
-/assets/ort*
-  Cache-Control: public, max-age=31536000, immutable

@@ -5,7 +5,7 @@ import { easy, keyOf, namesIn, sections, shapeAt, spell, type Chord } from './ti
 
 export const SET = {
   rounds: 2, own: 2, more: 1.6, bare: 0.33, roots: 4, softly: 0.4, off: 0.05, against: 0.2, any: 0.5, faint: 0.22, lead: 3, plain: 3.5, soft: { [MAJ]: 0.4, [MIN]: 0.2 } as Record<number, number>,
-  power: 0.75, several: 3, alone: 0.36, brief: 1.6, dim: 0.6, shown: 0.5, root: 0.7, heard: 0.5, long: 3, worth: 0.2, high: 0.02,
+  power: 0.75, several: 3, alone: 0.36, told: 5.5, brief: 1.6, dim: 0.6, shown: 0.5, root: 0.7, heard: 0.5, long: 3, worth: 0.2, high: 0.02,
 };
 
 const SCALE = [0, 2, 4, 5, 7, 9, 11];
@@ -76,8 +76,10 @@ function bareRoots(heard: Thirds): Set<number> {
   return new Set(enough && total(soft.map(([, [, t]]) => t)) >= SET.power * all ? soft.map(([root]) => root) : []);
 }
 
-/** The same, told from the recording alone: a voice and keys have thirds of their own, so the song is judged as one. */
-function softAll(heard: Thirds): Set<number> {
+/** The same, told from the recording alone: a voice and keys have thirds of their own, so the song is judged as one; and not where major is told from minor plainly. */
+function softAll(path: number[], E: Mat, heard: Thirds): Set<number> {
+  const on = path.flatMap((c, i) => (c < 24 ? [E.v[i * E.k + c] - E.v[i * E.k + (c < 12 ? c + 12 : c - 12)]] : []));
+  if (!on.length || mean(on) >= SET.told) return new Set();
   const of = [...heard.values()];
   const all = total(of.map(([, t]) => t));
   return new Set(all && total(of.map(([x, t]) => x * t)) < SET.alone * all ? [...heard].filter(([, [x]]) => x < SET.any).map(([root]) => root) : []);
@@ -284,7 +286,7 @@ export function mended(d: Heard, r: Through, say: (path: number[], key: number) 
   let path = agree(r.path, r.E, rounds);
   const heard = thirds(d, path, r.grid);
   // (A voice beside them hides what the guitars leave out: without separated parts the song is judged as one.)
-  let bare = d.chroma_h ? bareRoots(heard) : softAll(heard);
+  let bare = d.chroma_h ? bareRoots(heard) : softAll(path, r.E, heard);
   if (d.chroma_h && !bare.size) bare = parallel(path, r.long, heard);
   let key = r.key;
   let open = path.map(() => false);

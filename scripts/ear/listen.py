@@ -104,7 +104,7 @@ def tell(d, P=D.PARAMS, M=mend.SET):
         r['path'] = mend.agree(r['path'], r['E'], rounds, M)
         heard = mend.thirds(d, r['path'], r['grid'], M)
         # (A voice beside it hides what the guitars leave out: without separated parts the song is judged as one.)
-        bare = mend.bare_roots(heard, M) or mend.parallel(r['path'], r['long'], heard, M) if 'chroma_h' in d else mend.soft_all(heard, M)
+        bare = mend.bare_roots(heard, M) or mend.parallel(r['path'], r['long'], heard, M) if 'chroma_h' in d else mend.soft_all(r['path'], r['E'], heard, M)
         open_ = either = np.zeros(len(r['path']), bool)
         if bare:
             r['key'] = mend.bare_key(r['path'], r['long'])

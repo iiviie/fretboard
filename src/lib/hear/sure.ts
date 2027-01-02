@@ -3,7 +3,7 @@
  * may be wrong. Chord by chord its sureness says little, but of a whole song it does: of 268 songs and takes with known chords the 189
  * from 0.8 up have 12% of their time in chords that would sound wrong, the 77 from 0.6 to 0.8 have 25%, wherever between, and the two under it 43%
  * (docs/song-pipeline.md, "A song by ear alone"). That was with separated parts. Without them, as a browser hears, 0.8 missed 22 of the 59 songs that are wrong for over a
- * quarter of their time; under ALONE it is said of 47 of them, and of 67 that are less wrong (docs/song-pipeline.md, "In the browser").
+ * quarter of their time; under ALONE it is said of 47 of them, and of 66 that are less wrong (docs/song-pipeline.md, "In the browser").
  */
 import type { Ear } from '../ear';
 

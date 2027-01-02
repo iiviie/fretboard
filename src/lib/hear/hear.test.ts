@@ -253,12 +253,19 @@ describe('a plain song', () => {
   it('has power chords only where most of it has no third, with its parts and without', () => {
     const bare = plain(times(ROUND, 6), 0.1);
     expect([1, 5, 9, 13].map((b) => at(tell(bare), b))).toEqual(['C5', 'A5', 'F5', 'G5']);
-    const alone = (third: number) => {
+    /** `other`: how likely the chord's minor (or major) sounds to the networks beside it. */
+    const alone = (third: number, other = -9) => {
       const { chroma_h, btc_h_n, two_h_n, bass, bassloud: _, ...rest } = plain(times(ROUND, 6), third);
+      for (let i = 0; i < btc_h_n!.n; i++) {
+        const v = btc_h_n!.v.subarray(i * 170, (i + 1) * 170);
+        const top = v.indexOf(Math.max(...v));
+        v[top ^ 1] = other;
+      }
       return tell({ ...rest, chroma_w: chroma_h, btc_w_n: btc_h_n, two_w_n: two_h_n, bass_w: bass });
     };
-    expect([1, 5, 9, 13].map((b) => at(alone(0.1), b))).toEqual(['C5', 'A5', 'F5', 'G5']);
-    expect([1, 5, 9, 13].map((b) => at(alone(0.45), b))).toEqual(['C', 'Am', 'F', 'G']);
+    expect([1, 5, 9, 13].map((b) => at(alone(0.1, -3), b))).toEqual(['C5', 'A5', 'F5', 'G5']);
+    // Thirds that aren't soft are there, and so are soft ones the networks plainly hear.
+    for (const o of [alone(0.45, -3), alone(0.1)]) expect([1, 5, 9, 13].map((b) => at(o, b))).toEqual(['C', 'Am', 'F', 'G']);
   });
   it('of soft thirds that fit no key is an amplifier’s', () => {
     const o = tell(plain(times([[5, 4], [10, 4], [8, 2], [1, 2], [5, 4]], 5), 0.36));

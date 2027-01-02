@@ -39,6 +39,7 @@ SET = {
     'power': 0.75,      # the share of the time on such roots that makes a song of power chords
     'several': 3,       # and how many such roots at least
     'alone': 0.36,      # heard without its parts, a song whose thirds are softer than this all in all is played in power chords
+    'told': 5.5,        # unless its major and minor chords are told apart better than this (a log, in the mean)
     'brief': 1.6,       # beats: a chord no longer than this between two that are the same
     'dim': 0.6,         # and less sure than this was not heard, and the one around it goes on
     'shown': 0.5,       # a chord less sure than this is a gap on the page (src/lib/ear.ts, EAR_SURE)
@@ -113,12 +114,16 @@ def bare_roots(heard, P):
     return soft if enough and sum(heard[r][1] for r in soft) >= P['power'] * total else set()
 
 
-def soft_all(heard, P):
+def soft_all(path, E, heard, P):
     """
     The same, told from the recording alone: a voice and keys beside the guitars have thirds of their own, so no root of it is ever quite bare, and the song is
-    judged as one. Read off the 242 songs to work with (docs/song-pipeline.md, "In the browser"); right more often than not, and not always.
+    judged as one. Where major is told from minor plainly all the same, by the networks, the thirds are there (Nothing Else Matters, picked). Read off the 242 songs to work with (docs/song-pipeline.md, "In the browser"); right more often than not, and not always.
     """
     total = sum(t for _, t in heard.values())
+    i = np.nonzero(path < 24)[0]
+    c = path[i]
+    if not len(i) or (E[i, c] - E[i, np.where(c < 12, c + 12, c - 12)]).mean() >= P['told']:
+        return set()
     return {r for r, (x, _) in heard.items() if x < P['any']} if total and sum(x * t for x, t in heard.values()) < P['alone'] * total else set()
 
 

@@ -332,10 +332,44 @@ while it is off starts none for such a song. How the song is made, and how good 
 A visitor gives a sound file of their own, on home's search, the search page, the add page or `#/hear`; their browser works out its chords and a tab, and keeps both with the file ([song-pipeline.md](song-pipeline.md), "In the browser").
 Nothing of it reaches the Worker but the question for its words (`/api/lyrics`, as for any song). It is off. To switch it on:
 
-1. Make the four networks (`scripts/ear/browser`, the `half` ones; "Putting the networks somewhere" there) and put them in a folder by address: the media bucket, under `ear-nets/` say, or a folder of `dist`. They are 17.7 MB together and never in this repo.
-   `models.ts` has each one's sha256, and the browser takes no other file.
-2. A bucket has to let the page read them: a CORS rule for `GET` from `APP_ORIGIN`. Send them with a long `Cache-Control`; the browser asks for them with `?v=<sha256>`, so a new one is never mistaken for an old one.
-3. `EAR_NETS`: the folder's address with its last slash, `https://…/ear-nets/` or `/ear-nets/` (anything else counts as none). `HEAR_FILES`: `"on"`. Both in `wrangler.jsonc` and `wrangler.video.jsonc`.
+1. **The four files.** Have them in one folder (they are never in this repo; `song-pipeline.md`, "Putting the networks somewhere", says how they are made). They have to be these to the byte: the browser takes no other, and then tells the visitor that the program couldn't be fetched.
+
+   | file | bytes | sha256 |
+   |---|---|---|
+   | `btc.half.onnx` | 7226752 | `69ad5c75f8d7f6ba5fc314331c948e21b32dda40da85d6b559dab8b01e5d3a07` |
+   | `two.half.onnx` | 5078804 | `1192b0b72d10ee4b5bf8eb21a215b6ef69f6a7b861b42d2ace9b30917bb279a4` |
+   | `beats_small0.half.onnx` | 5238558 | `a0f899af34bd66a840d395b52e791da25cb97413206dde6dfd026935708d484d` |
+   | `notes.half.onnx` | 160575 | `ac75a7b834a1b4206eb927efb4537660823d5dd9922d8d6efba114fc1fa790b6` |
+
+   `shasum -a 256 *.half.onnx` must say the same. Made anew, `beats_small0` may come out with other bytes: then its line in `src/lib/hear/models.ts` and this table change with it (the test of both says so).
+2. **Put them in the media bucket**, under `ear-nets/`, from that folder (17.7 MB in all):
+
+   ```
+   for f in btc two beats_small0 notes; do
+     npx wrangler r2 object put fretboard-media/ear-nets/$f.half.onnx --file $f.half.onnx --remote \
+       --content-type application/octet-stream --cache-control "public, max-age=31536000, immutable"
+   done
+   ```
+
+   The page asks for each with `?v=<the start of its sha256>`, so a later file is never mistaken for this one.
+3. **See that the page may read them.** The bucket answered `access-control-allow-origin: https://fretboard.iiviie.dev` on 2027-01-02, so there should be nothing to set (`wrangler r2 bucket cors set` replaces every rule there is: list them first). All four have to answer 200, with that header and the right length:
+
+   ```
+   for f in btc two beats_small0 notes; do
+     curl -sI -H "Origin: https://fretboard.iiviie.dev" https://fretboard-media.iiviie.dev/ear-nets/$f.half.onnx | grep -iE "^HTTP|allow-origin|content-length"
+   done
+   ```
+4. **The switch**, in `wrangler.jsonc` and `wrangler.video.jsonc` alike (a test fails where they differ):
+
+   ```
+   "HEAR_FILES": "on",
+   "EAR_NETS": "https://fretboard-media.iiviie.dev/ear-nets/"
+   ```
+
+   The address needs its last slash; without one, or with anything that is no address of a folder, it counts as none, and nothing shows. Then the tests and `npm run cf:deploy`. No migration, no secret.
+5. **Look at it**: `/api/me` has the address in `hear`; `/privacy` has "Songs from your own files"; `#/hear` takes a song, on a computer and **on a real iPhone and a real Android phone**, which nobody has tried. A phone that closes the page over a long song: lower `LONGEST_PHONE` in `src/lib/hear/line.ts`.
+
+To switch it off, set `HEAR_FILES` to `off` and deploy. The privacy page then leaves its part on this out, though visitors may still have songs in their browsers; the add page and `#/hear` still let them remove those.
 
 `/api/me` then says the address in `hear`, the links show, and the privacy page has its part on it. Off again, no new file is taken; what visitors have stays theirs, and opens.
 onnxruntime's two programs (14.2 and 17.1 MiB) are in `dist/assets` from the build on, switch or no switch; nobody fetches them before hearing a song. The local server reads the same two names from its environment.
