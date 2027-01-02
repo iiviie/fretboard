@@ -99,10 +99,10 @@ describe('the tab of a song made by ear alone', () => {
   });
   it('of a song heard alone says it is a strum, and nothing of a guitar that is or isn’t on it', () => {
     const of = (hits: number[], bars = true, unsure = false) => tabSaid(make(), tab({ from: 'band', rhythm: [{ kind: null, grid: 2, hits, way: 'strum' }] }), unsure, { bars });
-    expect(of([0, 2, 4, 6]).said).toMatch(/^an even strum of the chords, made by a program, not what the guitarist plays$/);
+    expect(of([0, 2, 4, 6]).said).toMatch(/^an even strum of the chords by a program, not what the guitarist plays$/);
     expect(of([0, 3, 4, 7]).said).toMatch(/^a strum of/);
     for (const hits of [[0, 2, 4, 6], [0, 3, 4, 7]]) expect(of(hits).why).not.toMatch(/hardly a guitar|the guitar is struck/);
-    expect([of([0, 2, 4, 6], false).brief, of([0, 2, 4, 6], false).said, of([0, 2, 4, 6], true, true).said]).toEqual(['even strum, bars guessed', expect.stringMatching(/bar lines are a guess/), expect.stringMatching(/many chords may be wrong/)]);
+    expect([of([0, 2, 4, 6], false).brief, of([0, 2, 4, 6], false).said, of([0, 2, 4, 6], true, true).said]).toEqual(['even strum, bars guessed', expect.stringMatching(/bars guessed/), expect.stringMatching(/many chords may be wrong/)]);
   });
   it('plays a chord heard for a moment behind the capo too, where it has no easy shape of its own', () => {
     // C#7 among chords with a capo on 2 is a B7 there: struck as C#7 it would sound as D#7.

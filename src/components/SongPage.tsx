@@ -977,10 +977,10 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const earFact = hit ? (
     <People key="ear" from={hit.from} sung={hit.sung} brief={!!compact} />
   ) : ear && (
-    <Hint key="ear" text={`${own ? 'Worked out from your file by programs, here in your browser' : 'Worked out from the recording by programs'}, not from anyone’s sheet.${own && !ear.heard?.fifths ? ' A power chord (C5: a root and its fifth) may stand here as major or minor.' : ''} A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
+    <Hint key="ear" text={`${own ? 'Worked out from your file by programs, here in your browser, where it stays' : 'Worked out from the recording by programs'}, not from anyone’s sheet.${own && !ear.heard?.fifths ? ' A power chord (C5: a root and its fifth) may stand here as major or minor.' : ''} A fainter chord is less sure. A dash is where none could be told, or none sounds.${ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
-        {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? (ear.heard?.fifths ? FIFTHS.brief : 'by ear, may be wrong') : 'chords by ear, may be wrong in places'}
+        {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : own ? 'chords by ear, many may be wrong' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? (ear.heard?.fifths ? FIFTHS.brief : 'by ear, may be wrong') : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );
@@ -995,7 +995,8 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const tuneFact = retune && (
     <Hint key="tune-to" text={retune.why} side="bottom">
       <span className="by-ear" tabIndex={0}>
-        {retune.said}
+        {/* (Short where more has to stand beside it; a phone has a line for it alone.) */}
+        {own && !compact ? retune.brief : retune.said}
       </span>
     </Hint>
   );
@@ -1060,6 +1061,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     whoseFact,
     !own && tuneFact,
     bareFact,
+    own && fifthsFact,
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,
     railFolded && `capo ${capo || 'none'}`,
     synthNote,
@@ -1072,7 +1074,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     meterFact,
     strings !== 'E A D G B E' && `tuning ${song.tuningName}`,
     // (Last: a line too short for it all cuts its end, and the tuning, the key and the tempo are needed more.)
-    fifthsFact,
+    !own && fifthsFact,
     fileFact,
   ].filter(Boolean);
   // Said in the facts line: what follows what (src/lib/songs.ts shownFor). The synth chosen on purpose needs no word.

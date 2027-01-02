@@ -188,7 +188,7 @@ export function tabSaid({ made }: Pick<EarScore, 'made'>, { from, rhythm: heard 
   if (alone)
     return {
       brief: `${even ? 'even strum' : 'a strum'}, ${unsure ? 'chords unsure' : alone.bars ? 'not the record’s' : 'bars guessed'}`,
-      said: `${even ? 'an even strum' : 'a strum'} of the chords, made by a program, not what the guitarist plays${alone.bars ? '' : ' · bar lines are a guess'}${unsure ? ' · many chords may be wrong' : ''}`,
+      said: `${even ? 'an even strum' : 'a strum'} of the chords by a program, not what the guitarist plays${alone.bars ? '' : ' · bars guessed'}${unsure ? ' · many chords may be wrong' : ''}`,
       why: `A program struck the shape of each chord it heard. ${rhythm} ${alone.bars ? '' : 'Where the bars begin couldn’t be told, so a line stands after every four beats. '}It is a way to play the song, and where a chord is wrong, so is this.`,
     };
   if (!made.includes('heard'))
