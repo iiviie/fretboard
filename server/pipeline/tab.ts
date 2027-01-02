@@ -18,7 +18,7 @@ import { earModels } from './ear';
 type Say = (line: string) => void;
 
 /** With no rhythm heard: each chord on every beat. */
-const plain = (ear: Ear): EarTab => ({ v: 1, by: 'scripts-ear-tab 2 (nothing heard)', capo: ear.capo?.fret ?? 0, from: 'band', heard: [], rhythm: [] });
+const plain = (ear: Ear): EarTab => ({ v: 1, by: 'scripts-ear-tab 3 (nothing heard)', capo: ear.capo?.fret ?? 0, from: 'band', heard: [], rhythm: [] });
 const NAMES = { id: 'x', title: '', artist: '' };
 
 /** A listener that isn't part of this (scripts/ear/tab.py): its answers in a file, how far to trust them, and from which chance on they are shown. */

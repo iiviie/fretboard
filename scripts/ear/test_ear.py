@@ -201,6 +201,20 @@ class Tab(unittest.TestCase):
         few = [(0, 3), (2, 4), (4, 7), (0, 6)]
         self.assertEqual(self.rhythm([x for i in range(8) for x in self.strums(few[i % 4], i, i + 1)]), [(None, 2, [0, 2, 4, 6], 'strum')])
 
+    def test_a_rhythm_is_counted_from_where_the_bars_begin(self):
+        # Three beats before the first whole bar, and a bar of two in the middle: the bars after them begin where they begin.
+        beats, bars = [i / 2 for i in range(38)], [0.0, 1.5, 3.5, 5.5, 7.5, 8.5, 10.5, 12.5, 14.5, 16.5]
+        song = {**self.SONG, 'seconds': 18.5, 'beats': beats, 'bars': bars, 'sections': []}
+        whole = [b for b in bars if b not in (0.0, 7.5)]
+        for places in ((0, 4, 10, 14), (0, 4, 6, 10, 12, 14)):  # Wicked Game's and The Man Who Sold the World's, in sixteenths
+            notes = [(b + p / 8, b + p / 8 + .1, s, f) for b in whole for p in places for s, f in self.SHAPE]
+            r = tab.tell(song, maps(notes, 19, False), 'guitar')['rhythm'][0]
+            self.assertEqual([h * 4 // r['grid'] for h in r['hits']], list(places))
+
+    def test_a_song_of_odd_bars_alone_has_no_rhythm_to_count(self):
+        song = {**self.SONG, 'bars': [1.5 * i for i in range(10)], 'seconds': 14.9, 'beats': [i / 2 for i in range(30)]}
+        self.assertEqual(self.rhythm(self.strums((0, 3, 4, 7)), song), [])
+
     def test_beats_told_late_make_no_triplets(self):
         late = [(t - .04, o - .04, s, f) for t, o, s, f in self.strums((1, 3, 5, 7))]
         self.assertEqual(self.rhythm(late), [(None, 2, [1, 3, 5, 7], 'strum')])
