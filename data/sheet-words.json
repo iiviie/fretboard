@@ -18,6 +18,9 @@
    "he book his": "he took his"
   }
  },
+ "(The Original) Second Line (Joe Avery Blues)": {
+  "tune": "Joe Avery's, known from records of about 1950, as far as is remembered here; whether it is free was not looked up"
+ },
  "Aggravatin' Papa (Don't You Try to Two-Time Me)": {
   "slips": {
    "two·time": "two-·time"
@@ -92,7 +95,8 @@
   }
  },
  "Buddy Bolden's Blues": {
-  "out": "as sung by Jelly Roll Morton, who recorded it about 1939; nobody was found who says when these words were first printed"
+  "out": "as sung by Jelly Roll Morton, who recorded it about 1939; nobody was found who says when these words were first printed",
+  "tune": "as Jelly Roll Morton played it about 1939; when it was first printed was not found out"
  },
  "By the Beautiful Sea": {
   "slips": {
@@ -221,7 +225,8 @@
   }
  },
  "I Hear a Rhapsody": {
-  "out": "written in 1940, too late to be free by its age, and nobody was found who says its copyright was not renewed"
+  "out": "written in 1940, too late to be free by its age, and nobody was found who says its copyright was not renewed",
+  "tune": "of 1940 like its words"
  },
  "I Love You": {
   "slips": {
@@ -271,7 +276,8 @@
   }
  },
  "Just a Closer Walk with Thee": {
-  "out": "called traditional, but no printing of its words was found from before about 1940"
+  "out": "called traditional, but no printing of its words was found from before about 1940",
+  "tune": "no printing of it was found from before about 1940"
  },
  "La Marseillaise": {
   "slips": {
@@ -525,6 +531,9 @@
    "We've dance": "We've danced",
    "o' clock": "o'·clock"
   }
+ },
+ "Tico Tico No Fubá": {
+  "tune": "written about 1917, but perhaps not printed before 1932; that was not looked up"
  },
  "Tishomingo Blues": {
   "slips": {

@@ -1,6 +1,6 @@
 /**
  * One song of the Public Domain Song Anthology (David Berger and Chuck Israels, CC0; docs/sources.md, "Old songs"): its lead sheet in MusicXML. Read are its
- * names, its bars and the chords over them, the plainer ("traditional") set of the two it has, and its words with the moment of each syllable (./sheetWords.ts). Of its tune only when a note is. A lead sheet has no
+ * names, its bars and the chords over them, the plainer ("traditional") set of the two it has, and its words with the moment of each syllable (./sheetWords.ts). Its tune is read in ./tune.ts. A lead sheet has no
  * times: the tempo is this file's, the same for all. Made into what the McGill annotations are read as (./annotation.ts).
  */
 import { beatsOf, type Annotation, type Phrase } from './annotation';
@@ -13,7 +13,7 @@ const LINE = 4;
 /** A key whose home chord has less of the song than this isn't its key. */
 const SELDOM = 0.1;
 
-interface El {
+export interface El {
   name: string;
   is: Record<string, string>;
   text: string;
@@ -21,7 +21,7 @@ interface El {
 }
 const plain = (s: string) => s.replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 /** The elements of a MusicXML file: no more of XML than these files have. */
-function elements(xml: string): El {
+export function elements(xml: string): El {
   const top: El = { name: '', is: {}, text: '', in: [] };
   const open = [top];
   for (const m of xml.matchAll(/<!--[\s\S]*?-->|<[!?][^>]*>|<(\/?)([\w-]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g)) {
@@ -38,9 +38,9 @@ function elements(xml: string): El {
   if (open.length !== 1) throw new Error('the file breaks off');
   return top;
 }
-const all = (e: El | undefined, name: string) => (e?.in ?? []).filter((x) => x.name === name);
-const one = (e: El | undefined, ...path: string[]): El | undefined => path.reduce<El | undefined>((at, name) => at?.in.find((x) => x.name === name), e);
-const said = (e: El | undefined, ...path: string[]) => one(e, ...path)?.text.trim() ?? '';
+export const all = (e: El | undefined, name: string) => (e?.in ?? []).filter((x) => x.name === name);
+export const one = (e: El | undefined, ...path: string[]): El | undefined => path.reduce<El | undefined>((at, name) => at?.in.find((x) => x.name === name), e);
+export const said = (e: El | undefined, ...path: string[]) => one(e, ...path)?.text.trim() ?? '';
 
 /** MusicXML's kinds as Harte's. */
 const KINDS: Record<string, string> = {
@@ -53,7 +53,7 @@ const note = (e: El | undefined, of: string) => {
   const by = Number(said(e, `${of}-alter`) || 0);
   return said(e, `${of}-step`) + (by < 0 ? 'b'.repeat(-by) : FLAT[by]);
 };
-const SEMI: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+export const SEMI: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const semi = (n: string) => (SEMI[n[0]] + [...n.slice(1)].reduce((s, c) => s + (c === '#' ? 1 : -1), 0) + 24) % 12;
 const SIMPLE = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const OVER = ['1', 'b9', '9', 'b3', '3', '11', 'b5', '5', 'b13', '13', 'b7', '7'];
@@ -171,6 +171,10 @@ export interface Sheet extends Annotation {
   /** Its name as a whole, and the part of it in brackets. */
   by: string;
   sung: SungLine[];
+  /** Its written bars in the order they are played, one for each bar of `phrases`. */
+  order: number[];
+  /** Quarter notes in one of its beats. */
+  unit: number;
 }
 
 /** `common`: words that are no names (./sheetWords.ts, smallIn). */
@@ -248,7 +252,8 @@ export function readSheet(xml: string, common?: Set<string>): Sheet {
   const sung: Sung[] = [];
   const times = new Map<number, number>();
   let was = -1;
-  for (const i of played(measures)) {
+  const order = played(measures);
+  for (const i of order) {
     const b = measures[i];
     // (Gone back: another line.)
     const back = i <= was;
@@ -257,11 +262,15 @@ export function readSheet(xml: string, common?: Set<string>): Sheet {
     const whole = beatsOf(eighths && b.metre === written ? most : b.metre, most);
     // (Shorter than its metre: the tune's first notes, or what they leave of the last bar.)
     // (The last one rings out: whole.)
-    const long = i < measures.length - 1 && b.long > 0 && b.long / unit < whole - 0.01 ? Math.max(1, Math.round(b.long / unit)) : whole;
+    const has = b.long / unit;
+    const first = i === 0 && has > 0 && has < whole - 0.01 && measures.length > 1;
+    // (Half a beat before the first bar is the end of a beat: what is missing of it comes before. One sheet has a beat too many in its first bar.)
+    const long = first ? Math.ceil(has - 0.01) : has > whole + 0.01 ? Math.ceil(has - 0.01) : i < measures.length - 1 && has > 0 && has < whole - 0.01 ? Math.max(1, Math.round(has)) : whole;
+    const lead = first ? long - has : 0;
     const count = Math.max(1, Math.round(long));
     const chords = Array.from({ length: count }, (_, k) => {
       // The chord a beat has: the last one written before its middle.
-      for (const c of b.chords) if (c.at / unit < k + 0.5 - 1e-6) before = c.name;
+      for (const c of b.chords) if (lead + c.at / unit < k + 0.5 - 1e-6) before = c.name;
       return before;
     });
     for (const c of b.chords) before = c.name;
@@ -270,7 +279,7 @@ export function readSheet(xml: string, common?: Set<string>): Sheet {
     p.bars.push({ beats: long, chords: chords.every((c) => c === chords[0]) ? [chords[0]] : chords });
     const verse = (times.get(i) ?? 0) + 1;
     times.set(i, verse);
-    const at = (x: number) => t + (Math.min(x, b.long || Infinity) / unit) * second * (b.long && b.long / unit > long ? long / (b.long / unit) : 1);
+    const at = (x: number) => t + (lead + Math.min(x, b.long || Infinity) / unit) * second;
     const mine = sungIn(measures, i, verse).map((s) => ({ ...s, t: at(s.t), end: at(s.end) }));
     const before0 = sung[sung.length - 1];
     if (mine.length && back) mine[0].anew = true;
@@ -296,7 +305,7 @@ export function readSheet(xml: string, common?: Set<string>): Sheet {
   const home = SIMPLE[(major + (strange || (above === 9 && (end![2] || small)) || (above === 2 && end![2]) ? above : 0)) % 12];
   const title = nameOf(said(score, 'work', 'work-title') || said(score, 'movement-title'));
   const by = all(one(score, 'identification'), 'creator').find((c) => c.is.type === 'composer')?.text.trim().replace(/\s+/g, ' ') ?? '';
-  return { title, artist: '', by, sung: linesOf(sung, second, common), seconds: t, metre: most, beats, tonics: [[home, t]], phrases, barred: true };
+  return { title, artist: '', by, sung: linesOf(sung, second, common), order, unit, seconds: t, metre: most, beats, tonics: [[home, t]], phrases, barred: true };
 }
 
 /** The name on one line: what stands under it, of its own accord, in brackets. */

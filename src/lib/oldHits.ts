@@ -38,6 +38,8 @@ export interface OldHit {
    * syllable begins. No song has these and `words`.
    */
   sung?: [t: number, end: number, text: string, at: number[]][];
+  /** A lead sheet's tune is here too, in a file of its own (./tune.ts). */
+  tune?: true;
 }
 
 /** As slow as this, an even strum goes in eighths: one a beat would leave holes. */
