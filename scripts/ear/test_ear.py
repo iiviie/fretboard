@@ -76,6 +76,41 @@ class Ear(unittest.TestCase):
         o = L.tell(heard([(C, 4), (G, 4)] * 10, third=0.25))
         self.assertEqual([at(o, 1), at(o, 5)], ['C', 'G'])
 
+    def test_soft_thirds_that_fit_no_key_are_an_amplifiers(self):
+        four = [(5, 4), (10, 4), (8, 2), (1, 2), (5, 4)]  # F Bb Ab Db, all major: in no scale together, and in F minor without their thirds
+        o = L.tell(heard(four * 5, third=0.36))
+        self.assertEqual([at(o, b) for b in (1, 5, 8, 10)], ['F5', 'Bb5', 'Ab5', 'Db5'])
+        self.assertEqual(o['key'], 'Fm')
+        # As soft, but of one key; or of none, and plainly there.
+        self.assertNotIn('5', ''.join(c['chord'] for c in L.tell(heard(ROUND * 6, third=0.36))['chords']))
+        self.assertNotIn('5', ''.join(c['chord'] for c in L.tell(heard(four * 5, third=0.8))['chords']))
+        # A minor key's own major fifth chord is no stranger to it: Am F C E.
+        self.assertNotIn('5', ''.join(c['chord'] for c in L.tell(heard([(AM, 4), (F, 4), (C, 4), (4, 4)] * 6, third=0.36))['chords']))
+
+    def test_a_chord_heard_three_ways_on_one_root_is_told_by_its_root(self):
+        E = np.full((8, 49), -9.0)
+        E[:4, [9, D.SUS + 9, D.MIN + 9]] = -1.1  # A, Asus4 and Am alike
+        E[4:, [C, G, F]] = -1.1                  # three roots alike
+        w = lambda: [{'from': 0, 'to': 4, 'class': D.SUS + 9, 'chord': (9, 'sus4', 9), 'raw': 0.33}, {'from': 4, 'to': 8, 'class': C, 'chord': (0, '', 0), 'raw': 0.33}]
+        a, b = mend.root_only(w(), E, mend.SET)
+        self.assertEqual((a['chord'], b['chord'], b['raw']), ((9, '5', 9), (0, '', 0), 0.33))
+        self.assertGreater(D.sure(a['raw']), mend.SET['root'])
+
+    def test_beats_with_nothing_of_their_chord_are_cut_out_of_it(self):
+        E = np.full((12, 49), -9.0)
+        E[:, C] = -0.1
+        E[8:, C], E[8:, [F, G, 2, 4]] = -3.0, -1.0
+        w = [{'from': 0, 'to': 12, 't': 0.1, 'end': 6.0, 'class': C, 'chord': (0, '', 0), 'raw': 0.7}]
+        r = {'E': E, 'grid': np.arange(13) * BEAT}
+        a, b = mend.faded(w, r, mend.SET)
+        self.assertEqual((a['from'], a['to'], a['t'], a['end'], b['from'], b['to'], b['t'], b['end']), (0, 8, 0.1, 4.0, 8, 12, 4.0, 6.0))
+        self.assertTrue(D.sure(a['raw']) > 0.9 > mend.SET['shown'] > D.sure(b['raw']))
+        E[10:, C] = 2.0  # two beats are no more than a chord that is late
+        self.assertEqual(mend.faded(w, r, mend.SET), w)
+        # In the song they stand apart, though the name is the same.
+        o = L.tell(heard([(C, 4), (G, 4)] * 6))
+        self.assertTrue(all(x['end'] <= y['t'] + 1e-9 for x, y in zip(o['chords'], o['chords'][1:])))
+
     def test_a_third_nobody_hears_is_the_keys(self):
         loud = {C: (0.6, 30.0), F: (0.1, 20.0), G: (0.6, 20.0)}
         path = np.array([C] * 4 + [D.MIN + F] * 4 + [G] * 4)

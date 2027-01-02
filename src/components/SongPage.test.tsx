@@ -41,6 +41,7 @@ it('a recording that isn’t in normal tuning says what to do about it, and one 
   expect(html({ cents: -20, noGuitar: true })).toMatch(/tune down 20 cents to match.*almost no guitar on the recording/);
   expect(html({})).not.toMatch(/tune (up|down)|almost no guitar|many may be wrong/);
   expect(html({ unsure: true })).toContain('so many may be wrong');
+  expect(html({ fifths: true })).toContain('mostly power chords, neither major nor minor');
   expect([tuningTo(49).brief, tuningTo(-20).brief]).toEqual(['tune up ¼ tone', 'tune down 20 cents']);
   expect(tuningTo(49).why).toContain('A = 453 Hz');
 });

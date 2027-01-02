@@ -5,7 +5,7 @@ import { scoreFromFlat, soundingMidi, type Score, type ScoreEvent } from '../lib
 import { faceNames, partNames, scoreFromSongsterr } from '../lib/songsterr';
 import { chordAt, chordTimeline, marksInRange, sheetLyrics, soundingNames, spread, type ChordMark } from '../lib/chordTimeline';
 import { keyName, pcName, transposeKey, type Key } from '../lib/music';
-import { tuningTo, UNPROVED } from '../lib/earSheet';
+import { FIFTHS, tuningTo, UNPROVED } from '../lib/earSheet';
 import { ScorePlayer } from '../lib/practice';
 import { hrefFor, parseRoute, samePage } from '../lib/routes';
 import { chordSequence, type Section } from '../lib/sheet';
@@ -1216,6 +1216,7 @@ export function ScoreView({
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),
+    ear?.heard?.fifths && !compact && aside('fifths', FIFTHS.said, FIFTHS.why),
     retune && aside('tune-to', compact ? retune.brief : retune.said, retune.why),
     !!ear?.heard?.noGuitar && aside('bare', compact ? 'almost no guitar' : 'almost no guitar on the recording', 'The recording has little or no guitar to hear. This is a way to play its chords on one.'),
     synthNote,

@@ -5,7 +5,7 @@ import { fetchTab } from '../lib/api';
 import { audio, hushStrings, strum } from '../lib/audio';
 import { leaveFloor, takeFloor } from '../lib/floor';
 import { capoSuggestions, keyName, prefersFlats, simplifyChord, transposeChord, transposeKey } from '../lib/music';
-import { tuningTo, UNPROVED } from '../lib/earSheet';
+import { FIFTHS, tuningTo, UNPROVED } from '../lib/earSheet';
 import { PlayAlong } from '../lib/practice';
 import { hrefFor, samePage, siteOf, sourceHref } from '../lib/routes';
 import { chordSequence, REST, sungAt, type ChordAt, type Line, type Section } from '../lib/sheet';
@@ -974,10 +974,10 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   const earFact = hit ? (
     <People key="ear" brief={!!compact} />
   ) : ear && (
-    <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
+    <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${compact && ear.heard?.fifths ? ` ${FIFTHS.why}` : ''}${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}
       <span className="by-ear" tabIndex={0}>
-        {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? 'by ear, may be wrong' : 'chords by ear, may be wrong in places'}
+        {unchecked ? `by ear, ${UNPROVED.brief}` : ear.heard?.unsure ? (compact ? 'by ear, unsure' : 'chords by ear, hard to hear in this song, so many may be wrong') : compact ? (ear.heard?.fifths ? FIFTHS.brief : 'by ear, may be wrong') : 'chords by ear, may be wrong in places'}
       </span>
     </Hint>
   );
@@ -986,6 +986,13 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     <Hint key="tune-to" text={retune.why} side="bottom">
       <span className="by-ear" tabIndex={0}>
         {retune.said}
+      </span>
+    </Hint>
+  );
+  const fifthsFact = ear?.heard?.fifths && !compact && (
+    <Hint key="fifths" text={FIFTHS.why} side="bottom">
+      <span className="by-ear" tabIndex={0}>
+        {FIFTHS.said}
       </span>
     </Hint>
   );
@@ -1014,6 +1021,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
     earFact,
     roomFact,
     whoseFact,
+    fifthsFact,
     tuneFact,
     bareFact,
     railFolded && `key ${keyLabel}${soundingKey && !song.keyFromSource ? ' (est.)' : ''}`,

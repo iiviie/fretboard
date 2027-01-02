@@ -8,6 +8,8 @@ They were read off the eleven songs of the catalogue that were corrected on 2027
   key's      a third that is hardly heard in the whole song is the key's, not an amplifier's
   flickers   a chord of a beat that was hardly heard, between two that are the same, is none (read off Zeher on 2027-01-02)
   root       a chord too unsure to be shown, on a root that isn't, is that root and its fifth (read off One More Time's empty bars, 2027-01-02)
+  faded      beats in a row with hardly anything of their chord are as unsure as they are (Housewife's breaks, where only the voice is left)
+  parallel   thirds that are soft and fit no key, over roots and fifths that fit one, are an amplifier's (Smells Like Teen Spirit)
   capo       the fret that leaves most of the song's time in open shapes, if that is plainly more than without one
 
 Tried and left out, because nothing came of it or it did harm: taking away every chord of one beat between two of the same,
@@ -28,7 +30,7 @@ SET = {
     'roots': 4,         # a song on this many roots
     'softly': 0.4,      # whose thirds are softer than this all in all
     'off': 0.05,        # whose roots and fifths are of one scale but for this share of the time
-    'against': 0.35,    # and whose thirds aren't for this share of it, is played in power chords
+    'against': 0.2,     # and whose thirds aren't for this share of it, is played in power chords
     'any': 0.5,         # on every root whose third is softer than this
     'faint': 0.22,      # one softer than this, in a song that isn't of power chords, is the key's own
     'lead': 3.0,        # a chord heard less than this better than the other one on its root (a log) is in doubt
@@ -40,6 +42,8 @@ SET = {
     'dim': 0.6,         # and less sure than this was not heard, and the one around it goes on
     'shown': 0.5,       # a chord less sure than this is a gap on the page (src/lib/ear.ts, EAR_SURE)
     'root': 0.7,        # unless its root is as sure as this: then that is told, and that its third isn't known
+    'heard': 0.5,       # a beat in which a chord's root is less likely than this has little of it
+    'long': 3,          # and that many in a row are no longer that chord
     'worth': 0.2,       # of the time more in open shapes, for a capo
     'high': 0.02,       # and what each fret costs
 }
@@ -129,6 +133,23 @@ def parallel(path, long, heard, P):
     return {root for root, (x, _) in heard.items() if x < P['any']} if off < P['off'] and against >= P['against'] else set()
 
 
+def bare_key(path, long):
+    """
+    The key of a song of power chords (0 to 11 major, 12 to 23 minor): the thirds that were heard say nothing of it, so it is the scale most of its roots and
+    fifths are of, and of that scale's major and minor the one whose own root sounds longer.
+    """
+    time_of = np.zeros(12)
+    np.add.at(time_of, path[path < 48] % 12, long[path < 48])
+    best = None
+    for k in range(12):
+        scale = [(k + i) % 12 for i in (0, 2, 4, 5, 7, 9, 11)]
+        own = max(time_of[k], time_of[(k + 9) % 12])
+        fit = sum(time_of[x] for x in scale) + 0.5 * sum(time_of[(x + 5) % 12] for x in scale) + 0.25 * own
+        if best is None or fit > best[0] + 1e-9:
+            best = fit, k if time_of[k] > time_of[(k + 9) % 12] else 12 + (k + 9) % 12
+    return best[1]
+
+
 def keys_third(path, heard, key, P):
     """Where a root's third is hardly heard in the whole song, it is the key's, not one that an amplifier's overtones make."""
     p = path.copy()
@@ -204,6 +225,34 @@ def root_only(w, E, P):
         if D.sure(raw) >= P['root']:
             o['chord'], o['raw'] = (o['chord'][0], '5', o['chord'][0]), raw
     return w
+
+
+def faded(w, r, P):
+    """
+    Beats in a row in which hardly anything of the chord was heard, not even its root, are cut out of it: in a break, or where the players do
+    something else, it only went on because nothing better came. What is cut is told as unsure as it is: mostly a gap on the page. `w`: decide.words' stretches.
+    """
+    p = np.exp(r['E'] - r['E'].max(1, keepdims=True))
+    p /= p.sum(1, keepdims=True)
+    out = []
+    for o in w:
+        if o['class'] >= 48 or D.sure(o['raw']) < P['shown']:
+            out.append(o)
+            continue
+        a, b = o['from'], o['to']
+        there = p[a:b, o['class'] % 12:48:12].sum(1)
+        own = there if o['chord'][1] == '5' else p[a:b, o['class']]
+        low = there < P['heard']
+        for i, j, c in D.stretches(low.astype(int)):
+            if c and j - i < P['long']:
+                low[i:j] = False
+        for i, j, c in D.stretches(low.astype(int)):
+            raw = float(there[i:j].mean()) if c else max(o['raw'], float(own[i:j].mean())) if low.any() else o['raw']
+            one = {**o, 'from': a + i, 'to': a + j, 'raw': raw}
+            one['t'] = o['t'] if i == 0 else float(r['grid'][a + i])
+            one['end'] = o['end'] if a + j == b else float(r['grid'][a + j])
+            out.append(one)
+    return out
 
 
 def capo(time_of, P, key=None):

@@ -6,7 +6,7 @@
  */
 import { EAR_FIRM, EAR_SURE, type Ear } from './ear';
 import { lrcToLyricLines, type LyricLine, type RawSyncedLine } from './lyrics';
-import { normalizeSymbol, parseKey, parseTuning, prefersFlats, transposeChord, transposeKey } from './music';
+import { normalizeSymbol, parseChord, parseKey, parseTuning, prefersFlats, transposeChord, transposeKey } from './music';
 import { REST, type ChordAt, type Line, type Section } from './sheet';
 import type { Song } from './song';
 import type { ChordTimes } from './track';
@@ -17,6 +17,22 @@ interface Told {
   unsure?: true;
 }
 
+/** Whether the song rests on power chords: most of what is told of it is a root and its fifth, with nothing to tell major from minor by. */
+export function restsOnFifths({ chords }: Pick<Ear, 'chords'>): boolean {
+  let told = 0;
+  let fifths = 0;
+  for (const { t, end, chord, sure } of chords) {
+    if (chord === 'N' || sure < EAR_SURE) continue;
+    told += end - t;
+    if (parseChord(chord)?.quality === '5') fifths += end - t;
+  }
+  return fifths > told / 2;
+}
+export const FIFTHS = {
+  brief: 'by ear, power chords',
+  said: 'mostly power chords, neither major nor minor',
+  why: 'C5 is a power chord: C and its fifth. Most of this song is told that way, because nothing surely heard makes its chords major or minor.',
+};
 /** What both pages say of a song made from a recording somebody gave, when none of its words were found in it. */
 export const UNPROVED = {
   said: 'nobody checked that it is this song',

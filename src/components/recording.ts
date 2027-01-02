@@ -79,6 +79,8 @@ export interface EarView {
     take?: boolean;
     /** Nothing tells that it is the song it is called. */
     unproved?: boolean;
+    /** Most of it is power chords. */
+    fifths?: boolean;
   };
   again: () => void;
   /** It is none of the catalog's (src/lib/oldHits.ts): the song as the lists have it, and the visitor's own file of it. */
