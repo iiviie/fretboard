@@ -1080,6 +1080,26 @@ kbd {
   color: var(--accent-text);
 }
 
+/* Words without times, after the chords; and the line before those that says so. */
+.loose-go {
+  display: block;
+  margin: 0 0 1.4em;
+  color: var(--sub);
+  font-size: 13px;
+  text-align: left;
+}
+
+.loose {
+  margin-top: 2.5em;
+}
+
+.loose-note {
+  margin-bottom: 1.2em;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .gap {
   height: 0.7em;
 }

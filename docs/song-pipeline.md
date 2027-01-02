@@ -445,6 +445,37 @@ npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard> <
 - **Its words** (`server/oldHits/sheetWords.ts`). Every syllable has its note, so each chord stands over the syllable it comes with. The second verse is sung the second time round, and so on. Lines are cut at the sheet's own commas, full stops (not that of "St."), capitals and rests, by the cheapest way to cut the whole song. What the files spell wrongly is put right in `data/sheet-words.json`, by song; the same table
   says whose words are left out and why. The making fails if the table names a song that isn't there or a slip that isn't found.
 
+**More words** (`server/oldHits/likely.ts`, `loose.ts`; `scripts/more-words.ts`). The two rules above leave 542 songs without words (424 of McGill's, 118 of the corpus). Why, by LRCLIB's answers then: it has nothing under the name (2), only says that the song is played (6) or only words
+without times (19); versions with times, none as long as the recording (44); some as long, but there are too few marks to tell (48), they don't agree with the marked voice or the notes (362), aren't steady (46), or two differ (15). Mostly the marks were wanting, not the words: a voice
+nobody marked, a first "yeah" before the verse.
+
+```
+npx vite-node -c scripts/song.config.ts scripts/more-words.ts <McGill-Billboard> <index.csv> <rock_corpus_v2-1> <rs200.txt> <McGill's kept answers> <the corpus's> <a third folder outside the repo> [--ask]   # → data/more-words.json, data/loose-words.json
+```
+
+- **Likely, not within limits.** For each line of a version it is asked how far it would have to be moved, by what is usual in songs whose words are proved: in McGill's, where a line begins in a line of bars and in what sort of part (the marked voice isn't asked); in the corpus, how near to a note after a rest, and how many notes its syllables
+  have. All lines are asked at once, and the distance may change inside a song, seldom. In McGill's songs that is then weighed with what the other versions say, whether lines that come again stand at the same place of parts with the same letter, and how steady they are. Taken is a version that is 70 of 100 likely to have nine of ten lines right (McGill), or whose lines are 95 of 100 sure of their places (the corpus).
+- **Asked again**, by the recording's length (LRCLIB's search gives twenty at most) and by other names: brackets, the second artist, without "The", the title alone.
+- **How often that is wrong**, each song judged by what was learned from others; a line is wrong when it is over 1 s from where the proved words have it:
+
+  | tried on | taken | lines wrong | songs with over a fifth of their lines wrong |
+  |---|---|---|---|
+  | McGill's 315 proved songs, by parts | 249 | 2.5% | 10 |
+  | the corpus's 72, by parts alone; the notes say what is right | 50 | 3.5% | 2 |
+  | the 92 of the corpus the rule before had refused, likewise | 48 | 4.4% | 4 |
+  | the corpus's 72 by McGill's rule before, likewise | 15 to 22 | 4 to 13% | 1 to 4 |
+  | the corpus's 72, by notes | 70 | 2.1% | 4 |
+
+  Where LRCLIB has no version with the right times both are much worse: of 315 songs 41 are taken with 19.5% of their lines wrong (45 with 38% by the rule before); by notes 34 of 72 with 11.3% (7 with 13% before): so more songs get wrong words there than before, though fewer lines of each. What is right is itself what the older rules took, so a few of these may be their mistakes. Nobody has listened to any of it.
+  Left out of these rates are versions that were taken but can't be held against the proved words, mostly the same words cut into other lines: 2, 3, 4 and 2 songs, in the order of the table without its fourth row.
+- **Another cut** moved piece by piece was tried on McGill's songs and left out: of 163 proved songs with such versions 32 were taken with 5.5% of the lines wrong, and of the 66 songs that needed it none was likely enough.
+- **Words without times** (`loose` in the song's file). Where no version is likely enough, but most of those under this title and artist have the same words, the page shows them after the chords, verse by verse, and says that they aren't timed and that the recording may have fewer or more of them. A line over the first chord goes there; while it plays they stay in view until the chords are scrolled to.
+  Tried on the 380 proved songs: 379 have some, and in 4 less than 70 of 100 of them are the proved ones (longer or shorter tellings of the same song). `/api/lyrics?version=…&plain=1` gives them; nothing of them is in the repo.
+- **Nobody sings** (`played`): no voice is marked, and most who gave the song to LRCLIB say it is instrumental, or two or more name a record of instrumentals it is on: Floyd Cramer's "Last Date" has 21 entries there, all with the words others sing to the tune. The page says "instrumental". Where no voice is marked and there are words all the same, the script names the song: those are to be looked at by hand.
+  A song with a marked voice that most call instrumental has neither ("Hocus Pocus": yodelling).
+- **Only what is sung** (`src/lib/onlySung.ts`). People's words also hold "Verse 1:", "(Repeat to fade)", credits, adverts, a heading. The page drops those, in words with times and without, of every song whose words come with its chords; a line in doubt stays. The counts in the files are of all lines, so that this rule can change without them.
+- **By hand** (`RATHER`, `LEAVE` in the script): two songs whose usual words end in talk from a concert or a rehearsal take another version; "Secret Love" by Freddy Fender has none, as all its words there are another song's; "Unforgettable" is without its first line, which stood twice, once in the intro.
+
 **What the page does** (`src/lib/oldHits.ts`, `hitEar`): the file becomes what a song by ear has, so chords page, tab and player are the same ones. With no recording the page's guitar plays, each chord for as long as in the song. A visitor can
 give a sound file of their own ("your file" under sound, or dropped on the page). It stays in that browser (`src/components/playFile.tsx`); the page listens for where the chords start in it (`src/lib/findStart.ts`, within 20 s) and says so when they aren't
 the ones in the file; "starts" moves them by tenths of a second. On the catalog's eleven recordings, with their own chords, it found the start within 0.1 s each time and turned another song's chords away each time.

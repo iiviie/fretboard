@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTrackId, parseLevels } from '../src/lib/stems';
 import { refuse, songsApi } from './songs/routes';
 import { promoting } from './songs/promote';
-import { flatScore, getTab, HttpError, lrclibLyrics, lrclibVersion, versionAsked, Refused, search, sitesOff, songsterr, songsterrHits, songsterrSearch, useSites, youtube } from './sources';
+import { flatScore, getTab, HttpError, lrclibLyrics, lrclibPlain, lrclibVersion, versionAsked, Refused, search, sitesOff, songsterr, songsterrHits, songsterrSearch, useSites, youtube } from './sources';
 import { related, relatedQuery } from './related';
 import { trimHits } from '../src/lib/related';
 import { AudioError, audioFile, ensureStems, renderMix, serveFile, startStems, stemStatus, trackInfo } from './audio';
@@ -64,6 +64,7 @@ export async function apiMiddleware(req: IncomingMessage, res: ServerResponse, n
       const rawDur = u.searchParams.get('duration');
       const dur = rawDur !== null && rawDur !== '' && Number.isFinite(Number(rawDur)) ? Number(rawDur) : null;
       const version = versionAsked(u.searchParams.get('version'));
+      if (version && u.searchParams.get('plain') === '1') return send(res, 200, (await lrclibPlain(version)) ?? { source: 'none', lines: [] });
       return send(res, 200, (await (version ? lrclibVersion(version, dur) : lrclibLyrics(artist, song, dur))) ?? { source: 'none', lines: [] });
     }
     if (u.pathname === '/api/songsterr/hits') {

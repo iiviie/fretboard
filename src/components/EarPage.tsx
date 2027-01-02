@@ -15,7 +15,7 @@ import { hrefFor, parseRoute, samePage, siteOf } from '../lib/routes';
 import { playFor, type CatalogEntry, type Play } from '../lib/songs';
 import type { Track } from '../lib/track';
 import { soundHere } from '../lib/ownSound';
-import { songWords } from '../lib/words';
+import { looseWords, songWords } from '../lib/words';
 import Missing, { refusal } from './Missing';
 import { usePlayedFile } from './playFile';
 import { ScoreView } from './ScorePage';
@@ -127,7 +127,7 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     const ctl = new AbortController();
     const late = setTimeout(() => setWords((w) => w ?? null), PATIENCE);
     songWords({ id: trackId, duration: seconds! }, artist, title, ctl.signal, ear.words.id)
-      .then((r) => wordsOf(r?.lines ?? null, ear), () => null)
+      .then((r) => wordsOf(r?.lines ?? null, ear, { title, artist }), () => null)
       .then((w) => {
         if (ctl.signal.aborted) return;
         clearTimeout(late);
@@ -139,6 +139,16 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     };
   }, [ear, hit, trackId, seconds, artist, title]);
 
+  /** Words nobody can say the times of: they come when they come, after the chords. */
+  const [loose, setLoose] = useState<string[][] | 'coming' | null>(hit?.loose ? 'coming' : null);
+  useEffect(() => {
+    setLoose(hit?.loose ? 'coming' : null);
+    if (!hit?.loose || tab) return;
+    const ctl = new AbortController();
+    looseWords(hit.loose, artist, title, ctl.signal).then((w) => !ctl.signal.aborted && setLoose(w), () => !ctl.signal.aborted && setLoose(null));
+    return () => ctl.abort();
+  }, [hit, tab, artist, title]);
+
   const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: siteOf(href) ? href : null }, words) : null), [ear, words, id, title, artist, href]);
   const score = useMemo(() => (tab && ear?.tab ? earScore(ear, ear.tab, { id, title, artist }) : null), [tab, ear, id, title, artist]);
   const given = useMemo(() => {
@@ -146,12 +156,12 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     if (hit) {
       const own: Track | null = file.now && { ...got.track, id: `${id}-${file.now.of.slice(0, 8)}`, duration: file.now.seconds, audioSrc: file.now.src, own: true };
       const play: Play = { ...got.play, track: own, sync: score?.sync ?? made.sync, why: own ? null : NO_SOUND, whyShort: 'no recording here' };
-      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from } };
+      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from, loose, played: !!hit.played } };
     }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };
     return { song: id, play, again, heard: { ...got.ear, take: !!got.track.notKept?.take, unproved: !!entry.unproved, fifths: restsOnFifths(got.ear) } };
-  }, [got, made, score, id, again, entry, hit, file]);
+  }, [got, made, score, id, again, entry, hit, file, loose]);
   const tabGiven = useMemo(() => {
     if (!given || !made || !score || !ear?.tab) return null;
     return { ...given, sheet: { song: made.song, sync: { ...made.sync, quality: NO_MEASURE }, sounding: (ear.capo?.fret ?? 0) - ear.tab.capo }, key: parseKey(ear.key), words: words ?? null, said: tabSaid(score, ear.tab, ear.unsure) };

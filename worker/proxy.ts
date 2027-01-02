@@ -8,7 +8,7 @@
  * A site that doesn't let itself be read (server/sources.ts `useSites`) is refused here with 403
  * `{ error, refused }`, before the cache is looked in.
  */
-import { flatScoreText, getTab, HttpError, lrclibLyrics, lrclibVersion, versionAsked, Refused, search, siteOn, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
+import { flatScoreText, getTab, HttpError, lrclibLyrics, lrclibPlain, lrclibVersion, versionAsked, Refused, search, siteOn, songsterrHits, songsterrSearch, songsterrText, useMemoryCache, youtube } from '../server/sources';
 import { refusedWords, type Site } from '../src/lib/sites';
 import { trimHits } from '../src/lib/related';
 import { isUgUrl, normalizeUgUrl } from '../src/lib/ugUrl';
@@ -85,6 +85,15 @@ export function proxied(u: URL): Proxied | Response | null {
       const rawDur = u.searchParams.get('duration');
       const dur = rawDur !== null && rawDur !== '' && Number.isFinite(Number(rawDur)) ? Math.round(Number(rawDur)) : undefined;
       const version = versionAsked(u.searchParams.get('version'));
+      if (version && u.searchParams.get('plain') === '1')
+        return {
+          key: `lyrics2?${qs({ version, plain: 1 })}`,
+          ttl: DAY,
+          load: async () => {
+            const r = await lrclibPlain(version);
+            return { text: JSON.stringify(r ?? { source: 'none', lines: [] }), ttl: r ? DAY : PARTIAL };
+          },
+        };
       return {
         key: version ? `lyrics2?${qs({ version, dur })}` : `lyrics2?${qs({ artist: artist.toLowerCase(), song: song.toLowerCase(), dur })}`,
         ttl: DAY,

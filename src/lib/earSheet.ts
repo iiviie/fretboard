@@ -6,6 +6,7 @@
  */
 import { EAR_FIRM, EAR_SURE, type Ear } from './ear';
 import { lrcToLyricLines, type LyricLine, type RawSyncedLine } from './lyrics';
+import { onlySung } from './onlySung';
 import { normalizeSymbol, parseChord, parseKey, parseTuning, prefersFlats, transposeChord, transposeKey } from './music';
 import { REST, type ChordAt, type Line, type Section } from './sheet';
 import type { Song } from './song';
@@ -268,7 +269,7 @@ export function syllables(word: string): number[] {
  * Lines of words, each as long as it is likely sung. A line's end is known only as the next one's beginning, so one
  * before a pause would be stretched all through it: it is cut to a little over the song's usual pace.
  */
-function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
+export function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
   const real = lines.filter((l) => /[\p{L}\p{N}]/u.test(l.text)).sort((a, b) => a.start - b.start);
   const letters = (l: RawSyncedLine) => l.text.split(/\s+/).reduce((n, w) => n + Math.max(2, w.length), 0);
   const paces = real.map((l) => (l.end - l.start) / letters(l)).sort((a, b) => a - b);
@@ -277,14 +278,16 @@ function sung(lines: RawSyncedLine[]): RawSyncedLine[] {
 }
 
 /** The song's words on this recording's clock; null when there are none, or they aren't the ones that were found to go with it. */
-export function wordsOf(lines: RawSyncedLine[] | null, ear: Pick<Ear, 'words' | 'seconds'>): LyricLine[] | null {
+export function wordsOf(lines: RawSyncedLine[] | null, ear: Pick<Ear, 'words' | 'seconds'>, of?: { title: string; artist: string }): LyricLine[] | null {
   const w = ear.words;
   if (!lines || !w || lines.length !== w.lines || Math.abs(lines[0].start - w.first) > 0.05) return null;
+  // (Counted as they came; shown is only what is sung.)
+  const text = onlySung(lines.map((l) => l.text), of);
   // Placed one by one, each line has its own beginning and end, and its words theirs; else all are moved alike.
   const placed = w.at?.flatMap(([n, start, end, words]) =>
-    lrcToLyricLines([{ start, end, text: lines[n].text }]).map((l) => (words?.length === l.words.length ? { ...l, words: l.words.map((x, i) => ({ ...x, t: words[i] })) } : l)),
+    lrcToLyricLines([{ start, end, text: text[n] }]).map((l) => (words?.length === l.words.length ? { ...l, words: l.words.map((x, i) => ({ ...x, t: words[i] })) } : l)),
   );
-  const out = (placed ?? lrcToLyricLines(sung(lines), { offsetSec: w.shift, scale: 1 })).filter((l) => l.start < ear.seconds);
+  const out = (placed ?? lrcToLyricLines(sung(lines.map((l, i) => ({ ...l, text: text[i] }))), { offsetSec: w.shift, scale: 1 })).filter((l) => l.start < ear.seconds);
   return out.length > 1 ? out : null;
 }
 
