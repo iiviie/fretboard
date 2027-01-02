@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EAR_SURE, readEar, type Ear } from '../lib/ear';
-import { hitEar, moved, type OldHit } from '../lib/oldHits';
+import { hitEar, hitWords, moved, type OldHit } from '../lib/oldHits';
 import { earScore, tabSaid } from '../lib/earScore';
 import { earSong, wordsOf } from '../lib/earSheet';
 import type { LyricLine } from '../lib/lyrics';
@@ -119,6 +119,9 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
   const [trackId, seconds] = [got?.track.id, got?.track.duration];
   useEffect(() => {
     if (!ear || !trackId) return;
+    // (An old song's come with its chords: nobody is asked.)
+    const own = hit && hitWords(hit);
+    if (own) return setWords(own);
     // None that surely go with this recording: nothing to ask for.
     if (!ear.words) return setWords(null);
     const ctl = new AbortController();
@@ -134,7 +137,7 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
       ctl.abort();
       clearTimeout(late);
     };
-  }, [ear, trackId, seconds, artist, title]);
+  }, [ear, hit, trackId, seconds, artist, title]);
 
   const made = useMemo(() => (ear && words !== undefined ? earSong(ear, { id, title, artist, sheet: siteOf(href) ? href : null }, words) : null), [ear, words, id, title, artist, href]);
   const score = useMemo(() => (tab && ear?.tab ? earScore(ear, ear.tab, { id, title, artist }) : null), [tab, ear, id, title, artist]);
@@ -143,7 +146,7 @@ export default function EarPage({ entry, href, tab = false, hit, instead }: { en
     if (hit) {
       const own: Track | null = file.now && { ...got.track, id: `${id}-${file.now.of.slice(0, 8)}`, duration: file.now.seconds, audioSrc: file.now.src, own: true };
       const play: Play = { ...got.play, track: own, sync: score?.sync ?? made.sync, why: own ? null : NO_SOUND, whyShort: 'no recording here' };
-      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!got.ear.words, from: hit.from } };
+      return { song: id, play, again, heard: {}, hit: { entry, file: hit.from === 'sheet' ? null : file, words: !!(got.ear.words || hit.sung), sung: !!hit.sung, from: hit.from } };
     }
     const beats = !!got.ear.bar && got.ear.bar.sure >= EAR_SURE;
     const play: Play = { ...got.play, sync: score?.sync ?? made.sync, follow: beats ? 'synced' : 'beats-unreliable', why: got.play.track ? null : NOT_KEPT, whyShort: 'no sound kept', unchecked: false, preparing: undefined, displayTranspose: 0 };

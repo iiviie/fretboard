@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogEntry, JobView } from '../lib/songs';
 
 vi.mock('./SongPage', () => ({ ScreenSkeleton: () => '(waiting)' }));
-vi.mock('./EarPage', () => ({ default: (p: { entry: CatalogEntry; href: string; tab?: boolean }) => `(the ${p.tab ? 'tab' : 'chords'} of ${p.entry.title} at ${p.href})` }));
+vi.mock('./EarPage', () => ({ default: (p: { entry: CatalogEntry; href: string; tab?: boolean; hit?: object }) => `(the ${p.hit ? 'written ' : ''}${p.tab ? 'tab' : 'chords'} of ${p.entry.title} at ${p.href})` }));
 
 const ID = 'the-hollow-pines-paper-lanterns';
 const song = (o: object = {}) => ({ id: ID, artist: 'The Hollow Pines', title: 'Paper Lanterns', views: [], ear: true, note: null, job: null, addedAt: '2027-01-01', verdicts: { chords: 'none', tab: 'none', recording: 'ok', stems: 'ok' }, ...o });
@@ -274,7 +274,7 @@ describe('an old hit whose file can’t be had', () => {
       net.back();
       await page.click('try again');
       await page.settle();
-      expect(page.text()).toBe(`(the chords of Old Song at #/chords/${OLD_ID})`);
+      expect(page.text()).toBe(`(the written chords of Old Song at #/chords/${OLD_ID})`);
       await page.close();
       page = await drawnRoot();
       vi.resetModules();
@@ -289,6 +289,22 @@ describe('an old hit whose file can’t be had', () => {
     await page.click('try again');
     await page.settle();
     expect(page.text()).toMatch(/^Old Song The Old Band/);
+  });
+  it('keeps its page when a program has heard the song too, and is listed once', async () => {
+    const heard = song({ id: OLD_ID, title: 'Old Song', artist: 'The Old Band', earTab: true });
+    site.songs = [heard];
+    await open('song', OLD_ID);
+    await page.settle();
+    expect(page.text()).toBe(`(the written chords of Old Song at #/chords/${OLD_ID})`);
+    await open('search', 'old song');
+    await page.settle();
+    expect(page.text().match(/Old Song/g)).toHaveLength(1);
+    // (Built with somebody's sheet, as the catalogue's songs are: that one's page.)
+    site.songs = [{ ...heard, views: [{ label: 'chords', href: '#/ug?u=https%3A%2F%2Ftabs.ultimate-guitar.com%2Ftab%2Fx%2Fy-chords-1', from: 'ug' }] }];
+    await (await import('../lib/songs')).loadCatalog(true);
+    await open('song', OLD_ID);
+    await page.settle();
+    expect(page.text()).not.toContain('written');
   });
   it('and asks by itself with the next letter', async () => {
     const { useHits } = await import('./useHits');

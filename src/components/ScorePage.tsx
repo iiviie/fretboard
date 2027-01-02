@@ -1212,7 +1212,7 @@ export function ScoreView({
   const unchecked = !!compact && !!ear?.heard?.unproved;
   const capoFact = !!score.capo && `capo ${score.capo}`;
   const facts = [
-    hit ? <People key="ear" from={hit.from} tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
+    hit ? <People key="ear" from={hit.from} sung={hit.sung} tab brief={!!compact} /> : ear && aside('ear', unchecked ? `arranged, ${UNPROVED.brief}` : compact ? ear.said.brief : ear.said.said, unchecked ? `${ear.said.why} ${UNPROVED.why}` : ear.said.why),
     // The frets are counted from it: without it they sound in another key. (Of a song by ear first, before what a line may have no room for.)
     !!ear && capoFact,
     ear?.heard?.unproved && !compact && aside('whose', UNPROVED.said, UNPROVED.why),

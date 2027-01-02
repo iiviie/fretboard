@@ -121,6 +121,9 @@ export function barsOf(har: string): RockBar[] {
   return out;
 }
 
+/** The same song with its keys so many half steps higher: the numerals stay. */
+export const movedKeys = (har: string, by: number): string => (by ? har.replace(/\[([A-G][b#]?)\]/g, (_, key) => `[${pcName(mod12(noteToPc(key)! + by))}]`) : har);
+
 /** When each of so many bars begins, and the last one ends, s. Theirs start at the first bar the recording has all of. */
 export function timesIn(tim: string, bars: number): number[] {
   const at: number[] = [];

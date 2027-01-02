@@ -1,9 +1,10 @@
 /**
  * One song of the Public Domain Song Anthology (David Berger and Chuck Israels, CC0; docs/sources.md, "Old songs"): its lead sheet in MusicXML. Read are its
- * names, its bars and the chords over them, the plainer ("traditional") set of the two it has. Its tune and its words are not read. A lead sheet has no
+ * names, its bars and the chords over them, the plainer ("traditional") set of the two it has, and its words with the moment of each syllable (./sheetWords.ts). Of its tune only when a note is. A lead sheet has no
  * times: the tempo is this file's, the same for all. Made into what the McGill annotations are read as (./annotation.ts).
  */
 import { beatsOf, type Annotation, type Phrase } from './annotation';
+import { linesOf, type Sung, type SungLine } from './sheetWords';
 
 /** Beats a minute: nobody wrote any down. Beats of three eighths go slower. */
 const PACE = { even: 96, threes: 66 };
@@ -86,35 +87,94 @@ interface Measure {
   /** Quarter notes it lasts: less than its metre says where the tune begins before the first bar. */
   long: number;
   chords: { at: number; name: string }[];
+  /** The syllables under its notes, by verse: in quarters, as `long`. */
+  sung: (Sung & { verse: number })[];
+  /** Notes without one: a syllable before goes on through them. */
+  held: { at: number; end: number }[];
   again: boolean;
   back: boolean;
   /** The times round that it is played in, where it isn't all. */
   only: number[] | null;
+  /** The first notes, before the first whole bar. */
+  short?: boolean;
+  /** The signs of a way back: where it goes back from here ("D.C.", "D.S."), and whether "al Fine"; where "D.S." leads to, where the song then ends, and the sign of a coda. */
+  jump?: 'start' | 'segno';
+  al?: boolean;
+  segno?: boolean;
+  fine?: boolean;
+  coda?: boolean;
 }
 
-/** As often as the signs say: once more from ":" on, each ending in its turn. */
-export function played(bars: Pick<Measure, 'again' | 'back' | 'only'>[]): number[] {
+/**
+ * As often as the signs say: once more from ":" on, each ending in its turn; then back from "D.C." or "D.S.", once, without repeats, as far as "Fine" where it says so. An ending is then the one
+ * with the Fine in it, or else the last. (A coda's sign on the last bar leads to the other one, and that to the Fine.)
+ */
+export function played(bars: Pick<Measure, 'again' | 'back' | 'only' | 'short' | 'jump' | 'al' | 'segno' | 'fine' | 'coda'>[]): number[] {
   const out: number[] = [];
   let from = 0;
   let round = 1;
+  /** Back to a bar: to the one after the first notes, where the bar we come from has them already. */
+  const to = (i: number, last: (typeof bars)[number]) => (i === 0 && bars[0].short && !last.short ? 1 : i) - 1;
+  let gone = false;
+  let ends = false;
+  /** Of the endings side by side around a bar, the one taken after going back. */
+  const taken = (i: number) => {
+    let [a, b] = [i, i];
+    while (a > 0 && bars[a - 1].only) a--;
+    while (bars[b + 1]?.only) b++;
+    const side = bars.slice(a, b + 1);
+    return (side.find((x) => x.fine) ?? side[side.length - 1]).only;
+  };
   for (let i = 0; i < bars.length; i++) {
     const b = bars[i];
+    if (gone) {
+      if (b.only && b.only.join() !== taken(i)!.join()) continue;
+      out.push(i);
+      if (b.fine && ends) break;
+      const coda = i === bars.length - 1 && b.coda ? bars.findIndex((x) => x.coda) : -1;
+      if (coda >= 0 && coda < i) (i = coda - 1), (ends = true);
+      continue;
+    }
     if (b.again && i !== from) (from = i), (round = 1);
     if (!b.only || b.only.includes(round)) out.push(i);
     else continue;
+    if (b.jump) {
+      gone = true;
+      ends = !!b.al;
+      i = to(b.jump === 'segno' ? Math.max(0, bars.findIndex((x) => x.segno)) : 0, b);
+      continue;
+    }
     if (!b.back) continue;
-    if (round === 1 || (b.only && bars.slice(i + 1).some((x) => x.only?.includes(round + 1)) && round < 4)) (round++), (i = from - 1);
+    if (round === 1 || (b.only && bars.slice(i + 1).some((x) => x.only?.includes(round + 1)) && round < 4)) (round++), (i = to(from, b));
     else (from = i + 1), (round = 1);
   }
   return out;
 }
 
+/**
+ * What is sung in a bar the n-th time it is played: its n-th verse. Where the verses part and come together again the sheet has the others' only under the notes where they differ:
+ * before the first of them, and after the last, it is the first verse that goes on.
+ */
+function sungIn(bars: Measure[], i: number, round: number) {
+  const of = (k: number, v: number) => bars[k]?.sung.filter((s) => s.verse === v) ?? [];
+  const [first, own] = [of(i, 1), round > 1 ? of(i, round) : []];
+  const [before, after] = [of(i - 1, round).length > 0, of(i + 1, round).length > 0];
+  // (A bar without the verse, between two that have it, is a rest in it.)
+  if (round === 1 || !own.length) return round > 1 && before && after ? [] : first;
+  const signed = (x?: Sung) => !!x && /[.,;:!?]["')]*$/.test(x.text);
+  const [early, late] = [first.filter((s) => !before && s.t < own[0].t - 1e-6), first.filter((s) => !after && s.t > own[own.length - 1].t + 1e-6)];
+  // (Only whole phrases: not the end of a word of the other verse.)
+  return [...(signed(early[early.length - 1]) ? early : []), ...own, ...(signed(own[own.length - 1]) && !late[0]?.joins ? late : [])];
+}
+
 export interface Sheet extends Annotation {
   /** Its name as a whole, and the part of it in brackets. */
   by: string;
+  sung: SungLine[];
 }
 
-export function readSheet(xml: string): Sheet {
+/** `common`: words that are no names (./sheetWords.ts, smallIn). */
+export function readSheet(xml: string, common?: Set<string>): Sheet {
   const score = one(elements(xml), 'score-partwise');
   const part = one(score, 'part');
   if (!part) throw new Error('no score');
@@ -124,7 +184,7 @@ export function readSheet(xml: string): Sheet {
   let small = false;
   let open: number[] | null = null;
   const measures: Measure[] = all(part, 'measure').map((m) => {
-    const bar: Measure = { metre, long: 0, chords: [], again: false, back: false, only: open };
+    const bar: Measure = { metre, long: 0, chords: [], sung: [], held: [], again: false, back: false, only: open };
     let at = 0;
     for (const e of m.in) {
       if (e.name === 'attributes') {
@@ -132,7 +192,29 @@ export function readSheet(xml: string): Sheet {
         if (one(e, 'time')) bar.metre = metre = `${said(e, 'time', 'beats')}/${said(e, 'time', 'beat-type')}`;
         if (one(e, 'key') && !bar.chords.length) [fifths, small] = [Number(said(e, 'key', 'fifths')), said(e, 'key', 'mode') === 'minor'];
       } else if (e.name === 'harmony') bar.chords.push({ at: at + Number(said(e, 'offset') || 0) / divisions, name: harteIn(e) });
-      else if (e.name === 'note' && !one(e, 'chord') && !one(e, 'grace')) at += Number(said(e, 'duration')) / divisions;
+      else if (e.name === 'note' && !one(e, 'chord') && !one(e, 'grace')) {
+        const end = at + Number(said(e, 'duration')) / divisions;
+        const under = all(e, 'lyric').filter((l) => said(l, 'text'));
+        for (const l of under) {
+          const verse = Number(/(\d+)$/.exec(l.is.number ?? '')?.[1] ?? 1);
+          const how = said(l, 'syllabic');
+          // (The same note in two voices has its syllable twice.)
+          if (!bar.sung.some((s) => s.verse === verse && Math.abs(s.t - at) < 1e-6))
+            bar.sung.push({ verse, t: at, end, text: all(l, 'text').map((x) => x.text).join('').replace(/_+$/, '').trim(), joins: how === 'middle' || how === 'end', goes: how === 'begin' || how === 'middle' });
+        }
+        if (!under.length && !one(e, 'rest')) bar.held.push({ at, end });
+        at = end;
+      } else if (e.name === 'direction') {
+        const signs = all(e, 'direction-type').flatMap((d) => d.in);
+        const says = signs.filter((x) => x.name === 'words').map((x) => x.text.trim());
+        const how = one(e, 'sound')?.is ?? {};
+        if (signs.some((x) => x.name === 'segno')) bar.segno = true;
+        if (signs.some((x) => x.name === 'coda')) bar.coda = true;
+        if (says.some((x) => /^fine$/i.test(x))) bar.fine = true;
+        // (What is written is believed before what the file has for a player: one says "fine" where "DS al Fine" stands.)
+        const back = says.find((x) => /^D\.? ?[CS]\.?( al .*)?$/i.test(x));
+        if (back || how.dacapo || how.dalsegno) (bar.jump = (back ? /^D\.? ?S/i.test(back) : how.dalsegno) ? 'segno' : 'start'), (bar.al = /fine/i.test(back ?? ''));
+      }
       else if (e.name === 'backup') at -= Number(said(e, 'duration')) / divisions;
       else if (e.name === 'forward') at += Number(said(e, 'duration')) / divisions;
       else if (e.name === 'barline') {
@@ -145,6 +227,7 @@ export function readSheet(xml: string): Sheet {
       }
       bar.long = Math.max(bar.long, at);
     }
+    bar.short = bar.long > 0 && bar.long < beatsOf(bar.metre, '4/4') - 0.01;
     return bar;
   });
   const many = new Map<string, number>();
@@ -162,8 +245,15 @@ export function readSheet(xml: string): Sheet {
   let t = 0;
   let before = 'N';
   let room = 0;
+  const sung: Sung[] = [];
+  const times = new Map<number, number>();
+  let was = -1;
   for (const i of played(measures)) {
     const b = measures[i];
+    // (Gone back: another line.)
+    const back = i <= was;
+    if (back && b.jump === undefined && measures[was].jump) room = 0;
+    was = i;
     const whole = beatsOf(eighths && b.metre === written ? most : b.metre, most);
     // (Shorter than its metre: the tune's first notes, or what they leave of the last bar.)
     // (The last one rings out: whole.)
@@ -178,6 +268,17 @@ export function readSheet(xml: string): Sheet {
     if (room <= 0) phrases.push({ t, end: t, kind: phrases.length ? null : 'A', name: null, bars: [], voice: null }), (room = LINE);
     const p = phrases[phrases.length - 1];
     p.bars.push({ beats: long, chords: chords.every((c) => c === chords[0]) ? [chords[0]] : chords });
+    const verse = (times.get(i) ?? 0) + 1;
+    times.set(i, verse);
+    const at = (x: number) => t + (Math.min(x, b.long || Infinity) / unit) * second * (b.long && b.long / unit > long ? long / (b.long / unit) : 1);
+    const mine = sungIn(measures, i, verse).map((s) => ({ ...s, t: at(s.t), end: at(s.end) }));
+    const before0 = sung[sung.length - 1];
+    if (mine.length && back) mine[0].anew = true;
+    for (const h of b.held) {
+      const on = [...mine].reverse().find((s) => s.t < at(h.at)) ?? before0;
+      if (on && at(h.at) - on.end < 1e-3) on.end = at(h.end);
+    }
+    sung.push(...mine);
     // (The first notes before a bar don't count as one.)
     if (!(t === 0 && long < whole)) room--;
     t += long * second;
@@ -195,7 +296,7 @@ export function readSheet(xml: string): Sheet {
   const home = SIMPLE[(major + (strange || (above === 9 && (end![2] || small)) || (above === 2 && end![2]) ? above : 0)) % 12];
   const title = nameOf(said(score, 'work', 'work-title') || said(score, 'movement-title'));
   const by = all(one(score, 'identification'), 'creator').find((c) => c.is.type === 'composer')?.text.trim().replace(/\s+/g, ' ') ?? '';
-  return { title, artist: '', by, seconds: t, metre: most, beats, tonics: [[home, t]], phrases, barred: true };
+  return { title, artist: '', by, sung: linesOf(sung, second, common), seconds: t, metre: most, beats, tonics: [[home, t]], phrases, barred: true };
 }
 
 /** The name on one line: what stands under it, of its own accord, in brackets. */

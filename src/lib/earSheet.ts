@@ -207,6 +207,7 @@ class Writer {
   }
   /** The letter being sung at a moment: the beginning of the word nearest to it, or of a syllable inside one that is held long; -1 after that word. */
   private over(line: LyricLine, t: number): { k: number; letter: number } {
+    if (line.words.every((w) => w.parts)) return onSyllable(line, t);
     let k = 0;
     while (k + 1 < line.words.length && line.words[k + 1].t <= t) k++;
     const [from, to] = [line.words[k].t, line.words[k + 1]?.t ?? line.end];
@@ -217,6 +218,17 @@ class Writer {
     const i = Math.min(parts.length - 1, Math.max(1, Math.floor((parts.length * (t - from)) / Math.max(0.01, to - from))));
     return { k, letter: parts[i] || -1 };
   }
+}
+
+/** Of words whose syllables have their moments: the one that begins with the chord, or so soon before or after it, s, that it is sung to it; else inside the one being held, or after its word. */
+const WITH = 0.4;
+function onSyllable(line: LyricLine, t: number): { k: number; letter: number } {
+  const all = line.words.flatMap((w, k) => w.parts!.map(([letter, at]) => ({ k, letter, at })));
+  const i = Math.max(0, all.filter((s) => s.at <= t + 0.01).length - 1);
+  const [on, next] = [all[i], all[i + 1]];
+  if (next && next.at - t < Math.min(WITH, t - on.at)) return next;
+  if (t - on.at < WITH) return on;
+  return next?.k === on.k ? { k: on.k, letter: Math.min(on.letter + 1, next.letter - 1) } : { k: on.k, letter: -1 };
 }
 
 /** Where a word's syllables begin, near enough to put a chord over one: each vowel with the consonant before it. A word in another writing is one. */

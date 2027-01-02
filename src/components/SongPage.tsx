@@ -972,7 +972,7 @@ export function SongView({ song, href, mine, label, ear }: { song: Song; href: s
   // (A phone's line has room for the capo beside it only when it is short, and without the capo the shapes are wrong.)
   const unchecked = !!compact && ear?.heard?.unproved;
   const earFact = hit ? (
-    <People key="ear" from={hit.from} brief={!!compact} />
+    <People key="ear" from={hit.from} sung={hit.sung} brief={!!compact} />
   ) : ear && (
     <Hint key="ear" text={`Worked out from the recording by programs, not from anyone’s sheet. A fainter chord is less sure. A dash is where none could be told, or none sounds.${unchecked ? ` ${UNPROVED.why}` : ''}`} side="bottom">
       {/* (A Tab stop: what the hint says is said nowhere else.) */}

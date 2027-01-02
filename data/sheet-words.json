@@ -1,0 +1,545 @@
+{
+ "'O Sole Mio!": {
+  "out": "the Neapolitan under the notes is broken beyond a slip"
+ },
+ "(I'll Be with You In) Apple Blossom Time": {
+  "slips": {
+   "blos·some": "blos·som"
+  }
+ },
+ "(I'll Build A) Stairway to Paradise": {
+  "slips": {
+   "ar an·y": "at an·y"
+  }
+ },
+ "(The Ballad Of) Casey Jones": {
+  "slips": {
+   "sta tion": "sta·tion",
+   "he book his": "he took his"
+  }
+ },
+ "Aggravatin' Papa (Don't You Try to Two-Time Me)": {
+  "slips": {
+   "two·time": "two-·time"
+  }
+ },
+ "Alexander's Ragtime Band": {
+  "slips": {
+   "you be the": "you by the"
+  }
+ },
+ "Alice Blue Gown": {
+  "slips": {
+   "litt·tle": "lit·tle"
+  }
+ },
+ "All by Myself": {
+  "slips": {
+   "Watchin·ing": "Watch·ing"
+  }
+ },
+ "Aloha Oe": {
+  "slips": {
+   "o·na·no na no·ho i·ka li·po": "o·na·o na no·ho i·ka li·po"
+  }
+ },
+ "America (My Country, 'Tis of Thee)": {
+  "slips": {
+   "ev·ry": "ev·'ry"
+  }
+ },
+ "America the Beautiful": {
+  "slips": {
+   "fuit·ed": "fruit·ed"
+  }
+ },
+ "Angels We Have Heard on High": {
+  "slips": {
+   "a. in": "a in",
+   "Joy·ous": "joy·ous",
+   "Sweet·y": "Sweet·ly"
+  }
+ },
+ "Asleep in the Deep": {
+  "slips": {
+   "su·len": "sul·len",
+   "brave heart are": "brave hearts are"
+  }
+ },
+ "Avalon": {
+  "slips": {
+   "tra·el": "trav·el"
+  }
+ },
+ "Ave Maria": {
+  "out": "the Latin under the notes is broken beyond a slip"
+ },
+ "Ballin' the Jack": {
+  "slips": {
+   "your tow knees": "your two knees",
+   "you say 'em to": "you sway 'em to"
+  }
+ },
+ "Balm in Gilead": {
+  "slips": {
+   "sin·sick": "sin-·sick"
+  }
+ },
+ "Beale Street Blues": {
+  "slips": {
+   "ad·vise": "ad·vice",
+   "ri·vers wet": "riv·er's wet"
+  }
+ },
+ "By the Beautiful Sea": {
+  "slips": {
+   "a·roll·ing": "a-·roll·ing"
+  }
+ },
+ "By the Light of the Silvery Moon": {
+  "slips": {
+   "a·shin·ing": "a-·shin·ing"
+  }
+ },
+ "Careless Love": {
+  "slips": {
+   "You've fly": "You've flown",
+   "man·y·a": "man·y a"
+  }
+ },
+ "Carolina in the Morning": {
+  "slips": {
+   "No·one": "No one"
+  }
+ },
+ "Carry Me Back to Old Virginia": {
+  "out": "a minstrel song that longs for the days of slavery; the sheet itself says why Virginia gave it up"
+ },
+ "Chicago": {
+  "slips": {
+   "tod·dl·lin'": "tod·dl·in'"
+  }
+ },
+ "Dallas Blues": {
+  "slips": {
+   "I\"m": "I'm"
+  }
+ },
+ "Dear Old Southland": {
+  "out": "Black people picking and stealing cotton, as a happy memory"
+ },
+ "Dear Old Stockholm (Ack, Värmeland Du Sköna)": {
+  "slips": {
+   "här li ga": "här·li·ga",
+   "le va": "le·va",
+   "ån grar": "ång·rar",
+   "för·lo va·de": "för·lo·va·de"
+  }
+ },
+ "Deck the Halls": {
+  "slips": {
+   "ap·par·rel": "ap·par·el"
+  }
+ },
+ "Down by the Riverside": {
+  "slips": {
+   "riv·er, side": "riv·er·side",
+   "stud·dy": "stud·y"
+  }
+ },
+ "Estrellita": {
+  "slips": {
+   "le·ja no": "le·ja·no",
+   "quie re": "quie·re",
+   "Ba ja": "Ba·ja",
+   "Tu e·res": "Tú e·res"
+  }
+ },
+ "Flee As a Bird": {
+  "slips": {
+   "bos·som": "bos·om"
+  }
+ },
+ "Flow Gently, Sweet Afton": {
+  "slips": {
+   "dis·tub": "dis·turb"
+  }
+ },
+ "Forty-Five Minutes from Broadway": {
+  "slips": {
+   "for·ty·five": "for·ty-·five"
+  }
+ },
+ "Frère Jacques": {
+  "slips": {
+   "Dor·mez vous": "Dor·mez- vous"
+  }
+ },
+ "Funiculi-Funicula": {
+  "slips": {
+   "Ais·se ra": "Ais·se·ra",
+   "ni·cu·lí·fu": "ni·cu·lí, fu"
+  }
+ },
+ "Git Along, Little Dogies (Whoopee Ti Yi Yo)": {
+  "slips": {
+   "a·walk·in'": "a-·walk·in'",
+   "a·jing·lin'": "a-·jing·lin'"
+  }
+ },
+ "Give My Regards to Broadway": {
+  "slips": {
+   "For·ty·Sec·ond": "For·ty-·Sec·ond"
+  }
+ },
+ "Hark! The Herald Angels Sing": {
+  "slips": {
+   "th'an gel·ic": "th'an·gel·ic"
+  }
+ },
+ "Harrigan": {
+  "slips": {
+   "H·A·dou·ble R·I·G·A·N": "H-·A-·dou·ble R-·I-·G-·A-·N"
+  }
+ },
+ "Has Anybody Here Seen Kelly?": {
+  "slips": {
+   "K·E·dou·ble L·Y": "K-·E-·dou·ble L-·Y"
+  }
+ },
+ "Hearts and Flowers": {
+  "slips": {
+   "Mar·gie·rite": "Mar·gue·rite"
+  }
+ },
+ "I Love You": {
+  "slips": {
+   "wait·ting": "wait·ing"
+  }
+ },
+ "I Was So Young (You Were So Beautiful)": {
+  "slips": {
+   "could·'nt": "could·n't"
+  }
+ },
+ "I'm Always Chasing Rainbows": {
+  "slips": {
+   "jut": "just"
+  }
+ },
+ "I've Been Working on the Railroad": {
+  "slips": {
+   "fid·dl·y·i·o": "fid·dl·y-·i-·o"
+  }
+ },
+ "I've Got Rings on My Fingers": {
+  "out": "mocks an Indian ruler's people and their names"
+ },
+ "In the Evening by the Moonlight": {
+  "out": "a minstrel song of slaves who sing in the evening"
+ },
+ "It Ain't Gonna Rain No More": {
+  "slips": {
+   "Mo·sqio·to": "Mo·squi·to",
+   "no·more": "no more"
+  }
+ },
+ "Jingle Bells": {
+  "slips": {
+   "one·horse": "one-·horse"
+  }
+ },
+ "Joshua Fit the Battle of Jericho": {
+  "slips": {
+   "a·tum·blin'": "a-·tum·blin'"
+  }
+ },
+ "Joy to the World": {
+  "slips": {
+   "ev'·'ry": "ev·'ry"
+  }
+ },
+ "La Marseillaise": {
+  "slips": {
+   "a·breu ve": "a·breu·ve",
+   "En·ten·dez·vous": "En·ten·dez-·vous"
+  }
+ },
+ "La Paloma": {
+  "out": "the Spanish under the notes is broken beyond a slip"
+ },
+ "Listen to the Mockingbird": {
+  "slips": {
+   "Lis ten": "Lis·ten"
+  }
+ },
+ "Love Will Find a Way": {
+  "slips": {
+   "tear·dimmed": "tear-·dimmed"
+  }
+ },
+ "Low Bridge! Everybody Down (Fifteen Years on the Erie Canal)": {
+  "slips": {
+   "nav·i·gat·ted": "nav·i·gat·ed"
+  }
+ },
+ "Mademoiselle from Armentières": {
+  "slips": {
+   "Par·lez·vous": "Par·lez-·vous",
+   "Hink·y·dink·y": "Hink·y-·dink·y",
+   "par·lez vous": "par·lez-·vous"
+  }
+ },
+ "My Old Kentucky Home": {
+  "out": "an old word for Black people that demeans them"
+ },
+ "Oh, A-Rock-A My Soul (Bosom of Abraham)": {
+  "slips": {
+   "A·Rock·a": "A-·rock-·a"
+  }
+ },
+ "Oh, Dem Golden Slippers!": {
+  "out": "a minstrel song in a mocked way of speaking"
+ },
+ "Oh, My Darling Clementine": {
+  "slips": {
+   "for·ty·nin·er": "for·ty-·nin·er",
+   "daught·ter": "daugh·ter"
+  }
+ },
+ "Old Folks at Home (Swanee River)": {
+  "out": "a minstrel song that longs for the plantation"
+ },
+ "Old Macdonald Had a Farm": {
+  "slips": {
+   "Ol Mac": "Ol' Mac",
+   "E·I·E·I·O": "E-·I-·E-·I-·O",
+   "quack·quack": "quack-·quack"
+  }
+ },
+ "On the Banks of the Wabash": {
+  "slips": {
+   "new·mown": "new-·mown"
+  }
+ },
+ "Over There": {
+  "slips": {
+   "rum·tum·ming": "rum-·tum·ming"
+  }
+ },
+ "Pack Up Your Troubles in Your Old Kit-Bag (And Smile, Smile, Smile)": {
+  "slips": {
+   "kit·bag": "kit-·bag"
+  }
+ },
+ "Paper Doll": {
+  "slips": {
+   "fe·lows": "fel·lows"
+  }
+ },
+ "Parade of the Wooden Soldiers": {
+  "slips": {
+   "a·clink·ing": "a-·clink·ing"
+  }
+ },
+ "Play a Simple Melody": {
+  "slips": {
+   "a·dream·in'": "a-·dream·in'"
+  }
+ },
+ "Pomp and Circumstance": {
+  "slips": {
+   "might ier": "might·ier"
+  }
+ },
+ "Pop Goes the Weasel": {
+  "slips": {
+   "weas el": "weas·el"
+  }
+ },
+ "Put Your Arms Around Me, Honey": {
+  "slips": {
+   "a·rock·in'": "a-·rock·in'"
+  }
+ },
+ "Reuben and Rachel": {
+  "slips": {
+   "Too·ral·loo·ral·loo": "Too-·ral-·loo-·ral-·loo",
+   "Too·ral·loo·ral,": "Too-·ral-·loo-·ral,",
+   "Too·ral·lee": "Too-·ral-·lee"
+  }
+ },
+ "Rock-A-Bye Baby": {
+  "slips": {
+   "cra·dle wil": "cra·dle will",
+   "Rock·a·bye": "Rock-·a-·bye"
+  }
+ },
+ "Rose Room": {
+  "slips": {
+   "a·May·ing": "a-·May·ing"
+  }
+ },
+ "Runnin' Wild": {
+  "slips": {
+   "Run·in'": "Run·nin'"
+  }
+ },
+ "Santa Lucia": {
+  "slips": {
+   "Pla·cid·aè": "Pla·cid·a è",
+   "pros·per·oil": "pros·per·o il",
+   "Ven·i·teall'": "Ven·i·te all'",
+   "mi a": "mi·a"
+  }
+ },
+ "Shim-Me-Sha-Wabble": {
+  "slips": {
+   "Two·step": "Two-·step",
+   "two·step": "two-·step",
+   "Shim·Me·She": "Shim-·Me-·She-"
+  }
+ },
+ "Silent Night": {
+  "slips": {
+   "Sleep·in": "Sleep in"
+  }
+ },
+ "St. James Infirmary": {
+  "slips": {
+   "may·be": "may be"
+  }
+ },
+ "St. Louis Blues": {
+  "slips": {
+   "store·bought": "store-·bought"
+  }
+ },
+ "Sweet Betsy from Pike": {
+  "slips": {
+   "one·spot·ted": "one-·spot·ted"
+  }
+ },
+ "Swingin' Down the Lane": {
+  "slips": {
+   "Swin'g·in'": "Swing·in'"
+  }
+ },
+ "Ta-Ra-Ra Boom-De-Ay!": {
+  "slips": {
+   "Ta·ra·ra Boom·de·ay": "Ta-·ra-·ra Boom-·de-·ay"
+  }
+ },
+ "The Band Played On": {
+  "slips": {
+   "ex·pload·ed": "ex·plod·ed",
+   "staw·ber·ry": "straw·ber·ry"
+  }
+ },
+ "The Bowery": {
+  "slips": {
+   "Bow·ry": "Bow·'ry"
+  }
+ },
+ "The Caissons Go Rolling Along": {
+  "slips": {
+   "where·e'er": "wher·e'er"
+  }
+ },
+ "The Camptown Races": {
+  "slips": {
+   "Doo·dah": "Doo-·dah",
+   "doo·dah": "doo-·dah"
+  }
+ },
+ "The Jazz Me Blues": {
+  "slips": {
+   "lou·is·an·a": "Lou'·si·an·a",
+   "dif·er·ence": "dif·fer·ence"
+  }
+ },
+ "The Old Gray Mare": {
+  "slips": {
+   "be,The": "be, the"
+  }
+ },
+ "The Sidewalks of New York": {
+  "slips": {
+   "Ring·a·ros·ie": "Ring-·a-·ros·ie"
+  }
+ },
+ "The Star Spangled Banner": {
+  "slips": {
+   "though the": "through the",
+   "star·span·gled": "star-·span·gled"
+  }
+ },
+ "There Is a Tavern (In the Town)": {
+  "slips": {
+   "Fare·Thee·Well": "Fare-·thee-·well",
+   "Fare·thee·well": "Fare-·thee-·well",
+   "fare·thee·well": "fare-·thee-·well",
+   "fare·thee well": "fare-·thee-·well"
+  }
+ },
+ "There'll Be Some Changes Made": {
+  "slips": {
+   "to day": "to·day"
+  }
+ },
+ "This Old Man": {
+  "slips": {
+   "knick·knack": "knick-·knack"
+  }
+ },
+ "Three O'clock in the Morning": {
+  "slips": {
+   "We've dance": "We've danced",
+   "o' clock": "o'·clock"
+  }
+ },
+ "Tishomingo Blues": {
+  "slips": {
+   "Mis·sis·ip·pi": "Mis·sis·sip·pi"
+  }
+ },
+ "To a Wild Rose": {
+  "slips": {
+   "elf·throngs": "elf-·throngs"
+  }
+ },
+ "Too-Ra-Loo-Ra-Loo-Ral": {
+  "slips": {
+   "Too·ra·loo·ra·loo·ral": "Too-·ra-·loo-·ra-·loo-·ral",
+   "too·ra·loo·ra·li": "too-·ra-·loo-·ra-·li"
+  }
+ },
+ "Twelve Days of Christmas": {
+  "out": "most of its verses are on another sheet, which the file points to"
+ },
+ "Waltzing Matilda": {
+  "slips": {
+   "a·waltz·ing": "a-·waltz·ing"
+  }
+ },
+ "Wayfaring Stranger": {
+  "slips": {
+   "a·go·ing": "a-·go·ing"
+  }
+ },
+ "Whispering": {
+  "slips": {
+   "neve·er": "nev·er"
+  }
+ },
+ "Who's Sorry Now?": {
+  "slips": {
+   "Who's heart": "Whose heart"
+  }
+ },
+ "Yankee Doodle": {
+  "slips": {
+   "a·rid·ing": "a-·rid·ing"
+  }
+ }
+}

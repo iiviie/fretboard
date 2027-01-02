@@ -14,8 +14,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { readAnnotation, type Annotation } from '../server/oldHits/annotation';
 import { makersOf, readSheet, titleCase } from '../server/oldHits/anthology';
+import { putRight, smallIn } from '../server/oldHits/sheetWords';
 import { buildHit } from '../server/oldHits/build';
-import { readIndex, sameSong, type IndexRow } from '../server/oldHits/names';
+import { readIndex, sameArtist, sameSong, type IndexRow } from '../server/oldHits/names';
 import { trackIdFor } from '../server/trackId';
 import type { EarWords } from '../src/lib/ear';
 import type { HitRow, OldHit } from '../src/lib/oldHits';
@@ -48,19 +49,20 @@ const read = (name: string): Record<string, EarWords> => {
   const file = resolve(import.meta.dirname, `../data/${name}.json`);
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 };
-const words = { ...read('rock-words'), ...read('old-hits-words') };
+/** Each collection's words are its own: they were held against that one's times, and say nothing of another's. (A lead sheet has its own, in its file.) */
+const words: Record<'mcgill' | 'rock', Record<string, EarWords>> = { mcgill: read('old-hits-words'), rock: read('rock-words') };
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const rows: HitRow[] = [];
 const count = () => ({ songs: 0, entries: 0, capo: 0, words: 0, bars: 0, seconds: 0, plainer: 0, held: 0, cut: 0, rung: 0, pauses: 0, uneven: 0 });
 const sums = { mcgill: count(), rock: count(), sheet: count() };
-function write(a: Annotation, of: { title: string; artist: string; year: number | null; from?: OldHit['from'] }, also: string[], entries = 1) {
+function write(a: Annotation, of: { title: string; artist: string; year: number | null; from?: OldHit['from'] }, also: string[], entries = 1, sung: OldHit['sung'] = []) {
   const sum = sums[of.from ?? 'mcgill'];
   const { hit, odd, renamed } = buildHit(a, of);
   const id = trackIdFor(of.artist, of.title);
   if (rows.some((r) => r[0] === id)) throw new Error(`two songs are called ${id}`);
-  // (A lead sheet has no times of anybody's singing.)
-  hit.words = of.from === 'sheet' ? null : (words[id] ?? null);
+  hit.words = of.from === 'sheet' ? null : (words[of.from ?? 'mcgill'][id] ?? null);
+  if (sung.length) hit.sung = sung;
   writeFileSync(join(OUT, `${id}.json`), JSON.stringify(hit));
   const known = new Set(wordsOf(`${of.title} ${of.artist}`));
   const more = [...new Set(also.flatMap((x) => wordsOf(x.replace(/&/g, ' '))))].filter((w) => !known.has(w) && w !== 'and' && w !== 'the');
@@ -68,7 +70,7 @@ function write(a: Annotation, of: { title: string; artist: string; year: number 
   sum.songs++;
   sum.entries += entries;
   sum.capo += hit.capo ? 1 : 0;
-  sum.words += hit.words ? 1 : 0;
+  sum.words += hit.words || hit.sung ? 1 : 0;
   sum.bars += hit.lines.reduce((n, l) => n + l[2].split('|').length, 0);
   for (const r of renamed.values()) (sum.seconds += r.seconds), (sum.plainer += r.less ? r.seconds : 0);
   for (const k of ['held', 'cut', 'rung', 'pauses', 'uneven'] as const) sum[k] += odd[k];
@@ -80,24 +82,36 @@ for (const { row, text, entries } of songs.values()) {
   write(a, { title: row.title, artist: row.artist, year: row.year }, [a.title, a.artist], entries);
 }
 
-/** The same title, and a word of the artist's name: then it is the song that is here already, and McGill's stays. */
+/** The same title by the same artist: then it is the song that is here already, and McGill's stays. */
 const titled = (s: string) => sameSong({ title: s, artist: '' });
-const here = [...songs.values()].map(({ row }) => ({ title: titled(row.title), artist: wordsOf(row.artist) }));
+const here = [...songs.values()].map(({ row }) => ({ title: titled(row.title), artist: row.artist }));
 const twice: string[] = [];
 const out: string[] = [];
 for (const r of rockSongs(rockFolder, rockList)) {
-  const by = wordsOf(r.artist).filter((w) => w.length > 2 && w !== 'the' && w !== 'and');
-  if (here.some((h) => h.title === titled(r.title) && (r.artist === 'U2' ? h.artist.includes('u2') : by.some((w) => h.artist.includes(w))))) twice.push(r.title);
+  if (here.some((h) => h.title === titled(r.title) && sameArtist(h.artist, r.artist))) twice.push(r.title);
   else if (!r.song) out.push(`${r.title}: ${r.why}`);
   else write(r.song, { title: r.title, artist: r.artist, year: r.year, from: 'rock' }, [ALSO[r.title] ?? '']);
 }
 
-for (const f of readdirSync(sheets).filter((x) => x.endsWith('.xml')).sort()) {
-  const a = readSheet(readFileSync(join(sheets, f), 'utf8'));
+/**
+ * The lead sheets' own words (data/sheet-words.json): the slips of the pen in them, and the songs whose words are left out, each with the reason. Every other song with words has them in
+ * its file: the whole collection is given away under CC0, its songs chosen as being in the public domain. No other lyrics come into this repository.
+ */
+const put: Record<string, { slips?: Record<string, string>; out?: string }> = JSON.parse(readFileSync(resolve(import.meta.dirname, '../data/sheet-words.json'), 'utf8'));
+const xml = readdirSync(sheets).filter((x) => x.endsWith('.xml')).sort().map((f) => readFileSync(join(sheets, f), 'utf8'));
+const common = new Set(xml.flatMap((x) => smallIn(readSheet(x).sung)));
+const silent: string[] = [];
+for (const x of xml) {
+  const a = readSheet(x, common);
   const title = titleCase(a.title);
+  const own = put[title];
+  delete put[title];
+  a.sung = putRight(a.sung, own?.slips ?? {});
+  if (own?.out) silent.push(title), (a.sung = []);
   if (!a.phrases.some((p) => p.bars.some((b) => b.chords.some((c) => c !== 'N')))) out.push(`${title}: no chords`);
-  else write(a, { title, artist: makersOf(a.by), year: null, from: 'sheet' }, [ALSO[title] ?? '']);
+  else write(a, { title, artist: makersOf(a.by), year: null, from: 'sheet' }, [ALSO[title] ?? ''], 1, a.sung);
 }
+if (Object.keys(put).length) throw new Error(`words of no song: ${Object.keys(put).join(', ')}`);
 
 rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
 writeFileSync(join(OUT, 'index.json'), `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`);
@@ -115,4 +129,5 @@ sheet   The Public Domain Song Anthology, David Berger and Chuck Israels. CC0 1.
 );
 for (const [name, sum] of Object.entries(sums)) console.log(name, { ...sum, seconds: Math.round(sum.seconds), plainer: `${((100 * sum.plainer) / sum.seconds).toFixed(1)}%` });
 console.log(`in McGill's too, left to it: ${twice.length} (${twice.join(', ')})`);
+console.log(`without their words: ${silent.join(', ')}`);
 console.log(`left out: ${out.join('; ') || 'none'}`);

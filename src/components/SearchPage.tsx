@@ -14,6 +14,7 @@ import { Hint } from './Controls';
 import { ADD_WORDS, useTabDrop } from './fileDrop';
 import Meant from './Meant';
 import { ViewA, ViewLinks } from './SongHeader';
+import { notHeard } from '../lib/oldHits';
 import { useHits } from './useHits';
 import { useSongs } from './useSongs';
 
@@ -115,7 +116,7 @@ function SearchHere({ q }: { q: string }) {
     return filterSongs([...ownRows(all, list), ...list], q);
   }, [songs, all, refused, q]);
   const { hits, failed, again } = useHits(q, songs, 40);
-  const shown = [...found, ...(hits ?? [])];
+  const shown = [...notHeard(found, hits), ...(hits ?? [])];
   const named = splitQuery(q);
   const known = { ...(named.artist ? { artist: named.artist } : {}), title: named.title };
   const words = encodeURIComponent(q.trim());

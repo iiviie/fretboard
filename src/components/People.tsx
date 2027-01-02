@@ -2,7 +2,7 @@
 import { ARRANGED, PEOPLE, type OldHit } from '../lib/oldHits';
 import { Hint } from './Controls';
 
-export function People({ from = 'mcgill', tab = false, brief }: { from?: OldHit['from'] | 'mcgill'; tab?: boolean; brief: boolean }) {
+export function People({ from = 'mcgill', sung = false, tab = false, brief }: { from?: OldHit['from'] | 'mcgill'; /** The words are from there too. */ sung?: boolean; tab?: boolean; brief: boolean }) {
   const p = PEOPLE[from];
   const they = (
     <>
@@ -19,9 +19,10 @@ export function People({ from = 'mcgill', tab = false, brief }: { from?: OldHit[
       )}
     </>
   );
+  const why = [tab && ARRANGED, p.why, sung && p.sung].filter(Boolean).join(' ');
   return (
-    <Hint text={tab ? `${ARRANGED} ${p.why}` : p.why} side="bottom">
-      <span className="by-ear">{tab ? brief ? p.licence ? <>arranged · {they}</> : <>arranged, chords by {they}</> : <>arranged by a program from chords {p.by || 'by '}{p.by ? <>{they} wrote down</> : they}</> : brief ? <>chords by {they}</> : <>chords written down by {p.by}{they}</>}</span>
+    <Hint text={why} side="bottom">
+      <span className="by-ear">{tab ? brief ? p.licence ? <>arranged · {they}</> : <>arranged, {sung ? 'sheet' : 'chords'} by {they}</> : <>arranged by a program from {sung ? 'a sheet' : 'chords'} {p.by || 'by '}{p.by ? <>{they} wrote down</> : they}</> : brief ? <>{sung ? 'sheet' : 'chords'} by {they}</> : <>{sung ? 'chords and words' : 'chords'} written down by {p.by}{they}</>}</span>
     </Hint>
   );
 }

@@ -1,10 +1,13 @@
 /** The two other collections read: the Rock Corpus's rules and times, and the anthology's lead sheets; and words against sung notes. All made up: no song's words. */
 import { describe, expect, it } from 'vitest';
-import { hitEar, type OldHit } from '../../src/lib/oldHits';
+import { earSheet } from '../../src/lib/earSheet';
+import { hitEar, hitWords, type OldHit } from '../../src/lib/oldHits';
 import { makersOf, played, readSheet, titleCase } from './anthology';
 import { buildHit } from './build';
 import { namesFor, readHarte } from './chordNames';
-import { barsOf, harteOf, partOf, readRock, sungNotes, timesIn } from './rock';
+import { barsOf, harteOf, movedKeys, partOf, readRock, sungNotes, timesIn } from './rock';
+import { sameArtist } from './names';
+import { linesOf, putRight, type Sung } from './sheetWords';
 import { placeByNotes } from './words';
 
 const NOTES = 'C C# D Eb E F F# G Ab A Bb B'.split(' ');
@@ -37,6 +40,14 @@ describe('a song of the Rock Corpus', () => {
   it('goes back to the key and metre of the rule around one that changes them', () => {
     const bars = barsOf('A: [G] [3/4] I |\nS: [C] $A I |');
     expect(bars.map((b) => [b.key, b.metre, b.chords[0].split(':')[0]])).toEqual([['G', '3/4', 'G'], ['C', '4/4', 'C']]);
+  });
+  it('is moved to where the record sounds, where its authors wrote another key', () => {
+    expect(movedKeys('S: [G] i | [4/4] [Bb] $In |', -1)).toBe('S: [F#] i | [4/4] [A] $In |');
+    expect(movedKeys(HAR, 0)).toBe(HAR);
+  });
+  it('is the same song as another collection’s by the whole name of its artist', () => {
+    for (const [a, b] of [['U2', 'U2'], ['James Brown & The Famous Flames', 'James Brown'], ['The Beatles', 'Beatles'], ['Simon & Garfunkel', 'Simon and Garfunkel']]) expect(sameArtist(a, b), a).toBe(true);
+    for (const [a, b] of [['James Brown', 'James Taylor'], ['The Four Tops', 'The Four Seasons'], ['U2', 'UB40']]) expect(sameArtist(a, b), a).toBe(false);
   });
   it('knows a part by its short name, and says nothing of a letter', () => {
     expect(['Vr2', 'Chend1', 'Fadeout', 'In', 'Inst', 'Vrsolo', 'So', 'Br', 'Bk', 'Prec', 'Co', 'A', 'BP', 'D1'].map(partOf)).toEqual(['verse', 'chorus', 'outro', 'intro', 'instrumental', 'solo', 'solo', 'bridge', 'interlude', 'pre-chorus', 'outro', null, null, null]);
@@ -105,6 +116,21 @@ describe('a lead sheet of the anthology', () => {
     expect(played([b, { ...b, again: true }, { ...b, only: [1], back: true }, { ...b, only: [2] }, b])).toEqual([0, 1, 2, 1, 3, 4]);
     expect(played([b, { ...b, back: true }, { ...b, again: true }, { ...b, back: true }])).toEqual([0, 1, 0, 1, 2, 3, 2, 3]);
   });
+  it('goes back from "D.C." and "D.S." to the Fine, without repeats, and by the ending that has it', () => {
+    const b = { again: false, back: false, only: null };
+    expect(played([b, { ...b, fine: true }, b, { ...b, jump: 'start', al: true }])).toEqual([0, 1, 2, 3, 0, 1]);
+    expect(played([b, { ...b, segno: true }, { ...b, fine: true }, { ...b, jump: 'segno', al: true }])).toEqual([0, 1, 2, 3, 1, 2]);
+    expect(played([b, { ...b, only: [1], back: true, fine: true }, { ...b, only: [2] }, { ...b, jump: 'start', al: true }])).toEqual([0, 1, 0, 2, 3, 0, 1]);
+    // (Without "al Fine" it goes on past it; a coda's sign at the very end leads to the other, and that to the Fine.)
+    expect(played([{ ...b, segno: true }, { ...b, jump: 'segno' }, { ...b, coda: true }, { ...b, fine: true }, { ...b, coda: true }])).toEqual([0, 1, 0, 1, 2, 3, 4, 2, 3]);
+    const say = (words: string) => `<direction><direction-type><words>${words}</words></direction-type></direction>`;
+    expect(made(sheet([chord('C', 'major') + rest(4) + say('Fine'), chord('F', 'major') + rest(4) + say('DC al Fine')])).lines.map((l) => l[2])).toEqual(['C|F', 'C']);
+  });
+  it('has its first notes once, where the bar it goes back from has them too', () => {
+    const b = { again: false, back: false, only: null };
+    expect(played([{ ...b, short: true }, b, { ...b, back: true }, b])).toEqual([0, 1, 2, 1, 2, 3]);
+    expect(played([{ ...b, short: true }, b, { ...b, back: true, short: true }, b])).toEqual([0, 1, 2, 0, 1, 2, 3]);
+  });
   it('is in the minor it ends in, whatever its signature is called', () => {
     const key = (fifths: number, ...chords: [string, string][]) => made(sheet(chords.map(([r, k]) => chord(r, k) + rest(4)), { fifths })).key;
     expect(key(0, ['D', 'minor'], ['C', 'major'], ['D', 'minor'])).toBe('Dm');
@@ -122,5 +148,39 @@ describe('a lead sheet of the anthology', () => {
     expect([titleCase(a.title), makersOf(a.by)]).toEqual(['A Made-Up Song (Of Mine)', 'Jo Doe']);
     expect(['Traditional', 'Creamer/Layton', "Thomas a'Becket, Sr.", 'British Hymn/John Newton', 'American/English Sea Chanty', 'W.C. Handy'].map(makersOf)).toEqual(['Traditional', 'Creamer & Layton', "Thomas a'Becket, Sr.", 'John Newton', 'Traditional', 'W. C. Handy']);
     expect(titleCase("WHEN THE SAINTS GO MARCHING IN")).toBe('When the Saints Go Marching In');
+  });
+});
+
+/** Syllables a beat each: "la-", "-la", "la". */
+const sing = (...said: string[]): Sung[] => said.map((s, t) => ({ t, end: t + 1, text: s.replace(/^-|-$/g, ''), joins: s.startsWith('-'), goes: s.endsWith('-') }));
+const note = (text: string, how = 'single', verse = 1, long = 1, more = '') => `<note><pitch><step>C</step><octave>4</octave></pitch><duration>${long * 4}</duration>${text && `<lyric number="part1verse${verse}"><syllabic>${how}</syllabic><text>${text}</text></lyric>`}${more}</note>`;
+describe('the words of a lead sheet', () => {
+  it('are whole words, in lines that end where their phrases do', () => {
+    const lines = linesOf(sing('O-', '-ver', 'the', 'riv-', '-er', 'and', 'down,', 'Un-', '-der', 'the', 'wil-', '-low', 'I', 'lie.'), 1);
+    expect(lines.map((l) => l[2])).toEqual(['O·ver the riv·er and down,', 'Un·der the wil·low I lie.']);
+    expect(lines[1]).toEqual([7, 14, 'Un·der the wil·low I lie.', [7, 8, 9, 10, 11, 12, 13]]);
+  });
+  it('aren’t broken inside a name, nor after a word that leads on', () => {
+    const said = sing('All', 'the', 'day', 'we', 'wan-', '-dered', 'down', 'the', 'road', 'to', 'see', 'the', 'folk', 'of', 'Ap-', '-ple', 'Hol-', '-low,');
+    expect(linesOf(said, 1).map((l) => l[2].replace(/·/g, '')).join(' / ')).toBe('All the day we wandered down the road / to see the folk of Apple Hollow,');
+  });
+  it('are put right a syllable for a syllable, and only where the slip is', () => {
+    expect(putRight([[0, 2, 'litt·tle one', [0, 1, 1.5]]], { 'litt·tle': 'lit·tle' })[0][2]).toBe('lit·tle one');
+    expect(() => putRight([[0, 2, 'lit·tle one', [0, 1, 1.5]]], { 'lit·tle': 'small' })).toThrow(/syllables/);
+    expect(() => putRight([[0, 1, 'one', [0]]], { two: 'three' })).toThrow(/not in the words/);
+  });
+  it('are the second verse the second time, a held syllable until its last note, and each chord over its own syllable', () => {
+    const xml = sheet([
+      `<barline><repeat direction="forward"/></barline>${chord('C', 'major')}${note('Hol-', 'begin')}${note('-ly', 'end').replace('>-', '>')}${chord('F', 'major')}${note('grows,')}${note('')}${''}`.replace('Hol-', 'Hol'),
+      `${chord('G', 'dominant')}${note('red', 'single', 1, 2, '<lyric number="part1verse2"><syllabic>single</syllabic><text>green</text></lyric>')}${note('still.', 'single', 1, 2, '<lyric number="part1verse2"><syllabic>single</syllabic><text>yet.</text></lyric>')}<barline><repeat direction="backward"/></barline>`,
+    ]);
+    const a = readSheet(xml);
+    expect(a.sung.map((l) => l[2]).join(' / ')).toBe('Hol·ly grows, red still. / Hol·ly grows, green yet.');
+    const hit = { ...made(xml), sung: a.sung };
+    const words = hitWords(hit)!;
+    expect(words[0].words[0]).toMatchObject({ text: 'Holly', t: 0, parts: [[0, 0], [3, 0.625]] });
+    const line = earSheet(hitEar(hit), words).sections[0].lines[0];
+    expect(line).toMatchObject({ kind: 'pair', lyric: 'Holly grows, red still.' });
+    expect(line.kind === 'pair' && line.chords.map((c) => c.col)).toEqual([0, 6, 13]);
   });
 });

@@ -2,10 +2,11 @@
  * Old hits: songs whose chords people wrote down and gave away (docs/sources.md, "Old hits"): 739 of the charts from 1958 to 1991 by McGill University (the Billboard set, CC0), more of the
  * best-known rock songs by two scholars (the Rock Corpus, CC BY 4.0), and old songs everybody may sing, from lead sheets (the Public Domain Song Anthology, CC0).
  * They come with the site as plain files, public/old-hits/<song>.json and index.json (made by scripts/old-hits.ts), so no server has a part in them.
- * A file is made into what the page of a song by ear has (./ear.ts) here, in the page. Nothing of the words is in them, only which of LRCLIB's versions go with the song, and when.
+ * A file is made into what the page of a song by ear has (./ear.ts) here, in the page. Of a record's words nothing is in them, only which of LRCLIB's versions go with the song, and when; the old songs' own words, free as their sheets are, are.
  */
 import { readEar, type Ear, type EarWords } from './ear';
 import { apart, alike, sound, wordsOf } from './spelling';
+import type { LyricLine } from './lyrics';
 import type { CatalogEntry } from './songs';
 import { hrefFor } from './routes';
 
@@ -32,6 +33,11 @@ export interface OldHit {
    */
   lines: [t: number, end: number, bars: string, kind?: string, name?: string][];
   words: EarWords | null;
+  /**
+   * A lead sheet's own words, which are everybody's (CC0; docs/sources.md): line by line, when it begins and ends, its words with "·" between the syllables of one, and when each
+   * syllable begins. No song has these and `words`.
+   */
+  sung?: [t: number, end: number, text: string, at: number[]][];
 }
 
 /** As slow as this, an even strum goes in eighths: one a beat would leave holes. */
@@ -128,6 +134,24 @@ export function hitEar(hit: OldHit): Ear {
     { metre: hit.metre },
   );
   return ear;
+}
+
+/** A lead sheet's own words as the pages take a song's words; null where it has none. */
+export function hitWords(hit: OldHit): LyricLine[] | null {
+  if (!hit.sung?.length) return null;
+  return hit.sung.map(([start, end, text, at]) => {
+    let n = 0;
+    const words = text.split(' ').map((w) => {
+      let letter = 0;
+      const parts = w.split('·').map((s): [number, number] => {
+        const part: [number, number] = [letter, at[n++]];
+        letter += s.length;
+        return part;
+      });
+      return { text: w.replace(/·/g, ''), t: parts[0][1], parts };
+    });
+    return { section: '', start, end, words };
+  });
 }
 
 /** The same song on a recording that starts `by` seconds later, and is `seconds` long. */
@@ -237,9 +261,21 @@ export const entryOf = ([id, title, artist]: HitRow): CatalogEntry => ({
 });
 
 const same = (s: string) => wordsOf(s.replace(/\([^)]*\)/g, ' ')).filter((w) => w !== 'the' && w !== 'and').join('');
-/** The catalog's song of the same name, where it has one: its page is the better one, and the only one shown. */
-export const inCatalog = <T extends { id: string; title: string; artist: string }>([id, title, artist]: HitRow, songs: T[]): T | undefined => songs.find((s) => s.id === id || (same(s.title) === same(title) && same(s.artist) === same(artist)));
-export const notIn = (rows: HitRow[], songs: { id: string; title: string; artist: string }[]): HitRow[] => rows.filter((r) => !inCatalog(r, songs));
+type Named = Pick<CatalogEntry, 'id' | 'title' | 'artist'>;
+type Listed = Named & { ear?: boolean; views: { label: string; href: string; from?: string }[] };
+const means = ([id, title, artist]: HitRow, s: Named) => s.id === id || (same(s.title) === same(title) && same(s.artist) === same(artist));
+/** All it has was heard by a program (src/lib/songs.ts, withEar): nobody's sheet or tab was lined up for it. */
+export const onlyHeard = (s: Pick<Listed, 'ear' | 'views'>): boolean => !!s.ear && s.views.every((v) => v.from === 'ear');
+/**
+ * The catalog's song of the same name, where its page is the better one and the only one shown: one that was built, with somebody's sheet or tab lined up with its recording. A song
+ * with nothing but what a program heard isn't: what people wrote down stands before that.
+ */
+export const inCatalog = <T extends Listed>(row: HitRow, songs: T[]): T | undefined => songs.find((s) => means(row, s) && !onlyHeard(s));
+export const notIn = (rows: HitRow[], songs: Listed[]): HitRow[] => rows.filter((r) => !inCatalog(r, songs));
+/** The old hit that stands before a song of the catalog, where that one was only heard. */
+export const writtenDown = (s: Listed, rows: HitRow[]): HitRow | undefined => (onlyHeard(s) ? rows.find((r) => means(r, s)) : undefined);
+/** The catalog's songs without those that one of these old hits stands before. */
+export const notHeard = <T extends Listed>(songs: T[], hits: CatalogEntry[] | null): T[] => songs.filter((s) => !writtenDown(s, (hits ?? []).map((h): HitRow => [h.id, h.title, h.artist, null])));
 
 /** What the pages say of where the chords are from: who, in full and on a phone; their own page; the licence where it asks to be named; how they were made. */
 export interface Source {
@@ -250,6 +286,8 @@ export interface Source {
   href: string;
   licence?: { name: string; short: string; href: string };
   why: string;
+  /** Said as well where the words are theirs. */
+  sung?: string;
 }
 export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
   mcgill: {
@@ -273,6 +311,7 @@ export const PEOPLE: Record<'mcgill' | 'rock' | 'sheet', Source> = {
     by: '',
     href: 'https://doi.org/10.18130/V3/C4RD06',
     why: 'David Berger and Chuck Israels wrote down the song’s usual chords as a lead sheet, for the Public Domain Song Anthology (free for any use). It is the song once through, from no record: the tempo is a plain one chosen here, and a record of it may be in another key.',
+    sung: 'The words are the sheet’s too, with each chord over the syllable it stands over there; slips of the pen are put right.',
   },
 };
 export const ARRANGED = 'A program struck the shape of each chord they wrote down, in a plain strum. It is a way to play the song, not what a guitarist on a record plays.';
