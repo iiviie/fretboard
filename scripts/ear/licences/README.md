@@ -7,6 +7,7 @@ notices beside this file go with it wherever it goes (they are in the image: con
 | Beat This!, the network `small0` and its code | MIT (beat_this.txt), which its makers say holds for the weights too | github.com/CPJKU/beat_this at b95c8ab; weights from cloud.cp.jku.at |
 | basic-pitch's network, which hears notes: for the rhythm of a tab | Apache-2.0 (basic-pitch.txt, with its notice), Spotify's for code and network alike | github.com/spotify/basic-pitch at fa5997a |
 | Whisper `small`, a speech recogniser, as converted for faster-whisper | MIT (whisper.txt, faster-whisper.txt) | huggingface.co/Systran/faster-whisper-small at 536b066 |
+| onnxruntime-web, which runs the same networks in a browser (src/lib/hear) | MIT; its npm package, and the packages it names, BSD, Apache-2.0, ISC and MIT | npm, in package.json |
 | librosa, numpy, scipy, onnxruntime, CTranslate2 | ISC, BSD, BSD, MIT, MIT | PyPI, in scripts/requirements-audio.txt and scripts/requirements-ear.txt |
 
 Left out on purpose: the chord recogniser of ISMIR 2019 (music-x-lab), which the lab listened with too. Its code is MIT,

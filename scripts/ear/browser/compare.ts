@@ -7,6 +7,7 @@
  * and opens it in a Chrome of its own, without a window; nothing leaves the machine. A line for each song, and WORK/<size>-<webgpu or wasm>.json. With no --threads the
  * page is as the site is, and has one; with them it is served so that a browser allows more. --same: both hear the very same samples, so that what still differs isn't how
  * the browser read the file.
+ * --serve: only the page, for another browser.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,13 +16,15 @@ import { basename, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { build } from 'vite';
 import type { Told } from '../../../src/lib/hear/listen';
+import { earFrom } from '../../../src/lib/ear';
+import { gridOf } from '../../../src/lib/hear/tab';
 import { parseChord } from '../../../src/lib/music';
 import { differs, kept } from './kept';
 
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   args: process.argv.slice(2).filter((a) => a !== '--'),
-  options: { songs: { type: 'string' }, models: { type: 'string' }, size: { type: 'string', default: 'half' }, wasm: { type: 'boolean' }, threads: { type: 'string' }, only: { type: 'string' }, same: { type: 'boolean' }, port: { type: 'string', default: '8931' }, chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } },
+  options: { songs: { type: 'string' }, models: { type: 'string' }, size: { type: 'string', default: 'half' }, wasm: { type: 'boolean' }, threads: { type: 'string' }, only: { type: 'string' }, same: { type: 'boolean' }, serve: { type: 'boolean' }, port: { type: 'string', default: '8931' }, chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } },
 });
 const work = resolve(positionals[0]);
 const port = Number(o.port);
@@ -40,7 +43,11 @@ const server = createServer((req, res) => {
   if (req.method === 'POST') {
     const parts: Buffer[] = [];
     req.on('data', (b) => parts.push(b));
-    req.on('end', () => (heard.set(path.slice(7), Buffer.concat(parts)), res.end()));
+    req.on('end', () => {
+      heard.set(path.slice(7), Buffer.concat(parts));
+      if (o.serve && path.endsWith('/told')) say(path.split('/')[2], JSON.parse(Buffer.concat(parts).toString()).told);
+      res.end();
+    });
     return;
   }
   const file = path.startsWith('/models/') ? join(o.models!, basename(path)) : path.startsWith('/sound/') ? join(work, 'ref', basename(path), 'y.bin') : path.startsWith('/songs/') ? songs.get(basename(path)) : join(site, path);
@@ -49,6 +56,52 @@ const server = createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
+
+// ---------------------------------------------------------------- how alike
+
+const floats = (b: Buffer) => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+const far = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+  let [s, n] = [0, Math.min(a.length, b.length)];
+  for (let i = 0; i < n; i++) s += Math.abs(a[i] - b[i]);
+  return Number((s / n).toPrecision(2));
+};
+/** The share of the time in which both say the same, by what is compared of a chord; what isn't sure enough to be shown is no chord. */
+function agree(a: Told, b: Told, of: (chord: string) => string): number {
+  const at = (x: Told) => {
+    let i = 0;
+    return (t: number) => {
+      while (i + 1 < x.chords.length && x.chords[i].end <= t) i++;
+      const c = x.chords[i];
+      return c && c.t <= t && t < c.end && c.sure >= 0.5 ? of(c.chord) : '-';
+    };
+  };
+  const [p, q] = [at(a), at(b)];
+  let [same, n] = [0, 0];
+  for (let t = 0.005; t < b.seconds; t += 0.01, n++) same += Number(p(t) === q(t));
+  return same / n;
+}
+/** F1 of beats within 70 ms. */
+function beats(a: number[], b: number[]): number {
+  let [i, hit] = [0, 0];
+  for (const t of a) {
+    while (i < b.length && b[i] < t - 0.07) i++;
+    if (i < b.length && b[i] <= t + 0.07) hit++, i++;
+  }
+  return (2 * hit) / (a.length + b.length);
+}
+const root = (c: string) => String(parseChord(c)?.root ?? c);
+const pct = (x: number) => (100 * x).toFixed(1);
+
+/** What another browser heard, beside the Python's. */
+function say(name: string, told: Told) {
+  const theirs = kept(join(work, 'ref', name)).told;
+  console.log(`${name} · chord ${pct(agree(told, theirs, (c) => c))}% · root ${pct(agree(told, theirs, root))}% · beats F1 ${pct(beats(told.beats, theirs.beats))} · key ${told.key === theirs.key}`);
+}
+
+if (o.serve) {
+  console.log(`http://127.0.0.1:${port}/page.html — there, hear({ name, size, gpu }) with one of ${[...songs.keys()].join(', ')}`);
+  await new Promise(() => {});
+}
 
 // ---------------------------------------------------------------- the browser
 
@@ -86,7 +139,7 @@ async function hear(name: string) {
       ws.addEventListener('message', on);
       ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
     });
-  for (let i = 0; i < 100 && (await ask('typeof window.hear')) !== 'function'; i++) await wait(100);
+  for (let i = 0; i < 100 && (await ask('typeof window.hear').catch(() => '')) !== 'function'; i++) await wait(100);
   const most: [number, number] = [0, 0];
   const before = memory();
   const look = setInterval(() => memory().forEach((x, i) => (most[i] = Math.max(most[i], x))), 250);
@@ -100,41 +153,6 @@ async function hear(name: string) {
   }
 }
 
-// ---------------------------------------------------------------- how alike
-
-const floats = (b: Buffer) => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-const far = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  let [s, n] = [0, Math.min(a.length, b.length)];
-  for (let i = 0; i < n; i++) s += Math.abs(a[i] - b[i]);
-  return Number((s / n).toPrecision(2));
-};
-/** The share of the time in which both say the same, by what is compared of a chord; what isn't sure enough to be shown is no chord. */
-function agree(a: Told, b: Told, of: (chord: string) => string): number {
-  const at = (x: Told) => {
-    let i = 0;
-    return (t: number) => {
-      while (i + 1 < x.chords.length && x.chords[i].end <= t) i++;
-      const c = x.chords[i];
-      return c && c.t <= t && t < c.end && c.sure >= 0.5 ? of(c.chord) : '-';
-    };
-  };
-  const [p, q] = [at(a), at(b)];
-  let [same, n] = [0, 0];
-  for (let t = 0.005; t < b.seconds; t += 0.01, n++) same += Number(p(t) === q(t));
-  return same / n;
-}
-/** F1 of beats within 70 ms. */
-function beats(a: number[], b: number[]): number {
-  let [i, hit] = [0, 0];
-  for (const t of a) {
-    while (i < b.length && b[i] < t - 0.07) i++;
-    if (i < b.length && b[i] <= t + 0.07) hit++, i++;
-  }
-  return (2 * hit) / (a.length + b.length);
-}
-const root = (c: string) => String(parseChord(c)?.root ?? c);
-const pct = (x: number) => (100 * x).toFixed(1);
-
 const rows: Record<string, unknown>[] = [];
 try {
   for (let i = 0; ; i++) {
@@ -145,6 +163,8 @@ try {
   for (const name of [...songs.keys()].filter((n) => !o.only || o.only.split(',').includes(n))) {
     const r = await hear(name);
     const ref = kept(join(work, 'ref', name));
+    // (The bars its rhythm is read on, for reference.py --tabs.)
+    writeFileSync(join(work, 'ref', name, 'song.json'), JSON.stringify(gridOf(earFrom(ref.told, 'audio/x.0123456789abcdef.m4a', 'x'))));
     const got = (k: string) => floats(heard.get(`${name}/${k}`)!);
     const { told, tab } = JSON.parse(heard.get(`${name}/told`)!.toString()) as { told: Told; tab: unknown };
     const theirs = existsSync(join(work, 'ref', name, 'tab.json')) ? JSON.parse(readFileSync(join(work, 'ref', name, 'tab.json'), 'utf8')) : null;

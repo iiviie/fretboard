@@ -401,6 +401,78 @@ Three songs went the whole way on 2027-01-01, from a visitor's request to the pa
 
 `scripts/ear/test_ear.py` has the rules on songs made of numbers; `server/pipeline/ear.test.ts` the choice of a recording.
 
+### In the browser
+
+The same hearing without a server: a visitor's own sound file, heard by the visitor's own browser (`src/lib/hear`). The file goes nowhere; the page fetches the networks and nothing else. No page uses it yet.
+
+**What it is.** `hear.ts` has the browser read the file (`soundOf`, mono at 22050) and starts `worker.ts`, where the rest happens away from the page: `front.ts` makes the spectra, the tuning, the notes and the bass that librosa makes
+for the Python (written anew, no code of librosa's); `nets.ts` asks ChordMini's two networks, Beat This! and basic-pitch through onnxruntime-web (MIT), on the graphics card where there is WebGPU and JSPI (Chrome), else on the processor;
+`pulse.ts`, `decide.ts`, `mend.ts`, `tidy.ts` and `listen.ts` are the rules of `scripts/ear`, step by step, and `tab.ts` is the rhythm of `tab.py`. Out comes what `listen.py` writes, which `earFrom` reads, and an `EarTab`.
+What only a listener with separated parts or with strings has a use for isn't there: `--raw`, `presence`, tab.py's stretches shown as heard, and librosa's beat tracker, which the Python falls back on where the network hears fewer than eight beats (here the chords then stand on even half seconds).
+
+**No separated parts.** A browser hears the recording alone, and that costs: the bass and the guitars aren't heard by themselves, and nothing can be called a power chord. By today's rules, on the songs with known chords whose answers were kept both ways
+(the networks' answers are the Python's; the browser's are the same, below):
+
+| | root, with parts | alone | with its kind, with parts | alone | wrong, with parts | alone |
+|---|---|---|---|---|---|---|
+| the 11 corrected songs | 93.6 | 91.5 | 88.5 | 81.0 | 4.9 | 6.4 |
+| 11 records with a person's sheet | 86.1 | 85.4 | 77.9 | 77.2 | 15.2 | 17.5 |
+| all 307 | 85.9 | 85.7 | 58.2 | 45.7 | 14.2 | 14.7 |
+
+(The corrected songs began as answers heard with parts, so they lean that way. In the 307 are 164 made-up songs of riffs and power chords, which is where the kind is lost.)
+
+**Beside the Python**, on 12 recordings (138 to 391 s; the Python without parts too), on an M1 Pro. From the same numbers the rules tell the same song to the last digit: all 12, and 1,000 of 1,000 made-up ones (40 of those are in the tests).
+From the same samples all chords, beats and bars are the same as well. From the file, what differs is how Chrome and ffmpeg bring it to 22050:
+
+| from the file, mean (worst) | |
+|---|---|
+| time with the same chord | 99.6% (95.2) |
+| with the same root | 99.9% (99.2) |
+| beats within 70 ms, F1 | 99.9 (98.8) |
+| key, capo | 12 of 12 |
+| rhythm of the tab | 11 of 12 (Blackbird, picked: even the same samples give quarters for eighths) |
+
+The worst is Bulla Ki Jaana: G#m in some bars where the Python says G#m7, and twice as many beats in its first seconds.
+
+| Chrome, for 4 minutes of music | seconds | most memory of the page |
+|---|---|---|
+| WebGPU | 8.5 (7.9 to 9.3) | 0.6 to 1.1 GB |
+| WASM, one thread, as the site is served today | 35 (34 to 36) | 1.1 to 1.5 GB |
+| WASM, four threads (needs COOP and COEP headers on the page, which an embedded player may not stand) | 13 (12 to 14) | 0.9 to 1.6 GB |
+
+The Python takes 12 s with two threads. Half of the WASM time is the beats' network. The memory is the process's, with about 0.1 GB of it there before; up to 0.4 GB is what reading the file leaves behind for a while. Smaller batches and onnxruntime's memory settings changed nothing.
+Safari's engine (WebKit of macOS 15, in a view without a window, by `--serve`) hears the same: chords 99.6% (95.2) of the time, beats 99.9 (98.9), key 12 of 12. It has neither WebGPU nor JSPI there, so it was WASM on one thread: 35 to 43 s for four minutes
+on the five songs under four minutes, and up to three times that on the longer ones, which after half a minute went slower all at once; most likely because the view was hidden, and a page that is put away would fare alike. Firefox wasn't tried.
+
+**On a phone: not measured.** What can be said: a late iPhone's cores are about as fast as this Mac's, so a minute or so for four minutes of music by WASM (no browser on an iPhone is known here to have JSPI, so none gets the graphics card); a middling Android phone is three to five times slower a core,
+two to three minutes by WASM, less where Chrome has WebGPU. The memory is the real risk: a phone's browser may close a page that holds 1 GB or more, and then there is no message. A page put away is slowed or stopped. A page that uses this should say how long it takes, show how far it is, and hold long files back on phones until it was tried on some.
+
+**What is fetched**, once, then kept by the browser (Cache API): the networks, and onnxruntime's program, which is a file of the site (14.2 MiB for WASM, 17.1 for WebGPU; 2.4 and 2.8 MB as sent with brotli; its third build, for WebGPU without JSPI, is 27.4 MiB, over the 25 a static file may have on Cloudflare, and isn't used).
+
+| the networks (`scripts/ear/browser/smaller.py`) | MB | time with the same chord as from the full ones, from the same samples |
+|---|---|---|
+| `full`, as models.py makes them | 32.9 | |
+| **`half`**, weights in two bytes, made whole on opening | 17.7 | 100% in all 12 |
+| `byte`, weights in one byte, likewise | 10.4 | 99.5% (95.2); beats F1 99.9 |
+| fp16, which reckons in halves | 18.4 | 99.5% (95.8) on a processor; on WebGPU 77.5% for the one song tried (root 99.0), and no faster |
+| int8, which multiplies in eight bits | 18.4 | 99.95% (99.6) on a processor, no faster by WASM; on WebGPU over twice as slow |
+
+`half` is what `hearSong` takes; `byte` is there for slow lines. `src/lib/hear/models.ts` names each file with its sha256, and the page takes no other.
+
+**Putting the networks somewhere.** They aren't in this repo. Make them (`models.py`, then `smaller.py … half`), put the lines it prints into `models.ts` where they differ (`beats_small0` comes out of PyTorch with other bytes now and then, and answers alike), and put the four files in one folder that is reached by address: R2, or a folder of the site's static files (each is under 25 MiB).
+Another origin has to allow the page's (`access-control-allow-origin`). The folder is `models` in `hearSong(y, { models })`; the page that uses it takes it from its configuration. The notices in `scripts/ear/licences` have to be reachable from there.
+
+**Doing it again**, with recordings of your own (nothing of them is committed, nothing leaves the machine):
+
+```
+python scripts/ear/browser/reference.py WORK/ref --models MODELS song.m4a…      # with both requirements files, as for listen.py
+python scripts/ear/browser/made.py > src/lib/hear/made.json                     # after any change to the rules; then npx vitest run src/lib/hear
+npx vite-node -c scripts/song.config.ts scripts/ear/browser/compare.ts -- WORK --songs FOLDER --models FOLDER [--size half] [--wasm] [--threads 4] [--same]
+python scripts/ear/browser/reference.py WORK/ref --tabs                         # once, after the first compare: the rhythms; then compare again
+```
+
+A rule changed in `scripts/ear` has to be changed in `src/lib/hear` too: the test says so as soon as `made.json` is written again.
+
 ### Old hits
 
 The 739 songs of McGill's Billboard set ([sources.md](sources.md), "Old hits") don't go through this pipeline: there is no recording, so nothing is lined up and no gate is asked. Two commands make them, from files somebody
