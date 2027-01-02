@@ -382,9 +382,15 @@ npx vite-node -c scripts/song.config.ts scripts/old-hits.ts <McGill-Billboard> <
 - **Parts** have the names they gave them; a line of theirs is a line on the page.
 - **Chords** have the names guitarists write. 3.5% of the time the page's name says less or more than theirs: mostly a bare bass note (shown as a power chord), elevenths, thirteenths and added notes no common shape has. "No chord" is a dash.
 - **Capo** by the rule of songs by ear. Nobody wrote down a tuning, so none is given; whether a record is off pitch isn't known either.
-- **Words.** A version of LRCLIB's counts when it is within 3 s as long as the recording, 90 of 100 of its lines begin where a voice is marked, lines fill 80 of 100 of the singing, the voice's entries have a line within 1.5 s (the middle one)
-  and the first is within 2.5 s. That places 389 songs. Tried on the same songs: of their words put 3 s off on purpose 95 of 100 are turned away, of words 2 s off 70, of another song's words 98.5. Words are never moved to fit: the marks found the right
-  way to move them hardly oftener than a wrong one. Nobody has listened to any of it: words may be a second or two off the chords.
+- **Words.** A version of LRCLIB's counts when it is within 3 s as long as the recording, 90 of 100 of its lines begin where a voice is marked, lines fill 80 of 100 of the singing, the voice's entries have a line within 1.5 s (the middle one;
+  of two, the worse) and the first is within 2.5 s. Then every line of bars that is sung is looked at (`against`, server/oldHits/words.ts): at least 40 of 100 must have a line of words within 0.6 s, all of them moved by one distance of no more than
+  1.4 s (a voice comes in before its bar, or after), and in no quarter of the song may another distance suit 40 of 100 more of them: there the words have gone off. Of the versions that pass, the steadiest is taken; where two about as steady are more than
+  a second apart, none is, since nothing here tells which is right. That places 315 songs (389 before the second look, 42 of which had words at clearly other times than now). Tried on words that are surely right (139 songs): left as they are 96 of 100
+  are accepted; moved by 3 s 1 to 4, by 2 s 12 to 15; with only the second half moved by 2 s 14, by 4 s 27 to 45; with the last third moved by 2 s about 33, by 4 s 49 to 59 (a whole line off looks like the next line); another song's words 1.6.
+  Words are never moved to fit: the marks found the right way to move them hardly oftener than a wrong one. Nobody has listened to any of it: words may be a second or two off the chords.
+- **Letters.** A chord is spelt by the key, one borrowed from the minor in flats (Bb in D, Eb in C), a bass by what it is of its chord (D/F#, Cm/Eb); the shapes behind a capo likewise, by their own key. "C7add13" stays so: what the app draws for "C13" has the
+  11th in it and is no shape to play.
+- **Strum.** The chords page offers its common patterns in 4/4 and 3/4 only; in 12/8, 6/8, 2/4, 5/4 and 7/4 it is one stroke a beat (`patternsFor`, src/lib/song.ts).
 
 **What the page does** (`src/lib/oldHits.ts`, `hitEar`): the file becomes what a song by ear has, so chords page, tab and player are the same ones. With no recording the page's guitar plays, each chord for as long as in the song. A visitor can
 give a sound file of their own ("your file" under sound, or dropped on the page). It stays in that browser (`src/components/playFile.tsx`); the page listens for where the chords start in it (`src/lib/findStart.ts`, within 20 s) and says so when they aren't

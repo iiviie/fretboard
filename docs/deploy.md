@@ -331,7 +331,8 @@ while it is off starts none for such a song. How the song is made, and how good 
 
 739 songs whose chords people wrote down ([sources.md](sources.md), "Old hits") are plain files of the site: `public/old-hits/<song>.json` (about 1.5 KB each, 1.0 MB in all) and `index.json` (57 KB, 21 KB packed). They are served
 as static assets, so the Worker doesn't run for them and they cost none of its requests, time or D1. The index is fetched when somebody first types a search, a song's file when its page opens. Their words are the one thing asked of the Worker
-(`/api/lyrics`, as for every song). A name that isn't there gets the app's page (`single-page-application`), which the page reads as "no such song". They go out with the next `cf:deploy`; no migration, no secret, no switch.
+(`/api/lyrics`, as for every song). A name that isn't in the index is "no such song"; an index or a file that can't be fetched is said to be that, with "try again". They go out with the next `cf:deploy` and need no migration, secret or switch of their own
+(the branch they came on holds migration 0006, which `cf:deploy` asks for: `npm run cf:migrate` first).
 
 ### Trying it locally (`wrangler dev`)
 

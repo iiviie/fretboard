@@ -115,7 +115,7 @@ leads there. So a song made by ear later, asked for by a visitor or given a reco
 switches `ANY_SONG` on may want that the other way round (`inCatalog`, src/lib/oldHits.ts). While such a song is still being made, the old hit is shown.
 
 **Words** come from LRCLIB at each visit, by the number of one version, only for the songs where that version is as long as the recording the chords were written down from and its lines come where a voice is marked:
-389 of the 739 (2027-01-02). Of the others 66 have no version as long, 241 have one whose lines come at other times, and for 43 the marks can’t tell. Those stand in bars. How that is decided, and how far to trust it: [song-pipeline.md](song-pipeline.md), "Old hits".
+315 of the 739 (2027-01-02). Of the others 66 have no version as long, 254 have one whose lines come at other times, 46 one that goes off on the way, 15 have two that differ, and for 43 the marks can’t tell. Those stand in bars. How that is decided, and how far to trust it: [song-pipeline.md](song-pipeline.md), "Old hits".
 
 # The census of 2027-01-01: what a song asked for by name gets
 
