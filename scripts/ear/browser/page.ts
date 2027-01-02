@@ -7,13 +7,15 @@ interface Want {
   size: Size;
   gpu: boolean;
   threads?: number;
+  /** The sound as the Python had it, not the file. */
+  same?: boolean;
 }
 const put = (path: string, v: Float32Array | Float64Array | string) => fetch(path, { method: 'POST', body: typeof v === 'string' ? v : (Float32Array.from(v).buffer as ArrayBuffer) });
 
-(window as unknown as { hear: (w: Want) => Promise<unknown> }).hear = async ({ name, size, gpu, threads }) => {
-  const file = await (await fetch(`/songs/${name}`)).arrayBuffer();
+(window as unknown as { hear: (w: Want) => Promise<unknown> }).hear = async ({ name, size, gpu, threads, same }) => {
+  const file = await (await fetch(same ? `/sound/${name}` : `/songs/${name}`)).arrayBuffer();
   const t0 = performance.now();
-  const y = await soundOf(file);
+  const y = same ? new Float32Array(file) : await soundOf(file);
   const t1 = performance.now();
   await put(`/heard/${name}/y`, y);
   const t2 = performance.now();

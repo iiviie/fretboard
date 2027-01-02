@@ -1,11 +1,12 @@
 /**
  * The browser's listener (src/lib/hear) held against the Python's (scripts/ear) on recordings of your own.
  *
- *   npx vite-node -c scripts/song.config.ts scripts/ear/browser/compare.ts -- WORK --songs FOLDER --models FOLDER [--size full|small] [--wasm] [--threads N] [--only NAME,…]
+ *   npx vite-node -c scripts/song.config.ts scripts/ear/browser/compare.ts -- WORK --songs FOLDER --models FOLDER [--size full|small] [--wasm] [--threads N] [--only NAME,…] [--same]
  *
  * WORK/ref holds what reference.py made of the same files (docs/song-pipeline.md, "In the browser", has both commands). It builds a page, serves it on this machine alone
  * and opens it in a Chrome of its own, without a window; nothing leaves the machine. A line for each song, and WORK/<size>-<webgpu or wasm>.json. With no --threads the
- * page is as the site is, and has one; with them it is served so that a browser allows more.
+ * page is as the site is, and has one; with them it is served so that a browser allows more. --same: both hear the very same samples, so that what still differs isn't how
+ * the browser read the file.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ import { differs, kept } from './kept';
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   args: process.argv.slice(2).filter((a) => a !== '--'),
-  options: { songs: { type: 'string' }, models: { type: 'string' }, size: { type: 'string', default: 'full' }, wasm: { type: 'boolean' }, threads: { type: 'string' }, only: { type: 'string' }, port: { type: 'string', default: '8931' }, chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } },
+  options: { songs: { type: 'string' }, models: { type: 'string' }, size: { type: 'string', default: 'full' }, wasm: { type: 'boolean' }, threads: { type: 'string' }, only: { type: 'string' }, same: { type: 'boolean' }, port: { type: 'string', default: '8931' }, chrome: { type: 'string', default: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' } },
 });
 const work = resolve(positionals[0]);
 const port = Number(o.port);
@@ -42,7 +43,7 @@ const server = createServer((req, res) => {
     req.on('end', () => (heard.set(path.slice(7), Buffer.concat(parts)), res.end()));
     return;
   }
-  const file = path.startsWith('/models/') ? join(o.models!, basename(path)) : path.startsWith('/songs/') ? songs.get(basename(path)) : join(site, path);
+  const file = path.startsWith('/models/') ? join(o.models!, basename(path)) : path.startsWith('/sound/') ? join(work, 'ref', basename(path), 'y.bin') : path.startsWith('/songs/') ? songs.get(basename(path)) : join(site, path);
   if (!file || !existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': statSync(file).size });
   createReadStream(file).pipe(res);
@@ -90,7 +91,7 @@ async function hear(name: string) {
   const before = memory();
   const look = setInterval(() => memory().forEach((x, i) => (most[i] = Math.max(most[i], x))), 250);
   try {
-    const r = (await ask(`hear(${JSON.stringify({ name, size: o.size, gpu: !o.wasm, threads: o.threads && Number(o.threads) })})`)) as { by: string; seconds: number; tune: number; decode: number; all: number; took: Record<string, number>; isolated: boolean };
+    const r = (await ask(`hear(${JSON.stringify({ name, size: o.size, gpu: !o.wasm, same: o.same, threads: o.threads && Number(o.threads) })})`)) as { by: string; seconds: number; tune: number; decode: number; all: number; took: Record<string, number>; isolated: boolean };
     return { ...r, mb: most.map(Math.round), before: before.map(Math.round) };
   } finally {
     clearInterval(look);
@@ -164,11 +165,11 @@ try {
       'page MB': r.mb[0],
       'gpu MB': r.mb[1],
     };
-    rows.push({ ...row, took: r.took, isolated: r.isolated, before: r.before, all: r.all, samples: [got('y').length, y.length], off: { y: far(got('y'), y), tune: r.tune - ref.heard.tune, ...Object.fromEntries((['beat', 'btc_w_n', 'two_w_n', 'chroma_w', 'bass_w'] as const).map((k) => [k, far(got(k), ref.heard[k]!.v)])), onset: far(got('onset'), ref.onset().v) } });
+    rows.push({ ...row, took: r.took, isolated: r.isolated, before: r.before, all: r.all, told, tab, samples: [got('y').length, y.length], off: { y: far(got('y'), y), tune: r.tune - ref.heard.tune, ...Object.fromEntries((['beat', 'btc_w_n', 'two_w_n', 'chroma_w', 'bass_w'] as const).map((k) => [k, far(got(k), ref.heard[k]!.v)])), onset: far(got('onset'), ref.onset().v) } });
     console.log(Object.entries(row).map(([k, v]) => `${k === 'name' ? '' : `${k} `}${v}`).join(' · '));
     heard.clear();
   }
-  writeFileSync(join(work, `${o.size}-${o.wasm ? `wasm${o.threads ?? 1}` : 'webgpu'}.json`), JSON.stringify(rows, null, 1));
+  writeFileSync(join(work, `${o.size}-${o.wasm ? `wasm${o.threads ?? 1}` : 'webgpu'}${o.same ? '-same' : ''}.json`), JSON.stringify(rows, null, 1));
 } finally {
   chrome.kill();
   server.close();
